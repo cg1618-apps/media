@@ -278,8 +278,7 @@ export const NAV_SECTIONS = [
   {
     key: "extras",
     label: "Extras",
-    // The catalogue editors' relations and orders, then quotes, memes and
-    // resources.
+    // The catalogue editors' relations and orders, then quotes and memes.
     items: [
       // Relations and Orders are ways of reading the collection, so they
       // belong here rather than in Admin — but both pages write through
@@ -299,17 +298,9 @@ export const NAV_SECTIONS = [
       },
       // Quotes and Memes follow the account's quotes_memes feature switch,
       // the one App.jsx's routes ask. Both are read-only for a member; their
-      // edit controls ask manage.catalog inside the page. Resources is the
-      // admin's and super's alone - manage.resources, the key App.jsx's route
-      // and /api/resources ask, for reading as well as editing.
+      // edit controls ask manage.catalog inside the page.
       { label: "Quotes", icon: "fas fa-quote-left", to: "/quote", feature: "quotes_memes" },
       { label: "Memes", icon: "fas fa-face-grin-squint", to: "/meme", feature: "quotes_memes" },
-      {
-        label: "Resources",
-        icon: "fas fa-bookmark",
-        to: "/resources",
-        requires: "manage.resources",
-      },
     ],
   },
   // The account's own settings are not a section row: they sit with the
@@ -354,7 +345,13 @@ export const NAV_SECTIONS = [
     // Each row asks its own key, so the tab asks for any of them: the admin
     // holds manage.options, admin.authz and manage.pipelines but not
     // manage.catalog, and still sees the whole section.
-    requires: ["manage.options", "admin.authz", "manage.catalog", "manage.pipelines"],
+    requires: [
+      "manage.resources",
+      "manage.options",
+      "admin.authz",
+      "manage.catalog",
+      "manage.pipelines",
+    ],
     // System Options, External APIs and Alias Conversion are the three
     // read-only inventories of how the data is described: the vocabulary,
     // which columns each external API writes, and the vocabulary's
@@ -362,6 +359,15 @@ export const NAV_SECTIONS = [
     // /api/options/record-counts and /api/constants/external-apis ask; an
     // option itself is written on the forms, under manage.catalog.
     items: [
+      // Resources is the admin's and super's alone - manage.resources, the
+      // key App.jsx's route and /api/resources ask, for reading as well as
+      // editing.
+      {
+        label: "Resources",
+        icon: "fas fa-bookmark",
+        to: "/resources",
+        requires: "manage.resources",
+      },
       {
         label: "System Options",
         icon: "fas fa-list-check",

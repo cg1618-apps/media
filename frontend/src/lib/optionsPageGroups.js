@@ -16,8 +16,34 @@
 
 import { categoriesForSubTab } from "./optionCategoryGroups";
 
-/** Tier 1 group definitions, in the order they appear on the page. */
+/** The heading of the entity records, which Tier 1 renders as a table. */
+export const ENTITIES_TITLE = "Entities";
+
+/**
+ * Served keys the page leaves out: the three category lists say which
+ * system_option categories sit on which Add / Modify sub-tab, and the tiers
+ * below already show that split, so as lists of their own they repeat it.
+ */
+export const TIER1_HIDDEN_KEYS = [
+  "option_categories",
+  "tag_categories",
+  "common_option_categories",
+];
+
+/**
+ * Tier 1 group definitions, in the order they appear on the page. The
+ * `entities` entry claims no key: it marks where the entity records table
+ * goes, and it is drawn whatever the endpoint served.
+ */
 export const TIER1_GROUPS = [
+  {
+    title: "Franchise",
+    keys: ["franchise_type", "franchise_expectation"],
+  },
+  {
+    title: "Media Type",
+    keys: ["media_type", "person_role"],
+  },
   // One group, not an "Airing Type" one beside it: the three airing-type
   // lists answer the same question the other four do - what kind of work is
   // this entry - and reading them apart made the answer look like two
@@ -35,6 +61,7 @@ export const TIER1_GROUPS = [
       "game_type",
     ],
   },
+  { title: ENTITIES_TITLE, entities: true },
   {
     title: "Region",
     keys: ["tv_region", "manga_region", "book_region"],
@@ -71,21 +98,6 @@ export const TIER1_GROUPS = [
   {
     title: "Production Status",
     keys: ["music_status", "music_type_status"],
-  },
-  {
-    title: "Franchise",
-    keys: ["franchise_type", "franchise_expectation"],
-  },
-  // Named apart from the tier itself, which /options calls Internal Keys.
-  {
-    title: "Media Types & Categories",
-    keys: [
-      "media_type",
-      "person_role",
-      "option_categories",
-      "tag_categories",
-      "common_option_categories",
-    ],
   },
 ];
 
@@ -227,17 +239,30 @@ function arrange(names, groups) {
 /**
  * Arrange the served enum keys into the sections Tier 1 renders.
  *
- * Returns `[{ title, keys }]` in display order. See `arrange`.
+ * Returns `[{ title, keys }]` in display order, with `{ title, entities: true }`
+ * where the entity records go. The category lists (TIER1_HIDDEN_KEYS) are
+ * dropped. See `arrange`.
  */
 export function groupTier1Keys(keys) {
-  const groups = TIER1_GROUPS.map((g) => ({
-    title: g.title,
-    members: g.keys,
-  }));
-  return arrange(keys, groups).map((s) => ({
-    title: s.title,
-    keys: s.members,
-  }));
+  const shown = keys.filter((key) => !TIER1_HIDDEN_KEYS.includes(key));
+  const keyed = TIER1_GROUPS.filter((g) => !g.entities);
+  const sections = arrange(
+    shown,
+    keyed.map((g) => ({ title: g.title, members: g.keys })),
+  ).map((s) => ({ title: s.title, keys: s.members }));
+
+  // Entities goes after the last keyed group declared before it that made it
+  // onto the page, or first when none did.
+  const before = TIER1_GROUPS.slice(
+    0,
+    TIER1_GROUPS.findIndex((g) => g.entities),
+  ).map((g) => g.title);
+  let at = 0;
+  sections.forEach((s, i) => {
+    if (before.includes(s.title)) at = i + 1;
+  });
+  sections.splice(at, 0, { title: ENTITIES_TITLE, entities: true });
+  return sections;
 }
 
 /**

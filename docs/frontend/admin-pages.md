@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1750,12 +1750,16 @@ it belongs to) is not drawn; until the counts arrive, the served
 
 No tier is one alphabetical wall: `lib/optionsPageGroups.js` sorts each into
 named groups, with everything unclaimed under a final **Other**. Tier 1
-(`TIER1_GROUPS`, keyed by enum name) puts the "what kind of work is this"
-lists together under Entry Type, files the game lists by the question they
-answer (`game_release_status` under Publication Status, `playing_status`
-under My Progress), keeps only the game_copy vocabularies in a **Game** group,
-and puts `media_type`, `person_role` and the three category lists under
-**Media Types & Categories**. Tiers 2-4 (`TIER2_GROUPS`, keyed by
+(`TIER1_GROUPS`, keyed by enum name) reads **Franchise**, **Media Type**
+(`media_type`, `person_role`), **Entry Type** (the "what kind of work is
+this" lists), **Entities**, **Region**, **Publication Status**, **My
+Progress**, **Game**, **Production Status**, then Other. It files the game
+lists by the question they answer (`game_release_status` under Publication
+Status, `playing_status` under My Progress) and keeps only the game_copy
+vocabularies in Game. The three category lists (`option_categories`,
+`tag_categories`, `common_option_categories`, `TIER1_HIDDEN_KEYS`) are not
+shown: the split of tiers 2-4 already is what they say. Entities is drawn
+whatever `/api/constants` serves. Tiers 2-4 (`TIER2_GROUPS`, keyed by
 `system_option.category`) read as Tags, Game, **H Genre**, Comic, Source &
 Platform, **Character**, then the common options' **Note Suggestion**,
 **Music**, **Needs Work** and **Studio & Publisher** - each tier showing the
@@ -1772,6 +1776,12 @@ entries the index can highlight. Grouping is presentation only - no business
 logic reads it. `TIER2_GROUPS` is not this page's alone: the Add / Modify /
 Delete category picker (`forms/OptionCategorySelect.jsx`) arranges its
 dropdown with the same `groupTier2Categories`.
+
+Each category table numbers its values by position in the dropdown, 1 to
+n - not by the stored `sort_order`, which most rows leave at 0. A category
+of more than ten values (`VISIBLE_VALUES`) shows its first ten and a **Show
+all (n)** button that opens every value in a popup; Escape, Close or a click
+outside closes it.
 
 ## /aliases (`Aliases.jsx`)
 
