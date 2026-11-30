@@ -686,17 +686,18 @@ entry.
 **Creating the missing franchise and series.** Every media type's Add save
 and Modify save (and Modify's Series save, for its franchise) goes through
 `useGroupQuickCreate` (`hooks/useGroupQuickCreate.jsx`). When the form names
-a franchise or a series that does not exist, it asks once, in
-`GroupCreateModal` ("Create new franchise and series", or just the one that
-is missing), before anything is written:
+a franchise or a series that does not exist, each new group gets its own
+`GroupCreateModal` ("Create new franchise", "Create new series") before it is
+written. When both are new, the franchise's comes first and the series' only
+after the franchise is created:
 
-- **The names that will be used, editable.** Each new group shows its five
-  name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
+- **The names that will be used, editable.** Each confirmation shows its
+  group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
   (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise from all five
   of the entry's names, a series from its EN, CN and Alt. A name the entry's
-  type does not carry starts blank. Confirm stays disabled while a group has
-  no name at all; names are trimmed and a blank one is sent as `null`. The
-  series section also quotes the text typed in the series box.
+  type does not carry starts blank. Confirm stays disabled while the group
+  has no name at all; names are trimmed and a blank one is sent as `null`.
+  The series confirmation also quotes the text typed in the series box.
 - **The franchise's types.** The type the media type implies (Anime for anime
   and anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
   H-Game, Hentai) is ticked and cannot be unticked; any other franchise type
@@ -706,10 +707,19 @@ is missing), before anything is written:
   comma-joined in vocabulary order (`"Anime, Manga"`). Modify's Series save
   has no implied type: it starts on Anime, with the typed franchise text as
   the EN name, and every mainstream type may be changed.
-- **Confirm** POSTs the franchise (`/api/franchise/`), then the series under
-  it (`/api/series/`), and the entry is saved into both. **Cancel** creates
-  nothing and the entry is not saved; a failed create says which group
-  failed and stops the save.
+- **Confirm** on the franchise POSTs it (`/api/franchise/`); confirm on the
+  series POSTs it (`/api/series/`) under the franchise, the new one when the
+  franchise was just created. The entry is then saved into both.
+- **Cancel** on the franchise creates nothing, asks nothing more, and the
+  entry is not saved. **Cancel** on the series, after the franchise was
+  created, keeps that franchise and does not save the entry. A failed create
+  says which group failed and stops the save the same way.
+- **The form is pointed at each group created**: its `franchise_id` /
+  `franchise_text` (and `series_id` / `series_text`) are set to the new row,
+  so a save that stopped after the franchise was created - the series
+  cancelled or failed, or the entry's own write failed - leaves the picker
+  on that franchise, and saving again asks only about the series rather than
+  creating the franchise twice.
 
 **Submit.** Validation (at least one name) → `POST` the entry
 (`api/endpoints.js resource(type).create()`) → `PUT /api/credits/<type>/<id>`

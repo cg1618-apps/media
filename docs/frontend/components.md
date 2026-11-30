@@ -51,7 +51,7 @@ src/
 | `hooks/useViewScope()` | The member-only reading surfaces as flags - `{ studio, publisher, person, character, search, randomPicker }`, one per `view.*` permission (`person` covers seiyuu, who are people, `character` covers identities) - plus `ownData` (`self.list`): whether the viewer keeps a list - its status, progress and plan flags, written through `/api/me` - and its own ratings, expectations, remarks on entries and groups, and book unit ratings and remarks, so whether there is one to draw (`has()` from `AuthContext`; all false outside an `AuthProvider`). A component that draws or fetches something a guest may not read asks this rather than spelling the key itself - see [pages.md, "The guest scope"](pages.md#the-guest-scope). |
 | `hooks/usePickerData(mode, typesKey)` | One random picker mode's entries (`{type, item}` over the types' lists, on the library pages' cache keys), its FilterDefs (every def flagged `personal: true` only with `self.list`, `ownData` - see [pages.md, "RandomPicker"](pages.md#randompicker--random--randomtype)), its stored default filters resolved against them (`["random-picker-defaults", mode]`; unreadable defaults count as none), and `defaultWeighted` (true unless saved off). Shared by the picker and Picker Defaults. |
 | `hooks/useFormDefaults` | `useFormDefaults()` is the query for the whole config (`GET /api/form-defaults/`, key `formDefaultsQueryKey()`), shared by `/defaults`, Add and Modify; `data` is undefined until it loads and on a failure, which every reader takes as the built-ins (`NO_FORM_DEFAULTS`). The query does not retry. `loadFormDefaults(queryClient)` reads it through the same cache for a page that seeds its forms before first paint, and never throws. Applies a config to a fresh form (`resolveDefaults`, `coerceToShape`). A stored select value its options do not offer is skipped, so it cannot sit hidden behind a blank select and be posted. Repeater defaults (source rows, game copies) arrive as arrays with any `system_id` stripped — a default row is a template that must insert, never update. The restricted source rows come from the picked prefill instead (`prefillPicks`, `startingSources`), and on h-comic from the region the form starts on. |
-| `hooks/useGroupQuickCreate({ showToast, onFranchiseCreated, onSeriesCreated })` | The Add and Modify saves' franchise and series creation: `createMissingGroups({ franchiseId, seriesId, franchise, series })` shows `GroupCreateModal` (rendered from `groupCreateModal`) when either group is to be created, POSTs the confirmed franchise and then the series under it, and answers their ids - or `null` when cancelled or a create failed. See [admin-pages.md](admin-pages.md), "Creating the missing franchise and series". |
+| `hooks/useGroupQuickCreate({ showToast, onFranchiseCreated, onSeriesCreated })` | The Add and Modify saves' franchise and series creation: `createMissingGroups({ franchiseId, seriesId, franchise, series, update })` shows one `GroupCreateModal` (rendered from `groupCreateModal`) per group to be created, the franchise's first, POSTs each as it is confirmed - the series under the franchise just created - writes each new group's id and display name into the form through `update(key, value)`, and answers their ids - or `null` when a confirmation was cancelled or a create failed. See [admin-pages.md](admin-pages.md), "Creating the missing franchise and series". |
 | `hooks/useGlobalMediaSearch(query)` | Debounced `/api/search/?q=&limit=10`, flattened to entry hits for pickers. |
 | `pages/plan/usePlanData` | The Plan page's lists (franchise, series and the twelve entry types - `h-comic`, `h-game` and `hentai` each fetched only for a session that can see it) plus `["plan-next"]`. |
 
@@ -904,8 +904,8 @@ columns.
   `MarkAiringModal`, `ReleaseDetailsModal` (the optional release date /
   broadcast slot / watch day prompt the detail pages' release button opens -
   see `pages.md`, Detail pages), `GroupCreateModal` (the confirmation an
-  entry's save shows before it creates the franchise and series it names -
-  editable names, the franchise's types; see
+  entry's save shows before it creates a franchise or a series it names,
+  one group per dialog - editable names, a franchise's types; see
   [admin-pages.md](admin-pages.md), "Creating the missing franchise and
   series"),
   `ConfirmModal` (a yes/no question in the same chrome - `title`, body as
@@ -1468,7 +1468,7 @@ under sticky division headers and the filter bar.
   listed, so the contents list exactly what this viewer was shown: no "My
   tracker" without `self.list`, no "Cast" with nobody cast, no "Watch
   orders" for an entry in no followed order. A `TocSection`'s `label` is
-  its own, not the card's title: the game page lists its 進度/待辦 Progress
+  its own, not the card's title: the game and h-game pages list its 進度/待辦 Progress
   and Todo slip as "進度/待辦" and its 分歧 Choices card as "分歧".
 - **The search page** writes its rows down too: the active tab's
   non-empty sections, from its `SECTIONS` list, each a `TocSection` with id

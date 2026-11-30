@@ -358,7 +358,8 @@ export default function Modify() {
   const setAllFranchises = (v) => setList("franchise", v);
   const setAllSeries = (v) => setList("series", v);
   // The franchise and series an entry's save creates when the form names
-  // ones that do not exist: one confirmation, names editable.
+  // ones that do not exist: one confirmation each, franchise first, names
+  // editable.
   const { createMissingGroups, groupCreateModal } = useGroupQuickCreate({
     showToast,
     onFranchiseCreated: (nf) => setAllFranchises((prev) => [...prev, nf]),
@@ -1408,6 +1409,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: ua,
       franchise: !franchiseId && af.franchise_text.trim()
         ? { names: entryGroupNames(af, "anime"), type: "Anime" }
         : null,
@@ -1561,6 +1563,7 @@ export default function Modify() {
     let franchiseId = sf.franchise_id;
     const groups = await createMissingGroups({
       franchiseId,
+      update: us,
       franchise: !franchiseId && sf.franchise_text.trim()
         ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: ["Anime"] }
         : null,
@@ -1649,6 +1652,7 @@ export default function Modify() {
     let franchiseId = amf.franchise_id;
     const groups = await createMissingGroups({
       franchiseId,
+      update: uam,
       franchise: !franchiseId && amf.franchise_text.trim()
         ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime" }
         : null,
@@ -1701,6 +1705,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: umm,
       franchise: !franchiseId && mmf.franchise_text.trim()
         ? { names: entryGroupNames(mmf, "movie"), type: "Movie" }
         : null,
@@ -1751,6 +1756,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: utv,
       franchise: !franchiseId && (tvmf.franchise_text || "").trim()
         ? { names: entryGroupNames(tvmf, "tv"), type: "TV" }
         : null,
@@ -1801,6 +1807,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: uc,
       franchise: !franchiseId && (cmf.franchise_text || "").trim()
         ? { names: entryGroupNames(cmf, "cartoon"), type: "Cartoon" }
         : null,
@@ -1858,6 +1865,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: umg,
       franchise: !franchiseId && (cmgf.franchise_text || "").trim()
         ? { names: entryGroupNames(cmgf, "manga"), type: "Manga" }
         : null,
@@ -1916,6 +1924,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: unv,
       franchise: !franchiseId && (cnvf.franchise_text || "").trim()
         ? { names: entryGroupNames(cnvf, "book"), type: "Book" }
         : null,
@@ -1982,6 +1991,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: ucm,
       franchise: !franchiseId && (ccmf.franchise_text || "").trim()
         ? { names: entryGroupNames(ccmf, "comic"), type: "Comic" }
         : null,
@@ -2073,6 +2083,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: ugm,
       franchise: !franchiseId && (cgmf.franchise_text || "").trim()
         ? { names: entryGroupNames(cgmf, "game"), type: "Game" }
         : null,
@@ -2132,6 +2143,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: uhc,
       franchise: !franchiseId && (chcf.franchise_text || "").trim()
         ? { names: entryGroupNames(chcf, "h_comic"), type: H_COMIC_FRANCHISE_TYPE }
         : null,
@@ -2188,6 +2200,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: uhg,
       franchise: !franchiseId && (chgf.franchise_text || "").trim()
         ? { names: entryGroupNames(chgf, "h_game"), type: H_GAME_FRANCHISE_TYPE }
         : null,
@@ -2238,6 +2251,7 @@ export default function Modify() {
     const groups = await createMissingGroups({
       franchiseId,
       seriesId,
+      update: uht,
       franchise: !franchiseId && (chtf.franchise_text || "").trim()
         ? { names: entryGroupNames(chtf, "hentai"), type: HENTAI_FRANCHISE_TYPE }
         : null,
