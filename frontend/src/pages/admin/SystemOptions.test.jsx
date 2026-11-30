@@ -91,7 +91,11 @@ describe("SystemOptions", () => {
 
   it("leaves out a person role the server does not count", async () => {
     renderPage();
-    await waitFor(() => expect(entityRow("Director")).toBeDefined());
+    // Until the counts arrive the served person_role list decides, and it may
+    // name club; wait for the counts, or this passes or fails on timing.
+    await waitFor(() =>
+      expect(entityRow("Director")?.querySelectorAll("td")[4]).toHaveTextContent(/^4$/),
+    );
     expect(entityRow("Club")).toBeUndefined();
   });
 
