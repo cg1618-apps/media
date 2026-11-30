@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 **What this is for.** The building blocks under `frontend/src/` that pages are
 assembled from: how data is fetched and cached, how auth and theme reach
@@ -188,7 +188,7 @@ is Noto Sans TC / Roboto, `--font-mono` Fira Code.
 | File | Holds |
 |---|---|
 | `mediaRegistry.js` | `MEDIA_CONFIG`: per type `statusField`, `apiEndpoint`, `navPath`, `statusType` (incl. collection/franchise/series). `statusType` is the status axis — `watch`, `read` or, for `game` and `h-game`, `play` (`statusField: "playing_status"`). `h-comic` (`read` axis), `h-game` (`play` axis) and `hentai` (`watch` axis) are registered like any other type; where they are drawn is decided by the gate below. Source for `endpoints.resource`. `MEDIA_TYPE_LABELS` / `mediaTypeLabel(type)` name a bare type key for display (the character page's groups, the entity libraries' Entry type chips). |
-| `navigation.js` | `LIBRARY_MEDIA_TYPE_PERMISSIONS` (the nine ordinary `media_type.*` keys) and `NAV_SECTIONS` (Library mega-panel, `requires` any of that list, its columns Groups, ACG, Reality - Movie, TV Show, Cartoon, Comic - and Entities - Studio, Publisher, Person, Character - left to right; Restricted; Track — Plan and Completions, each `self.list`; Explore — Statistics, `view.statistics`, Seasonal and Future Releases, each any of `LIBRARY_MEDIA_TYPE_PERMISSIONS`, and Random Picker, `view.random_picker`; Extras — Relations and Orders, then Quotes, Memes and Resources; then Entry — any of `manage.catalog` / `manage.images` —, Note — any of `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines`; System Options, Content Labels, Business Logic, External APIs, Alias Conversion —, System — `manage.pipelines`; the four pipeline pages, then a rule and Needs Work and Inbox, all three on `manage.requests` — and Admin — `admin.authz`), `activeItem`, `meets(has, needed)` (one permission, or any of a list), `visibleSections(sections, has, canSeeType, hasFeature)` (filters rows as well as sections — Extras carries Quotes and Memes on `feature: "quotes_memes"`, Resources on `manage.resources` and two `requires: "manage.catalog"` rows, Entry's rows each ask their own key, Note's three inventories (System Options, External APIs, Alias Conversion) ask `manage.options` and its Content Labels row carries `requires: ["admin.authz", "manage.catalog"]`, and the Restricted section's H-Comic, H-Game and Hentai rows carry `gatedType: "h-comic"` / `"h-game"` / `"hentai"`, each dropped unless `canSeeType` says yes for its own type; left out, every gated row is dropped, and with them the Restricted tab, which holds nothing else). |
+| `navigation.js` | `LIBRARY_MEDIA_TYPE_PERMISSIONS` (the nine ordinary `media_type.*` keys) and `NAV_SECTIONS` (Library mega-panel, `requires` any of that list, its columns Groups, ACG, Reality - Movie, TV Show, Cartoon, Comic - and Entities - Studio, Publisher, Person, Character - left to right; Restricted; Track — Plan and Completions, each `self.list`; Explore — Statistics, `view.statistics`, Seasonal and Future Releases, each any of `LIBRARY_MEDIA_TYPE_PERMISSIONS`, and Random Picker, `view.random_picker`; Extras — Relations and Orders, then Quotes and Memes; then Entry — any of `manage.catalog` / `manage.images` —, Note — any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines`; Resources, System Options, Content Labels, Business Logic, External APIs, Alias Conversion —, System — `manage.pipelines`; the four pipeline pages, then a rule and Needs Work and Inbox, all three on `manage.requests` — and Admin — `admin.authz`), `activeItem`, `meets(has, needed)` (one permission, or any of a list), `visibleSections(sections, has, canSeeType, hasFeature)` (filters rows as well as sections — Extras carries Quotes and Memes on `feature: "quotes_memes"` and two `requires: "manage.catalog"` rows, Entry's rows each ask their own key, Note's Resources row asks `manage.resources`, its three inventories (System Options, External APIs, Alias Conversion) ask `manage.options` and its Content Labels row carries `requires: ["admin.authz", "manage.catalog"]`, and the Restricted section's H-Comic, H-Game and Hentai rows carry `gatedType: "h-comic"` / `"h-game"` / `"hentai"`, each dropped unless `canSeeType` says yes for its own type; left out, every gated row is dropped, and with them the Restricted tab, which holds nothing else). |
 | `statusGroups.js` | `WATCHING_STATUS_GROUP`, `READING_STATUS_GROUP`, `PLAYING_STATUS_GROUP` (Paused and Temp Dropped are Stopped on all three), `AIRING_STATUS_CLS`; plus the picker groups (`STATUS_PICKER_GROUP`, `groupStatusOptions()`) that `components/ui/StatusOptions.jsx` renders as `<optgroup>`s. Filter buckets and picker groups are separate splits of the same vocabulary — and one `STATUS_PICKER_GROUP` map covers all three status axes, because no value means something different between them (Paused is Paused whether you watch, read or play). |
 | `entryFlags.js` | The flags each media type's Add and Modify form offers in the marks section: `ENTRY_FLAGS` (type → form keys, in order; cartoon has no `to_rewatch`, the gated types no `is_pinged`), `ENTRY_FLAG_LABELS` (`is_pinged` **Pin to dashboard**, the three plan-next columns **Plan Next**, the three redo columns **Redo**) and `entryFlagsFor(type)`. |
 | `planNextGroups.js` | Size buckets and labels — a hand-kept copy of `app/utils/plan_next_kinds.py`; keep them in sync. `game` and `h-game` have **no** `SIZE_GROUPS` entry (as `anime-movie` has an empty one): there is no count a game groups by, so each Plan tab renders one ungrouped list. Their `ALLOWED_SCOPES` are entry/series/franchise for both `next` and `rewatch`. `h-comic` and `hentai` are absent from `SIZE_GROUPS` the same way, and are queued at entry scope only for both kinds. |
@@ -892,9 +892,12 @@ columns.
   (`FAVORITE_READ_KEYS`).
   `AutoGrowTextarea` is the textarea for a note's short free text - every
   notes section's description, remark and list-item field, and the text
-  fields of `QuoteForm` and `MemeForm`. It opens `rows` high (2 by default),
-  fits its height to the text on every change, and stops at `max-h-80`, past
-  which it scrolls; manual resize is off. The height comes from `scrollHeight`
+  fields of `QuoteForm` and `MemeForm`, and a Resources item's body. It opens
+  `rows` high (2 by default), fits its height to the text on every change, and
+  stops at `max-h-80` (or the `maxHeight` class given), past which it scrolls.
+  Manual resize is off unless `resizable` is set; then the drag handle shows,
+  and once it has been dragged the box keeps that height rather than refitting
+  on the next keystroke. The height comes from `scrollHeight`
   rather than CSS `field-sizing: content`, which Firefox lacks. A singleton
   text section's large box keeps its fixed 10 rows and drag handle.
 - **`components/modals`** — `AnnouncementModal`,
@@ -989,8 +992,8 @@ columns.
 - **`components/resources`** — `ResourceTree` (the `/resources` tree: nested
   collapsible groups, items, and for a manage.catalog holder every add, edit,
   delete and move control, sharing drag state through a context) and
-  `ResourceMarkdown` (one item body through `react-markdown` + `remark-gfm`,
-  no raw HTML, links to a new tab, prose styled with token classes only).
+  `ResourceText` (one item body as plain text with its whitespace kept, every
+  http(s) URL in it a link to a new tab, nothing interpreted as markup).
 - **`components/picker`** — `ModeStrip` (the random picker's Franchise-plus-types strip: links on `/random`, buttons with an unsaved dot on `/random-defaults`) and `PickerWeights` (the picker's Weights tab, rendered from the tables in `lib/pickerWeights.js`).
 - **`components/relations`** — `RelationGraph`, `RelationNode`, `FanEdge`,
   `ConnectPopup`, `EdgeInspector`, `NodePanel`, `RelationForm`,
@@ -1464,7 +1467,9 @@ under sticky division headers and the filter bar.
   rendered nothing is left empty, collapses (`empty:hidden`) and is not
   listed, so the contents list exactly what this viewer was shown: no "My
   tracker" without `self.list`, no "Cast" with nobody cast, no "Watch
-  orders" for an entry in no followed order.
+  orders" for an entry in no followed order. A `TocSection`'s `label` is
+  its own, not the card's title: the game page lists its 進度/待辦 Progress
+  and Todo slip as "進度/待辦" and its 分歧 Choices card as "分歧".
 - **The search page** writes its rows down too: the active tab's
   non-empty sections, from its `SECTIONS` list, each a `TocSection` with id
   `search-<bucket>`. Its offset is the nav plus its own sticky header, and

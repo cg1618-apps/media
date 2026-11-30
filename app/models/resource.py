@@ -22,7 +22,7 @@ class ResourceNode(Base):
 
     The page is a single tree shared by the whole site - no owner, no author,
     no per-user copy. A `group` has a name and holds other nodes; an `item`
-    holds a Markdown body (a link, plain text, or text with inline links) and
+    holds a plain-text body (a link, plain text, or text with links in it) and
     optionally a heading. Groups nest to any depth, and groups and items share
     one ordering inside their parent, so the page is one table rather than a
     group table and an item table whose orders would have to be merged.
@@ -62,7 +62,7 @@ class ResourceNode(Base):
     kind = Column(String, nullable=False)
     # A group's name (required), or an item's optional heading.
     title = Column(String, nullable=True)
-    # An item's Markdown body (required). Always NULL on a group.
+    # An item's plain-text body (required). Always NULL on a group.
     content = Column(Text, nullable=True)
     # Order among the siblings of one parent, groups and items interleaved.
     sort_index = Column(Float, nullable=True)

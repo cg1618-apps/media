@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -1016,7 +1016,7 @@ above it.
 ## Resources — `/api/resources`
 
 The site-wide Resources page: one tree of groups and items (links, plain text,
-text with inline links). Reads and writes alike need `manage.resources`,
+text with links in it). Reads and writes alike need `manage.resources`,
 which only the `admin` and `super` roles hold: a guest and a `user` get
 **401** on every route. See [systems/resources.md](systems/resources.md).
 

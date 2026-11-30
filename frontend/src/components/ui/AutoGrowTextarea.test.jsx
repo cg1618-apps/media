@@ -26,7 +26,7 @@ afterEach(() => {
   else delete HTMLTextAreaElement.prototype.scrollHeight;
 });
 
-function Harness({ initial = "" }) {
+function Harness({ initial = "", ...props }) {
   const [value, setValue] = useState(initial);
   return (
     <AutoGrowTextarea
@@ -35,6 +35,7 @@ function Harness({ initial = "" }) {
       onChange={(e) => setValue(e.target.value)}
       className="border"
       style={{ borderStyle: "solid", borderWidth: `${BORDER}px` }}
+      {...props}
     />
   );
 }
@@ -63,5 +64,37 @@ describe("AutoGrowTextarea", () => {
     expect(box().className).toContain("resize-none");
     expect(box().className).toContain("max-h-80");
     expect(box().className).toContain("overflow-y-auto");
+  });
+
+  it("takes its own cap and keeps a drag handle when resizable", () => {
+    render(<Harness resizable maxHeight="max-h-96" />);
+    expect(box().className).toContain("resize-y");
+    expect(box().className).toContain("max-h-96");
+    expect(box().className).not.toContain("resize-none");
+    expect(box().className).not.toContain("max-h-80");
+  });
+
+  it("still grows with the text when resizable", () => {
+    render(<Harness resizable initial="one" />);
+    expect(box().style.height).toBe(fit(1));
+    fireEvent.change(box(), { target: { value: "one\ntwo\nthree" } });
+    expect(box().style.height).toBe(fit(3));
+  });
+
+  it("stops fitting its height once the handle has been dragged", () => {
+    render(<Harness resizable initial="one" />);
+    // A drag on the handle writes the new height inline, as a browser does.
+    box().style.height = "300px";
+    fireEvent.change(box(), { target: { value: "one\ntwo\nthree" } });
+    expect(box().style.height).toBe("300px");
+  });
+
+  it("refits after a drag when not resizable", () => {
+    // The mirror of the test above: without `resizable` the same inline height
+    // is overwritten, so the kept height there is the drag being honoured.
+    render(<Harness initial="one" />);
+    box().style.height = "300px";
+    fireEvent.change(box(), { target: { value: "one\ntwo\nthree" } });
+    expect(box().style.height).toBe(fit(3));
   });
 });
