@@ -15,6 +15,7 @@ live here so the format has exactly one implementation.
 
 import calendar
 import re
+from datetime import date
 from typing import Any, Dict, Optional, Tuple
 
 # The canonical shape. Mirrored by a CHECK constraint on every release column
@@ -84,6 +85,46 @@ def primary_release_value(media_type: str, entry) -> Optional[str]:
         if value:
             return value
     return None
+
+
+# The status column each type is released by, and the values meaning "not out
+# yet". Mirrors isUnreleased in frontend/src/lib/comingNext.js. The films and
+# games spell it release_status, each with its own vocabulary
+# (FILM_RELEASE_STATUSES, GAME_RELEASE_STATUSES - "Early Access" is playable,
+# so it is out); the reading types spell it serialization_status, where only
+# book's and manga's vocabulary has a not-yet value. Comic's and h-comic's has
+# none, so a set status always means out there.
+UNRELEASED_STATUS: Dict[str, Tuple[str, tuple]] = {
+    "anime": ("airing_status", ("Not Yet Aired",)),
+    "tv-show": ("airing_status", ("Not Yet Aired",)),
+    "cartoon": ("airing_status", ("Not Yet Aired",)),
+    "hentai": ("airing_status", ("Not Yet Aired",)),
+    "movie": ("release_status", ("Not Released",)),
+    "anime-movie": ("release_status", ("Not Released",)),
+    "game": ("release_status", ("Unreleased",)),
+    "h-game": ("release_status", ("Unreleased",)),
+    "manga": ("serialization_status", ("未出",)),
+    "book": ("serialization_status", ("未出",)),
+    "comic": ("serialization_status", ()),
+    "h-comic": ("serialization_status", ()),
+}
+
+
+def is_unreleased(media_type: str, entry, today: date) -> bool:
+    """
+    Whether the entry has not aired or released yet as of `today`.
+
+    The type's status column decides when set. An entry with no status falls
+    back to its primary release date lying after today, where a date missing
+    its day or month counts from the first of that period; an undated entry
+    with no status counts as out.
+    """
+    field, values = UNRELEASED_STATUS.get(media_type, (None, ()))
+    status = getattr(entry, field, None) if field else None
+    if status:
+        return status in values
+    key = sort_key(primary_release_value(media_type, entry))
+    return key is not None and key > (today.year, today.month, today.day)
 
 
 def is_valid(value: Any) -> bool:

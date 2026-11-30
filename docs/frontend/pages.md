@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -153,9 +153,9 @@ about styling.
 | `restricted` | Restricted | flat `items`, every row gated | H-Comic `/library/h-comic` (also matches `/h-comic`; `gatedType: "h-comic"`), H-Game `/library/h-game` (also matches `/h-game`; `gatedType: "h-game"`), Hentai `/library/hentai` (also matches `/hentai`; `gatedType: "hentai"`). Each is drawn only for a session that can see its type; a session that can see no gated type has every row dropped, so the tab itself is not drawn |
 | `track` | Track | flat `items` | Plan `/plan` (`requires: "self.list"` — see below), Completions `/completions` (`requires: "self.list"`). The account's own progress; a guest holds no `self.*` key, so the tab is not drawn |
 | `explore` | Explore | flat `items` | Seasonal `/seasonal` and Future Releases `/future-releases`, each `requires: LIBRARY_MEDIA_TYPE_PERMISSIONS` (any ordinary media type, so a guest's and a shared account's Explore hold both and the admin's neither), Statistics `/statistics` (`requires: "view.statistics"`, so super, user and shared and never a guest), and Random Picker `/random` (`requires: "view.random_picker"`; its `/random/<type>` pages light it too) |
-| `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`), Resources `/resources` (`requires: "manage.resources"`, so the admin and super only) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
+| `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
 | `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
-| `note` | Note | flat, `requires` any of `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
+| `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
 | `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask. Review Queue and Clean Orphans are not listed: the Control Center links to both |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
@@ -191,8 +191,8 @@ to the right end of the strip.
 A guest is therefore shown two tabs and the Guide link: Library, holding
 Groups, ACG and Reality, and Explore, holding Seasonal and Future Releases. A
 shared account's Explore adds the Random Picker and Statistics. The admin is
-shown no Library, Restricted, Track, Explore or Guide tab, Extras holding Resources alone,
-Entry holding Images alone, and Note, System and Admin in full.
+shown no Library, Restricted, Track, Explore, Extras or Guide tab, Entry holding
+Images alone, and Note, System and Admin in full.
 
 **`components/layout/Nav.jsx`** renders two rows: an "ink" row (logo → `/`,
 `<NavSearch/>`, session controls) and a paper tab strip. `<NavSearch/>`, the
@@ -462,7 +462,7 @@ headers and the filter bar already pin under the nav):
 | Anchor | Division | What it shows |
 |---|---|---|
 | `#announcements` | Announcement & Notes | Headed with the number posted. `AnnouncementBoard` cards (`components/info/AnnouncementBoard.jsx`); a clipped body expands into `AnnouncementModal`. Read-only on the catalogue dashboard; written on `/system` and on the admin's own page. |
-| `#schedule` | Weekly Schedule | The division header is the title alone. Every block in it counts its entries in its own title — **My Schedule (n)** — and draws nothing else at the right but the collapse toggle. Two `WeeklySchedule` blocks: **My Schedule** (`my_watch_day`, anime with `airing_status === "Airing"`; members only) and **Broadcast Schedule** (`broadcast_day` + `broadcast_time`, collapsible, collapsed by default). Only anime feed the schedule today. Sunday-first (`config/weekdays.js`), today highlighted and scrolled into the first visible column whenever a grid is drawn (on load, and on expanding a collapsed one), entries sort by `HH:MM` then name. Under them, **Coming next (n)** (`schedule-coming`, `components/tracker/ComingNext.jsx`), collapsed by default and drawn only for a viewer holding `self.list` — see below. Directly under it, **Followed orders (n)** (`schedule-follows`, `components/tracker/FollowedOrders.jsx`), gated and collapsed the same way: one row per followed order with its group, `done / total`, every step in progress and the step up next - the first pending, unskipped step at or above the follow's importance — see [../systems/orders.md](../systems/orders.md#what-is-next). |
+| `#schedule` | Weekly Schedule | The division header is the title alone. Every block in it counts its entries in its own title — **My Schedule (n)** — and draws nothing else at the right but the collapse toggle. Two `WeeklySchedule` blocks: **My Schedule** (`my_watch_day`, anime with `airing_status === "Airing"`; members only) and **Broadcast Schedule** (`broadcast_day` + `broadcast_time`, collapsible, collapsed by default). Only anime feed the schedule today. Sunday-first (`config/weekdays.js`), today highlighted and scrolled into the first visible column whenever a grid is drawn (on load, and on expanding a collapsed one), entries sort by `HH:MM` then name. Under them, **Coming next (n)** (`schedule-coming`, `components/tracker/ComingNext.jsx`), collapsed by default and drawn only for a viewer holding `self.list` — see below. Directly under it, **Followed orders (n)** (`schedule-follows`, `components/tracker/FollowedOrders.jsx`), gated and collapsed the same way: one row per followed order with its group, `done / total`, every step in progress and the step up next - the first pending, unskipped step at or above the follow's importance; when it is not released yet it carries a **Not released** chip, followed by the next released step or "No released entry ahead." — see [../systems/orders.md](../systems/orders.md#what-is-next). |
 | `#libraries` | Libraries | viewers without a list (guest, shared): one link per Library and Restricted nav row the viewer is shown, in rows — Groups, a rule, then Watch, Read and Play (see "The library links" above). Not drawn when there are none. |
 | `#recent` | Recently added | `view.random_picker` without a list (shared): one section per visible type, newest first — anime two rows, every other type one. |
 | `#pinged` | Pinged (Watching · Reading · Playing) | members only. Every entry the viewer has pinned (`is_pinged`), whatever its status, grouped into three **soft sections** — Watching, Reading, Playing — each an eyebrow on a dotted rule (`Watching · 3`), the way a type eyebrow groups a sub-section's cards. A soft section reads its division's own sorted, filtered list, so its pins keep that division's order and follow the type filter; one with no pins is not drawn, and with none at all the division says so. The soft sections are not anchors: the contents lists Pinged alone. The cards are each type's own dashboard card (a local `TrackerCard` picks it), steppers included, and list view draws one `DashboardTable` per soft section. A pinned entry is still drawn in its own division as well. |
@@ -1533,7 +1533,7 @@ so the first available tab is re-picked (Collection keeps "Franchises").
 | Hero badges | `TierBadge` with `franchise_type`, names, my_rating, "{x} Expectation" (these two, here and on the other two hubs, the viewer's own and drawn only for a holder of `self.list`), eyebrow "Franchise · {types} · {n} entries" (no completion percentage), a lineage row with the parent collection link only when there is one and "Series {n}" only when n > 0 (the row is gone when neither), "Plan Next: {type} ({bucket})", "To Redo · {type}" (the rewatch mark is called **To Redo** on the franchise hub only), the cover's completed/total footer | same shape with `series_expectation`, "To Rewatch/Reread/Replay" chips, parent franchise link | eyebrow "Collection", names, my_rating — no franchise count and no expectation chip; the expectation is edited in Personal Status |
 | Content labels | the franchise's OWN labels as `ContentLabelChips`, with a note that they hide its series and entries; no row when it carries none | the series' own, noting they hide its entries | the collection's own, noting they hide every franchise, series and entry in it |
 | Personal Status controls | Overall Rating and Expectation selects for a holder of `self.list` (`PUT /api/me/ratings/franchise/{id}`); for an admin, **Plan Next** `SizeGroupControls` (per-type checkbox + derived/manual size-group select → PATCH `size_group_manual`), one row per type the franchise's `franchise_type` offers, that it holds entries for, and that `scopesFor("next", type)` allows at franchise scope - the whole field is absent when none qualifies - and rewatch `PlanKindToggles` | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/series/{id}`); rewatch `PlanKindToggles scope="series"` for an admin (no size groups at series level) | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/collection/{id}`) |
-| Related | **Related franchises** (`RelatedRecords type="franchise"`) under the hero: each related franchise as a link with this franchise's remark; an admin edits the list in place, and every franchise on it offers an **Also related to** tick for each franchise above it - all ticked on one added in this edit, and on one already there ticked where the two are related now - so a pair is related or unrelated in the same save (the studio and publisher pages' **Related companies** box does the same). Drawn for a reader only when something is related | **Related series** (`RelatedRecords type="series"`) under the hero, the franchise's box one tier down: related series only, each with this series' remark | none |
+| Related | **Related franchises** (`RelatedRecords type="franchise"`) under the hero: each related franchise as a link with this franchise's remark; an admin edits the list in place, and every franchise on it offers an **Also related to** tick for each other franchise on it - one tick per pair, shown ticked or unticked on both of its rows alike; all ticked on one added in this edit, and on one already there ticked where the two are related now - so a pair is related or unrelated in the same save (the studio and publisher pages' **Related companies** box does the same). Drawn for a reader only when something is related | **Related series** (`RelatedRecords type="series"`) under the hero, the franchise's box one tier down: related series only, each with this series' remark | none |
 | Tabs | "Media" (counted): Anime, Anime Movies, Manga, Book, Comic, Movies, TV Shows, Cartoons, **Game** (sorted by `release_date` ascending) - the last ungated tab - then **H-Comic**, **H-Game** and **Hentai** (each by `series_number`, then release date; the H-Comic, H-Game and Hentai tabs each allowed by any type of the restricted family) — shown when `franchise_type` allows *and* the list is non-empty; "Extras": Characters (only with `view.character`), Order, Relations, Notes. Every media tab's My rating sort is offered only with `self.list` | Media tabs by non-empty list only; same extras, and the Relations tab gives an admin "Edit relations" → `/relations?owner=series:{id}` | "Members" → Franchises (`FranchiseCard`s), sorted `title` (default) \| `my_rating` \| `expectation` through `compareGroups`, the last two only with `self.list`, by the shared `SortControl` with its direction button; extras Order, Relations, Notes |
 
 Plan toggles call `POST /api/plan-next/` `{ media_type, scope, kind, target_id }`
@@ -1759,7 +1759,9 @@ Top to bottom:
    `FollowedOrderPanel` (the viewer's followed orders that step
    through this entry: order, group, step N / total and the follow's
    importance, then the direct next step and, under "Coming up", the next
-   Recommended and/or Essential steps, each with a skip toggle - see
+   Recommended and/or Essential steps, each with a skip toggle; a next step
+   not released yet carries a **Not released** chip, followed by the next
+   released step or "No released entry ahead." - see
    [../systems/orders.md](../systems/orders.md#what-is-next);
    nothing when none does, or for a viewer without `self.list`; its eyebrow
    reads "Following order" on every type), the tracker,
@@ -2067,7 +2069,10 @@ section blocks, list remark) and "Other orders for {owner}". The header's
 `FollowOrderButton` carries the follow's importance picker. For a viewer who
 follows the order, every step of the guide has a **Skip** / **Skipped**
 toggle beside it (`OrderGuide`'s `skips`, read from `GET /api/order/follows`),
-and a skipped step's row is dimmed.
+a skipped step's row is dimmed, and the guide's filter strip adds **Hide
+skipped (n)**, which hides those steps while every other step keeps its number
+from the whole order. **Clear all** ends the strip while any filter is on —
+the type pick, the importance filter or Hide skipped — and resets all three.
 `MediaTypeFilter` is the scope above the title drawn as type pills, in the
 dashboard type filter's pill style. On a cross-type order it reads
 "Cross-type" then **All** plus one toggle pill per type in the order. Picking a
@@ -2589,7 +2594,7 @@ by `invalidateQueries` on the grouped key.
 ### Resources — `/resources`
 
 Files `pages/public/Resources.jsx`, `components/resources/ResourceTree.jsx`,
-`components/resources/ResourceMarkdown.jsx`, helpers `lib/resourceTree.js`,
+`components/resources/ResourceText.jsx`, helpers `lib/resourceTree.js`,
 writes `api/mutations/useResourceMutations.js`. One site-wide page of notes,
 the admin's and super's alone: the route, the nav row and every
 `/api/resources` call ask `manage.resources`, and its holder also gets every
@@ -2602,17 +2607,21 @@ that order and sorts nothing.
   open by default, collapse state not kept). Top-level groups are bordered
   slips with an `h2`; each level down is indented behind a rule and one
   heading level deeper, capped at `h6`. An item shows its optional title and
-  its Markdown `content` through `ResourceMarkdown` (`react-markdown` +
-  `remark-gfm`: inline links, autolinked bare URLs, lists, tables). Raw HTML is
-  dropped, a `javascript:` link renders without an executable href, and every
-  link opens in a new tab with `rel="noopener noreferrer"`. Why Markdown:
-  [decisions](../notes/decisions/2026-09-28-resources-body-is-markdown.md).
+  its `content` through `ResourceText`: plain text, newlines and spacing kept
+  as typed, every `http://` / `https://` URL a link (trailing sentence
+  punctuation, and a `)` that closes no `(` inside the URL, stay outside it).
+  Nothing is interpreted as Markdown or HTML, a `javascript:` URL stays text,
+  and every link opens in a new tab with `rel="noopener noreferrer"`. Why
+  plain text:
+  [decisions](../notes/decisions/2026-11-30-resources-body-is-plain-text.md).
 - **Editing** (`has("manage.resources")`, which every reader of the page
   holds; the server refuses writes from anyone else). **Add group** at the top; **Add item** / **Add subgroup** at
   the foot of every group; every row has a grip on its left, and its hover
   toolbar has a **Move to…** list, **Edit** and **Delete**. Edit is inline: a group's
-  title, or an item's title and a Markdown textarea with a Write / Preview
-  switch. Delete asks in `ConfirmModal`, and for a group says what goes with
+  title, or an item's title and a plain-text box that opens five rows high,
+  grows with the text up to `max-h-96` and then scrolls (`AutoGrowTextarea`
+  with `resizable`); its handle can still be dragged, and once it has been the
+  box keeps the dragged height. Delete asks in `ConfirmModal`, and for a group says what goes with
   it ("3 items and 1 subgroup"). POST `/api/resources`, PATCH
   `/api/resources/{id}`, DELETE `/api/resources/{id}`.
 - **Moving.** Every move is one PATCH `/api/resources/reorder` with

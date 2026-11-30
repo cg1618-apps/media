@@ -87,10 +87,41 @@ def test_introduction_is_shaped_like_analysis():
     assert intro.owners == analysis.owners
 
 
-@pytest.mark.parametrize("owner", ["game", "h-game", "anime", "movie", "series"])
+@pytest.mark.parametrize("owner", ["anime", "movie", "book", "series"])
 def test_introduction_opens_the_reviews_card(owner):
     reviews = [s.key for s in sections_out(owner) if s.group == "reviews"]
     assert reviews[0] == "introduction", reviews
+    assert "intro_group" not in {s.group for s in sections_out(owner)}
+
+
+@pytest.mark.parametrize(
+    ("owner", "expected"),
+    [
+        ("game", ["introduction", "beginner", "gameplay_systems"]),
+        ("h-game", ["introduction", "gameplay_systems"]),
+    ],
+)
+def test_a_game_reads_introduction_in_its_own_card(owner, expected):
+    assert [s.key for s in sections_out(owner) if s.group == "intro_group"] == expected
+    reviews = [s.key for s in sections_out(owner) if s.group == "reviews"]
+    assert "introduction" not in reviews
+    assert reviews[0] == "advantages", reviews
+
+
+@pytest.mark.parametrize("owner", ["game", "h-game"])
+def test_the_introduction_card_renders_above_the_reviews_card(owner):
+    # Card order is the first appearance of each group in registry order.
+    groups = []
+    for s in sections_out(owner):
+        if s.group and s.group not in groups:
+            groups.append(s.group)
+    assert groups.index("intro_group") == groups.index("reviews") - 1, groups
+
+
+def test_the_introduction_group_is_labelled():
+    group = ns.group_by_key("intro_group")
+    assert group is not None
+    assert group.label == "介紹 Introduction"
 
 
 @pytest.mark.parametrize("owner", ["h-comic", "hentai"])

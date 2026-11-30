@@ -19,7 +19,7 @@ import { MEDIA_CONFIG } from "../../config/mediaRegistry";
 import { IMPORTANCE_CHIPS, statusChip } from "../../config/orderColors";
 import { useViewScope } from "../../hooks/useViewScope";
 import { getCoverUrl, FALLBACK_SVG, focusStyle, thumbUrl } from "../../lib/covers";
-import { Chip, Eyebrow } from "../ui/primitives";
+import { Chip, ClearAllButton, Eyebrow } from "../ui/primitives";
 import LazyImage from "../ui/LazyImage";
 import SkipToggle from "./SkipToggle";
 
@@ -490,8 +490,13 @@ const FILTERS = [
  * order, so step 7 stays step 7.
  *
  * `skips` is `{ listId, skipped }` - the followed order's id and a Set of the
- * step ids the follower skips - and draws a skip toggle beside every step.
- * Left out, the guide draws none.
+ * step ids the follower skips - and draws a skip toggle beside every step,
+ * plus a Hide skipped toggle that, like a type filter, keeps every step's
+ * number from the whole order. Left out, the guide draws neither.
+ *
+ * `onTypeFilterChange`, when given, lets the guide's Clear all reset the
+ * page's type filter along with its own filters, so the page's whole filter
+ * set clears at once.
  */
 export default function OrderGuide({
   list,
@@ -500,35 +505,55 @@ export default function OrderGuide({
   fullHref,
   colourCoded = false,
   typeFilter = null,
+  onTypeFilterChange,
   skips = null,
 }) {
   const [filter, setFilter] = useState("all");
+  const [hideSkippedPicked, setHideSkipped] = useState(false);
   const { ownData } = useViewScope();
+  // Only a follower has skips to hide; an unfollow drops the filter with them.
+  const hideSkipped = hideSkippedPicked && !!skips;
 
   const items = useMemo(() => list?.items || [], [list]);
   const optionalCount = items.filter((i) => i.importance === "Optional").length;
   const essentialCount = items.filter(
     (i) => i.importance === "Essential"
   ).length;
+  const skippedCount = skips
+    ? items.filter((i) => skips.skipped.has(i.system_id)).length
+    : 0;
 
-  // Each step's place in the whole order, read when a type filter is on.
+  // Each step's place in the whole order, read when a type filter or Hide
+  // skipped is on.
   const placeOf = useMemo(
     () => new Map(items.map((item, i) => [item, i + 1])),
     [items]
   );
+  const keepsNumbers = !!typeFilter || hideSkipped;
 
   const visible = useMemo(() => {
-    const ofType = typeFilter
+    let rows = typeFilter
       ? items.filter((i) => i.media_type === typeFilter)
       : items;
+    if (hideSkipped) {
+      rows = rows.filter((i) => !skips.skipped.has(i.system_id));
+    }
     if (filter === "essentials") {
-      return ofType.filter((i) => i.importance === "Essential");
+      return rows.filter((i) => i.importance === "Essential");
     }
     if (filter === "no-optional") {
-      return ofType.filter((i) => i.importance !== "Optional");
+      return rows.filter((i) => i.importance !== "Optional");
     }
-    return ofType;
-  }, [items, filter, typeFilter]);
+    return rows;
+  }, [items, filter, typeFilter, hideSkipped, skips]);
+
+  const anyFilterOn = filter !== "all" || hideSkipped || !!typeFilter;
+  const clearAll = () => {
+    setFilter("all");
+    setHideSkipped(false);
+    onTypeFilterChange?.(null);
+  };
+  const showImportance = optionalCount > 0 || essentialCount > 0;
 
   // The cap applies to what the active filter leaves, so "Essentials only" on
   // a long order can still fit inline without truncation.
@@ -541,9 +566,9 @@ export default function OrderGuide({
   const blocks = useMemo(
     () =>
       buildBlocks(shown, list?.sections, {
-        numberOf: typeFilter ? (item) => placeOf.get(item) : undefined,
+        numberOf: keepsNumbers ? (item) => placeOf.get(item) : undefined,
       }),
-    [shown, list?.sections, typeFilter, placeOf]
+    [shown, list?.sections, keepsNumbers, placeOf]
   );
 
   if (!list) return null;
@@ -577,39 +602,60 @@ export default function OrderGuide({
 
       {/*
         Only worth showing when a filter would actually change the list: a
-        guide whose steps are all Normal has nothing to narrow to.
+        guide whose steps are all Normal has nothing to narrow to, and Hide
+        skipped is a follower's alone. Clear all ends the strip and also
+        resets the page's type filter.
       */}
-      {(optionalCount > 0 || essentialCount > 0) && (
-        <div className="inline-flex items-center mb-3 border border-border-strong divide-x divide-border-strong">
-          {FILTERS.map((f) => {
-            // Each option is hidden unless it has something to act on, so a
-            // guide with optional steps but no essential ones does not offer
-            // an "Essentials only" view that would come back empty.
-            if (f.key === "no-optional" && optionalCount === 0) return null;
-            if (f.key === "essentials" && essentialCount === 0) return null;
-            const count =
-              f.key === "no-optional"
-                ? optionalCount
-                : f.key === "essentials"
-                  ? essentialCount
-                  : null;
-            return (
-              <button
-                key={f.key}
-                type="button"
-                aria-pressed={filter === f.key}
-                onClick={() => setFilter(f.key)}
-                className={`font-mono text-[11px] px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  filter === f.key
-                    ? "bg-brand-soft text-brand"
-                    : "text-text-muted hover:text-text"
-                }`}
-              >
-                {f.label}
-                {count != null && ` (${count})`}
-              </button>
-            );
-          })}
+      {(showImportance || skips || anyFilterOn) && (
+        <div className="flex flex-wrap items-center gap-3 mb-3">
+          {showImportance && (
+            <div className="inline-flex items-center border border-border-strong divide-x divide-border-strong">
+              {FILTERS.map((f) => {
+                // Each option is hidden unless it has something to act on, so a
+                // guide with optional steps but no essential ones does not offer
+                // an "Essentials only" view that would come back empty.
+                if (f.key === "no-optional" && optionalCount === 0) return null;
+                if (f.key === "essentials" && essentialCount === 0) return null;
+                const count =
+                  f.key === "no-optional"
+                    ? optionalCount
+                    : f.key === "essentials"
+                      ? essentialCount
+                      : null;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    aria-pressed={filter === f.key}
+                    onClick={() => setFilter(f.key)}
+                    className={`font-mono text-[11px] px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      filter === f.key
+                        ? "bg-brand-soft text-brand"
+                        : "text-text-muted hover:text-text"
+                    }`}
+                  >
+                    {f.label}
+                    {count != null && ` (${count})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {skips && (
+            <button
+              type="button"
+              aria-pressed={hideSkipped}
+              onClick={() => setHideSkipped((v) => !v)}
+              className={`font-mono text-[11px] px-2.5 py-1 border border-border-strong transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                hideSkipped
+                  ? "bg-brand-soft text-brand"
+                  : "text-text-muted hover:text-text"
+              }`}
+            >
+              Hide skipped ({skippedCount})
+            </button>
+          )}
+          <ClearAllButton active={anyFilterOn} onClick={clearAll} className="ml-auto" />
         </div>
       )}
 
@@ -626,7 +672,8 @@ export default function OrderGuide({
       {/*
         Numbering follows the visible rows, so hiding optional steps renumbers
         1..N instead of leaving gaps the reader has to mentally close (a type
-        filter is the exception: it keeps the whole order's numbers) — and it
+        filter and Hide skipped are the exception: they keep the whole order's
+        numbers) — and it
         runs straight through the parts rather than restarting inside each one,
         because the reader counts steps, not steps-within-a-part.
       */}

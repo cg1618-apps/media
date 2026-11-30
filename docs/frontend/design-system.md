@@ -1,6 +1,6 @@
 # Design system — "the archive"
 
-Last verified: 2026-11-26
+Last verified: 2026-11-30
 
 The UI is styled as a physical media archive: paper, ink, index slips,
 spine labels and a rating stamp. It replaced the generic dashboard look
@@ -169,8 +169,7 @@ counts). `h1` is display by default.
    which aborts the request. An image already on screen when it mounts loads
    at once, so a detail page's cover does not wait and there is no
    above-the-fold exception. Without an `IntersectionObserver` (jsdom) it
-   hands `src` over straight away, with `loading="lazy"`. Markdown bodies
-   (`ResourceMarkdown`) draw their images through it too.
+   hands `src` over straight away, with `loading="lazy"`.
    `src/lazy-images.test.js` guards this: no `<img` outside
    `LazyImage.jsx`. The library grids also draw their cards a batch at a
    time - 60, then 60 more as the end of the grid nears the screen - through

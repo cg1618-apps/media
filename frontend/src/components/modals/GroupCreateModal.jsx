@@ -1,12 +1,14 @@
-// Frontend: confirms the franchise and series an entry's save will create.
+// Frontend: confirms one franchise or series an entry's save will create.
 //
 // An Add or Modify form that names a franchise or series which does not exist
 // asks here before the entry is saved, so neither is minted without a yes.
-// The dialog shows what will be written, as editable fields: each group's
-// five names, filled from the entry's (lib/groupQuickCreate.js), and the
-// franchise's types - the one the entry's media type implies is ticked and
-// cannot be unticked, and any other type of its family may be added. Confirm
-// hands back the edited names and types; nothing is created until then.
+// Each new group gets its own confirmation (hooks/useGroupQuickCreate.jsx
+// asks for the franchise first, then the series). The dialog shows what will
+// be written, as editable fields: the group's five names, filled from the
+// entry's (lib/groupQuickCreate.js), and for a franchise its types - the one
+// the entry's media type implies is ticked and cannot be unticked, and any
+// other type of its family may be added. Confirm hands back the edited names
+// (and types); nothing is created until then.
 //
 // It asks nothing else: an expectation is the viewer's own, set on the
 // group's page, and a 備註 Remark is added in its Notes card once it exists.
@@ -79,72 +81,61 @@ function TypeChoices({ offered, types, locked, onChange }) {
 }
 
 /**
- * `franchise` - `{ names, types, lockedTypes }`, or null when the entry's
- * franchise exists. `series` - `{ names, text }`, or null likewise.
- * `franchiseTypes` - the types the franchise may be given.
- * `onConfirm({ franchise: { names, types } | null, series: { names } | null })`.
+ * `kind` - "franchise" or "series".
+ * `group` - `{ names, text }`, plus `{ types, lockedTypes }` for a franchise;
+ *   `text` is what was typed in the picker, quoted for a series.
+ * `franchiseTypes` - the types a franchise may be given.
+ * `onConfirm({ names })` for a series, `onConfirm({ names, types })` for a franchise.
  */
 export default function GroupCreateModal({
-  franchise,
-  series,
+  kind,
+  group,
   franchiseTypes = [],
   onConfirm,
   onCancel,
 }) {
-  const [franchiseNames, setFranchiseNames] = useState(franchise?.names);
+  const isFranchise = kind === "franchise";
+  const label = isFranchise ? "Franchise" : "Series";
+  const [names, setNames] = useState(group.names);
   const [types, setTypes] = useState(() =>
-    franchise ? orderTypes([...franchise.types, ...(franchise.lockedTypes ?? [])], franchiseTypes) : [],
+    isFranchise
+      ? orderTypes([...(group.types ?? []), ...(group.lockedTypes ?? [])], franchiseTypes)
+      : [],
   );
-  const [seriesNames, setSeriesNames] = useState(series?.names);
-
-  const title = franchise && series ? "franchise and series" : franchise ? "franchise" : "series";
-  const ready =
-    (!franchise || hasAnyName(franchiseNames)) && (!series || hasAnyName(seriesNames));
+  const ready = hasAnyName(names);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Create new ${title}`}
+        aria-label={`Create new ${kind}`}
         className="bg-surface border border-border shadow-xl max-w-lg w-full mx-4 max-h-[90vh] flex flex-col overflow-hidden"
       >
         <div className="px-6 py-3 border-b border-border">
-          <h3 className={sectionTitleCls}>
-            Create new {title}
-          </h3>
+          <h3 className={sectionTitleCls}>Create new {kind}</h3>
         </div>
         <div className="px-6 py-5 space-y-6 overflow-y-auto">
-          <p className="text-sm text-text-muted">
-            Filled in from the entry&apos;s names. Edit them as needed; nothing
-            is created until you confirm, then the entry is saved.
-          </p>
-          {franchise && (
-            <section className="space-y-3">
-              <Eyebrow as="h4">Franchise</Eyebrow>
-              <NameFields kind="Franchise" names={franchiseNames} onChange={setFranchiseNames} />
+          <section className="space-y-3">
+            <Eyebrow as="h4">{label}</Eyebrow>
+            {!isFranchise && group.text && (
+              <p className="text-sm text-text-muted">
+                &quot;<span className="font-semibold text-text">{group.text}</span>&quot;
+                does not match any existing series.
+              </p>
+            )}
+            <NameFields kind={label} names={names} onChange={setNames} />
+            {isFranchise && (
               <TypeChoices
                 offered={franchiseTypes}
                 types={types}
-                locked={franchise.lockedTypes ?? []}
+                locked={group.lockedTypes ?? []}
                 onChange={setTypes}
               />
-            </section>
-          )}
-          {series && (
-            <section className="space-y-3">
-              <Eyebrow as="h4">Series</Eyebrow>
-              {series.text && (
-                <p className="text-sm text-text-muted">
-                  &quot;<span className="font-semibold text-text">{series.text}</span>&quot;
-                  does not match any existing series.
-                </p>
-              )}
-              <NameFields kind="Series" names={seriesNames} onChange={setSeriesNames} />
-            </section>
-          )}
+            )}
+          </section>
           {!ready && (
-            <p className="text-sm text-danger">Give each new group at least one name.</p>
+            <p className="text-sm text-danger">Give the new {kind} at least one name.</p>
           )}
         </div>
         <div className="px-6 py-3 border-t border-border flex gap-2 justify-end">
@@ -152,12 +143,7 @@ export default function GroupCreateModal({
           <Button
             kind="primary"
             disabled={!ready}
-            onClick={() =>
-              onConfirm({
-                franchise: franchise ? { names: franchiseNames, types } : null,
-                series: series ? { names: seriesNames } : null,
-              })
-            }
+            onClick={() => onConfirm(isFranchise ? { names, types } : { names })}
           >
             Create and proceed
           </Button>

@@ -174,8 +174,47 @@ describe("RelatedRecords on a studio", () => {
     expect(within(pea).getByRole("checkbox", { name: "Studio Bee" })).toBeChecked();
     expect(within(sea).getByRole("checkbox", { name: "Studio Bee" })).not.toBeChecked();
     expect(within(sea).getByRole("checkbox", { name: "Pub Pea" })).not.toBeChecked();
-    // The first record has nothing above it.
-    expect(screen.queryByRole("group", { name: "Also relate Studio Bee to" })).toBeNull();
+    // The first record offers every record below it too.
+    const bee = screen.getByRole("group", { name: "Also relate Studio Bee to" });
+    expect(within(bee).getByRole("checkbox", { name: "Pub Pea" })).toBeChecked();
+    expect(within(bee).getByRole("checkbox", { name: "Studio Sea" })).not.toBeChecked();
+  });
+
+  it("shows one pair's tick on both of its rows, and sends it once", async () => {
+    related = [
+      { ...ref("studio", "b", "Studio Bee"), related_to: [{ kind: "publisher", id: "p" }] },
+      { ...ref("publisher", "p", "Pub Pea"), related_to: [{ kind: "studio", id: "b" }] },
+      { ...ref("studio", "c", "Studio Sea"), related_to: [] },
+    ];
+    const user = userEvent.setup();
+    mount(true);
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    const bee = screen.getByRole("group", { name: "Also relate Studio Bee to" });
+    const pea = screen.getByRole("group", { name: "Also relate Pub Pea to" });
+    const sea = screen.getByRole("group", { name: "Also relate Studio Sea to" });
+    // Ticked on the earlier row, shown on the later one.
+    await user.click(within(bee).getByRole("checkbox", { name: "Studio Sea" }));
+    expect(within(sea).getByRole("checkbox", { name: "Studio Bee" })).toBeChecked();
+    // Unticked on the earlier row, shown on the later one.
+    await user.click(within(bee).getByRole("checkbox", { name: "Pub Pea" }));
+    expect(within(pea).getByRole("checkbox", { name: "Studio Bee" })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+    expect(putBodies[0].body.relations).toEqual([
+      { kind: "studio", id: "b", remark: null },
+      {
+        kind: "publisher",
+        id: "p",
+        remark: null,
+        not_related_to: [{ kind: "studio", id: "b" }],
+      },
+      {
+        kind: "studio",
+        id: "c",
+        remark: null,
+        also_related_to: [{ kind: "studio", id: "b" }],
+      },
+    ]);
   });
 
   it("unrelates an unticked pair and relates a newly ticked one", async () => {
@@ -283,16 +322,14 @@ describe("RelatedRecords on a series", () => {
 });
 
 describe("alsoRelatedTargets", () => {
-  // Each pair is offered once - on the later row - so one tick decides it and
-  // the two rows can never disagree.
-  it("offers every record the records above it", () => {
+  it("offers every record every other record on the list", () => {
     const draft = [
       ref("studio", "b", "Bee"),
       ref("studio", "c", "Sea"),
       { ...ref("studio", "d", "Dee"), isNew: true },
     ];
-    expect(alsoRelatedTargets(draft, 0)).toEqual([]);
-    expect(alsoRelatedTargets(draft, 1).map((r) => r.system_id)).toEqual(["b"]);
+    expect(alsoRelatedTargets(draft, 0).map((r) => r.system_id)).toEqual(["c", "d"]);
+    expect(alsoRelatedTargets(draft, 1).map((r) => r.system_id)).toEqual(["b", "d"]);
     expect(alsoRelatedTargets(draft, 2).map((r) => r.system_id)).toEqual(["b", "c"]);
   });
 });
@@ -314,6 +351,11 @@ describe("relationItem", () => {
   it("names every ticked pair on a record added in this edit", () => {
     const draft = [row("b"), row("c", { isNew: true })];
     expect(relationItem(draft, 1).also_related_to).toEqual([{ kind: "studio", id: "b" }]);
+  });
+
+  it("sends a pair on the later of its two rows only", () => {
+    const draft = [row("b"), row("c", { isNew: true })];
+    expect(relationItem(draft, 0)).toEqual({ kind: "studio", id: "b", remark: null });
   });
 });
 

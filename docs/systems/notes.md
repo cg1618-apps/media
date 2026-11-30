@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-11-26
+Last verified: 2026-11-30
 
 ## What this is for
 
@@ -103,9 +103,10 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 
 | Key | Label | Icon |
 | --- | --- | --- |
-| `reviews` | 評論&細節 Reviews & Details | `fa-comments` — for an h-comic or a hentai, only 大眾評價 and 我的評價 |
+| `intro_group` | 介紹 Introduction | `fa-book-open` — game and h-game only: 介紹 Introduction, then for game 新手 Beginner, then 玩法系統 Gameplay Systems. Renders above 評論. Keyed `intro_group` because a section already owns `introduction` |
+| `reviews` | 評論&細節 Reviews & Details | `fa-comments` — for an h-comic or a hentai, only 大眾評價 and 我的評價; for a game and an h-game it does not hold 介紹 |
 | `analysis_group` | 解析/解惑/討論 Analysis/Discussion | `fa-clapperboard` (keyed `analysis_group` because a section already owns `analysis`) |
-| `guides` | 攻略 Guides | `fa-map` — game and h-game only: gameplay systems, controls, guide notes, and for game also beginner and trivia. The way in, not the content |
+| `guides` | 攻略 Guides | `fa-map` — game and h-game only: controls, guide notes, and for game also trivia. The way in, not the content |
 | `builds` | 養成&流派 Builds & Growth | `fa-chart-simple` — game and h-game only: stats, classes, skills, builds, team composition |
 | `gear` | 物品 Items & Gear | `fa-sack-xmark` — game and h-game only: weapons, items, collectibles. **Not** keyed `items`: a section owns that key |
 | `compendium` | 圖鑑&名詞 Compendium & Terms | `fa-dragon` — game and h-game only: characters, enemies, game terms, and for game also player terms; for h-game also geography, last |
@@ -149,7 +150,7 @@ only) are in 圖鑑&名詞, read while playing; 劇情名詞
 Story Terms (places, factions, invented words the plot introduces) is in
 世界觀, beside the Lore it names, read while following the story. 玩法系統 Gameplay
 Systems — modes, enhancement and upgrade systems, the pull system, stages,
-style of play — is in 攻略, straight after 新手 Beginner: Beginner is the
+style of play — is in 介紹 Introduction, straight after 新手 Beginner: Beginner is the
 advice, this is the inventory of what the advice is about. All four share
 one spec, `_term_fields`: Chinese name (`title`), alternative name
 (`fields.name_alt`, named after the entry tables' `*_name_alt`), description.
@@ -160,10 +161,13 @@ not sourced, and a write-up worth keeping belongs in 攻略資源 Guide Resource
 `group` for named owner types, the same way `labels` and `kinds_by_owner`
 override their defaults, and `group_for(section, owner_type)` resolves it —
 `/api/notes/sections` serves the resolved value, so the page never learns that
-an override exists. **Four sections use it**, and a test pins the list: an
+an override exists. **Five sections use it**, and a test pins the list: an
 override puts the same rows in a different card, so a reader of
 `NOTE_SECTIONS` who sees `group=` and misses the override would be wrong about
-where a section lands. `analysis` and `easter_eggs` are below; `geography`
+where a section lands. `introduction` opens the 介紹 card on both game
+owners, above 評論, with 新手 and 玩法系統 beneath it — those two need no
+override, since every owner they have is a game; `analysis` and
+`easter_eggs` are below; `geography`
 renders in 圖鑑&名詞 for an h-game, which has no 世界觀, and `resources` joins
 資源&工具 on both game owners.
 
@@ -176,7 +180,7 @@ rendered for either. 彩蛋/致敬/細節 Easter Eggs/References/Details follows
 the last subsection of a game's 評論 and 解析 the one before it. H-comic and
 hentai have no 解析 at all, and no gated type has 彩蛋.
 
-**Card order is registry position.** `splitBlocks` walks `NOTE_SECTIONS` and emits one card per group in first-appearance order, so where a group's *first* section sits is the only thing deciding where its card lands. Today that reads: Notes → 評論 → 解析 → 攻略 → 劇情列表&任務 → 世界觀 → 待辦 → 音樂 → 名言&梗 → 資源 Resources → 問題 Questions.
+**Card order is registry position.** `splitBlocks` walks `NOTE_SECTIONS` and emits one card per group in first-appearance order, so where a group's *first* section sits is the only thing deciding where its card lands. Today that reads: Notes → 介紹 (game and h-game) → 評論 → 解析 → 攻略 → 劇情列表&任務 → 世界觀 → 待辦 → 音樂 → 名言&梗 → 資源 Resources → 問題 Questions.
 
 ### 劇情列表&任務 Story & Quests, and nesting
 
@@ -262,7 +266,7 @@ is all the author's.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `remark` | 備註 Remark | text_links | flat | All + entities | — | — | — | no | no | no |
 | `personal_notes` | 個人筆記 Personal Notes | text_links | flat | All + entities | — | — | — | no | no | no |
-| `introduction` | 介紹 Introduction | text_links | reviews (first) | All but h-comic, hentai | — | — | — | no | no | no |
+| `introduction` | 介紹 Introduction | text_links | reviews (first); **intro_group** (first) for game and h-game | All but h-comic, hentai | — | — | — | no | no | no |
 | `advantages` | 優點 Advantages (mixed, kind choice) | text_links | reviews | All but h-comic, hentai | — | — | — | no | no | no |
 | `disadvantages` | 缺點 Disadvantages (mixed, kind choice) | text_links | reviews | All but h-comic, hentai | — | — | — | no | no | no |
 | `double_edged` | 優缺點 (mixed, kind choice) | text_links | reviews | All but h-comic, hentai | — | — | — | no | no | no |
@@ -282,8 +286,8 @@ is all the author's.
 | `symmetry` | 對稱 Symmetry | text_links | analysis_group | same as foreshadowing | — | — | "Episode(s), e.g. ep 3" | no | no | no |
 | `speculation` | 猜測 Speculation | text_links | analysis_group | same as foreshadowing | — | — | "Episode(s), e.g. ep 3" | no | no | no |
 | `easter_eggs` | 彩蛋/致敬/細節 Easter Eggs/References/Details | text_links | analysis_group (**reviews** for game) | anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, game, series, franchise | free-text Group (`kind_is_group`), suggested from "Easter Egg Group" | — | "Episode(s), e.g. ep 3" (anime-movie, movie: "Scene, e.g. 1:02:30"; manga, book: "Chapter(s), e.g. ch 6"; comic: "Issue(s), e.g. #3"; game: "Chapter / Part, e.g. Ch 3") | no | no | no |
-| `beginner` | 新手 Beginner | text_links | guides | game | — | — | — | no | no | no |
-| `gameplay_systems` | 玩法系統 Gameplay Systems | **structured** | guides | game, h-game | — | — | — | no | no | no |
+| `beginner` | 新手 Beginner | text_links | intro_group | game | — | — | — | no | no | no |
+| `gameplay_systems` | 玩法系統 Gameplay Systems | **structured** | intro_group | game, h-game | — | — | — | no | no | no |
 | `controls` | 操作 Controls | **structured** | guides | game, h-game | — | — | — | no | no | no |
 | `guide_notes` | 攻略筆記 Guide Notes | text | guides | game, h-game | — | — | — | no | no | no |
 | `trivia` | 小知識&技巧 Trivia & Tips | **structured** | guides | game | — | — | — | no | no | no |
@@ -335,7 +339,7 @@ is all the author's.
 | `quotes` | 名言 Quotes | external | quotes_memes | Entries only, but not H | — | — | — | — | — | — |
 | `memes` | 梗/迷因 Memes | external | quotes_memes | All but H | — | — | — | — | — | — |
 
-"game, h-game" is `GAME_OWNERS` (`("game", "h-game")`): a section written for games names it rather than `("game",)`, so a future game section reaches h-game by default, and its per-owner overrides (解析 inside 評論) are built over it with `_for_game_owners`. The sections marked "game" alone are the ones an h-game leaves out.
+"game, h-game" is `GAME_OWNERS` (`("game", "h-game")`): a section written for games names it rather than `("game",)`, so a future game section reaches h-game by default, and its per-owner overrides (介紹 in its own card, 解析 inside 評論) are built over it with `_for_game_owners`. The sections marked "game" alone are the ones an h-game leaves out.
 
 ### The gated types' notes
 
@@ -347,10 +351,11 @@ than everything their owner group would give them.
   Personal Reviews, which make up their whole 評論 card; they have no 介紹, 優點,
   缺點, 優缺點, 解析, Questions or 名言&梗.
 - **H-game** keeps game's notes less what does not describe how it plays:
-  - 評論: everything but 各章評論 and 彩蛋 - 介紹, 優點, 缺點, 優缺點, 大眾評價,
+  - 介紹: 介紹 and 玩法系統, no 新手.
+  - 評論: everything but 各章評論 and 彩蛋 - 優點, 缺點, 優缺點, 大眾評價,
     我的評價 and 解析.
   - Highlights: only `h_game_highlights`, not game's 神場景.
-  - 攻略: no 新手 or 小知識. 圖鑑&名詞: no 玩家術語.
+  - 攻略: no 小知識. 圖鑑&名詞: no 玩家術語.
   - 劇情列表&任務: the whole card, as a game has it.
   - No 世界觀 and no 名言&梗.
 

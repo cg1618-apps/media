@@ -1,7 +1,7 @@
 // /options lists every choice list in four tiers: the closed enums and the
 // entity records (Internal Keys), then system_option split as the Add / Modify
 // sub-tabs split it - System Options, Tags, Common Options.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,11 +18,13 @@ const option = (category, value, extra = {}) => ({
   ...extra,
 });
 
-const OPTIONS = [
-  option("Genre Main", "奇幻"),
-  option("Platform", "Netflix"),
-  option("Country", "Japan"),
-];
+// Platform's sort_order values repeat and skip, as the stored ones do: the #
+// column must not echo them.
+const PLATFORMS = Array.from({ length: 13 }, (_, i) =>
+  option("Platform", `Platform ${String(i + 1).padStart(2, "0")}`, { sort_order: i < 5 ? 0 : i * 3 }),
+);
+
+const OPTIONS = [option("Genre Main", "奇幻"), ...PLATFORMS, option("Country", "Japan")];
 
 const COUNTS = {
   person_roles: { director: 4, author: 2 },
@@ -72,7 +74,7 @@ describe("SystemOptions", () => {
   it("puts each category in the tier its Add / Modify sub-tab names", async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("奇幻")).toBeInTheDocument());
-    expect(within(tier("tier-2")).getByText("Netflix")).toBeInTheDocument();
+    expect(within(tier("tier-2")).getByText("Platform 01")).toBeInTheDocument();
     expect(within(tier("tier-3")).getByText("奇幻")).toBeInTheDocument();
     expect(within(tier("tier-4")).getByText("Japan")).toBeInTheDocument();
     expect(within(tier("tier-2")).queryByText("奇幻")).toBeNull();
@@ -89,7 +91,11 @@ describe("SystemOptions", () => {
 
   it("leaves out a person role the server does not count", async () => {
     renderPage();
-    await waitFor(() => expect(entityRow("Director")).toBeDefined());
+    // Until the counts arrive the served person_role list decides, and it may
+    // name club; wait for the counts, or this passes or fails on timing.
+    await waitFor(() =>
+      expect(entityRow("Director")?.querySelectorAll("td")[4]).toHaveTextContent(/^4$/),
+    );
     expect(entityRow("Club")).toBeUndefined();
   });
 
@@ -98,5 +104,37 @@ describe("SystemOptions", () => {
     expect(screen.queryByText(/Every choice list in the app/)).toBeNull();
     expect(screen.queryByText(/Values only humans read/)).toBeNull();
     expect(screen.queryByText(/Counts are of distinct records/)).toBeNull();
+  });
+
+  it("numbers each category's values by position, not by sort_order", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Platform 01")).toBeInTheDocument());
+    const table = document.getElementById("opt-platform");
+    const numbers = [...table.querySelectorAll("tbody tr")].map(
+      (tr) => tr.querySelector("td").textContent,
+    );
+    expect(numbers).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  });
+
+  it("shows ten values of a long category and the rest in a Show all popup", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Platform 01")).toBeInTheDocument());
+    const table = document.getElementById("opt-platform");
+    expect(within(table).queryByText("Platform 11")).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: "Show all (13)" }));
+    const dialog = screen.getByRole("dialog", { name: "Platform" });
+    const rows = [...dialog.querySelectorAll("tbody tr")];
+    expect(rows).toHaveLength(13);
+    expect(rows[12].querySelector("td").textContent).toBe("13");
+    expect(within(dialog).getByText("Platform 13")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers no Show all on a short category", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Japan")).toBeInTheDocument());
+    const table = document.getElementById("opt-country");
+    expect(within(table).queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

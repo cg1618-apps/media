@@ -10,7 +10,9 @@
 // Per occurrence of the entry it shows the direct next step - the first later
 // step the follow's importance admits that is neither done, started nor
 // skipped - and, under a "Coming up" rule, the lookahead the server sends
-// with it: the next Recommended and/or Essential step. Which steps those are
+// with it: the next Recommended and/or Essential step. A next step not
+// released yet is badged so, and followed by the next released step or a note
+// that none is ahead. Which steps those are
 // is decided once, by the backend (order_follow.next_steps); this only draws.
 import { Link } from "react-router-dom";
 
@@ -19,7 +21,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { entityPath } from "../../lib/entityPath";
 import { Eyebrow } from "../ui/primitives";
 import { FOLLOW_IMPORTANCE_OPTIONS } from "./FollowOrderButton";
-import FollowedStep from "./FollowedStep";
+import FollowedStep, { NextReleased } from "./FollowedStep";
 
 /** "step 3 / 8", or "steps 1, 3 / 8" for a split run. */
 export function stepPosition(occurrences, total) {
@@ -36,7 +38,11 @@ export function importanceLabel(importance) {
 }
 
 function NextFrom({ occurrence, listId }) {
-  const { next, coming_up: comingUp = [] } = occurrence;
+  const {
+    next,
+    coming_up: comingUp = [],
+    next_released: nextReleased,
+  } = occurrence;
   if (!next) {
     return (
       <p className="text-xs text-text-faint">Nothing left after this step.</p>
@@ -45,6 +51,7 @@ function NextFrom({ occurrence, listId }) {
   return (
     <>
       <FollowedStep step={next} label="Next" listId={listId} />
+      <NextReleased next={next} released={nextReleased} listId={listId} />
       {comingUp.length > 0 && (
         // The gap and the rule say these are not the next step: they are
         // shown because they rank higher than it.

@@ -1,11 +1,11 @@
 # Resources
 
-Last verified: 2026-11-14
+Last verified: 2026-11-30
 
 ## What this is for
 
 The Resources page is one site-wide page of notes: links, plain text, and
-text with inline links, organised into groups that nest to any depth. It
+text with links in it, organised into groups that nest to any depth. It
 belongs to no entry, franchise or user - there is exactly one page, and
 everyone who can read it reads the same tree. This doc covers the table, the
 rules a node obeys, the endpoints, who may read and write, and the Google
@@ -22,7 +22,7 @@ node is a row; the tree is the `parent_id` column.
 | `parent_id` | UUID, indexed | FK → `resource_node.system_id`, `ON DELETE CASCADE`, `DEFERRABLE INITIALLY DEFERRED`. NULL is the top level |
 | `kind` | text, NOT NULL | `group` or `item` |
 | `title` | text | a group's name; an item's optional heading |
-| `content` | text | an item's Markdown body; always NULL on a group |
+| `content` | text | an item's plain-text body; always NULL on a group |
 | `sort_index` | float | order among the siblings of one parent |
 | `created_at` / `updated_at` | datetime | Taipei time |
 
@@ -30,10 +30,11 @@ Groups and items are one table rather than two because they share one order:
 inside a group, a sub-group can sit between two items, and two tables would
 need their orders merged on every read and every drag.
 
-An item's `content` is Markdown, so "a link", "plain text" and "text with
-inline links" are one column rather than three shapes: `https://…` on its own,
-a sentence, and `see [the docs](https://…)` are all just content. Rendering is
-the frontend's business; the backend stores the string as given.
+An item's `content` is plain text, so "a link", "plain text" and "text with
+links in it" are one column rather than three shapes: `https://…` on its own,
+a sentence, and `see the docs at https://…` are all just content. Rendering is
+the frontend's business (URLs become links there); the backend stores the
+string as given.
 
 ## Rules
 

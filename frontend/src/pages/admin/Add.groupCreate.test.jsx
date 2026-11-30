@@ -1,10 +1,11 @@
 // Frontend: an entry's save creates the franchise and series it names.
 //
-// An Anime typed with a franchise and a series that do not exist asks once,
-// showing the names each will get - the entry's, editable - and the
-// franchise's types, the implied one locked on. Confirming creates the
-// franchise with the edited names and types, then the series under it, then
-// the entry in both; cancelling creates nothing.
+// An Anime typed with a franchise and a series that do not exist asks for the
+// franchise first, then the series, each showing the names it will get - the
+// entry's, editable - and the franchise its types, the implied one locked on.
+// Confirming both creates the franchise, then the series under it, then the
+// entry in both; cancelling the franchise creates nothing, and cancelling the
+// series keeps the franchise just created, with the form pointed at it.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -66,8 +67,11 @@ async function fillAnimeWithNewGroups(user) {
   await user.type(screen.getByPlaceholderText("Search or type new franchise..."), "Brand New");
   await user.type(screen.getByPlaceholderText("Search or type new series..."), "New Saga");
   await user.click(screen.getByRole("button", { name: /append entry/i }));
-  return screen.findByRole("dialog", { name: "Create new franchise and series" });
+  return screen.findByRole("dialog", { name: "Create new franchise" });
 }
+
+const confirmIn = (user, dialog) =>
+  user.click(within(dialog).getByRole("button", { name: "Create and proceed" }));
 
 beforeEach(() => {
   showToast.mockReset();
@@ -78,13 +82,12 @@ beforeEach(() => {
 });
 
 describe("Add page — quick-creating the franchise and series", () => {
-  it("asks once, with the entry's names filled in, and creates nothing yet", async () => {
+  it("asks for the franchise first, with the entry's names filled in, and creates nothing yet", async () => {
     const user = userEvent.setup();
     mount();
     const dialog = await fillAnimeWithNewGroups(user);
     expect(within(dialog).getByLabelText("Franchise name EN")).toHaveValue("Test Anime");
-    expect(within(dialog).getByLabelText("Series name EN")).toHaveValue("Test Anime");
-    expect(within(dialog).getByText("New Saga")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Series name EN")).not.toBeInTheDocument();
     const anime = within(dialog).getByRole("checkbox", { name: "Anime" });
     expect(anime).toBeChecked();
     expect(anime).toBeDisabled();
@@ -101,11 +104,16 @@ describe("Add page — quick-creating the franchise and series", () => {
     const franchiseEn = within(dialog).getByLabelText("Franchise name EN");
     await user.clear(franchiseEn);
     await user.type(franchiseEn, "Edited Franchise");
-    const seriesEn = within(dialog).getByLabelText("Series name EN");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Manga" }));
+    await confirmIn(user, dialog);
+
+    const seriesDialog = await screen.findByRole("dialog", { name: "Create new series" });
+    expect(within(seriesDialog).getByText("New Saga")).toBeInTheDocument();
+    const seriesEn = within(seriesDialog).getByLabelText("Series name EN");
+    expect(seriesEn).toHaveValue("Test Anime");
     await user.clear(seriesEn);
     await user.type(seriesEn, "Edited Series");
-    await user.click(within(dialog).getByRole("checkbox", { name: "Manga" }));
-    await user.click(within(dialog).getByRole("button", { name: "Create and proceed" }));
+    await confirmIn(user, seriesDialog);
 
     await waitFor(() => expect(posts("/api/anime/")).toHaveLength(1));
     expect(bodyOf("/api/franchise/")).toMatchObject({
@@ -128,5 +136,26 @@ describe("Add page — quick-creating the franchise and series", () => {
     expect(posts("/api/franchise/")).toHaveLength(0);
     expect(posts("/api/series/")).toHaveLength(0);
     expect(posts("/api/anime/")).toHaveLength(0);
+  });
+
+  it("keeps the franchise when the series is cancelled, and saving again asks only for the series", async () => {
+    const user = userEvent.setup();
+    mount();
+    const dialog = await fillAnimeWithNewGroups(user);
+    await confirmIn(user, dialog);
+    const seriesDialog = await screen.findByRole("dialog", { name: "Create new series" });
+    await user.click(within(seriesDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts("/api/franchise/")).toHaveLength(1);
+    expect(posts("/api/series/")).toHaveLength(0);
+    expect(posts("/api/anime/")).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+    const again = await screen.findByRole("dialog", { name: "Create new series" });
+    await confirmIn(user, again);
+    await waitFor(() => expect(posts("/api/anime/")).toHaveLength(1));
+    expect(posts("/api/franchise/")).toHaveLength(1);
+    expect(bodyOf("/api/series/")).toMatchObject({ franchise_id: "f-new" });
+    expect(bodyOf("/api/anime/")).toMatchObject({ franchise_id: "f-new", series_id: "s-new" });
   });
 });

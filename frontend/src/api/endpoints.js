@@ -441,7 +441,7 @@ export const endpoints = {
     remove: (id) => `/api/meme/${id}`,
   },
 
-  // The site-wide Resources page: a tree of groups and Markdown items. Plural
+  // The site-wide Resources page: a tree of groups and plain-text items. Plural
   // because `resource` (above) already names the per-media-type CRUD builder.
   resources: {
     list: () => "/api/resources",

@@ -1,6 +1,6 @@
 # What each viewer sees
 
-Last verified: 2026-11-26
+Last verified: 2026-11-30
 
 ## What this is for
 
@@ -260,23 +260,24 @@ Every page listed below is settled in its general version.
 | Restricted | H-Comic, H-Game, Hentai | — | in `unrestricted` | in `unrestricted` | — | — |
 | **Track** | Plan, Completions | — | ✓ | ✓ | — | — |
 | **Explore** | Seasonal, Future Releases, Random Picker, Statistics | — | ✓ | ✓ | Seasonal, Future Releases | ✓ |
-| **Extras** | Quotes, Memes, Resources ┃ Relations, Orders | Resources | Resources, Relations, Orders; quotes and memes by switch | quotes and memes by switch | — | — |
+| **Extras** | Quotes, Memes ┃ Relations, Orders | — | Relations, Orders; quotes and memes by switch | quotes and memes by switch | — | — |
 | Entry | catalogue editing, Picker Defaults, Images | Images | ✓ | — | — | — |
-| Note | System Options, Alias Conversion, External APIs, Content Labels, Business Logic | ✓ | ✓ | — | — | — |
+| Note | Resources, System Options, Alias Conversion, External APIs, Content Labels, Business Logic | ✓ | ✓ | — | — | — |
 | **System** | Control Center, Data History, Review Queue, Clean Orphans, Inbox | ✓ | ✓ | — | — | — |
 | Admin | Users, Roles, Access Modes | ✓ | — | — | — | — |
 
 - **Track** holds the account's own progress — Plan and Completions.
   **Explore** holds the browsing pages — Seasonal, Future Releases, Random
-  Picker and Statistics. **Extras** holds quotes, memes and resources and,
-  after a rule, super's Relations and Orders editors.
+  Picker and Statistics. **Extras** holds quotes and memes and,
+  after a rule, super's Relations and Orders editors. **Note** opens with
+  Resources, the admin's and super's own.
 - **A tab with nothing left in it is not drawn.**
 - **Requests sits in the header's account strip**, beside sign out, for
   shared, user and super, opening My requests — the same place for every
   filer. **Settings** sits beside it for user and super. The inbox sits
   under System, for super and the admin alike.
-- **The admin's header** carries only its own tabs — Extras with Resources
-  alone, Entry with Images alone, Note, System and Admin. No Library,
+- **The admin's header** carries only its own tabs — Entry with Images
+  alone, Note, System and Admin. No Library,
   Restricted, Track or Explore, and no search box.
 - **The mode switcher** appears only for an account that can use more than
   one mode - a ceiling above `safe` - so never for a shared account.

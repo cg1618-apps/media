@@ -261,3 +261,97 @@ describe("OrderPage skip toggles", () => {
     expect(screen.queryByRole("button", { name: /^Skip/ })).toBeNull();
   });
 });
+
+describe("OrderPage hide skipped", () => {
+  const FOLLOW = {
+    list: { system_id: "L1", public_id: 7 },
+    importance: "Normal",
+    skipped: ["i2"],
+  };
+
+  it("hides the follower's skipped steps, keeping every step's number", async () => {
+    order = CROSS;
+    follows = [FOLLOW];
+    renderPage();
+    await screen.findByText("Film A");
+
+    const toggle = screen.getByRole("button", { name: "Hide skipped (1)" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Show B")).toBeNull();
+    expect(["Film A", "Film C", "Show D"].map(stepNumber)).toEqual(["1", "3", "4"]);
+
+    fireEvent.click(toggle);
+    expect(screen.getByText("Show B")).toBeTruthy();
+  });
+
+  it("is not offered to a viewer who does not follow the order", async () => {
+    order = CROSS;
+    follows = [];
+    renderPage();
+    await screen.findByText("Film A");
+    expect(screen.queryByRole("button", { name: /Hide skipped/ })).toBeNull();
+  });
+});
+
+describe("OrderPage clear all", () => {
+  const FOLLOW = {
+    list: { system_id: "L1", public_id: 7 },
+    importance: "Normal",
+    skipped: ["i2"],
+  };
+  const WITH_OPTIONAL = {
+    ...CROSS,
+    items: CROSS.items.map((s) =>
+      s.system_id === "i3" ? { ...s, importance: "Optional" } : s,
+    ),
+  };
+
+  it("is drawn only while a filter is on", async () => {
+    order = WITH_OPTIONAL;
+    follows = [FOLLOW];
+    renderPage();
+    await screen.findByText("Film A");
+    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide optional (1)" }));
+    expect(screen.getByRole("button", { name: "Clear all" })).toBeTruthy();
+  });
+
+  it("resets the type, importance and skipped filters at once", async () => {
+    order = WITH_OPTIONAL;
+    follows = [FOLLOW];
+    renderPage();
+    await screen.findByText("Film A");
+
+    fireEvent.click(screen.getByRole("button", { name: "Movie" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide optional (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide skipped (1)" }));
+    expect(screen.queryByText("Film C")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+
+    expect(["Film A", "Show B", "Film C", "Show D"].map(stepNumber)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
+    const types = screen.getByRole("group", { name: "Filter steps by type" });
+    expect(within(types).getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Hide optional (1)" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Hide skipped (1)" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+  });
+});

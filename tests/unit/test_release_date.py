@@ -1,13 +1,18 @@
 """Unit tests for app/utils/release_date.py — the single owner of the
 truncated ISO-8601 release date format."""
 
+from datetime import date
+from types import SimpleNamespace
+
 import pytest
 
 from app.utils.release_date import (
     DATE_COLUMNS,
     RELEASE_PRIORITY,
     UNDATED,
+    UNRELEASED_STATUS,
     display,
+    is_unreleased,
     is_valid,
     normalize,
     sort_key,
@@ -151,3 +156,84 @@ def test_date_columns_include_the_run_end_columns():
 def test_the_upcoming_volume_columns_are_release_columns():
     assert DATE_COLUMNS["manga"][2:] == ("next_vol_release_date_jp", "next_vol_release_date_tw")
     assert DATE_COLUMNS["book_unit"] == ("release_date_jp", "release_date_tw")
+
+
+# ---------------------------------------------------------------------------
+# is_unreleased - whether an entry is out yet, as an order follower sees it
+# ---------------------------------------------------------------------------
+
+TODAY = date(2026, 11, 30)
+
+
+@pytest.mark.parametrize(
+    "media_type, field, value",
+    [
+        ("anime", "airing_status", "Not Yet Aired"),
+        ("tv-show", "airing_status", "Not Yet Aired"),
+        ("cartoon", "airing_status", "Not Yet Aired"),
+        ("hentai", "airing_status", "Not Yet Aired"),
+        ("movie", "release_status", "Not Released"),
+        ("anime-movie", "release_status", "Not Released"),
+        ("game", "release_status", "Unreleased"),
+        ("h-game", "release_status", "Unreleased"),
+        ("manga", "serialization_status", "未出"),
+        ("book", "serialization_status", "未出"),
+    ],
+)
+def test_the_types_not_out_yet_status_is_unreleased(media_type, field, value):
+    # A past date does not overrule the status.
+    entry = SimpleNamespace(**{field: value}, release_date="2001", release_date_jp="2001",
+                            release_date_tw="2001")
+    assert is_unreleased(media_type, entry, TODAY) is True
+
+
+@pytest.mark.parametrize(
+    "media_type, field, value",
+    [
+        ("anime", "airing_status", "Airing"),
+        ("movie", "release_status", "Released"),
+        ("game", "release_status", "Released"),
+        # Early Access is playable, so it is out.
+        ("game", "release_status", "Early Access"),
+        ("book", "serialization_status", "連載中"),
+        ("comic", "serialization_status", "連載中"),
+    ],
+)
+def test_any_other_status_is_released_whatever_the_date(media_type, field, value):
+    entry = SimpleNamespace(**{field: value}, release_date="2099", release_date_jp="2099",
+                            release_date_tw="2099", release_date_usa="2099")
+    assert is_unreleased(media_type, entry, TODAY) is False
+
+
+@pytest.mark.parametrize(
+    "stored, expected",
+    [
+        ("2026-12-01", True),
+        ("2027", True),
+        ("2026-11-30", False),
+        # A partial date counts from the first of its period.
+        ("2026-11", False),
+        ("2026", False),
+        (None, False),
+    ],
+)
+def test_with_no_status_the_primary_date_decides(stored, expected):
+    entry = SimpleNamespace(airing_status=None, release_date=stored)
+    assert is_unreleased("tv-show", entry, TODAY) is expected
+
+
+def test_the_date_fallback_reads_the_primary_release_column():
+    # A movie's primary date is its TW one; the USA date is the fallback.
+    entry = SimpleNamespace(
+        release_status=None, release_date_tw="2027-01-01", release_date_usa="2020"
+    )
+    assert is_unreleased("movie", entry, TODAY) is True
+
+
+def test_every_status_column_exists_on_its_model():
+    from app.services.domain.order import MEDIA_TYPE_MODELS
+
+    assert set(UNRELEASED_STATUS) == set(MEDIA_TYPE_MODELS)
+    for media_type, (field, _values) in UNRELEASED_STATUS.items():
+        columns = MEDIA_TYPE_MODELS[media_type].__table__.columns
+        assert field in columns, f"{media_type} has no {field}"
