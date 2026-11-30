@@ -101,6 +101,40 @@ describe("FamilyLineageFields", () => {
     expect(await offeredSeries()).toEqual(["Loose Arc"]);
   });
 
+  // A typed franchise is a new one, and a new franchise has no series yet: the
+  // picker must not fall back to "no franchise picked" and offer every series,
+  // or the save pairs the new franchise with another franchise's series.
+  it("offers no existing series while a new franchise is typed", async () => {
+    renderFields({
+      f: { ...NO_SERIES_YET, franchise_text: "Brand New" },
+      accepts: () => true,
+      seriesItems: SERIES,
+    });
+    await userEvent.click(screen.getByRole("combobox", { name: "Series" }));
+    expect(screen.queryAllByRole("option")).toEqual([]);
+  });
+
+  it("fills the franchise from a series picked with no franchise", async () => {
+    const u = renderFields({ f: NO_SERIES_YET, accepts: () => true, seriesItems: SERIES });
+    await offeredSeries();
+    await userEvent.click(screen.getByRole("option", { name: "Heist Trilogy" }));
+    expect(u).toHaveBeenCalledWith("series_id", "s-movie");
+    expect(u).toHaveBeenCalledWith("franchise_id", "fr-movie");
+    expect(u).toHaveBeenCalledWith("franchise_text", "Heist Films");
+  });
+
+  it("leaves a picked franchise alone when its series is picked", async () => {
+    const u = renderFields({
+      f: { ...NO_SERIES_YET, franchise_id: "fr-none", franchise_text: "Untyped Thing" },
+      accepts: () => true,
+      seriesItems: SERIES,
+    });
+    await offeredSeries();
+    await userEvent.click(screen.getByRole("option", { name: "Loose Arc" }));
+    expect(u).toHaveBeenCalledWith("series_id", "s-none");
+    expect(u.mock.calls.map(([key]) => key)).not.toContain("franchise_id");
+  });
+
   it("still shows a franchise and series already chosen outside the rule", () => {
     // Modify opens an entry saved before the rule narrowed: its franchise and
     // series stay named rather than going blank.
