@@ -1087,3 +1087,73 @@ class TestSkipSheets:
         result = self._pull(db_session, monkeypatch, self.HEADERS, row)
         assert db_session.query(models.OrderFollowSkip).count() == 0
         assert result["status"] == "success", result
+
+
+# ---------------------------------------------------------------------------
+# Release: an unreleased next, and the next released step after it
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def unreleased_run(db_session, sample_franchise):
+    """
+    P (the viewer's current step), Q not yet aired, R released, S not yet
+    aired. Nobody has a list row for Q, R or S, so all three are pending.
+    """
+    f = sample_franchise
+    entries = {
+        "P": _entry(db_session, models.Anime, f, anime_name_en="P"),
+        "Q": _entry(
+            db_session, models.Anime, f, anime_name_en="Q", airing_status="Not Yet Aired"
+        ),
+        "R": _entry(
+            db_session, models.Anime, f, anime_name_en="R", airing_status="Finished Airing"
+        ),
+        "S": _entry(
+            db_session, models.Anime, f, anime_name_en="S", airing_status="Not Yet Aired"
+        ),
+    }
+    lst = _list(db_session, f, "Release run")
+    for position, entry in enumerate(entries.values(), start=1):
+        _step(db_session, lst, entry, position)
+    return SimpleNamespace(list=lst, entries=entries)
+
+
+class TestReleased:
+    def test_a_released_next_says_so_and_needs_no_second_step(
+        self, user_client, unreleased_run
+    ):
+        _follow(user_client, unreleased_run.list)
+        occurrence = _on(user_client, unreleased_run.entries["Q"])
+        assert occurrence["next"]["display_name"] == "R"
+        assert occurrence["next"]["released"] is True
+        assert occurrence["next_released"] is None
+
+    def test_an_unreleased_next_brings_the_next_released_step(
+        self, user_client, unreleased_run
+    ):
+        _follow(user_client, unreleased_run.list)
+        occurrence = _on(user_client, unreleased_run.entries["P"])
+        assert occurrence["next"]["display_name"] == "Q"
+        assert occurrence["next"]["released"] is False
+        assert occurrence["next_released"]["display_name"] == "R"
+        assert occurrence["next_released"]["released"] is True
+
+    def test_an_unreleased_next_with_none_released_after_it(
+        self, user_client, unreleased_run
+    ):
+        _follow(user_client, unreleased_run.list)
+        occurrence = _on(user_client, unreleased_run.entries["R"])
+        assert occurrence["next"]["display_name"] == "S"
+        assert occurrence["next"]["released"] is False
+        assert occurrence["next_released"] is None
+
+    def test_the_dashboard_carries_the_next_released_step(
+        self, user_client, db_session, plain_user, unreleased_run
+    ):
+        _own(db_session, plain_user.id, unreleased_run.entries["P"], "Completed")
+        _follow(user_client, unreleased_run.list)
+        (row,) = _follows(user_client)
+        assert row["up_next"]["display_name"] == "Q"
+        assert row["up_next"]["released"] is False
+        assert row["up_next_released"]["display_name"] == "R"

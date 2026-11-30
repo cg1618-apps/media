@@ -1681,6 +1681,7 @@ def _follow_steps(
             "importance": s.get("importance"),
             "note": s.get("note"),
             "section_name": section_names.get(s.get("section_id")),
+            "released": s.get("released"),
         }
         for s in resolved
     ]

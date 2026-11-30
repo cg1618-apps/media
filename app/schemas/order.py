@@ -270,6 +270,9 @@ class OrderFollowStep(BaseModel):
     note: Optional[str] = None
     # The part the step sits in, or None for an unfiled step.
     section_name: Optional[str] = None
+    # Whether the entry is out yet, as of today in Taipei - see
+    # app/utils/release_date.is_unreleased. None for a missing entry.
+    released: Optional[bool] = None
 
 
 class OrderFollowList(BaseModel):
@@ -317,6 +320,9 @@ class OrderFollowSummary(BaseModel):
     # The first step from the start that is pending, not skipped and at or
     # above the follow's importance, or None when none is left.
     up_next: Optional[OrderFollowStep] = None
+    # Only when up_next is unreleased: the first candidate after it that is
+    # out, or None when there is none.
+    up_next_released: Optional[OrderFollowStep] = None
 
 
 class OrderFollowOccurrence(BaseModel):
@@ -329,6 +335,9 @@ class OrderFollowOccurrence(BaseModel):
     # The lookahead behind `next`: the next Recommended and/or Essential
     # steps, at most two. See order_follow.next_steps.
     coming_up: List[OrderFollowStep] = []
+    # Only when `next` is unreleased: the first candidate after it that is
+    # out, or None when there is none.
+    next_released: Optional[OrderFollowStep] = None
 
 
 class OrderEntryFollow(BaseModel):

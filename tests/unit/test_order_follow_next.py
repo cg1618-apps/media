@@ -15,15 +15,17 @@ from app.services.domain.order_follow import (
     PENDING,
     importance_rank,
     next_steps,
+    summarize,
 )
 
 
-def _step(name, importance="Normal", state=PENDING, skipped=False):
+def _step(name, importance="Normal", state=PENDING, skipped=False, released=True):
     return {
         "display_name": name,
         "importance": importance,
         "state": state,
         "skipped": skipped,
+        "released": released,
     }
 
 
@@ -179,3 +181,60 @@ class TestDirectNext:
     def test_an_unset_follow_importance_reads_as_normal(self):
         steps = [_step("A"), _step("B", "Optional"), _step("C", "Normal")]
         assert _names(next_steps(steps, None, after=0)) == ("C", [])
+
+
+def _released_name(result):
+    step = result["next_released"]
+    return step["display_name"] if step else None
+
+
+class TestNextReleased:
+    """
+    When the direct next has not released yet, the follower is also shown the
+    first released candidate after it - or nothing, when there is none.
+    """
+
+    def test_a_released_next_needs_no_second_step(self):
+        steps = [_step("A"), _step("B"), _step("C")]
+        result = next_steps(steps, "Normal", after=0)
+        assert _names(result) == ("B", [])
+        assert _released_name(result) is None
+
+    def test_an_unreleased_next_is_followed_by_the_next_released_one(self):
+        steps = [
+            _step("A"),
+            _step("B", released=False),
+            _step("C", released=False),
+            _step("D"),
+        ]
+        result = next_steps(steps, "Normal", after=0)
+        assert _names(result) == ("B", [])
+        assert _released_name(result) == "D"
+
+    def test_an_unreleased_next_with_nothing_released_after_it(self):
+        steps = [_step("A"), _step("B", released=False), _step("C", released=False)]
+        result = next_steps(steps, "Normal", after=0)
+        assert _names(result) == ("B", [])
+        assert _released_name(result) is None
+
+    def test_the_next_released_keeps_the_candidacy_rules(self):
+        steps = [
+            _step("A"),
+            _step("B", released=False),
+            _step("C", skipped=True),
+            _step("D", state=DONE),
+            _step("E", state=ACTIVE),
+            _step("F", "Optional"),
+            _step("G"),
+        ]
+        assert _released_name(next_steps(steps, "Normal", after=0)) == "G"
+
+    def test_no_next_means_no_next_released(self):
+        steps = [_step("A")]
+        assert _released_name(next_steps(steps, "Normal", after=0)) is None
+
+    def test_the_dashboard_summary_carries_it_as_up_next_released(self):
+        steps = [_step("A", released=False), _step("B")]
+        summary = summarize(steps, "Normal")
+        assert summary["up_next"]["display_name"] == "A"
+        assert summary["up_next_released"]["display_name"] == "B"

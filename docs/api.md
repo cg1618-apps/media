@@ -710,8 +710,8 @@ per-entry `watch_order` Float column, which has been dropped.
 | `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`.                                                                                             |
 | `PATCH`  | `/items/{item_id}`            | Admin  | Partial update (episode range, optional flag, note). Body: raw JSON dict.                                                                          |
 | `DELETE` | `/items/{item_id}`            | Admin  | Remove one step.                                                                                                                                   |
-| `GET`    | `/follows`                    | `self.list` | The caller's followed orders, each a `OrderFollowSummary`: `list`, `owner` (`tier`, `system_id`, `public_id`, `display_name`), `importance` (the follow's rung), `skipped` (the step ids it skips), `done`, `total`, `now` (every active step) and `up_next` (the first pending, unskipped step at or above the follow's importance, or null). |
-| `GET`    | `/follows/entry/{entry_id}`   | `self.list` | The followed orders that step through one entry (`media.system_id`), each a `OrderEntryFollow`: `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming the entry, with `step`, `next` (the direct next from that step) and `coming_up` (the next Recommended and/or Essential steps after it). `[]` when none does. |
+| `GET`    | `/follows`                    | `self.list` | The caller's followed orders, each a `OrderFollowSummary`: `list`, `owner` (`tier`, `system_id`, `public_id`, `display_name`), `importance` (the follow's rung), `skipped` (the step ids it skips), `done`, `total`, `now` (every active step), `up_next` (the first pending, unskipped step at or above the follow's importance, or null) and `up_next_released` (only when `up_next` is unreleased: the first such step after it that is out, or null when there is none). |
+| `GET`    | `/follows/entry/{entry_id}`   | `self.list` | The followed orders that step through one entry (`media.system_id`), each a `OrderEntryFollow`: `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming the entry, with `step`, `next` (the direct next from that step), `coming_up` (the next Recommended and/or Essential steps after it) and `next_released` (only when `next` is unreleased: the first candidate after it that is out, or null when there is none). `[]` when none does. |
 | `PUT`    | `/lists/{system_id}/follow`   | `self.list` | Follow the order (`public_id` or UUID), replacing the caller's follow of another order in the same group and dropping that follow's skips. Optional body `OrderFollowRequest` `{importance}`: a new follow takes it or `Normal`, an existing one changes to it or keeps its own. Idempotent. Answers the order's `OrderFollowSummary`. 404 on an unknown order, 400 on an unknown importance. |
 | `DELETE` | `/lists/{system_id}/follow`   | `self.list` | Unfollow; the follow's skips go with it. 404 when the order is unknown or not followed. |
 | `PUT`    | `/lists/{system_id}/follow/skips/{step_id}` | `self.list` | Mark one step of a followed order to skip. `step_id` is the step's `system_id` from the order detail. Idempotent. Answers the order's `OrderFollowSummary`. 404 when the order is unknown or not followed, or the step is not one of its steps for this viewer. |
@@ -769,8 +769,10 @@ series or collection, held by the database (`uq_order_follow_group`).
 Each step in a follow response is a `OrderFollowStep`: `number` (1-based
 over the steps the viewer can see), `state` (`done` / `active` / `pending`),
 `media_type`, `entry_id`, `public_id`, `display_name`, `ep_start`, `ep_end`,
-`importance`, `note` and `section_name`. The state rules are in
-[systems/orders.md](systems/orders.md#progress).
+`importance`, `note`, `section_name` and `released` (whether the entry is
+out yet, as of today in Taipei; null for a missing entry). The state rules
+are in [systems/orders.md](systems/orders.md#progress), the release rule in
+[systems/orders.md](systems/orders.md#what-is-next).
 
 **Single-winner flags.** `is_default` (opens first) and `is_most_recommended`
 (the one to follow) are independent, and each is limited to one list per owner:

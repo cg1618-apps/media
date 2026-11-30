@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.database import get_taipei_now
 from app.models import (
     Anime,
     AnimeMovies,
@@ -128,13 +129,20 @@ def _attach_personal(db: Session, media_type: str, rows, viewer) -> None:
     attach_list_fields(db, media_type, rows, acting_user_id(db, viewer))
 
 
-def _entry_payload(entry: Any, media_type: str) -> Dict[str, Any]:
+def _today():
+    """Today's date in Taipei, the calendar release state is judged by."""
+    return get_taipei_now().date()
+
+
+def _entry_payload(entry: Any, media_type: str, today) -> Dict[str, Any]:
     """Pulls the display fields the guide needs off a resolved entry."""
     total = getattr(entry, _TOTAL_FIELDS[media_type], None) if media_type in _TOTAL_FIELDS else None
     return {
         "missing": False,
         "display_name": entry.display_name,
         "release_display": release_display(entry, media_type),
+        # Out yet, as of `today`; a follower's next step reads it.
+        "released": not release_date.is_unreleased(media_type, entry, today),
         "cover_image_file": entry.cover_image_file,
         "cover_image_focus": entry.cover_image_focus,
         "franchise_id": entry.franchise_id,
@@ -152,6 +160,7 @@ _MISSING_PAYLOAD = {
     "missing": True,
     "display_name": None,
     "release_display": None,
+    "released": None,
     "cover_image_file": None,
     "cover_image_focus": None,
     "franchise_id": None,
@@ -246,6 +255,7 @@ def resolve_items(
         _attach_personal(db, media_type, rows, viewer)
         resolved[media_type] = {row.system_id: row for row in rows}
 
+    today = _today()
     output: List[Dict[str, Any]] = []
     for item in items:
         base = {
@@ -264,7 +274,9 @@ def resolve_items(
         }
         entry = resolved.get(item.media_type, {}).get(item.entry_id)
         base.update(
-            _entry_payload(entry, item.media_type) if entry else _MISSING_PAYLOAD
+            _entry_payload(entry, item.media_type, today)
+            if entry
+            else _MISSING_PAYLOAD
         )
         output.append(base)
 
@@ -298,6 +310,7 @@ def list_candidate_entries(
         return []
 
     wanted = media_types or list(MEDIA_TYPE_MODELS)
+    today = _today()
 
     candidates: List[Dict[str, Any]] = []
     for media_type, model in MEDIA_TYPE_MODELS.items():
@@ -344,6 +357,11 @@ def list_candidate_entries(
                     "display_name": row.display_name,
                     # Human-readable, at whatever precision the entry stores.
                     "release_display": release_display(row, media_type),
+                    # Like release_key: carried for build_release_items, not
+                    # part of OrderCandidate.
+                    "released": not release_date.is_unreleased(
+                        media_type, row, today
+                    ),
                     # Every title the entry answers to, lowercased. The picker
                     # filters client-side, and display_name is only ever one of
                     # these - searching "cowboy bebop" must find an entry
@@ -444,6 +462,7 @@ def build_release_items(
                 "missing": False,
                 "display_name": c["display_name"],
                 "release_display": c["release_display"],
+                "released": c["released"],
                 "cover_image_file": c["cover_image_file"],
                 "cover_image_focus": c["cover_image_focus"],
                 "franchise_id": c["franchise_id"],
