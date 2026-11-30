@@ -3,7 +3,8 @@
 Related records - `company_relation`, `franchise_relation` and `series_relation` - relate two
 records at a time. A related to B and to C says nothing about B and C. What
 the editor does instead is offer it: every record on a list gets an **Also
-related to** tick for each record above it - all ticked on a record just
+related to** tick for each other record on it - one shared tick per pair,
+shown on both rows - all ticked on a record just
 added, and on one already there ticked where the pair is related now - and a
 changed tick is written as an ordinary pair (`also_related_to` or
 `not_related_to` on the `PUT .../related` item).

@@ -15,9 +15,10 @@
 // gets no frame at all. The editor's candidates are the kinds' lists, which
 // are filtered the same way, so a hidden record is never offered either.
 //
-// While editing, every record offers a tick for each record above it on the
-// list: "this one is also related to that one". Each pair is offered once, on
-// the later of the two, so one tick decides it. A record added in this edit
+// While editing, every record offers a tick for each other record on the
+// list: "this one is also related to that one". A pair shows on both of its
+// rows with one shared state, and is sent once, on the later of the two, so
+// one tick decides it. A record added in this edit
 // starts with every tick on; a record already on the list starts from the
 // pairs as they are (each row's `related_to`). Saving sends a newly ticked
 // pair as `also_related_to` and an unticked existing one as `not_related_to`,
@@ -151,29 +152,41 @@ export function pickerItems(candidates, chosen, self) {
   );
 }
 
-// The records the draft row at `index` may also be related to: the rows above
-// it.
+// The records the draft row at `index` may also be related to: every other
+// row on the list.
 export function alsoRelatedTargets(draft, index) {
-  return draft.slice(0, index);
+  return draft.filter((_, i) => i !== index);
 }
 
-// Whether the draft row `row` is to be related to `other`, one of the rows
-// above it: the admin's tick when there is one, otherwise on for a row added
-// in this edit and the stored state for a row already on the list.
+// Whether the stored state relates two draft rows, as either side records it.
+function storedPair(row, other) {
+  return (
+    !row.isNew &&
+    !other.isNew &&
+    (row.relatedTo.includes(keyOf(other.kind, other.system_id)) ||
+      other.relatedTo.includes(keyOf(row.kind, row.system_id)))
+  );
+}
+
+// Whether the draft rows `row` and `other` are to be related: the admin's tick
+// when there is one, otherwise on for a row added in this edit and the stored
+// state for a row already on the list. A tick is written to both rows, so the
+// answer is the same from either side.
 export function isTicked(row, other) {
   const otherKey = keyOf(other.kind, other.system_id);
   if (otherKey in row.ticks) return row.ticks[otherKey];
-  return row.isNew || other.isNew || row.relatedTo.includes(otherKey);
+  return row.isNew || other.isNew || storedPair(row, other);
 }
 
-// One draft row as the PUT sends it. A new row names every ticked pair; a row
-// already on the list names only the pairs that change, if any.
+// One draft row as the PUT sends it. A pair is sent once, on the later of its
+// two rows. A new row names every ticked pair; a row already on the list names
+// only the pairs that change, if any.
 export function relationItem(draft, index) {
   const r = draft[index];
   const item = { kind: r.kind, id: r.system_id, remark: r.remark.trim() || null };
-  const targets = alsoRelatedTargets(draft, index);
+  const targets = draft.slice(0, index);
   const target = (o) => ({ kind: o.kind, id: o.system_id });
-  const wasRelated = (o) => !r.isNew && !o.isNew && r.relatedTo.includes(keyOf(o.kind, o.system_id));
+  const wasRelated = (o) => storedPair(r, o);
   const also = targets.filter((o) => isTicked(r, o) && (r.isNew || !wasRelated(o)));
   const not = targets.filter((o) => !isTicked(r, o) && wasRelated(o));
   if (r.isNew) return { ...item, also_related_to: also.map(target) };
@@ -227,17 +240,20 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
   const setRemark = (key, remark) =>
     setDraft(draft.map((r) => (keyOf(r.kind, r.system_id) === key ? { ...r, remark } : r)));
 
-  const toggleAlso = (key, other) =>
+  // One pair, one state: the tick is written to both of its rows.
+  const toggleAlso = (row, other) => {
+    const rowKey = keyOf(row.kind, row.system_id);
+    const otherKey = keyOf(other.kind, other.system_id);
+    const ticked = !isTicked(row, other);
     setDraft(
-      draft.map((r) =>
-        keyOf(r.kind, r.system_id) !== key
-          ? r
-          : {
-              ...r,
-              ticks: { ...r.ticks, [keyOf(other.kind, other.system_id)]: !isTicked(r, other) },
-            },
-      ),
+      draft.map((r) => {
+        const key = keyOf(r.kind, r.system_id);
+        if (key === rowKey) return { ...r, ticks: { ...r.ticks, [otherKey]: ticked } };
+        if (key === otherKey) return { ...r, ticks: { ...r.ticks, [rowKey]: ticked } };
+        return r;
+      }),
     );
+  };
 
   const save = useCallback(async () => {
     setSaving(true);
@@ -333,7 +349,7 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
                             <input
                               type="checkbox"
                               checked={isTicked(r, o)}
-                              onChange={() => toggleAlso(key, o)}
+                              onChange={() => toggleAlso(r, o)}
                             />
                             {recordName(o, o.kind)}
                           </label>
