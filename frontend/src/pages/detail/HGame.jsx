@@ -467,7 +467,7 @@ export default function HGame() {
               />
             </TocSection>
 
-            <TocSection id="progress" label="進度/待辦 Progress and Todo">
+            <TocSection id="progress" label="進度/待辦">
               <Slip title="進度/待辦 Progress and Todo">
                 <div className="space-y-4">
                   <HGameProgress hGame={hGame} />
@@ -480,7 +480,7 @@ export default function HGame() {
               lead, with the viewer's saves (from 待辦 above) pinned to its
               points. Its own card, inside the NotesProvider so the saves are
               there to read. */}
-            <TocSection id="choices" label="分歧 Choices">
+            <TocSection id="choices" label="分歧">
               <ChoiceGraphCard gameId={hGame.system_id} title={titleMain} />
             </TocSection>
 
