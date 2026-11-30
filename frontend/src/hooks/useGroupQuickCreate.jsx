@@ -19,7 +19,8 @@
 // `<group>_id` / `<group>_text`, so a save that stops after the franchise was
 // created (the series cancelled or failed, or the entry's own write failed)
 // leaves the form on that franchise, and saving again does not create it twice.
-// Render `groupCreateModal`.
+// A new franchise with an existing `seriesId` is refused before anything is
+// asked: that series belongs to another franchise. Render `groupCreateModal`.
 import { useRef, useState } from "react";
 
 import GroupCreateModal from "../components/modals/GroupCreateModal";
@@ -101,6 +102,13 @@ export function useGroupQuickCreate({ showToast, onFranchiseCreated, onSeriesCre
     series = null,
     update,
   }) {
+    // An existing series names its own franchise, so it never belongs under
+    // one created here. The pickers prevent this; the save refuses it anyway.
+    if (franchise && seriesId) {
+      showToast("error", "That series belongs to another franchise");
+      return null;
+    }
+
     let newFranchiseId = franchiseId;
     if (franchise) {
       const nf = await createFranchise(franchise);

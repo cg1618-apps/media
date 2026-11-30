@@ -20,9 +20,11 @@
 //
 // The Series picker follows the same rule, since a series names its parent:
 // `seriesItems` (lib/seriesPickerItems.js) carry their parent's id as
-// `franchiseId`, and the picker offers the picked franchise's series, or,
-// before a franchise is picked, the series under a franchise it offers. The
-// series already chosen is offered whatever the rule, as above.
+// `franchiseId`, and the picker offers the picked franchise's series, none
+// while a new franchise is typed, or, with the franchise blank, the series
+// under a franchise it offers - and picking one of those fills the franchise
+// with its parent. The series already chosen is offered whatever the rule, as
+// above.
 //
 // Both pickers rank what is typed as exact, then prefix, then contains
 // (ComboBox rankMatches), each rank in the order the items came in - which for
@@ -56,15 +58,32 @@ export default function FamilyLineageFields({
     (fr) => fr.system_id === f.franchise_id || offers(fr.franchise_type),
   );
   const offeredFranchiseIds = new Set(offeredFranchises.map((fr) => fr.system_id));
+  // A franchise typed but not picked is a new one, which has no series yet.
+  const newFranchise = !f.franchise_id && Boolean(f.franchise_text?.trim());
   const offeredSeries = hasSeries
     ? seriesItems.filter(
         (s) =>
           s.id === f.series_id ||
           (f.franchise_id
             ? s.franchiseId === f.franchise_id
-            : offeredFranchiseIds.has(s.franchiseId)),
+            : !newFranchise && offeredFranchiseIds.has(s.franchiseId)),
       )
     : [];
+
+  // A series picked with no franchise brings its parent with it, so the
+  // entry is never saved under a series whose franchise it does not name.
+  const selectSeries = (id, label) => {
+    u("series_id", id);
+    u("series_text", label);
+    if (f.franchise_id || newFranchise) return;
+    const parent = offeredFranchises.find(
+      (fr) => fr.system_id === seriesItems.find((s) => s.id === id)?.franchiseId,
+    );
+    if (parent) {
+      u("franchise_id", parent.system_id);
+      u("franchise_text", getDisplayName(parent, "franchise"));
+    }
+  };
 
   const franchiseItems = offeredFranchises
     .map((fr) => ({
@@ -116,10 +135,7 @@ export default function FamilyLineageFields({
             items={offeredSeries}
             selectedId={f.series_id}
             inputText={f.series_text}
-            onSelect={(id, label) => {
-              u("series_id", id);
-              u("series_text", label);
-            }}
+            onSelect={selectSeries}
             onType={(t) => {
               u("series_text", t);
               u("series_id", null);

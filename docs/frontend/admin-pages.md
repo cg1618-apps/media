@@ -677,7 +677,9 @@ the link, and both pages send it as typed, with or without a link.
 **Franchise / series pickers.** `ComboBox` over the loaded lists, narrowed to
 the type's franchises (`FamilyLineageFields`; the rule per type is in
 [business-rules.md](../business-rules.md)); the Series picker offers only the
-series under an offered franchise, or under the picked one. Both pages build
+series under an offered franchise, or under the picked one, or none while a
+new franchise is typed; a series picked with the franchise blank fills the
+franchise with its parent. Both pages build
 one series list with `seriesPickerItems` and hand it to every tab;
 `ComboBox.onSelect` receives `(id, label)`. Text typed that matches no
 existing group is kept, and the save creates the group before it writes the
@@ -689,7 +691,9 @@ and Modify save (and Modify's Series save, for its franchise) goes through
 a franchise or a series that does not exist, each new group gets its own
 `GroupCreateModal` ("Create new franchise", "Create new series") before it is
 written. When both are new, the franchise's comes first and the series' only
-after the franchise is created:
+after the franchise is created. A new franchise with an existing series is
+refused before either is asked ("That series belongs to another franchise"):
+
 
 - **The names that will be used, editable.** Each confirmation shows its
   group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names

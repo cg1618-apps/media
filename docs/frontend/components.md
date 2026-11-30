@@ -756,8 +756,9 @@ columns.
   renders only when `seriesItems` is given, so anime movie has none; the
   items come from `seriesPickerItems` (`lib/seriesPickerItems.js`), which
   carries each series' parent as `franchiseId`, and the picker offers the
-  picked franchise's series, or before a pick the series under a franchise
-  it offers. The franchise and series already chosen stay offered whatever
+  picked franchise's series, none while a new franchise is typed, or with
+  the franchise blank the series under a franchise it offers - picking one
+  of those fills the franchise with its parent. The franchise and series already chosen stay offered whatever
   the rule, so Modify still names them; retyping the franchise drops the
   series),
   `EntityNameFields` (`{ form, update, fields }`: the four name inputs of

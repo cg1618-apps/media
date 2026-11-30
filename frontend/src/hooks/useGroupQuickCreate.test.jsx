@@ -89,6 +89,17 @@ describe("useGroupQuickCreate", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  // An existing series already names a franchise, so it cannot sit under one
+  // this save would create: refuse before asking or writing anything.
+  it("a new franchise with an existing series creates nothing and says why", async () => {
+    const { run, showToast, update } = mountHook();
+    await expect(run({ ...NEW_FRANCHISE, seriesId: "s-other" })).resolves.toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(posts("/api/franchise/")).toHaveLength(0);
+    expect(update).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith("error", "That series belongs to another franchise");
+  });
+
   it("series only: one confirmation, filled from the entry's names, under the existing franchise", async () => {
     const user = userEvent.setup();
     const { run, update } = mountHook();
