@@ -25,6 +25,7 @@ import { buildUrl } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import { scopeChip, usageChip } from "../../config/scopeColors";
 import { useConstants } from "../../config/useConstants";
+import { Button, sectionTitleCls } from "../../components/ui/primitives";
 import { groupOptionTiers, groupTier1Keys } from "../../lib/optionsPageGroups";
 
 // The entity records under Internal Keys: what each stores, and which
@@ -119,8 +120,6 @@ const TIER1_NOTES = {
   anime_airing_type:
     "Carries a trailing Other that the AnimeAiringType Enum lacks. Preserved, not resolved.",
 };
-
-const ENTITIES_TITLE = "Entities";
 
 // "Source & Platform" -> "source-platform", for fragment ids.
 function slug(text) {
@@ -366,12 +365,12 @@ function InternalKeys({ tier, constants, counts, countsLoading }) {
               id={groupId(tier.id, group.title)}
               title={group.title}
               count={
-                group.keys
+                !group.entities
                   ? countLabel(group.keys.length, "list", "lists")
                   : countLabel(ENTITY_ROWS.length, "kind", "kinds")
               }
             />
-            {group.keys ? (
+            {!group.entities ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 {group.keys.map((key) => (
                   <EnumCard key={key} enumKey={key} values={constants[key]} />
@@ -391,7 +390,113 @@ function InternalKeys({ tier, constants, counts, countsLoading }) {
   );
 }
 
+// How many values a category shows on the page; a longer one opens the rest
+// in a popup, so one big vocabulary does not push every card below it
+// screens down.
+export const VISIBLE_VALUES = 10;
+
+function ValuesTable({ rows }) {
+  return (
+    <table className="w-full text-sm">
+      <thead className="bg-surface-2 text-[10px] text-text-faint">
+        <tr>
+          <th className="text-left font-black px-3 py-2 w-16">#</th>
+          <th className="text-left font-black px-3 py-2">Value</th>
+          <th className="text-left font-black px-3 py-2">Scopes</th>
+          <th className="text-left font-black px-3 py-2">Usages</th>
+          <th className="text-left font-black px-3 py-2">Remark</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {rows.map((row, index) => (
+          <tr key={row.system_id}>
+            {/* The value's place in its dropdown. Not sort_order: most rows
+                store 0, so the stored number repeats and says nothing. */}
+            <td className="px-3 py-2 text-text-faint font-mono text-xs">{index + 1}</td>
+            <td className="px-3 py-2 font-semibold text-text">{row.value}</td>
+            <td className="px-3 py-2">
+              {row.scopes.length === 0 ? (
+                <span className="text-xs text-text-faint italic">everywhere</span>
+              ) : (
+                <span className="flex flex-wrap gap-1">
+                  {row.scopes.map((scope) => (
+                    <span key={scope} className={scopeChip(scope)}>
+                      {scope}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </td>
+            <td className="px-3 py-2">
+              {(row.usages || []).length === 0 ? (
+                <span className="text-xs text-text-faint italic">both</span>
+              ) : (
+                <span className="flex flex-wrap gap-1">
+                  {row.usages.map((usage) => (
+                    <span key={usage} className={usageChip(usage)}>
+                      {usage}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </td>
+            <td className="px-3 py-2 text-xs text-text-faint">{row.remark || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Every value of one category. Same chrome as ConfirmModal; Escape and a
+// click on the backdrop close it, as Close does.
+function AllValuesModal({ category, rows, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const titleId = `${categoryId(category)}-all-title`;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-surface border border-border shadow-xl max-w-4xl w-full mx-4 max-h-[85vh] flex flex-col overflow-hidden"
+      >
+        <div className="px-6 py-3 border-b border-border flex items-baseline gap-2">
+          <h3 id={titleId} className={sectionTitleCls}>
+            {category}
+          </h3>
+          <span className="text-[10px] font-bold text-text-faint">
+            {countLabel(rows.length, "value", "values")}
+          </span>
+        </div>
+        <div className="overflow-y-auto">
+          <ValuesTable rows={rows} />
+        </div>
+        <div className="px-6 py-3 border-t border-border flex justify-end">
+          <Button onClick={onClose} autoFocus>
+            Close
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CategoryTable({ category, rows }) {
+  const [showAll, setShowAll] = useState(false);
+  const folded = rows.length > VISIBLE_VALUES;
   return (
     <div id={categoryId(category)} className="scroll-mt-28">
       <div className="flex items-baseline gap-2 mb-2">
@@ -401,53 +506,20 @@ function CategoryTable({ category, rows }) {
         </span>
       </div>
       <div className="overflow-x-auto border border-border rounded-xl">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-2 text-[10px] text-text-faint">
-            <tr>
-              <th className="text-left font-black px-3 py-2 w-16">#</th>
-              <th className="text-left font-black px-3 py-2">Value</th>
-              <th className="text-left font-black px-3 py-2">Scopes</th>
-              <th className="text-left font-black px-3 py-2">Usages</th>
-              <th className="text-left font-black px-3 py-2">Remark</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((row) => (
-              <tr key={row.system_id}>
-                <td className="px-3 py-2 text-text-faint font-mono text-xs">{row.sort_order}</td>
-                <td className="px-3 py-2 font-semibold text-text">{row.value}</td>
-                <td className="px-3 py-2">
-                  {row.scopes.length === 0 ? (
-                    <span className="text-xs text-text-faint italic">everywhere</span>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {row.scopes.map((scope) => (
-                        <span key={scope} className={scopeChip(scope)}>
-                          {scope}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  {(row.usages || []).length === 0 ? (
-                    <span className="text-xs text-text-faint italic">both</span>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {row.usages.map((usage) => (
-                        <span key={usage} className={usageChip(usage)}>
-                          {usage}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-2 text-xs text-text-faint">{row.remark || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ValuesTable rows={folded ? rows.slice(0, VISIBLE_VALUES) : rows} />
       </div>
+      {folded && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="mt-2 font-mono text-[11px] text-text-muted hover:text-brand transition"
+        >
+          Show all ({rows.length})
+        </button>
+      )}
+      {showAll && (
+        <AllValuesModal category={category} rows={rows} onClose={() => setShowAll(false)} />
+      )}
     </div>
   );
 }
@@ -556,10 +628,7 @@ export default function SystemOptions() {
         number: 1,
         title: "Internal Keys",
         source: "app/utils/constants.py · entity tables",
-        groups: [
-          ...groupTier1Keys(Object.keys(constants || {})),
-          { title: ENTITIES_TITLE },
-        ],
+        groups: groupTier1Keys(Object.keys(constants || {})),
       },
       {
         id: "tier-2",

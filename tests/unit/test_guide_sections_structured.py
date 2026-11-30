@@ -17,7 +17,8 @@ from app.utils import note_sections as ns
 # being filed by elimination.
 GUIDE_CARDS = {
     # How it plays and what is worth knowing: the way in, not the content.
-    "guides": ["beginner", "gameplay_systems", "controls", "guide_notes", "trivia"],
+    # 新手 and 玩法系統 open the 介紹 card instead (test_note_grouping_and_intro.py).
+    "guides": ["controls", "guide_notes", "trivia"],
     # How to build, in the order the decisions are made.
     "builds": [
         "stats_and_points",
@@ -42,8 +43,13 @@ GUIDE_CARDS = {
 }
 
 # Every section this file covers, whichever card it ended up in. 地理
-# Geography is in 世界觀 for a game and in 圖鑑&名詞 for an h-game.
-GUIDES_ORDER = [key for keys in GUIDE_CARDS.values() for key in keys] + ["geography"]
+# Geography is in 世界觀 for a game and in 圖鑑&名詞 for an h-game; 新手 and
+# 玩法系統 are in 介紹.
+GUIDES_ORDER = [key for keys in GUIDE_CARDS.values() for key in keys] + [
+    "geography",
+    "beginner",
+    "gameplay_systems",
+]
 
 
 def _keys(section_key: str) -> list[str]:

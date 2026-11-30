@@ -25,13 +25,13 @@ const node = (id, kind, title, content, children = []) => ({
   children,
 });
 
-// Tools ─┬ Docs (item, inline link)
+// Tools ─┬ Docs (item, URL inside a sentence)
 //        ├ Nested ── Deep (item)
 //        └ Third (item)
 // Reading ── bare URL (untitled item)
 const TREE = [
   node("g1", "group", "Tools", null, [
-    node("i1", "item", "Docs", "Read [the docs](https://example.com/docs) first."),
+    node("i1", "item", "Docs", "Read https://example.com/docs first.\n**not bold**"),
     node("g2", "group", "Nested", null, [node("i2", "item", "Deep", "deep text")]),
     node("i3", "item", "Third", "third text"),
   ]),
@@ -176,11 +176,12 @@ describe("Resources - reading", () => {
     expect(tools.compareDocumentPosition(reading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("renders item bodies as Markdown, links inline and autolinked", async () => {
+  it("renders item bodies as plain text with their URLs linked", async () => {
     renderPage();
-    const inline = await screen.findByRole("link", { name: "the docs" });
+    const inline = await screen.findByRole("link", { name: "https://example.com/docs" });
     expect(inline).toHaveAttribute("href", "https://example.com/docs");
     expect(inline).toHaveAttribute("rel", "noopener noreferrer");
+    expect(rowOf("Docs")).toHaveTextContent("**not bold**");
     expect(screen.getByRole("link", { name: "https://bare.example.org" })).toBeInTheDocument();
   });
 
@@ -369,6 +370,18 @@ describe("Resources - editing", () => {
         content: "a note",
       });
     });
+  });
+
+  it("edits an item's text in a growing box that keeps its drag handle", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Docs" }));
+    const box = screen.getByLabelText("Item content");
+    expect(box).toHaveValue("Read https://example.com/docs first.\n**not bold**");
+    expect(box).toHaveAttribute("rows", "5");
+    expect(box.className).toContain("resize-y");
+    expect(box.className).toContain("max-h-96");
+    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Write" })).toBeNull();
   });
 
   it("edits a group's title", async () => {

@@ -360,3 +360,83 @@ describe("FollowOrderButton", () => {
     expect(screen.queryByLabelText("Follow importance")).not.toBeInTheDocument();
   });
 });
+
+describe("an unreleased next step", () => {
+  const panel = (occurrence) => [
+    { list: LIST, owner: OWNER, importance: "Normal", total: 4, occurrences: [occurrence] },
+  ];
+
+  it("is badged Not released on the entry page, with the next released step", async () => {
+    respond({
+      "GET /api/order/follows/entry/A": panel({
+        step: step(1, "Here"),
+        next: step(2, "Upcoming", { released: false }),
+        coming_up: [],
+        next_released: step(4, "Out Now", { released: true }),
+      }),
+    });
+    renderWith(<FollowedOrderPanel entryId="A" />);
+
+    const next = (await screen.findByText("Upcoming")).parentElement;
+    expect(within(next).getByText("Not released")).toBeInTheDocument();
+    const released = screen.getByText("Next released").parentElement;
+    expect(within(released).getByText("Out Now")).toBeInTheDocument();
+    expect(within(released).queryByText("Not released")).toBeNull();
+  });
+
+  it("says so on the entry page when no released step is ahead", async () => {
+    respond({
+      "GET /api/order/follows/entry/A": panel({
+        step: step(1, "Here"),
+        next: step(2, "Upcoming", { released: false }),
+        coming_up: [],
+        next_released: null,
+      }),
+    });
+    renderWith(<FollowedOrderPanel entryId="A" />);
+    expect(await screen.findByText("No released entry ahead.")).toBeInTheDocument();
+    expect(screen.queryByText("Next released")).toBeNull();
+  });
+
+  it("adds nothing when the next step is released", async () => {
+    respond({
+      "GET /api/order/follows/entry/A": panel({
+        step: step(1, "Here"),
+        next: step(2, "Out", { released: true }),
+        coming_up: [],
+        next_released: null,
+      }),
+    });
+    renderWith(<FollowedOrderPanel entryId="A" />);
+    await screen.findByText("Out");
+    expect(screen.queryByText("Not released")).toBeNull();
+    expect(screen.queryByText("Next released")).toBeNull();
+    expect(screen.queryByText("No released entry ahead.")).toBeNull();
+  });
+
+  it("is badged on the dashboard too, with the next released step", () => {
+    const follow = {
+      ...SUMMARY,
+      now: [],
+      up_next: step(1, "Upcoming", { released: false }),
+      up_next_released: step(3, "Out Now", { released: true }),
+    };
+    renderWith(<FollowedOrders id="x" follows={[follow]} />);
+    fireEvent.click(screen.getByLabelText("Expand"));
+    expect(screen.getByText("Not released")).toBeInTheDocument();
+    const released = screen.getByText("Next released").parentElement;
+    expect(within(released).getByText("Out Now")).toBeInTheDocument();
+  });
+
+  it("says so on the dashboard when no released step is ahead", () => {
+    const follow = {
+      ...SUMMARY,
+      now: [],
+      up_next: step(1, "Upcoming", { released: false }),
+      up_next_released: null,
+    };
+    renderWith(<FollowedOrders id="x" follows={[follow]} />);
+    fireEvent.click(screen.getByLabelText("Expand"));
+    expect(screen.getByText("No released entry ahead.")).toBeInTheDocument();
+  });
+});

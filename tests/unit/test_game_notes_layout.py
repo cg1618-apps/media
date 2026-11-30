@@ -32,8 +32,10 @@ def test_analysis_is_the_only_section_with_a_per_owner_group():
     #
     # 地理 is h-game's - it has no 世界觀 - and Resources joins 資源&工具 on
     # both game owners.
+    # 介紹 opens its own card on both game owners and stays in 評論 elsewhere.
     overridden = [s.key for s in ns.NOTE_SECTIONS if s.groups_by_owner]
     assert overridden == [
+        "introduction",
         "analysis",
         "easter_eggs",
         "geography",

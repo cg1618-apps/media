@@ -203,6 +203,7 @@ export default function OrderPage() {
         roomy
         colourCoded
         typeFilter={typeFilter}
+        onTypeFilterChange={setTypeFilter}
         skips={skips}
       />
 

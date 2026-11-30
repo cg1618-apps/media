@@ -733,10 +733,12 @@ describe("Nav - the Resources link", () => {
     auth.username = "bob";
     const user = userEvent.setup();
     renderNav("/");
-    // Extras is drawn (Quotes), so the missing row is its own gate's.
+    // Extras is drawn (Quotes), so the missing row is the gate's, not a
+    // missing nav.
     await user.click(tab("extras"));
     expect(screen.getByRole("link", { name: /quotes/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^resources$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /note/i })).toBeNull();
   });
 
   it("is offered to super", async () => {
@@ -747,7 +749,7 @@ describe("Nav - the Resources link", () => {
     auth.role = "super";
     const user = userEvent.setup();
     renderNav("/");
-    await user.click(tab("extras"));
+    await user.click(tab("note"));
     expect(screen.getByRole("link", { name: /^resources$/i })).toHaveAttribute(
       "href",
       "/resources",

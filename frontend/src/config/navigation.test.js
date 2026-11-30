@@ -186,6 +186,7 @@ describe("NAV_SECTIONS", () => {
     // label reference is the fourth, over what restricts it.
     const note = NAV_SECTIONS.find((s) => s.key === "note");
     expect(sectionItems(note).map((i) => i.to)).toEqual([
+      "/resources",
       "/options",
       "/content-labels",
       "/business-logic",
@@ -213,7 +214,6 @@ describe("NAV_SECTIONS", () => {
       "/orders",
       "/quote",
       "/meme",
-      "/resources",
     ]);
   });
 
@@ -232,19 +232,15 @@ describe("NAV_SECTIONS", () => {
     expect(itemRequirement({ to: "/statistics" })).toBeNull();
   });
 
-  it("lists Resources in Extras right after Memes, on manage.resources", () => {
+  it("lists Resources first in Note, on manage.resources", () => {
     // Resources is the admin's and super's alone (manage.resources, reads and
-    // writes); Quotes and Memes beside it follow the account's quotes_memes
-    // feature switch instead.
-    expect(ownersOf("/resources")).toEqual(["extras"]);
-    const extras = NAV_SECTIONS.find((s) => s.key === "extras");
-    const items = sectionItems(extras);
-    const tos = items.map((i) => i.to);
-    expect(tos.indexOf("/resources")).toBe(tos.indexOf("/meme") + 1);
-    const row = (to) => items.find((i) => i.to === to);
-    expect(itemRequirement(row("/resources"))).toBe("manage.resources");
-    expect(row("/quote").feature).toBe("quotes_memes");
-    expect(row("/meme").feature).toBe("quotes_memes");
+    // writes).
+    expect(ownersOf("/resources")).toEqual(["note"]);
+    const note = NAV_SECTIONS.find((s) => s.key === "note");
+    const items = sectionItems(note);
+    expect(items[0].to).toBe("/resources");
+    expect(itemRequirement(items[0])).toBe("manage.resources");
+    expect(note.requires).toContain("manage.resources");
   });
 
   it("splits the pipeline pages from the accounts/authz pages", () => {
@@ -328,6 +324,7 @@ describe("NAV_SECTIONS", () => {
     const note = NAV_SECTIONS.find((s) => s.key === "note");
     expect(sectionRequirement(entry)).toEqual(["manage.catalog", "manage.images"]);
     expect(sectionRequirement(note)).toEqual([
+      "manage.resources",
       "manage.options",
       "admin.authz",
       "manage.catalog",
@@ -403,17 +400,14 @@ describe("visibleSections", () => {
   });
 
   it("drops the admin-only rows from a section a member may open", () => {
-    // manage.resources opens Extras (Resources); the extras section being
-    // drawn at all is what lets the manage.catalog rows be dropped by their
-    // own gate.
+    // manage.resources opens Note (Resources); the note section being drawn
+    // at all is what lets the other rows be dropped by their own gates.
     const holdsResources = (p) => p === "manage.resources";
-    const [extras] = visibleSections(NAV_SECTIONS, holdsResources).filter(
-      (s) => s.key === "extras",
+    const [note] = visibleSections(NAV_SECTIONS, holdsResources).filter(
+      (s) => s.key === "note",
     );
-    const routes = sectionItems(extras).map((i) => i.to);
-    expect(routes).toContain("/resources");
-    expect(routes).not.toContain("/relations");
-    expect(routes).not.toContain("/orders");
+    const routes = sectionItems(note).map((i) => i.to);
+    expect(routes).toEqual(["/resources"]);
   });
 
   it("shows Quotes and Memes only to an account with the feature switch", () => {
@@ -764,13 +758,10 @@ describe("the header's tab grouping", () => {
       "Future Releases",
       "Random Picker",
     ]);
-    // No quotes_memes switch here, so Quotes and Memes stay hidden; Resources
-    // and the two catalogue rows remain.
-    expect(labelsIn(sections, "extras")).toEqual([
-      "Relations",
-      "Orders",
-      "Resources",
-    ]);
+    // No quotes_memes switch here, so Quotes and Memes stay hidden; the two
+    // catalogue rows remain.
+    expect(labelsIn(sections, "extras")).toEqual(["Relations", "Orders"]);
+    expect(labelsIn(sections, "note")).toEqual(["Resources", "Content Labels"]);
   });
 
   it("rules Needs Work and the inbox off from the pipeline pages", () => {

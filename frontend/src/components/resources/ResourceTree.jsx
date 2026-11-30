@@ -1,4 +1,4 @@
-// Frontend: the Resources tree - groups nesting to any depth, Markdown items
+// Frontend: the Resources tree - groups nesting to any depth, plain-text items
 // inside them, and (for a manage.resources holder) every control that edits it.
 //
 // Reading and editing are one component because they draw the same thing: an
@@ -34,9 +34,10 @@ import {
 } from "@dnd-kit/core";
 
 import ConfirmModal from "../modals/ConfirmModal";
+import AutoGrowTextarea from "../ui/AutoGrowTextarea";
 import { Button, Eyebrow } from "../ui/primitives";
 import { useDragSensors } from "../ui/Sortable";
-import ResourceMarkdown from "./ResourceMarkdown";
+import ResourceText from "./ResourceText";
 import { useToast } from "../../hooks/useToast";
 import {
   useCreateResource,
@@ -102,13 +103,13 @@ function innermostUnderPointer({ droppableContainers, droppableRects, pointerCoo
 const MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 
 /**
- * Title (and, for an item, Markdown body) for a new or existing node. The
- * body has a Write / Preview switch so a link can be checked before saving.
+ * Title (and, for an item, plain-text body) for a new or existing node. The
+ * body box grows with the text up to `max-h-96`, then scrolls; its handle can
+ * still be dragged.
  */
 function NodeForm({ kind, initial = {}, submitLabel, busy, onSubmit, onCancel }) {
   const [title, setTitle] = useState(initial.title ?? "");
   const [content, setContent] = useState(initial.content ?? "");
-  const [preview, setPreview] = useState(false);
   const isGroup = kind === "group";
   const valid = isGroup ? title.trim() !== "" : content.trim() !== "";
 
@@ -138,52 +139,16 @@ function NodeForm({ kind, initial = {}, submitLabel, busy, onSubmit, onCancel })
         className={INPUT_CLS}
       />
       {!isGroup && (
-        <>
-          <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => setPreview(false)}
-              aria-pressed={!preview}
-              className={`px-2 py-0.5 font-mono text-[10px] border ${
-                preview
-                  ? "border-border-strong text-text-muted"
-                  : "border-brand bg-brand text-on-brand"
-              }`}
-            >
-              Write
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreview(true)}
-              aria-pressed={preview}
-              className={`px-2 py-0.5 font-mono text-[10px] border ${
-                preview
-                  ? "border-brand bg-brand text-on-brand"
-                  : "border-border-strong text-text-muted"
-              }`}
-            >
-              Preview
-            </button>
-          </div>
-          {preview ? (
-            <div className="min-h-24 border border-border bg-surface-2 p-2">
-              {content.trim() ? (
-                <ResourceMarkdown>{content}</ResourceMarkdown>
-              ) : (
-                <p className="text-xs text-text-faint">Nothing to preview.</p>
-              )}
-            </div>
-          ) : (
-            <textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={5}
-              placeholder="Markdown: [text](https://…), bare URLs link themselves"
-              aria-label="Item content"
-              className={`${INPUT_CLS} font-mono text-xs`}
-            />
-          )}
-        </>
+        <AutoGrowTextarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          rows={5}
+          resizable
+          maxHeight="max-h-96"
+          placeholder="Plain text; URLs link themselves"
+          aria-label="Item content"
+          className={`${INPUT_CLS} font-mono text-xs`}
+        />
       )}
       <div className="flex gap-2">
         <Button kind="primary" size="sm" type="submit" disabled={busy || !valid}>
@@ -385,7 +350,7 @@ function ItemNode({ node, parentId, index }) {
           {node.title && (
             <p className="text-sm font-semibold text-text mb-1">{node.title}</p>
           )}
-          <ResourceMarkdown>{node.content}</ResourceMarkdown>
+          <ResourceText>{node.content}</ResourceText>
         </div>
         {canEdit && (
           <div className="opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 transition">

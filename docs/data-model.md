@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -2000,7 +2000,7 @@ items share one `sort_index` order inside their parent. Model:
 | `parent_id` | UUID | yes | | FK `resource_node.system_id` ON DELETE CASCADE, **DEFERRABLE INITIALLY DEFERRED**, indexed. NULL is the top level. Deferred so a Pull can restore a child row before its parent |
 | `kind` | String | no | | `group` or `item` (`ck_resource_node_kind`) |
 | `title` | String | yes | | A group's name - required and non-blank; an item's optional heading |
-| `content` | Text | yes | | An item's Markdown body - required and non-blank; always NULL on a group |
+| `content` | Text | yes | | An item's plain-text body - required and non-blank; always NULL on a group |
 | `sort_index` | Float | yes | | Order among the siblings of one parent |
 | `created_at` / `updated_at` | DateTime | yes | now | Taipei time |
 

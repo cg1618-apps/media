@@ -32,6 +32,11 @@ Recommended-or-Essential candidate after it, and, when that one is
 Recommended, the first Essential after that. A Recommended next is followed by
 the next Essential; an Essential next by nothing.
 
+Each step carries `released` (app/utils/release_date.is_unreleased, as of
+today in Taipei). An unreleased step is still next - the order's place does
+not move - but the follower is also handed the first released candidate after
+it, under the same candidacy rules, or nothing when no such step exists.
+
 Which steps exist is not decided here. The router hands over the same
 resolved steps the guide draws (resolve_items for a hand-built order, the
 generated list for a built-in one), so the progress and the page always count
@@ -204,15 +209,22 @@ def next_steps(
 
     `importance` is the follow's; `after` is the index in `states` of the step
     the viewer is standing on, or None to read from the start of the order.
-    Returns {"next": step or None, "coming_up": [steps]}. Each lookahead step
-    sits on a higher rung than the one before it, so the list holds at most
-    two: a Recommended and then an Essential.
+    Returns {"next": step or None, "coming_up": [steps], "next_released":
+    step or None}. Each lookahead step sits on a higher rung than the one
+    before it, so the list holds at most two: a Recommended and then an
+    Essential. `next_released` is set only when `next` is unreleased: the
+    first candidate after it that is out, or None when there is none.
     """
     start = 0 if after is None else after + 1
-    index, direct = _first_candidate(states, start, importance_rank(importance))
+    follow_rank = importance_rank(importance)
+    index, direct = _first_candidate(states, start, follow_rank)
     coming_up: List[Dict[str, Any]] = []
     if direct is None:
-        return {"next": None, "coming_up": coming_up}
+        return {"next": None, "coming_up": coming_up, "next_released": None}
+
+    next_released = None
+    if direct.get("released") is False:
+        next_released = _first_released(states, index + 1, follow_rank)
 
     rank = importance_rank(direct.get("importance"))
     while rank < ESSENTIAL_RANK:
@@ -223,16 +235,33 @@ def next_steps(
             break
         coming_up.append(step)
         rank = importance_rank(step.get("importance"))
-    return {"next": direct, "coming_up": coming_up}
+    return {"next": direct, "coming_up": coming_up, "next_released": next_released}
+
+
+def _first_released(
+    states: List[Dict[str, Any]], start: int, min_rank: int
+) -> Optional[Dict[str, Any]]:
+    """The first candidate from `start` at `min_rank` or above that is out."""
+    for index in range(start, len(states)):
+        step = states[index]
+        if (
+            _is_candidate(step)
+            and step.get("released") is not False
+            and importance_rank(step.get("importance")) >= min_rank
+        ):
+            return step
+    return None
 
 
 def summarize(states: List[Dict[str, Any]], importance: Any) -> Dict[str, Any]:
     """done / total, every active step, and the next step from the start."""
+    following = next_steps(states, importance)
     return {
         "done": sum(1 for s in states if s["state"] == DONE),
         "total": len(states),
         "now": [s for s in states if s["state"] == ACTIVE],
-        "up_next": next_steps(states, importance)["next"],
+        "up_next": following["next"],
+        "up_next_released": following["next_released"],
     }
 
 

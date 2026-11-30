@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  ENTITIES_TITLE,
   TIER1_GROUPS,
+  TIER1_HIDDEN_KEYS,
   TIER2_GROUPS,
   UNGROUPED_TITLE,
   groupTier1Keys,
@@ -92,6 +94,41 @@ describe("groupTier1Keys", () => {
     expect(titles).toEqual([...TIER1_GROUPS.map((g) => g.title), UNGROUPED_TITLE]);
   });
 
+  it("orders the groups Franchise first and Production Status last before Other", () => {
+    expect(groupTier1Keys(SERVED).map((s) => s.title)).toEqual([
+      "Franchise",
+      "Media Type",
+      "Entry Type",
+      ENTITIES_TITLE,
+      "Region",
+      "Publication Status",
+      "My Progress",
+      "Game",
+      "Production Status",
+      UNGROUPED_TITLE,
+    ]);
+  });
+
+  it("holds the media type and person role lists under Media Type", () => {
+    const media = groupTier1Keys(SERVED).find((s) => s.title === "Media Type");
+    expect(media.keys).toEqual(["media_type", "person_role"]);
+  });
+
+  it("places Entities as a section with no keys of its own", () => {
+    const entities = groupTier1Keys(SERVED).find((s) => s.title === ENTITIES_TITLE);
+    expect(entities).toEqual({ title: ENTITIES_TITLE, entities: true });
+  });
+
+  it("leaves the category lists out of the page", () => {
+    const flat = groupTier1Keys(SERVED).flatMap((s) => s.keys ?? []);
+    for (const key of TIER1_HIDDEN_KEYS) expect(flat).not.toContain(key);
+    expect(TIER1_HIDDEN_KEYS).toEqual([
+      "option_categories",
+      "tag_categories",
+      "common_option_categories",
+    ]);
+  });
+
   it("leaves the ungrouped keys under Other, alphabetically", () => {
     const other = groupTier1Keys(SERVED).find((s) => s.title === UNGROUPED_TITLE);
     expect(other.keys).toEqual([
@@ -103,14 +140,15 @@ describe("groupTier1Keys", () => {
     ]);
   });
 
-  it("shows every served key exactly once", () => {
-    const flat = groupTier1Keys(SERVED).flatMap((s) => s.keys);
-    expect([...flat].sort()).toEqual([...SERVED].sort());
+  it("shows every served key but the category lists exactly once", () => {
+    const flat = groupTier1Keys(SERVED).flatMap((s) => s.keys ?? []);
+    const shown = SERVED.filter((k) => !TIER1_HIDDEN_KEYS.includes(k));
+    expect([...flat].sort()).toEqual([...shown].sort());
   });
 
   it("never invents a key the endpoint did not serve", () => {
     const sections = groupTier1Keys(["anime_airing_type", "my_rating"]);
-    expect(sections.flatMap((s) => s.keys)).toEqual([
+    expect(sections.flatMap((s) => s.keys ?? [])).toEqual([
       "anime_airing_type",
       "my_rating",
     ]);
@@ -119,6 +157,7 @@ describe("groupTier1Keys", () => {
   it("demotes a group left with a single member instead of heading it", () => {
     const sections = groupTier1Keys(["tv_region", "my_rating"]);
     expect(sections).toEqual([
+      { title: ENTITIES_TITLE, entities: true },
       { title: UNGROUPED_TITLE, keys: ["my_rating", "tv_region"] },
     ]);
   });
@@ -126,15 +165,15 @@ describe("groupTier1Keys", () => {
   it("claims each key for one group only", () => {
     const seen = new Set();
     for (const group of TIER1_GROUPS) {
-      for (const key of group.keys) {
+      for (const key of group.keys ?? []) {
         expect(seen.has(key)).toBe(false);
         seen.add(key);
       }
     }
   });
 
-  it("returns nothing when the endpoint served nothing", () => {
-    expect(groupTier1Keys([])).toEqual([]);
+  it("returns only Entities when the endpoint served nothing", () => {
+    expect(groupTier1Keys([])).toEqual([{ title: ENTITIES_TITLE, entities: true }]);
   });
 });
 

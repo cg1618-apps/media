@@ -1,7 +1,8 @@
 // Frontend: the dashboard's Followed orders block, under Coming Next.
 //
 // One row per followed order: its group and name, done / total, every step in
-// progress ("Now") and the earliest step not yet started ("Up next"). Never
+// progress ("Now") and the earliest step not yet started ("Up next") - with,
+// when that step is not released yet, the next released one after it. Never
 // the full step list - that is the order's own page. Collapsed until opened,
 // like Coming Next, and drawn only for a viewer who can follow.
 import { useState } from "react";
@@ -9,10 +10,18 @@ import { Link } from "react-router-dom";
 
 import { entityPath } from "../../lib/entityPath";
 import { ProgressRule, Slip } from "../ui/primitives";
-import FollowedStep from "./FollowedStep";
+import FollowedStep, { NextReleased } from "./FollowedStep";
 
 function FollowedRow({ follow }) {
-  const { list, owner, done, total, now, up_next: upNext } = follow;
+  const {
+    list,
+    owner,
+    done,
+    total,
+    now,
+    up_next: upNext,
+    up_next_released: upNextReleased,
+  } = follow;
   const orderPath = entityPath("order", list);
   const orderName = list.list_name || "Untitled order";
   return (
@@ -43,7 +52,10 @@ function FollowedRow({ follow }) {
           <FollowedStep key={`now-${step.number}`} step={step} label="Now" showNote={false} />
         ))}
         {upNext ? (
-          <FollowedStep step={upNext} label="Next" showNote={false} />
+          <>
+            <FollowedStep step={upNext} label="Next" showNote={false} />
+            <NextReleased next={upNext} released={upNextReleased} showNote={false} />
+          </>
         ) : (
           <p className="text-xs text-text-faint">Every step is done.</p>
         )}

@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 ## What this is for
 
@@ -268,6 +268,7 @@ can only hold URLs and `text_links` has no title, so neither could say
 
 | Key | Label |
 |---|---|
+| `intro_group` | 介紹 Introduction (game and h-game only: 介紹, 新手, 玩法系統; above 評論) |
 | `reviews` | 評論&細節 Reviews & Details (for an h-comic or a hentai, only 大眾評價 and 我的評價) |
 | `analysis_group` | 解析/解惑/討論 Analysis/Discussion (a game and an h-game read `analysis` in `reviews` instead) |
 | `guides` | 攻略 Guides |
@@ -294,7 +295,7 @@ out. What the three gated types keep is in
 |---|---|---|---|---|---|
 | `remark` | text_links | 備註 Remark | All | | Catalogue scope, many rows - the shared list |
 | `personal_notes` | text_links | 個人筆記 Personal Notes | All | | Personal scope, many rows - each viewer's own beside the catalogue's 備註 |
-| `introduction` | text_links | 介紹 Introduction | All but h-comic, hentai | reviews | First in the 評論 card; shaped and scoped like 解析 |
+| `introduction` | text_links | 介紹 Introduction | All but h-comic, hentai | reviews; **intro_group** for game and h-game | First in the 評論 card, or in the 介紹 card for a game; shaped and scoped like 解析 |
 | `advantages` | text_links | 優點 Advantages | All but h-comic, hentai | reviews | |
 | `disadvantages` | text_links | 缺點 Disadvantages | All but h-comic, hentai | reviews | |
 | `double_edged` | text_links | 優缺點 | All but h-comic, hentai | reviews | |
@@ -314,8 +315,8 @@ out. What the three gated types keep is in
 | `symmetry` | text_links | 對稱 Symmetry | same as foreshadowing | analysis_group | |
 | `speculation` | text_links | 猜測 Speculation | same as foreshadowing | analysis_group | |
 | `easter_eggs` | text_links | 彩蛋/致敬/細節 Easter Eggs/References/Details | every entry type but h-comic, hentai, h-game; series, franchise | analysis_group; **reviews** for game | Right after 解析 in the 評論&細節 card for a game; optional free-text Group in `kind` (`kind_is_group`), suggested from `Easter Egg Group` |
-| `beginner` | text_links | 新手 Beginner | game | guides | |
-| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | guides | type (free text), name (CN), alt name, description; groupable by type |
+| `beginner` | text_links | 新手 Beginner | game | intro_group | |
+| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | intro_group | type (free text), name (CN), alt name, description; groupable by type |
 | `controls` | structured | 操作 Controls | game, h-game | guides | Fields: type (`kind`, free text), control (`title`), description (`content`); no links; groupable by type |
 | `guide_notes` | text | 攻略筆記 Guide Notes | game, h-game | guides | no links |
 | `trivia` | structured | 小知識&技巧 Trivia & Tips | game | guides | title (`title`), description (`content`), titled links; any one makes a row |

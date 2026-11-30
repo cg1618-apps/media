@@ -90,8 +90,8 @@ describe("Game detail page - table of contents", () => {
       expect(rows()).toEqual([
         "My tracker",
         "Completion",
-        "進度/待辦 Progress and Todo",
-        "分歧 Choices",
+        "進度/待辦",
+        "分歧",
         "Naming",
         "Information",
         "Genres",

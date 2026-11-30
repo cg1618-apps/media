@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-11-26
+Last verified: 2026-11-30
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -1140,9 +1140,13 @@ own type (`Movie`, `TV`, `Cartoon`, `Comic`, `Game`) or an untyped one; an
 h-comic, hentai or h-game in a franchise of the restricted family. A type
 list matches when any one of its tokens does, so an `"Anime, Manga"`
 franchise is offered to anime, manga and books alike. The Series picker is
-narrowed the same way: before a franchise is picked it offers only the series
-under a franchise the type is offered, and once one is picked only that
-franchise's series. The franchise and series an entry already has are shown
+narrowed the same way: with the franchise blank it offers only the series
+under a franchise the type is offered, and picking one fills the franchise
+with that series' parent; once a franchise is picked, only that franchise's
+series; while a new franchise is typed, no existing series, since a new
+franchise has none. A save that would create a franchise for an entry naming
+an existing series is refused ("That series belongs to another franchise").
+The franchise and series an entry already has are shown
 on Modify even when the rule no longer offers them. This is the pickers'
 rule, not the server's: a write naming another mainstream franchise by id is
 accepted, and only the family rule above is enforced. The franchise hub lists anime on an `Anime`

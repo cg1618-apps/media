@@ -2,12 +2,13 @@
 //
 // Shared by the entry page's FollowedOrderPanel and the dashboard's
 // FollowedOrders, so a step reads the same in both: the entry linked by name,
-// its range, its importance, the part it sits in, and its note beneath. On the
+// its range, its importance, a Not released chip for an entry not out yet, the
+// part it sits in, and its note beneath. On the
 // entry page each step also carries the follower's skip toggle.
 import { Link } from "react-router-dom";
 
 import { entityPath } from "../../lib/entityPath";
-import { Chip, eyebrowCls } from "../ui/primitives";
+import { Chip, Eyebrow, eyebrowCls } from "../ui/primitives";
 import { rangeLabel } from "./OrderGuide";
 import SkipToggle from "./SkipToggle";
 
@@ -20,6 +21,27 @@ export function ImportanceChip({ importance }) {
   if (!importance) return null;
   const loud = importance === "Essential" || importance === "Recommended";
   return <Chip tone={loud ? "ink" : "muted"}>{importance}</Chip>;
+}
+
+/**
+ * Under a next step that has not released yet: the first released step the
+ * server found after it (`released`), or a note that there is none. Draws
+ * nothing while `next` is released. Both views read it, so the dashboard's
+ * up next and the entry page's next say the same thing.
+ */
+export function NextReleased({ next, released, showNote = true, listId }) {
+  if (!next || next.released !== false) return null;
+  if (!released) {
+    return <p className="text-xs text-text-faint pl-12">No released entry ahead.</p>;
+  }
+  return (
+    <div className="space-y-1">
+      <Eyebrow as="p" className="text-text-faint pl-12">
+        Next released
+      </Eyebrow>
+      <FollowedStep step={released} label="" showNote={showNote} listId={listId} />
+    </div>
+  );
 }
 
 /**
@@ -59,6 +81,7 @@ export default function FollowedStep({ step, label, showNote = true, listId }) {
           <span className="font-mono text-[11px] text-text-muted">{range}</span>
         )}
         <ImportanceChip importance={step.importance} />
+        {step.released === false && <Chip tone="brand">Not released</Chip>}
         {step.section_name && (
           <span className={eyebrowCls}>
             {step.section_name}
