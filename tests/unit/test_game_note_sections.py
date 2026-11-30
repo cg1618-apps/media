@@ -46,6 +46,8 @@ def test_name_entries_is_a_stored_shape():
 def test_the_groups_exist_in_order():
     keys = [g.key for g in ns.NOTE_GROUPS]
     assert keys == [
+        # 介紹, 新手 and 玩法系統 on a game, above 評論.
+        "intro_group",
         "reviews",
         "analysis_group",
         # 攻略 was one card of fifteen sections. Five now, each answering one

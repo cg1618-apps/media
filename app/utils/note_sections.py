@@ -300,6 +300,11 @@ class NoteGroup:
 # are kept adjacent in NOTE_SECTIONS below - the page no longer needs them to
 # be, but the order is what a reader uses to see a group whole.
 NOTE_GROUPS: tuple[NoteGroup, ...] = (
+    # What a game is and how it plays, read before anything is said about it:
+    # 介紹, 新手 and 玩法系統, on a game and an h-game only. Every other owner
+    # keeps 介紹 at the top of 評論. Keyed `intro_group` because a section
+    # already owns `introduction` - the reason `analysis_group` is suffixed.
+    NoteGroup(key="intro_group", label="介紹 Introduction", icon="fa-book-open"),
     NoteGroup(key="reviews", label="評論&細節 Reviews & Details", icon="fa-comments"),
     # The key is not `analysis` because a section already owns that key. The two
     # namespaces are separate dicts, but a reader scanning for "analysis" should
@@ -881,12 +886,17 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         # sources, shared rather than personal - and held by the same owners.
         # An h-comic or a hentai keeps only the two reviews of 評論, so it has
         # no introduction.
+        #
+        # On a game and an h-game it opens a card of its own above 評論, with
+        # 新手 and 玩法系統 beneath it: how a game plays is part of what it is.
+        # Declared first, so that card renders first.
         key="introduction",
         shape=SHAPE_TEXT_LINKS,
         label="介紹 Introduction",
         owners=_all_but(ALL_OWNERS, *_H_READ_OWNERS),
         scope=SCOPE_CATALOG,
         group="reviews",
+        groups_by_owner=_for_game_owners("intro_group"),
     ),
     # The three pros-and-cons lists hold public rows, which everyone reads,
     # beside each account's personal ones, and the catalogue writer picks
@@ -1267,13 +1277,17 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
     # collapsed headers rather than as a guide. `group` is display-only, so
     # splitting it was a registry edit: no migration, no data change, and each
     # card collapses on its own when empty.
+    #
+    # 新手 and 玩法系統 are declared here, with the guide, but render in the
+    # 介紹 card above 評論: every owner they have is a game, so their `group`
+    # says so outright rather than through `groups_by_owner`.
     NoteSection(
         key="beginner",
         shape=SHAPE_TEXT_LINKS,
         label="新手 Beginner",
         owners=("game",),
         scope=SCOPE_CATALOG,
-        group="guides",
+        group="intro_group",
     ),
     NoteSection(
         # What there is to play: the modes, the enhancement and upgrade
@@ -1286,7 +1300,7 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         label="玩法系統 Gameplay Systems",
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
-        group="guides",
+        group="intro_group",
         fields=_term_fields(typed=True),
         groupable_by="type",
     ),
