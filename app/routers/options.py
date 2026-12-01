@@ -209,6 +209,9 @@ def resolve_option_aliases(db: Session, category: str, source: str, value: str):
     Scoped by category on purpose: the same English word can name a genre in
     one vocabulary and a theme in another, and an unscoped match would import
     it into the wrong one.
+
+    Case and surrounding spaces are ignored, as the alias table's unique index
+    ignores them.
     """
     return (
         db.query(models.SystemOption)
@@ -216,7 +219,7 @@ def resolve_option_aliases(db: Session, category: str, source: str, value: str):
         .filter(
             models.SystemOption.category == category,
             models.SystemOptionAlias.source == source,
-            models.SystemOptionAlias.value == value,
+            models.SystemOptionAlias.value_matches(value),
         )
         .order_by(models.SystemOption.sort_order, models.SystemOption.value)
         .all()

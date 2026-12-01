@@ -93,6 +93,7 @@ import {
   resolveDefaults,
   useFormDefaults,
 } from "../../hooks/useFormDefaults";
+import { errorMessage } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import {
   useEntryLists,
@@ -1656,12 +1657,16 @@ export default function Modify() {
         ),
       }));
       setEditingItem(updated);
-      // The server drops blank and duplicate rows; re-seed from its answer so
-      // the form shows what was actually stored.
+      // The server trims values and drops exact duplicate pairs; re-seed from
+      // its answer so the form shows what was actually stored.
       setOptAliases(updated.aliases ?? []);
       window.scrollTo(0, 0);
       showToast("success", "Update successful.");
-    } else showToast("error", "Update failed");
+    } else {
+      // A refusal names its reason, such as two spellings of one alias.
+      const data = await res.json().catch(() => null);
+      showToast("error", errorMessage(data, "Update failed"));
+    }
   }
 
   async function saveAnimeMovie({ replace }) {

@@ -137,15 +137,14 @@ class SystemOptionAlias(Base):
     rows is offered everywhere; a value with no alias rows simply cannot be
     resolved from an external string, which is why this is read by an explicit
     lookup rather than by _filter_by_child.
+
+    Values are compared ignoring case and surrounding spaces: IGDB's
+    "  Action " and a stored "action" are one alias. The unique index and the
+    lookup index are both on lower(btrim(value)), and every lookup goes
+    through value_matches() so that it can use them.
     """
 
     __tablename__ = "system_option_alias"
-    __table_args__ = (
-        UniqueConstraint(
-            "option_id", "source", "value", name="uq_system_option_alias"
-        ),
-        Index("ix_system_option_alias_lookup", "source", "value"),
-    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     option_id = Column(
@@ -159,6 +158,26 @@ class SystemOptionAlias(Base):
     value = Column(String, nullable=False)
 
     option = relationship("SystemOption", back_populates="aliases")
+
+    __table_args__ = (
+        Index(
+            "uq_system_option_alias_normalised",
+            option_id,
+            source,
+            func.lower(func.btrim(value)),
+            unique=True,
+        ),
+        Index(
+            "ix_system_option_alias_lookup",
+            source,
+            func.lower(func.btrim(value)),
+        ),
+    )
+
+    @classmethod
+    def value_matches(cls, value: str):
+        """The filter clause for "this row's value names `value`"."""
+        return func.lower(func.btrim(cls.value)) == func.lower(func.btrim(value))
 
 
 class SystemConfigs(Base):

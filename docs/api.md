@@ -1711,8 +1711,10 @@ the category itself saves fine, only its alias rows are refused. A non-empty
 per-alias endpoint: a single row is removed by `PUT`ting the option without
 it. All three drop duplicates,
 aliases on the `(source, value)` pair: the writes insert those rows directly,
-so a repeat would trip `uq_system_option_alias` and 500 the save. An unknown
-value in any of the three is a 422 naming what was expected.
+so a repeat would trip `uq_system_option_alias_normalised` and 500 the save.
+Alias values are trimmed, and two of one source that differ only in case are
+a 422 naming both (`Aliases 'RPG' and 'rpg' for igdb differ only in case`).
+An unknown value in any of the three is a 422 naming what was expected.
 
 ---
 
