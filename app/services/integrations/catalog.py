@@ -38,7 +38,7 @@ against the model, source keys against these client modules.
 
 Served read-only to admins at GET /api/constants/external-apis and rendered by
 frontend/src/pages/admin/ExternalApis.jsx. The prose version, with the mapping
-rules this file omits, is docs/external-apis.md.
+rules this file omits, is docs/external-sources/.
 """
 
 from dataclasses import dataclass
