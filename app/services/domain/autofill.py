@@ -36,7 +36,7 @@ from app.services.domain.credits import (
     tag_values,
 )
 from app.services.fetch_report import fetch_failed, fetch_warning
-from app.services.integrations.anilist import anilist_record
+from app.services.integrations.anilist import AniListUnavailable, anilist_record
 from app.services.integrations.comicvine import RecordNotFound as ComicVineNotFound
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import fetch_dlsite_product
@@ -56,6 +56,7 @@ from app.services.integrations.steam import (
     fetch_steam_appdetails,
     fetch_steam_library_capsule_url,
 )
+from app.services.integrations.tenrai import RecordNotFound as MalNotFound
 from app.services.integrations.tenrai import (
     fetch_tenrai_anime_data,
     fetch_tenrai_character_data,
@@ -69,7 +70,7 @@ from app.services.integrations.tmdb import (
 )
 from app.utils.anilist_utils import map_anilist_record
 from app.utils.comicvine_utils import map_comicvine_to_comic_data
-from app.utils.constants import H_COMIC_REGION_KR
+from app.utils.constants import ANIME_MOVIE_RELEASE_TYPE_DEFAULT, H_COMIC_REGION_KR
 from app.utils.credit_roles import CREDIT_ROLES
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
 from app.utils.hltb_utils import hltb_link_for
@@ -105,9 +106,34 @@ from app.utils.tmdb_utils import map_tmdb_to_person_data
 logger = logging.getLogger(__name__)
 
 
+def _fetch_mal(fetch, mal_id):
+    """
+    One Tenrai record through `fetch`, or None - reported as a MAL failure
+    when the entry's id fetched nothing: "no such record" for a 404,
+    "unavailable" for a server error or spent retries. Any other exception
+    propagates to the autofill's own handler.
+    """
+    try:
+        raw_data = fetch(mal_id)
+    except MalNotFound:
+        logger.warning("MAL has no record %s", mal_id)
+        fetch_failed("MAL", "no such record")
+        return None
+    except RetryError as e:
+        logger.error("MAL fetch for %s gave up: %s", mal_id, e)
+        fetch_failed("MAL", "unavailable")
+        return None
+    if not raw_data:
+        fetch_failed("MAL", "unavailable")
+        return None
+    return raw_data
+
+
 def _write_tenrai_reference_rows(db, media_type: str, entry, j_data) -> None:
     """
-    Tenrai's Official site and Twitter links, as media_source reference rows.
+    Tenrai's Official site and Twitter links, as media_source reference rows,
+    fill-only. Manga's and book's mappers carry the Twitter link alone, so
+    they get no Official site row; h-comic writes neither.
 
     They used to be the `official_link` / `twitter_link` columns. `db` is
     optional only so the pure-mapping unit tests can call the autofills
@@ -145,7 +171,9 @@ def _write_mal_credits(db, media_type: str, entry, raw_data) -> None:
 _ANILIST_COLUMNS = ("anilist_rating", "anilist_rank", "anilist_popularity_rank")
 
 
-def autofill_from_anilist(entry, anilist_type: str, db: Session = None) -> None:
+def autofill_from_anilist(
+    entry, anilist_type: str, db: Session = None, overwrite: bool = True
+) -> None:
     """
     AniList's score and two all-time ranks for one entry, plus its own link.
 
@@ -154,13 +182,16 @@ def autofill_from_anilist(entry, anilist_type: str, db: Session = None) -> None:
     four places to fix one bug.
 
     Reads through the run-scoped cache, so a bulk run has already fetched this
-    entry in a block of 50. The single-entry Replace hook gets no pre_run, and
-    anilist_record falls back to a one-id fetch there.
+    entry in a block of 50. The single-entry Replace primes nothing, and
+    anilist_record falls back to a one-id fetch there. A failed fetch - the
+    block's or the one-id one - is reported; no record is not a failure.
 
-    All three columns are overwrite fields - a score and a rank drift, which
-    is what Replace is for - but a None NEVER overwrites a real value. An
-    idMal can resolve to a stub record carrying nulls, and without the
-    per-value guard a Replace would blank a good score with it.
+    All three columns are overwrite fields under Replace (`overwrite`, the
+    default) - a score and a rank drift, which is what Replace is for - and
+    fill-only under Fill (`overwrite=False`). Either way a None NEVER
+    overwrites a real value: an idMal can resolve to a stub record carrying
+    nulls, and without the per-value guard a Replace would blank a good
+    score with it.
     """
     mal_id = entry.mal_id
     if not mal_id:
@@ -171,7 +202,9 @@ def autofill_from_anilist(entry, anilist_type: str, db: Session = None) -> None:
 
         for column in _ANILIST_COLUMNS:
             value = mapped.get(column)
-            if value is not None:
+            if value is None:
+                continue
+            if overwrite or getattr(entry, column, None) is None:
                 setattr(entry, column, value)
 
         if db is not None and mapped.get("anilist_link"):
@@ -183,6 +216,14 @@ def autofill_from_anilist(entry, anilist_type: str, db: Session = None) -> None:
                 mapped["anilist_link"],
             )
 
+    except AniListUnavailable:
+        logger.warning(
+            "AniList unavailable for %s %s (MAL %s)",
+            type(entry).__name__,
+            entry.system_id,
+            mal_id,
+        )
+        fetch_failed("AniList", "unavailable")
     except Exception as e:
         logger.error(
             "AniList Autofill failed for %s %s (MAL %s): %s",
@@ -209,8 +250,8 @@ def autofill_anime_from_mal(
 
     try:
         # MAL Fetch Anime and Anime Movies
-        raw_data = fetch_tenrai_anime_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_anime_data, mal_id)
+        if raw_data is None:
             return
 
         # MAL Conversion for Anime
@@ -287,8 +328,8 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
         return
 
     try:
-        raw_data = fetch_tenrai_anime_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_anime_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_anime_data(raw_data)
@@ -338,8 +379,8 @@ def autofill_h_comic_from_mal(h_comic, db: Session = None) -> None:
         return
 
     try:
-        raw_data = fetch_tenrai_manga_novel_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_manga_novel_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_manga_data(raw_data)
@@ -382,18 +423,26 @@ def autofill_anime_movie_from_mal(
     anime_movie: AnimeMovies,
     force_replace_ratings: bool = True,
     db: Session = None,
+    write_release_type: bool = True,
 ) -> None:
     """
     Fetches Tenrai data for a single AnimeMovies entry and fills/overwrites fields.
     Does not commit — caller is responsible.
+
+    length_min is MAL's duration, fill-only. release_type is MAL's type
+    (Movie Cinema, ONA ONA, anything else Other), written only while the
+    stored value is Cinema - the default, so it counts as empty - and only
+    when `write_release_type`: Fill and the single Replace pass it, the bulk
+    Replace does not, so a Cinema chosen on purpose survives a bulk run. A
+    change to ONA carries the JP date to TW (sync_ona_release_date).
     """
     mal_id = anime_movie.mal_id
     if not mal_id:
         return
 
     try:
-        raw_data = fetch_tenrai_anime_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_anime_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_anime_movie_data(raw_data)
@@ -404,8 +453,20 @@ def autofill_anime_movie_from_mal(
             "release_status"
         ):
             anime_movie.release_status = j_data["release_status"]
-        if anime_movie.release_date_jp is None:
-            anime_movie.release_date_jp = j_data.get("release_date_jp")
+        if anime_movie.length_min is None:
+            anime_movie.length_min = j_data.get("length_min")
+        release_type = j_data.get("release_type")
+        type_changed = (
+            write_release_type
+            and release_type
+            and anime_movie.release_type == ANIME_MOVIE_RELEASE_TYPE_DEFAULT
+            and release_type != anime_movie.release_type
+        )
+        if type_changed:
+            anime_movie.release_type = release_type
+        if anime_movie.release_date_jp is None or type_changed:
+            if anime_movie.release_date_jp is None:
+                anime_movie.release_date_jp = j_data.get("release_date_jp")
             sync_ona_release_date(db, anime_movie)
         _write_tenrai_reference_rows(db, "anime-movie", anime_movie, j_data)
         _write_mal_credits(db, "anime-movie", anime_movie, raw_data)
@@ -455,8 +516,8 @@ def autofill_manga_from_mal(
         return
 
     try:
-        raw_data = fetch_tenrai_manga_novel_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_manga_novel_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_manga_data(raw_data)
@@ -467,6 +528,7 @@ def autofill_manga_from_mal(
             manga.release_date = j_data.get("release_date")
         if manga.end_date is None:
             manga.end_date = j_data.get("end_date")
+        _write_tenrai_reference_rows(db, "manga", manga, j_data)
         _write_mal_credits(db, "manga", manga, raw_data)
 
         if manga.serialization_status == "完結":
@@ -515,8 +577,8 @@ def autofill_book_from_mal(
         return
 
     try:
-        raw_data = fetch_tenrai_manga_novel_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_manga_novel_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_book_data(raw_data)
@@ -527,6 +589,7 @@ def autofill_book_from_mal(
             book.release_date_jp = j_data.get("release_date_jp")
         if book.end_date is None:
             book.end_date = j_data.get("end_date")
+        _write_tenrai_reference_rows(db, "book", book, j_data)
         _write_mal_credits(db, "book", book, raw_data)
 
         if book.serialization_status == "完結":
@@ -1013,8 +1076,8 @@ def autofill_studio_from_mal(studio: Studio) -> None:
         return
 
     try:
-        raw_data = fetch_tenrai_producer_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_producer_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_studio_data(raw_data)
@@ -1127,8 +1190,8 @@ def autofill_person_from_mal(person: Person, db: Session) -> None:
         return
 
     try:
-        raw_data = fetch_tenrai_person_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_person_data, mal_id)
+        if raw_data is None:
             return
 
         j_data = map_tenrai_to_person_data(raw_data)
@@ -1211,8 +1274,8 @@ def autofill_character_from_mal(character: Character) -> None:
         return
 
     try:
-        raw_data = fetch_tenrai_character_data(mal_id)
-        if not raw_data:
+        raw_data = _fetch_mal(fetch_tenrai_character_data, mal_id)
+        if raw_data is None:
             return
 
         c_data = map_tenrai_to_character_data(raw_data)

@@ -29,10 +29,26 @@ def test_an_anime_movie_takes_its_release_status_from_mal(mal, expected):
 
 @pytest.mark.parametrize(
     "mal_type, expected",
-    [("Movie", "Cinema"), ("ONA", "ONA"), ("TV", None), ("OVA", None), (None, None)],
+    [
+        ("Movie", "Cinema"),
+        ("ONA", "ONA"),
+        ("TV", "Other"),
+        ("OVA", "Other"),
+        ("Special", "Other"),
+        ("Music", "Other"),
+        (None, None),
+    ],
 )
 def test_an_anime_movie_takes_its_release_type_from_mal(mal_type, expected):
     assert map_tenrai_to_anime_movie_data({"type": mal_type})["release_type"] == expected
+
+
+@pytest.mark.parametrize(
+    "duration, expected",
+    [("1 hr 46 min", 106), ("24 min per ep", 24), ("2 hr", 120), ("Unknown", None), (None, None)],
+)
+def test_an_anime_movie_takes_its_length_from_mal_with_no_tv_band(duration, expected):
+    assert map_tenrai_to_anime_movie_data({"duration": duration})["length_min"] == expected
 
 
 def _list_row(media_type, status):

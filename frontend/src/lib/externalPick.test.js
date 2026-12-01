@@ -1,12 +1,15 @@
 // Frontend: what a pick in an Add tab's external search writes into the form.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   blankOnlyPatch,
   externalPickPatch,
   pickConflict,
+  makeEntityMalPick,
   makeExternalPick,
   makeMalPick,
+  personNamesTaken,
+  westernName,
   makeTmdbPick,
   toIntId,
   toStringId,
@@ -342,6 +345,9 @@ describe("blankOnlyPatch", () => {
     expect(
       blankOnlyPatch({ ...defaults, release_type: "ONA" }, { release_type: "Cinema" }, defaults),
     ).toEqual({});
+    expect(blankOnlyPatch({ ...defaults }, { release_type: "Other" }, defaults)).toEqual({
+      release_type: "Other",
+    });
   });
 
   it("never writes a blank prefill value", () => {
@@ -481,5 +487,79 @@ describe("makeMalPick", () => {
       "success",
       "Linked to MAL: Sousou no Frieren (no blank field to fill)",
     );
+  });
+});
+
+
+describe("westernName", () => {
+  it("turns MAL's family-first name around", () => {
+    expect(westernName("Hanazawa, Kana")).toBe("Kana Hanazawa");
+  });
+  it.each(["Kana", "Lee, Jr., John", ""])("leaves %j as MAL wrote it", (name) => {
+    expect(westernName(name)).toBe(name);
+  });
+});
+
+describe("makeEntityMalPick", () => {
+  const KANA = {
+    external_id: "185",
+    link: "https://myanimelist.net/people/185",
+    title: "Hanazawa, Kana",
+    title_alt: "花澤香菜",
+  };
+
+  it("fills the link, the JP name and a blank EN name in western order", async () => {
+    const showToast = vi.fn();
+    const { setter, read } = applyTo({ mal_link: "", name_en: "", name_jp: "" });
+    await makeEntityMalPick(setter, showToast)(KANA);
+    expect(read()).toMatchObject({
+      mal_link: KANA.link,
+      name_jp: "花澤香菜",
+      name_en: "Kana Hanazawa",
+    });
+    expect(showToast).toHaveBeenCalledWith("success", "Linked to MAL: Hanazawa, Kana");
+  });
+
+  it("keeps a typed EN name", async () => {
+    const { setter, read } = applyTo({ mal_link: "", name_en: "Kana", name_jp: "" });
+    await makeEntityMalPick(setter, vi.fn())(KANA);
+    expect(read().name_en).toBe("Kana");
+  });
+
+  it("skips the EN name with a warning when the four names are taken", async () => {
+    const showToast = vi.fn();
+    const takenBy = vi.fn(async (form) => form.name_en === "Kana Hanazawa");
+    const { setter, read } = applyTo({ mal_link: "", name_en: "", name_jp: "" });
+    await makeEntityMalPick(setter, showToast, { takenBy })(KANA);
+    expect(read().name_en).toBe("");
+    expect(read().name_jp).toBe("花澤香菜");
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      expect.stringContaining('"Kana Hanazawa" was not filled'),
+    );
+  });
+});
+
+describe("personNamesTaken", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const people = [{ name_en: "Kana Hanazawa", name_cn: null, name_jp: "花澤香菜", name_alt: null }];
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(people) })),
+    );
+  });
+
+  it("is true when another person holds all four names", async () => {
+    await expect(
+      personNamesTaken({ name_en: "Kana Hanazawa", name_cn: "", name_jp: "花澤香菜", name_alt: " " }),
+    ).resolves.toBe(true);
+  });
+
+  it("is false when any one of the four differs", async () => {
+    await expect(
+      personNamesTaken({ name_en: "Kana Hanazawa", name_cn: "花澤香菜", name_jp: "花澤香菜" }),
+    ).resolves.toBe(false);
   });
 });

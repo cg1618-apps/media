@@ -201,3 +201,41 @@ def test_no_session_means_no_source_row_and_no_crash(
 
     assert sample_anime.anilist_rating == 90
     assert ANILIST_VALUE not in _source_rows(db_session, sample_anime)
+
+
+def test_fill_only_keeps_a_stored_score(db_session, sample_anime, monkeypatch):
+    """Fill's call: a stored value stays; a blank one is filled."""
+    patch_record(monkeypatch, FULL)
+    sample_anime.mal_id = 5114
+    sample_anime.anilist_rating = 70
+    sample_anime.anilist_rank = None
+
+    autofill_from_anilist(sample_anime, ANIME, db=db_session, overwrite=False)
+
+    assert sample_anime.anilist_rating == 70
+    assert sample_anime.anilist_rank == 5
+    assert sample_anime.anilist_popularity_rank == 11
+
+
+def test_a_failed_block_is_reported(db_session, sample_anime, monkeypatch):
+    from app.services.fetch_report import collecting
+    from app.services.integrations.anilist import AniListUnavailable
+
+    def failed(mal_id, media_type):
+        raise AniListUnavailable("ANIME 5114")
+
+    monkeypatch.setattr(autofill_module, "anilist_record", failed)
+    sample_anime.mal_id = 5114
+    with collecting() as report:
+        autofill_from_anilist(sample_anime, ANIME, db=db_session)
+    assert report.failures == ["AniList: fetch failed (unavailable)"]
+
+
+def test_no_record_is_not_a_failure(db_session, sample_anime, monkeypatch):
+    from app.services.fetch_report import collecting
+
+    patch_record(monkeypatch, None)
+    sample_anime.mal_id = 5114
+    with collecting() as report:
+        autofill_from_anilist(sample_anime, ANIME, db=db_session)
+    assert report.failures == []

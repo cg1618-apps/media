@@ -48,6 +48,7 @@ import {
   GAME_RELEASE_STATUSES,
   GAME_TYPES,
   H_COMIC_ANIMATION_STATUSES,
+  H_COMIC_SERIALIZATION_STATUSES,
   H_COMIC_ORIGINALITY,
   H_COMIC_REGIONS,
   H_COMIC_USEFULNESS,
@@ -1184,7 +1185,7 @@ export const TYPE_FIELD_META = {
     serialization_status: {
       label: "Serialization Status",
       control: "select",
-      options: MANGA_SERIALIZATION_STATUSES,
+      options: H_COMIC_SERIALIZATION_STATUSES,
       group: "Status",
     },
     usefulness: {

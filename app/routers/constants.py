@@ -165,6 +165,7 @@ def _constants() -> dict[str, list[str]]:
         "game_acquisition": list(c.GAME_ACQUISITION_KINDS),
         "manga_serialization_status": list(c.MANGA_SERIALIZATION_STATUSES),
         "book_serialization_status": list(c.BOOK_SERIALIZATION_STATUSES),
+        "h_comic_serialization_status": list(c.H_COMIC_SERIALIZATION_STATUSES),
         "day_of_week": list(c.WEEKDAYS),
         "music_status": list(c.MUSIC_STATUSES),
         # The status of a whole song list (an anime's OPs, EDs, insert songs

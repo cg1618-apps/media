@@ -8,7 +8,7 @@ The app never asks you to type metadata that a public database already knows. El
 
 **In the app**: the same coverage — every field each service writes, and whether it fills or replaces it — is served to admins at `GET /api/constants/external-apis` and rendered on the read-only **External APIs** page (`/external-apis`). That catalog lives in `app/services/integrations/catalog.py`; it is hand-authored against these pages and the autofill code, and `tests/api/test_external_api_catalog.py` guards it from drifting (media keys against `PIPELINES`, column names against the model). These pages keep the mapping rules — how MAL's `aired.string` becomes a date, how a placeholder cover is spotted — that the catalog does not carry.
 
-Ten fields are overwritten on every run: `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank`, `anilist_popularity_rank`, plus games' `metacritic_score`, `hours_played` and `achievements_earned`. Everything else is fill-only, written only when the column is `None` (or, for the two progress columns, guarded further — see [Steam](steam.md)). The three AniList columns are overwrite fields at the column level but fill-only **per value**: a fetched `None` never blanks a real score or rank, because AniList can resolve an id to a stub record with nothing in it — see [AniList](anilist.md).
+Ten fields are overwritten: `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank`, `anilist_popularity_rank`, plus games' `metacritic_score`, `hours_played` and `achievements_earned`. The MAL and AniList five are overwritten by Replace only (the bulk Replace, **Autofill & update**, the Add save and **Save & Replace**); Fill writes them only when empty. The other five are overwritten by every run. Everything else is fill-only, written only when the column is `None` (or, for the two progress columns, guarded further — see [Steam](steam.md)), with one conditional: an anime movie's `release_type`, written only over the `Cinema` default and never by the bulk Replace ([Tenrai](tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). A fetched `None` never blanks a real AniList score or rank, because AniList can resolve an id to a stub record with nothing in it — see [AniList](anilist.md).
 
 A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in code or tests is a stale name for the same thing, not a second client.
 
@@ -32,8 +32,11 @@ A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in c
 
 - **A media entry's save never fetches.** Add's create and Modify's "Save"
   write the form and nothing else; no source is asked inside the save
-  request. (A studio, person or character save still runs its MAL or TMDB
-  fill inside the request - see [Tenrai](tenrai.md).)
+  request. A person's or character's Modify "Save" fetches nothing either,
+  and its "Save & Replace" saves, then calls the entity's
+  `POST /api/<kind>/{id}/autofill`. Their Add create, and a studio's create
+  and save, still run the MAL or TMDB fill inside the request - see
+  [Tenrai](tenrai.md).
 - **Add, and Modify's "Save & Replace"**, ask afterwards, from the page: the
   entry is saved, then its cover, credits, tags and cast, and only then is the
   single-entry Replace (`POST /api/data-control/replace/<type>/<id>`, the same
@@ -48,12 +51,15 @@ A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in c
 ## A failed fetch
 
 A source that fails — an exception, a retry budget spent, Comic Vine's hourly
-budget, a Comic Vine volume or Open Library work that comes back with nothing —
-is reported, not just logged:
+budget, a MAL record, Comic Vine volume or Open Library work that comes back
+with nothing, an AniList block that failed — is reported, not just logged:
 
 - **Autofill & update, Add, Save & Replace**: the entry stays saved with
   whatever the other sources wrote; the route answers `status: "warning"` with
-  the reasons, and the page shows a yellow toast.
+  the reasons, and the page shows a yellow toast. A studio's, person's or
+  character's autofill route answers the entity with the reasons in
+  `autofill_warnings` (empty when nothing failed), and the page's toast is
+  yellow with them, green without.
 - **Fill and Replace**: what the entry's other sources wrote is committed, and
   the entry counts as failed, its reasons in the log row's Details.
 
@@ -100,8 +106,8 @@ The metadata clients (Tenrai, TMDB, OMDb, Comic Vine, Open Library, IGDB) are bu
 | HTTP library | `requests`, synchronous, `timeout=15` seconds on every call (also on the cover-image download in `image_manager.py`). |
 | Rate limiter | One module-level instance per service (`tenrai_rate_limiter`, `tmdb_rate_limiter`, `omdb_rate_limiter`, `comicvine_rate_limiter`, `openlibrary_rate_limiter`, `igdb_rate_limiter`). DLsite, which publishes no limit to window against, instead spaces its requests by a fixed `MIN_INTERVAL` - see [DLsite](dlsite.md). Each limiter is a sliding window of request timestamps kept **in memory, per process** — it resets on restart, and two uvicorn workers do not share it. `wait_if_needed()` sleeps before a request when the window is full. |
 | Retry | `tenacity` decorator: `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried only on `requests.exceptions.RequestException` (network / timeout) and the client's own `RateLimitExceeded` (raised on HTTP 429, plus 420 for Comic Vine). `reraise=False`. |
-| Not retried | HTTP 404 → warning, returns `None`; Comic Vine's volume fetch and Open Library's work fetch raise `RecordNotFound` instead, which their autofills report as "no such record". HTTP 5xx → warning `"… skipping retries"`, returns `None`. OMDb and Comic Vine also return `None` on 401 (bad key); IGDB's 401 additionally **clears the cached token** so the next call refetches one. |
-| When the 5 attempts run out | Because `reraise=False`, tenacity raises its own `tenacity.RetryError`. Every `autofill_*` function in `app/services/domain/autofill.py` catches it, logs it and reports it with `fetch_failed`, so the other sources still run and the entry is reported as failed — see [A failed fetch](#a-failed-fetch). A source that answers 404 or 5xx without raising still reads as "nothing to fetch", except Comic Vine and Open Library, whose autofills report it. |
+| Not retried | HTTP 404 → warning, returns `None`; Tenrai's record fetchers, Comic Vine's volume fetch and Open Library's work fetch raise `RecordNotFound` instead, which their autofills report as "no such record". HTTP 5xx → warning `"… skipping retries"`, returns `None`. OMDb and Comic Vine also return `None` on 401 (bad key); IGDB's 401 additionally **clears the cached token** so the next call refetches one. |
+| When the 5 attempts run out | Because `reraise=False`, tenacity raises its own `tenacity.RetryError`. Every `autofill_*` function in `app/services/domain/autofill.py` catches it, logs it and reports it with `fetch_failed`, so the other sources still run and the entry is reported as failed — see [A failed fetch](#a-failed-fetch). A source that answers 404 or 5xx without raising still reads as "nothing to fetch", except Tenrai, Comic Vine and Open Library, whose autofills report it. |
 
 ## Add-tab picker searches
 
@@ -113,12 +119,12 @@ this section is how the searches call out.
 | Tab | Source | Search function | Request | Writes on pick |
 | --- | --- | --- | --- | --- |
 | anime | Tenrai | `search_mal_anime` | `GET /anime?q=&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| anime movie | Tenrai | `search_mal_anime(..., media_type="movie")` | `GET /anime?q=&type=movie&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
+| anime movie | Tenrai | `search_mal_anime_movie` | `GET /anime?q=&type=movie&sfw=true` and `&type=ona`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | manga | Tenrai | `search_mal_manga` | `GET /manga?q=&sfw=true`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | book | Tenrai | `search_mal_novel` | `GET /manga?q=&type=lightnovel` and `&type=novel`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | book | Open Library | `search_openlibrary_works` | `GET /search.json?q=&fields=key,title,subtitle,first_publish_year,author_name,cover_i` | `openlibrary_id`, `openlibrary_link` |
-| person | Tenrai | `search_mal_people` | `GET /people?q=` | `mal_link` |
-| character | Tenrai | `search_mal_characters` | `GET /characters?q=` | `mal_link` |
+| person | Tenrai | `search_mal_people` | `GET /people?q=` | `mal_link`, MAL's native name into a blank `name_jp`, and its name in western order into a blank `name_en` - skipped with a warning when the person's four names would then be another person's |
+| character | Tenrai | `search_mal_characters` | `GET /characters?q=` | `mal_link`, and the two names as for a person |
 | person (IMDb picker) | TMDB | `search_tmdb_people(q, limit)` | `GET /search/person` | `imdb_link` (and a blank `name_en`), via `resolve_tmdb_person_imdb_id` |
 | movie, TV show, cartoon | TMDB | `search_tmdb(q, limit, kinds)` | `GET /search/movie`, `/search/tv`, or `/search/multi` for cartoon (movie and TV results only) | `imdb_id`, `imdb_link`, via `resolve_tmdb_imdb_id` |
 | comic | Comic Vine | `search_comicvine_volumes` | `GET /search/?resources=volume` | `comicvine_id`, `comicvine_link` |
@@ -148,8 +154,9 @@ Per source:
   `sfw=true`, so Rx titles — the gated hentai and h-comic types, which have no
   MAL picker — never appear. MAL's `type` filter takes one value, so the manga
   picker over-fetches one unfiltered page and drops the two novel types, and
-  the book picker makes two requests and interleaves them so neither type
-  crowds the other out at a small limit. Each `link` is the record's
+  the book picker (light novel and novel) and the anime movie picker (Movie
+  and ONA) each make two requests and interleave them so neither type crowds
+  the other out at a small limit. Each `link` is the record's
   `myanimelist.net` page, which the `MAL_*_ID_PATTERN`s parse back into
   `mal_id`.
 - **Tenrai** also answers the [MAL prefill](tenrai.md#mal-prefill) for the picked
@@ -202,13 +209,14 @@ From `PIPELINES` in `app/services/pipelines/specs.py` (the runner loop itself is
 | `hentai` | `apply_extract_hentai_ids` (MAL, and the AniDB id from `anidb_link`, which nothing fetches) | `autofill_hentai_from_mal`; all fill-only; in Fill All; Replace (`apply_single_replace_hentai`) runs the same fetch | 1 s | Tenrai |
 | `h-game` | as game | `_fill_h_game`: `autofill_h_game_from_dlsite`, then game's two autofills on the `h_game` table writing only what it has (IGDB's cover held back), then `autofill_hltb_source` as game, then `autofill_cover_from_steam`, `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - the cover comes DLsite, Steam's capsule, IGDB, Steam's header (see [DLsite](dlsite.md)); in Fill All; Replace (`apply_single_replace_h_game`) runs the same order and also selects entries linked only to DLsite. `/api/h-game/search-igdb` is game's picker | `STEAM_PAUSE` (0.5 s) | DLsite, IGDB (+ Twitch), Steam (storefront and image CDN), HowLongToBeat |
 
-Bulk Replace (`_linked(...)`) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. Backup and Pull use Sheets only; the cover tools on the Calculate page touch local disk and, for missing covers, the autofill functions again.
+Fill passes `force_replace_ratings=False` and AniList `overwrite=False`, so it writes a MAL or AniList score or rank only where the entry has none. Bulk Replace (`_linked(...)`) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. On the four AniList types the batched AniList fetch covers exactly the run's entries: the spec's `prime` hook runs once Fill has read ids from links and picked its queue, and once bulk Replace has selected its entries ([AniList](anilist.md)). Backup and Pull use Sheets only; the cover tools on the Calculate page touch local disk and, for missing covers, a cover-only fetch per source ([Cover images](cover-images.md)).
 
 ## Known rough edges
 
 Things the code does today that a reader might not expect. None is a documentation error — they are worth knowing before changing the code.
 
-- A source that answers 404 or 5xx returns `None` without raising, so it is not reported: that entry reads as "nothing to fill" (see [Shared behaviour](#shared-behaviour)). Comic Vine and Open Library are the exceptions: their autofills report a fetch that returns nothing as a failure, "no such record" for a 404 and "unavailable" otherwise ([Comic Vine](comic-vine.md), [Open Library](open-library.md)).
+- A source that answers 404 or 5xx returns `None` without raising, so it is not reported: that entry reads as "nothing to fill" (see [Shared behaviour](#shared-behaviour)). Tenrai, Comic Vine and Open Library are the exceptions: their autofills report a fetch that returns nothing as a failure, "no such record" for a 404 and "unavailable" otherwise ([Tenrai](tenrai.md), [Comic Vine](comic-vine.md), [Open Library](open-library.md)). AniList reports a failed block per entry, but not a record it has none of.
+- An entry a source never completes is picked by every Fill, at one request each: a 完結 manga or book MAL gives no total for, an anime movie MAL gives no duration, an entry AniList has no record of (or no rank for), a game HowLongToBeat has no time for. Accepted for now ([open-items.md](../open-items.md)).
 - All rate limiters are per-process memory: the OMDb daily count in particular restarts at zero on every restart. The IGDB **token** cache is per-process too, so N workers mean N Twitch token requests — harmless, since Twitch issues one per client-credentials grant regardless.
 - IGDB company enrichment is not built: Fill links existing `studio` and `publisher` rows **by name only** and creates none, so a company IGDB names that is not on file is a logged skip until someone adds it from the Studio or Publisher tab.
 - `fetch_tmdb_data`'s retry wraps both TMDB calls, so a flaky details call costs an extra Find call per attempt.
@@ -218,4 +226,4 @@ Things the code does today that a reader might not expect. None is a documentati
 - HowLongToBeat's search is undocumented in the same way, and more fragile: its path and token handshake are read off the live site. A change shows up as games that stop gaining a HowLongToBeat link and a `HowLongToBeat` warning in the log, nothing else. Its endpoint, token and remembered misses are per-process memory.
 - Steam's library capsule is looked up at the unhashed CDN path only. Apps whose store assets sit under a hashed path answer 404 there, so their h-game cover falls through to IGDB, and a game IGDB has no cover for takes Steam's landscape header image instead - a cover of a different shape from the rest.
 - MAL's `OAD` type maps to `"Other"` even though the app's own vocabulary has an `OAD` value.
-- A single-entry Replace never fires `pre_run`, so AniList's cache is never bulk-primed for it; `anilist_record` falls back to a one-id fetch instead of returning nothing, which is what keeps a one-entry Replace from silently writing no AniList data at all.
+- A single-entry Replace never primes AniList's cache; `anilist_record` fetches an id the cache does not hold on its own, which is also what covers an entry whose `mal_id` is first derived after a bulk run's prime.

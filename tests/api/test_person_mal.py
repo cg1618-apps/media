@@ -194,18 +194,25 @@ def test_saving_a_person_with_no_role_and_a_mal_id_fills_it(owner_client, tenrai
     assert body["name_jp"] == "花澤香菜"
 
 
-def test_put_fills_a_seiyuu_when_the_link_is_added(owner_client, tenrai_calls):
+def test_put_saves_the_link_and_fetches_nothing(owner_client, tenrai_calls):
+    """Modify's Save: the id is derived, MAL is not asked. Save & Replace
+    is the save followed by POST /autofill (below)."""
     roles = [{"role": "seiyuu", "scope": "anime"}]
     created = owner_client.post(
         "/api/person/", json={"name_en": "Kana Hanazawa", "roles": roles}
     ).json()
-    assert tenrai_calls == []
     body = owner_client.put(
         f"/api/person/{created['system_id']}",
         json={"name_en": "Kana Hanazawa", "mal_link": KANA_LINK, "roles": roles},
     ).json()
+    assert body["mal_id"] == 185
+    assert tenrai_calls == []
+    assert body["name_jp"] is None
+
+    filled = owner_client.post(f"/api/person/{created['system_id']}/autofill").json()
     assert tenrai_calls == [185]
-    assert body["name_jp"] == "花澤香菜"
+    assert filled["name_jp"] == "花澤香菜"
+    assert filled["autofill_warnings"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -413,19 +420,32 @@ def test_put_does_not_fetch_a_seiyuu_with_nothing_to_fill(owner_client, tenrai_c
     assert tenrai_calls == []
 
 
-def test_put_still_fills_a_seiyuu_with_one_blank_column(owner_client, tenrai_calls):
-    """The mirror: the same seiyuu with name_jp cleared is fetched and filled,
-    so the green above is the check's doing, not a fill that never runs."""
+def test_put_does_not_fetch_a_seiyuu_with_a_blank_column_either(owner_client, tenrai_calls):
+    """A save fetches nothing, however much is blank."""
     created = owner_client.post(
         "/api/person/", json={"name_en": "Kana Hanazawa", "roles": COMPLETE_SEIYUU["roles"]}
     ).json()
     body = owner_client.put(
         f"/api/person/{created['system_id']}", json={**COMPLETE_SEIYUU, "name_jp": None}
     ).json()
-    assert tenrai_calls == [185]
-    assert body["name_jp"] == "花澤香菜"
-    # Set by the admin, so left alone.
-    assert body["photo_file"] == "staff/mine.jpg"
+    assert tenrai_calls == []
+    assert body["name_jp"] is None
+
+
+def test_the_autofill_button_reports_a_failed_fetch(owner_client, db_session, monkeypatch):
+    """A source that fails is a warning on a 200, not an error - the mirror
+    of the empty list in test_put_saves_the_link_and_fetches_nothing."""
+    from app.services.integrations.tenrai import RecordNotFound
+
+    def missing(mal_id):
+        raise RecordNotFound("People 185")
+
+    monkeypatch.setattr(autofill_module, "fetch_tenrai_person_data", missing)
+    person = _seiyuu(db_session, name_en="Kana", mal_link=KANA_LINK, mal_id=185)
+    db_session.commit()
+    r = owner_client.post(f"/api/person/{person.system_id}/autofill")
+    assert r.status_code == 200, r.text
+    assert r.json()["autofill_warnings"] == ["MAL: fetch failed (no such record)"]
 
 
 def test_put_does_not_fetch_a_seiyuu_missing_only_the_alt_name(owner_client, tenrai_calls):

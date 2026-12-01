@@ -55,9 +55,13 @@ class TestFillEligible:
         assert SPEC.fill_eligible(db_session, book) is True
 
     def test_a_mal_complete_book_is_not_eligible_via_open_library(self, db_session):
-        """Both ids, MAL fields complete, no author credit. Routing would send
-        this to Tenrai, which never writes author credits — so calling it
-        eligible would re-request it on every single run, forever."""
+        """Both ids, MAL and AniList fields complete, no author credit.
+        Routing would send this to Tenrai, which never writes author credits
+        - so calling it eligible would re-request it on every single run,
+        forever."""
+        from app.services.domain.sources import upsert_main_source
+        from app.utils.source_fields import ANILIST_VALUE
+
         book = make_book(
             db_session,
             mal_link="https://myanimelist.net/manga/23390/",
@@ -70,7 +74,16 @@ class TestFillEligible:
             mal_rank="123",
             cover_image_file="cover.jpg",
             vol_total_original=3,
+            ch_total=30,
+            anilist_rating=80,
+            anilist_rank=100,
+            anilist_popularity_rank=200,
         )
+        upsert_main_source(
+            db_session, book.system_id, "reference", ANILIST_VALUE,
+            "https://anilist.co/manga/1",
+        )
+        db_session.flush()
         assert SPEC.fill_eligible(db_session, book) is False
 
     def test_an_empty_string_mal_link_agrees_with_routing(self, db_session, monkeypatch):

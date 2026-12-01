@@ -42,10 +42,6 @@ from app.services.domain.autofill import (
     autofill_person_from_tmdb,
 )
 from app.services.domain.casting import fallback_photo
-from app.services.domain.checking import (
-    has_missing_values_person,
-    has_missing_values_person_tmdb,
-)
 from app.services.domain.content_labels import labels_by_person, merge_person_labels
 from app.services.domain.credit_cards import credit_cards
 from app.services.domain.credit_counts import person_role_counts
@@ -62,6 +58,7 @@ from app.services.domain.membership import (
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.person_roles import grant_role, normalized_pairs
 from app.services.domain.user_rating import ratings_by_owner
+from app.services.fetch_report import collecting
 from app.services.integrations import image_library
 from app.services.integrations.tenrai import search_mal_people
 from app.services.integrations.tmdb import (
@@ -183,9 +180,7 @@ def _to_response(
     )
 
 
-def _derive_and_fill(
-    db: Session, person: models.Person, *, only_if_missing: bool = False
-) -> None:
+def _derive_and_fill(db: Session, person: models.Person) -> None:
     """
     Derive mal_id from mal_link and imdb_id from imdb_link, then fill the
     empty columns: from MAL's people record first, then from TMDB's person
@@ -194,23 +189,16 @@ def _derive_and_fill(
     are fill-only, so TMDB writes only what MAL left blank. Runs after the
     payload is copied, so the payload's own values win.
 
-    `only_if_missing` is the Modify save's: each source is asked only while a
-    column it writes is blank (has_missing_values_person and
-    has_missing_values_person_tmdb, the two Fills' own checks), so saving a
-    complete person makes no request. The explicit /autofill button and the
-    create leave it off.
+    Called by the create and by the /autofill route (Autofill & update, and
+    Modify's Save & Replace). Modify's Save - PUT - fetches nothing.
     """
     apply_extract_person_ids(person)
     if person.mal_id is None and person.imdb_id is None:
         return
     db.flush()
-    if person.mal_id is not None and (
-        not only_if_missing or has_missing_values_person(person)
-    ):
+    if person.mal_id is not None:
         autofill_person_from_mal(person, db)
-    if person.imdb_id is not None and (
-        not only_if_missing or has_missing_values_person_tmdb(person)
-    ):
+    if person.imdb_id is not None:
         autofill_person_from_tmdb(person, db)
 
 
@@ -841,10 +829,8 @@ def update_person(
     name an entry this person is credited or cast on (422 otherwise) - see
     _entity_patch.resolve_fallback.
 
-    mal_id and imdb_id are derived from their links, and the person is then
-    filled from MAL, then TMDB, blank columns only (_derive_and_fill) - each
-    source only while a column it writes is blank, so a complete person
-    makes no request.
+    mal_id and imdb_id are derived from their links. Nothing is fetched:
+    Modify's Save & Replace follows this with POST /{system_id}/autofill.
     """
     person = db.get(models.Person, system_id)
     if person is None:
@@ -880,7 +866,7 @@ def update_person(
     if payload.studio_ids is not None:
         replace_affiliations(db, admin, system_id, payload.studio_ids)
 
-    _derive_and_fill(db, person, only_if_missing=True)
+    apply_extract_person_ids(person)
 
     db.commit()
     db.refresh(person)
@@ -889,7 +875,7 @@ def update_person(
 
 @router.post(
     "/{system_id}/autofill",
-    response_model=schemas.PersonResponse,
+    response_model=schemas.PersonAutofillResponse,
     summary="Autofill Person from MAL, then TMDB",
 )
 def autofill_person(
@@ -898,12 +884,14 @@ def autofill_person(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    The detail page's Autofill & update: the MAL-then-TMDB fill a save runs
-    (_derive_and_fill), without a save. Blank columns only.
+    The detail page's Autofill & update, and the second half of Modify's
+    Save & Replace: the MAL-then-TMDB fill (_derive_and_fill). Blank columns
+    only.
 
     A person with neither a MAL link nor an IMDb link (no id once both are
     derived) is a 422 with nothing fetched. A failed fetch is not an error:
-    each autofill logs and swallows it, and the unchanged person comes back.
+    the person comes back with what the other source wrote, and each
+    source's failure in `autofill_warnings`.
     """
     person = db.get(models.Person, system_id)
     if person is None:
@@ -916,11 +904,15 @@ def autofill_person(
             status_code=422,
             detail="This person has no MAL or IMDb link to autofill from.",
         )
-    _derive_and_fill(db, person)
+    with collecting() as report:
+        _derive_and_fill(db, person)
 
     db.commit()
     db.refresh(person)
-    return _to_response(db, person, admin)
+    return schemas.PersonAutofillResponse(
+        **_to_response(db, person, admin).model_dump(),
+        autofill_warnings=report.reasons,
+    )
 
 
 @router.patch(

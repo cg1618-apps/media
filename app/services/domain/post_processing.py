@@ -96,15 +96,21 @@ def apply_local_derivations_anime(db: Session, anime: Anime) -> None:
 def apply_single_replace_anime_movie(
     db: Session,
     anime_movie: AnimeMovies,
+    bulk: bool = False,
     force_replace_ratings: bool = True,
 ) -> None:
     """
     Core 'Replace' logic for a single AnimeMovies entry.
-    Used by both single-entry and bulk replace paths.
+    Used by both single-entry and bulk replace paths; only the single one
+    (the Autofill button, the Add save, Save & Replace) may turn a Cinema
+    release type into MAL's.
     """
     apply_extract_mal_id_anime(anime_movie)
     autofill_anime_movie_from_mal(
-        anime_movie, force_replace_ratings=force_replace_ratings, db=db
+        anime_movie,
+        force_replace_ratings=force_replace_ratings,
+        db=db,
+        write_release_type=not bulk,
     )
     autofill_from_anilist(anime_movie, ANIME, db)
     anime_movie_post_processing(anime_movie, db)

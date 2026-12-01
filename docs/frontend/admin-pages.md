@@ -612,13 +612,13 @@ searches, and what a pick writes:
 | Tab | Source | Endpoint (`api/endpoints.js`) | Writes |
 | --- | --- | --- | --- |
 | Anime | MAL | `anime.searchMal` | `mal_id`, `mal_link`, blank `anime_name_roman`, then the MAL prefill (below) |
-| Anime Movie | MAL (movies) | `animeMovie.searchMal` | `mal_id`, `mal_link`, blank `anime_movie_name_roman`, then the MAL prefill |
+| Anime Movie | MAL (Movie and ONA) | `animeMovie.searchMal` | `mal_id`, `mal_link`, blank `anime_movie_name_roman`, then the MAL prefill |
 | Manga | MAL (no novels) | `manga.searchMal` | `mal_id`, `mal_link`, blank `manga_name_roman`, then the MAL prefill |
 | Book | MAL (light novels and novels) **and** Open Library, two boxes | `book.searchMal`, `book.searchOpenLibrary` | MAL: `mal_id`, `mal_link`, blank `book_name_roman`, then the MAL prefill; Open Library: `openlibrary_id` (a string), `openlibrary_link`, blank `book_name_en` |
 | Movie / TV Show / Cartoon | TMDB | `movie` / `tvShow` / `cartoon` `.searchTmdb` | `imdb_id`, `imdb_link`, blank `*_name_en`, after a resolve (below) |
 | Comic | Comic Vine, **on Enter** | `comic.searchComicVine` | `comicvine_id`, `comicvine_link`, blank `comic_name_en` |
 | Game / H-Game | IGDB | `game.searchIgdb` / `hGame.searchIgdb` | `igdb_id`, `igdb_link`, blank `game_name_en` / `h_game_name_en` |
-| Person / Character | MAL | `person.searchMal` / `character.searchMal` | `mal_link`, blank `name_jp` from the native name |
+| Person / Character | MAL | `person.searchMal` / `character.searchMal` | `mal_link`, blank `name_jp` from the native name, blank `name_en` from the name in western order |
 
 Every search answers the same rows (`external_id`, `link`, `title`,
 `title_alt`, `year`, `detail`, `cover_url`), so one component draws them all:
@@ -643,12 +643,17 @@ is, and a yellow toast says "Already linked to <source> <held> - clear it
 first to link another." A form holding one half of the picked record (its id
 or its link) gets the other half. The name column is the
 column the source's title actually is: MAL's `title` is the romaji one.
-Person and character get MAL's native name in `name_jp`, which is exactly
-what their create-time MAL autofill writes; MAL's `title` for them is
-family-name-first ("Hanazawa, Kana"), not the western-order `name_en` that
-autofill derives, so it is not written. Person and character forms carry
-only `mal_link`; the server derives `mal_id` from it on save and fills names
-and photo from MAL then, whatever role a person holds. The person form also
+Person and character take their pick through `makeEntityMalPick`: MAL's
+native name into a blank `name_jp`, and MAL's `title`, family-name-first
+("Hanazawa, Kana"), turned to western order ("Kana Hanazawa"; a name with no
+comma or with several stays as MAL wrote it) into a blank `name_en` - no
+further request. On the person form the English name is skipped when the
+four names would then be another person's (the person table is unique on the
+four together, `personNamesTaken` over `GET /api/person/`), with a yellow
+toast saying so; the link and the Japanese name still land. Person and
+character forms carry only `mal_link`; the server derives `mal_id` from it on
+save and, on the create, fills names and photo from MAL then, whatever role a
+person holds. The person form also
 carries an **IMDb Link** field under **MAL Link** (`imdb_link`, placeholder
 `https://www.imdb.com/name/...`, no picker): the server derives `imdb_id`
 from it and, after MAL, fills what is still blank — the English name, the
@@ -664,7 +669,9 @@ field that is `null`, empty or whitespace, or that still holds the type's
 starting value (`freshForm`, so a `/defaults` value or anime's `airing_status`
 "Not Yet Aired"). A value the admin typed or changed is never replaced. The answer carries what
 the type's MAL autofill would write (dates, status, totals, ratings, airing
-type and season), MAL's English and Japanese titles, its synonyms as the
+type and season; an anime movie's length and release type, which replaces only
+the form's untouched `Cinema` - MAL's ONA is `ONA`, any type but Movie
+`Other`), MAL's English and Japanese titles, its synonyms as the
 alternative name, and the studio or author
 credits as comma-joined names; the field list per type is in
 [api.md](../api.md#mal-prefill). An answer that arrives after the admin picked
@@ -1305,8 +1312,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   edit, and the toast says "Update successful." (or the type's own success
   line). A plain Save therefore derives no id from a link and runs no
   post-processing or system-option sync; Save & Replace, Fill and Replace do.
-  Collections, franchises, series and the entities have one **Save Changes**
-  button. A collection, franchise or
+  Collections, franchises, series, studios and publishers have one **Save
+  Changes** button; the person and character tabs have **Save** and **Save &
+  Replace** (below). A collection, franchise or
   series saves its own label set after its update, through
   `saveCollectionLabels`, `saveFranchiseLabels` or `saveSeriesLabels`; a save
   that adds a label confirms first, naming what that tier hides ("this
@@ -1464,6 +1472,15 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   edited rather than with the form, as the photo does - each picture has its
   caption and its own **Content rating** select, PATCHed on change - see
   [components.md](components.md#entity-components-person-studio-and-character).
+  The form ends in **Save** and **Save & Replace** (`SaveAndReplaceButtons`):
+  **Save** is the `PUT`, the rating and the labels, and fetches nothing -
+  green "Person updated."; **Save & Replace**, the form's submit, then calls
+  `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
+  `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
+  "Person updated and autofilled.", or yellow "Person saved, but: <reasons>"
+  when a source failed (`autofill_warnings`) and "Person saved, but autofill
+  failed: <message>" when the call did (a person with no MAL or IMDb link is
+  a 422).
 - **Identity tab (Entity).** `IdentityModifyTab.jsx`, self-contained over `GET /api/character-identity/` (query key `["identities-admin"]`): `IdentityPicker`, a search box over every name of the identity and its character plus a grid of every identity showing "identity of <character>", then the `IdentityFields` form with the owning character shown read-only. At the very top of the editor, **Other identities of the character** (`IdentityRibbon`, drawn like the media editors' "Other entries in this franchise") lists the character's other identities from the same admin list, each a chip that opens that identity's editor; an identity with no sibling has none. Save is `PUT /api/character-identity/{id}`, then the viewer's changed rating through `useFormRatingSaver` (the listed row carries the stored one). A deep link `type=identity` hands the id to it as `initialId`.
 - **Character tab (Entity).** `CharacterModifyTab.jsx`, self-contained the
   same way over `/api/character/` (query key `["characters-admin"]`) and
@@ -1483,7 +1500,10 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   response's arrays (`characterTagsToForm`) and its pickers suggest from the
   `sources` bag `Modify.jsx` already holds. Save is `PUT /api/character/{id}`,
   carrying both lists (an emptied one as `[]`, which clears it); it then calls
-  `refreshSources` so a value the save created is offered at once.
+  `refreshSources` so a value the save created is offered at once. The
+  buttons are the person tab's: **Save** fetches nothing, **Save & Replace**
+  then calls `POST /api/character/{id}/autofill` (MAL, blank columns only)
+  and toasts as the person tab does, with "Character".
   Below the form, **Sync from cast** lists the character's cast rows from the
   same `/entries` query (query key `["character-entries", id]`), each as
   entry, year, "as <identity>" when the row names one, and type. Picking one
@@ -1868,10 +1888,12 @@ rules the catalog omits, is [../external-sources/README.md](../external-sources/
 The distinction the page is built around, and the reason it is not laid out as
 a Fill column beside a Replace column: **Replace does not write a different set
 of fields from Fill**. `apply_single_replace_*` calls the same `autofill_*`
-function with the same `force_replace_ratings=True`; the two pipelines differ
-only in which entries they select. A two-column table would print every value
-twice and teach the wrong model, so the page states one rule per field and
-calls out the overwrite list once, up front. That list is computed from the
+function; the two pipelines differ in which entries they select, and in that
+Fill writes MAL's and AniList's scores and ranks only when they are empty (and
+the bulk Replace leaves an anime movie's release type alone) - which each
+write's note states. A two-column table would print nearly every value twice
+and teach the wrong model, so the page states one rule per field and calls
+out the overwrite list once, up front. That list is computed from the
 catalog rather than written into the page — a stale summary here would be worse
 than none.
 

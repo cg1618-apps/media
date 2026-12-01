@@ -22,12 +22,13 @@ behind that, and they are the reason the catalog exists:
     drifts, but it can supply the appid Steam keys off.
 
 Note what Replace is NOT: a different set of writes. `apply_single_replace_*`
-in post_processing.py calls the same `autofill_*` function Fill calls, with the
-same `force_replace_ratings=True`. Fill and Replace differ only in which
-entries they select - Fill takes entries with something missing, Replace takes
-every entry carrying an external id. So a per-field "Fill column / Replace
-column" would print the same value twice, and this module deliberately records
-one rule per field instead.
+in post_processing.py calls the same `autofill_*` function Fill calls. Fill and
+Replace differ in which entries they select - Fill takes entries with
+something missing, Replace takes every entry carrying an external id - and in
+two arguments: Fill writes MAL's and AniList's ratings and ranks only where
+the entry has none, and the bulk Replace never rewrites an anime movie's
+release_type. Those exceptions are in each write's note, so this module still
+records one rule per field.
 
 Hand-authored, because the rules are imperative code in
 app/services/domain/autofill.py and there is nothing to derive them from. The
@@ -52,8 +53,8 @@ from dataclasses import dataclass
 WRITE_RULES: dict[str, str] = {
     "fill-only": "Written only when the column is empty. A second run changes nothing.",
     "overwrite": (
-        "Rewritten on every run whenever the API returns a value. "
-        "This is what Replace is for."
+        "Rewritten whenever the API returns a value. This is what Replace is "
+        "for; the note says where Fill writes it only when empty."
     ),
     "conditional": "Fill-only, plus a further gate - the note says which.",
     "if-absent": (
@@ -246,6 +247,21 @@ KEY_MISSING_BEHAVIOUR = (
 # The coverage, per media type
 # ---------------------------------------------------------------------------
 
+# MAL's score and rank: Replace rewrites them, Fill writes them only when
+# empty.
+_MAL_SCORES = (
+    Write("mal_rating", "column", "overwrite", "Fill writes it only when empty"),
+    Write("mal_rank", "column", "overwrite", "Fill writes it only when empty"),
+)
+
+# Manga's and book's one link: the Twitter row, without the Official site.
+_TENRAI_TWITTER = Write(
+    "Twitter",
+    "source",
+    "if-absent",
+    "a reference media_source row: the first twitter.com or x.com link",
+)
+
 # Tenrai returns an anime's links in one list; the two the app keeps become
 # media_source reference rows rather than columns.
 _TENRAI_LINKS = (
@@ -289,19 +305,20 @@ _ANILIST_WRITES = (
         "anilist_rating",
         "column",
         "overwrite",
-        "AniList averageScore, an integer 0-100; a null never blanks a value",
+        "AniList averageScore, an integer 0-100; a null never blanks a value; "
+        "Fill writes it only when empty",
     ),
     Write(
         "anilist_rank",
         "column",
         "overwrite",
-        "the all-time RATED ranking; null for entries AniList has not ranked",
+        "the all-time RATED ranking; Fill writes it only when empty",
     ),
     Write(
         "anilist_popularity_rank",
         "column",
         "overwrite",
-        "the all-time POPULAR ranking; null for entries AniList has not ranked",
+        "the all-time POPULAR ranking; Fill writes it only when empty",
     ),
     Write(
         "AniList",
@@ -363,8 +380,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "MAL's studios, matched by MAL id then name, created with "
                         "MAL's id and link when new",
                     ),
-                    Write("mal_rating", "column", "overwrite"),
-                    Write("mal_rank", "column", "overwrite"),
+                    *_MAL_SCORES,
                     Write("cover_image_file", "image", "if-empty"),
                 ),
             ),
@@ -394,6 +410,21 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "fill-only",
                         "an ONA's release_date_tw follows it",
                     ),
+                    Write(
+                        "length_min",
+                        "column",
+                        "fill-only",
+                        "MAL's duration in whole minutes, with no TV band",
+                    ),
+                    Write(
+                        "release_type",
+                        "column",
+                        "conditional",
+                        "MAL's Movie is Cinema, ONA is ONA, any other type Other; "
+                        "written only while the stored value is Cinema (the "
+                        "default), by Fill and the single Replace - never by the "
+                        "bulk Replace. A change to ONA carries the JP date to TW",
+                    ),
                     *_TENRAI_LINKS,
                     Write(
                         "studio",
@@ -402,8 +433,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "MAL's studios, matched by MAL id then name, created with "
                         "MAL's id and link when new",
                     ),
-                    Write("mal_rating", "column", "overwrite"),
-                    Write("mal_rank", "column", "overwrite"),
+                    *_MAL_SCORES,
                     Write("cover_image_file", "image", "if-empty"),
                     Write(
                         "ep_total",
@@ -604,11 +634,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "serialization_status",
                         "column",
                         "fill-only",
-                        "Finished/Publishing/On Hiatus/Discontinued become "
-                        "完結/連載中/停更/腰斬",
+                        "Finished/Publishing/On Hiatus/Discontinued/Not yet "
+                        "published become 完結/連載中/停更/腰斬/未出",
                     ),
                     Write("release_date", "column", "fill-only"),
                     Write("end_date", "column", "fill-only"),
+                    _TENRAI_TWITTER,
                     Write(
                         "vol_total",
                         "column",
@@ -635,8 +666,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "if-absent",
                         "MAL's Art and Story & Art people",
                     ),
-                    Write("mal_rating", "column", "overwrite"),
-                    Write("mal_rank", "column", "overwrite"),
+                    *_MAL_SCORES,
                     Write("cover_image_file", "image", "if-empty"),
                 ),
             ),
@@ -670,10 +700,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "serialization_status",
                         "column",
                         "fill-only",
-                        "adds 未出 for Not yet published, which manga does not take",
+                        "Finished/Publishing/On Hiatus/Discontinued/Not yet "
+                        "published become 完結/連載中/停更/腰斬/未出",
                     ),
                     Write("release_date_jp", "column", "fill-only"),
                     Write("end_date", "column", "fill-only"),
+                    _TENRAI_TWITTER,
                     Write(
                         "vol_total_original",
                         "column",
@@ -699,8 +731,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "if-absent",
                         "MAL's Art and Story & Art people",
                     ),
-                    Write("mal_rating", "column", "overwrite"),
-                    Write("mal_rank", "column", "overwrite"),
+                    *_MAL_SCORES,
                     Write("cover_image_file", "image", "if-empty"),
                 ),
             ),
@@ -978,8 +1009,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "serialization_status",
                         "column",
                         "fill-only",
-                        "Finished/Publishing/On Hiatus/Discontinued become "
-                        "完結/連載中/停更/腰斬",
+                        "Finished/Publishing/On Hiatus/Discontinued/Not yet "
+                        "published become 完結/連載中/停更/腰斬/未出",
                     ),
                     Write("release_date", "column", "fill-only"),
                     Write("end_date", "column", "fill-only"),
@@ -988,6 +1019,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "column",
                         "conditional",
                         "KR only, and only once serialization_status is 完結",
+                    ),
+                    Write(
+                        "Twitter",
+                        "none",
+                        "never",
+                        "an h-comic keeps no reference links from MAL",
                     ),
                     Write("cover_image_file", "image", "if-empty"),
                     Write(
@@ -1182,8 +1219,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "/anime/producer/<id>/<slug>, which needs its own id pattern. Strictly "
             "fill-only: a producer record carries no score or rank that drifts, so "
             "there is no Replace at all. It also runs inside the studio write "
-            "request, so every failure is logged and swallowed - a flaky Tenrai "
-            "must never turn a save into a 500."
+            "request, so a failure never turns a save into a 500; the Autofill "
+            "button reports it in its answer's autofill_warnings."
         ),
         sources=(
             SourceBlock(
@@ -1194,8 +1231,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "founded_date",
                         "column",
                         "fill-only",
-                        "a producer carries no precision block, so a year-only "
-                        "founding is stored as that January 1st",
+                        "a producer carries no precision block and MAL pads a "
+                        "year it knows alone to January 1st, so a YYYY-01-01 is "
+                        "stored as YYYY",
                     ),
                     Write(
                         "name_jp",
@@ -1228,9 +1266,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "pattern. Strictly fill-only, with no Replace, and it runs before "
             "Person (TMDB), so MAL's values win. The names are written together "
             "or not at all: if the filled names would equal another person's, "
-            "they are skipped and the photo and link still land. It also runs "
-            "inside the person write request, so every failure is logged and "
-            "swallowed."
+            "they are skipped and the photo and link still land. It runs on "
+            "a create and from the Autofill button (and Modify's Save & "
+            "Replace), never on a Modify save; a failure is reported in the "
+            "Autofill answer's autofill_warnings."
         ),
         sources=(
             SourceBlock(
@@ -1280,9 +1319,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "the nm id to a TMDB person, whose record is the second request. "
             "Runs after Person (MAL) and fills only what it left blank. Strictly "
             "fill-only, with no Replace. The English name obeys the same "
-            "together-or-not-at-all collision check as MAL's names. It also runs "
-            "inside the person write request, so every failure is logged and "
-            "swallowed."
+            "together-or-not-at-all collision check as MAL's names. It runs "
+            "where Person (MAL) runs, after it."
         ),
         sources=(
             SourceBlock(
@@ -1321,9 +1359,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "MAL's character URL is /character/<id>/<slug>, which needs its own id "
             "pattern. Only the character row is filled: an identity has no MAL "
             "record of its own. Strictly fill-only, with no Replace, and no "
-            "name-collision check - character names are not unique. It also runs "
-            "inside the character write request, so every failure is logged and "
-            "swallowed."
+            "name-collision check - character names are not unique. It runs "
+            "on a create and from the Autofill button (and Modify's Save & "
+            "Replace), never on a Modify save; a failure is reported in the "
+            "Autofill answer's autofill_warnings."
         ),
         sources=(
             SourceBlock(

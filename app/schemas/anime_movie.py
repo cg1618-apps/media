@@ -25,7 +25,7 @@ class AnimeMovieBase(BaseModel):
     release_status: Optional[str] = "Not Released"
     # ANIME_MOVIE_RELEASE_TYPES. An ONA's two release dates are one date -
     # app/services/domain/anime_movie.py keeps them equal on every write.
-    release_type: Literal["Cinema", "ONA"] = "Cinema"
+    release_type: Literal["Cinema", "ONA", "Other"] = "Cinema"
     watching_status: str = "Might Watch"
     my_rating: Optional[str] = None
     # Pinned to the viewer's dashboard (user_media_list.is_pinged).

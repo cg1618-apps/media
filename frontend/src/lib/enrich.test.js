@@ -1,4 +1,4 @@
-import { enrichEntry, runAutofill, showEnrichToast } from "./enrich";
+import { enrichEntry, runAutofill, runEntityAutofill, showEnrichToast } from "./enrich";
 
 function response(ok, body, status = ok ? 200 : 500) {
   return Promise.resolve({ ok, status, json: () => Promise.resolve(body) });
@@ -130,5 +130,45 @@ describe("showEnrichToast", () => {
       "warning",
       "Saved, but autofill failed: HTTP 500 - run Autofill later.",
     );
+  });
+});
+
+describe("runEntityAutofill", () => {
+  it("is a success when no source warned", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => response(true, { system_id: "p1", autofill_warnings: [] })));
+    const result = await runEntityAutofill("person", "p1");
+    expect(result.status).toBe("success");
+    expect(result.entity.system_id).toBe("p1");
+    expect(fetch.mock.calls[0][0]).toBe("/api/person/p1/autofill");
+  });
+
+  it("is a warning naming each failed source, with the entity", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        response(true, {
+          system_id: "p1",
+          autofill_warnings: ["MAL: fetch failed (no such record)", "TMDB: fetch failed (x)"],
+        }),
+      ),
+    );
+    const result = await runEntityAutofill("person", "p1");
+    expect(result).toMatchObject({
+      status: "warning",
+      message: "MAL: fetch failed (no such record); TMDB: fetch failed (x)",
+    });
+    expect(result.entity.system_id).toBe("p1");
+  });
+
+  it("is an error with the server's detail, and no entity", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => response(false, { detail: "This person has no MAL or IMDb link." }, 422)),
+    );
+    await expect(runEntityAutofill("person", "p1")).resolves.toEqual({
+      entity: null,
+      status: "error",
+      message: "This person has no MAL or IMDb link.",
+    });
   });
 });

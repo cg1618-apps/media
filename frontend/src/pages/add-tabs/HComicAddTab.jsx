@@ -28,8 +28,8 @@ import {
   H_COMIC_ANIMATION_STATUSES,
   H_COMIC_ORIGINALITY,
   H_COMIC_REGIONS,
+  H_COMIC_SERIALIZATION_STATUSES,
   H_COMIC_USEFULNESS,
-  MANGA_SERIALIZATION_STATUSES,
   MY_RATINGS,
   READING_STATUSES,
 } from "../../config/fieldOptions";
@@ -74,7 +74,7 @@ export function HComicRegionField({ f, u, onRegion = u }) {
           value={f.serialization_status ?? ""}
           onChange={(e) => u("serialization_status", e.target.value)}
         >
-          <Options values={MANGA_SERIALIZATION_STATUSES} />
+          <Options values={H_COMIC_SERIALIZATION_STATUSES} />
         </select>
       </Field>
       <Field

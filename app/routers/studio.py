@@ -28,6 +28,7 @@ from app.services.domain.derivation import apply_extract_mal_id_studio
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.peer_relation import COMPANY_RELATIONS
 from app.services.domain.user_rating import ratings_by_owner
+from app.services.fetch_report import collecting
 from app.services.rbac.resolver import (
     Viewer,
     require_manage_catalog,
@@ -392,7 +393,7 @@ def patch_studio(
 
 @router.post(
     "/{system_id}/autofill",
-    response_model=schemas.StudioResponse,
+    response_model=schemas.StudioAutofillResponse,
     summary="Autofill Studio from MAL",
 )
 def autofill_studio(
@@ -405,8 +406,8 @@ def autofill_studio(
     save. Blank columns only, so a curated studio is a no-op.
 
     A studio with no MAL link (no mal_id once it is derived) is a 422 - there
-    is nothing to fetch. A failed fetch is not an error: autofill_studio_from_mal
-    logs and swallows it, and the unchanged studio comes back.
+    is nothing to fetch. A failed fetch is not an error: the unchanged studio
+    comes back, with MAL's failure in `autofill_warnings`.
     """
     studio = db.get(models.Studio, system_id)
     if studio is None:
@@ -418,11 +419,15 @@ def autofill_studio(
         raise HTTPException(
             status_code=422, detail="This studio has no MAL link to autofill from."
         )
-    autofill_studio_from_mal(studio)
+    with collecting() as report:
+        autofill_studio_from_mal(studio)
 
     db.commit()
     db.refresh(studio)
-    return _to_response(db, studio, admin)
+    return schemas.StudioAutofillResponse(
+        **_to_response(db, studio, admin).model_dump(),
+        autofill_warnings=report.reasons,
+    )
 
 
 @router.delete("/{system_id}", summary="Delete Studio")

@@ -448,3 +448,30 @@ class TestAnimeRuntimeBand:
         raw["type"] = "Movie"
         raw["duration"] = f"{mal_minutes} min"
         assert map_tenrai_to_anime_data(raw)["runtime_min"] == mal_minutes
+
+
+# ---------------------------------------------------------------------------
+# Manga and book: 未出, and the Twitter link
+# ---------------------------------------------------------------------------
+
+
+def test_manga_maps_not_yet_published_to_unreleased():
+    from app.utils.tenrai_utils import map_tenrai_to_manga_data
+
+    assert map_tenrai_to_manga_data({"status": "Not yet published"})["serialization_status"] == "未出"
+
+
+@pytest.mark.parametrize("mapper_name", ["map_tenrai_to_manga_data", "map_tenrai_to_book_data"])
+def test_manga_and_book_take_the_first_twitter_link(mapper_name):
+    from app.utils import tenrai_utils
+
+    raw = {
+        "external": [
+            {"name": "Official Site", "url": "https://official.test"},
+            {"name": "Twitter", "url": "https://twitter.com/first"},
+            {"name": "X", "url": "https://x.com/second"},
+        ]
+    }
+    data = getattr(tenrai_utils, mapper_name)(raw)
+    assert data["twitter_link"] == "https://twitter.com/first"
+    assert "official_link" not in data

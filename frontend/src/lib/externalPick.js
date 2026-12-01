@@ -11,6 +11,7 @@
 import { flushSync } from "react-dom";
 
 import { fetchJson } from "../api/client";
+import { endpoints } from "../api/endpoints";
 
 /** MAL, IGDB and Comic Vine ids are integers; a non-number writes nothing. */
 export function toIntId(value) {
@@ -251,5 +252,88 @@ export function makeMalPick(setter, showToast, { nameField, prefillUrl, defaults
         ? "no blank field to fill"
         : `${filled} field${filled === 1 ? "" : "s"} filled`;
     showToast("success", `Linked to MAL: ${result.title} (${detail})`);
+  };
+}
+
+/**
+ * MAL's family-first name ("Hanazawa, Kana") in western order ("Kana
+ * Hanazawa"). A name with no comma, or with several, is returned as MAL wrote
+ * it - there is no telling which part is which.
+ */
+export function westernName(name) {
+  const parts = String(name ?? "").split(",");
+  if (parts.length !== 2) return name;
+  const [family, given] = parts.map((p) => p.trim());
+  return family && given ? `${given} ${family}` : name;
+}
+
+const PERSON_NAME_COLUMNS = ["name_en", "name_cn", "name_jp", "name_alt"];
+
+/** The four name columns as the database holds them: trimmed, blank as null. */
+function personNameKey(person) {
+  return JSON.stringify(PERSON_NAME_COLUMNS.map((c) => String(person[c] ?? "").trim() || null));
+}
+
+/**
+ * Whether another person already holds exactly these four names - the person
+ * table is unique on the four together. Read from the people list this
+ * viewer can see.
+ */
+export async function personNamesTaken(form) {
+  const people = await fetchJson(endpoints.person.list());
+  const wanted = personNameKey(form);
+  return (people || []).some((p) => personNameKey(p) === wanted);
+}
+
+/**
+ * The person and character MAL pick: the link and MAL's native name into a
+ * blank name_jp (makeExternalPick's rules), then the result's name in western
+ * order (westernName) into a blank name_en - no further request to MAL.
+ * `takenBy(form)` (the person form's personNamesTaken) answers whether the
+ * form with that EN name would hold another person's four names; then the EN
+ * name is skipped and a yellow toast says so. A takenBy that fails skips it
+ * too, as nothing then says the name is free.
+ */
+export function makeEntityMalPick(setter, showToast, { takenBy } = {}) {
+  const spec = {
+    source: "MAL",
+    linkField: "mal_link",
+    nameField: "name_jp",
+    nameOf: (result) => result.title_alt,
+  };
+  return async (result) => {
+    const held = applyPick(setter, result, spec);
+    if (held) {
+      showToast("warning", alreadyLinkedMessage(spec.source, held));
+      return;
+    }
+    const name = westernName(result.title);
+    let form;
+    flushSync(() => {
+      setter((f) => {
+        form = f;
+        return f;
+      });
+    });
+    if (name && !String(form?.name_en ?? "").trim()) {
+      let taken = false;
+      if (takenBy) {
+        try {
+          taken = await takenBy({ ...form, name_en: name });
+        } catch {
+          taken = true;
+        }
+      }
+      if (taken) {
+        showToast(
+          "warning",
+          `Linked to MAL: ${result.title}. The English name "${name}" was not filled: ` +
+            "another person already has these names, or they could not be checked.",
+        );
+        return;
+      }
+      setter((f) => (String(f.name_en ?? "").trim() ? f : { ...f, name_en: name }));
+    }
+    showToast("success", `Linked to MAL: ${result.title}`);
   };
 }

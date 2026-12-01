@@ -301,7 +301,7 @@ All.
 | `GET /api/person/{id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)` with the derived label, filtered through the same `filter_visible_pairs` as `credit_count`. 404 when the person is hidden — every connection hidden, or rated above the viewer's access mode, see [authorization.md](../authorization.md#shared-records); a visible person's credits on label-hidden entries are omitted, group and all. |
 | `GET /api/person/{id}` | `view.person` | 404 if absent or hidden. |
 | `POST /api/person/` | admin | **Find-or-create** on normalized name (matches `resolve_person`), then adds any missing roles; metadata of an existing person is untouched. Find-or-create because `ensureSourceValues.js` POSTs whenever a typed name is absent from a *role-filtered* list. The body carries either the four labelled name columns (the admin form) or one unslotted `name` (every other writer), which the endpoint places through `name_slot_for` — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. |
-| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links, and the person - whatever role they hold - is then filled from MAL, then from TMDB, empty columns only (as `POST /` does on its create branch), each source only while one of its columns is blank (`has_missing_values_person`, `has_missing_values_person_tmdb`) - see [../external-sources/README.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
+| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` on its create branch, and `POST /{id}/autofill` (the detail page's Autofill & update, the Modify tab's Save & Replace), fill the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
 | `PATCH /api/person/{id}` | admin | Partial update of the person's own columns (not roles), for the detail page's inline edits; the viewer's rating goes through `PUT /api/me/ratings/person/{id}`. The `PUT` rules - vocabularies, at least one name, the fallback check - are checked first; server columns are a 422. A `mal_link` or `imdb_link` re-derives its id; no MAL or TMDB fetch. |
 | `DELETE /api/person/{id}?credits=N` | admin | Credits and voice rows cascade away — wrong fix for a duplicate; the castings those voices sat on stay (Decision H). `credits` is **required** and is the count the confirmation dialog showed — `media_credit` rows plus `character_casting_voice` rows; a mismatch is a 409, because an admin who agreed to destroy three credits did not agree to destroy the five that exist now. |
 | `POST /api/person/{id}/merge` `{source_id}` | admin | Repoints every credit from source onto target (drops ones that would collide on `(media_type, entry_id, role)`), repoints every voice row (drops one on a casting the target already voices), unions `person_role` rows, moves both ends of every club membership (dropping a duplicate or a self-membership), deletes the source, then fills every column the target leaves blank from the source's (see **Merging fills blanks** below). 400 on self-merge. Returns `credits_moved`, which counts moved voices too. |
@@ -602,15 +602,16 @@ types.
 **A character's MAL link.** `character.mal_link` is the character's
 `myanimelist.net/character/<id>` page, and `character.mal_id` is derived from
 it (`extract_mal_id_character`) on every `POST`, `PUT` and `PATCH` that
-carries one. On `POST` and `PUT /api/character` a character with a `mal_id`
-is then filled from Tenrai's `GET /characters/{id}/full`
+carries one. On `POST /api/character` and `POST /api/character/{id}/autofill`
+(Autofill & update, and the Modify tab's Save & Replace) a character with a
+`mal_id` is filled from Tenrai's `GET /characters/{id}/full`
 (`autofill_character_from_mal`), **fill-only**: a blank `name_en` (MAL's name
 in western order, "Elric, Edward" → "Edward Elric"), a blank `name_jp`
 (`name_kanji`, spaces removed: `安曇 美姫` → `安曇美姫`), a blank `name_alt` (the nicknames, comma-joined), and the
 portrait under `character/<system_id>.jpg` when `cover_needs_download` says
-so. `about` is dropped. `PUT` fetches only while one of those columns is
-blank (`has_missing_values_character`). `PATCH` re-derives `mal_id` but never fetches. A
-failure is logged and swallowed. There is no name-collision check, unlike the
+so. `about` is dropped. `PUT` and `PATCH` re-derive `mal_id` but never
+fetch. A failure is swallowed, and the autofill route answers it in
+`autofill_warnings`. There is no name-collision check, unlike the
 person autofill: character names are not unique (Decision G).
 
 **Merging fills blanks.** Every merge - character, person, studio,
@@ -651,7 +652,8 @@ chose to keep - and the ids and timestamps are never copied.
 `app/services/domain/mal_cast.py`) takes `{media_type, mal_link,
 character_ids, main_only}`. `mal_link` is the entry's own MAL page: `/anime/<id>` for anime, anime-movie and hentai, read
 through Tenrai's `GET /anime/{id}/characters`; `/manga/<id>` for manga, book
-and h-comic, through `GET /manga/{id}/characters`. It returns `{cast, created_characters, created_people, warnings}`, where `cast` rows have
+and h-comic, through `GET /manga/{id}/characters`. A game is a 422: it is
+voiced, but MAL has no game records, and the editor offers no import on it. It returns `{cast, created_characters, created_people, warnings}`, where `cast` rows have
 the shape `GET /api/casting/{media_type}/{entry_id}` returns, in MAL's order.
 `character_ids` (optional, default empty) is every character the editor's
 form holds, saved or not. `main_only` (optional, default false) keeps only

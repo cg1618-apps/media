@@ -223,42 +223,91 @@ def has_missing_values_cartoon(cartoon: Cartoon) -> bool:
     return False
 
 
-def has_missing_values_manga(manga: Manga) -> bool:
+# A serialization that has not started has no MAL score or rank yet, as an
+# anime that has not aired has none.
+UNRELEASED_SERIALIZATION = "未出"
+
+
+def _missing_serialized(entry, fields, vol_column: str) -> bool:
     """
-    Returns True if any required fill field is blank.
-    Special case: vol_total and ch_total are only required when serialization_status == "完結".
+    Manga's and book's shared rule: any fill field blank, except the MAL
+    rating and rank on an unreleased (未出) entry; and on a finished (完結)
+    one, either total - volumes or chapters - blank.
     """
-    for field in MANGA_FIELDS_TO_FILL:
-        val = getattr(manga, field, None)
+    skip = (
+        ("mal_rating", "mal_rank")
+        if entry.serialization_status == UNRELEASED_SERIALIZATION
+        else ()
+    )
+    for field in fields:
+        if field in skip:
+            continue
+        val = getattr(entry, field, None)
         if val is None or str(val).strip() == "":
             return True
 
-    if manga.serialization_status == "完結":
-        if manga.vol_total is None and manga.ch_total is None:
+    if entry.serialization_status == "完結":
+        if getattr(entry, vol_column) is None or entry.ch_total is None:
             return True
 
     return False
+
+
+def has_missing_values_manga(manga: Manga) -> bool:
+    """
+    Returns True if any required fill field is blank (_missing_serialized):
+    vol_total and ch_total are required only once the serialization is 完結,
+    and the MAL rating and rank not while it is 未出.
+    """
+    return _missing_serialized(manga, MANGA_FIELDS_TO_FILL, "vol_total")
 
 
 def has_missing_values_book(book: Book) -> bool:
     """
-    Returns True if any required fill field is blank.
-    Special case: vol_total_original and ch_total are only required when serialization_status == "完結".
+    Returns True if any required fill field is blank (_missing_serialized):
+    vol_total_original and ch_total are required only once the serialization
+    is 完結, and the MAL rating and rank not while it is 未出.
     Gate: if mal_link is null, returns False (skip entirely — no MAL data source available).
     """
     if book.mal_link is None:
         return False
+    return _missing_serialized(book, BOOK_FIELDS_TO_FILL, "vol_total_original")
 
-    for field in BOOK_FIELDS_TO_FILL:
-        val = getattr(book, field, None)
-        if val is None or str(val).strip() == "":
+
+# The AniList values Fill asks for, on anime, anime movie, manga and book.
+ANILIST_FIELDS_TO_FILL = ("anilist_rating", "anilist_rank", "anilist_popularity_rank")
+
+
+def _is_unreleased(entry) -> bool:
+    """Not Yet Aired (anime), Not Released (anime movie) or 未出 (manga,
+    book): an entry with no score or rank anywhere yet."""
+    return (
+        getattr(entry, "airing_status", None) == "Not Yet Aired"
+        or getattr(entry, "release_status", None) == "Not Released"
+        or getattr(entry, "serialization_status", None) == UNRELEASED_SERIALIZATION
+    )
+
+
+def has_missing_values_anilist(db, entry) -> bool:
+    """
+    True when something AniList supplies is blank: the rating, the two
+    ranks, or the AniList reference link. An unreleased entry is exempt
+    from all four, as from the MAL rating and rank: a title not out yet
+    often has no AniList record, and would be picked by every Fill.
+
+    Paired by the four specs' fill_eligible with the entry's own column
+    check and a mal_id, which is what AniList keys on.
+    """
+    if _is_unreleased(entry):
+        return False
+    for field in ANILIST_FIELDS_TO_FILL:
+        if getattr(entry, field, None) is None:
             return True
 
-    if book.serialization_status == "完結":
-        if book.vol_total_original is None and book.ch_total is None:
-            return True
+    from app.services.domain.sources import find_main_source
+    from app.utils.source_fields import ANILIST_VALUE
 
-    return False
+    return find_main_source(db, entry.system_id, "reference", ANILIST_VALUE) is None
 
 
 def has_missing_values_book_openlibrary(db, book: Book) -> bool:

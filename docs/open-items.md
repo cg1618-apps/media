@@ -241,6 +241,15 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Undecided: should a franchise auto-created from an Anime Movie be typed `Anime Movie`? The Anime Movie form's franchise picker offers only `Anime Movie` and untyped franchises, but `FRANCHISE_TYPE_FOR["anime-movie"]` creates the franchise as `Anime`, so the next anime movie is not offered it. The recommendation is to create it as `Anime Movie`; existing franchises would not be retyped. The picker rule is enforced in the frontend only; the server checks the family alone | `app/services/domain/hierarchy.py`, `FRANCHISE_TYPE_FOR`; `docs/business-rules.md` |
 | Entry tabs may still mint entities. `credits.resolve_*` is find-or-create for the Add form too, and whether entry tabs should refuse instead is a policy call. A game's developer and publisher already refuse (pick-only, `PICK_ONLY_CREDITS`); every other credit field, the h-game developer included, still creates | `app/services/domain/credits.py` |
 
+## External sources
+
+| Item | Where |
+|---|---|
+| Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
+| For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
+| For the Calculate All discussion: a Comic Vine link typed by hand is not read into `comicvine_id` until a Fill Comic run | `apply_extract_comicvine_id`; the comic save path |
+| For the Control Center discussion, Check & Download Covers: one entry's error fails the whole download; the download writes no log row; the missing list's type badge always reads "?"; gated entries are listed whatever the viewer's mode; Set All does not set entity images; Delete All Orphaned Files has no confirm | `app/services/calculation.py`, the cover tools; `frontend/src/pages/admin/` Control Center |
+
 ## Tooling
 
 **`ruff format` has never been enforced, and the backend has drifted from it.**
