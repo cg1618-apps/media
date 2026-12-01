@@ -1,4 +1,8 @@
-"""External-source enrichment (MAL / IMDb / Comic Vine) for single entries."""
+"""External-source enrichment (MAL / IMDb / Comic Vine) for single entries.
+
+Every autofill swallows its source's failure, so the other sources still run
+and what they wrote is kept, and records it with `fetch_failed` for the
+runner (app/services/fetch_report.py)."""
 
 import logging
 from datetime import date
@@ -31,6 +35,7 @@ from app.services.domain.credits import (
     replace_tags,
     tag_values,
 )
+from app.services.fetch_report import fetch_failed
 from app.services.integrations.anidb import fetch_anidb_anime
 from app.services.integrations.anilist import anilist_record
 from app.services.integrations.comicvine import fetch_comicvine_volume
@@ -187,6 +192,7 @@ def autofill_from_anilist(entry, anilist_type: str, db: Session = None) -> None:
             mal_id,
             e,
         )
+        fetch_failed("AniList", str(e))
 
 
 def autofill_anime_from_mal(
@@ -263,6 +269,7 @@ def autofill_anime_from_mal(
 
     except Exception as e:
         logger.error("MAL Autofill failed for Anime ID %s (MAL %s): %s", anime.system_id, mal_id, e)
+        fetch_failed("MAL", str(e))
 
 
 def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
@@ -313,6 +320,7 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 def autofill_hentai_from_anidb(hentai, db: Session = None) -> None:
@@ -383,6 +391,7 @@ def autofill_hentai_from_anidb(hentai, db: Session = None) -> None:
             anidb_id,
             e,
         )
+        fetch_failed("AniDB", str(e))
 
 
 def autofill_h_comic_from_mal(h_comic, db: Session = None) -> None:
@@ -438,6 +447,7 @@ def autofill_h_comic_from_mal(h_comic, db: Session = None) -> None:
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 def autofill_h_comic_from_ehentai(h_comic, db: Session) -> None:
@@ -501,6 +511,7 @@ def autofill_h_comic_from_ehentai(h_comic, db: Session) -> None:
             gid,
             e,
         )
+        fetch_failed("E-Hentai", str(e))
 
 
 def autofill_anime_movie_from_mal(
@@ -561,6 +572,7 @@ def autofill_anime_movie_from_mal(
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 def autofill_manga_from_mal(
@@ -620,6 +632,7 @@ def autofill_manga_from_mal(
 
     except Exception as e:
         logger.error("MAL Autofill failed for Manga ID %s (MAL %s): %s", manga.system_id, mal_id, e)
+        fetch_failed("MAL", str(e))
 
 
 def autofill_book_from_mal(
@@ -679,6 +692,7 @@ def autofill_book_from_mal(
 
     except Exception as e:
         logger.error("MAL Autofill failed for Book ID %s (MAL %s): %s", book.system_id, mal_id, e)
+        fetch_failed("MAL", str(e))
 
 
 def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
@@ -736,6 +750,7 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
             work_id,
             e,
         )
+        fetch_failed("Open Library", str(e))
 
 
 def autofill_movie_from_imdb(movie: Movies, db: Session) -> None:
@@ -802,6 +817,7 @@ def autofill_movie_from_imdb(movie: Movies, db: Session) -> None:
             movie.imdb_id,
             e,
         )
+        fetch_failed("IMDb", str(e))
 
 
 def _fetch_omdb_season(imdb_id: str, season_part: Optional[str], omdb_raw) -> Optional[dict]:
@@ -816,6 +832,7 @@ def _fetch_omdb_season(imdb_id: str, season_part: Optional[str], omdb_raw) -> Op
         return fetch_omdb_season_data(imdb_id, _parse_season_number(season_part))
     except Exception as e:
         logger.error("OMDb season fetch failed for IMDb ID %s: %s", imdb_id, e)
+        fetch_failed("OMDb", str(e))
         return None
 
 
@@ -891,6 +908,7 @@ def autofill_tv_show_from_imdb(tv_show: TVShows, db: Session) -> None:
             tv_show.imdb_id,
             e,
         )
+        fetch_failed("IMDb", str(e))
 
 
 def autofill_cartoon_from_imdb(cartoon: Cartoon, db: Session) -> None:
@@ -998,6 +1016,7 @@ def autofill_cartoon_from_imdb(cartoon: Cartoon, db: Session) -> None:
             cartoon.imdb_id,
             e,
         )
+        fetch_failed("IMDb", str(e))
 
 
 def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
@@ -1057,6 +1076,7 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
             comicvine_id,
             e,
         )
+        fetch_failed("Comic Vine", str(e))
 
 
 def autofill_studio_from_mal(studio: Studio) -> None:
@@ -1104,6 +1124,7 @@ def autofill_studio_from_mal(studio: Studio) -> None:
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 _PERSON_NAME_COLUMNS = ("name_en", "name_cn", "name_jp", "name_alt")
@@ -1208,6 +1229,7 @@ def autofill_person_from_mal(person: Person, db: Session) -> None:
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 def autofill_person_from_tmdb(person: Person, db: Session) -> None:
@@ -1249,6 +1271,7 @@ def autofill_person_from_tmdb(person: Person, db: Session) -> None:
             imdb_id,
             e,
         )
+        fetch_failed("TMDB", str(e))
 
 
 _CHARACTER_NAME_COLUMNS = ("name_en", "name_jp", "name_alt")
@@ -1303,6 +1326,7 @@ def autofill_character_from_mal(character: Character) -> None:
             mal_id,
             e,
         )
+        fetch_failed("MAL", str(e))
 
 
 def _game_owner_type(entry) -> str:
@@ -1498,6 +1522,7 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
             igdb_id,
             e,
         )
+        fetch_failed("IGDB", str(e))
 
 
 def autofill_game_cover_from_igdb(game) -> None:
@@ -1526,6 +1551,7 @@ def autofill_game_cover_from_igdb(game) -> None:
             igdb_id,
             e,
         )
+        fetch_failed("IGDB", str(e))
 
 
 def autofill_cover_from_steam(game) -> None:
@@ -1549,6 +1575,7 @@ def autofill_cover_from_steam(game) -> None:
         _fill_game_cover(game, fetch_steam_library_capsule_url(appid))
     except Exception as e:
         logger.error("Steam cover fill failed for app %s: %s", appid, e)
+        fetch_failed("Steam", str(e))
 
 
 def autofill_cover_from_steam_header(game) -> None:
@@ -1574,6 +1601,7 @@ def autofill_cover_from_steam_header(game) -> None:
         _fill_game_cover(game, steam_header_image_url(fetch_steam_appdetails(appid, cc="us")))
     except Exception as e:
         logger.error("Steam header cover fill failed for app %s: %s", appid, e)
+        fetch_failed("Steam", str(e))
 
 
 def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
@@ -1621,6 +1649,7 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
             product_id,
             e,
         )
+        fetch_failed("DLsite", str(e))
 
 
 # Written only when the column is empty. The list price is Steam's `initial`,
@@ -1720,6 +1749,7 @@ def autofill_game_from_steam(game, db: Session) -> None:
 
     except Exception as e:
         logger.error("Steam autofill failed for app %s: %s", appid, e)
+        fetch_failed("Steam", str(e))
 
 
 def _write_metacritic_source(game, db: Session, url: Optional[str]) -> None:
@@ -1737,7 +1767,7 @@ def _write_metacritic_source(game, db: Session, url: Optional[str]) -> None:
 
 
 # system_ids whose HowLongToBeat lookup found no confident match, for the
-# life of the process. Fill and the save write hook read it and do not ask
+# life of the process. Fill reads it and does not ask
 # again; a bulk Replace and the Autofill button ignore it and retry. A restart
 # forgets it.
 _hltb_misses: set = set()
@@ -1769,7 +1799,7 @@ def autofill_hltb_source(game, db: Session, *, retry_misses: bool = True) -> boo
     A game that already has the row - fetched, or typed by hand - costs no
     request at all, which is also what makes the row fill-only. A miss is
     remembered (`_hltb_misses`) and, with `retry_misses=False`, not asked
-    again; Fill and the save write hook pass False, a bulk Replace and the
+    again; Fill passes False, a bulk Replace and the
     Autofill button leave it True. A failed or ambiguous
     search writes nothing. Returns True when a row was added. Does not
     commit, and never raises: the client answers every failure as None.

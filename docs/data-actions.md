@@ -1,10 +1,10 @@
 # Data actions (admin Data Control)
 
-Last verified: 2026-11-27
+Last verified: 2026-12-01
 
 ## What this is for
 
-The admin Data Control page is where the whole database gets maintained in bulk: **Backup** copies every table to Google Sheets, **Pull** restores tables from those sheets, **Fill** fetches missing metadata from the external APIs, **Replace** re-fetches metadata and overwrites what is there, **Calculate All** re-runs every derivation, and a few smaller actions maintain cover images and surface duplicates and remarks. This page explains what each action does step by step, what it logs, and the exact routes behind it. It does not repeat table definitions (see [data-model.md](data-model.md)), derivation rules (see [business-rules.md](business-rules.md)) or the external services themselves (see [external-apis.md](external-apis.md)).
+The admin Data Control page is where the whole database gets maintained in bulk: **Backup** copies every table to Google Sheets, **Pull** restores tables from those sheets, **Fill** fetches missing metadata from the external APIs, **Replace** re-fetches metadata and overwrites what is there, **Calculate All** re-runs every derivation, and a few smaller actions maintain cover images and surface duplicates and remarks. This page explains what each action does step by step, what it logs, and the exact routes behind it. It does not repeat table definitions (see [data-model.md](data-model.md)), derivation rules (see [business-rules.md](business-rules.md)) or the external services themselves (see [external-sources/README.md](external-sources/README.md)).
 
 Code map:
 
@@ -991,12 +991,12 @@ old character. Repeat the merge locally before running Pull.
 
 Steps:
 
-1. If the spec has `pre_run`, run it first — anime, anime-movie, manga and book use it to bulk-prime the AniList cache (`prime_anilist_cache`, see [external-apis.md](external-apis.md#anilist)) before any entry is selected, so it fires even on a Fill of one or two entries. Load every row of `spec.model`. If the spec has `extract_id`, run it on **every** entry (parse the MAL / IMDb / Comic Vine / IGDB id out of the pasted link) and commit.
+1. If the spec has `pre_run`, run it first — anime, anime-movie, manga and book use it to bulk-prime the AniList cache (`prime_anilist_cache`, see [external-sources/README.md](external-sources/anilist.md)) before any entry is selected, so it fires even on a Fill of one or two entries. Load every row of `spec.model`. If the spec has `extract_id`, run it on **every** entry (parse the MAL / IMDb / Comic Vine / IGDB id out of the pasted link) and commit.
 2. Queue = entries where `spec.fill_eligible(db, entry)` is true. Empty queue → one progress message `"No entries need filling."`.
-3. Per queued entry: check the client is still connected; if `spec.budget` exists and returns `False`, stop and remember how many were left; emit progress with the entry's `display_name`; run `spec.fill` in a worker thread (`run_in_threadpool`, so the event loop and other requests stay alive during the synchronous `requests` calls) and commit. One failing entry is rolled back, logged and its `display_name` kept; the run continues. Then `asyncio.sleep(spec.fill_sleep)` if set.
+3. Per queued entry: check the client is still connected; if `spec.budget` exists and returns `False`, stop and remember how many were left; emit progress with the entry's `display_name`; run `spec.fill` in a worker thread (`run_in_threadpool`, so the event loop and other requests stay alive during the synchronous `requests` calls) inside a fetch report (`collecting`, `app/services/fetch_report.py`) and commit. An entry whose fill raised is rolled back, logged and its `display_name` kept with the error as its reason. An entry whose sources reported a failure (`fetch_failed`, recorded by an autofill that caught its source's exception) keeps what the other sources wrote - it is committed - and is counted failed with those reasons; a warning alone (`fetch_warning`) does not fail it. The run continues either way. Then `asyncio.sleep(spec.fill_sleep)` if set.
 4. If `spec.post_process` exists, emit `"Running post-processing..."` and run it on **every** entry of the type (not just the queue), then commit.
 5. Run each `fill_after` step in order, emitting its message first.
-6. Log `Fill` / `Fill {label}` with `rows_updated` = entries filled and `started_at` = when the run began. The status is `Success`, or `Partial` when some entries failed and some filled, or `Failed` when every entry it tried failed; failed entries are counted in `rows_failed` and named in `details_json` as `{"failed": [...]}`. Final SSE `success` message, carrying `failed` (the count), with `"N entries skipped - the external API's budget was reached. Run again later to finish."` appended when the budget stopped the loop and `"N entries failed; their names are in the log."` when entries failed.
+6. Log `Fill` / `Fill {label}` with `rows_updated` = entries filled and `started_at` = when the run began. The status is `Success`, or `Partial` when some entries failed and some filled, or `Failed` when every entry it tried failed; failed entries are counted in `rows_failed`, and `details_json` holds `{"failed": [names], "reasons": {name: [reasons]}, "warnings": {name: [warnings]}}` - `failed` and `reasons` when an entry failed, `warnings` when a source warned. A reason reads `"<source>: fetch failed (<detail>)"`. Final SSE `success` message, carrying `failed` (the count), with `"N entries skipped - the external API's budget was reached. Run again later to finish."` appended when the budget stopped the loop and `"N entries failed; their names are in the log."` when entries failed.
 
 Per type (verbatim from `specs.py`):
 
@@ -1019,13 +1019,13 @@ Per type (verbatim from `specs.py`):
 | `person-tmdb` | `imdb_id` set and `has_missing_values_person_tmdb` (`name_en`, `photo_file` or `gender` blank) | `autofill_person_from_tmdb(e, db)` | 0 (`tmdb_rate_limiter` throttles each call) | — | — | — |
 | `character` | `mal_id` set and `has_missing_values_character` | `autofill_character_from_mal(e)` | `MAL_PAUSE` = 1 s | — | — | — |
 
-`extract_id` per type: `apply_extract_mal_id_anime` (anime, anime-movie), `apply_extract_hentai_ids` (hentai — runs `apply_extract_mal_id_anime` and `apply_extract_anidb_id`, from `anidb_link`, unconditionally, as game's does), `apply_extract_imdb_id` (movie, tv-show, cartoon), `apply_extract_mal_id_manga_book` (manga, h-comic), `apply_extract_book_ids` (book — runs both `apply_extract_mal_id_manga_book` and `apply_extract_openlibrary_id`, unconditionally, since one entry can carry both a MAL link and an Open Library link at once), `apply_extract_comicvine_id` (comic), `apply_extract_game_ids` (game — runs both `apply_extract_igdb_id`, from `igdb_link`, and `apply_extract_steam_appid`, from `steam_link`, unconditionally, since a game can carry an IGDB link, a Steam link, or both; a `www.igdb.com` **slug** URL or a `steamcommunity.com` hub link carries no id and leaves any existing one untouched, mirroring `extract_comicvine_id`'s rejection of issue URLs). `apply_extract_mal_id_studio` (studio — a producer URL is `myanimelist.net/anime/producer/<id>/<slug>`, which needs its own pattern; see [external-apis.md](external-apis.md#tenrai-myanimelist)). `apply_extract_mal_id_person` (person-mal — a people URL is `myanimelist.net/people/<id>/<slug>`), `apply_extract_imdb_id_person` (person-tmdb — a name URL is `imdb.com/name/nm<digits>/`, stored as the string `nm<digits>`). Every person write derives both, through `apply_extract_person_ids`. `apply_extract_mal_id_character` (character — a character URL is `myanimelist.net/character/<id>/<slug>`).
+`extract_id` per type: `apply_extract_mal_id_anime` (anime, anime-movie), `apply_extract_hentai_ids` (hentai — runs `apply_extract_mal_id_anime` and `apply_extract_anidb_id`, from `anidb_link`, unconditionally, as game's does), `apply_extract_imdb_id` (movie, tv-show, cartoon), `apply_extract_mal_id_manga_book` (manga, h-comic), `apply_extract_book_ids` (book — runs both `apply_extract_mal_id_manga_book` and `apply_extract_openlibrary_id`, unconditionally, since one entry can carry both a MAL link and an Open Library link at once), `apply_extract_comicvine_id` (comic), `apply_extract_game_ids` (game — runs both `apply_extract_igdb_id`, from `igdb_link`, and `apply_extract_steam_appid`, from `steam_link`, unconditionally, since a game can carry an IGDB link, a Steam link, or both; a `www.igdb.com` **slug** URL or a `steamcommunity.com` hub link carries no id and leaves any existing one untouched, mirroring `extract_comicvine_id`'s rejection of issue URLs). `apply_extract_mal_id_studio` (studio — a producer URL is `myanimelist.net/anime/producer/<id>/<slug>`, which needs its own pattern; see [external-sources/README.md](external-sources/tenrai.md)). `apply_extract_mal_id_person` (person-mal — a people URL is `myanimelist.net/people/<id>/<slug>`), `apply_extract_imdb_id_person` (person-tmdb — a name URL is `imdb.com/name/nm<digits>/`, stored as the string `nm<digits>`). Every person write derives both, through `apply_extract_person_ids`. `apply_extract_mal_id_character` (character — a character URL is `myanimelist.net/character/<id>/<slug>`).
 
-**Book's two Fill sources.** `mal_link` wins when both ids are present — Tenrai returns strictly more (`serialization_status`, `end_date`, volume/chapter totals, ratings) than Open Library ever will. Open Library only ever fills a book that has no `mal_link`, and it writes only `release_date_jp`, `cover_image_file` and the `author` credit (see [external-apis.md](external-apis.md#open-library)). Bulk Replace for `book` is untouched by this and still covers only MAL-linked entries — see the Replace row below.
+**Book's two Fill sources.** `mal_link` wins when both ids are present — Tenrai returns strictly more (`serialization_status`, `end_date`, volume/chapter totals, ratings) than Open Library ever will. Open Library only ever fills a book that has no `mal_link`, and it writes only `release_date_jp`, `cover_image_file` and the `author` credit (see [external-sources/README.md](external-sources/open-library.md)). Bulk Replace for `book` is untouched by this and still covers only MAL-linked entries — see the Replace row below.
 
-**AniList is a second source on anime, anime movie, manga and book**, run after Tenrai (or, for book, only on the Tenrai branch) inside the same fill/replace step, keyed on the `mal_id` the entry already carries — no separate eligibility check or id extraction is needed. It writes `anilist_rating`, `anilist_rank` and `anilist_popularity_rank`, and upserts an AniList `reference` row into `media_source` when the record carries a link. Manga and book's own Tenrai autofills (`autofill_manga_from_mal`, `autofill_book_from_mal`) write no `media_source` rows of their own; for these two types the AniList row is the only one. See [external-apis.md](external-apis.md#anilist).
+**AniList is a second source on anime, anime movie, manga and book**, run after Tenrai (or, for book, only on the Tenrai branch) inside the same fill/replace step, keyed on the `mal_id` the entry already carries — no separate eligibility check or id extraction is needed. It writes `anilist_rating`, `anilist_rank` and `anilist_popularity_rank`, and upserts an AniList `reference` row into `media_source` when the record carries a link. Manga and book's own Tenrai autofills (`autofill_manga_from_mal`, `autofill_book_from_mal`) write no `media_source` rows of their own; for these two types the AniList row is the only one. See [external-sources/README.md](external-sources/anilist.md).
 
-**The four MAL autofills credit studios and authors.** Anime and anime movie take MAL's studios into an empty `studio` role; manga and book take MAL's Story and Art people into an empty `author` / `illustrator` role. A role that already has credits is left as it is. This runs wherever the autofill does with a session - Fill, Replace, anime's save, manga's and book's write hook, and the cover re-download below - and the matching (MAL id, then name) is [business-rules.md](business-rules.md#mal-credits). A missing credit does not by itself make an entry Fill-eligible: the `has_missing_values_*` checks are unchanged.
+**The four MAL autofills credit studios and authors.** Anime and anime movie take MAL's studios into an empty `studio` role; manga and book take MAL's Story and Art people into an empty `author` / `illustrator` role. A role that already has credits is left as it is. This runs wherever the autofill does with a session - Fill, Replace (bulk, and the single-entry route the Add and Modify pages call after a save), and the cover re-download below - and the matching (MAL id, then name) is [business-rules.md](business-rules.md#mal-credits). A missing credit does not by itself make an entry Fill-eligible: the `has_missing_values_*` checks are unchanged.
 
 **Game had a spec before it had a source.** `PIPELINES["game"]` shipped with
 the games backend as a spec that fetched nothing — registration demands one,
@@ -1046,8 +1046,7 @@ record drifts, so Replace keeps what is set, as the MAL Replace keeps
 everything but its scores — then Steam, whose Metacritic score and two
 progress columns are what Replace overwrites (its list prices are
 fill-only), then the HowLongToBeat search, retried
-here for a game whose last search missed - except from the save write hook,
-which runs the spec's `save_replace` and skips a remembered miss. IGDB runs because it can supply the appid
+here for a game whose last search missed (Fill does not retry it). IGDB runs because it can supply the appid
 Steam keys off, so one Replace (or one press of the detail page's Autofill
 button) finishes an entry that carries only an IGDB link.
 
@@ -1066,16 +1065,16 @@ spec's `budget` and stops a run cleanly once the window is spent, reporting
 the remainder — the same bargain Comic Vine makes with its hourly quota.
 `STEAM_PAUSE` (0.5 s) is polite spacing on top of that limiter, not the guard
 itself, and it now paces the whole game pipeline since Steam's window is far
-tighter than IGDB's. See [external-apis.md](external-apis.md#igdb) and
-[external-apis.md](external-apis.md#steam).
+tighter than IGDB's. See [external-sources/README.md](external-sources/igdb.md) and
+[external-sources/README.md](external-sources/steam.md).
 
 **IGDB credits existing companies and creates none.** A game's (and an
 h-game's) developer and publisher from IGDB are credited only when a studio
 or publisher of that name is already on file; one matching no row, or
 several, is logged as a warning and skipped, like an un-aliased genre. That
-holds wherever IGDB runs - Fill, Replace and the write hook a save triggers -
-so saving a linked game never mints a company either. Companies are made from
-the Studio and Publisher tabs ([external-apis.md](external-apis.md#igdb)).
+holds wherever IGDB runs - Fill, Replace and the single-entry Replace the Add
+and Modify pages call after a save - so a linked game never mints a company. Companies are made from
+the Studio and Publisher tabs ([external-sources/README.md](external-sources/igdb.md)).
 
 **H-Comic reads Tenrai's manga record.** `PIPELINES["h-comic"]` is manga's
 spec minus AniList and the ratings, which `h_comic` has no column for:
@@ -1088,9 +1087,9 @@ filled. **E-Hentai follows it**: `_fill_h_comic` and
 `apply_single_replace_h_comic` run `autofill_h_comic_from_mal` and then
 `autofill_h_comic_from_ehentai`, which takes the cover and the illustrator
 credit from the gallery in `ehentai_link` where MAL left them empty
-([external-apis.md](external-apis.md#e-hentai)). The spec's `fill_eligible`
+([external-sources/README.md](external-sources/e-hentai.md)). The spec's `fill_eligible`
 ORs `has_missing_values_h_comic_ehentai` onto the MAL clause, so an entry with
-only an E-Hentai link is filled. Every run and the write hook end in
+only an E-Hentai link is filled. Every run and the single-entry Replace end in
 `run_sync_h_comic` and `run_sync_gated_labels`. Nothing either source writes
 is overwritten, so its bulk Replace completes what is blank.
 
@@ -1105,7 +1104,7 @@ looks at the four fields alone, so an entry whose four fields are set gains
 its links on a Replace, not a Fill. Replace ends in
 `apply_validate_episode_math`, cartoon's `ep_total` clamp. Because nothing
 it writes is overwritten, its bulk Replace completes what is blank and
-changes nothing else. Every run, and the single-entry write hook, ends in
+changes nothing else. Every run, and the single-entry Replace, ends in
 `run_sync_hentai` (system options) and `run_sync_gated_labels`, which keeps
 the `hentai` label on.
 
@@ -1121,7 +1120,7 @@ set) and never while it is not, and Replace selects it. AniDB bans clients
 that flood it, so the client paces itself 4 s apart, asks each anime at most
 once a day, and treats any error answer but a not-found as a stop: the spec's
 `budget` turns false and the run ends with the rest reported as left for the
-next run. See [external-apis.md](external-apis.md#anidb).
+next run. See [external-sources/README.md](external-sources/anidb.md).
 
 **H-Game runs Game's pipeline on its own table, with DLsite in front.**
 `PIPELINES["h-game"]` has game's extractor, pacing, budget and
@@ -1135,15 +1134,15 @@ h-games. Its own fill, `_fill_h_game`, and Replace,
 with its cover held back, Steam, then `autofill_cover_from_steam`,
 `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - so
 the cover comes from DLsite, then Steam's library capsule, then IGDB, then
-Steam's header image ([external-apis.md](external-apis.md#dlsite)). Its
+Steam's header image ([external-sources/README.md](external-sources/dlsite.md)). Its
 `fill_eligible` adds a third clause, `has_missing_values_h_game_dlsite`, so an
 entry with only a DLsite link is filled. It has no invariant pass of its own:
 `run_sync_gated_labels` follows `run_sync_game` after a Fill, a Replace and
-the write hook.
+the single-entry Replace.
 
-**Comic Vine budget stop**: the limiter allows 200 requests per rolling hour. Before each comic, `has_capacity()` is checked; when it is `False` the loop breaks instead of blocking, and the remaining count is reported in the final message. The run still logs `Success`.
+**Comic Vine budget stop**: the limiter allows 200 requests per rolling hour. Before each comic, `has_capacity()` is checked; when it is `False` the loop breaks instead of blocking, and the remaining count is reported in the final message. The run still logs `Success`. The single-entry Replace does not stop: it skips the fetch and answers a warning (section 5.2).
 
-**Studio, Person (MAL), Person (TMDB) and Character are the four non-media types in the registry.** Studio fills from MAL's producer endpoint (logo, `mal_link`, `founded_date`, `name_jp`, `website_url` — all fill-only; see [external-apis.md](external-apis.md#mapping-for-studio--map_tenrai_to_studio_data)). Person (MAL) walks the `person` table and fills **every person with a `mal_id`**, whatever role they hold, from MAL's people endpoint (photo, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, the names skipped together when they would collide with another person's; see [external-apis.md](external-apis.md#mapping-for-person-mal--map_tenrai_to_person_data)). Person (TMDB) walks it again, after Person (MAL), and fills every person with an `imdb_id` from TMDB's person record, found through `/find` (`name_en` under the same collision check, the photo, and `gender` only when TMDB says male or female — all fill-only, so only what MAL left blank; see [external-apis.md](external-apis.md#mapping-for-person-tmdb--map_tmdb_to_person_data)). Character walks the `character` table and fills any character with a `mal_id` from MAL's characters endpoint (portrait, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, with no name-collision check, since character names are not unique; see [external-apis.md](external-apis.md#mapping-for-character--map_tenrai_to_character_data)). Only the character row is filled: a `character_identity` carries no `mal_link` or `mal_id`, so an identity has nothing to fill from, and there is no separate identity Fill. All four carry `fill_only=True`, so `_register_replace_routes` is skipped for them entirely: there is no bulk or single Replace, because none of those records holds a score or rank that drifts. The same autofills also run on save — inside `POST` / `PUT /api/studio`, inside `POST` / `PUT /api/person` (MAL, then TMDB, each when its id is present), and inside `POST` / `PUT /api/character` — so an entity entered with a MAL or IMDb link is filled without visiting this page at all; and each detail page's **Autofill & update** runs them on demand through `POST /api/{studio|person|character}/{system_id}/autofill` ([api.md](api.md)), not through this router.
+**Studio, Person (MAL), Person (TMDB) and Character are the four non-media types in the registry.** Studio fills from MAL's producer endpoint (logo, `mal_link`, `founded_date`, `name_jp`, `website_url` — all fill-only; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data)). Person (MAL) walks the `person` table and fills **every person with a `mal_id`**, whatever role they hold, from MAL's people endpoint (photo, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, the names skipped together when they would collide with another person's; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data)). Person (TMDB) walks it again, after Person (MAL), and fills every person with an `imdb_id` from TMDB's person record, found through `/find` (`name_en` under the same collision check, the photo, and `gender` only when TMDB says male or female — all fill-only, so only what MAL left blank; see [external-sources/README.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)). Character walks the `character` table and fills any character with a `mal_id` from MAL's characters endpoint (portrait, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, with no name-collision check, since character names are not unique; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data)). Only the character row is filled: a `character_identity` carries no `mal_link` or `mal_id`, so an identity has nothing to fill from, and there is no separate identity Fill. All four carry `fill_only=True`, so `_register_replace_routes` is skipped for them entirely: there is no bulk or single Replace, because none of those records holds a score or rank that drifts. The same autofills also run on save — inside `POST` / `PUT /api/studio`, inside `POST` / `PUT /api/person` (MAL, then TMDB, each when its id is present), and inside `POST` / `PUT /api/character` — so an entity entered with a MAL or IMDb link is filled without visiting this page at all; and each detail page's **Autofill & update** runs them on demand through `POST /api/{studio|person|character}/{system_id}/autofill` ([api.md](api.md)), not through this router.
 
 **Fill All** (`execute_fill_all` → `run_all("Fill", FILL_ALL, ...)`) runs the specs with `in_fill_all=True` in `PIPELINES` order — anime, anime-movie, movie, tv-show, cartoon, manga, book, game, h-comic, hentai, h-game, studio, person-mal, person-tmdb, character — and **excludes comic** (`in_fill_all=False`, because its budget is hourly). Then it runs `execute_backup(db, action_type="Auto")` and logs one master row `Fill` / `Fill All`. Sub-pipelines run with `log_action=False` and write no rows of their own. If any sub-pipeline emitted an `error` event, the master row is `Failed` with the joined messages, Backup is skipped, and the stream ends with an `error` event `"Fill All completed with errors: ..."`.
 
@@ -1156,7 +1155,7 @@ the write hook.
 0. If the spec has `pre_run`, it runs first — game's `_start_game_run` drops the cached Steam owned-games library so the run reads today's playtime rather than a stale in-memory copy (also wired ahead of Fill Game, for the same reason).
 1. `spec.replace_select(db)` picks the entries: for most types `_linked(Model, id_col, link_col)` — rows with `mal_id`/`mal_link` (anime, anime-movie, manga, book, h-comic, hentai; h-comic also `ehentai_link`, hentai also `anidb_id`/`anidb_link`), `imdb_id`/`imdb_link` (movie, tv-show), or any of `steam_appid`/`steam_link`/`igdb_id`/`igdb_link` (game; h-game also `dlsite_link_jp`/`dlsite_link_tw`) not null. Cartoon additionally requires `airing_type in ["Movie", "TV"]`. Comic has `replace_select=None` — **no bulk Replace** for it.
 2. Zero entries → logs `Success` with `rows_updated=0` and emits an `info` event `"No {type} entries found to replace"`.
-3. Per entry: connection check, progress event, `spec.replace(db, entry, bulk=True)` in a worker thread, commit; failure is rolled back, logged and its name kept, the run continues; then `replace_sleep` (1 s for the MAL types - anime, anime-movie, manga, book, h-comic, hentai - 0 for TMDB/OMDb types, `STEAM_PAUSE` = 0.5 s for game and h-game).
+3. Per entry: connection check, progress event, `spec.replace(db, entry, bulk=True)` in a worker thread inside a fetch report, commit; an entry that raised is rolled back, logged and its name kept, and one whose sources reported a failure is committed and counted failed, as in Fill's step 3; the run continues; then `replace_sleep` (1 s for the MAL types - anime, anime-movie, manga, book, h-comic, hentai - 0 for TMDB/OMDb types, `STEAM_PAUSE` = 0.5 s for game and h-game).
 4. `replace_after` steps: same as the type's `fill_after` for anime (`derive_ep_previous_all_anime`, `run_sync_anime`), anime-movie, tv-show, cartoon, manga, book; none for movie.
 5. Log `Replace` / `Replace {label}`, `rows_updated` = replaced count, with the status, `rows_failed`, `details_json` and `started_at` Fill's step 6 describes.
 
@@ -1166,16 +1165,16 @@ the write hook.
 
 ### 5.2 Single entry — `run_replace_single(spec, db, entry_id, ...)`
 
-Returns a status dict, never raises. `action_specific` is `"Replace for single {label} entry"`.
+The detail page's **Autofill & update**, and what the Add page (after a create) and Modify's **Save & Replace** (after a save) call. Returns a status dict, never raises. `action_specific` is `"Replace for single {label} entry"`.
 
 1. Look up `spec.model.system_id == entry_id`; missing → logs `Failed` (`"{label} not found 404"`) and returns `status_code: 404`.
-2. If the spec has `replace`, run it with `bulk=False` in a worker thread; commit.
-3. Run every `single_after` function: `run_sync_anime` (anime), `run_sync_anime_movie`, `run_sync_cartoon`, `run_sync_manga`, `run_sync_book`, `run_sync_comic`, `run_sync_game`, `run_sync_h_comic` then `run_sync_gated_labels` (h-comic), `run_sync_game` then `run_sync_gated_labels` (h-game), `run_sync_hentai` then `run_sync_gated_labels` (hentai). Movie and TV Show have none. Comic's `replace` is `_replace_comic`: one Comic Vine fetch, fill-only, raising `HourlyBudgetSpent` before any request when the hourly budget is spent.
-4. Log `Replace` / `Success` with `rows_updated=1`; return `{"status": "success", "message": "Successfully updated {display_name}."}`. Any exception → rollback, log `Failed`, `status_code: 500` — or the exception's own `status_code` when it carries one (`HourlyBudgetSpent`: 429).
+2. If the spec has `replace`, run it with `bulk=False` in a worker thread inside a fetch report; commit. A source that failed or warned does not undo what the others wrote.
+3. Run every `single_after` function: `run_sync_anime` (anime), `run_sync_anime_movie`, `run_sync_cartoon`, `run_sync_manga`, `run_sync_book`, `run_sync_comic`, `run_sync_game`, `run_sync_h_comic` then `run_sync_gated_labels` (h-comic), `run_sync_game` then `run_sync_gated_labels` (h-game), `run_sync_hentai` then `run_sync_gated_labels` (hentai). Movie and TV Show have none. Comic's `replace` is `_replace_comic`: one Comic Vine fetch, fill-only; when the hourly budget is spent it sends nothing, leaves the entry as saved and records a `fetch_warning` (`"Comic Vine: hourly budget spent; try again later"`).
+4. With nothing reported: log `Replace` / `Success` with `rows_updated=1`; return `{"status": "success", "message": "Successfully updated {display_name}."}`. With a failure or warning reported: log `Partial` (a failure) or `Success` (warnings only) with the reasons in `details_json`, and return `{"status": "warning", "message": "{display_name} saved, but: {reasons joined by '; '}", "warnings": [...]}`. Any exception → rollback, log `Failed`, `status_code: 500`.
 
-**Write hooks.** The same `execute_replace_single_*` functions are the registry's `write_hook` (`app/registry.py`) for movie, tv-show, cartoon, manga, book, h-comic and hentai. Game, h-game and comic use `execute_save_replace_game` / `execute_save_replace_h_game` / `execute_save_replace_comic` instead: the same `run_replace_single`, with `on_save=True`, which runs the spec's `save_replace` - `apply_single_replace_game` / `apply_single_replace_h_game` with `retry_hltb_misses=False`, so a save does not re-search a HowLongToBeat miss that the Autofill button would retry, and for comic a no-op, so a save spends none of Comic Vine's hourly quota and only re-syncs system options (`run_replace_single` runs either in the threadpool, off the event loop). So a game saved with an IGDB or Steam link - or an h-game with a DLsite one, or an h-comic with a MAL or E-Hentai one - picks up its sources' data immediately, not just on the next Replace run — each save of a linked game costs up to two IGDB requests and three storefront requests, the same kind of per-save cost movie, TV show and cartoon pay to TMDB/OMDb. The CRUD router factory (`app/routers/_factory.py`, `_run_write_hook`) calls them after every create and update with `action_type="Auto"`, `log_action=False`, and swallows failures (the row is already committed; a 500 here made the SPA retry and create duplicates). Anime instead runs `apply_single_replace_anime(db, anime, force_replace_ratings=False)` synchronously **before** commit (`pre_commit_hook`, `app/services/domain/anime_write.py`); anime movie has no hook.
+**A save fetches nothing.** The media routers' `POST` and `PUT` write the row and run no source (`app/routers/_factory.py`). The Add page, after a create and its cover, credits, labels and cast, and Modify's **Save & Replace**, after the save, its credits and its cast, call this route (`enrichEntry`, `frontend/src/lib/enrich.js`) and re-read the entry; Modify's **Save** does not. So deriving ids from links, the type's post-processing and its `single_after` syncs happen on that route, on Fill and on Replace - not on a plain save. Anime alone keeps a `pre_commit_hook` (`prepare_anime_write`, `app/services/domain/anime_write.py`), which runs inside the create/update transaction and fetches nothing: the MAL id from `mal_link`, `anime_post_processing` (the episode clamp, the Bahamut verdict, the season from the release month and the title, Season 1), `ep_previous` for the entry's own franchise and series, and any seasonal row the entry now needs. Anime movie has no hook.
 
-The manual route `POST /replace/{key}/{entry_id}` calls the same function with `action_type="Manual"`, `log_action=False` — so a single Replace never writes a `DataControlLog` row, whichever way it is triggered.
+The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`, `log_action=False` — so a single Replace never writes a `DataControlLog` row, whichever page triggers it.
 
 ---
 
@@ -1380,11 +1379,11 @@ None of them writes a log row; the reviewed action writes the one column.
 |---|---|
 | `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate` |
 | `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Zero Free Games' List Price` |
-| `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All; write hooks) |
+| `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
 | `rows_failed` | Fill/Replace: entries that failed; Fill All / Replace All: their sum |
-| `error_message`, `details_json` | failure text; Pull All's per-tab summary, created entities and skipped tabs; Fill/Replace's `failed` names; each Calculate All step's notes |
+| `error_message`, `details_json` | failure text; Pull All's per-tab summary, created entities and skipped tabs; Fill/Replace's `failed` names with their `reasons`, and any `warnings`; each Calculate All step's notes |
 | `started_at` | when the operation began; the Details popup shows `timestamp - started_at` as its duration. Every pipeline row records it; the deletes and the smaller Calculate actions do not |
 | `timestamp` | `get_taipei_now()`, when the row was written - the operation's end |
 
@@ -1401,7 +1400,7 @@ Who logs:
 |---|---|
 | Fill / bulk Replace of one type from its own button | one row (`log_action=True`) |
 | Fill All / Replace All | one row for the run, plus one per type and the Auto `Backup` it ends in, each under the run's row |
-| single Replace (route or write hook) | never (`log_action=False` in both callers) |
+| single Replace | never (the route passes `log_action=False`) |
 | Pull of one tab | one row |
 | Pull All | one `Pull All` row **plus** one row per tab (tabs run with `log_action=True`) |
 | Calculate All | one row for the run, plus one per step under it |
@@ -1436,7 +1435,7 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | POST | `/replace/all` | — | SSE | Replace All (eleven types; no comic) then Auto Backup |
 | POST | `/fill/{key}` | — | SSE | Fill one type (all sixteen keys, studio, person-mal, person-tmdb and character included) |
 | POST | `/replace/{key}` | — | SSE | bulk Replace one type; **not registered for `comic`** (`replace_select is None`) or `studio` / `person-mal` / `person-tmdb` / `character` (`fill_only`) — `game` (IGDB, then Steam) and `h-game` (DLsite, IGDB, Steam) are registered |
-| POST | `/replace/{key}/{entry_id}` | path `entry_id` = `system_id` | JSON `{"status": "success", "message"}`; 404 when the entry is missing, 429 when comic's Comic Vine budget is spent, 500 on failure | single Replace (the twelve media keys; **not registered for `studio`, `person-mal`, `person-tmdb` or `character`**) |
+| POST | `/replace/{key}/{entry_id}` | path `entry_id` = `system_id` | 200 JSON `{"status": "success", "message"}`, or `{"status": "warning", "message", "warnings"}` when a source failed or warned (comic's spent Comic Vine budget among them) and the entry is saved with what the others wrote; 404 when the entry is missing, 500 when the replace raised | single Replace (the twelve media keys; **not registered for `studio`, `person-mal`, `person-tmdb` or `character`**) |
 | POST | `/backup` | — | SSE (`processing` per tab, then `success` / `error`; keepalive comments); **409** while another Backup or a Pull runs | Backup every tab; finishes even if the client disconnects |
 | POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success", "details": {tab: processed}, ...}`, or `{"status": "error", "message"}` when any tab was unreadable or failed; keepalive comments); **409** while another Pull or a Backup runs | Pull All; finishes even if the client disconnects |
 | POST | `/pull/manga`, `/pull/book`, `/pull/comic`, `/pull/cartoon` | — | SSE (one `processing`, then the tab's result `{"status", "processed", "rows_added", "rows_updated"}`, `skipped` or `error`); **409** as `/pull` | shortcut to the `Manga`, `Book`, `Comic`, `Cartoons` tabs (registered from `MEDIA_TYPE_FOR_TAB` for those four media types only) |

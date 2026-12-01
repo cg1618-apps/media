@@ -878,7 +878,7 @@ export function hGameFieldsPayload(f) {
  *
  * Progress is cartoon's pair: `ep_total` on the entry, `ep_fin` on the
  * viewer's list row. `mal_link` and `anidb_link` are their keys' source of
- * truth: the write hook derives
+ * truth: the Autofill route and Fill derive
  * `mal_id` and `anidb_id` from them, so an id travels only beside its link,
  * and clearing the link clears the id.
  */

@@ -55,6 +55,7 @@ import { useSaveMyBookUnit } from "../../api/mutations/useMyRatingMutations";
 import { SELECT_CLS } from "../../components/hub/HubChrome";
 import { MY_RATINGS } from "../../config/fieldOptions";
 import { bookUnitPayload } from "../../lib/payloads";
+import { runAutofill } from "../../lib/enrich";
 
 const lineageLinkCls =
   "text-text underline decoration-border-strong underline-offset-4 hover:decoration-brand hover:text-brand transition";
@@ -297,16 +298,13 @@ export default function Book() {
   async function handleAutofill() {
     setAutofilling(true);
     try {
-      const res = await fetch(
-        endpoints.dataControl.replaceSingle("book", system_id),
-        {
-          method: "POST",
-          credentials: "include",
-        },
+      const result = await runAutofill("book", system_id);
+      if (result.status === "error") throw new Error(result.message);
+      // A warning: the entry saved, but a source failed - say which.
+      showToast(
+        result.status,
+        result.status === "warning" ? result.message : "Autofill completed",
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Autofill failed");
-      showToast("success", "Autofill completed");
       await invalidateMedia();
       await fetchMediaItem();
     } catch (e) {

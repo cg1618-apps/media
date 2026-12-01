@@ -23,7 +23,7 @@
 // could edit that would change what a Fill run does. The catalog is served by
 // GET /api/constants/external-apis from app/services/integrations/catalog.py;
 // the prose version, with the mapping rules this page omits, is
-// docs/external-apis.md.
+// docs/external-sources/.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 

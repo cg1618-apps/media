@@ -21,7 +21,7 @@ Start at **`docs/README.md`** — it indexes every doc. Docs are written for hum
 - Schema or column change → `docs/data-model.md`, then `docs/options.md` if a vocabulary moves.
 - New or changed media type → `docs/entry-types.md`, `docs/data-actions.md`, `docs/frontend/components.md` ("adding a media type").
 - Auth or visibility → `docs/authentication.md`, `docs/authorization.md`.
-- Pipelines (Backup/Pull/Fill/Replace/Calculate) → `docs/data-actions.md`, `docs/external-apis.md`.
+- Pipelines (Backup/Pull/Fill/Replace/Calculate) → `docs/data-actions.md`, `docs/external-sources/README.md`.
 - Rules and derivations → `docs/business-rules.md`; per-subsystem detail → `docs/systems/*.md`.
 - Endpoints → `docs/api.md`. UI → `docs/frontend/*.md`; any visual change → `docs/frontend/design-system.md` first. Tests → `docs/testing.md`. Production: what runs → `docs/deployment-selfhost.md`, deploying and rolling back → `deploy/README.md`, building a box from scratch → `docs/setup-selfhost.md`; `docs/deployment-gcp.md` is history.
 - Decided work not built yet, in build order → **`docs/to-do-next.md`**.

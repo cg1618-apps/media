@@ -1,0 +1,58 @@
+# Open Library
+
+Last verified: 2026-11-26
+
+Open Library fills `book` entries that MAL does not catalogue — mainly Western
+published books, the `小說` bucket of `book.type`. It is the first client in
+this app with **no API key at all**: no `_get_api_key`, no 401 branch, and none
+of the "environment variable is not set" logging every other client has.
+`OPENLIBRARY_USER_AGENT = "CG1618-Media-Tracker/1.0"` is still mandatory —
+Open Library throttles generic client agents, the same reason Comic Vine and
+Tenrai set one.
+
+An Open Library **work** is one book. A work id (`OL…W`) is distinct from an
+**edition** id (`OL…M`, one printing of a work) and an **author** id (`OL…A`).
+`book.openlibrary_id` is a `String`, unlike Comic Vine's `Integer`
+`comicvine_id`, because the trailing letter is the only signal that the stored
+id names a work and not an edition or an author — storing the bare number
+would discard it.
+
+Because one book entry can span several books (`Mistborn` is one entry and
+three novels), the stored work id names the entry's **anchor book** — book 1,
+or the only book — not "the entry". This is why the mapping below is narrow:
+see [Autofill](#autofill--autofill_book_from_openlibrary) further down.
+
+| Item | Value |
+|---|---|
+| Endpoints | `GET /works/{id}.json` (always), `GET /works/{id}/editions.json?limit=1000` (only when `want_editions`), `GET /authors/{OL…A}.json` (only when `want_authors`, at most 3 authors) — all in `fetch_openlibrary_work(work_id, *, want_editions, want_authors)`. |
+| Why conditional | Unlike every other client here, which fetches unconditionally and lets the mapper discard what it does not need, this one takes two keyword-only flags. `editions.json?limit=1000` can return a thousand entries, and every write is fill-only, so an entry that already has a `release_date_jp` can never use that response. The flags drop the steady-state cost to one call per entry. `autofill_book_from_openlibrary` computes them: `want_editions = not book.release_date_jp`, `want_authors = not credit_names(db, book.system_id, "author")`. |
+| Rate limiter | `OpenLibraryRateLimiter`: 100 requests per 60 s, the same in-memory sliding-window shape as the others. Open Library publishes no hard quota; this is politeness, not a ceiling they enforce. |
+| Pipeline pacing | `OPENLIBRARY_PAUSE` is not separate — book's `fill_sleep` stays `MAL_PAUSE` (1 s) regardless of which branch ran. |
+| Retry / failure | Same shape as every other client: `@retry`, `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried on `requests.exceptions.RequestException` and a local `RateLimitExceeded` (HTTP 429). 404 → warning, `None`. 5xx → warning, `None`. |
+| Work id source | `openlibrary_id` on the row; `extract_openlibrary_id(url)` in `app/utils/openlibrary_utils.py` pulls it from `openlibrary_link` with `openlibrary\.org/works/(OL\d+W)`. An edition URL, an author URL, a bare id, `""` and `None` all return `None` — never a wrong id, mirroring `extract_comicvine_id`'s rejection of issue URLs. |
+
+## Mapping — `map_openlibrary_to_book_data`
+
+| Source | Column | Rule |
+|---|---|---|
+| `editions[].publish_date` | `release_date_jp` | `_earliest_edition_year`: regex `(1[4-9]\d\d\|20\d\d)` over each edition's `publish_date`, minimum year kept, anything after next year discarded, then `app.utils.release_date.normalize`. No editions → `None`. Deliberately **not** `work.first_publish_date` (unpopulated on every work checked) and **not** the search API's `first_publish_year` (wrong on 3 of the 4 entries probed) — the earliest edition year was right on both entries in scope. Written at **year precision**, exactly as Comic Vine's `start_year` already is written to comic's `release_date`. |
+| `authors[].name` | `author` credit | comma-joined by the mapper, then split again by `split_names` in the autofill before `replace_credits`. |
+| `work.covers` | `cover_image_url` | first entry that is not `-1` → `https://covers.openlibrary.org/b/id/{id}-L.jpg`. Open Library uses `-1` as a "no cover here" sentinel inside the `covers` array rather than omitting the slot; an unfiltered `covers[0]` would eventually download a 404. All `-1` or an absent `covers` → `None`. |
+
+## Autofill — `autofill_book_from_openlibrary`
+
+Fill-only, and deliberately narrow. It writes exactly three things:
+`release_date_jp`, `cover_image_file` (via `download_cover_image`, same as every
+other client), and the `author` credit (`replace_credits`, only when the entry
+has no `author` credit yet — the same rule TMDB uses for `director`).
+
+It **never** writes `end_date`, `vol_total_original`, `ch_total`,
+`serialization_status`, `mal_rating`, `mal_rank`, or any `book_name_*` column
+— all of those are true of the whole multi-book entry, not of the one anchor
+book the stored id names, and Open Library has no way to supply them (or, for
+the names, no business supplying them at all).
+
+**Replace is deliberately not wired.** `replace_select` for `book` only
+selects rows with `mal_id`/`mal_link` set, so an Open-Library-only book is
+never picked up by bulk Replace. Every Open Library write here is fill-only,
+so there is nothing for Replace to re-fetch that Fill has not already done.

@@ -1,6 +1,6 @@
 """routers/anime_movie.py - endpoints built from the shared media-router factory.
 Per-type config lives in app/registry.py; endpoint logic in app/routers/_factory.py.
-Anime movies have no series (`has_series=False`) and no write hook.
+Anime movies have no series (`has_series=False`) and no pre-commit hook.
 
 Anime Movie additionally exposes a MyAnimeList search, filtered to MAL's
 `movie` type, for the Add-tab picker, which writes the pick's `mal_link`, and

@@ -75,7 +75,7 @@ def test_put_without_the_key_leaves_the_pin(owner_client, db, owner_user):
         "/api/anime/", json={"anime_name_en": "Kept Pin", "is_pinged": True}
     ).json()
     response = owner_client.put(
-        f"/api/anime/{created['system_id']}?replace=false",
+        f"/api/anime/{created['system_id']}",
         json={"anime_name_en": "Kept Pin renamed"},
     )
     assert response.status_code == 200, response.text
@@ -87,7 +87,7 @@ def test_put_unpins(owner_client, db, owner_user):
         "/api/manga/", json={"manga_name_en": "Unpin Me", "is_pinged": True}
     ).json()
     response = owner_client.put(
-        f"/api/manga/{created['system_id']}?replace=false",
+        f"/api/manga/{created['system_id']}",
         json={"manga_name_en": "Unpin Me", "is_pinged": False},
     )
     assert response.status_code == 200, response.text

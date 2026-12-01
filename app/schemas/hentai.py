@@ -38,7 +38,7 @@ class HentaiBase(BaseModel):
 
     mal_id: Optional[int] = None
     mal_link: Optional[str] = None
-    # Derived from anidb_link by the write hook, as mal_id is from mal_link.
+    # Derived from anidb_link by Fill and Replace, as mal_id is from mal_link.
     anidb_id: Optional[int] = None
     anidb_link: Optional[str] = None
 

@@ -156,12 +156,29 @@ def test_fill_eligibility_follows_the_filled_columns(db_session):
     assert not eligible(db_session, unlinked)
 
 
-def test_the_write_hook_fetches_from_the_link_and_keeps_the_label(
+def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, tenrai):
+    """The label is the progress hook's, so a create keeps it with no
+    fetch and no sync behind it."""
+    response = owner_client.post(
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik Saved",
+            "region": "KR",
+            "mal_link": "https://myanimelist.net/manga/777/Some_Title",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert tenrai["fetch"] == []
+    entry_id = uuid.UUID(response.json()["system_id"])
+    assert label_keys_for_entry(db_session, entry_id) == ["h-comic", "nsfw"]
+
+
+def test_the_autofill_route_fetches_from_the_link_and_keeps_the_label(
     owner_client, db_session, tenrai
 ):
-    """Create with only a MAL link: the id is extracted, the columns are
-    filled by the single-entry hook, and the sync keeps the label on."""
-    response = owner_client.post(
+    """Create with only a MAL link, then Autofill: the id is extracted, the
+    columns are filled, and the sync keeps the label on."""
+    created = owner_client.post(
         "/api/h-comic/",
         json={
             "h_comic_name_cn": "Zvornik Hooked",
@@ -169,8 +186,11 @@ def test_the_write_hook_fetches_from_the_link_and_keeps_the_label(
             "mal_link": "https://myanimelist.net/manga/777/Some_Title",
         },
     )
-    assert response.status_code == 201, response.text
-    body = response.json()
+    assert created.status_code == 201, created.text
+    system_id = created.json()["system_id"]
+    filled = owner_client.post(f"/api/data-control/replace/h-comic/{system_id}")
+    assert filled.status_code == 200, filled.text
+    body = owner_client.get(f"/api/h-comic/{system_id}").json()
     assert tenrai["fetch"] == [777]
     assert body["mal_id"] == 777
     assert body["mal_link"] == "https://myanimelist.net/manga/777/Some_Title"

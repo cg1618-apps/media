@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-11-26
+Last verified: 2026-12-01
 
 **What this is for.** A map of the backend: how a request travels through the
 `app/` package, where each kind of code lives, and the two generator patterns
@@ -140,8 +140,7 @@ that differ only in the hooks they declare.
 | `search_fields` | columns matched by `?search_query=`; empty tuple disables search |
 | `resolve_hierarchy` | `(db, franchise_id, series_id, names) -> (franchise_id, series_id)`; creates or finds parents |
 | `mark_completed` | `(entry) -> None`, sets status/timestamps on `POST /{id}/complete` |
-| `write_hook` | optional `async (db, id_str, action_type, log_action)` run **after commit** (the six regular types run their single-entry Replace pipeline here) |
-| `pre_commit_hook` | optional `(db, entry)` run **inside** the create/update transaction (anime: synchronous Tenrai autofill + `ep_previous` derivation, `app/services/domain/anime_write.py`) |
+| `pre_commit_hook` | optional `(db, entry)` run **inside** the create/update transaction (anime only: the MAL id from its link, post-processing, `ep_previous` and seasonal rows, nothing fetched, `app/services/domain/anime_write.py`). No save fetches from an external source: the Add and Modify pages call the single-entry Replace route after it |
 | `has_series` | `False` for anime movie, whose table has no `series_id` |
 | `extra_filters` | optional `(query, query_params) -> query` for non-equality filters (anime: `?airing_season=SPR 2024`) |
 
@@ -151,7 +150,7 @@ that differ only in the hooks they declare.
 | --- | --- | --- | --- |
 | GET | `/api/<route>/` | viewer | list; `list_filters`, `extra_filters`, `search_query`; visibility applied via `apply_entry_visibility`; link fields and plan flags attached |
 | GET | `/api/<route>/{id}` | viewer | 404 for missing **and** for hidden entries (indistinguishable by design) |
-| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, `pre_commit_hook`, commit, `write_hook` |
+| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, `pre_commit_hook`, commit |
 | PUT | `/api/<route>/{id}` | admin | full update, same hook sequence |
 | PATCH | `/api/<route>/{id}` | admin | column patch through `_patching.apply_column_patch` (whitelisted columns) |
 | POST | `/api/<route>/{id}/complete` | admin | `mark_completed` on the entry + `finish_list_row` on the caller's list row, which stamps `completed_at`; POST / PUT / PATCH write the personal half without that stamp |
@@ -198,7 +197,11 @@ generators yielding `data: {json}\n\n` SSE frames
 External fetches are synchronous `requests` calls, so each one runs in
 `run_in_threadpool`; the `await` keeps the SSE stream and every other request
 alive. `request.is_disconnected()` is checked between entries and raises
-`CancelledError` so a closed tab stops the run. One row is written to the
+`CancelledError` so a closed tab stops the run. Each entry's fetch runs
+inside a fetch report (`collecting`, `app/services/fetch_report.py`): an
+autofill that catches its source's failure records it there, so the entry
+counts as failed in a Fill or Replace and the single-entry Replace answers a
+warning, while what the other sources wrote is kept. One row is written to the
 data-control log per run the user actually started (`log_action=False` for
 sub-pipelines under Fill All / Replace All).
 
@@ -242,7 +245,7 @@ At import time:
 In the lifespan (before the first request), after `settings.validate_secrets()`
 and `copy_legacy_cover_folders(COVER_DIR)` (the old `novel/` cover folders
 copied to `book/`, see
-[external-apis.md](external-apis.md#cover-images-local-disk);
+[external-sources/README.md](external-sources/cover-images.md);
 an `OSError` there is logged and does not stop the start):
 
 1. `ensure_rbac_seed(db)` -- idempotent role/permission seed

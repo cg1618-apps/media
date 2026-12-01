@@ -246,40 +246,30 @@ class TestMissPolicy:
 
 class TestTheSavePath:
     """
-    An ordinary save runs the write hook, which is the single Replace - but
-    it must not re-search a game whose lookup already missed, or every save
-    of an unmatched game pays a network round trip. The Autofill button (the
-    single Replace route) is the explicit retry, and still searches.
+    A save fetches nothing, HowLongToBeat included. The Autofill button (the
+    single Replace route) is where the search runs, and it retries a game
+    whose lookup already missed.
 
     The game is created with a name only, so IGDB and Steam have nothing to
-    key on and the HowLongToBeat search is the only fetch the hook makes.
+    key on and the HowLongToBeat search is the only fetch Autofill makes.
     """
 
-    def test_a_save_does_not_repeat_a_miss_but_autofill_does(self, owner_client, hltb):
+    def test_a_save_asks_nothing_and_autofill_retries_a_miss(self, owner_client, hltb):
         hltb["answer"] = None
 
         created = owner_client.post("/api/game/", json={"game_name_en": "Miss Sentinel"})
         assert created.status_code == 201, created.text
         game_id = created.json()["system_id"]
-        # The create's hook asked once, and missed.
-        assert len(hltb["calls"]) == 1
-
-        # PUT, not PATCH: PUT is the update that runs the write hook.
         updated = owner_client.put(
             f"/api/game/{game_id}", json={"game_name_en": "Miss Sentinel"}
         )
         assert updated.status_code == 200, updated.text
-        assert len(hltb["calls"]) == 1
+        assert hltb["calls"] == []
 
-        autofill = owner_client.post(f"/api/data-control/replace/game/{game_id}")
-        assert autofill.status_code == 200, autofill.text
-        assert len(hltb["calls"]) == 2
-
-    def test_a_save_still_asks_for_a_game_that_never_missed(self, owner_client, hltb):
-        """The mirror: the save path skips remembered misses only."""
-        owner_client.post("/api/game/", json={"game_name_en": "Hit Sentinel"})
-
-        assert len(hltb["calls"]) == 1
+        for expected in (1, 2):
+            autofill = owner_client.post(f"/api/data-control/replace/game/{game_id}")
+            assert autofill.status_code == 200, autofill.text
+            assert len(hltb["calls"]) == expected
 
 
 class TestWiring:

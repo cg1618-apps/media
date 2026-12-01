@@ -44,6 +44,7 @@ import { focusStyle } from "../../lib/covers";
 import CastSection from "../../components/info/CastSection";
 import LazyImage from "../../components/ui/LazyImage";
 import { formatProgress } from "../../lib/progressStep";
+import { runAutofill } from "../../lib/enrich";
 
 const MY_RATINGS = ["S", "A+", "A", "B", "C", "D", "E", "F"];
 
@@ -114,13 +115,13 @@ export default function Anime() {
   async function handleAutofill() {
     setAutofilling(true);
     try {
-      const res = await fetch(endpoints.dataControl.replaceSingle("anime", system_id), {
-        method: "POST",
-        credentials: "include",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Autofill failed");
-      showToast("success", data.message || "Tenrai autofill completed");
+      const result = await runAutofill("anime", system_id);
+      if (result.status === "error") throw new Error(result.message);
+      // A warning: the entry saved, but a source failed - say which.
+      showToast(
+        result.status,
+        result.message || "Tenrai autofill completed",
+      );
       await invalidateMedia();
       await fetchMediaItem();
     } catch (e) {

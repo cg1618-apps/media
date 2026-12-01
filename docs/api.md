@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -22,7 +22,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 |---|---|---|
 | `limit` / `offset` on list endpoints | collection, franchise, series, all twelve media types, order lists, quote, meme, options | `limit` defaults to 500, range 1–2000; `offset` defaults to 0. |
 | `PATCH` with a raw JSON dict | collection, franchise, series, media entries, order lists/items/sections, quote, meme | Handled by `apply_column_patch` (`app/routers/_patching.py`). Any of `system_id`, `id`, `created_at`, `updated_at` in the body → **422**. Keys that are not real columns of the row (relationship names, virtual fields such as `watch_next`, typos) are **silently ignored** and logged at debug level, so an older bundle sending an extra key does not break. |
-| Post-write enrichment hooks | media entries (`POST` / `PUT`) | The per-type write hook (e.g. `execute_replace_single_movie`) runs after the row is committed. `PUT ?replace=false` skips it and saves the edit alone - Modify's **Save** sends that, **Save & Replace** does not. If it fails the error is logged and the row is still returned — it must **never** surface as a 500, or the SPA retries and creates duplicates. |
+| A save fetches nothing | media entries (`POST` / `PUT` / `PATCH`) | No external source is asked inside a save, and - anime aside - no id is derived from a link and no post-processing or system-option sync runs. Enrichment is the single-entry Replace, `POST /api/data-control/replace/<type>/{entry_id}` (see [Data Control](#data-control--apidata-control)), which the Add page calls after a create and Modify's **Save & Replace** after a save. Anime runs a pre-commit hook that derives the MAL id from its link, post-processes and re-derives `ep_previous`, and fetches nothing ([business-rules.md](business-rules.md#15-anime-write-preparation-anime_writepy)). |
 | Personal fields are the viewer's | all twelve media types: `GET` list and detail, `POST`, `PUT`, `PATCH`, `POST /{id}/complete` | The status, rating and progress fields keep **exactly the names they always had** - `watching_status` / `reading_status` / `playing_status`, `my_rating`, `ep_fin`, `vol_fin`, `ch_fin`, `issue_fin`, `my_watch_day`, `completed_at` and the rest - but they are stored on `user_media_list` and resolved for the **acting user**, not read off the entry. `time_fin` (Paused at, on the six watching types) is personal the same way. A write splits into a catalogue half and a personal half (`split_list_payload`) and creates the acting user's list row if it does not exist. These endpoints are the admin edit form's save, so a status they carry never stamps `completed_at`: it is left as it was, null or set ([business-rules.md](business-rules.md#only-the-tracker-dates-a-finish)). An entry with **no list row** reads back as the type's default status (`Might Watch` / `Might Read` / `Might Play`), `null` for the rest, and `0` for the counters that were `NOT NULL DEFAULT 0` before the move - which is also how a row holding `null` for one of them reads back. Those counters accept `null` on every write (`vol_fin`, `vol_fin_page`, `ch_fin`, `arc_fin`, `issue_fin`, `page_fin` are `Optional[...] = 0` in the manga, book, comic and h-comic schemas, as `ep_fin` is on the watching types), and the admin forms send a blank one as `null`. A logged-out visitor has **no list**: `acting_user_id` returns None, no personal field is attached, and the status reads back `null` rather than the default, which would be a claim about a person (see [authorization.md](authorization.md), "Which LIST"). A `?watching_status=` filter goes through an OUTER join rather than a column comparison, so it still matches entries that have no list row. |
 | Progress numbers are floats | the eight types with a progress counter (anime, tv-show, cartoon, hentai, manga, book, comic, h-comic) and `PUT /api/me/list` | Every progress count and total is a JSON number that may carry a fraction - `ep_fin`, `ep_total`, `ep_previous`, `issue_fin`, `issue_total`, `page_fin`, `page_total`, `vol_fin`, `vol_total`, `ch_fin`, `ch_total` and book's counters (`Optional[float]` in every schema) - and is served as stored, so a whole value reads back as `12.0`. A string is still **422**. Not `vol_fin_page`, which is an integer. See [business-rules.md](business-rules.md#progress-numbers-are-floats). |
 | Ratings and expectations are the viewer's | collection, franchise, series, person, studio, publisher, character (list, detail, the write responses and their search buckets); character identity (detail, the admin list and the write responses) | `my_rating` and the tier's `*_expectation` on a collection, franchise or series, and `my_rating` on a person, studio, publisher, character or identity, keep their names but are read from the **viewer's own** `user_rating` row (`app/services/domain/user_rating.py`, `attach_ratings`). A logged-out visitor, and an account with no row, reads **`null`** - the key kept. The catalogue `POST` / `PUT` / `PATCH` bodies do not carry them; they are written through [`PUT /api/me/ratings/{owner_type}/{owner_id}`](#my-ratings--apime). No list endpoint filters or sorts on them. |
@@ -277,15 +277,15 @@ library's Relation filter reads it.
 | `GET`    | `/search-tmdb`         | `manage.catalog` | `?q=`, `limit`. Searches TMDB movies; `external_id` is a TMDB ref such as `movie/603`. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`        | `manage.catalog` | `?ref=movie/603`. Resolves a picked TMDB ref to `{imdb_id, imdb_link}`. 422 on a malformed ref, 404 when TMDB has no IMDb id, 502 when TMDB fails. |
 | `GET`    | `/{entry_id}`          | Public | Get a single movie entry by UUID.                                                                                       |
-| `POST`   | `/`                    | Admin  | Create a movie entry. Auto-runs `execute_replace_single_movie` after creation. Body: `MovieCreate`; `release_status` defaults to `Not Released`. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update of a movie entry. Auto-runs `execute_replace_single_movie` after update, unless `?replace=false`. Body: `MovieUpdate`. |
+| `POST`   | `/`                    | Admin  | Create a movie entry. Body: `MovieCreate`; `release_status` defaults to `Not Released`. |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update of a movie entry. Body: `MovieUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update (e.g. watching status, rating). Does not re-run pipeline. Body: raw JSON dict.                           |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete a movie entry. Removes the cover image file from `static/covers/` if present. Logs to `deleted_record`.                                |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", timestamps); `release_status` becomes `Released`.               |
 
 **Response model:** `MovieResponse`
 
-**IMDb pipeline:** `POST /` and `PUT /{entry_id}` both automatically trigger `execute_replace_single_movie` (a `PUT` with `?replace=false` does not), which extracts the IMDb ID from `imdb_link`, calls TMDB and OMDb, and fills missing fields (length, director, release dates, imdb_rating, cover image).
+**IMDb pipeline:** the single-entry Replace (`POST /api/data-control/replace/movie/{entry_id}`, which the Add and Modify pages call after a save) extracts the IMDb ID from `imdb_link`, calls TMDB and OMDb, and fills missing fields (length, director, release dates, imdb_rating, cover image). `POST /` and `PUT /{entry_id}` fetch nothing.
 
 ---
 
@@ -297,8 +297,8 @@ library's Relation filter reads it.
 | `GET`    | `/search-tmdb`          | `manage.catalog` | `?q=`, `limit`. Searches TMDB TV series; `external_id` is a ref such as `tv/1399`. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`         | `manage.catalog` | `?ref=tv/1399`. As on Movie. |
 | `GET`    | `/{entry_id}`         | Public | Get a single TV show entry by UUID.                                                                                            |
-| `POST`   | `/`                     | Admin  | Create a TV show entry. Auto-runs `execute_replace_single_tv_show` after creation. Body: `TVShowCreate`.                       |
-| `PUT`    | `/{entry_id}`         | Admin  | Full update of a TV show entry. Auto-runs `execute_replace_single_tv_show` after update, unless `?replace=false`. Body: `TVShowUpdate`. |
+| `POST`   | `/`                     | Admin  | Create a TV show entry. Body: `TVShowCreate`.                       |
+| `PUT`    | `/{entry_id}`         | Admin  | Full update of a TV show entry. Body: `TVShowUpdate`. |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update (e.g. inline ratings). Does not re-run pipeline. Body: raw JSON dict.                                           |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", episodes finished, timestamps).                                        |
 | `DELETE` | `/{entry_id}`         | Admin  | Delete a TV show entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                        |
@@ -315,8 +315,8 @@ library's Relation filter reads it.
 | `GET`    | `/search-tmdb`          | `manage.catalog` | `?q=`, `limit`. Searches TMDB movies and TV series together (`/search/multi`). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`         | `manage.catalog` | `?ref=movie/…` or `tv/…`. As on Movie. |
 | `GET`    | `/{entry_id}`         | Public | Get a single cartoon entry by UUID.                                                                                                |
-| `POST`   | `/`                     | Admin  | Create a cartoon entry. Auto-runs `execute_replace_single_cartoon` after creation. Body: `CartoonCreate`.                          |
-| `PUT`    | `/{entry_id}`         | Admin  | Full update of a cartoon entry. Auto-runs `execute_replace_single_cartoon` after update. Body: `CartoonUpdate`.                    |
+| `POST`   | `/`                     | Admin  | Create a cartoon entry. Body: `CartoonCreate`.                          |
+| `PUT`    | `/{entry_id}`         | Admin  | Full update of a cartoon entry. Body: `CartoonUpdate`.                    |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                     |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", episodes finished, timestamps).                                            |
 | `DELETE` | `/{entry_id}`         | Admin  | Delete a cartoon entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                            |
@@ -333,8 +333,8 @@ library's Relation filter reads it.
 | `GET`    | `/search-mal`          | `manage.catalog` | `?q=`, `limit`. Searches MAL manga, excluding light novels and novels. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL manga record — see [MAL prefill](#mal-prefill). 404 / 502 as anime's. Read-only. |
 | `GET`    | `/{entry_id}`          | Public | Get a single manga entry by UUID.                                                                                                    |
-| `POST`   | `/`                    | Admin  | Create a manga entry. Auto-runs `execute_replace_single_manga` after creation. Body: `MangaCreate`.                                  |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update of a manga entry. Auto-runs `execute_replace_single_manga` after update. Body: `MangaUpdate`.                            |
+| `POST`   | `/`                    | Admin  | Create a manga entry. Body: `MangaCreate`.                                  |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update of a manga entry. Body: `MangaUpdate`.                            |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                       |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", volumes/chapters finished, serialization status).                             |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete a manga entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                                |
@@ -358,8 +358,8 @@ response, in the partial-ISO release format and validated by the same
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL manga record (MAL files novels as manga) — see [MAL prefill](#mal-prefill). 404 / 502 as anime's. Read-only. |
 | `GET`    | `/search-openlibrary`  | `manage.catalog` | `?q=`, `limit`. Searches Open Library works; `external_id` is the `OL…W` id. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/{entry_id}`          | Public | Get a single book entry by UUID.                                                                                                      |
-| `POST`   | `/`                    | Admin  | Create a book entry. Auto-runs `execute_replace_single_book` after creation. Body: `BookCreate`.                                      |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update of a book entry. Auto-runs `execute_replace_single_book` after update. Body: `BookUpdate`.                                |
+| `POST`   | `/`                    | Admin  | Create a book entry. Body: `BookCreate`.                                      |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update of a book entry. Body: `BookUpdate`.                                |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", volumes finished; closes every recorded arc and re-derives if the book has arc rows, otherwise the old max()-of-arc/ch-totals rule; serialization status).                     |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete a book entry. `book_unit` rows cascade-delete (`ON DELETE CASCADE`). Removes the cover image file from `static/covers/`. Logs to `deleted_record`. |
@@ -428,8 +428,8 @@ Fill/Replace notes under Data Control below.
 | -------- | ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/`                    | Public | List all comics. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. No `to_reread` filter — dropped along with the column; passing it is silently ignored like any unknown filter. |
 | `GET`    | `/{entry_id}`          | Public | Get a single comic entry by UUID.                                                                                                     |
-| `POST`   | `/`                    | Admin  | Create a comic entry. Auto-runs `execute_replace_single_comic` after creation — no external metadata fetch, but it re-extracts system options and logs the write (see Data Control). Body: `ComicCreate`. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update of a comic entry. Auto-runs `execute_replace_single_comic` after update — same no-fetch/re-extract/log behavior. Body: `ComicUpdate`.        |
+| `POST`   | `/`                    | Admin  | Create a comic entry. Body: `ComicCreate`. |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update of a comic entry. Body: `ComicUpdate`.        |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", serialization status to `完結`, issues finished/total snapped to the higher of the two). |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete a comic entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                                 |
@@ -452,8 +452,8 @@ nested `copies` collection.
 | `GET`    | `/`                    | Public | List all games. Optional params: `franchise_id`, `series_id`, `playing_status`, `release_status`, `game_type`, `search_query`, plus **`ownership`** (see below). |
 | `GET`    | `/search-igdb`         | `manage.catalog` | `?q=`, `limit`. Searches IGDB; `external_id` is the numeric IGDB id, `link` the public slug page (which `extract_igdb_id` cannot parse, so the form writes `igdb_id` itself). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/{entry_id}`          | Public | One game by UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `GameCreate` — every `games` column plus `copies` and the shared source-write fields. Auto-runs `execute_save_replace_game` after creation, which calls `apply_single_replace_game` with `retry_hltb_misses=False` (IGDB fill-only, keyed on `igdb_id`, then Steam, keyed on `steam_appid`, with the Metacritic link; both ids derived from their links first; then the HowLongToBeat search, skipped for a miss already remembered in this process) and re-extracts system options, then logs the write. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `GameUpdate`. Same write hook - the save-time Replace - unless `?replace=false`, which Modify's **Save** sends. `GameCreate` and `GameUpdate` check `is_main` against `GAME_IS_MAIN` (422 otherwise). |
+| `POST`   | `/`                    | Admin  | Create. Body: `GameCreate` — every `games` column plus `copies` and the shared source-write fields. Fetches nothing: IGDB, Steam and HowLongToBeat are the single-entry Replace's (`/replace/game/{entry_id}`). |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `GameUpdate`. Fetches nothing. `GameCreate` and `GameUpdate` check `is_main` against `GAME_IS_MAIN` (422 otherwise). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. `copies` is honoured here too — the nested writer coerces a copy's `system_id` from a JSON string, since a PATCH body never passes through the schema. |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets `playing_status = "Completed"` and **nothing else**: `completion_level`, the three `all_*` flags and the achievement pair are independent axes only the user can judge. |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete. Cascades to `game_copy`; logs to `deleted_record` under type `Game`. |
@@ -497,7 +497,7 @@ populated by any read path yet**, so it comes back `null`.
 
 `steam_appid` / `steam_link` are reserved columns for the deferred Steam
 sync: the admin form writes both, but no pipeline reads them yet. The Fill
-pipeline behind `igdb_id` is described in [external-apis.md](external-apis.md#igdb).
+pipeline behind `igdb_id` is described in [external-sources/README.md](external-sources/igdb.md).
 
 ---
 
@@ -509,16 +509,16 @@ label, so a session whose mode lacks it (every mode but `unrestricted`) gets
 search, as for any label-hidden entry
 ([authorization.md](authorization.md#gated-types)). Generated by the router
 factory from `MEDIA_REGISTRY["h_comic"]`: the standard media-entry surface,
-with no additions. The write hook fills from Tenrai (keyed on `mal_id`) and
+with no additions. The single-entry Replace fills from Tenrai (keyed on `mal_id`) and
 then E-Hentai (keyed on the gallery in `ehentai_link`), both fill-only
-([external-apis.md](external-apis.md#e-hentai)).
+([external-sources/README.md](external-sources/e-hentai.md)).
 
 | Method   | Path                   | Auth   | Description |
 | -------- | ---------------------- | ------ | ----------- |
 | `GET`    | `/`                    | Public | List. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `region`, `search_query` (matched against all five name columns). |
 | `GET`    | `/{entry_id}`          | Public | One entry, by `public_id` or UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `HComicCreate`; **`region` is required** (`JP` / `KR`). Auto-runs `execute_replace_single_h_comic`: when the entry has a `mal_link`, `mal_id` is extracted from it and Tenrai's manga record fills what is blank, then the E-Hentai gallery in `ehentai_link` fills the cover and the illustrator credit if they are still blank (see `/replace/h-comic/{entry_id}`); then `run_sync_h_comic` and `run_sync_gated_labels`. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HComicUpdate`. `region` may be omitted, but not sent as `null` (422). Same write hook. |
+| `POST`   | `/`                    | Admin  | Create. Body: `HComicCreate`; **`region` is required** (`JP` / `KR`). Fetches nothing: Tenrai and E-Hentai are the single-entry Replace's (`/replace/h-comic/{entry_id}`). |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HComicUpdate`. `region` may be omitted, but not sent as `null` (422). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The h-comic vocabularies are checked here too (422), because a PATCH body never passes through the schema. `animation_status` follows the derived-status rule below. |
 | `POST`   | `/{entry_id}/complete` | Admin  | `reading_status = "Completed"`; `serialization_status` becomes `完結` unless it is `腰斬`; the region's counter reaches its total (`page_fin = page_total` on JP, `ch_fin = ch_total` on KR). |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `H-Comic`. |
@@ -591,8 +591,8 @@ media-entry surface, with no additions.
 | -------- | ---------------------- | ------ | ----------- |
 | `GET`    | `/`                    | Public | List. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `source_material`, `search_query` (matched against all five name columns). |
 | `GET`    | `/{entry_id}`          | Public | One entry, by `public_id` or UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `HentaiCreate`. Auto-runs `execute_replace_single_hentai`: extracts `mal_id` from `mal_link` and `anidb_id` from `anidb_link`, fills `airing_status`, `release_date`, the cover and the Official site / Twitter reference rows from Tenrai where blank, then whatever of those is still blank from AniDB (while `ANIDB_CLIENT` / `ANIDB_CLIENTVER` are set), then runs `run_sync_hentai` and `run_sync_gated_labels`. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HentaiUpdate`. Same write hook. |
+| `POST`   | `/`                    | Admin  | Create. Body: `HentaiCreate`. Fetches nothing: Tenrai and AniDB are the single-entry Replace's (`/replace/hentai/{entry_id}`). |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HentaiUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The hentai vocabularies are checked here too (422). |
 | `POST`   | `/{entry_id}/complete` | Admin  | `watching_status = "Completed"`; `airing_status` becomes `Finished Airing` (the TV rule, `mark_tv_catalog`). |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `Hentai`. |
@@ -637,8 +637,8 @@ factory from `MEDIA_REGISTRY["h_game"]`, plus Game's IGDB picker.
 | `GET`    | `/search-igdb`         | `manage.catalog` | `?q=`, `limit`. Searches IGDB so the admin can pick the entry and store its `igdb_id` - Game's search, under this route. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/`                    | Public | List. Optional params: `franchise_id`, `series_id`, `playing_status`, `release_status`, `game_type`, `playstyle`, `language_availability`, `ownership` (the acting user's copies, as for game), `search_query` (all five name columns). |
 | `GET`    | `/{entry_id}`          | Public | One entry, by `public_id` or UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `HGameCreate`. Auto-runs `execute_save_replace_h_game`: Game's Replace in its save form (ids extracted from `igdb_link` and `steam_link`, IGDB fetched fill-only when there is an `igdb_id`, SteamDB row derived, Steam fetched when there is an appid, then the HowLongToBeat search unless it already missed in this process), then `run_sync_game` and `run_sync_gated_labels`. |
-| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HGameUpdate`. Same write hook. |
+| `POST`   | `/`                    | Admin  | Create. Body: `HGameCreate`. Fetches nothing: DLsite, IGDB, Steam and HowLongToBeat are the single-entry Replace's (`/replace/h-game/{entry_id}`). |
+| `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HGameUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The vocabularies are checked here too (422), because a PATCH body never passes through the schema. |
 | `POST`   | `/{entry_id}/complete` | Admin  | `playing_status = "Completed"`; nothing on the catalogue side, as for game. |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `H-Game`; the entry's `game_copy` rows go with its `media` row. |
@@ -1385,7 +1385,7 @@ further: `GET /api/<type>/mal-prefill/{mal_id}` (`anime`, `anime-movie`,
 `manga`, `book`; `manage.catalog`) answers a flat object of **form field
 names** to values, with every null left out, and the SPA fills only the
 fields the admin left blank. It carries exactly what that type's MAL autofill
-writes on save and on Fill, under the same conditions, plus MAL's English and
+writes on Fill and Replace, under the same conditions, plus MAL's English and
 Japanese titles, its synonyms as the alternative name, and the credits:
 
 | Type | Fields |
@@ -1401,7 +1401,7 @@ the MAL autofill matches it ([business-rules.md](business-rules.md#mal-credits))
 a match is named by one of its own names that the save path resolves back to
 it — its display name when that does — and anything else by MAL's name, a
 person's in western order. The cover and the Official/Twitter reference rows
-are not in it; the save path fetches those. The route never creates or links
+are not in it; the single-entry Replace that runs after the save fetches those. The route never creates or links
 a row. One attempt, no retry: 404 when MAL has no such id, 502 with a
 `detail` when Tenrai fails.
 
@@ -1410,7 +1410,7 @@ or its key is not configured — is a **502** whose `detail` says which, never
 an empty list, so the picker can tell "no such title" from "Comic Vine is
 down". Results are cached per process for ten minutes; how each source is
 called, and why a search does not retry, is in
-[external-apis.md](external-apis.md#add-tab-picker-searches).
+[external-sources/README.md](external-sources/README.md#add-tab-picker-searches).
 
 ---
 
@@ -1666,7 +1666,7 @@ and ranks `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`,
 `anilist_rating`, `anilist_rank` and `anilist_popularity_rank`; the game
 `metacritic_score`; and the two personal-progress columns `hours_played` and
 `achievements_earned` (the latter two carry extra guards on top — see
-[external-apis.md](external-apis.md#steam)).
+[external-sources/README.md](external-sources/steam.md)).
 
 Each `media` row also carries `in_fill_all`, `has_bulk_replace`, `fill_only`
 and `budget_limited`. Those four are **read off `PIPELINES` at request time**,
@@ -1848,8 +1848,8 @@ equal another person's (`uq_person_name`); the rest still lands. A failure of
 either source is logged and swallowed — the save still succeeds. The bulk
 equivalents are `POST /api/data-control/fill/person-mal` and
 `/fill/person-tmdb`; the field mappings are in
-[external-apis.md](external-apis.md#mapping-for-person-mal--map_tenrai_to_person_data)
-and [external-apis.md](external-apis.md#mapping-for-person-tmdb--map_tmdb_to_person_data).
+[external-sources/README.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data)
+and [external-sources/README.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data).
 
 ### `GET /api/person/{system_id}/entries`
 
@@ -1972,7 +1972,7 @@ row: it is the find-or-create every typed name goes through, and re-fetching an
 existing studio would spend the MAL budget on a no-op. A Tenrai failure is
 logged and swallowed — the save still succeeds, unenriched. The bulk
 equivalent is `POST /api/data-control/fill/studio`; the field mapping is in
-[external-apis.md](external-apis.md#mapping-for-studio--map_tenrai_to_studio_data).
+[external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data).
 
 **`credit_count` counts only credits on entries the viewer may see.** A number
 is a smaller leak than a title, but "worked on 3 things, you can see 2" is
@@ -2304,7 +2304,7 @@ There is no name-collision check, unlike a person: character names are not
 unique. A Tenrai failure is logged and swallowed, so it never fails the save.
 The bulk equivalent is `POST /api/data-control/fill/character`; the field
 mapping is in
-[external-apis.md](external-apis.md#mapping-for-character--map_tenrai_to_character_data).
+[external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data).
 
 **`identities`** — `IdentityResponse[]` in `position` order, `[]` when the
 character has none, always present; the character itself is the main identity
@@ -2616,16 +2616,16 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/book/{entry_id}`              | Replace metadata for a single book entry by UUID. Returns JSON.                      |
 | `POST` | `/replace/game`                         | Replace for every game with a `steam_appid`, `steam_link`, `igdb_id` or `igdb_link`: IGDB (fill-only), then Steam (overwrites the Metacritic score and the two progress columns; the list prices are fill-only). Stops cleanly when the Steam storefront budget is spent. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/game/{entry_id}`              | The same for one game — the detail page's Autofill button — then `run_sync_game`. Returns JSON. |
-| `POST` | `/replace/comic/{entry_id}`             | The detail page's Autofill button: one Comic Vine volume fetch for a comic with a `comicvine_id`, fill-only (`autofill_comic_from_comicvine`, as Fill Comic), then `run_sync_comic`. **429** with nothing fetched when the hourly Comic Vine budget is spent, rather than blocking for the hour. A comic save does not call it: the save write hook (`execute_save_replace_comic`) fetches nothing, so editing a comic spends no quota. Returns JSON. |
+| `POST` | `/replace/comic/{entry_id}`             | The detail page's Autofill button: one Comic Vine volume fetch for a comic with a `comicvine_id`, fill-only (`autofill_comic_from_comicvine`, as Fill Comic), then `run_sync_comic`. When the hourly Comic Vine budget is spent it sends nothing, rather than blocking for the hour, leaves the entry as saved and answers 200 with a warning. Returns JSON. |
 | `POST` | `/replace/h-comic`                      | Replace for every h-comic with a `mal_id`, `mal_link` or `ehentai_link`: the same Tenrai then E-Hentai fields as Fill, still fill-only, so it completes what is blank and overwrites nothing. Streams SSE progress. Part of Replace All. |
-| `POST` | `/replace/h-comic/{entry_id}`           | The same for one h-comic — the detail page's Autofill button and the write hook — then `run_sync_h_comic` and `run_sync_gated_labels`. Returns JSON. |
+| `POST` | `/replace/h-comic/{entry_id}`           | The same for one h-comic — the detail page's Autofill button — then `run_sync_h_comic` and `run_sync_gated_labels`. Returns JSON. |
 | `POST` | `/replace/h-game`                       | Game's Replace for every h-game with a `steam_appid`, `steam_link`, `igdb_id` or `igdb_link`: IGDB (fill-only), then Steam. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/h-game/{entry_id}`            | The same for one h-game — the detail page's Autofill button — then `run_sync_game` and `run_sync_gated_labels`. Returns JSON. |
 | `POST` | `/replace/hentai`                       | Re-run Tenrai, then AniDB, for every hentai that has a MAL or AniDB id or link - the same fill-only fields and reference rows, so it completes what is blank and overwrites nothing - then `run_sync_hentai` and `run_sync_gated_labels`. Streams SSE progress. |
-| `POST` | `/replace/hentai/{entry_id}`            | The write hook for one hentai: the Tenrai fetch and the AniDB fetch, then `run_sync_hentai` and `run_sync_gated_labels`. Returns JSON. |
+| `POST` | `/replace/hentai/{entry_id}`            | The same for one hentai — the detail page's Autofill button: the Tenrai fetch and the AniDB fetch, then `run_sync_hentai` and `run_sync_gated_labels`. Returns JSON. |
 | `POST` | `/replace/all`                          | Replace all + auto-backup on completion. Streams SSE progress.                       |
 
-**Single replace error mapping.** A single-entry Replace returns the pipeline's status dict; when `status == "error"` the router raises the HTTP code the dict names in `status_code` (404 for a missing entry) and falls back to **400** otherwise, instead of answering 200 with an error body. An exception raised during the fetch is a **500** unless it names its own code (`HourlyBudgetSpent`: 429).
+**Single replace answers.** Every `/replace/<type>/{entry_id}` is the detail page's **Autofill & update**, and also what the Add page calls after a create and Modify's **Save & Replace** after a save. It answers **200** `{"status": "success", "message"}` when every source answered, or **200** `{"status": "warning", "message": "<name> saved, but: <reasons>", "warnings": [...]}` when a source failed or warned: the entry is saved with what the other sources wrote, and each reason reads like `"MAL: fetch failed (<detail>)"` or `"Comic Vine: hourly budget spent; try again later"`. The errors are **404** for a missing entry and **500** when the replace itself raised; the router raises the code the status dict names in `status_code`, falling back to **400**.
 
 **No bulk `/replace/comic`.** Comic Vine allows about 200 requests an hour, so a pass over every comic would not finish; Fill Comic is the bulk pass, and it stops when the budget is gone. There is no `execute_replace_comic` and no `/replace/comic` route — only the single-entry route above.
 
@@ -2634,7 +2634,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | Method | Path               | Description                                                                                   |
 | ------ | ------------------ | --------------------------------------------------------------------------------------------- |
 | `POST` | `/backup`          | Backup entire DB to Google Sheets. Streams SSE progress (one event per tab, then `success` / `error`); **409** while another Backup or a Pull runs. The Backup finishes and logs even if the client disconnects. |
-| `POST` | `/pull`            | Pull all tabs from Google Sheets, entities before entries (System Options → System Option Scope → Person → Person Role → Studio → System Configs → Collection → Franchise → Series → Anime → ...). Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event, or `{status: "error", message}`); **409** while another Pull or a Backup runs. The Pull finishes and logs even if the client disconnects. See `external-apis.md` for the full order and why Backup must run before Pull. |
+| `POST` | `/pull`            | Pull all tabs from Google Sheets, entities before entries (System Options → System Option Scope → Person → Person Role → Studio → System Configs → Collection → Franchise → Series → Anime → ...). Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event, or `{status: "error", message}`); **409** while another Pull or a Backup runs. The Pull finishes and logs even if the client disconnects. See `external-sources/README.md` for the full order and why Backup must run before Pull. |
 | `POST` | `/pull/manga`      | Pull Manga tab from Google Sheets. Streams SSE like `/pull/{tab_name}`.                       |
 | `POST` | `/pull/book`       | Pull Book tab from Google Sheets (its older title `Novel` when `Book` is empty and the sheet has one - see [data-actions.md](data-actions.md)). Streams SSE like `/pull/{tab_name}`. |
 | `POST` | `/pull/comic`      | Pull Comic tab from Google Sheets. Streams SSE like `/pull/{tab_name}`.                       |
@@ -2716,7 +2716,8 @@ A run that fails or is aborted keeps the operations it finished.
 
 Each row carries `status` (`Success`, `Partial`, `Failed`, `Aborted`),
 `rows_failed` (entries that failed; their names are under `failed` in
-`details_json`) and `started_at` (when it began, `null` on rows that never
+`details_json`, each one's reasons under `reasons`, and any source warnings
+under `warnings`) and `started_at` (when it began, `null` on rows that never
 recorded it), beside `timestamp`, when it ended.
 
 ### Deleted Records

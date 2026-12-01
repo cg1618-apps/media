@@ -143,12 +143,12 @@ class TestTheRow:
 
 class TestWiring:
     """
-    The derivation is only worth anything where it actually runs: the write
-    hook behind every create and update (and the bulk Replace behind it), and
-    the Fill pipeline.
+    The derivation is only worth anything where it actually runs: the
+    single-entry Replace (the Autofill button), the bulk Replace, and the
+    Fill pipeline.
     """
 
-    def test_the_write_hook_derives_the_row(self, db_session, game, monkeypatch):
+    def test_the_single_replace_derives_the_row(self, db_session, game, monkeypatch):
         from app.services.domain import post_processing
 
         # Replace's Steam half is a network call; the SteamDB row must not

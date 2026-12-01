@@ -27,7 +27,7 @@ right and the doc needs the fix.
 | [api.md](api.md) | every endpoint by router — method, path, auth, params, body, response |
 | [business-rules.md](business-rules.md) | derivations and checks (release dates, ep_previous, completion, size groups, duplicates…), including retired/unused rules |
 | [data-actions.md](data-actions.md) | Backup, Pull, Fill, Replace, Calculate All — end to end |
-| [external-apis.md](external-apis.md) | Tenrai (MAL), TMDB, OMDb, Comic Vine, Google Sheets |
+| [external-sources/](external-sources/README.md) | Every outside source, one page each: when it is asked, what it writes, how a failure is reported |
 
 ## Systems
 

@@ -180,7 +180,10 @@ async def test_an_operation_that_lost_some_entries_is_partial(db_session, no_she
     fill = children["Fill Movie"]
     assert fill.status == "Partial"
     assert fill.rows_updated == 1 and fill.rows_failed == 1
-    assert json.loads(fill.details_json) == {"failed": ["Bad"]}
+    assert json.loads(fill.details_json) == {
+        "failed": ["Bad"],
+        "reasons": {"Bad": ["no match"]},
+    }
     assert run.status == "Partial" and run.rows_failed == 1
     assert "Backup" in children
 

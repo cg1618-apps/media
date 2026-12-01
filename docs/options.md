@@ -1191,7 +1191,7 @@ again in the Plan page sort described in
 (`SeasonalDetail.jsx`, `SeasonalOverall.jsx`), each unknown -> 99. There is no Python equivalent.
 
 **External API rate limits** (sliding-window limiters in
-`app/services/integrations/`; details in [external-apis.md](external-apis.md)):
+`app/services/integrations/`; details in [external-sources/README.md](external-sources/README.md)):
 
 | Service | Limiter | Limit |
 |---|---|---|

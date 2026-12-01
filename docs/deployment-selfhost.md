@@ -759,4 +759,4 @@ work — but the gate was left rather than removed blind.
   alternatives that were rejected.
 - [deployment-gcp.md](deployment-gcp.md) — the deployment this replaces.
 - [setup-local.md](setup-local.md) — local development, unaffected.
-- [external-apis.md](external-apis.md) — Sheets and the metadata APIs.
+- [external-sources/README.md](external-sources/README.md) — Sheets and the metadata APIs.
