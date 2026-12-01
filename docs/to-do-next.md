@@ -21,19 +21,32 @@ ships.
 
 The owner is reviewing every existing business rule, section by section:
 each rule is documented, checked for suggestions, and changed, fixed or
-built where the review decides. Work through it **in the inventory's
-section order**, starting with External sources:
+built where the review decides. The review is grouped by subject, so each
+rule is reviewed once wherever it runs, and **the sections are in review
+order**. Each section covers non-gated types first and gated types last:
 
-1. A. External sources: what each one fills
-2. B. Rules, fallbacks and checks
-3. C. Building blocks (Single replace, Fill, Replace, Post-processing, Sync,
-   Calculate All, Backup, Pull, Clean Orphans, Franchise and Series creation)
-4. D. Control Center
-5. E. Add page
-6. F. Modify page and Delete
-7. G. Entry pages and everyday actions
-8. H. Access
-9. I. Where docs and code disagree, resolved as each section above is settled
+1. A. External sources: what each one fills (done)
+2. B. Catalogue structure: collection, franchise, series, entry; duplicates;
+   deletes
+3. C. Entry fields: names, dates and seasons, numbers, vocabularies, formats
+4. D. Labels and gated types (the rules; who sees what is in L)
+5. E. People, characters, casting, credits, merge
+6. F. Personal tracking: list rows, progress, Mark completed, ratings, game
+   copies and prices, book units
+7. G. Relations, orders, plan next, size groups
+8. H. Derived data and maintenance: post-processing, sync, Calculate, covers,
+   clean orphans, review queue
+9. I. Running pipelines: Single replace, Fill, Replace, Backup, Pull, and the
+   Control Center around them
+10. J. Add and Modify pages: the shared save flow, then per-type differences
+11. K. Reading pages: dashboard, search, libraries, detail pages, hubs,
+    seasonal, statistics and the rest
+12. L. Access: sign-in, registration, roles, modes, who sees what
+
+The inventory keeps its own grouping (by action). Each section of the
+reviewed document names the inventory groups it covers, and every group is
+covered by one; where docs and code disagree (inventory section I), it is
+settled inside the section the subject belongs to.
 
 Two artifacts on claude.ai carry the review. Both are private to the owner.
 Read them through the Artifact tool and the Claude Docs connector, never by
