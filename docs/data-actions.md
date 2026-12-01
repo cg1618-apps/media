@@ -542,6 +542,10 @@ The three tabs games added sit where their foreign keys put them.
 `System Option Alias` follows `System Option Usage`, because `option_id` is a
 real FK into `system_option` and the parent tab must restore first — the same
 position, and the same derived-identity treatment, its two siblings have.
+Its natural key compares `value` ignoring case and surrounding spaces, as
+`uq_system_option_alias_normalised` does, so a sheet's `nintendo switch`
+updates the local `Nintendo Switch` rather than inserting beside it and
+rolling the tab back on the index.
 `Game` follows `Comic` at the end of the media tabs, and `Game Copy` follows
 `Game`. `game_copy.game_id` is a real FK onto `media.system_id` - a copy
 belongs to a game or an h-game - so it is the `Media` tab that must land

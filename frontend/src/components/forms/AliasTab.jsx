@@ -12,6 +12,7 @@
 // drop it out of every dropdown.
 import { useMemo, useState } from "react";
 
+import { errorMessage } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import AliasPicker, {
   ALIAS_CATEGORIES,
@@ -73,12 +74,15 @@ export default function AliasTab({ options, onSaved, showToast }) {
         credentials: "include",
       });
       if (!res.ok) {
-        showToast?.("error", "Failed to save aliases.");
+        // A refusal names its reason - two spellings of one alias, an unknown
+        // source - and the admin needs it to fix the row.
+        const data = await res.json().catch(() => null);
+        showToast?.("error", errorMessage(data, "Failed to save aliases."));
         return;
       }
       const updated = await res.json();
-      // Show what was actually stored: the server drops blank rows and
-      // duplicate pairs, and rejects an unknown source outright.
+      // Show what was actually stored: the server trims values and drops
+      // exact duplicate pairs.
       setAliases(updated.aliases ?? []);
       showToast?.("success", `Aliases saved for "${updated.value}".`);
       onSaved?.(updated);

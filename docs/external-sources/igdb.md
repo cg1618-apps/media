@@ -107,7 +107,7 @@ runs and the entry is reported - see
 The one rule unique to games is the **alias translation**. IGDB speaks English;
 the tag vocabulary is Chinese. Each genre/theme/mode/platform value goes through
 `resolve_option_aliases(db, category, "igdb", english)`, which returns every
-value carrying that alias - one, except in `Game Platform`, where a console's
+value carrying that alias, ignoring case and surrounding spaces - one, except in `Game Platform`, where a console's
 name names the console and its family - and a value with **no
 `system_option_alias` row is logged and skipped** — never stored raw, never
 invented, never dropped silently. A new IGDB genre is supposed to surface as a

@@ -2456,10 +2456,25 @@ What an external source calls a vocabulary value. The third sibling of
 | `id` | Integer | no | autoincrement | PK |
 | `option_id` | UUID | no | | FK `system_option` ON DELETE CASCADE, indexed |
 | `source` | String | no | | `igdb` today. Steam writes columns only - no tag, no credit - so it never touches this table |
-| `value` | String | no | | The external string, e.g. `Role-playing (RPG)` |
+| `value` | String | no | | The external string, e.g. `Role-playing (RPG)`; stored trimmed |
 
-Constraint and index: `uq_system_option_alias` UNIQUE (`option_id`, `source`,
-`value`); `ix_system_option_alias_lookup` (`source`, `value`).
+Indexes: `uq_system_option_alias_normalised` UNIQUE (`option_id`, `source`,
+`lower(btrim(value))`); `ix_system_option_alias_lookup` (`source`,
+`lower(btrim(value))`). So one option cannot carry `RPG` and `rpg ` for one
+source, and every lookup compares the same expression - through
+`SystemOptionAlias.value_matches(value)` - so IGDB's `  Action ` finds a
+stored `action`.
+
+A database holding two aliases that differ only in case or surrounding spaces
+cannot take the index: revision `a1l2iascase3` aborts before building it and
+names each group. Find them with
+
+```sql
+SELECT option_id, source, lower(btrim(value)), count(*)
+FROM system_option_alias GROUP BY 1, 2, 3 HAVING count(*) > 1;
+```
+
+and delete all but one of each group before upgrading.
 
 Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire

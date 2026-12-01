@@ -149,6 +149,34 @@ describe("AliasTab", () => {
     expect(within(select).queryByText("Genre Main")).toBeFalsy();
   });
 
+  it("shows the server's refusal instead of a generic failure", async () => {
+    fetch.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: false,
+        status: 422,
+        json: () =>
+          Promise.resolve({
+            detail: [
+              {
+                msg: "Value error, Aliases 'RPG' and 'rpg' for igdb differ only in case. Keep one.",
+              },
+            ],
+          }),
+      }),
+    );
+    const showToast = vi.fn();
+    renderTab({ showToast });
+    selectOption("Game Genre", "opt-1");
+    fireEvent.click(screen.getByRole("button", { name: /save alias/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        "error",
+        "Aliases 'RPG' and 'rpg' for igdb differ only in case. Keep one.",
+      ),
+    );
+  });
+
   it("cannot save before an option is chosen", () => {
     renderTab();
     expect(screen.getByRole("button", { name: /save alias/i })).toBeDisabled();

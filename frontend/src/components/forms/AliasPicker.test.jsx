@@ -117,14 +117,28 @@ describe("cleanAliases", () => {
   });
 
   it("drops a repeated source and value pair", () => {
-    // uq_system_option_alias would reject the save. The backend validator
-    // dedupes too; doing it here keeps the row count the admin sees honest.
+    // uq_system_option_alias_normalised would reject the save. The backend
+    // validator dedupes too; doing it here keeps the row count the admin sees
+    // honest.
     expect(
       cleanAliases([
         { source: "igdb", value: "Shooter" },
-        { source: "igdb", value: "Shooter" },
+        { source: "igdb", value: "Shooter " },
       ]),
     ).toEqual([{ source: "igdb", value: "Shooter" }]);
+  });
+
+  it("sends two spellings differing in case, for the server to refuse", () => {
+    // Dropping one here would pick a spelling for the admin, silently.
+    expect(
+      cleanAliases([
+        { source: "igdb", value: "RPG" },
+        { source: "igdb", value: "rpg" },
+      ]),
+    ).toEqual([
+      { source: "igdb", value: "RPG" },
+      { source: "igdb", value: "rpg" },
+    ]);
   });
 });
 

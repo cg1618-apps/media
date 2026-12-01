@@ -82,6 +82,42 @@ def test_a_duplicate_alias_is_rejected(db_session, genre_option):
     db_session.rollback()
 
 
+def test_the_lookup_ignores_case_and_surrounding_spaces(db_session):
+    """IGDB's "  Action " and a stored "action" are one alias."""
+    option = models.SystemOption(category="Game Genre", value="動作")
+    db_session.add(option)
+    db_session.flush()
+    db_session.add(
+        models.SystemOptionAlias(option_id=option.system_id, source="igdb", value="action")
+    )
+    db_session.commit()
+
+    found = resolve_option_aliases(db_session, "Game Genre", "igdb", "  Action ")
+    assert [o.value for o in found] == ["動作"]
+
+
+def test_two_aliases_differing_only_in_case_are_rejected(db_session, genre_option):
+    """uq_system_option_alias_normalised compares lower(btrim(value))."""
+    db_session.add(
+        models.SystemOptionAlias(
+            option_id=genre_option.system_id, source="igdb", value=" role-PLAYING (rpg) "
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+
+def test_the_same_alias_under_another_source_is_allowed(db_session, genre_option):
+    db_session.add(
+        models.SystemOptionAlias(
+            option_id=genre_option.system_id, source="steam", value="role-playing (rpg)"
+        )
+    )
+    db_session.commit()
+    assert len(genre_option.aliases) == 2
+
+
 def test_deleting_the_option_deletes_its_aliases(db_session, genre_option):
     db_session.delete(genre_option)
     db_session.commit()
@@ -133,8 +169,9 @@ def test_an_unknown_alias_source_is_rejected(owner_client):
 
 def test_duplicate_alias_rows_in_one_payload_are_dropped(owner_client):
     """
-    uq_system_option_alias would 500 the whole save. Scopes and usages drop
-    their duplicates in the validator; aliases do the same, on the pair.
+    uq_system_option_alias_normalised would 500 the whole save. Scopes and
+    usages drop their duplicates in the validator; aliases do the same, on the
+    pair.
     """
     created = owner_client.post(
         "/api/options/",
@@ -149,6 +186,55 @@ def test_duplicate_alias_rows_in_one_payload_are_dropped(owner_client):
         },
     ).json()
     assert created["aliases"] == [{"source": "igdb", "value": "Fantasy"}]
+
+
+def test_aliases_differing_only_in_case_or_spaces_are_refused(owner_client):
+    """
+    Not dropped like an exact repeat: which spelling to keep is the admin's
+    call, so the save is refused and the message names both.
+    """
+    response = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Game Genre",
+            "value": "角色扮演",
+            "scopes": ["game"],
+            "aliases": [
+                {"source": "igdb", "value": "RPG"},
+                {"source": "igdb", "value": "rpg "},
+            ],
+        },
+    )
+    assert response.status_code == 422
+    assert "'RPG'" in response.text and "'rpg'" in response.text
+
+
+def test_saved_alias_values_are_trimmed(owner_client):
+    created = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Game Genre",
+            "value": "射擊",
+            "scopes": ["game"],
+            "aliases": [{"source": "igdb", "value": "  Shooter "}],
+        },
+    ).json()
+    assert created["aliases"] == [{"source": "igdb", "value": "Shooter"}]
+
+
+def test_one_alias_may_name_two_options(owner_client):
+    """The normalised key includes option_id: two options may share a name."""
+    for value in ("任天堂", "Switch"):
+        response = owner_client.post(
+            "/api/options/",
+            json={
+                "category": "Game Platform",
+                "value": value,
+                "scopes": ["game"],
+                "aliases": [{"source": "igdb", "value": "Nintendo Switch"}],
+            },
+        )
+        assert response.status_code == 200, response.text
 
 
 def test_an_alias_on_an_unlisted_category_is_rejected(owner_client):

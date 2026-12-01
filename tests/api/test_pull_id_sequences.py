@@ -243,6 +243,33 @@ def test_an_alias_matched_by_natural_key_keeps_its_local_id(db_session, sheet):
     assert by_value == {"Nintendo Switch": seeded_id, "NS": other_id}
 
 
+def test_an_alias_differing_only_in_case_matches_the_local_row(db_session, sheet):
+    """
+    The natural key compares the value as uq_system_option_alias_normalised
+    does. An exact match would miss, INSERT, and the unique index would roll
+    back the whole tab. The sheet's spelling wins, as for any matched row.
+    """
+    option = models.SystemOption(category="Game Platform", value="Switch")
+    db_session.add(option)
+    db_session.flush()
+    local = models.SystemOptionAlias(option_id=option.system_id, source="igdb", value="Nintendo Switch")
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.id
+
+    sheet(
+        ["id", "option_id", "source", "value"],
+        [["999", str(option.system_id), "igdb", "nintendo switch"]],
+    )
+    result = pull.execute_pull_specific(
+        db_session, "System Option Alias", log_action=False
+    )
+    assert result["status"] == "success", result
+    db_session.expire_all()
+    rows = db_session.query(models.SystemOptionAlias).filter_by(option_id=option.system_id).all()
+    assert [(r.id, r.value) for r in rows] == [(local_id, "nintendo switch")]
+
+
 def _sequence_backed_integer_keys(db_session):
     """
     Every (tab, table, sequence) whose primary key is an integer the database

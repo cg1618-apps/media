@@ -41,6 +41,11 @@ class SystemOptionAliasIO(BaseModel):
     source: str
     value: str
 
+    @field_validator("value")
+    @classmethod
+    def _trimmed(cls, v: str) -> str:
+        return v.strip()
+
 
 class SystemOptionBase(BaseModel):
     category: str
@@ -111,8 +116,8 @@ class SystemOptionCreate(SystemOptionBase):
     @classmethod
     def _known_sources(cls, v: list[SystemOptionAliasIO], info) -> list[SystemOptionAliasIO]:
         """
-        Validate the category and source, and drop duplicate (source, value)
-        pairs.
+        Validate the category and source, drop exact duplicate (source, value)
+        pairs, and refuse two values of one source that differ only in case.
 
         The category check comes first because it is the wider rule: only the
         categories a pipeline actually reads may carry aliases at all. A row on
@@ -124,7 +129,11 @@ class SystemOptionCreate(SystemOptionBase):
         saves happily and then never resolves, because Fill asks for the source
         by name. Deduping is not cosmetic either - the writes in
         routers/options.py insert these rows directly, so a repeated pair
-        would trip uq_system_option_alias and 500 the whole save.
+        would trip uq_system_option_alias_normalised and 500 the whole save.
+        That index ignores case and surrounding spaces; values arrive trimmed
+        (SystemOptionAliasIO), so what is left to compare is case. An exact
+        repeat is dropped, since keeping either copy keeps the same row; two
+        spellings are refused, because which one to keep is the admin's call.
 
         `category` is read from info.data, which holds the fields validated
         before this one - it is declared on SystemOptionBase, so it is always
@@ -146,13 +155,18 @@ class SystemOptionCreate(SystemOptionBase):
                 "Not alias sources: " + ", ".join(unknown)
                 + ". Expected any of: " + ", ".join(ALIAS_SOURCES)
             )
-        seen: set[tuple[str, str]] = set()
+        kept: dict[tuple[str, str], str] = {}
         unique: list[SystemOptionAliasIO] = []
         for alias in v:
-            pair = (alias.source, alias.value)
-            if pair not in seen:
-                seen.add(pair)
+            key = (alias.source, alias.value.lower())
+            if key not in kept:
+                kept[key] = alias.value
                 unique.append(alias)
+            elif kept[key] != alias.value:
+                raise ValueError(
+                    f"Aliases '{kept[key]}' and '{alias.value}' for "
+                    f"{alias.source} differ only in case. Keep one."
+                )
         return unique
 
 

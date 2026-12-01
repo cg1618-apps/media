@@ -71,7 +71,7 @@ import ContentLabelPicker, {
   savePersonLabels,
   saveSeriesLabels,
 } from "../../components/forms/ContentLabelPicker";
-import { fetchJson, jsonBody } from "../../api/client";
+import { errorMessage, fetchJson, jsonBody } from "../../api/client";
 import {
   ensureSourceValues as ensureSourceValuesLib,
   pickOnlyRefusal,
@@ -1130,7 +1130,15 @@ export default function Add() {
       }
       setSources(await fetchAllSources());
     }
-    if (failed > 0) showToast("warning", `${failed} option(s) failed to save.`);
+    if (failed > 0 && vals.length === 1) {
+      // One value is the only case that sends aliases, and a refusal names
+      // its reason (two spellings of one alias, a duplicate value).
+      const res = results[0].status === "fulfilled" ? results[0].value : null;
+      const data = res ? await res.json().catch(() => null) : null;
+      showToast("error", errorMessage(data, "1 option(s) failed to save."));
+    } else if (failed > 0) {
+      showToast("warning", `${failed} option(s) failed to save.`);
+    }
   }
 
   async function submitPerson() {

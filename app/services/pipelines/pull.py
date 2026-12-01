@@ -241,7 +241,7 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "option_id",
         "source",
         "value",
-    ),  # uq_system_option_alias
+    ),  # uq_system_option_alias_normalised; see _NORMALISED_KEY_COLUMNS
     "Content Label": ("key",),  # content_label.key is UNIQUE
     "Person Role": ("person_id", "role", "scope"),  # uq_person_role
     # Mints its own uuid; both ends are people, translated to local uuids by
@@ -1044,8 +1044,19 @@ def _match_by_natural_key(db: Session, tab_name: str, payload: dict):
     Model = TAB_MODELS[tab_name]
     query = db.query(Model)
     for col in key_cols:
-        query = query.filter(getattr(Model, col) == payload[col])
+        if (tab_name, col) in _NORMALISED_KEY_COLUMNS:
+            query = query.filter(Model.value_matches(payload[col]))
+        else:
+            query = query.filter(getattr(Model, col) == payload[col])
     return query.first()
+
+
+# Key columns whose unique index ignores case and surrounding spaces, so the
+# match must too: an exact match would miss the local row, INSERT, and the
+# index would roll back the whole tab.
+_NORMALISED_KEY_COLUMNS: frozenset[tuple[str, str]] = frozenset(
+    {("System Option Alias", "value")}
+)
 
 
 def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:

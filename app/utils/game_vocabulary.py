@@ -313,9 +313,15 @@ def _ensure_scope(db: Session, option, scope: str, created: bool) -> None:
 
 
 def _ensure_alias(db: Session, option, source: str, value: str) -> None:
+    # Matched as uq_system_option_alias_normalised matches: an admin's
+    # "role-playing (rpg)" already is the seed's "Role-playing (RPG)".
     exists = (
         db.query(models.SystemOptionAlias)
-        .filter_by(option_id=option.system_id, source=source, value=value)
+        .filter(
+            models.SystemOptionAlias.option_id == option.system_id,
+            models.SystemOptionAlias.source == source,
+            models.SystemOptionAlias.value_matches(value),
+        )
         .first()
     )
     if exists is None:

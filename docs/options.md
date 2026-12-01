@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 ## What this is for
 
@@ -918,9 +918,10 @@ the category is Platform. `resolve_option`/the options router read it exactly li
 third sibling: scope says *which media types*, usage says *for what*, alias
 says *what an external source calls it*. Values are stored in Chinese because
 that is what the pickers show, so IGDB's English is a wire format resolved on
-the way in by `resolve_option_alias(db, category, source, value)` — matched
+the way in by `resolve_option_aliases(db, category, source, value)` — matched
 within one category, since the same English word can name a genre in one
-vocabulary and a theme in another. **Absence is not permissive here**: a value
+vocabulary and a theme in another, and **ignoring case and surrounding
+spaces**, so IGDB's `  Action ` finds a stored `action`. **Absence is not permissive here**: a value
 with no alias rows is not "matched by everything", it simply cannot be
 resolved from an external string. `source` must be one of `ALIAS_SOURCES` in
 `app/utils/source_fields.py` — `igdb` only. The Steam sync that landed
@@ -928,10 +929,15 @@ alongside IGDB writes columns only (prices, Metacritic score, playtime,
 achievements) with no tags or credits, so it never resolves a vocabulary
 value and `ALIAS_SOURCES` gained no `steam` entry for it; validated for the
 same reason scopes are, since a typo'd source saves happily and then never
-matches. Duplicate `(source, value)` pairs are dropped in the
-validator, because the writes insert these rows directly and a repeat would
-trip `uq_system_option_alias`. Round-tripped through the `System Option Alias`
-tab; carried on `SystemOptionCreate`/`SystemOptionResponse` as `{source,
+matches. Values are stored trimmed. Of one option's aliases, no two of one
+source may differ only in case or surrounding spaces —
+`uq_system_option_alias_normalised` is UNIQUE on (`option_id`, `source`,
+`lower(btrim(value))`). The validator drops an exact repeat, since either
+copy is the same row, and refuses two spellings with a 422 naming both,
+since which one to keep is the admin's call. The same value under another
+source or on another option is allowed. Round-tripped through the `System Option Alias`
+tab, where a sheet row matches a local alias by the same normalised value;
+carried on `SystemOptionCreate`/`SystemOptionResponse` as `{source,
 value}` pairs, which `PUT` replaces wholesale like scopes and usages.
 
 **Only four categories may carry aliases**: `Game Genre`, `Game Theme`,
