@@ -133,6 +133,7 @@ H_COMIC_FIELDS_TO_FILL = [
 ANIME_MOVIE_FIELDS_TO_FILL = [
     "release_status",
     "release_date_jp",
+    "length_min",
     "mal_rating",
     "mal_rank",
     "cover_image_file",

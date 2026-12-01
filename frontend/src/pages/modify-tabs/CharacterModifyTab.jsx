@@ -40,6 +40,8 @@ import { Field, selectCls } from "../../components/forms/FormField";
 import { endpoints } from "../../api/endpoints";
 import { fetchJson, jsonBody } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
+import SaveAndReplaceButtons from "../../components/forms/SaveAndReplaceButtons";
+import { runEntityAutofill, showEntitySaveToast } from "../../lib/enrich";
 import {
   characterTagsPayload,
   characterTagsToForm,
@@ -173,7 +175,10 @@ export default function CharacterModifyTab({
     ? CHARACTER_NAME_FIELDS.some(({ field }) => characterForm[field]?.trim())
     : false;
 
-  async function handleSave(e) {
+  // "Save" (`replace` false) saves the edit and fetches nothing; "Save &
+  // Replace" then runs POST /api/character/{id}/autofill - MAL, blank
+  // columns only - and the form takes what it wrote.
+  async function handleSave(e, { replace = true } = {}) {
     e.preventDefault();
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
@@ -206,14 +211,16 @@ export default function CharacterModifyTab({
       const savedRating = await saveFormRating(
         "character", selectedId, characterForm, updated, "Character",
       );
-      showCharacter(savedRating ? applyMyRating(updated, savedRating) : updated);
+      const rated = savedRating ? applyMyRating(updated, savedRating) : updated;
+      const result = replace ? await runEntityAutofill("character", selectedId) : null;
+      showCharacter(result?.entity ?? rated);
       // Not awaited: the save already succeeded, and stale suggestions are
       // no reason to report it as failed.
       Promise.resolve(refreshSources?.()).catch(() => {});
       // Back to the top: the toast renders at the top of the page and
       // the form is long enough to have scrolled it out of sight.
       window.scrollTo(0, 0);
-      showToast("success", "Character updated.");
+      showEntitySaveToast(showToast, "Character", result);
     } catch (err) {
       showToast("error", err.message || "Update failed.");
     } finally {
@@ -318,20 +325,11 @@ export default function CharacterModifyTab({
             }}
           />
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !hasAnyName}
-              className="flex items-center gap-2 px-6 py-3 bg-brand text-on-brand rounded-xl font-black text-sm hover:bg-brand-hover transition disabled:opacity-60"
-            >
-              {submitting ? (
-                <i className="fas fa-spinner fa-spin"></i>
-              ) : (
-                <i className="fas fa-save"></i>
-              )}
-              {submitting ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
+          <SaveAndReplaceButtons
+            submitting={submitting}
+            disabled={!hasAnyName}
+            onSave={handleSave}
+          />
         </form>
       )}
 

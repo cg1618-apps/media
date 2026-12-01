@@ -55,6 +55,13 @@ class PipelineSpec:
     # something reads that state BETWEEN runs, which the single-entry
     # Replace does.
     post_run: Optional[Callable[[Session], None]] = None
+    # Runs once a Fill or a bulk Replace knows which entries it will touch -
+    # Fill's queue, after extract_id has read ids from links and
+    # fill_eligible has picked; bulk Replace's selection - with that list.
+    # For fetches batched ahead of the per-entry loop (the AniList prime), so
+    # they cover exactly the run's entries. Never called by the single
+    # Replace.
+    prime: Optional[Callable[[Session, list], None]] = None
     fill_sleep: float = 0
     post_process: Optional[Callable[[Any, Session], None]] = None  # every entry, after the queue
     fill_after: tuple[Step, ...] = ()                   # (progress message, fn(db))
@@ -189,6 +196,8 @@ async def run_fill(
 
         queue = [e for e in entries if spec.fill_eligible(db, e)]
         total = len(queue)
+        if spec.prime and queue:
+            await run_in_threadpool(spec.prime, db, queue)
 
         if not queue:
             yield _progress("No entries need filling.", 0, 0)
@@ -301,6 +310,8 @@ async def run_replace(
             yield _sse(status="info", message=f"No {spec.label.lower()} entries found to replace",
                        total=0, processed=0)
             return
+        if spec.prime:
+            await run_in_threadpool(spec.prime, db, entries)
 
         for index, entry in enumerate(entries, start=1):
             await _check_alive(request)

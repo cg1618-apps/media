@@ -42,6 +42,7 @@ const SERVED = [
   "common_option_categories",
   "book_region",
   "book_serialization_status",
+  "h_comic_serialization_status",
   "book_type",
   "option_categories",
   "playing_status",

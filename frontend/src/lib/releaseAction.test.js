@@ -130,7 +130,7 @@ describe("releaseAction", () => {
 
     // Manga shares book's serialization statuses, so it has 未出 and the
     // 連載中 variants too.
-    it.each(["book", "manga"])("%s: 未出 -> Mark serializing", (type) => {
+    it.each(["book", "manga", "h-comic"])("%s: 未出 -> Mark serializing", (type) => {
       const a = releaseAction(type, { serialization_status: "未出" });
       expect(a.label).toBe("Mark serializing");
       expect(a.payload).toEqual({ serialization_status: "連載中" });
@@ -144,8 +144,8 @@ describe("releaseAction", () => {
       }
     });
 
-    it.each(["comic", "h-comic"])("%s has no 未出 step", (type) => {
-      expect(releaseAction(type, { serialization_status: "未出" })).toBeNull();
+    it("comic has no 未出 step", () => {
+      expect(releaseAction("comic", { serialization_status: "未出" })).toBeNull();
     });
 
     it("leaves hiatus and cancelled alone", () => {

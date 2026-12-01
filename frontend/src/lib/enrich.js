@@ -5,6 +5,7 @@
 // {status: "success"} when every source answered, or {status: "warning",
 // message} when the entry saved but a source failed or warned. Anything
 // non-2xx is an error, with the server's `detail` when it sent one.
+import { fetchJson } from "../api/client";
 import { endpoints } from "../api/endpoints";
 
 /** The message for a non-2xx answer: the server's detail when it is text. */
@@ -67,4 +68,34 @@ export function showEnrichToast(showToast, result, successMessage) {
       "warning",
       `Saved, but autofill failed: ${result.message} - run Autofill later.`,
     );
+}
+
+/**
+ * An entity's Autofill (character, person, studio): POST
+ * /api/<kind>/<id>/autofill, whose 200 body is the entity plus
+ * `autofill_warnings` - one reason per source that failed. Resolves to
+ * { entity, status: "success" | "warning" | "error", message }; never
+ * rejects. `entity` is null on an error, so the caller keeps what it has.
+ */
+export async function runEntityAutofill(kind, id) {
+  try {
+    const entity = await fetchJson(endpoints[kind].autofill(id), { method: "POST" });
+    const warnings = entity?.autofill_warnings ?? [];
+    if (warnings.length) return { entity, status: "warning", message: warnings.join("; ") };
+    return { entity, status: "success" };
+  } catch (err) {
+    return { entity: null, status: "error", message: err.message || "network error" };
+  }
+}
+
+/**
+ * The toast for an entity save, with or without its autofill (`result` from
+ * runEntityAutofill above, null for a plain Save): green when
+ * everything went through, yellow when the save stood and a source did not.
+ */
+export function showEntitySaveToast(showToast, label, result) {
+  if (!result) showToast("success", `${label} updated.`);
+  else if (result.status === "success") showToast("success", `${label} updated and autofilled.`);
+  else if (result.status === "warning") showToast("warning", `${label} saved, but: ${result.message}`);
+  else showToast("warning", `${label} saved, but autofill failed: ${result.message}`);
 }

@@ -185,7 +185,7 @@ describe("the anime movie release type filter", () => {
 
   it("is an ordinary filter with the vocabulary's chips in order", () => {
     expect(def.advanced).toBeFalsy();
-    expect(def.options).toEqual(["Cinema", "ONA"]);
+    expect(def.options).toEqual(["Cinema", "ONA", "Other"]);
   });
 
   it("sits directly below Watch Status", () => {

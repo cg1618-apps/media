@@ -6,6 +6,8 @@ Uses SimpleNamespace to create mock Anime objects — no DB required.
 
 import types
 
+import pytest
+
 from app.services.domain import (
     has_missing_values_anime,
 )
@@ -143,3 +145,66 @@ def test_no_fill_list_names_a_retired_source_column():
 # Now a database rule - it writes `available` on the entry's Bahamut
 # media_source row rather than the retired source_baha column - so its tests
 # live in tests/api/test_check_baha_source.py.
+
+
+# ---------------------------------------------------------------------------
+# Manga and book: unreleased ratings, and a finished entry's totals
+# ---------------------------------------------------------------------------
+
+
+def make_manga(**kwargs):
+    defaults = dict(
+        mal_link="https://myanimelist.net/manga/1",
+        serialization_status="連載",
+        release_date="2020",
+        end_date="2021",
+        mal_rating=8.0,
+        mal_rank="10",
+        cover_image_file="c.jpg",
+        vol_total=None,
+        vol_total_original=None,
+        ch_total=None,
+    )
+    defaults.update(kwargs)
+    return types.SimpleNamespace(**defaults)
+
+
+@pytest.mark.parametrize("check", ["manga", "book"])
+class TestMangaBookRules:
+    @staticmethod
+    def _check(check, **kwargs):
+        from app.services.domain import has_missing_values_book, has_missing_values_manga
+
+        entry = make_manga(release_date_jp="2020", **kwargs)
+        return (has_missing_values_manga if check == "manga" else has_missing_values_book)(entry)
+
+    def test_unreleased_skips_empty_mal_rating_and_rank(self, check):
+        assert self._check(check, serialization_status="未出", mal_rating=None, mal_rank=None) is False
+
+    def test_released_requires_mal_rating(self, check):
+        """The mirror: the same blanks on a 連載 entry are missing."""
+        assert self._check(check, mal_rating=None, mal_rank=None) is True
+
+    def test_finished_with_one_total_empty_is_missing(self, check):
+        totals = (
+            {"vol_total": 10} if check == "manga" else {"vol_total_original": 10}
+        )
+        assert self._check(check, serialization_status="完結", **totals) is True
+
+    def test_finished_with_both_totals_is_complete(self, check):
+        totals = (
+            {"vol_total": 10} if check == "manga" else {"vol_total_original": 10}
+        )
+        assert self._check(check, serialization_status="完結", ch_total=90, **totals) is False
+
+
+def test_an_anime_movie_with_no_length_is_missing():
+    from app.services.domain import has_missing_values_anime_movie
+
+    movie = types.SimpleNamespace(
+        release_status="Released", release_date_jp="2020", length_min=None,
+        mal_rating=8.0, mal_rank="1", cover_image_file="c.jpg",
+    )
+    assert has_missing_values_anime_movie(movie) is True
+    movie.length_min = 100
+    assert has_missing_values_anime_movie(movie) is False

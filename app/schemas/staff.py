@@ -357,3 +357,19 @@ class MembersReplace(BaseModel):
     """PUT /api/person/{id}/members: this club's members, in display order."""
 
     member_ids: List[UUID]
+
+
+class PersonAutofillResponse(PersonResponse):
+    """POST /api/person/{id}/autofill: the person as GET answers it, plus
+    what each source that failed or warned said ("MAL: fetch failed (no such
+    record)"); empty when every fetch went through."""
+
+    autofill_warnings: List[str] = []
+
+
+class StudioAutofillResponse(StudioResponse):
+    """POST /api/studio/{id}/autofill: the studio as GET answers it, plus
+    what each source that failed or warned said ("MAL: fetch failed (no such
+    record)"); empty when every fetch went through."""
+
+    autofill_warnings: List[str] = []

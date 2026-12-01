@@ -11,7 +11,7 @@ from app.services.integrations.external_search import ExternalSearchError
 # (path, router module, name of the search function the route calls)
 ROUTES = [
     ("/api/anime/search-mal", anime, "search_mal_anime"),
-    ("/api/anime-movie/search-mal", anime_movie, "search_mal_anime"),
+    ("/api/anime-movie/search-mal", anime_movie, "search_mal_anime_movie"),
     ("/api/manga/search-mal", manga, "search_mal_manga"),
     ("/api/person/search-mal", person, "search_mal_people"),
     ("/api/character/search-mal", character, "search_mal_characters"),
@@ -68,11 +68,11 @@ def test_returns_the_search_results(owner_client, stub_searches, path):
     assert stub_searches[0][:2] == ("frieren", 5)
 
 
-def test_the_anime_movie_picker_filters_to_movies(owner_client, stub_searches):
-    owner_client.get("/api/anime-movie/search-mal?q=spirited")
+def test_the_anime_picker_takes_no_type_filter(owner_client, stub_searches):
+    """The anime movie picker has a search of its own (Movie and ONA,
+    search_mal_anime_movie); the anime one asks with no filter."""
     owner_client.get("/api/anime/search-mal?q=spirited")
-    assert stub_searches[0][2] == {"media_type": "movie"}
-    assert stub_searches[1][2] == {}
+    assert stub_searches[0][2] == {}
 
 
 @pytest.mark.parametrize("path", PATHS)

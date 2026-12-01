@@ -18,7 +18,7 @@ No auth, no key: the read API is public.
 
 import logging
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List, Optional
 
 import requests
 
@@ -102,17 +102,25 @@ class AniListRateLimiter:
 anilist_rate_limiter = AniListRateLimiter()
 
 
-def fetch_anilist_batch(mal_ids: List[int], media_type: str) -> Dict[int, Dict[str, Any]]:
+class AniListUnavailable(Exception):
+    """The block holding this id failed - a network error, a 429, an error
+    response. Not "no record": the autofill reports it as a failed fetch."""
+
+
+def fetch_anilist_batch(
+    mal_ids: List[int], media_type: str
+) -> Optional[Dict[int, Dict[str, Any]]]:
     """
     Up to BATCH_SIZE MAL ids in one request, keyed back by idMal.
 
     An id AniList has no record for is simply ABSENT from the returned dict -
-    not mapped to None. The caller needs that distinction: absent-from-a-batch
-    and never-requested are different states, and only one of them should be
-    re-fetched.
+    not mapped to None.
 
-    Returns {} on any failure. AniList is additive - no entry is worse off for
-    it being unreachable - so a failed batch is skipped, never raised.
+    Returns None on any failure - a network error, a 429, a non-200, an
+    unreadable body or a GraphQL error - and never raises: AniList is
+    additive, so a failed block is skipped and the run carries on. None and
+    {} are different answers: {} says AniList has none of these records,
+    None that nobody knows.
     """
     if len(mal_ids) > BATCH_SIZE:
         raise ValueError(
@@ -131,30 +139,30 @@ def fetch_anilist_batch(mal_ids: List[int], media_type: str) -> Dict[int, Dict[s
         )
     except requests.exceptions.RequestException as e:
         logger.error("Network/Timeout Error connecting to AniList: %s", e)
-        return {}
+        return None
 
     anilist_rate_limiter.observe(response.headers)
 
     if response.status_code == 429:
         retry_after = response.headers.get("Retry-After")
         logger.warning("AniList Rate Limit (429); Retry-After=%s. Batch skipped.", retry_after)
-        return {}
+        return None
 
     if response.status_code != 200:
         logger.warning("AniList returned %s. Batch skipped.", response.status_code)
-        return {}
+        return None
 
     try:
         payload = response.json()
     except ValueError:
         logger.warning("AniList returned a non-JSON body. Batch skipped.")
-        return {}
+        return None
 
     # A 200 can still carry an errors array with a null data - that is a
     # failure wearing a success status code, not an empty result.
     if payload.get("errors"):
         logger.warning("AniList GraphQL errors: %s. Batch skipped.", payload['errors'])
-        return {}
+        return None
 
     media = ((payload.get("data") or {}).get("Page") or {}).get("media") or []
     return {record["idMal"]: record for record in media if record.get("idMal")}
@@ -164,78 +172,60 @@ def fetch_anilist_batch(mal_ids: List[int], media_type: str) -> Dict[int, Dict[s
 # Run-scoped cache
 # ---------------------------------------------------------------------------
 #
-# One Fill or Replace run fetches every entry's scores in blocks of 50 and
-# reads them back per entry. prime_anilist_cache() is how a pipeline run says
-# "start fresh"; it is wired as `pre_run` on the four specs, which fires once
-# before any entry is queued. reset_anilist_cache() is also wired as `post_run`
-# on those same specs, firing once the run ends (success, failure, or client
-# disconnect) - without that, `_primed` would stay set for the life of the
-# uvicorn process, and the single-entry Replace hook below would read a stale
-# cached record instead of making a fresh request.
+# One Fill or Replace run fetches its entries' scores in blocks of 50 and
+# reads them back per entry. prime_anilist_cache() is wired as `prime` on the
+# four specs, which the runner calls once it knows which entries the run
+# touches - after Fill has read ids from links and picked its queue, and
+# after bulk Replace has selected its entries. reset_anilist_cache() is wired
+# as `post_run`, firing once the run ends (success, failure, or client
+# disconnect), so the single-entry Replace never reads a run's stale answer.
 #
-# _cache holds (mal_id, media_type) -> record-or-None. _primed holds the media
-# types a bulk prime has already covered, and it is what separates the two
-# kinds of miss:
-#
-#   * primed and absent  - the batch ran, AniList has no record. Return None
-#     and do NOT re-request; re-fetching per entry would undo the batching.
-#   * never primed       - no bulk run is in progress (either none has run
-#     yet, or the last one's post_run already reset this). This is the
-#     single-entry Replace hook, which runner.py deliberately does not give a
-#     pre_run or post_run, so fetch that one id on demand or it would
-#     silently write nothing.
+# _cache holds (mal_id, media_type) -> the record, None (the block answered
+# and AniList has no record), or _FAILED (the block failed). An id the cache
+# does not hold - no run in progress, or an id first derived from its link
+# after the prime - is fetched on its own, one request.
 
+_FAILED = object()
 _cache: Dict[tuple, Any] = {}
-_primed: set = set()
 
 
 def reset_anilist_cache() -> None:
     """Drop everything, so a run never reads a previous run's scores."""
     _cache.clear()
-    _primed.clear()
 
 
-def prime_anilist_cache(db, model, media_type: str) -> None:
-    """
-    Fetch every mal_id on `model` in blocks of BATCH_SIZE.
-
-    Fires from `pre_run`, which runs before entry selection - so a Fill
-    touching three anime still primes all of them. That costs ~16 requests
-    (~32 s) for anime and is accepted: making it proportional would mean
-    moving pre_run after selection in the shared runner, changing a contract
-    the Steam cache already depends on.
-    """
+def prime_anilist_cache(entries: Iterable[Any], media_type: str) -> None:
+    """Fetch the mal_ids of `entries` - the ones a run picked - in blocks of
+    BATCH_SIZE. A block that failed is remembered as failed, so each entry
+    in it is reported rather than read as having no record."""
     reset_anilist_cache()
 
-    mal_ids = [
-        row[0]
-        for row in db.query(model.mal_id).filter(model.mal_id.isnot(None)).all()
-        if row[0]
-    ]
+    mal_ids = list(dict.fromkeys(int(e.mal_id) for e in entries if e.mal_id))
 
     for start in range(0, len(mal_ids), BATCH_SIZE):
         block = mal_ids[start : start + BATCH_SIZE]
         found = fetch_anilist_batch(block, media_type)
         for mal_id in block:
-            _cache[(int(mal_id), media_type)] = found.get(int(mal_id))
-
-    _primed.add(media_type)
+            _cache[(mal_id, media_type)] = (
+                _FAILED if found is None else found.get(mal_id)
+            )
 
 
 def anilist_record(mal_id: int, media_type: str) -> Any:
-    """The cached record for one entry, fetching on demand if unprimed."""
+    """
+    The record for one entry, or None when AniList has none. Read from the
+    run's cache, fetching on demand an id it does not hold. Raises
+    AniListUnavailable when the fetch - the block's or this one - failed.
+    """
     if not mal_id:
         return None
 
     key = (int(mal_id), media_type)
-    if key in _cache:
-        return _cache[key]
+    if key not in _cache:
+        found = fetch_anilist_batch([int(mal_id)], media_type)
+        _cache[key] = _FAILED if found is None else found.get(int(mal_id))
 
-    if media_type in _primed:
-        # The bulk prime covered this id and AniList had nothing.
-        return None
-
-    found = fetch_anilist_batch([int(mal_id)], media_type)
-    record = found.get(int(mal_id))
-    _cache[key] = record
+    record = _cache[key]
+    if record is _FAILED:
+        raise AniListUnavailable(f"{media_type} {mal_id}")
     return record

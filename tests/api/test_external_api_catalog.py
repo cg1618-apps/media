@@ -143,6 +143,29 @@ def test_mal_ratings_are_the_overwritten_fields():
     assert _rule_for("anime", "tenrai", "runtime_min") == "fill-only"
 
 
+def test_fill_writes_the_mal_and_anilist_scores_only_when_empty():
+    """Replace rewrites them; the note says Fill does not."""
+    for key in ("anime", "anime-movie", "manga", "book"):
+        coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+        for block in coverage.sources:
+            for write in block.writes:
+                if write.field in {"mal_rating", "mal_rank", "anilist_rating", "anilist_rank",
+                                   "anilist_popularity_rank"}:
+                    assert write.rule == "overwrite"
+                    assert "Fill writes it only when empty" in write.note, (key, write.field)
+
+
+def test_an_anime_movie_takes_its_length_and_release_type_from_mal():
+    assert _rule_for("anime-movie", "tenrai", "length_min") == "fill-only"
+    assert _rule_for("anime-movie", "tenrai", "release_type") == "conditional"
+
+
+@pytest.mark.parametrize("key", ["manga", "book"])
+def test_manga_and_book_take_the_twitter_link_alone(key):
+    fields = {w.field for b, w in _writes(next(c for c in EXTERNAL_APIS if c.key == key))}
+    assert "Twitter" in fields and "Official site" not in fields
+
+
 def test_open_library_fills_both_release_dates():
     assert _rule_for("book", "openlibrary", "release_date_jp") == "fill-only"
     assert _rule_for("book", "openlibrary", "release_date_tw") == "fill-only"

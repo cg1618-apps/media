@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-11-26
+Last verified: 2026-12-01
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -249,6 +249,15 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | A Sheets Pull drops link columns that Backup writes, when the tab's parser does not name them: Pull keeps only the keys a parser emits. Game's `studio`, `publisher`, `director`, `composer`, `game_genre`, `game_theme`, `game_mode`, `combat_mode` and `game_platform`, anime's and anime-movie's `exclusive_source`, and manga's and book's `serialization_platform` are written to the sheet and never read back. The fix is to add each key to its parser and widen `test_every_parser_reads_back_the_genre_and_label_columns_its_tab_writes` to every link header | `app/utils/formatter.py`, the `parse_*_from_sheet` functions; `app/services/pipelines/pull.py`, the header filter |
 | Undecided: should a franchise auto-created from an Anime Movie be typed `Anime Movie`? The Anime Movie form's franchise picker offers only `Anime Movie` and untyped franchises, but `FRANCHISE_TYPE_FOR["anime-movie"]` creates the franchise as `Anime`, so the next anime movie is not offered it. The recommendation is to create it as `Anime Movie`; existing franchises would not be retyped. The picker rule is enforced in the frontend only; the server checks the family alone | `app/services/domain/hierarchy.py`, `FRANCHISE_TYPE_FOR`; `docs/business-rules.md` |
 | Entry tabs may still mint entities. `credits.resolve_*` is find-or-create for the Add form too, and whether entry tabs should refuse instead is a policy call. A game's developer and publisher already refuse (pick-only, `PICK_ONLY_CREDITS`); every other credit field, the h-game developer included, still creates | `app/services/domain/credits.py` |
+
+## External sources
+
+| Item | Where |
+|---|---|
+| Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
+| For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
+| For the Calculate All discussion: a Comic Vine link typed by hand is not read into `comicvine_id` until a Fill Comic run | `apply_extract_comicvine_id`; the comic save path |
+| For the Control Center discussion, Check & Download Covers: one entry's error fails the whole download; the download writes no log row; the missing list's type badge always reads "?"; gated entries are listed whatever the viewer's mode; Set All does not set entity images; Delete All Orphaned Files has no confirm | `app/services/calculation.py`, the cover tools; `frontend/src/pages/admin/` Control Center |
 
 ## Tooling
 

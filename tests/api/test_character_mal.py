@@ -185,7 +185,8 @@ def test_create_with_a_link_fills_the_blank_columns(owner_client, character_call
     assert body["photo_file"] == f"character/{body['system_id']}.jpg"
 
 
-def test_update_adding_a_link_fills_the_character(owner_client, character_calls):
+def test_update_adding_a_link_saves_it_and_fetches_nothing(owner_client, character_calls):
+    """Modify's Save; Save & Replace is the save, then POST /autofill."""
     created = owner_client.post("/api/character/", json={"name_en": "Ed"}).json()
     assert character_calls == []
     body = owner_client.put(
@@ -193,7 +194,13 @@ def test_update_adding_a_link_fills_the_character(owner_client, character_calls)
         json={"name_en": "Ed", "mal_link": EDWARD_LINK},
     ).json()
     assert body["mal_id"] == 11
-    assert body["name_jp"] == "エドワード・エルリック"
+    assert character_calls == []
+    assert body["name_jp"] is None
+
+    filled = owner_client.post(f"/api/character/{created['system_id']}/autofill").json()
+    assert character_calls == [11]
+    assert filled["name_jp"] == "エドワード・エルリック"
+    assert filled["autofill_warnings"] == []
 
 
 def test_patch_derives_the_id_without_fetching(owner_client, character_calls):
@@ -387,6 +394,14 @@ def test_a_manga_cast_carries_no_voices(owner_client, cast_calls):
 
 def test_a_link_of_the_wrong_kind_is_a_422(owner_client, cast_calls):
     assert _import(owner_client, "manga", FMA_LINK).status_code == 422
+    assert cast_calls == []
+
+
+def test_a_game_cast_cannot_be_imported_from_mal(owner_client, cast_calls):
+    """A game is a voiced type, but MAL has no game records: an anime link
+    on a game is refused, not read as the game's cast. The mirror - the same
+    link on an anime - imports (the tests above)."""
+    assert _import(owner_client, "game", FMA_LINK).status_code == 422
     assert cast_calls == []
 
 
@@ -584,16 +599,26 @@ def test_put_does_not_fetch_a_character_with_nothing_to_fill(owner_client, chara
     assert character_calls == []
 
 
-def test_put_still_fills_a_character_with_one_blank_column(owner_client, character_calls):
-    """The mirror: name_jp cleared, so MAL is asked and fills it."""
+def test_put_does_not_fetch_a_character_with_a_blank_column_either(owner_client, character_calls):
     created = owner_client.post("/api/character/", json={"name_en": "Ed"}).json()
     body = owner_client.put(
         f"/api/character/{created['system_id']}",
         json={**_complete_character(), "name_jp": None},
     ).json()
-    assert character_calls == [11]
-    assert body["name_jp"] == "エドワード・エルリック"
-    assert body["name_alt"] == "Fullmetal"
+    assert character_calls == []
+    assert body["name_jp"] is None
+
+
+def test_the_character_autofill_button_reports_a_failed_fetch(
+    owner_client, monkeypatch
+):
+    monkeypatch.setattr(autofill_module, "fetch_tenrai_character_data", lambda mal_id: None)
+    created = owner_client.post(
+        "/api/character/", json={"name_en": "Ed", "mal_link": EDWARD_LINK}
+    ).json()
+    r = owner_client.post(f"/api/character/{created['system_id']}/autofill")
+    assert r.status_code == 200, r.text
+    assert r.json()["autofill_warnings"] == ["MAL: fetch failed (unavailable)"]
 
 
 def test_put_does_not_fetch_a_character_missing_only_the_alt_name(owner_client, character_calls):

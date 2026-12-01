@@ -13,10 +13,12 @@
 //     have no bulk Replace; Comic sits out of Fill All to protect its quota.
 //
 // The trap this page is built to avoid: Replace does NOT write a different
-// set of fields from Fill. It calls the same autofill function with the same
-// arguments, and differs only in which entries it selects. A two-column
-// "Fill / Replace" table would print every value twice and quietly teach the
-// wrong model, so the overwrite list is stated once, up front, instead.
+// set of fields from Fill. It calls the same autofill function, and differs in
+// which entries it selects and in two arguments - Fill writes MAL's and
+// AniList's scores only when empty, and the bulk Replace leaves an anime
+// movie's release type alone - which each write's note states. A two-column
+// "Fill / Replace" table would print nearly every value twice and quietly
+// teach the wrong model, so the overwrite list is stated once, up front.
 //
 // Read-only, and not merely unimplemented: every rule shown is a property of
 // the code in app/services/domain/autofill.py. There is nothing here an admin
@@ -239,10 +241,11 @@ export default function ExternalApis() {
         <div className="space-y-3 text-sm text-text-muted max-w-3xl">
           <p>
             Replace does not write a different set of fields from Fill. It calls
-            the same code with the same arguments; the two differ only in which
-            entries they pick — Fill takes entries with something missing,
-            Replace takes every entry that carries an external id. So the rule
-            below is per field, and it is the same rule under both pipelines.
+            the same code; the two differ in which entries they pick — Fill
+            takes entries with something missing, Replace takes every entry
+            that carries an external id — and Fill writes MAL&apos;s and
+            AniList&apos;s scores and ranks only when they are empty. The rule
+            below is per field; a note says where Fill differs.
           </p>
           <p>
             Almost everything is{" "}

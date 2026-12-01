@@ -168,6 +168,16 @@ def test_studio_autofill_survives_a_mal_failure(
 
     assert res.status_code == 200
     assert res.json()["name_jp"] is None
+    assert res.json()["autofill_warnings"] == ["MAL: fetch failed (Tenrai is down)"]
+
+
+def test_studio_autofill_with_nothing_failing_warns_of_nothing(
+    owner_client, db_session, fetched
+):
+    studio = _studio(db_session, name_en="MAPPA", mal_link=MAPPA_LINK)
+    assert owner_client.post(f"/api/studio/{studio.system_id}/autofill").json()[
+        "autofill_warnings"
+    ] == []
 
 
 def test_studio_autofill_of_an_unknown_studio_is_a_404(owner_client, fetched):

@@ -750,7 +750,7 @@ viewer. In the table below the personal defs are marked *(p)*.
 | Type | Series? | Filters (key: type) | Sorts | Table columns |
 |---|---|---|---|---|
 | anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)* |
-| anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
+| anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA/Other; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | movie | no | airingStatus "Release Status" · movieType (Reality/Animation) · watchingStatus *(p)* | title, release_date (year of `release_date_usa` only), my_rating *(p)*, imdb_rating | franchise, title, status, my *(p)*, imdb, director, release, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | tv-show | no | airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* · airingType: set (TV/Special) and region: set-dynamic on one line, Airing Type at the left | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title, season, status, ep *(p)*, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)* |
@@ -1262,8 +1262,11 @@ Layout: breadcrumb → (admin) the admin strip with **Edit** and — for a perso
 with a MAL link or an IMDb link, whatever their role — **Autofill & update**,
 `POST /api/person/{system_id}/autofill` (`AdminToolbar`'s `onAutofilled`): it
 reads **Autofilling…** while it runs, fills only the blank columns from MAL
-and then from TMDB, toasts **Autofill completed** and takes the page's state
-from the response; a 422 or any other failure toasts the server's `detail` →
+and then from TMDB and takes the page's state from the response, toasting
+**Autofill completed** in green - or, when a source failed, "Autofill ran,
+but: <reasons>" in yellow from the response's `autofill_warnings`
+(`runEntityAutofill`, `lib/enrich.js`); a 422 or any other failure toasts the
+server's `detail` in red →
 left column with the photo (`display_photo_file`: the photo, else the
 server-resolved fallback cover, else `FALLBACK_SVG`) and rating stamp, (holder
 of `self.list`) a **My rating** select, and the **Links** card → right column
@@ -1493,7 +1496,7 @@ linking to the entry's page. What each type's card shows:
 | --- | --- | --- |
 | Anime | airing type | release season (`Spring 2024`, else the date) · MAL score |
 | Hentai | — | release date |
-| Anime Movie | release type (Cinema, ONA) | release date · MAL score |
+| Anime Movie | release type (Cinema, ONA, Other) | release date · MAL score |
 | Manga, Book | — | release date · MAL score |
 | H-Comic | — | release date |
 | Comic | — | release year |
@@ -1726,7 +1729,7 @@ Top to bottom:
    (`Not Released` / `Released` / `Canceled`) where the airing types show
    Airing Status, in the Information card, and their
    status picker offers **Watch When Released** where the airing types offer
-   Watch When Airs. Anime Movie also shows **Release Type** (Cinema / ONA), directly below Watch Status.
+   Watch When Airs. Anime Movie also shows **Release Type** (Cinema / ONA / Other), directly below Watch Status.
    An ONA has one release date: its Information card shows one **Release
    Date** row (`release_date_jp`, falling back to `release_date_tw`) in
    place of the JP and TW rows, and the release dialog asks for that one

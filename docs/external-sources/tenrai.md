@@ -6,7 +6,7 @@ Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
 | Item | Value |
 |---|---|
-| Endpoints | `GET /anime/{mal_id}/full` (`fetch_tenrai_anime_data`, used for anime, anime movies **and** hentai - it serves Rx titles like any other), `GET /manga/{mal_id}/full` (`fetch_tenrai_manga_novel_data`, used for manga, books **and** h-comics) and `GET /producers/{mal_id}/full` (`fetch_tenrai_producer_data`, used for studios) `GET /people/{mal_id}/full` (`fetch_tenrai_person_data`, used for seiyuu), `GET /characters/{mal_id}/full` (`fetch_tenrai_character_data`, used for characters), and `GET /anime/{mal_id}/characters` and `GET /manga/{mal_id}/characters` (`fetch_tenrai_cast(resource, mal_id)`, used by the MAL cast import - `anime` for anime, anime movies and hentai, `manga` for manga, books and h-comics). The last two fetchers share `_get_tenrai_data`, one throttled GET with the same status handling as the others. The response's `data` object is returned. All six fetchers share one `TenraiRateLimiter` budget, as do the picker searches and the two prefill lookups, `lookup_mal_anime` and `lookup_mal_manga`, which read the same `/anime` and `/manga` records in one attempt (see [MAL prefill](#mal-prefill)). |
+| Endpoints | `GET /anime/{mal_id}/full` (`fetch_tenrai_anime_data`, used for anime, anime movies **and** hentai - it serves Rx titles like any other), `GET /manga/{mal_id}/full` (`fetch_tenrai_manga_novel_data`, used for manga, books **and** h-comics) and `GET /producers/{mal_id}/full` (`fetch_tenrai_producer_data`, used for studios) `GET /people/{mal_id}/full` (`fetch_tenrai_person_data`, used for seiyuu), `GET /characters/{mal_id}/full` (`fetch_tenrai_character_data`, used for characters), and `GET /anime/{mal_id}/characters` and `GET /manga/{mal_id}/characters` (`fetch_tenrai_cast(resource, mal_id)`, used by the MAL cast import - `anime` for anime, anime movies and hentai, `manga` for manga, books and h-comics). Every fetcher goes through `_get_tenrai_data`, one throttled GET returning the response's `data`, and tells three outcomes apart: a 404 raises `RecordNotFound` (MAL has no such record; not retried), a 5xx is `None` (Tenrai is unavailable; not retried), and a 429 or a network error is retried with backoff and raises tenacity's `RetryError` once the five attempts are spent. The cast fetcher reads a 404 as `None` - no cast either way. Every Tenrai autofill reads a record through `_fetch_mal`, which reports a fetch that came back with nothing as a failure (`fetch_failed`): `MAL: fetch failed (no such record)` for a 404, `MAL: fetch failed (unavailable)` for a server error or spent retries - see [README](README.md#what-a-run-reports). All six fetchers share one `TenraiRateLimiter` budget, as do the picker searches and the two prefill lookups, `lookup_mal_anime` and `lookup_mal_manga`, which read the same `/anime` and `/manga` records in one attempt (see [MAL prefill](#mal-prefill)). |
 | User-Agent | `Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaTracker/1.0` — MAL's CDN rejects the default `python-requests` agent. |
 | Rate limiter | `TenraiRateLimiter`, two windows checked together: `DEFAULT_LIMITS = ((4, 1), (120, 60))` — 4 requests per second **and** 120 per minute. It loops until every window has room. |
 | Pipeline pacing | On top of the limiter, `specs.py` sleeps `MAL_PAUSE = 1` second between entries in Fill and Replace. |
@@ -30,7 +30,9 @@ Its values are the type's mapper output filtered to exactly what that type's
 autofill writes — anime movie's `airing_type` and `ep_total`, which its
 autofill never writes, are left out, and the manga and book totals only come
 when the status maps to `完結` — plus `map_tenrai_titles` and the credits
-below. The cover and the Official/Twitter links are not in it.
+below. An anime movie's carry `length_min` and `release_type` (`Cinema`,
+`ONA` or `Other`), which the form takes only over its untouched `Cinema`
+default. The cover and the Official/Twitter links are not in it.
 
 ## Mapping for titles and credits — `map_tenrai_titles`, `map_tenrai_credits`
 
@@ -70,7 +72,12 @@ entry columns — those columns were dropped by migration `dc1o2l3s4d5`. See
 
 ## Mapping for `anime_movies` — `map_tenrai_to_anime_movie_data`
 
-Same rules, except there is no `release_date_tw`, `runtime_min` or `release_season`, and the status goes to `release_status` in the film vocabulary: `Airing` and `Finished Airing` are `Released`, `Not Yet Aired` is `Not Released`. The mapper also returns `ep_total`, but `autofill_anime_movie_from_mal` never writes it. On an ONA, the filled `release_date_jp` is carried to `release_date_tw` as well. It also maps MAL's `type` to `release_type` (`Movie` → `Cinema`, `ONA` → `ONA`, anything else → nothing). Only the Add form's MAL prefill writes that, where it replaces the untouched `Cinema` default. The autofill of a saved entry leaves `release_type` alone, because a stored `Cinema` may be the default or a choice and nothing records which.
+Same rules, except there is no `release_date_tw`, `runtime_min` or `release_season`, and the status goes to `release_status` in the film vocabulary: `Airing` and `Finished Airing` are `Released`, `Not Yet Aired` is `Not Released`. The mapper also returns `ep_total`, but `autofill_anime_movie_from_mal` never writes it. On an ONA, the filled `release_date_jp` is carried to `release_date_tw` as well.
+
+| Tenrai field | Column | Rule |
+|---|---|---|
+| `duration` | `length_min` | `parse_mal_duration_minutes`, whole minutes with no TV band (`"1 hr 46 min"` → 106); fill-only. |
+| `type` | `release_type` | `Movie` → `Cinema`, `ONA` → `ONA`, any other type → `Other`; no type → nothing. Written only while the stored value is `Cinema` - the default, so it counts as empty - by Fill and by the single Replace (Autofill, the Add save, Save & Replace); the bulk Replace never writes it, so a `Cinema` chosen on purpose survives it. A change to `ONA` carries the JP date to TW (`sync_ona_release_date`). The Add form's MAL prefill writes it too, over the untouched `Cinema` default. |
 
 ## Mapping for `hentai` — `map_tenrai_to_anime_data`, four fields and two links
 
@@ -92,11 +99,12 @@ Tenrai is the hentai's only source. Its `anidb_link` is typed by hand and its `a
 
 | Tenrai field | Column | Rule |
 |---|---|---|
-| `status` | `serialization_status` | `Finished`→`完結`, `Publishing`→`連載中`, `On Hiatus`→`停更`, `Discontinued`→`腰斬`. Book additionally maps `Not yet published`→`未出`; for manga that status becomes `None`. |
+| `status` | `serialization_status` | `Finished`→`完結`, `Publishing`→`連載中`, `On Hiatus`→`停更`, `Discontinued`→`腰斬`, `Not yet published`→`未出`. |
 | `published.prop.from` / `.to` | `release_date` / `end_date` (book: `release_date_jp` / `end_date` - MAL's date is the original's) | `_iso_from_prop`: year, year-month, or full date depending on what MAL knows. |
 | `score`, `rank` | `mal_rating`, `mal_rank` | as above. |
 | `volumes` | manga `vol_total`; book `vol_total_original` (float) | as-is. |
 | `chapters` | `ch_total` (float for book) | as-is. |
+| `external[]` | `twitter_link`* | the first link whose `url` contains `twitter.com` or `x.com` - the Twitter reference row; no Official site is taken. |
 | `images` | `cover_image_url` | same webp → jpg fallback. |
 
 ## Mapping for `h_comic` — `map_tenrai_to_manga_data`, the columns it has
@@ -105,12 +113,12 @@ H-comic reads manga's record through manga's mapper, and `autofill_h_comic_from_
 
 | Tenrai field | Column | Rule |
 |---|---|---|
-| `status` | `serialization_status` | manga's mapping; fill-only |
+| `status` | `serialization_status` | manga's mapping, `未出` included (h-comic's vocabulary has it); fill-only |
 | `published.prop.from` / `.to` | `release_date` / `end_date` | manga's mapping; fill-only |
 | `chapters` | `ch_total` | fill-only, **KR only** and only once `serialization_status` is `完結` |
 | `images` | `cover_image_file` | manga's URL choice; downloaded to `static/covers/h-comic/` only when the entry has no cover |
 
-Scores, ranks, volumes, names and AniList are not written - `h_comic` has no rating columns, and MAL reports no page count, so a JP entry's `page_total` stays hand-set. Because nothing is overwritten, an h-comic Replace completes what is blank and changes nothing else.
+Scores, ranks, volumes, names, the Twitter link and AniList are not written - `h_comic` has no rating columns, and MAL reports no page count, so a JP entry's `page_total` stays hand-set. Because nothing is overwritten, an h-comic Replace completes what is blank and changes nothing else.
 
 Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` entries keep a cover set by hand.
 
@@ -122,9 +130,11 @@ Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` e
 |---|---|
 | `airing_type`, `airing_status`, `release_season`, `release_date` / `release_date_jp`, `release_date_tw` and `runtime_min` (anime only), `ep_total` (anime only), `serialization_status`, `release_date`, `end_date` | **Fill-only** — written only when the column is `None`. |
 | `release_status` (anime movie) | **Fill-only**, with `Not Released` - the status a new anime movie starts at - counting as unfilled, so MAL can move a film forward to `Released` but never back. |
-| Official site / Twitter (anime, anime movie only) | Not columns any more. `_write_tenrai_reference_rows` calls `upsert_main_source(db, media_type, entry.system_id, "reference", value, url)` for each of the two, which is itself fill-only at the row level: it adds a `media_source` `kind='reference', bucket='main'` row only when no such row exists yet for that vocabulary value, and never overwrites or removes one that does (even one with no `url`). |
+| `length_min` (anime movie) | **Fill-only**. |
+| `release_type` (anime movie) | Written while the stored value is `Cinema`, by Fill and the single Replace, never by the bulk Replace - see the anime movie mapping above. |
+| Official site / Twitter (anime, anime movie, hentai); Twitter alone (manga, book) | Not columns any more. `_write_tenrai_reference_rows` calls `upsert_main_source(db, media_type, entry.system_id, "reference", value, url)` for each of the two, which is itself fill-only at the row level: it adds a `media_source` `kind='reference', bucket='main'` row only when no such row exists yet for that vocabulary value, and never overwrites or removes one that does (even one with no `url`). |
 | `vol_total` / `vol_total_original`, `ch_total` | Fill-only, and **only when `serialization_status == "完結"`** — a running series' totals stay blank. |
-| `mal_rating`, `mal_rank` | **Overwritten** when `force_replace_ratings=True` (the default, and what every pipeline passes) and the fetched value is truthy; otherwise fill-only. |
+| `mal_rating`, `mal_rank` | **Overwritten** when `force_replace_ratings=True` and the fetched value is truthy - what Replace passes (the bulk Replace, the Autofill button, the Add save and Save & Replace). Fill passes `False`, so a Fill writes them only when empty. |
 | `cover_image_file` | Downloaded only when the column is empty and the mapper found a URL; see [Cover images](cover-images.md). |
 | `studio` credits (anime, anime movie); `author` and `illustrator` credits (manga, book) | **Fill-only per role**, and only with a session (`db`): a role with no credits gets MAL's, found or created by `fill_mal_credits`; a role that has credits is kept as it is, and a credited row MAL names by name with no `mal_id` is given MAL's. See [business-rules.md](../business-rules.md#mal-credits). |
 
@@ -136,17 +146,17 @@ MAL calls a studio a "producer". The record is a different shape from a title's:
 |---|---|---|
 | `images.jpg.image_url` | `logo_file` | Downloaded to disk by `download_cover_image(url, "studio", str(system_id))`, same as a cover. Producers have no `webp` block, so there is no fallback chain. |
 | `url` | `mal_link` | as-is. |
-| `established` | `founded_date` | `_established_date` keeps the leading `YYYY-MM-DD` of the timestamp. Producers carry no `prop` block, so unlike an anime's `aired` there is no way to tell a real day from MAL's padding — a studio MAL knows only the year for is stored as that year's January 1st. |
+| `established` | `founded_date` | `_established_date` keeps the leading `YYYY-MM-DD` of the timestamp. Producers carry no `prop` block, and MAL pads a year it knows alone to January 1st, so a `YYYY-01-01` is stored as `YYYY`; any other date as given. A studio really founded on a January 1st reads the same way - nothing tells the two apart. |
 | `titles[type="Japanese"]` | `name_jp` | `_producer_title`. The `Default` title is not written (it is what the studio is already named here) and the `Synonym` is dropped — it is usually the acronym expanded. |
 | `external[]` | `website_url` | `_producer_website`: the first `http(s)` link whose host is not in `SOCIAL_HOSTS` (twitter/x, youtube, instagram, tiktok, facebook). Unlike an anime's `official_link` there is no "Official" name to match on — a studio's site is listed under its own domain. |
 
 Deliberately dropped: `about` (`remark` is the admin's own note, not MAL's blurb), and `favorites` / `count` (no columns).
 
-`autofill_studio_from_mal` is **fill-only for every column**, including `logo_file` — a producer carries nothing that drifts, so there is no force-replace variant and no Replace pipeline. It also swallows and logs every failure, because it runs inside the studio write request: a flaky Tenrai must never turn a save into a 500. On `PUT` it runs only while a column it writes is blank (`has_missing_values_studio`, the Fill's own check), so saving a complete studio costs no request. It runs on `POST` (create branch only), on `PUT`, on the studio page's **Autofill & update** (`POST /api/studio/{system_id}/autofill`, a 422 without a MAL link) and in the Studio Fill.
+`autofill_studio_from_mal` is **fill-only for every column**, including `logo_file` — a producer carries nothing that drifts, so there is no force-replace variant and no Replace pipeline. It swallows every failure, because it runs inside the studio write request - a flaky Tenrai must never turn a save into a 500 - and records it for the fetch report; the **Autofill & update** answer carries it in `autofill_warnings`. On `PUT` it runs only while a column it writes is blank (`has_missing_values_studio`, the Fill's own check), so saving a complete studio costs no request. It runs on `POST` (create branch only), on `PUT`, on the studio page's **Autofill & update** (`POST /api/studio/{system_id}/autofill`, a 422 without a MAL link) and in the Studio Fill.
 
 ## Mapping for `person` (MAL) — `map_tenrai_to_person_data`
 
-MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), by `POST` / `PUT /api/person` and by the person page's **Autofill & update** (`POST /api/person/{system_id}/autofill`, a 422 only when the person has neither a MAL nor an IMDb link). It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
+MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), by `POST /api/person` (the create branch) and by `POST /api/person/{system_id}/autofill` (a 422 only when the person has neither a MAL nor an IMDb link), which the person page's **Autofill & update** and the Modify tab's **Save & Replace** call. `PUT` fetches nothing. It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
 
 | Tenrai field | Column | Rule |
 |---|---|---|
@@ -158,11 +168,11 @@ MAL's "people" record, which MAL serves for every kind of person it lists — se
 
 Deliberately dropped: `birthday`, `website_url` and `about` — the person table has no columns for them.
 
-`autofill_person_from_mal(person, db)` is **fill-only for every column**: each name, the link and the photo are written only when empty. The four names are written **together or not at all**: `uq_person_name` is unique over the four name columns (NULLS NOT DISTINCT), so before assigning them the autofill asks, with `IS NOT DISTINCT FROM`, whether another person already holds the filled tuple. If one does, the names are skipped with a warning and the photo and link still land — a query first rather than a caught `IntegrityError`, which would cost the whole save. Like the studio autofill it swallows and logs every failure, and on `PUT` it runs only while a column it writes is blank (`has_missing_values_person`).
+`autofill_person_from_mal(person, db)` is **fill-only for every column**: each name, the link and the photo are written only when empty. The four names are written **together or not at all**: `uq_person_name` is unique over the four name columns (NULLS NOT DISTINCT), so before assigning them the autofill asks, with `IS NOT DISTINCT FROM`, whether another person already holds the filled tuple. If one does, the names are skipped with a warning and the photo and link still land — a query first rather than a caught `IntegrityError`, which would cost the whole save. Like the studio autofill it swallows every failure and records it for the fetch report, which the autofill route answers in `autofill_warnings`.
 
 ## Mapping for `character` — `map_tenrai_to_character_data`
 
-MAL's character record, fetched for a character with a `mal_id` by `POST` / `PUT /api/character` (`PATCH` re-derives `mal_id` from `mal_link` but does not fetch), and by the Character Fill (`POST /api/data-control/fill/character`, in Fill All) for every character with a `mal_id` and a blank fillable column. An identity has no MAL link, so it is never fetched for.
+MAL's character record, fetched for a character with a `mal_id` by `POST /api/character` and `POST /api/character/{system_id}/autofill` (the character page's **Autofill & update** and the Modify tab's **Save & Replace**; `PUT` and `PATCH` re-derive `mal_id` from `mal_link` but do not fetch), and by the Character Fill (`POST /api/data-control/fill/character`, in Fill All) for every character with a `mal_id` and a blank fillable column. An identity has no MAL link, so it is never fetched for.
 
 | Tenrai field | Column | Rule |
 |---|---|---|
@@ -174,11 +184,11 @@ MAL's character record, fetched for a character with a `mal_id` by `POST` / `PUT
 
 Deliberately dropped: `about` — the character table has no column for it.
 
-`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique (Decision G). On save it runs inside the character write request, after the payload is copied and the row flushed (the portrait is stored under the `system_id`), so it swallows and logs every failure. On `PUT` it runs only while a column it writes is blank (`has_missing_values_character`), so saving a complete character costs no request. The character page's **Autofill & update** (`POST /api/character/{system_id}/autofill`, a 422 without a MAL link) runs the same fill without a save.
+`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique (Decision G). On a create it runs inside the write request, after the payload is copied and the row flushed (the portrait is stored under the `system_id`), so it swallows every failure, recording it for the fetch report. The autofill route (a 422 without a MAL link) runs the same fill and answers the failures in `autofill_warnings`.
 
 ## Mapping for a cast — `map_tenrai_cast`
 
-The MAL cast import (`POST /api/casting/mal`, `app/services/domain/mal_cast.py`) reads `/anime|manga/{mal_id}/characters`, a list of `{character, role, voice_actors}` items, and turns each into one row. An item with no character id is dropped, and with `main_only` so is every row whose role is not `Main` - before matching, so nothing is created for it.
+The MAL cast import (`POST /api/casting/mal`, `app/services/domain/mal_cast.py`) refuses a game with a 422 - a game is a voiced type, but MAL has no game records - and otherwise reads `/anime|manga/{mal_id}/characters`, a list of `{character, role, voice_actors}` items, and turns each into one row. An item with no character id is dropped, and with `main_only` so is every row whose role is not `Main` - before matching, so nothing is created for it.
 
 | Tenrai field | Becomes | Rule |
 |---|---|---|

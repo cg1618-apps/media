@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ToastProvider } from "../../hooks/useToast";
+import { ToastProvider, useToast } from "../../hooks/useToast";
 import CharacterModifyTab from "./CharacterModifyTab";
 
 const CHARACTERS = [
@@ -209,7 +209,7 @@ it("scrolls to the top after a successful save", async () => {
   vi.stubGlobal("scrollTo", scrollTo);
   await openSpike(user);
 
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
 });
@@ -239,7 +239,7 @@ it("saves gender and the photo fallback from their selects, and no rating", asyn
   expect(picker.options[1].textContent).toBe("Cowboy Bebop (1998) [anime]");
   await user.selectOptions(picker, "a1");
 
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
@@ -286,7 +286,7 @@ it("edits the character's own role through its chips", async () => {
     "aria-pressed",
     "true",
   );
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       "/api/character/c1",
@@ -304,7 +304,7 @@ it("clears the role when its pressed chip is clicked again", async () => {
   const role = await screen.findByRole("group", { name: "Role" });
   await user.click(within(role).getByRole("button", { name: "Main" }));
   await user.click(within(role).getByRole("button", { name: "Main" }));
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true),
   );
@@ -325,7 +325,7 @@ it("sets gender from its quick picks and keeps the select in step", async () => 
     "aria-pressed",
     "true",
   );
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true),
   );
@@ -343,7 +343,7 @@ it("loads and saves appearance and trait as arrays", async () => {
   try {
     mount({ initialId: "c1" });
     expect(await screen.findByText("Green Hair")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true),
     );
@@ -362,7 +362,7 @@ it("sends an unset role as null", async () => {
   const user = userEvent.setup();
   mount({ initialId: "c1" });
   await screen.findByRole("group", { name: "Role" });
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true),
   );
@@ -471,7 +471,7 @@ it("loads and saves the character's firsts", async () => {
       );
     }
     await user.type(screen.getByLabelText("First Encounter"), "S1 ep 8");
-    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true),
     );
@@ -514,5 +514,74 @@ describe("the character's identities", () => {
     mount({ initialId: "c1" });
     await screen.findByDisplayValue("Spike Spiegel");
     expect(screen.queryByRole("region", { name: "Identities of this character" })).toBeNull();
+  });
+});
+
+// "Save" saves and fetches nothing; "Save & Replace" then runs the
+// character's autofill and shows what it wrote.
+describe("Save and Save & Replace", () => {
+  // ToastProvider renders nothing; this lists what it holds, by type.
+  function Toasts() {
+    const { toasts } = useToast();
+    return toasts.map((t) => <p key={t.id}>{`${t.type}: ${t.message}`}</p>);
+  }
+  function mountWithToasts() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <CharacterModifyTab initialId="c1" />
+          <Toasts />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+  }
+  function withAutofill(body) {
+    const base = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, options = {}) =>
+        String(url).endsWith("/autofill") && options.method === "POST"
+          ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+          : base(url, options),
+      ),
+    );
+  }
+  const autofills = () =>
+    fetch.mock.calls.filter(([u, o]) => String(u).endsWith("/autofill") && o?.method === "POST");
+
+  it("Save PUTs and asks for no autofill", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({});
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Spike Spiegel");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByText("success: Character updated.")).toBeInTheDocument());
+    expect(fetch.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(true);
+    expect(autofills()).toHaveLength(0);
+  });
+
+  it("Save & Replace autofills after the save and says which source failed", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({
+      ...CHARACTERS[0],
+      name_jp: "スパイク・スピーゲル",
+      autofill_warnings: ["MAL: fetch failed (unavailable)"],
+    });
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Spike Spiegel");
+    await user.click(screen.getByRole("button", { name: "Save & Replace" }));
+
+    await waitFor(() => expect(autofills()).toHaveLength(1));
+    expect(autofills()[0][0]).toBe("/api/character/c1/autofill");
+    const order = fetch.mock.calls.map(([, o]) => o?.method).filter((m) => m === "PUT" || m === "POST");
+    expect(order.indexOf("PUT")).toBeLessThan(order.lastIndexOf("POST"));
+    expect(
+      await screen.findByText("warning: Character saved, but: MAL: fetch failed (unavailable)"),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("スパイク・スピーゲル")).toBeInTheDocument();
   });
 });

@@ -114,9 +114,11 @@ import {
 } from "../../hooks/useFormDefaults";
 import { buildAutofillPatch } from "../../lib/autofill";
 import {
+  makeEntityMalPick,
   makeExternalPick,
   makeMalPick,
   makeTmdbPick,
+  personNamesTaken,
   toIntId,
   toStringId,
 } from "../../lib/externalPick";
@@ -567,10 +569,11 @@ export default function Add() {
   //     titles, the synonyms as the alternative name, and the studio or
   //     author credits, which the autofill never puts on the form - so the
   //     admin sees MAL's values before saving.
-  //   - Person and character get MAL's native name in name_jp, which is
-  //     exactly what their create-time MAL autofill writes. MAL's `title` is
-  //     family-name-first ("Hanazawa, Kana"), not the western-order name_en
-  //     that autofill derives, so it is not written.
+  //   - Person and character get MAL's native name in name_jp, and MAL's
+  //     `title` turned to western order ("Hanazawa, Kana" -> "Kana
+  //     Hanazawa") in a blank name_en (makeEntityMalPick). A person's EN name
+  //     is skipped, with a yellow toast, when the four names would then be
+  //     another person's.
   //   - TMDB, Open Library, Comic Vine and IGDB titles are the English ones.
   const applyAnimeMalPick = makeMalPick(setAf, showToast, {
     nameField: "anime_name_roman",
@@ -601,15 +604,10 @@ export default function Add() {
   });
   // Person and character forms carry only mal_link; the server derives
   // mal_id from it on save.
-  const entityMalPick = (setter) =>
-    makeExternalPick(setter, showToast, {
-      source: "MAL",
-      linkField: "mal_link",
-      nameField: "name_jp",
-      nameOf: (result) => result.title_alt,
-    });
-  const applyPersonMalPick = entityMalPick(setPersonForm);
-  const applyCharacterMalPick = entityMalPick(setCharacterForm);
+  const applyPersonMalPick = makeEntityMalPick(setPersonForm, showToast, {
+    takenBy: personNamesTaken,
+  });
+  const applyCharacterMalPick = makeEntityMalPick(setCharacterForm, showToast);
   // A person keeps only imdb_link; the server reads the nm id from it. The
   // English name is filled when blank, as MAL fills the Japanese one.
   const applyPersonImdbPick = makeTmdbPick(setPersonForm, showToast, {

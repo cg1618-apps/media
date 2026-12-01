@@ -393,3 +393,30 @@ async def test_single_replace_with_a_reported_failure_is_a_saved_warning(db_sess
     }
     db_session.refresh(movies[0])
     assert movies[0].imdb_rating == "single"
+
+
+# ------------------------------------------------------------------- prime
+
+
+@pytest.mark.anyio
+async def test_fill_primes_only_the_queue_after_ids_are_read(db_session, movies):
+    """`prime` sees the entries Fill picked, after extract_id ran - so an id
+    first read from a link during the run is in it."""
+    seen = []
+    spec = movie_spec(
+        extract_id=lambda e: setattr(e, "imdb_id", f"tt-{e.movie_name_en}"),
+        prime=lambda db, queue: seen.append([(e.movie_name_en, e.imdb_id) for e in queue]),
+    )
+    await events(run_fill(spec, db_session, FakeRequest()))
+    assert seen == [[("A", "tt-A")]]
+
+
+@pytest.mark.anyio
+async def test_bulk_replace_primes_its_selected_entries(db_session, movies):
+    seen = []
+    spec = movie_spec(
+        replace_select=lambda db: [m for m in movies if m.movie_name_en == "B"],
+        prime=lambda db, entries: seen.append([e.movie_name_en for e in entries]),
+    )
+    await events(run_replace(spec, db_session, FakeRequest()))
+    assert seen == [["B"]]

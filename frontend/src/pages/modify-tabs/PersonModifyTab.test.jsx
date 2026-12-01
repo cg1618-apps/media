@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { PageTitleProvider } from "../../contexts/PageTitleContext";
-import { ToastProvider } from "../../hooks/useToast";
+import { ToastProvider, useToast } from "../../hooks/useToast";
 import PersonModifyTab from "./PersonModifyTab";
 
 const DIRECTORS = [
@@ -295,7 +295,7 @@ it("scrolls to the top after a successful save", async () => {
     expect(screen.getByDisplayValue("Hayao Miyazaki")).toBeInTheDocument(),
   );
 
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
 });
@@ -331,7 +331,7 @@ it("picks a photo fallback from the person's entries, once each, and saves it", 
   ]);
 
   await user.selectOptions(picker, "m2");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
@@ -353,7 +353,7 @@ it("loads the MAL link and sends the edited one on save", async () => {
 
   await user.clear(mal);
   await user.type(mal, "https://myanimelist.net/people/1871");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
@@ -376,7 +376,7 @@ it("loads the IMDb link and sends the edited one on save", async () => {
 
   await user.clear(imdb);
   await user.type(imdb, "https://www.imdb.com/name/nm0000001/");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
@@ -431,7 +431,7 @@ it("titles the tab with a pencil and the person's saved name", async () => {
   // Typing does not retitle the tab; only a save does.
   expect(document.title).toBe("✎ Hayao Miyazaki");
 
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(document.title).toBe("✎ Miyazaki Hayao"));
 
   await user.click(screen.getByRole("button", { name: /Back/ }));
@@ -451,7 +451,7 @@ it("loads the content rating and sends the edited one on save", async () => {
   ]);
 
   await user.selectOptions(select, "borderline");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       "/api/person/p1",
@@ -498,7 +498,7 @@ it("loads the person's content labels and saves the edited set after the person"
   expect(rating.closest(".grid")).toContainElement(erotica);
 
   await user.click(erotica);
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       "/api/content-labels/person/p1",
@@ -510,4 +510,76 @@ it("loads the person's content labels and saves the edited set after the person"
   const [, init] = fetch.mock.calls.find(([u]) => u === "/api/content-labels/person/p1");
   expect(JSON.parse(init.body).label_keys.sort()).toEqual(["erotica", "nsfw"]);
   expect(await screen.findByRole("checkbox", { name: "擦邊肉番" })).toBeChecked();
+});
+
+// "Save" saves and fetches nothing; "Save & Replace" then runs the person's
+// autofill (MAL, then TMDB) and shows what it wrote.
+describe("Save and Save & Replace", () => {
+  // ToastProvider renders nothing; this lists what it holds, by type.
+  function Toasts() {
+    const { toasts } = useToast();
+    return toasts.map((t) => <p key={t.id}>{`${t.type}: ${t.message}`}</p>);
+  }
+  function mountWithToasts() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <PersonModifyTab initialId="p1" />
+          <Toasts />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+  }
+  function withAutofill(body) {
+    const base = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, options = {}) =>
+        String(url).endsWith("/autofill") && options.method === "POST"
+          ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+          : base(url, options),
+      ),
+    );
+  }
+  const autofills = () =>
+    fetch.mock.calls.filter(([u, o]) => String(u).endsWith("/autofill") && o?.method === "POST");
+
+  it("Save PUTs and asks for no autofill", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({});
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Hayao Miyazaki");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByText("success: Person updated.")).toBeInTheDocument());
+    expect(autofills()).toHaveLength(0);
+  });
+
+  it("Save & Replace autofills after the save, green when nothing failed", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({ ...DIRECTORS[0], gender: "男", autofill_warnings: [] });
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Hayao Miyazaki");
+    await user.click(screen.getByRole("button", { name: "Save & Replace" }));
+
+    await waitFor(() => expect(autofills()).toHaveLength(1));
+    expect(autofills()[0][0]).toBe("/api/person/p1/autofill");
+    expect(await screen.findByText("success: Person updated and autofilled.")).toBeInTheDocument();
+  });
+
+  it("Save & Replace names a failed source", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({ ...DIRECTORS[0], autofill_warnings: ["TMDB: fetch failed (timeout)"] });
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Hayao Miyazaki");
+    await user.click(screen.getByRole("button", { name: "Save & Replace" }));
+
+    expect(
+      await screen.findByText("warning: Person saved, but: TMDB: fetch failed (timeout)"),
+    ).toBeInTheDocument();
+  });
 });

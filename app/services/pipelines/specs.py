@@ -92,6 +92,7 @@ from app.services.domain import (
     cartoon_post_processing,
     derive_ep_previous_all_anime,
     game_post_processing,
+    has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
     has_missing_values_book,
@@ -139,20 +140,25 @@ def _linked(model, *columns):
     return lambda db: db.query(model).filter(or_(*[c.isnot(None) for c in columns])).all()
 
 
+# Fill is fill-only for the scores too: a MAL or AniList rating or rank is
+# written only where the entry has none. Overwriting them is Replace's job
+# (bulk, the Autofill button, Save & Replace - apply_single_replace_*).
+
+
 def _fill_anime(db, entry) -> None:
     """Tenrai first, then AniList: two sources, one pass, like _fill_game."""
-    autofill_anime_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, ANIME, db)
+    autofill_anime_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_anime_movie(db, entry) -> None:
-    autofill_anime_movie_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, ANIME, db)
+    autofill_anime_movie_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_manga(db, entry) -> None:
-    autofill_manga_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, MANGA, db)
+    autofill_manga_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_from_anilist(entry, MANGA, db, overwrite=False)
 
 
 def _fill_book(db, entry) -> None:
@@ -160,8 +166,8 @@ def _fill_book(db, entry) -> None:
     # Open Library. AniList applies to the Tenrai branch only - an entry with
     # no mal_id has nothing for AniList to key on either.
     if entry.mal_link:
-        autofill_book_from_mal(entry, force_replace_ratings=True, db=db)
-        autofill_from_anilist(entry, MANGA, db)
+        autofill_book_from_mal(entry, force_replace_ratings=False, db=db)
+        autofill_from_anilist(entry, MANGA, db, overwrite=False)
     else:
         autofill_book_from_openlibrary(entry, db)
 
@@ -244,9 +250,11 @@ PIPELINES: dict[str, PipelineSpec] = {
     "anime": PipelineSpec(
         key="anime", label="Anime", model=Anime,
         extract_id=apply_extract_mal_id_anime,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_anime(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_anime(e) or has_missing_values_anilist(db, e)
+        ),
         fill=_fill_anime,
-        pre_run=lambda db: prime_anilist_cache(db, Anime, ANIME),
+        prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=anime_post_processing,
@@ -266,15 +274,17 @@ PIPELINES: dict[str, PipelineSpec] = {
     "anime-movie": PipelineSpec(
         key="anime-movie", label="Anime Movie", model=AnimeMovies,
         extract_id=apply_extract_mal_id_anime,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_anime_movie(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_anime_movie(e) or has_missing_values_anilist(db, e)
+        ),
         fill=_fill_anime_movie,
-        pre_run=lambda db: prime_anilist_cache(db, AnimeMovies, ANIME),
+        prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=anime_movie_post_processing,
         fill_after=(("Syncing system options...", run_sync_anime_movie),),
         replace_select=_linked(AnimeMovies, AnimeMovies.mal_id, AnimeMovies.mal_link),
-        replace=lambda db, e, bulk: apply_single_replace_anime_movie(db, e),
+        replace=lambda db, e, bulk: apply_single_replace_anime_movie(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(("Syncing system options...", run_sync_anime_movie),),
         single_after=(run_sync_anime_movie,),
@@ -317,9 +327,11 @@ PIPELINES: dict[str, PipelineSpec] = {
     "manga": PipelineSpec(
         key="manga", label="Manga", model=Manga,
         extract_id=apply_extract_mal_id_manga_book,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_manga(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_manga(e) or has_missing_values_anilist(db, e)
+        ),
         fill=_fill_manga,
-        pre_run=lambda db: prime_anilist_cache(db, Manga, MANGA),
+        prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=manga_post_processing,
@@ -344,7 +356,13 @@ PIPELINES: dict[str, PipelineSpec] = {
         # disagree between them the way it would under an `is not None`
         # check.
         fill_eligible=lambda db, e: bool(
-            (e.mal_link and has_missing_values_book(e))
+            (
+                e.mal_link
+                and (
+                    has_missing_values_book(e)
+                    or (e.mal_id is not None and has_missing_values_anilist(db, e))
+                )
+            )
             or (
                 not e.mal_link
                 and e.openlibrary_id
@@ -352,7 +370,7 @@ PIPELINES: dict[str, PipelineSpec] = {
             )
         ),
         fill=_fill_book,
-        pre_run=lambda db: prime_anilist_cache(db, Book, MANGA),
+        prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         fill_after=(("Syncing system options...", run_sync_book),),

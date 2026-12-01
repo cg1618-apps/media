@@ -28,6 +28,8 @@ import { endpoints } from "../../api/endpoints";
 import { fetchJson, jsonBody } from "../../api/client";
 import { savePersonLabels, withNsfw } from "../../components/forms/ContentLabelPicker";
 import { useToast } from "../../hooks/useToast";
+import SaveAndReplaceButtons from "../../components/forms/SaveAndReplaceButtons";
+import { runEntityAutofill, showEntitySaveToast } from "../../lib/enrich";
 import { PERSON_NAME_FIELDS } from "../../lib/naming";
 
 function cleanString(str) {
@@ -165,7 +167,10 @@ export default function PersonModifyTab({ initialId = null } = {}) {
     ? PERSON_NAME_FIELDS.some(({ field }) => personForm[field]?.trim())
     : false;
 
-  async function handleSave(e) {
+  // "Save" (`replace` false) saves the edit and fetches nothing; "Save &
+  // Replace" then runs POST /api/person/{id}/autofill - MAL, then TMDB,
+  // blank columns only - and the form takes what it wrote.
+  async function handleSave(e, { replace = true } = {}) {
     e.preventDefault();
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
@@ -212,12 +217,14 @@ export default function PersonModifyTab({ initialId = null } = {}) {
       } catch {
         showToast("error", "Person saved, but its content labels failed to save.");
       }
-      setPersonForm({ ...personToForm(rated), content_labels: labelKeys });
-      setSavedName(rated.display_name);
+      const result = replace ? await runEntityAutofill("person", selectedId) : null;
+      const shown = result?.entity ?? rated;
+      setPersonForm({ ...personToForm(shown), content_labels: labelKeys });
+      setSavedName(shown.display_name);
       // Back to the top: the toast renders at the top of the page and
       // the form is long enough to have scrolled it out of sight.
       window.scrollTo(0, 0);
-      showToast("success", "Person updated.");
+      showEntitySaveToast(showToast, "Person", result);
     } catch (err) {
       showToast("error", err.message || "Update failed.");
     } finally {
@@ -315,20 +322,11 @@ export default function PersonModifyTab({ initialId = null } = {}) {
             />
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !hasAnyName}
-              className="flex items-center gap-2 px-6 py-3 bg-brand text-on-brand rounded-xl font-black text-sm hover:bg-brand-hover transition disabled:opacity-60"
-            >
-              {submitting ? (
-                <i className="fas fa-spinner fa-spin"></i>
-              ) : (
-                <i className="fas fa-save"></i>
-              )}
-              {submitting ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
+          <SaveAndReplaceButtons
+            submitting={submitting}
+            disabled={!hasAnyName}
+            onSave={handleSave}
+          />
         </form>
       )}
 

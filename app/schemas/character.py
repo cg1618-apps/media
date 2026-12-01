@@ -226,3 +226,11 @@ class CharacterResponse(CharacterBase):
     identities: List[IdentityResponse] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CharacterAutofillResponse(CharacterResponse):
+    """POST /api/character/{id}/autofill: the character as GET answers it, plus
+    what each source that failed or warned said ("MAL: fetch failed (no such
+    record)"); empty when every fetch went through."""
+
+    autofill_warnings: List[str] = []

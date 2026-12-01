@@ -131,3 +131,51 @@ def test_anime_movie_fill_writes_them_too(
 
     rows = _rows(db_session, "anime-movie", entry)
     assert set(rows) == {OFFICIAL_SITE_VALUE, TWITTER_VALUE}
+
+
+MANGA_RAW = {
+    "status": "Publishing",
+    "external": [
+        {"name": "Official Site", "url": "https://official.test"},
+        {"name": "Twitter", "url": "https://twitter.com/manga"},
+    ],
+    "images": {},
+}
+
+
+def _manga_like(db_session, sample_franchise, kind):
+    import uuid
+
+    if kind == "manga":
+        entry = models.Manga(system_id=uuid.uuid4(), franchise_id=sample_franchise.system_id,
+                             manga_name_en="M", mal_id=1)
+    elif kind == "book":
+        entry = models.Book(system_id=uuid.uuid4(), franchise_id=sample_franchise.system_id,
+                            book_name_en="B", mal_id=1,
+                            mal_link="https://myanimelist.net/manga/1")
+    else:
+        entry = models.HComic(system_id=uuid.uuid4(), h_comic_name_en="H", mal_id=1)
+    db_session.add(entry)
+    db_session.flush()
+    return entry
+
+
+@pytest.mark.parametrize("kind", ["manga", "book"])
+def test_manga_and_book_fill_the_twitter_row_only(db_session, sample_franchise, monkeypatch, kind):
+    monkeypatch.setattr(autofill_module, "fetch_tenrai_manga_novel_data", lambda mal_id: MANGA_RAW)
+    entry = _manga_like(db_session, sample_franchise, kind)
+    fill = getattr(autofill_module, f"autofill_{kind}_from_mal")
+    fill(entry, db=db_session)
+    db_session.flush()
+
+    rows = _rows(db_session, kind, entry)
+    assert rows[TWITTER_VALUE].url == "https://twitter.com/manga"
+    assert OFFICIAL_SITE_VALUE not in rows
+
+
+def test_h_comic_fills_no_twitter_row(db_session, sample_franchise, monkeypatch):
+    monkeypatch.setattr(autofill_module, "fetch_tenrai_manga_novel_data", lambda mal_id: MANGA_RAW)
+    entry = _manga_like(db_session, sample_franchise, "h-comic")
+    autofill_module.autofill_h_comic_from_mal(entry, db=db_session)
+    db_session.flush()
+    assert _rows(db_session, "h-comic", entry) == {}

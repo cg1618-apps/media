@@ -134,11 +134,19 @@ def test_anime_movie_takes_only_what_its_autofill_writes(owner_client, tenrai):
         "anime_movie_name_jp": "葬送のフリーレン",
         "anime_movie_name_alt": "Frieren at the Funeral, Frieren The Slayer",
         "release_status": "Released",
+        "release_type": "Other",
         "release_date_jp": "2023-09-29",
         "mal_rating": 9.3,
         "mal_rank": "1",
         "studio": "Madhouse",
     }
+
+
+def test_anime_movie_takes_its_length_from_mal(owner_client, monkeypatch):
+    raw = {**ANIME_RAW, "type": "Movie", "duration": "1 hr 54 min"}
+    monkeypatch.setattr(prefill_module, "lookup_mal_anime", lambda mal_id: raw)
+    data = owner_client.get(f"{PATHS['anime-movie']}/52991").json()
+    assert data["length_min"] == 114
 
 
 @pytest.mark.parametrize("mal_type, release_type", [("Movie", "Cinema"), ("ONA", "ONA")])
@@ -163,10 +171,10 @@ def test_a_cinema_prefill_leaves_the_tw_date_to_the_admin(owner_client, monkeypa
     assert "release_date_tw" not in data
 
 
-def test_any_other_mal_type_leaves_the_release_type_alone(owner_client, tenrai):
-    """ANIME_RAW is a TV record: MAL says nothing about Cinema or ONA."""
+def test_any_other_mal_type_is_other(owner_client, tenrai):
+    """ANIME_RAW is a TV record: neither Cinema nor ONA."""
     data = owner_client.get(f"{PATHS['anime-movie']}/52991").json()
-    assert "release_type" not in data
+    assert data["release_type"] == "Other"
 
 
 def test_manga(owner_client, tenrai):
