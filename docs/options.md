@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 ## What this is for
 
@@ -1152,7 +1152,7 @@ are no longer columns.
 | `CARTOON_MOVIE_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `cover_image_file` |
 | `MANGA_FIELDS_TO_FILL` | `serialization_status`, `release_date`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
 | `BOOK_FIELDS_TO_FILL` | `serialization_status`, `release_date_jp`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
-| `BOOK_OPENLIBRARY_FIELDS_TO_FILL` | `release_date_jp`, `cover_image_file` |
+| `BOOK_OPENLIBRARY_FIELDS_TO_FILL` | `release_date_jp`, `release_date_tw`, `cover_image_file` |
 | `COMIC_FIELDS_TO_FILL` | `release_date`, `issue_total`, `cover_image_file` |
 | `COMIC_LINK_FIELDS_TO_FILL` | `("credit", "author")`, `("credit", "illustrator")`, `("credit", "publisher")` |
 

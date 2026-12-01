@@ -529,7 +529,7 @@ names live in `book_unit` rows, one per unit.
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
 | `release_date_jp` | String | yes | | The original's first publication; MAL and Open Library fill it |
-| `release_date_tw` | String | yes | | The Taiwanese edition's first publication; entered by hand |
+| `release_date_tw` | String | yes | | The Taiwanese edition's first publication; when blank, Open Library's fill copies the JP date into it |
 | `end_date` | String | yes | | |
 | `mal_id` | Integer | yes | | |
 | `mal_link` | String | yes | | |

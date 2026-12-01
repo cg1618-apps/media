@@ -304,7 +304,7 @@ def has_missing_values_book(book: Book) -> bool:
 def has_missing_values_book_openlibrary(db, book: Book) -> bool:
     """
     Returns True if anything Open Library can supply is still blank: the
-    release date, the cover, or the author credit.
+    release dates (JP and TW), the cover, or the author credit.
 
     Narrower than has_missing_values_book on purpose — see
     BOOK_OPENLIBRARY_FIELDS_TO_FILL. There is no mal_link gate here: the

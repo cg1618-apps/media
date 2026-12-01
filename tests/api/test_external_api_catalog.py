@@ -143,6 +143,11 @@ def test_mal_ratings_are_the_overwritten_fields():
     assert _rule_for("anime", "tenrai", "runtime_min") == "fill-only"
 
 
+def test_open_library_fills_both_release_dates():
+    assert _rule_for("book", "openlibrary", "release_date_jp") == "fill-only"
+    assert _rule_for("book", "openlibrary", "release_date_tw") == "fill-only"
+
+
 def test_imdb_rating_is_overwritten_and_comes_from_omdb():
     assert _rule_for("movie", "omdb", "imdb_rating") == "overwrite"
 

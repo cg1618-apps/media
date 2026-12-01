@@ -16,6 +16,8 @@ from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_comic_from_comicvine
 from app.services.domain.credits import credit_names, replace_credits
+from app.services.fetch_report import collecting
+from app.services.integrations.comicvine import RecordNotFound
 
 VOLUME_RESULT = {
     "id": 2127,
@@ -158,6 +160,94 @@ class TestAutofillComicFromComicvine:
         comic = make_comic(db_session)
         autofill_comic_from_comicvine(comic, db_session)
         assert comic.cover_image_file is None
+
+
+class TestReportsAFailedFetch:
+    """A comic with a Comic Vine id whose fetch comes back with nothing is a
+    failure, reported - not a quiet no-op."""
+
+    def test_an_unavailable_volume_is_a_failure(self, db_session, monkeypatch):
+        monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", lambda vid: None)
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.failures == ["Comic Vine: fetch failed (unavailable)"]
+
+    def test_no_such_record_is_a_failure_that_says_so(self, db_session, monkeypatch):
+        def missing(volume_id):
+            raise RecordNotFound(f"volume {volume_id}")
+
+        monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", missing)
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.failures == ["Comic Vine: fetch failed (no such record)"]
+
+    def test_no_id_reports_nothing(self, db_session, patched):
+        comic = make_comic(db_session, comicvine_id=None)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.reasons == []
+
+
+class TestCreditsMatchedByName:
+    def test_an_ambiguous_writer_is_skipped_and_the_rest_is_filled(
+        self, db_session, patched
+    ):
+        """Two people answer to the writer's name: that credit is left for the
+        owner, and the artist, publisher and cover after it still land."""
+        db_session.add_all(
+            [models.Person(name_en="Stan Lee"), models.Person(name_jp="stan lee")]
+        )
+        db_session.flush()
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == []
+        assert credit_names(db_session, comic.system_id, "illustrator") == ["Steve Ditko"]
+        assert credit_names(db_session, comic.system_id, "publisher") == ["Marvel"]
+        assert comic.cover_image_file == "downloaded.jpg"
+        assert report.failures == []
+        assert report.warnings == [
+            "Comic Vine: 'Stan Lee' matches several people; not credited"
+        ]
+
+    def test_a_person_found_without_the_role_is_credited_and_named(
+        self, db_session, patched
+    ):
+        person = models.Person(name_en="Stan Lee")
+        db_session.add(person)
+        db_session.flush()
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        db_session.refresh(person)
+        assert ("author", "comic") in {(r.role, r.scope) for r in person.roles}
+        assert report.warnings == ["Comic Vine: 'Stan Lee' was given the author role"]
+
+    def test_a_person_found_with_the_role_raises_no_warning(self, db_session, patched):
+        """The mirror case: the same match, the role already held."""
+        other = make_comic(db_session, comicvine_id=None)
+        replace_credits(db_session, "comic", other.system_id, "author", ["Stan Lee"])
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        assert report.reasons == []
+
+    def test_a_new_person_raises_no_warning(self, db_session, patched):
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        assert report.reasons == []
 
 
 # ---------------------------------------------------------------------------

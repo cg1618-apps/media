@@ -88,12 +88,33 @@ class TestFetchOpenlibraryWork:
         assert ol.fetch_openlibrary_work("") is None
         assert router == []
 
-    def test_returns_none_when_the_work_is_404(self, monkeypatch):
-        monkeypatch.setattr(
-            ol.requests, "get", lambda *a, **k: FakeResponse(404, {})
-        )
+    def test_a_404_work_raises_record_not_found_without_retrying(self, monkeypatch):
+        """No such record is told apart from unavailable, so the report can
+        say which it was."""
+        calls = []
+
+        def fake_get(*a, **k):
+            calls.append(1)
+            return FakeResponse(404, {})
+
+        monkeypatch.setattr(ol.requests, "get", fake_get)
         monkeypatch.setattr(ol.openlibrary_rate_limiter, "wait_if_needed", lambda: None)
-        assert ol.fetch_openlibrary_work("OL5738148W") is None
+        with pytest.raises(ol.RecordNotFound):
+            ol.fetch_openlibrary_work("OL5738148W")
+        assert len(calls) == 1
+
+    def test_a_404_author_is_skipped_not_raised(self, monkeypatch):
+        def fake_get(url, headers=None, timeout=None, **kwargs):
+            if "/authors/" in url:
+                return FakeResponse(404, {})
+            if "/editions.json" in url:
+                return FakeResponse(200, EDITIONS)
+            return FakeResponse(200, WORK)
+
+        monkeypatch.setattr(ol.requests, "get", fake_get)
+        monkeypatch.setattr(ol.openlibrary_rate_limiter, "wait_if_needed", lambda: None)
+        result = ol.fetch_openlibrary_work("OL5738148W")
+        assert result["authors"] == []
 
     def test_returns_none_on_a_server_error_without_retrying(self, monkeypatch):
         calls = []
