@@ -65,7 +65,7 @@
 - Save that does not send units → units unchanged; empty list → all deleted; a unit left out of the list → deleted, with every reader's rating of it
 - Chapter count only on arc units; release dates YYYY, YYYY-MM or YYYY-MM-DD
 - Catalogue save never writes a unit's rating, remark or cover
-- Unit label: its own label (unit key), else "Vol / Arc / Story / Ch <position>"
+- Unit label: its own label (unit key), else "Vol / Arc / Story / Ch \<position\>"
 - Allowed unit kinds per book type (輕小說 / 小說 volumes; 網路小說 arcs; others volume, story, chapter): enforced in the editor only, not on the server
 
 ## Game choice graph (Game, H-Game): data

@@ -66,7 +66,7 @@
 ## Current season value
 
 - Current season: admin-set, else the calendar's [FB]
-- Pressing Set saves "<CODE> <YEAR>" (e.g. "WIN 2027")
+- Pressing Set saves "\<CODE\> \<YEAR\>" (e.g. "WIN 2027")
 - Server checks only that a value was sent; any string stored
 - Read by everyone; the Plan page's future releases (P4) leaves out anime of earlier seasons
 

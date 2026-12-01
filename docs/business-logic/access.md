@@ -66,12 +66,12 @@
     5. Ceiling and default checked as a pair (default not above ceiling), saved
     6. Role set; open-request limit reset to the role's default
     7. Active → can sign in from now
-    8. Green toast "Approved <name>."; row leaves the list
+    8. Green toast "Approved \<name\>."; row leaves the list
 - Decline
-    1. Confirm: "This deletes the account <name> registered. The invite link it used stays spent…"
+    1. Confirm: "This deletes the account \<name\> registered. The invite link it used stays spent…"
     2. Account must still be pending
     3. Account deleted; invite stays used → the person needs a new invite
-    4. Green toast "Declined <name>."
+    4. Green toast "Declined \<name\>."
 - Neither writes a Data Control Log row
 
 ## Password reset links and your own password
@@ -129,7 +129,7 @@
 - Each role: its permissions, how many accounts hold it; locked permissions drawn as disabled boxes
 - Save a role's permissions
     1. Unknown permission names → refused
-    2. Removing a locked-on or adding a locked-off permission → refused ("The <Role> role always holds …" / "can never hold …")
+    2. Removing a locked-on or adding a locked-off permission → refused ("The \<Role\> role always holds …" / "can never hold …")
     3. The role's whole permission set replaced by what was sent
     4. Takes effect on every holder's next request
 - Name, description, order editable; no role added or removed

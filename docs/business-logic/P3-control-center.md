@@ -16,7 +16,7 @@
 4. Derive the type's fields locally, no fetch (R17)
 5. Save (commit)
 6. Run the type's after-syncs (R17): Sync: Anime rebuilds seasonal rows; most others add new values to the system options [rule → R17]
-7. Result shown: green success; yellow "<name> saved, but: <reasons>" when a source failed or warned, with what the other sources wrote kept
+7. Result shown: green success; yellow "\<name\> saved, but: \<reasons\>" when a source failed or warned, with what the other sources wrote kept
 
 - Crash before the commit → this Autofill's writes rolled back; the saved entry stands
 - Crash in an after-sync → fetched values already committed, result still shown as an error
@@ -176,7 +176,7 @@
 - Each step its own log row under the Calculate All row; Details carry sequel counts, the no-owner line, cast and display-name counts, missing / unused cover counts
 - Seeded sequels: toast and log report relations created, franchises given sequels, groups skipped for a tie
 - Book sync, no installation owner: the count reported by name in the toast and the log
-- Failed step: its uncommitted changes rolled back, row logged Failed, run stops; Calculate All logged Failed "<step>: <error>"
+- Failed step: its uncommitted changes rolled back, row logged Failed, run stops; Calculate All logged Failed "\<step\>: \<error\>"
 - Post-processing and Sync commit type by type, so a failure keeps the types already done
 - Success toast: "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part)." + the no-owner line
 - Failure toast: "Error: An unexpected server error occurred."; the step only in the log
@@ -284,7 +284,7 @@
 - Not logged
 - Base rate: no input box
 
-1. Browser checks: each filled box > 0, else "<CODE> needs a rate greater than zero."; at least one, else "Enter at least one rate."
+1. Browser checks: each filled box > 0, else "\<CODE\> needs a rate greater than zero."; at least one, else "Enter at least one rate."
 2. Toast "Exchange rates updated."; any refusal → "Failed to save exchange rates"
 
 ## Entries without a franchise
@@ -318,8 +318,8 @@
 
 - Fill box's type list: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, Studio, Person (MAL), Person (TMDB), Character, H-Comic, H-Game, Hentai
 - Replace box's type list: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Game, H-Comic, H-Game, Hentai
-- Status line "[n/total] Processing: <entry>", restarting per type under Fill All / Replace All
-- Type done: status line "<Type> complete." with counts of entries failed and skipped for a rate limit; green toast "Pipeline streaming completed."; log reloads
+- Status line "[n/total] Processing: \<entry\>", restarting per type under Fill All / Replace All
+- Type done: status line "\<Type\> complete." with counts of entries failed and skipped for a rate limit; green toast "Pipeline streaming completed."; log reloads
 - Fill All / Replace All done: "Fill All and Backup completed." / "Replace All and Backup completed.", plus "N entries failed; their names are in the log."
 - Fill / Replace crash: red status line "Error: …", no toast, no log reload
 - Replace with no linked entries: Success row with 0 rows; the page stays on "Initiating connection…"
@@ -349,7 +349,7 @@
 | Done, rows not restored or ambiguous names | Green "Pull complete."; Pull All row Failed, one-tab row Success | — |
 | Done, label / account tabs skipped | Green; skip in Details only | — |
 | Tab Google would not serve | Red "Pull failed: Full Pull Pipeline incomplete. Tabs not pulled: …" | — |
-| Other error | Red "Pull failed: Pull failed on tab <Tab>: …" | Red "Backup failed: …" |
+| Other error | Red "Pull failed: Pull failed on tab \<Tab\>: …" | Red "Backup failed: …" |
 | Refused | Yellow, the refusal | Yellow, the refusal |
 | Connection lost | Yellow "Lost contact with the pull. It keeps running on the server; …" | Yellow "Lost contact with the backup. …" |
 

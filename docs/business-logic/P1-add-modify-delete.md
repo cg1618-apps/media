@@ -86,7 +86,7 @@
 10. Cast written (types with a cast)
 11. Autofill (the single-entry Replace) run, entry re-read; not logged in Data History
 12. Toast: green success; yellow with the source's reason when a source failed or warned; yellow "Saved, but autofill failed: … - run Autofill later." when the route or the re-read failed
-13. Form reset; "Added: <name>" banner with the entry's notes panel; 待補充 mark saved
+13. Form reset; "Added: \<name\>" banner with the entry's notes panel; 待補充 mark saved
 
 ## Add: what the server does on create
 
@@ -171,7 +171,7 @@
 | H-Game | CN or EN; franchise | Main; Might Play | IGDB | PATCH | Copies; vocabularies checked; label kept [rule → R13, R7, R8] |
 | Hentai | CN or EN; franchise | Not Yet Aired; Might Watch | None | PATCH | Vocabularies checked; label kept [rule → R7, R8] |
 
-- Add's toast: "Entry appended and enriched successfully." (Anime), "Anime movie appended and enriched successfully.", else "<Type> appended successfully."
+- Add's toast: "Entry appended and enriched successfully." (Anime), "Anime movie appended and enriched successfully.", else "\<Type\> appended successfully."
 - Anime Modify: season and part read back from the stored "Season N Part M"; broadcast time as HH:MM
 - H-Comic: each region shows its own name field only (JP or KR)
 - H-Comic: Modify shows animation status read-only, left out of the save, while a hentai adapts it

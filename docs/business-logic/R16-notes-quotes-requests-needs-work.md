@@ -39,7 +39,7 @@
 
 - Add, or Save while editing
     1. Both trimmed; empty title or body → refused; title cannot start with the internal key prefix
-    2. Add: title already in use → refused ("An announcement titled '<t>' already exists.")
+    2. Add: title already in use → refused ("An announcement titled '\<t\>' already exists.")
     3. Edit: original title must still exist; renaming onto another's title → refused
 - Stored as system configs → travel through «Backup» and «Pull All»; not logged
 
