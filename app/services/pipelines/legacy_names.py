@@ -1,37 +1,21 @@
 """
 Names a sheet written before a rename still carries, and what they became.
 
-Backup writes only the current names. A sheet in Google Drive is as old as its
-last Backup, though, so Pull reads an older one by mapping the old names onto
-the new ones before anything parses a row: a tab under its old title, a header
-under its old name (pull.RENAMED_COLUMNS) and a cell value in its old spelling
-(legacy_cell_values below).
+Backup writes only the current names, and deletes every tab it does not
+write, so the sheet's tabs carry the current titles. A sheet in Google Drive
+is still as old as its last Backup, though, so Pull reads an older header
+under its old name (pull.RENAMED_COLUMNS) and an older cell value in its old
+spelling (legacy_cell_values below), mapping both onto the new ones before
+anything parses a row.
 
-The main rename here is Novel becoming Book: the tabs `Novel`, `Novel Unit`
-and `User Novel Unit Rating`, the media-type key `novel`, the franchise type
-`Novel`, the cover folder `novel/`, the two per-type system_configs keys and
-the fields inside them, and the old `type` vocabulary. The others only
-retitle tabs whose columns kept their names: `Studio Relation` became
-`Company Relation` once a publisher could be either end, and the four
-`Watch Order …` tabs became `Order …` once an order could mix watching,
-reading and playing.
+The rename here is Novel becoming Book: the media-type key `novel`, the
+franchise type `Novel`, the cover folder `novel/`, the two per-type
+system_configs keys and the fields inside them, and the old `type`
+vocabulary.
 """
 
 import json
 from typing import Any, Optional
-
-# Current tab name -> the titles an older sheet may carry it under, tried in
-# order when the current tab is missing or empty.
-LEGACY_TAB_NAMES: dict[str, tuple[str, ...]] = {
-    "Book": ("Novel",),
-    "Book Unit": ("Novel Unit",),
-    "User Book Unit Rating": ("User Novel Unit Rating",),
-    "Company Relation": ("Studio Relation",),
-    "Order List": ("Watch Order List",),
-    "Order Section": ("Watch Order Section",),
-    "Order Item": ("Watch Order Item",),
-    "Order Follow": ("Watch Order Follow",),
-}
 
 OLD_MEDIA_TYPE = "novel"
 MEDIA_TYPE = "book"

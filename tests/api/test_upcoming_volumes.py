@@ -361,7 +361,6 @@ def sheet(monkeypatch):
 
     def _install(tabs: dict):
         monkeypatch.setattr(pull, "get_all_raw_rows", lambda tab: tabs.get(tab, []))
-        monkeypatch.setattr(pull, "sheet_tab_titles", lambda: frozenset(tabs))
 
     return _install
 

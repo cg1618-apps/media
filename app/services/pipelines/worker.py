@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # Writing the database to the sheet: the web app's Backup, Fill All / Replace
 # All's Auto Backup, and the nightly `deploy/backup/sheets.sh`.
 BACKUP_LOCK_KEY = 1618_0001
-# Writing the sheet into the database: Pull All and single-tab Pull.
+# Writing the sheet into the database: Pull All and an area Pull.
 PULL_LOCK_KEY = 1618_0002
 
 Emit = Callable[[dict], None]

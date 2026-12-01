@@ -42,7 +42,7 @@ def test_no_bulk_replace_for_the_types_that_have_none(media):
 
 def test_orchestrators_and_pull_routes_exist():
     r = routes()
-    for path in ("/fill/all", "/replace/all", "/backup", "/pull", "/pull/{tab_name}",
+    for path in ("/fill/all", "/replace/all", "/backup", "/pull", "/pull/areas", "/pull/areas/{area}",
                  "/calculate/all", "/check/duplicates", "/check/remarks"):
         assert ("POST", f"/api/data-control{path}") in r or ("GET", f"/api/data-control{path}") in r, path
 

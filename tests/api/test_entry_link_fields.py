@@ -138,7 +138,7 @@ def test_anime_carries_the_label_tag_and_its_sheet_column(client, db_session):
 
     headers = credits_service.sheet_link_headers("anime")
     values = credits_service.sheet_link_values(db_session, "anime", a)
-    assert values[headers.index("label")] == "會跳OP, 很多福利"
+    assert values[headers.index("label")] == '["會跳OP", "很多福利"]'
 
 
 def test_anime_serves_no_quality_field_or_sheet_column(client, db_session):

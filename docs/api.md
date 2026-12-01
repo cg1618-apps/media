@@ -2562,7 +2562,7 @@ The per-type Fill / Replace routes are **generated** from `PIPELINES` (`app/serv
 ### Clean — find and delete rows the sheet has forgotten
 
 Pull only inserts and updates, so an entry deleted on one machine survives every
-Pull All on the other. Clean is the reviewed diff-and-delete that fixes that.
+Pull on the other. Clean is the reviewed diff-and-delete that fixes that.
 Full behaviour: [data-actions.md](data-actions.md) section 8.
 
 | Method | Path | Description |
@@ -2634,13 +2634,10 @@ see [authorization.md](authorization.md) for why that is accepted.
 
 | Method | Path               | Description                                                                                   |
 | ------ | ------------------ | --------------------------------------------------------------------------------------------- |
-| `POST` | `/backup`          | Backup entire DB to Google Sheets. Streams SSE progress (one event per tab, then `success` / `error`); **409** while another Backup or a Pull runs. The Backup finishes and logs even if the client disconnects. |
-| `POST` | `/pull`            | Pull all tabs from Google Sheets, entities before entries (System Options → System Option Scope → Person → Person Role → Studio → System Configs → Collection → Franchise → Series → Anime → ...). Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event, or `{status: "error", message}`); **409** while another Pull or a Backup runs. The Pull finishes and logs even if the client disconnects. See `external-sources/README.md` for the full order and why Backup must run before Pull. |
-| `POST` | `/pull/manga`      | Pull Manga tab from Google Sheets. Streams SSE like `/pull/{tab_name}`.                       |
-| `POST` | `/pull/book`       | Pull Book tab from Google Sheets (its older title `Novel` when `Book` is empty and the sheet has one - see [data-actions.md](data-actions.md)). Streams SSE like `/pull/{tab_name}`. |
-| `POST` | `/pull/comic`      | Pull Comic tab from Google Sheets. Streams SSE like `/pull/{tab_name}`.                       |
-| `POST` | `/pull/cartoon`    | Pull Cartoon tab from Google Sheets. Streams SSE like `/pull/{tab_name}`.                      |
-| `POST` | `/pull/{tab_name}` | Pull a single tab by name. Streams SSE: one `processing` event (1/1), then the tab's result dict (`success` with `processed` / `rows_added` / `rows_updated`, `skipped`, or `error` with `message`) as the last event; **409** as `/pull`. An unknown tab name is **400** (`Unknown tab: …`) before the stream begins. The four literal `/pull/<type>` routes above are generated from `MEDIA_TYPE_FOR_TAB` for manga/book/comic/cartoon and declared before this one. |
+| `POST` | `/backup`          | Backup entire DB to Google Sheets: every tab overwritten, every tab not on the list deleted, the `Backup Info` marker written first and last. Streams SSE progress (one event per tab, then `success`, `warning` - a tab skipped because its table is empty here and the sheet's tab is not - or `error`); **409** while another Backup or a Pull runs. An empty `Media` table refuses the whole Backup (`error`, nothing written). The Backup finishes and logs even if the client disconnects. |
+| `POST` | `/pull`            | Pull all tabs from Google Sheets in restore order, as upserts. Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event - `status` `success`, or `warning` with `message` "Pull completed with warnings: …" - or `{status: "error", message}`, which is also the answer for a sheet whose last Backup started and did not complete); **409** while another Pull or a Backup runs. The Pull finishes and logs even if the client disconnects. See [external-sources/google-sheets.md](external-sources/google-sheets.md). |
+| `GET`  | `/pull/areas`      | The areas `/pull/areas/{area}` takes, in the order the admin page offers them: `[{key, label, tabs}]` - the twelve entry types, `groups`, `orders`, `options`, `system-configs`, `seasonal`. A gated type's area is listed only for a session that may see the type. |
+| `POST` | `/pull/areas/{area}` | Pull one area: its parent tabs whole, its own tabs, and its child tabs filtered to the rows that cite the area's rows. Streams SSE like `/pull`, and the result lists the `tabs` it pulled. An unknown area - a gated type's, for a session that may not see it - is **400** (`Unknown pull area: …`) before the stream begins; **409** as `/pull`. |
 
 ### Calculate
 
@@ -2709,9 +2706,9 @@ members who are not admins. See that section.
 | `DELETE` | `/logs`          | Delete every run except the 10 most recent, and their operations with them; operations do not count toward the ten. Returns `{deleted: int}`, the runs deleted. |
 | `DELETE` | `/logs/{log_id}` | Delete a single log entry by integer ID, and its operations with it. |
 
-Fill All, Replace All, Pull All and Calculate All each log one row per
-operation as it finishes (`Fill Anime`, ..., the closing `Backup`; `Pull
-Anime`, ...; `Post-processing`, ..., `Check Cover Images`), then their own
+Fill All, Replace All, Pull All, an area Pull and Calculate All each log one
+row per operation as it finishes (`Fill Anime`, ..., the closing `Backup`;
+`Pull Anime`, ...; `Post-processing`, ..., `Check Cover Images`), then their own
 row once the outcome is known, and point the operations' `parent_id` at it.
 A run that fails or is aborted keeps the operations it finished.
 

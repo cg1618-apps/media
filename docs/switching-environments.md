@@ -1,6 +1,6 @@
 # Switching between development environments
 
-Last verified: 2026-11-25
+Last verified: 2026-12-01
 
 ## What this is for
 
@@ -12,7 +12,8 @@ local secrets.
 
 Read this before you stop work on one machine and before you start work on the
 other. Setup of a machine from scratch is [setup-local.md](setup-local.md); the
-Backup and Pull actions themselves are [data-actions.md](data-actions.md).
+Backup and Pull actions themselves are
+[external-sources/google-sheets.md](external-sources/google-sheets.md).
 
 ---
 
@@ -237,39 +238,31 @@ once no tree there is on a branch older than the per-run databases.
 | Thing | Channel | Notes |
 |---|---|---|
 | Code, migrations, docs | git (`origin`) | commit + push before leaving; pull on arrival |
-| Database contents | Google Sheets | **Backup** writes local DB → sheet; **Pull All** writes sheet → local DB |
+| Database contents | Google Sheets | **Backup** writes local DB → sheet; **Pull All** upserts sheet → local DB |
 | `.env`, `credentials.json` | **nothing** | per-machine, gitignored; never commit them. Deliberately different per machine: **company** sets `STEAM_ENABLED=false` and leaves `STEAM_API_KEY` / `STEAM_ID` unset, because the company network inspects TLS to Steam's hosts and would log the key from the Web API's URL; **home** omits the line entirely (the default is `true`) so prices, Metacritic and playtime all fill. Nothing else about the two files should diverge — see [external-sources/README.md](external-sources/steam.md#turning-steam-off-entirely) |
 | `CLAUDE.local.md` | **nothing** | per-machine notes for Claude Code, gitignored. Each machine holds its own and each one names the machine it is on — home says home, company says company — so a copied file is worse than a missing one. Keep it to what identifies the machine; everything else about the pair belongs in this page |
 | `venv/`, `node_modules/`, `frontend_dist/` | **nothing** | rebuilt locally on each machine |
 | Cover images (`static/covers/`) | **nothing** | Local disk is the only cover storage there is, and the folder is gitignored, so each machine holds its own copy (a few hundred MB). They are not in the sheet either. Rebuild them where they are missing with `/system` → Calculate → **download missing covers**, which re-runs the autofills for every row whose file is gone |
 | Accounts and everybody's list rows | Google Sheets | the `Users` and `User Media List` tabs. **Passwords do not travel** — an account restored here needs a password set at `/users` before it can be logged into |
-| Roles and their grants | **nothing** | `ensure_rbac_seed` recreates the five roles anywhere, and `ensure_shared_accounts` the two shared accounts; a grant removed by hand is per-machine. Content labels are code, and which entries, collections, franchises and series carry them does travel — see [data-actions.md](data-actions.md#2-sheet-tab-registry-tabspy) |
+| Roles and their grants | **nothing** | `ensure_rbac_seed` recreates the five roles anywhere, and `ensure_shared_accounts` the two shared accounts; a grant removed by hand is per-machine. Content labels are code, and which entries, collections, franchises and series carry them does travel — see [google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy) |
 
 ### The one hard rule
 
-**The Note tab changed shape in the notes rework, and Pull cannot tell.** The
-`note` table gained `parent_id` and `fields`, so the tab gained two columns;
-and eleven sections changed shape, so the rows themselves are written
-differently. Pull matches columns by header name and writes what it finds, so a
-Pull from a sheet backed up **before** that release would put note rows back in
-their old shape: `entries` values on sections that are `structured` now (which
-validation refuses the next time anybody edits the row), and `side_quests` rows
-under a section key the registry no longer has (which nothing renders).
-
-Neither is loud. The rows restore, the page loads, and the damage shows up one
-edit later. **Run a Backup from the machine holding the newer data before any
-Pull**, which rewrites every tab in the current shape and is the only thing
-that clears this.
-
 **Google Sheets holds exactly one version of the data.** Backup overwrites every
-tab; Pull All overwrites every table. So:
+tab and deletes every tab it does not write. Pull is an **upsert**: every row
+the sheet carries updates its local copy or is inserted, and a row only this
+database holds is left alone - nothing a Pull does deletes a row, and only
+[Clean](data-actions.md#8-clean-delete-rows-the-sheet-has-forgotten) removes
+the rows the sheet has forgotten. So:
 
 - Back up **from** the machine whose database is newer, *before* touching the
   other machine's database.
-- Never run Pull All on a machine that holds unsaved data changes — it replaces
-  them with the sheet.
+- Never run Pull All on a machine that holds unsaved data changes — every row
+  the sheet also carries is overwritten with the sheet's values.
 - If both databases were edited since the last backup, stop and reconcile by
   hand. There is no merge.
+- Pull refuses a sheet whose last Backup started and did not complete (its
+  `Backup Info` tab says so). Run Backup again on the machine it came from.
 
 ### Refreshing a development database from production
 
@@ -277,7 +270,8 @@ Production backs itself up to **its own** spreadsheet every night at 04:10
 (`media-sheets`, [deployment-selfhost.md](deployment-selfhost.md#backups)), so
 that sheet holds production's data as of last night. A development machine
 reads it through `GOOGLE_PULL_SHEET_ID` and never through `GOOGLE_SHEET_ID`:
-the second is also where Backup writes, and Backup overwrites every tab.
+the second is also where Backup writes, and Backup overwrites every tab and
+deletes every tab it does not write.
 
 1. Add `GOOGLE_PULL_SHEET_ID=<the production sheet's id>` to this machine's
    `.env` (the id is `GOOGLE_SHEET_ID` in the box's `.env`). The production
@@ -286,9 +280,10 @@ the second is also where Backup writes, and Backup overwrites every tab.
    step 17); if Pull reports it cannot open the sheet, share it with this
    machine's service account, as Viewer - reading is all it needs.
 2. `alembic upgrade head`, then restart uvicorn so the setting is read.
-3. `/system` → **Pull All**. It replaces every local table with production's,
-   so anything changed only on this machine is gone. Clean now diffs against
-   production's sheet too.
+3. `/system` → **Pull All**. Every row production's sheet carries overwrites
+   its local copy, so a change made here to such a row is gone; a row only
+   this machine holds stays until Clean removes it, and Clean now diffs
+   against production's sheet too.
 4. Remove the line (or leave it, while this machine only ever mirrors
    production). A **Backup** from here still writes the development sheet.
 
@@ -381,11 +376,11 @@ picture.
    > Your own admin account is unaffected: Pull matches by `username` and
    > never overwrites an existing account's password.
    >
-   > Check the `Pull All` row in the admin log afterwards. A red row saying
-   > *"completed with N unresolved reference(s)"* means those rows did **not**
-   > restore - a role, a username or an entry the sheet named that this
-   > database does not have. See
-   > [data-actions.md](data-actions.md#32-pull-all--execute_pull_alldb-action_type).
+   > Check the `Pull All` row in the admin log afterwards. A `Partial` row
+   > saying *"Pull completed with warnings: N unresolved reference(s)"* means
+   > those rows did **not** restore - a role, a username or an entry the sheet
+   > named that this database does not have. See
+   > [google-sheets.md](external-sources/google-sheets.md#pull-all--execute_pull_all).
 6. If `static/covers/` still holds loose `<uuid>.jpg` files rather than
    owner-typed folders, run
    `venv/Scripts/python.exe -m scripts.migrate_cover_layout` and then the same

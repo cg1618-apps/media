@@ -1,5 +1,6 @@
 """Backup pipeline: dump the database to Google Sheets."""
 
+import json
 import logging
 import threading
 from typing import Callable, Optional
@@ -7,13 +8,20 @@ from typing import Callable, Optional
 from sqlalchemy.orm import Session
 
 from app.database import get_taipei_now
+from app.models import Media
 from app.services.domain.character_tags import (
     character_tag_sheet_headers,
     character_tag_sheet_rows,
 )
 from app.services.domain.credits import sheet_link_headers, sheet_link_rows
-from app.services.integrations.sheets import bulk_overwrite_sheet
-from app.services.pipelines.tabs import SHEET_TABS
+from app.services.integrations.sheets import (
+    BACKUP_INFO_TAB,
+    WouldBlankTab,
+    bulk_overwrite_sheet,
+    delete_unlisted_tabs,
+)
+from app.services.pipelines.marker import marker_matrix
+from app.services.pipelines.tabs import SHEET_TABS, TAB_NAMES
 from app.services.pipelines.worker import (
     BACKUP_LOCK_KEY,
     PULL_LOCK_KEY,
@@ -43,6 +51,10 @@ class BackupAlreadyRunning(AlreadyRunning):
     """Another Backup, or a Pull, holds the sheet; this one was refused before writing."""
 
 
+class EmptyDatabase(RuntimeError):
+    """The Media table is empty: this is not the database the sheet backs up."""
+
+
 def claim_backup() -> Claim:
     return claim(
         BACKUP_LOCK_KEY,
@@ -62,8 +74,14 @@ def execute_backup(
     log_ids: Optional[list] = None,
 ) -> dict:
     """
-    Retrieves the entire PostgreSQL database and permanently overwrites
-    the target tabs in Google Sheets dynamically based on the DB schema.
+    Writes every table to its tab of the backup sheet, deletes every tab that
+    is not on the list, and brackets the run with the Backup Info marker:
+    "started at" first, "completed at" last.
+
+    A tab whose table is empty here while the sheet's tab holds data is
+    skipped and reported (status "warning"); the rest are still written. An
+    empty Media table refuses the whole Backup (EmptyDatabase) before
+    anything is written.
 
     `log_ids`, when given, receives the id of the row this Backup logs, so a
     batch run that ends in a Backup (Fill All, Replace All) can link it.
@@ -124,48 +142,46 @@ def _write_backup(
     started_at = get_taipei_now()
 
     try:
+        # The wrong-database guard. An empty Media table is never this
+        # installation's catalogue - it is an empty worktree database or the
+        # wrong DATABASE_URL - and backing it up would leave the sheet's
+        # catalogue tabs as they are but rewrite every other one around them.
+        if db.query(Media.system_id).first() is None:
+            raise EmptyDatabase(
+                "Refusing to back up: the Media table is empty, so this "
+                "database is not the one the sheet backs up (an empty worktree "
+                "database, or the wrong DATABASE_URL). Nothing was written."
+            )
+
+        started = started_at.isoformat()
+        bulk_overwrite_sheet(BACKUP_INFO_TAB, marker_matrix(started))
+
         # One block per tab, driven by the registry Pull restores from, so the
         # two can never disagree about a tab's name, columns or order. Entry
         # tabs append their credit/tag columns AFTER the plain model columns
         # (Pull matches by header NAME, never position - see
         # credit_roles.LEGACY_SHEET_COLUMN for why the headers never change).
+        skipped: list[str] = []
         total = len(SHEET_TABS)
         for index, tab in enumerate(SHEET_TABS, start=1):
             if on_progress:
                 on_progress(tab.name, index, total)
-            rows = tab.rows(db)
-            # ONE filtered column-name list drives both the header row and
-            # every value row (format_model_for_sheet's `columns` argument),
-            # so a column dropped here (Media Source's option_id) can never
-            # go missing from only one of the two and misalign every row.
-            kept_columns = [
-                c.name
-                for c in tab.model.__table__.columns
-                if c.name not in tab.drop_columns
-            ]
-            headers = kept_columns + [name for name, _fn in tab.extra_columns]
-            matrix = []
-            for r in rows:
-                row_values = format_model_for_sheet(r, columns=kept_columns)
-                row_values += [
-                    format_for_sheet(fn(r, db)) for _name, fn in tab.extra_columns
-                ]
-                matrix.append(row_values)
-            if tab.media_type:
-                headers += sheet_link_headers(tab.media_type)
-                for row, links in zip(matrix, sheet_link_rows(db, tab.media_type, rows)):
-                    row.extend(links)
-            if tab.character_tags:
-                headers += character_tag_sheet_headers()
-                for row, tags in zip(matrix, character_tag_sheet_rows(db, rows)):
-                    row.extend(tags)
-            bulk_overwrite_sheet(tab.name, [headers] + matrix)
+            try:
+                bulk_overwrite_sheet(tab.name, _tab_matrix(db, tab))
+            except WouldBlankTab as e:
+                # An empty table over a tab that holds data: that tab keeps
+                # its older copy, and the rest are still backed up.
+                logger.warning("Backup skipped '%s': %s", tab.name, e)
+                skipped.append(tab.name)
 
-        logger.info("Backup Pipeline completed successfully.")
-        sink.append(log_data_control(
-            db, "Backup", "Backup", action_type, "Success", started_at=started_at
-        ))
-        return {"status": "success", "message": "All tabs backed up to Google Sheets"}
+        deleted = delete_unlisted_tabs(set(TAB_NAMES) | {BACKUP_INFO_TAB})
+        if deleted:
+            logger.info("Backup deleted tabs it does not write: %s", ", ".join(deleted))
+
+        bulk_overwrite_sheet(
+            BACKUP_INFO_TAB,
+            marker_matrix(started, get_taipei_now().isoformat(), skipped),
+        )
     except Exception as e:
         logger.error("Backup failed: %s", e)
         sink.append(
@@ -175,3 +191,61 @@ def _write_backup(
             )
         )
         raise e
+
+    details = json.dumps({"skipped_tabs": skipped, "deleted_tabs": deleted})
+    if skipped:
+        message = (
+            f"Backup completed with warnings: {len(skipped)} tab(s) skipped, "
+            "because the table is empty here and the sheet's tab is not: "
+            + ", ".join(skipped)
+        )
+        logger.warning(message)
+        sink.append(log_data_control(
+            db, "Backup", "Backup", action_type, "Partial",
+            error_message=message, details_json=details, started_at=started_at,
+        ))
+        return {
+            "status": "warning",
+            "message": message,
+            "skipped_tabs": skipped,
+            "deleted_tabs": deleted,
+        }
+
+    logger.info("Backup Pipeline completed successfully.")
+    sink.append(log_data_control(
+        db, "Backup", "Backup", action_type, "Success",
+        details_json=details, started_at=started_at,
+    ))
+    return {
+        "status": "success",
+        "message": "All tabs backed up to Google Sheets",
+        "skipped_tabs": [],
+        "deleted_tabs": deleted,
+    }
+
+
+def _tab_matrix(db: Session, tab) -> list[list]:
+    """One tab's header row and value rows, as Backup writes them."""
+    rows = tab.rows(db)
+    # ONE filtered column-name list drives both the header row and every
+    # value row (format_model_for_sheet's `columns` argument), so a column
+    # dropped here (Media Source's option_id) can never go missing from only
+    # one of the two and misalign every row.
+    kept_columns = [
+        c.name for c in tab.model.__table__.columns if c.name not in tab.drop_columns
+    ]
+    headers = kept_columns + [name for name, _fn in tab.extra_columns]
+    matrix = []
+    for r in rows:
+        row_values = format_model_for_sheet(r, columns=kept_columns)
+        row_values += [format_for_sheet(fn(r, db)) for _name, fn in tab.extra_columns]
+        matrix.append(row_values)
+    if tab.media_type:
+        headers += sheet_link_headers(tab.media_type)
+        for row, links in zip(matrix, sheet_link_rows(db, tab.media_type, rows)):
+            row.extend(links)
+    if tab.character_tags:
+        headers += character_tag_sheet_headers()
+        for row, tags in zip(matrix, character_tag_sheet_rows(db, rows)):
+            row.extend(tags)
+    return [headers] + matrix

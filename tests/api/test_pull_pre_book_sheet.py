@@ -1,11 +1,12 @@
 """
 Pull of a sheet written before Novel became Book.
 
-Backup writes only the new names, but the sheet in Google Drive is as old as
-its last Backup: its tabs are still titled Novel, Novel Unit and User Novel
-Unit Rating, their headers say novel_name_* / novel_id / release_date, and its
-cells say `novel`, `Novel` and the old type vocabulary. Pull reads it as if it
-were current (app/services/pipelines/legacy_names.py).
+Backup writes only the new names, and deletes every tab it does not write,
+so a sheet's tabs carry the current titles. Its headers and cells can still be
+older than the rename - novel_name_* / novel_id / release_date, and `novel`,
+`Novel` and the old type vocabulary - and Pull reads those as if they were
+current (app/services/pipelines/legacy_names.py). A tab under an old title
+(Novel, Novel Unit, User Novel Unit Rating) is never read.
 
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
@@ -32,7 +33,6 @@ def sheet(monkeypatch):
             return tabs.get(tab, [])
 
         monkeypatch.setattr(pull, "get_all_raw_rows", rows)
-        monkeypatch.setattr(pull, "sheet_tab_titles", lambda: frozenset(tabs))
         return read
 
     return _install
@@ -47,9 +47,9 @@ def _book_tab(book_id, extra_headers=(), extra=()):
     ]
 
 
-def test_an_old_novel_tab_restores_as_book(db_session, sheet):
+def test_an_old_book_tab_restores_as_book(db_session, sheet):
     book_id = uuid.uuid4()
-    read = sheet({"Novel": _book_tab(book_id)})
+    read = sheet({"Book": _book_tab(book_id)})
 
     result = pull.execute_pull_specific(db_session, "Book", log_action=False)
 
@@ -57,7 +57,7 @@ def test_an_old_novel_tab_restores_as_book(db_session, sheet):
     assert result["rows_added"] == 1
     # No header of the old tab reads as a stale column.
     assert result["unresolved_refs"] == []
-    assert read == ["Book", "Novel"]
+    assert read == ["Book"]
     book = db_session.get(models.Book, book_id)
     assert (book.book_name_en, book.book_name_cn) == ("Old Sheet Book", "舊表")
     assert book.type == "輕小說"
@@ -68,13 +68,13 @@ def test_an_old_novel_tab_restores_as_book(db_session, sheet):
     assert franchise.franchise_name_en == "Pre-Rename Franchise"
 
 
-def test_the_old_unit_tab_restores_under_its_new_name(db_session, sheet):
+def test_an_old_unit_tab_restores(db_session, sheet):
     book_id = uuid.uuid4()
     unit_id = uuid.uuid4()
     sheet(
         {
-            "Novel": _book_tab(book_id),
-            "Novel Unit": [
+            "Book": _book_tab(book_id),
+            "Book Unit": [
                 ["system_id", "novel_id", "unit_kind", "position", "unit_key"],
                 [str(unit_id), str(book_id), "volume", "1", "Vol 1"],
             ],
@@ -90,9 +90,9 @@ def test_the_old_unit_tab_restores_under_its_new_name(db_session, sheet):
     assert (unit.book_id, unit.unit_key) == (book_id, "Vol 1")
 
 
-def test_a_current_tab_wins_over_a_stale_old_one(db_session, sheet):
-    """A sheet backed up after the rename may still hold the old tab beside the
-    new one; the old one is stale and must not be read."""
+def test_a_tab_under_an_old_title_is_never_read(db_session, sheet):
+    """Backup deletes the tabs it does not write, so a Novel tab beside Book
+    is a leftover: Pull reads the current title and nothing else."""
     book_id = uuid.uuid4()
     read = sheet(
         {
@@ -107,22 +107,18 @@ def test_a_current_tab_wins_over_a_stale_old_one(db_session, sheet):
     pull.execute_pull_specific(db_session, "Book", log_action=False)
 
     assert read == ["Book"]
-    book = db_session.get(models.Book, book_id)
-    assert (book.book_name_en, book.type, book.release_date_jp, book.release_date_tw) == (
-        "Current Book", "網路小說", "2020", "2021",
-    )
     assert db_session.query(models.Book).count() == 1
 
 
-def test_an_old_title_the_sheet_lacks_is_never_read(db_session, sheet):
-    """Mirror of the alias: reading a missing title would create it on the
-    backup sheet, so it is asked for only when the sheet lists it."""
-    read = sheet({"Anime": [["anime_name_en"], ["x"]]})
+def test_an_empty_current_tab_does_not_fall_back_to_an_old_title(db_session, sheet):
+    """The mirror: the Novel tab holds the only rows, and still is not read."""
+    read = sheet({"Novel": _book_tab(uuid.uuid4())})
 
     result = pull.execute_pull_specific(db_session, "Book", log_action=False)
 
-    assert result["status"] == "success"
+    assert result["processed"] == 0
     assert read == ["Book"]
+    assert db_session.query(models.Book).count() == 0
 
 
 def test_franchise_and_config_cells_are_renamed(db_session, sheet):

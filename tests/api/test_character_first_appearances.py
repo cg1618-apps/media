@@ -14,6 +14,9 @@ from sqlalchemy import text
 from app import models
 from app.services.pipelines import backup, pull
 
+# Backup refuses an empty Media table; see conftest.backup_ready.
+pytestmark = pytest.mark.usefixtures("backup_ready")
+
 FIRSTS = {
     "first_mention": "第1卷 第3章",
     "first_appearance": "1-13",

@@ -63,13 +63,16 @@ def test_pull_all_streams_one_progress_event_per_tab_then_its_result(
     progress = [e for e in events if e["status"] == "processing"]
     assert [e["current_entry"] for e in progress] == list(pull.TABS_IN_ORDER)
     assert progress[-1]["processed"] == progress[-1]["total"] == len(pull.TABS_IN_ORDER)
-    # The last event is the result the JSON response used to carry.
+    # The last event is the run's result. owner_client lacks admin.authz, so
+    # the authorization tabs are skipped - a warning, not a failure.
     final = events[-1]
-    assert final["status"] == "success"
+    assert final["status"] == "warning"
+    assert final["message"].startswith("Pull completed with warnings:")
     assert set(final["details"]) <= set(pull.TABS_IN_ORDER)
     assert final["unresolved_refs"] == []
+    assert len(final["skipped_tabs"]) == len(pull.AUTHZ_TABS)
     assert read == [t for t in pull.TABS_IN_ORDER if t not in pull.AUTHZ_TABS]
-    assert [r.status for r in _pull_all_rows(db_session)] == ["Success"]
+    assert [r.status for r in _pull_all_rows(db_session)] == ["Partial"]
 
 
 def test_pull_all_streams_an_error_event_when_a_tab_is_unreadable(
@@ -89,26 +92,25 @@ def test_pull_all_streams_an_error_event_when_a_tab_is_unreadable(
     assert [r.status for r in _pull_all_rows(db_session)] == ["Failed"]
 
 
-def test_one_tab_streams_its_progress_then_its_counts(
+def test_an_area_streams_its_progress_then_the_tabs_it_pulled(
     owner_client, read, worker_uses_test_session
 ):
-    events = _events(owner_client.post("/api/data-control/pull/System Options").text)
+    events = _events(owner_client.post("/api/data-control/pull/areas/options").text)
 
-    assert events[0] == {
-        "status": "processing", "current_entry": "System Options",
-        "processed": 1, "total": 1,
-    }
-    assert events[-1] == {
-        "status": "success", "processed": 0, "rows_added": 0, "rows_updated": 0,
-    }
-    assert read == ["System Options"]
-
-
-def test_a_type_shortcut_streams_the_same_way(owner_client, read, worker_uses_test_session):
-    events = _events(owner_client.post("/api/data-control/pull/manga").text)
-
-    assert events[0]["current_entry"] == "Manga"
+    options = ["System Options", "System Option Scope", "System Option Usage", "System Option Alias"]
+    assert [e["current_entry"] for e in events[:-1]] == options
+    assert events[0]["total"] == len(options)
     assert events[-1]["status"] == "success"
+    assert events[-1]["tabs"] == options
+    assert read == options
+
+
+def test_an_entry_area_streams_the_same_way(owner_client, read, worker_uses_test_session):
+    events = _events(owner_client.post("/api/data-control/pull/areas/manga").text)
+
+    assert "Manga" in [e.get("current_entry") for e in events]
+    # owner_client lacks admin.authz: Users and the label tabs are skipped.
+    assert events[-1]["status"] == "warning"
 
 
 def test_a_failing_tab_ends_the_stream_with_its_error(
@@ -119,22 +121,23 @@ def test_a_failing_tab_ends_the_stream_with_its_error(
 
     monkeypatch.setattr(pull, "get_all_raw_rows", outage)
 
-    events = _events(owner_client.post("/api/data-control/pull/System Options").text)
+    events = _events(owner_client.post("/api/data-control/pull/areas/options").text)
 
     assert events[-1]["status"] == "error"
-    assert events[-1]["reason"] == "sheet_unavailable"
-    assert "503" in events[-1]["message"]
+    assert "Tabs not pulled: System Options" in events[-1]["message"]
 
 
-def test_an_unknown_tab_is_refused_before_anything_starts(owner_client, read):
-    res = owner_client.post("/api/data-control/pull/Bogus")
+def test_an_unknown_area_is_refused_before_anything_starts(owner_client, read):
+    res = owner_client.post("/api/data-control/pull/areas/Bogus")
 
     assert res.status_code == 400
-    assert "Unknown tab" in res.json()["detail"]
+    assert "Unknown pull area" in res.json()["detail"]
     pull.claim_pull().release()  # nothing was left holding the claim
 
 
-@pytest.mark.parametrize("path", ["/api/data-control/pull", "/api/data-control/pull/Anime"])
+@pytest.mark.parametrize(
+    "path", ["/api/data-control/pull", "/api/data-control/pull/areas/anime"]
+)
 def test_a_second_pull_is_refused_while_one_is_running(owner_client, read, path):
     claim = pull.claim_pull()
     try:
@@ -209,7 +212,7 @@ def test_the_claim_is_released_after_a_failed_run(
         raise RuntimeError("boom")
 
     monkeypatch.setattr(pull, "get_all_raw_rows", broken)
-    events = _events(owner_client.post("/api/data-control/pull/System Options").text)
+    events = _events(owner_client.post("/api/data-control/pull/areas/options").text)
 
     assert events[-1] == {"status": "error", "message": "boom"}
     pull.claim_pull().release()
@@ -218,7 +221,9 @@ def test_the_claim_is_released_after_a_failed_run(
 def test_a_started_pull_finishes_with_nobody_listening(db_session, read):
     """A dropped connection must not stop a Pull halfway: some tabs restored
     and some not is a worse state than either."""
-    worker = pull.start_pull(lambda: db_session, emit=lambda event: None)
+    worker = pull.start_pull(
+        lambda: db_session, emit=lambda event: None, may_restore_authz=True
+    )
     worker.join(timeout=30)
 
     assert not worker.is_alive()
@@ -233,15 +238,15 @@ def test_the_authz_tabs_restore_only_for_admin_authz(
 ):
     seen = {}
 
-    def fake_start(session_factory, emit, tab_name=None, **kwargs):
-        seen.update(kwargs, tab_name=tab_name)
+    def fake_start(session_factory, emit, area=None, **kwargs):
+        seen.update(kwargs, area=area)
         emit({"status": "success"})
 
     monkeypatch.setattr(dc, "start_pull", fake_start)
 
-    request.getfixturevalue(client_fixture).post("/api/data-control/pull/Users")
+    request.getfixturevalue(client_fixture).post("/api/data-control/pull/areas/anime")
 
-    assert seen["tab_name"] == "Users"
+    assert seen["area"] == "anime"
     assert seen["may_restore_authz"] is expected
 
 
@@ -249,7 +254,7 @@ def test_the_stream_sends_keepalives_while_a_tab_is_slow(owner_client, monkeypat
     monkeypatch.setattr(dc, "STREAM_KEEPALIVE_SECONDS", 0.05)
     release = threading.Event()
 
-    def slow_start(session_factory, emit, tab_name=None, **kwargs):
+    def slow_start(session_factory, emit, area=None, **kwargs):
         def run():
             release.wait(timeout=5)
             emit({"status": "success", "details": {}})

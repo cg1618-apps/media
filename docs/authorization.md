@@ -355,8 +355,8 @@ The matrix above is the grants; this is what holding one means.
   them would.
 - **`user` holds none of this block.** Writing the catalogue is what makes an
   account `super`; handling requests reads every account's requests; and
-  running a pipeline is refused because one Pull All overwrites every table,
-  accounts and role assignments included.
+  running a pipeline is refused because one Pull All rewrites every row the
+  sheet carries, accounts and role assignments included.
 
 ### What each mode lets a session SEE
 
@@ -423,7 +423,7 @@ not name is skipped and reported, and a known label's name and description are
 the code's whatever the sheet says. `role` and
 `role_permission` have no tab: `ensure_rbac_seed` recreates the five roles
 anywhere, but a grant removed by hand is per-machine. See
-[data-actions.md](data-actions.md#2-sheet-tab-registry-tabspy).
+[google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy).
 
 ## Permission catalog (code)
 
@@ -482,7 +482,7 @@ closed, say.
 
 `manage.pipelines` is separate from `manage.catalog` because the two carry
 very different blast radii: an account can fix a typo on an entry without being
-able to overwrite the entire database with a Pull All. `/api/auth/me`'s
+able to rewrite every row the sheet carries with a Pull All. `/api/auth/me`'s
 `is_admin` flag, which 394 call sites across the SPA read as "may this person
 edit the catalogue", means `manage.catalog` — so it is true for `super` and
 **false for the admin account**, which holds no `manage.catalog`. A control
@@ -650,7 +650,7 @@ by default.
   rows in `navigation.js`; `NotesContext.jsx` drops the two external sections
   without it, so neither renders nor fetches.
 - **They travel on the Users tab** with the rest of the account's settings
-  ([data-actions.md](data-actions.md)). A sheet without a feature's header
+  ([google-sheets.md](external-sources/google-sheets.md)). A sheet without a feature's header
   leaves the local value alone.
 
 ### Field groups
@@ -1656,7 +1656,7 @@ Two rules that are **not** this one:
   **Otherwise the answer is None, never the admin.** Every caller skips on
   None: Pull counts the rows it could not file and names them in its report
   (`no installation owner: N row(s) skipped` — see
-  [data-actions.md](data-actions.md)), and Calculate derives no reader's half.
+  [google-sheets.md](external-sources/google-sheets.md#the-installation-owner)), and Calculate derives no reader's half.
 - **`viewer_user_id`** — the non-raising companion for the two public paths
   that must show nothing per-user. It has no fallback either.
 

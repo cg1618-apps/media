@@ -6,10 +6,16 @@ keys. An out-of-order restore used to leave quiet orphans; it now raises a
 ForeignKeyViolation at the tab's commit and rolls back every row on that tab.
 For User Media List that is every user's entire list.
 
+Each tab also declares the tabs its rows cite (SheetTab.parents); the tests at
+the end hold those declarations to the models' foreign keys and to this order.
+
 Metadata only; no database.
 """
 
-from app.services.pipelines.tabs import TAB_NAMES
+import pytest
+
+from app.services.pipelines.tabs import SHEET_TABS, TAB_BY_NAME, TAB_NAMES
+from app.utils.credit_roles import credit_roles_for, tag_fields_for
 
 MEDIA_TABS = [
     "Anime", "Anime Movie", "Movies", "TV Shows", "Cartoons",
@@ -75,3 +81,75 @@ def test_needs_work_follows_every_owner_it_names():
     """needs_work's four owner columns are real FKs onto media and the tiers."""
     for tab in ("Collection", "Franchise", "Series", "Media"):
         assert _at(tab) < _at("Needs Work"), f"{tab} must precede Needs Work"
+
+
+# ---------------------------------------------------------------------------
+# The declared dependencies (SheetTab.parents) against the models and the order
+# ---------------------------------------------------------------------------
+
+# Foreign keys deliberately left undeclared: a collection's cover franchise
+# points FORWARD (collection and franchise cite each other), and no order
+# satisfies a cycle.
+UNDECLARED_FOREIGN_KEYS: frozenset[tuple[str, str]] = frozenset(
+    {("Collection", "Franchise")}
+)
+
+
+def _fk_parents(tab) -> set[str]:
+    by_table = {t.model.__table__.name: t.name for t in SHEET_TABS}
+    parents = {
+        by_table[fk.column.table.name]
+        for fk in tab.model.__table__.foreign_keys
+        if fk.column.table.name in by_table
+    }
+    parents.discard(tab.name)
+    return {p for p in parents if (tab.name, p) not in UNDECLARED_FOREIGN_KEYS}
+
+
+def _hand_declared(tab) -> set[str]:
+    """The links no foreign key states: an entry tab's credit and tag cells,
+    the Character tab's tag cells, and a casting's FK-less entry pair."""
+    if tab.media_type:
+        targets = {role.target for role in credit_roles_for(tab.media_type)}
+        tabs = {
+            {"person": "Person", "studio": "Studio", "publisher": "Publisher"}[t]
+            for t in targets
+        }
+        if tag_fields_for(tab.media_type):
+            tabs.add("System Options")
+        return tabs
+    return {
+        "Character": {"System Options"},
+        "Character Casting": {"Media"},
+    }.get(tab.name, set())
+
+
+def _declared(tab) -> set[str]:
+    return {link.parent for link in tab.parents} - {tab.name}
+
+
+@pytest.mark.parametrize("tab", SHEET_TABS, ids=lambda t: t.name)
+def test_every_foreign_key_is_declared_and_nothing_else_is(tab):
+    assert _declared(tab) == _fk_parents(tab) | _hand_declared(tab)
+
+
+@pytest.mark.parametrize("tab", SHEET_TABS, ids=lambda t: t.name)
+def test_every_declared_parent_restores_first(tab):
+    for parent in _declared(tab):
+        assert _at(parent) < _at(tab.name), f"{parent} must precede {tab.name}"
+
+
+@pytest.mark.parametrize("tab", SHEET_TABS, ids=lambda t: t.name)
+def test_every_link_names_columns_the_sheet_carries(tab):
+    """A link filters an area Pull by sheet cells, so each column it names
+    must be one Backup writes - on the tab, and on the parent it cites."""
+    written = {c.name for c in tab.model.__table__.columns} - set(tab.drop_columns)
+    written |= {name for name, _fn in tab.extra_columns}
+    for link in tab.parents:
+        assert set(link.columns) <= written, (tab.name, link)
+        parent = TAB_BY_NAME[link.parent]
+        parent_written = {
+            c.name for c in parent.model.__table__.columns
+        } - set(parent.drop_columns)
+        parent_written |= {name for name, _fn in parent.extra_columns}
+        assert set(link.parent_columns) <= parent_written, (tab.name, link)

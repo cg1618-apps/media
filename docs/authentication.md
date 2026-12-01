@@ -112,7 +112,7 @@ Accounts carrying it come from **one place**: a Google Sheets Pull. Since Step
 4 the `Users` tab carries who exists and what role they hold but deliberately
 **not** `hashed_password` — it is credential material for other people's
 accounts, and a Backup writes the sheet outside this database's trust boundary
-([data-actions.md](data-actions.md#2-sheet-tab-registry-tabspy)). Pull stamps
+([google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy)). Pull stamps
 the marker on an account it creates, and **never** touches an existing
 account's hash, so a Pull All cannot lock the admin out of their own machine.
 An admin gives such an account a real password through `PUT /api/users/{id}`
@@ -204,7 +204,7 @@ Incrementing `session_version` ends every session the account holds, at once, wi
 
 After the commit, each of these routes calls `rbac.cache.bump()`, because the cover route caches a resolved viewer per cookie (`cover_viewer.py`).
 
-`session_version` is this machine's counter and never travels on the Sheets `Users` tab; `status` does, for `active` and `disabled` ([data-actions.md](data-actions.md#2-sheet-tab-registry-tabspy)).
+`session_version` is this machine's counter and never travels on the Sheets `Users` tab; `status` does, for `active` and `disabled` ([google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy)).
 
 ## Reset links
 

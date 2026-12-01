@@ -10,6 +10,7 @@ normalize_name produces a key used ONLY for comparison. The original spelling is
 always what gets stored - the key never reaches the database.
 """
 
+import json
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
@@ -106,6 +107,68 @@ def split_names(raw: Optional[str]) -> list[str]:
         seen.add(key)
         out.append(name)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Sheet list cells. Backup writes a credit or tag cell as a JSON list, so a
+# name holding a comma stays one name; a cell an older Backup wrote is the
+# comma-joined form split_names reads.
+# ---------------------------------------------------------------------------
+
+
+def sheet_list_cell(items: list) -> str:
+    """One credit or tag cell: the items as a JSON list."""
+    return json.dumps(items, ensure_ascii=False)
+
+
+def json_list_from_cell(raw: Any) -> Optional[list]:
+    """The cell's JSON list, or None when the cell is not one (a comma-joined
+    cell, a blank, or text that merely starts with a bracket)."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text.startswith("["):
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, list) else None
+
+
+def _item_name(item: Any) -> str:
+    if isinstance(item, Mapping):
+        item = item.get("name")
+    return "" if item is None else str(item).strip()
+
+
+def named_items_from_cell(raw: Any) -> list[tuple[str, Optional[str]]]:
+    """
+    (name, remark) pairs from one sheet cell, in order.
+
+    A JSON list holds names or {"name", "remark"} objects; anything else is a
+    comma-joined cell and carries no remarks. Blank names are dropped and
+    duplicates folded on normalize_name, as split_names folds them.
+    """
+    items = json_list_from_cell(raw)
+    if items is None:
+        return [(name, None) for name in split_names(raw)]
+    out: list[tuple[str, Optional[str]]] = []
+    seen: set[str] = set()
+    for item in items:
+        name = _item_name(item)
+        key = normalize_name(name)
+        if not name or not key or key in seen:
+            continue
+        seen.add(key)
+        remark = item.get("remark") if isinstance(item, Mapping) else None
+        out.append((name, str(remark) if remark not in (None, "") else None))
+    return out
+
+
+def names_from_cell(raw: Any) -> list[str]:
+    """The names in one sheet cell, JSON list or comma-joined."""
+    return [name for name, _remark in named_items_from_cell(raw)]
 
 
 def is_alt_field(field: str) -> bool:

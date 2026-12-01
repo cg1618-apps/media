@@ -1046,7 +1046,7 @@ The Google Sheets backup has a **"Note" tab** (`SheetTab("Note", models.Note, f.
 
 ## Related
 
-- [../data-actions.md](../data-actions.md) — the Note Mark tab among the others.
+- [../external-sources/google-sheets.md](../external-sources/google-sheets.md) — the Note Mark tab among the others.
 - History: the original spec's `unread` section is gone. `op`, `ed`, `insert_songs`, `ost` (migration `m1u2s3i4c5t6_music_notes.py`, seeded from the old `anime.op/ed/insert_ost` columns) and the four groups (`reviews`, `analysis_group`, `music`, `quotes_memes`) were added; a `music_track`-shaped `insert` section was folded into `insert_songs` by `i1n2s3e4r5t6_drop_insert_music_section.py`. The table itself came from `note_add_table.py`; `episode` → `locator` by `l1o2c3a4t5o6`.
 - `../data-model.md` (Note section) — column-level remarks, partly overlapping this page.
 - `docs/api.md`, `../frontend/pages.md`, `../frontend/components.md` — older, partly stale; this page wins where they differ.
