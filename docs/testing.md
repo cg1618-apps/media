@@ -23,8 +23,8 @@ elsewhere.
 Counts were taken with `grep -E '^\s*(async )?def test_'` on the Python files
 and `grep -E '^\s*(it|test)\('` on the frontend files, so parametrised cases
 count once. Backend tests use only two markers: `pytest.mark.parametrize`
-(469 sites) and `pytest.mark.anyio` (16 sites, in
-`tests/api/test_pipeline_runner.py` and `tests/api/test_hentai_anidb_fill.py`).
+(469 sites) and `pytest.mark.anyio` (in `tests/api/test_pipeline_runner.py`
+and `tests/api/test_data_control_log_runs.py`).
 
 Frontend tests are co-located with the source they cover
 (`Nav.test.jsx` next to `Nav.jsx`, `lib/autofill.test.js` next to
@@ -380,8 +380,8 @@ current template: `test_hentai_entries.py` (CRUD, label, who sees it,
 franchises), `test_hentai_shared_records.py` (credits, shared vocabularies, a
 session seeing one gated type but not the other - `mode_client` with the
 other label in `denials`), `test_hentai_sheets.py`, `test_hentai_tenrai.py`
-(the fetch patched, no network), `test_hentai_anidb_fill.py` (AniDB after MAL,
-the enabled/disabled pair and a ban stopping the run; `requests.get` patched) and
+(the fetch patched, no network; Fill and Replace on an entry with an AniDB link
+record every outgoing request and find none beyond Tenrai's) and
 `tests/unit/test_hentai_domain.py`.
 
 Type-specific behaviour (autofill mapping, completion rules, sheet formatter)
@@ -437,9 +437,10 @@ ends green, and measures nothing.
 
 **The deploy hook's refusal is the same shape outside the database.**
 `deploy/migrations downgrade` must refuse any revision on the path declaring
-`irreversible = True`, and no revision in `alembic/versions/` declares it —
-so a refusal test written against the real chain would pass because there was
-nothing to refuse. `tests/unit/test_deploy_scripts.py` therefore builds a
+`irreversible = True`. Which revisions declare it, and where they sit on the
+chain, changes with every release, so a refusal test written against the real
+chain would test whatever the chain happens to hold that day.
+`tests/unit/test_deploy_scripts.py` therefore builds a
 three-revision scratch Alembic chain in `tmp_path` and marks one of them; the
 mirror runs the same builder unmarked and asserts the scan passes it through.
 The marked revision is what makes the refusal possible, and the scan itself is

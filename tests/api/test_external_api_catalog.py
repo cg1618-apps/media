@@ -258,7 +258,6 @@ def test_a_narrow_catalogue_editor_is_not_told_through_the_services_either(
         .json()
     )
     services = {s["key"]: s for s in body["services"]}
-    assert "ehentai" not in services
     assert "dlsite" not in services
     assert "h-comic" not in services["tenrai"]["feeds"]
     assert "hentai" not in services["tenrai"]["feeds"]
@@ -270,13 +269,22 @@ def test_a_narrow_catalogue_editor_is_not_told_through_the_services_either(
 def test_unrestricted_is_told_about_the_gated_services(owner_client):
     body = owner_client.get("/api/constants/external-apis").json()
     services = {s["key"]: s for s in body["services"]}
-    assert services["ehentai"]["feeds"] == ["h-comic"]
     assert services["dlsite"]["feeds"] == ["h-game"]
     assert "h-comic" in services["tenrai"]["feeds"]
-    h_comic = next(e for e in body["media"] if e["key"] == "h-comic")
-    ehentai = next(s for s in h_comic["sources"] if s["source"] == "ehentai")
-    written = {w["field"]: w["rule"] for w in ehentai["writes"] if w["rule"] != "never"}
-    assert written == {"illustrator": "if-absent", "cover_image_file": "if-empty"}
+    assert "hentai" in services["tenrai"]["feeds"]
+
+
+def test_h_comic_and_hentai_are_filled_by_tenrai_alone(owner_client):
+    """Neither AniDB nor E-Hentai is a source. Asked as the owner, who sees
+    every gated type, so their absence is not the narrowing at work."""
+    body = owner_client.get("/api/constants/external-apis").json()
+    services = {s["key"] for s in body["services"]}
+    assert "anidb" not in services
+    assert "ehentai" not in services
+    assert "dlsite" in services
+    for key in ("h-comic", "hentai"):
+        media = next(e for e in body["media"] if e["key"] == key)
+        assert [s["source"] for s in media["sources"]] == ["tenrai"]
 
 
 def test_a_catalogue_editor_who_cannot_see_hentai_is_not_told_it_exists(

@@ -18,10 +18,8 @@ from app.services.domain import autofill as autofill_module
 
 FETCHERS = (
     "anilist_record",
-    "fetch_anidb_anime",
     "fetch_comicvine_volume",
     "fetch_dlsite_product",
-    "fetch_ehentai_gallery",
     "fetch_igdb_game",
     "fetch_igdb_time_to_beat",
     "fetch_imdb_data",

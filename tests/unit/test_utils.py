@@ -8,6 +8,7 @@ import pytest
 
 from app.utils.utils import (
     calculate_seasonal_from_month,
+    extract_anidb_aid,
     extract_mal_id_anime,
     extract_season_from_title,
     validate_ch_math,
@@ -128,6 +129,40 @@ class TestExtractMalId:
     def test_url_with_query_params_still_extracts(self):
         url = "https://myanimelist.net/anime/5678?q=test"
         assert extract_mal_id_anime(url) == 5678
+
+
+class TestExtractAnidbAid:
+    @pytest.mark.parametrize(
+        "url, aid",
+        [
+            ("https://anidb.net/anime/4521", 4521),
+            ("https://anidb.net/anime/4521/", 4521),
+            ("http://anidb.net/anime/4521?lang=en#main", 4521),
+            ("https://anidb.net/a4521", 4521),
+            ("anidb.net/anime/4521", 4521),
+            ("https://anidb.net/perl-bin/animedb.pl?show=anime&aid=4521", 4521),
+            ("http://anidb.net/perl-bin/animedb.pl?aid=4521&show=anime", 4521),
+            ("https://ANIDB.net/Anime/4521", 4521),
+        ],
+    )
+    def test_reads_the_aid_from_every_url_form(self, url, aid):
+        assert extract_anidb_aid(url) == aid
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            None,
+            "",
+            "https://anidb.net/",
+            "https://anidb.net/episode/12345",
+            "https://anidb.net/creator/4521",
+            "https://anidb.net/perl-bin/animedb.pl?show=ep&eid=12345",
+            "https://myanimelist.net/anime/4521",
+            "https://anidb.net/anime/0",
+        ],
+    )
+    def test_a_url_naming_no_anime_is_none(self, url):
+        assert extract_anidb_aid(url) is None
 
 
 class TestExtractSeasonFromTitle:

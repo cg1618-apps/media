@@ -211,9 +211,11 @@ describe("HComicAddTab", () => {
       expect(field("MAL ID")).toBeDisabled();
     });
 
-    it("asks for the E-Hentai gallery link", () => {
-      renderTab({ initial: { ehentai_link: "https://e-hentai.org/g/618395/0439fa3666/" } });
-      expect(field("E-Hentai Link")).toHaveValue("https://e-hentai.org/g/618395/0439fa3666/");
+    it("asks for no E-Hentai link", () => {
+      renderTab();
+      expect(screen.queryByLabelText("E-Hentai Link")).toBeNull();
+      // The mirror: the MAL link in the same section is asked for.
+      expect(field("MAL Link")).toBeInTheDocument();
     });
   });
 });

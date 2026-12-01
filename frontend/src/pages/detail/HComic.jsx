@@ -481,7 +481,6 @@ export default function HComic() {
             coverUrl={imageUrl}
             mediaType="h-comic"
             malLink={hComic.mal_link}
-            ehentaiLink={hComic.ehentai_link}
             originalSource={shows("original_source") ? hComic.original_source : null}
           />
 

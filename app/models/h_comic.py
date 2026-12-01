@@ -106,9 +106,6 @@ class HComic(Base, NameFallbackMixin):
     # mal_link, as for manga.
     mal_id = Column(Integer, nullable=True)
     mal_link = Column(String, nullable=True)
-    # The E-Hentai gallery the second fill source reads, after MAL. No id
-    # column: the gallery id and token are read out of the URL.
-    ehentai_link = Column(String, nullable=True)
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)

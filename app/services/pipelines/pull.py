@@ -644,6 +644,8 @@ RETIRED_HEADERS: dict[str, frozenset[str]] = {
     "Users": frozenset({"list_is_public"}),
     # book.read_order was dropped with its values.
     "Book": frozenset({"read_order"}),
+    # h_comic.ehentai_link was dropped with its values.
+    "H-Comic": frozenset({"ehentai_link"}),
 }
 
 

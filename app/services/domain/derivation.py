@@ -26,7 +26,6 @@ from app.models import (
     TVShows,
 )
 from app.utils import release_date
-from app.utils.anidb_utils import extract_anidb_aid
 from app.utils.comicvine_utils import extract_comicvine_id
 from app.utils.constants import AnimeAiringType
 from app.utils.igdb_utils import extract_igdb_id
@@ -36,6 +35,7 @@ from app.utils.utils import (
     PART_PATTERN,
     SEASON_PATTERN,
     calculate_seasonal_from_month,
+    extract_anidb_aid,
     extract_imdb_id,
     extract_imdb_id_person,
     extract_mal_id_anime,
