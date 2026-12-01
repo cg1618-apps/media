@@ -105,7 +105,7 @@ import {
   ENTITY_DEEP_LINK_TYPES,
   listsForTab,
 } from "../../config/adminEntryLists";
-import { enrichEntry } from "../../lib/enrich";
+import { enrichEntry, showEnrichToast } from "../../lib/enrich";
 import ContentLabelPicker, {
   GROUP_HIDES,
   GROUP_SCOPE_NOTES,
@@ -313,15 +313,20 @@ function isCatchAllMovieFranchise(franchiseId, allFranchises) {
     .some((n) => CATCH_ALL_MOVIE_FRANCHISE_NAMES.includes(n));
 }
 
-// The types whose save runs the single-entry Replace pipeline afterwards:
-// four through lib/enrich.js, movie, tv-show and game through the server's
-// PUT write hook (game's is its save-time Replace: IGDB, then Steam). Their editor offers "Save" (the edit alone) beside "Save &
-// Replace", the form's submit button - so Enter in a field still replaces.
+// The types whose editor offers "Save & Replace": the save, then the
+// single-entry Replace (lib/enrich.js) - every media entry type. "Save" beside
+// it saves the edit alone, and nothing external touches it. "Save & Replace"
+// is the form's submit button, so Enter in a field still replaces.
 const REPLACE_ON_SAVE = [
   "anime",
   "anime-movie",
+  "book",
   "cartoon",
+  "comic",
   "game",
+  "h-comic",
+  "h-game",
+  "hentai",
   "manga",
   "movie",
   "tv-show",
@@ -619,6 +624,25 @@ export default function Modify() {
         "Could not load this entry's existing credits/tags - leave those fields alone or they won't be included in this save.",
       );
     }
+  }
+
+  // The end of an entry's save, once the entry, its credits and its cast are
+  // saved. "Save & Replace" (`replace`) runs the single-entry Replace and
+  // reloads the form from the row it wrote; "Save" reloads from the saved
+  // row. `toForm(item, prev)` builds the form from a row.
+  async function finishEntrySave(
+    mediaType,
+    updated,
+    { replace, setForm, toForm, successMessage = "Update successful." },
+  ) {
+    const result = replace ? await enrichEntry(mediaType, updated.system_id) : null;
+    const item = result?.entry ?? updated;
+    setEditingItem(item);
+    setForm((prev) => toForm(item, prev));
+    loadCreditsIntoForm(mediaType, item.system_id, setForm);
+    window.scrollTo(0, 0);
+    if (result) showEnrichToast(showToast, result, "Update and enrichment successful.");
+    else showToast("success", successMessage);
   }
 
   const ua = syncUpdater("anime", (k, v) => setAf((p) => ({ ...p, [k]: v })));
@@ -1379,12 +1403,12 @@ export default function Modify() {
       else if (editingType === "tv-show") await saveTvShow({ replace });
       else if (editingType === "cartoon") await saveCartoon({ replace });
       else if (editingType === "manga") await saveManga({ replace });
-      else if (editingType === "book") await saveBook();
-      else if (editingType === "comic") await saveComic();
+      else if (editingType === "book") await saveBook({ replace });
+      else if (editingType === "comic") await saveComic({ replace });
       else if (editingType === "game") await saveGame({ replace });
-      else if (editingType === "h-comic") await saveHComic();
-      else if (editingType === "h-game") await saveHGame();
-      else if (editingType === "hentai") await saveHentai();
+      else if (editingType === "h-comic") await saveHComic({ replace });
+      else if (editingType === "h-game") await saveHGame({ replace });
+      else if (editingType === "hentai") await saveHentai({ replace });
       else if (editingType === "options") await saveOption();
       const labelled = await savePendingLabels();
       // A label write rewrites the Label tags, so the tags the save's
@@ -1445,19 +1469,11 @@ export default function Modify() {
     setAllAnime((prev) =>
       prev.map((a) => (a.system_id === updated.system_id ? updated : a)),
     );
-    // Enrich first, then show the enriched row - not the pre-enrichment one.
-    // "Save" skips it and shows the row as saved.
-    const enriched = replace
-      ? await enrichEntry("anime", updated.system_id)
-      : null;
-    const item = enriched ?? updated;
-    setEditingItem(item);
-    setAf(animeToForm(item, allFranchises, allSeries, md("anime")));
-    loadCreditsIntoForm("anime", item.system_id, setAf);
-    window.scrollTo(0, 0);
-    if (!replace) showToast("success", "Update successful.");
-    else if (enriched) showToast("success", "Update and enrichment successful.");
-    else showToast("warning", "Updated, but enrichment failed - run Replace later.");
+    await finishEntrySave("anime", updated, {
+      replace,
+      setForm: setAf,
+      toForm: (item) => animeToForm(item, allFranchises, allSeries, md("anime")),
+    });
   }
 
   async function saveCollection() {
@@ -1684,19 +1700,11 @@ export default function Modify() {
     setAllAnimeMovies((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
-    // Enrich first, then show the enriched row - not the pre-enrichment one.
-    // "Save" skips it and shows the row as saved.
-    const enriched = replace
-      ? await enrichEntry("anime-movie", updated.system_id)
-      : null;
-    const item = enriched ?? updated;
-    setEditingItem(item);
-    setAmf(movieToForm(item, allFranchises, md("anime-movie")));
-    loadCreditsIntoForm("anime-movie", item.system_id, setAmf);
-    window.scrollTo(0, 0);
-    if (!replace) showToast("success", "Update successful.");
-    else if (enriched) showToast("success", "Update and enrichment successful.");
-    else showToast("warning", "Updated, but enrichment failed - run Replace later.");
+    await finishEntrySave("anime-movie", updated, {
+      replace,
+      setForm: setAmf,
+      toForm: (item) => movieToForm(item, allFranchises, md("anime-movie")),
+    });
   }
 
   async function saveMovie({ replace }) {
@@ -1722,8 +1730,8 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    // PUT runs the server's Replace after the update; "Save" opts out.
-    const res = await fetch(`/api/movies/${editingItem.system_id}${replace ? "" : "?replace=false"}`, {
+    // PUT, not PATCH: the update schema validates the release dates.
+    const res = await fetch(`/api/movies/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -1743,11 +1751,12 @@ export default function Modify() {
     setAllMovies((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
-    setEditingItem(updated);
-    setMmf(liveMovieToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("movie", updated.system_id, setMmf);
-    window.scrollTo(0, 0);
-    showToast("success", "Movie updated successfully.");
+    await finishEntrySave("movie", updated, {
+      replace,
+      setForm: setMmf,
+      toForm: (item) => liveMovieToForm(item, allFranchises, allSeries),
+      successMessage: "Movie updated successfully.",
+    });
   }
 
   async function saveTvShow({ replace }) {
@@ -1773,8 +1782,8 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    // PUT runs the server's Replace after the update; "Save" opts out.
-    const res = await fetch(`/api/tv-shows/${editingItem.system_id}${replace ? "" : "?replace=false"}`, {
+    // PUT, not PATCH: the update schema validates the release dates.
+    const res = await fetch(`/api/tv-shows/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -1794,11 +1803,12 @@ export default function Modify() {
     setAllTvShows((prev) =>
       prev.map((t) => (t.system_id === updated.system_id ? updated : t)),
     );
-    setEditingItem(updated);
-    setTvmf(tvShowToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("tv-show", updated.system_id, setTvmf);
-    window.scrollTo(0, 0);
-    showToast("success", "TV show updated successfully.");
+    await finishEntrySave("tv-show", updated, {
+      replace,
+      setForm: setTvmf,
+      toForm: (item) => tvShowToForm(item, allFranchises, allSeries),
+      successMessage: "TV show updated successfully.",
+    });
   }
 
   async function saveCartoon({ replace }) {
@@ -1844,19 +1854,11 @@ export default function Modify() {
     setAllCartoons((prev) =>
       prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
     );
-    // Enrich first, then show the enriched row - not the pre-enrichment one.
-    // "Save" skips it and shows the row as saved.
-    const enriched = replace
-      ? await enrichEntry("cartoon", updated.system_id)
-      : null;
-    const item = enriched ?? updated;
-    setEditingItem(item);
-    setCmf(cartoonToForm(item, allFranchises, allSeries));
-    loadCreditsIntoForm("cartoon", item.system_id, setCmf);
-    window.scrollTo(0, 0);
-    if (!replace) showToast("success", "Update successful.");
-    else if (enriched) showToast("success", "Update and enrichment successful.");
-    else showToast("warning", "Updated, but enrichment failed - run Replace later.");
+    await finishEntrySave("cartoon", updated, {
+      replace,
+      setForm: setCmf,
+      toForm: (item) => cartoonToForm(item, allFranchises, allSeries),
+    });
   }
 
   async function saveManga({ replace }) {
@@ -1903,22 +1905,14 @@ export default function Modify() {
     setAllMangas((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
-    // Enrich first, then show the enriched row - not the pre-enrichment one.
-    // "Save" skips it and shows the row as saved.
-    const enriched = replace
-      ? await enrichEntry("manga", updated.system_id)
-      : null;
-    const item = enriched ?? updated;
-    setEditingItem(item);
-    setCmgf(mangaToForm(item, allFranchises, allSeries));
-    loadCreditsIntoForm("manga", item.system_id, setCmgf);
-    window.scrollTo(0, 0);
-    if (!replace) showToast("success", "Update successful.");
-    else if (enriched) showToast("success", "Update and enrichment successful.");
-    else showToast("warning", "Updated, but enrichment failed - run Replace later.");
+    await finishEntrySave("manga", updated, {
+      replace,
+      setForm: setCmgf,
+      toForm: (item) => mangaToForm(item, allFranchises, allSeries),
+    });
   }
 
-  async function saveBook() {
+  async function saveBook({ replace }) {
     let franchiseId = cnvf.franchise_id;
     let seriesId = cnvf.series_id;
     const groups = await createMissingGroups({
@@ -1978,14 +1972,14 @@ export default function Modify() {
     setAllBooks((prev) =>
       prev.map((n) => (n.system_id === updated.system_id ? updated : n)),
     );
-    setEditingItem(updated);
-    setCnvf(bookToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("book", updated.system_id, setCnvf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("book", updated, {
+      replace,
+      setForm: setCnvf,
+      toForm: (item) => bookToForm(item, allFranchises, allSeries),
+    });
   }
 
-  async function saveComic() {
+  async function saveComic({ replace }) {
     let franchiseId = ccmf.franchise_id;
     let seriesId = ccmf.series_id;
     const groups = await createMissingGroups({
@@ -2061,11 +2055,11 @@ export default function Modify() {
     setAllComics((prev) =>
       prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
     );
-    setEditingItem(updated);
-    setCcmf(comicToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("comic", updated.system_id, setCcmf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("comic", updated, {
+      replace,
+      setForm: setCcmf,
+      toForm: (item) => comicToForm(item, allFranchises, allSeries),
+    });
   }
 
   async function saveGame({ replace }) {
@@ -2104,9 +2098,8 @@ export default function Modify() {
       series_id: seriesId || null,
       playing_status: cgmf.playing_status || md("game").playing_status,
     };
-    // PUT runs the server's Replace after the update; "Save" opts out, and
-    // then nothing external - no Replace, no Fill - touches the edit.
-    const res = await fetch(`/api/game/${editingItem.system_id}${replace ? "" : "?replace=false"}`, {
+    // PUT, not PATCH: the update schema validates the release dates and the copies.
+    const res = await fetch(`/api/game/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -2126,14 +2119,14 @@ export default function Modify() {
     setAllGames((prev) =>
       prev.map((g) => (g.system_id === updated.system_id ? updated : g)),
     );
-    setEditingItem(updated);
-    setCgmf(gameToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("game", updated.system_id, setCgmf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("game", updated, {
+      replace,
+      setForm: setCgmf,
+      toForm: (item) => gameToForm(item, allFranchises, allSeries),
+    });
   }
 
-  async function saveHComic() {
+  async function saveHComic({ replace }) {
     if (!chcf.region) {
       showToast("warning", "Choose a region first: JP or KR.");
       return;
@@ -2184,17 +2177,17 @@ export default function Modify() {
     setAllHComics((prev) =>
       prev.map((h) => (h.system_id === updated.system_id ? updated : h)),
     );
-    setEditingItem(updated);
-    setChcf((prev) => ({
-      ...hComicToForm(updated, allFranchises, allSeries),
-      cast: prev.cast,
-    }));
-    loadCreditsIntoForm("h-comic", updated.system_id, setChcf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("h-comic", updated, {
+      replace,
+      setForm: setChcf,
+      toForm: (item, prev) => ({
+        ...hComicToForm(item, allFranchises, allSeries),
+        cast: prev.cast,
+      }),
+    });
   }
 
-  async function saveHGame() {
+  async function saveHGame({ replace }) {
     let franchiseId = chgf.franchise_id;
     let seriesId = chgf.series_id;
     const groups = await createMissingGroups({
@@ -2238,14 +2231,14 @@ export default function Modify() {
     setAllHGames((prev) =>
       prev.map((g) => (g.system_id === updated.system_id ? updated : g)),
     );
-    setEditingItem(updated);
-    setChgf(hGameToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("h-game", updated.system_id, setChgf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("h-game", updated, {
+      replace,
+      setForm: setChgf,
+      toForm: (item) => hGameToForm(item, allFranchises, allSeries),
+    });
   }
 
-  async function saveHentai() {
+  async function saveHentai({ replace }) {
     let franchiseId = chtf.franchise_id;
     let seriesId = chtf.series_id;
     const groups = await createMissingGroups({
@@ -2289,11 +2282,11 @@ export default function Modify() {
     setAllHentai((prev) =>
       prev.map((h) => (h.system_id === updated.system_id ? updated : h)),
     );
-    setEditingItem(updated);
-    setChtf(hentaiToForm(updated, allFranchises, allSeries));
-    loadCreditsIntoForm("hentai", updated.system_id, setChtf);
-    window.scrollTo(0, 0);
-    showToast("success", "Update successful.");
+    await finishEntrySave("hentai", updated, {
+      replace,
+      setForm: setChtf,
+      toForm: (item) => hentaiToForm(item, allFranchises, allSeries),
+    });
   }
 
   function getItemLabel(item, type) {

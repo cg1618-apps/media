@@ -1,6 +1,6 @@
 # Game cover chains: sources run in priority order, Steam's header last
 
-The chains as they stand are in `external-apis.md` and `entry-types.md`: a game
+The chains as they stand are in `../../external-sources/README.md` and `entry-types.md`: a game
 takes IGDB, then Steam's library capsule, then Steam's header image; an h-game
 takes DLsite, then the capsule, then IGDB, then the header.
 

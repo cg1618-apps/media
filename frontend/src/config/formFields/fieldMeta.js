@@ -1247,8 +1247,8 @@ export const TYPE_FIELD_META = {
       source: { kind: "option", category: "H Genre Relation", scope: "h-comic" },
       group: "Classification",
     },
-    // Derived from mal_link by the write hook; the form shows it read-only.
-    // Copying the link copies the id with it, since the hook derives one.
+    // Derived from mal_link by the Autofill route and Fill; the form shows it read-only.
+    // Copying the link copies the id with it, since the Autofill route derives one.
     mal_id: { hidden: true },
     // No id column beside it: the E-Hentai fill reads the gallery id and
     // token out of the link itself.
@@ -1544,10 +1544,10 @@ export const TYPE_FIELD_META = {
       source: HENTAI_SOURCES.h_genre_relation,
       group: "Classification",
     },
-    // Derived from mal_link by the write hook; the form never shows it.
-    // Copying the link copies the id with it, since the hook derives one.
+    // Derived from mal_link by the Autofill route and Fill; the form never shows it.
+    // Copying the link copies the id with it, since the Autofill route derives one.
     mal_id: { hidden: true },
-    // Derived from anidb_link by the write hook, as mal_id is.
+    // Derived from anidb_link by the Autofill route and Fill, as mal_id is.
     anidb_id: { hidden: true },
     anidb_link: { label: "AniDB Link", control: "url", group: "Links" },
   },

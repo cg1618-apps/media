@@ -202,7 +202,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
         entryId={ownerId}
       />
 
-      {/* Neither id is typed in: the write hook derives each from its link.
+      {/* Neither id is typed in: the Autofill route derives each from its link.
           Tenrai fills the airing status, release date, episode count and
           cover from the MAL link where they are blank, then AniDB fills what
           MAL left blank. */}

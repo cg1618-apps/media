@@ -161,14 +161,8 @@ class TestAutofillComicFromComicvine:
 
 
 # ---------------------------------------------------------------------------
-# The Autofill & update button: the single Replace route, and the save hook
+# The Autofill & update button: the single Replace route
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def anyio_backend():
-    # anyio's pytest plugin would otherwise also parametrize on trio.
-    return "asyncio"
 
 
 def test_the_autofill_button_route_fills_a_comic_from_comicvine(
@@ -188,9 +182,11 @@ def test_the_autofill_button_route_fills_a_comic_from_comicvine(
     assert credit_names(db_session, comic.system_id, "publisher") == ["Marvel"]
 
 
-def test_the_autofill_button_route_refuses_when_the_hourly_budget_is_spent(
+def test_the_autofill_button_route_warns_when_the_hourly_budget_is_spent(
     owner_client, db_session, patched, monkeypatch
 ):
+    """The entry is saved and left as it was; the answer is a 200 warning,
+    not an error, so the page keeps the save and says to try later."""
     from app.services.integrations.comicvine import comicvine_rate_limiter
 
     monkeypatch.setattr(comicvine_rate_limiter, "has_capacity", lambda: False)
@@ -198,20 +194,28 @@ def test_the_autofill_button_route_refuses_when_the_hourly_budget_is_spent(
 
     res = owner_client.post(f"/api/data-control/replace/comic/{comic.system_id}")
 
-    assert res.status_code == 429
-    assert "hourly" in res.json()["detail"]
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "status": "warning",
+        "message": "ASM saved, but: Comic Vine: hourly budget spent; try again later",
+        "warnings": ["Comic Vine: hourly budget spent; try again later"],
+    }
     assert patched["fetch"] == []
+    db_session.expire_all()
+    assert db_session.get(models.Comic, comic.system_id).issue_total is None
 
 
-@pytest.mark.anyio
-async def test_a_comic_save_fetches_nothing(db_session, patched):
-    from app.registry import MEDIA_REGISTRY
+def test_the_autofill_button_route_warns_when_comicvine_fails(
+    owner_client, db_session, monkeypatch
+):
+    def boom(volume_id):
+        raise RuntimeError("Comic Vine is down")
 
+    monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", boom)
     comic = make_comic(db_session, comic_name_en="ASM")
 
-    result = await MEDIA_REGISTRY["comic"].write_hook(
-        db_session, str(comic.system_id), action_type="Manual", log_action=False
-    )
+    res = owner_client.post(f"/api/data-control/replace/comic/{comic.system_id}")
 
-    assert result["status"] == "success"
-    assert patched["fetch"] == []
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "warning"
+    assert res.json()["warnings"] == ["Comic Vine: fetch failed (Comic Vine is down)"]

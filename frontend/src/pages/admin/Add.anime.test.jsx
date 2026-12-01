@@ -55,7 +55,11 @@ function mockFetch(animeResponse) {
         json: () => Promise.resolve([FRANCHISE]),
       });
     }
-    if (u === "/api/anime/" && method === "POST") {
+    // The create, and the re-read after the Replace.
+    if (
+      (u === "/api/anime/" && method === "POST") ||
+      (u === `/api/anime/${animeResponse.system_id}` && method === "GET")
+    ) {
       return Promise.resolve({
         ok: true,
         status: 200,
@@ -64,7 +68,7 @@ function mockFetch(animeResponse) {
     }
     // Every other GET the initial page load fires (franchise/series/sources/
     // form-defaults/etc.) and every other side-effect POST (credits, cast,
-    // enrich) is irrelevant to this flow.
+    // the Replace) is irrelevant to this flow.
     return Promise.resolve({
       ok: true,
       status: 200,

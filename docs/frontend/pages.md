@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -1731,12 +1731,18 @@ Top to bottom:
    Date** row (`release_date_jp`, falling back to `release_date_tw`) in
    place of the JP and TW rows, and the release dialog asks for that one
    date. Movie's `original_source` tags are labelled **Exclusive Source**.
-   **Autofill & update** → `POST /api/data-control/replace/{type}/{id}`,
-   reading **Autofilling…** while it runs. On Game and H-Game it runs both sources: IGDB, fill-only
+   **Autofill & update** → `POST /api/data-control/replace/{type}/{id}`
+   (`runAutofill`, `lib/enrich.js`), reading **Autofilling…** while it runs.
+   A green toast on success; when a source failed or warned, the entry is
+   still saved with what the others wrote and the server's "<name> saved,
+   but: <reasons>" shows as a yellow toast; a 404 or 500 is an error toast.
+   On Game and H-Game it runs both sources: IGDB, fill-only
    (release date, times, credits, tags, cover, the Steam pair when the entry
    has none), then Steam (SteamDB link, store figures, progress). On Comic it
-   is one Comic Vine fetch, fill-only, refused with the server's message when
-   the hourly budget is spent; a comic save fetches nothing.
+   is one Comic Vine fetch, fill-only; when the hourly budget is spent it
+   sends nothing and answers the yellow warning. No entry save fetches anything:
+   the same route is what Add runs after a create and Modify's Save & Replace
+   after a save.
 3. **Left column**: poster card (my_rating badge, cover, hover progress
    overlay — percent or "{n} ep"), `SourcesCard` (Baha/Netflix/other,
    MAL/AniList/official/Twitter/IMDb links, official source, serialization
@@ -2155,8 +2161,9 @@ for every anime in the season with a `mal_link`, one request at a time, the
 button counting `Autofilling 3/12…`; **Mark finished airing (n)** sends
 `PATCH /api/anime/{id} { airing_status: "Finished Airing" }` for each anime
 still `Airing` or `Not Yet Aired`, and is not shown when there is none. A
-toast reports how many succeeded and names each failure with the server's
-`detail`.
+toast reports how many succeeded, names each anime whose sources warned with
+its reasons and each failure with the server's `detail`: red when any
+failed, yellow when some only warned, green otherwise.
 
 ### Statistics — `/statistics` · Completions — `/completions`
 

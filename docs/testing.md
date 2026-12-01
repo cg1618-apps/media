@@ -1,6 +1,6 @@
 # Testing
 
-Last verified: 2026-11-26
+Last verified: 2026-12-01
 
 ## What this is for
 
@@ -35,7 +35,7 @@ Frontend tests are co-located with the source they cover
 | File | Role |
 |---|---|
 | `pytest.ini` | `testpaths = tests`, `test_*.py` / `Test*` / `test_*` discovery, `addopts = -v --tb=short`. There is no `pyproject.toml`. |
-| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import (see "One database per run"); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123`, `APP_ENV=development` and `HLTB_ENABLED=false` via `os.environ.setdefault`. The last keeps the game write hook, which searches HowLongToBeat for any game without a link, off the live site; `tests/unit/test_hltb_client.py` switches it back on with `requests` patched out. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
+| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import (see "One database per run"); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123`, `APP_ENV=development` and `HLTB_ENABLED=false` via `os.environ.setdefault`. The last keeps the game pipeline, which searches HowLongToBeat for any game without a link, off the live site; `tests/unit/test_hltb_client.py` switches it back on with `requests` patched out. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
 | `tests/databases.py` | Names, creates and drops every test database - the run's own and every scratch one - and drops leftovers from crashed runs. Imports nothing from `app` at module scope, so the root conftest can use it before the app reads the environment. |
 | `tests/api/conftest.py` | Engine, session, client and sample-row fixtures for the API tier, the migrated-database fixtures, and `cover_on_disk` (see below). |
 | `scripts/pr_tests.py` | Which backend tests a pull request's own CI run executes (see "What CI runs"). Tested by `tests/unit/test_pr_tests.py`. |
@@ -363,7 +363,7 @@ Look at these files, in this order:
 
 | File | Parametrised over | What to add |
 |---|---|---|
-| `tests/api/test_media_crud.py` | `CASES` list of `(route, name_field, status_field, model, deleted_record_label)` | One tuple. Covers create 201, get, 404, list, `search_query`, patch, delete + `DeletedRecord`. Entries are created with only a name so the write hook makes no network call. |
+| `tests/api/test_media_crud.py` | `CASES` list of `(route, name_field, status_field, model, deleted_record_label)` | One tuple. Covers create 201, get, 404, list, `search_query`, patch, delete + `DeletedRecord`. A create or update fetches nothing (`tests/api/test_save_fetches_nothing.py`), so no network call is made. |
 | `tests/api/test_cover_image_bulk.py` | `MEDIA_MODELS` list of `(model, name_field)` | One tuple, otherwise the new table's covers are reported as orphans and deleted. |
 | `tests/api/test_data_control_routes.py` | `MEDIA` list of route slugs | One slug (note the `comic` exclusion for routes comic does not have). |
 | `tests/api/test_media_type_gating.py`, `tests/unit/test_field_groups.py`, `tests/unit/test_rbac_permissions.py` | `MEDIA_TYPE_KEYS` from the registry | Nothing to add by hand; registering the type in `MEDIA_TABLES` makes these run. |
@@ -660,8 +660,8 @@ first.
 - `tests/services/` holds four files of pure pipeline checks; the
   mocked-external service tests once planned there (Tenrai client, image
   manager, Sheets) were never written. Integration code is covered indirectly
-  by API tests that create entries without external links so the write hooks
-  no-op.
+  by API tests that drive the pipelines with the sources patched out; a save
+  makes no external call at all.
 - HTTP mocking is mixed: five unit files use `responses`
   (`test_comicvine_search.py`, `test_openlibrary_search.py`,
   `test_tenrai_lookup.py`, `test_tenrai_search.py`, `test_tmdb_search.py`), the

@@ -6,7 +6,6 @@ this one router shape; what differs per type is declared in app/registry.py
 (hooks, filters, whether the type has a series).
 """
 
-import logging
 import uuid
 from typing import List, Optional
 
@@ -52,8 +51,6 @@ from app.services.rbac.field_gate import gate
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog, viewer_user_id
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import media_entity_ref_filter
-
-logger = logging.getLogger(__name__)
 
 
 def _patch_cover_focus(entry, payload: dict) -> None:
@@ -159,18 +156,6 @@ def make_media_router(spec) -> APIRouter:
         entry.franchise_id = franchise_id
         if spec.has_series:
             entry.series_id = series_id
-
-    async def _run_write_hook(db: Session, entry) -> None:
-        """Enrich after commit; the row is already saved, so a hook failure is
-        logged, never surfaced as a 500 (which made the SPA retry and create
-        duplicates)."""
-        if spec.write_hook is None:
-            return
-        try:
-            await spec.write_hook(db, str(entry.system_id), action_type="Auto", log_action=False)
-        except Exception:
-            db.rollback()
-            logger.exception("%s write hook failed for %s", spec.label, entry.system_id)
 
     def _mark_completed(entry, row) -> None:
         """Finish the entry: the work's catalogue half, and the acting user's
@@ -399,19 +384,14 @@ def make_media_router(spec) -> APIRouter:
                     user_id=viewer_user_id(viewer),
                 )
             db.commit()
+            db.refresh(entry)
 
-        await _run_write_hook(db, entry)
-        db.refresh(entry)
         return _finish(db, entry, viewer)
 
     @router.put("/{entry_id}", response_model=spec.response_schema, summary=f"Update {spec.label}")
     async def update(
         entry_id: str,
         data: spec.update_schema,
-        # False saves the edit without the post-commit write hook - the
-        # single-entry Replace - so the external sources cannot rewrite it.
-        # Modify's "Save" sends it; "Save & Replace" leaves it out.
-        replace: bool = Query(True),
         db: Session = Depends(get_db),
         admin: Viewer = Depends(require_manage_catalog),
         viewer: Viewer = Depends(get_viewer),
@@ -445,10 +425,6 @@ def make_media_router(spec) -> APIRouter:
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
-
-        if replace:
-            await _run_write_hook(db, entry)
-            db.refresh(entry)
         return _finish(db, entry, viewer)
 
     @router.patch("/{entry_id}", response_model=spec.response_schema, summary=f"Patch {spec.label}")

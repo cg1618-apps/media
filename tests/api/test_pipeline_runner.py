@@ -310,3 +310,86 @@ async def test_single_replace_reports_a_failure_instead_of_raising(db_session, m
 
     result = await run_replace_single(movie_spec(replace=boom), db_session, str(movies[0].system_id))
     assert result["status"] == "error" and result["status_code"] == 500
+
+
+# ------------------------------------------------- reported source failures
+
+
+def _fill_reporting_mal_down(db, e):
+    """A fill whose MAL half failed and was swallowed, after the other half
+    wrote what it had."""
+    from app.services.fetch_report import fetch_failed
+
+    e.imdb_rating = "8.0"
+    if e.movie_name_en == "A":
+        fetch_failed("MAL", "timeout")
+
+
+@pytest.mark.anyio
+async def test_fill_counts_a_reported_failure_as_failed_but_keeps_its_writes(
+    db_session, movies
+):
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=_fill_reporting_mal_down)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 1 and out[-1]["failed"] == 1
+    assert "1 entries failed" in out[-1]["message"]
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "8.0"
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Partial" and row.rows_failed == 1
+    details = json.loads(row.details_json)
+    assert details["failed"] == ["A"]
+    assert details["reasons"] == {"A": ["MAL: fetch failed (timeout)"]}
+
+
+@pytest.mark.anyio
+async def test_bulk_replace_counts_a_reported_failure_as_failed(db_session, movies):
+    spec = movie_spec(replace=lambda db, e, bulk: _fill_reporting_mal_down(db, e))
+    out = await events(run_replace(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 1 and out[-1]["failed"] == 1
+    (row,) = logs(db_session, "Replace")
+    assert json.loads(row.details_json)["reasons"] == {"A": ["MAL: fetch failed (timeout)"]}
+
+
+@pytest.mark.anyio
+async def test_a_warning_alone_does_not_fail_the_entry(db_session, movies):
+    from app.services.fetch_report import fetch_warning
+
+    def fill(db, e):
+        e.imdb_rating = "8.0"
+        fetch_warning("Comic Vine", "hourly budget spent; try again later")
+
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=fill)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Success"
+    assert json.loads(row.details_json)["warnings"] == {
+        "A": ["Comic Vine: hourly budget spent; try again later"],
+        "B": ["Comic Vine: hourly budget spent; try again later"],
+    }
+
+
+@pytest.mark.anyio
+async def test_single_replace_with_a_reported_failure_is_a_saved_warning(db_session, movies):
+    from app.services.fetch_report import fetch_failed
+
+    def replace(db, e, bulk):
+        e.imdb_rating = "single"
+        fetch_failed("MAL", "timeout")
+        fetch_failed("AniList", "502")
+
+    result = await run_replace_single(
+        movie_spec(replace=replace), db_session, str(movies[0].system_id)
+    )
+
+    assert result == {
+        "status": "warning",
+        "message": "A saved, but: MAL: fetch failed (timeout); AniList: fetch failed (502)",
+        "warnings": ["MAL: fetch failed (timeout)", "AniList: fetch failed (502)"],
+    }
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "single"

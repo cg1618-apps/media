@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -9,7 +9,7 @@ reading the code. Each section names the function that owns the rule
 (`app/services/domain/*.py`, `app/utils/*.py`) so the code can be checked
 against the prose. The pipelines that *trigger* these rules (Fill, Replace,
 Calculate, Pull) are described in `docs/data-actions.md`; the external sources
-they read from are in `docs/external-apis.md`. The code is the truth; where the
+they read from are in `external-sources/README.md`. The code is the truth; where the
 older `business-rules.md` disagrees with this file, this file is current.
 
 Type keys used throughout are the hyphenated media-type slugs from
@@ -136,7 +136,7 @@ data (fill-only, and only when the entry has neither yet, so a hand-typed
 Steam link is never paired with an IGDB appid for a different edition) —
 `apply_extract_steam_appid` only comes into play when a `steam_link` was
 hand-typed ahead of any IGDB Fill. See
-[external-apis.md](external-apis.md#steam).
+[external-sources/README.md](external-sources/steam.md).
 
 An h-comic's E-Hentai gallery key is read, not extracted: there is no id
 column for it, so nothing is written. `ehentai_gallery_key_for`
@@ -144,7 +144,7 @@ column for it, so nothing is written. `ehentai_gallery_key_for`
 (`(?:e-hentai|exhentai)\.org/g/(\d+)/([0-9a-f]{10})`, case-insensitive, the
 token lowercased) each time the fill or its eligibility check needs it, and a
 link that does not match simply gives the entry no E-Hentai source. See
-[external-apis.md](external-apis.md#e-hentai).
+[external-sources/README.md](external-sources/e-hentai.md).
 
 ### SteamDB, derived from the appid
 
@@ -171,10 +171,10 @@ all" — so a game with a price, a Metacritic score or an achievement count is
 never queued again and a row derived inside `fill()` would never reach it.
 `game_post_processing` runs for every entry in the run, after the queue, so an
 appid IGDB supplied in that same pass is still in hand. Replace derives it in
-`apply_single_replace_game`, which is also the write hook behind every game
-create and update. A game entered
-before this existed picks its row up on the next save or the next Replace
-Game.
+`apply_single_replace_game`, which is also the single-entry Replace the Add
+page and Modify's Save & Replace call after a game's save. A game entered
+before this existed picks its row up on the next Autofill, Save & Replace or
+Replace Game.
 
 ### Metacritic and HowLongToBeat links
 
@@ -193,17 +193,17 @@ queues) and inside Replace, never in post-processing.
   legacy platform segment gone. A game Steam has no Metacritic block for gets
   no row. It costs no request of its own, which is also why a game Fill no
   longer queues (Steam has written its prices) gets the link from the next
-  Replace or save rather than from Fill.
+  Replace or Autofill rather than from Fill.
 - **HowLongToBeat** is a search of the site, `autofill_hltb_source`, kept only
   when exactly one result matches one of the game's names exactly (the release
   year breaking a tie) — `https://howlongtobeat.com/game/<id>`. A failed or
   ambiguous search writes nothing. A game that already has the row is never
-  searched. A miss is remembered for the life of the process: Fill and an
-  ordinary save (the write hook) do not ask again; a bulk Replace and the
-  entry's Autofill button do.
+  searched. A miss is remembered for the life of the process: Fill does not
+  ask again; a bulk Replace and the single-entry Replace (the Autofill
+  button, Add, Save & Replace) do.
 
 The matching rules and the search mechanism are in
-[external-apis.md](external-apis.md#howlongtobeat).
+[external-sources/README.md](external-sources/howlongtobeat.md).
 
 ### Season / Part from the title
 
@@ -272,7 +272,7 @@ Once Season 3's `ep_total` is filled, the next Calculate/Fill sets Season 4 to 3
 **Who calls it.** `derive_ep_previous_all_anime` loops every distinct
 `franchise_id` found on the anime table (no franchise-type filter) and commits;
 it runs after Fill Anime, Replace Anime, single-entry Replace Anime (non-bulk),
-and Calculate All. `prepare_anime_write` (section 12) calls the single-group
+and Calculate All. `prepare_anime_write` (section 15) calls the single-group
 form for the entry just written.
 
 ---
@@ -646,13 +646,13 @@ in `app/utils/utils.py`.
 | Manga       | `serialization_status, release_date, end_date, mal_rating, mal_rank, cover_image_file`                                     | When `serialization_status == "完結"`, also missing if **both** `vol_total` and `ch_total` are `None`. One missing total alone does not trigger a fetch.                                                                                                                                 |
 | Book        | same as manga                                                                                                             | Gate: `mal_link is None` → never missing (nothing to fill from). `完結` rule uses `vol_total_original` and `ch_total`, again only when **both** are `None`.                                                                                                                             |
 | Comic       | `release_date, issue_total, cover_image_file`                                                                             | Plus `COMIC_LINK_FIELDS_TO_FILL`: `author` credit, `illustrator` credit, `publisher` credit — Comic Vine's publisher resolves to a `publisher` entity, not a tag. Imprint, continuity, era and events and `end_date` are manual and never required — Comic Vine does not model them.                                                          |
-| H-Comic     | `serialization_status, release_date, end_date, cover_image_file` (`H_COMIC_FIELDS_TO_FILL`)                               | The MAL clause additionally requires `mal_id`. On a KR entry whose `serialization_status` is `完結`, also missing while `ch_total` is `None`; a JP entry counts pages, which MAL does not report. A second clause is ORed on, E-Hentai's: `has_missing_values_h_comic_ehentai(db, e)` is true when `ehentai_link` names a gallery and `cover_image_file` (`H_COMIC_EHENTAI_FIELDS_TO_FILL`) or the `illustrator` credit (`H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL`) is blank - so an entry with only an E-Hentai link is eligible. See [external-apis.md](external-apis.md#e-hentai). |
+| H-Comic     | `serialization_status, release_date, end_date, cover_image_file` (`H_COMIC_FIELDS_TO_FILL`)                               | The MAL clause additionally requires `mal_id`. On a KR entry whose `serialization_status` is `完結`, also missing while `ch_total` is `None`; a JP entry counts pages, which MAL does not report. A second clause is ORed on, E-Hentai's: `has_missing_values_h_comic_ehentai(db, e)` is true when `ehentai_link` names a gallery and `cover_image_file` (`H_COMIC_EHENTAI_FIELDS_TO_FILL`) or the `illustrator` credit (`H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL`) is blank - so an entry with only an E-Hentai link is eligible. See [external-sources/README.md](external-sources/e-hentai.md). |
 | Hentai      | `airing_status, release_date, ep_total, cover_image_file` (`HENTAI_FIELDS_TO_FILL`)                                       | The spec requires `mal_id`, **or** (`has_missing_values_hentai_anidb`) an `anidb_id` while AniDB is enabled. These are the only four things Tenrai and AniDB fill on a hentai, so nothing else can make one eligible. |
 | Studio      | `mal_link, founded_date, name_jp, website_url, logo_file`                                                                 | One of the four non-media types Fill covers, with the two Person pipelines and Character. The spec additionally requires `mal_id` to be set — a studio with no MAL id has no source to fill from, however empty it is. Pasting the producer URL into `mal_link` is enough: `apply_extract_mal_id_studio` derives the id before eligibility is checked (section 2), on Fill and on every studio write. `my_rating`, `countries` and `defunct_date` are absent on purpose: MAL's producer record reports none of them, so listing them would leave every studio permanently missing. |
 | Person (MAL) | `mal_link, name_en, name_jp, photo_file` (`PERSON_FIELDS_TO_FILL`)                                                      | A non-media type. Walks `person`; the spec also requires `mal_id`, and nothing else — whatever role the person holds. `apply_extract_mal_id_person` derives the id from a pasted people URL first, on Fill and on every person write. Birthday, website and the about text are not columns, so they are not listed. `name_alt` is not checked: a person missing only the alternate names is not fetched, though a fill that runs for another gap still writes them. |
 | Person (TMDB) | `name_en, photo_file, gender` (`PERSON_TMDB_FIELDS_TO_FILL`, `has_missing_values_person_tmdb`)                         | A non-media type, run after Person (MAL). The spec also requires `imdb_id`; `apply_extract_imdb_id_person` derives it from a pasted `imdb.com/name/nm<digits>/` URL first, on Fill and on every person write. `gender` counts as a gap though TMDB often reports none (`0`) or one outside the person vocabulary (`3`): such a person stays eligible and is fetched again on every run, the cost of never guessing a gender. |
 | Character   | `mal_link, name_en, name_jp, photo_file` (`CHARACTER_FIELDS_TO_FILL`)                                                    | A non-media type. The spec additionally requires `mal_id`; `apply_extract_mal_id_character` derives it from a pasted character URL first, on Fill and on every character write. `name_cn` is absent on purpose: MAL carries no Chinese name, so listing it would leave every character permanently missing. `name_alt` is not checked either: a character missing only its nicknames is not fetched, though a fill that runs for another gap still writes them. Only the character row is checked - an identity has no MAL link to fill from. |
-| Game        | `igdb_link, release_date, cover_image_file, hltb_main, hltb_main_extra, hltb_completionist`                                | Two independent sources, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-apis.md](external-apis.md#steam). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
+| Game        | `igdb_link, release_date, cover_image_file, hltb_main, hltb_main_extra, hltb_completionist`                                | Two independent sources, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-sources/README.md](external-sources/steam.md). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
 
 The link checks (`_link_missing`) read `media_credit` / `media_tag` through
 `credit_names` / `tag_values`; the dropped `director` / `writer` / `artist` /
@@ -793,8 +793,9 @@ airing or serialising, and only when the source it fetched says so.
 
 ### Single-entry Replace (`apply_single_replace_<type>`)
 
-What one entry goes through on the write hook (after a create/update) and in
-bulk Replace:
+What one entry goes through on the single-entry Replace route (the Autofill
+button, which Add and Modify's Save & Replace call after a save) and in bulk
+Replace:
 
 | Type        | Steps                                                                                                                                              |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -805,12 +806,12 @@ bulk Replace:
 | Cartoon     | extract IMDb id → autofill → cartoon post-processing                                                                                                 |
 | Manga       | extract MAL id → autofill (ratings forced) → manga post-processing                                                                                    |
 | Book        | extract MAL id → autofill (ratings forced)                                                                                                            |
-| Comic       | the Autofill button only: `autofill_comic_from_comicvine` (fill-only), refused when the hourly Comic Vine budget is spent. The save write hook fetches nothing (`save_replace` is a no-op) and only re-syncs system options |
+| Comic       | single-entry only (no bulk Replace): `autofill_comic_from_comicvine` (fill-only); when the hourly Comic Vine budget is spent nothing is sent, the entry is left as saved and the route answers a warning |
 | Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only) → `autofill_hentai_from_anidb` (the same four and the Official site row, only where still blank) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
 
 The `bulk` parameter is accepted by movie/tv/cartoon/manga/book/hentai for
 signature parity and ignored. Fill-only vs overwrite semantics of the autofill functions
-are in `docs/external-apis.md`.
+are in `external-sources/README.md`.
 
 ---
 
@@ -912,7 +913,7 @@ a substring search over an alt column already finds any one of its fragments.
 ### MAL credits
 
 A studio or an author named by a MyAnimeList record (`map_tenrai_credits`,
-[external-apis.md](external-apis.md#mapping-for-titles-and-credits--map_tenrai_titles-map_tenrai_credits))
+[external-sources/README.md](external-sources/tenrai.md#mapping-for-titles-and-credits--map_tenrai_titles-map_tenrai_credits))
 is matched to a row in this order (`find_studio_for_mal`,
 `find_person_for_mal` in `app/services/domain/credits.py`):
 
@@ -1325,18 +1326,21 @@ is a hand-kept copy).
 
 ## 15. Anime write preparation (`anime_write.py`)
 
-Anime is the one type whose external enrichment runs **inside** the request
-rather than as a post-commit hook. `prepare_anime_write(db, anime)`:
+Anime is the one type with a pre-commit hook. It derives from the row
+itself and fetches nothing - the MAL and AniList fetch is the single-entry
+Replace's, which the Add and Modify pages call after the save.
+`prepare_anime_write(db, anime)`:
 
-1. `apply_single_replace_anime(..., force_replace_ratings=False)` — Tenrai
-   autofill with ratings only filled, never overwritten — then anime
-   post-processing; flush.
+1. `apply_local_derivations_anime` — the MAL id from `mal_link`
+   (`apply_extract_mal_id_anime`), then anime post-processing (the episode
+   clamp, the Bahamut verdict, the season from the release month and the
+   title, the Season-1 rule); flush.
 2. `derive_ep_previous_anime(db, franchise_id, series_id)` for the entry's own
    sibling group; flush.
 3. `create_missing_seasonal(db)` — wrapped so a failure only logs a warning
    and never blocks the write.
 
-The regular types run `execute_replace_single_<type>` after commit instead
+No other type has a hook: their saves write the row and nothing else
 (`docs/data-actions.md`, Replace).
 
 ---

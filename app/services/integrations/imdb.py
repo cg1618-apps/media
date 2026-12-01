@@ -1,5 +1,6 @@
 import logging
 
+from app.services.fetch_report import fetch_failed
 from app.services.integrations.omdb import fetch_omdb_data
 from app.services.integrations.tmdb import fetch_tmdb_data
 
@@ -19,10 +20,12 @@ def fetch_imdb_data(imdb_id: str) -> dict:
         tmdb_raw = fetch_tmdb_data(imdb_id)
     except Exception as e:
         logger.error("fetch_imdb_data: TMDB fetch failed for IMDb ID %s: %s", imdb_id, e)
+        fetch_failed("TMDB", str(e))
 
     try:
         omdb_raw = fetch_omdb_data(imdb_id)
     except Exception as e:
         logger.error("fetch_imdb_data: OMDb fetch failed for IMDb ID %s: %s", imdb_id, e)
+        fetch_failed("OMDb", str(e))
 
     return {"tmdb_raw": tmdb_raw, "omdb_raw": omdb_raw}

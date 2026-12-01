@@ -117,6 +117,7 @@ from app.services.domain import (
     manga_post_processing,
     tv_show_post_processing,
 )
+from app.services.fetch_report import fetch_warning
 from app.services.integrations import anidb
 from app.services.integrations.anilist import (
     ANIME,
@@ -124,7 +125,7 @@ from app.services.integrations.anilist import (
     prime_anilist_cache,
     reset_anilist_cache,
 )
-from app.services.integrations.comicvine import HourlyBudgetSpent, comicvine_rate_limiter
+from app.services.integrations.comicvine import comicvine_rate_limiter
 from app.services.integrations.steam import (
     reset_owned_games_cache,
     steam_store_rate_limiter,
@@ -230,11 +231,13 @@ def _fill_hentai(db, entry) -> None:
 def _replace_comic(db, entry, bulk) -> None:
     """
     The comic detail page's Autofill & update: the Fill Comic fetch for one
-    entry, blank columns only. Refused up front when the hourly budget is
-    spent - a single click must not block on the limiter for the hour.
+    entry, blank columns only. Skipped with a warning when the hourly budget
+    is spent - a single click must not block on the limiter for the hour -
+    so the entry is left as it was saved.
     """
     if not comicvine_rate_limiter.has_capacity():
-        raise HourlyBudgetSpent()
+        fetch_warning("Comic Vine", "hourly budget spent; try again later")
+        return
     autofill_comic_from_comicvine(entry, db)
 
 
@@ -255,7 +258,7 @@ def _start_game_run(db) -> None:
     that filled it, and a Replace started tomorrow would write yesterday's
     hours. Wired as `pre_run` on the game spec so it fires exactly once, at
     the start of a Fill or a Replace, before any entry is queued - never
-    once per entry, and never for the single-entry write hook, which touches
+    once per entry, and never for the single-entry Replace, which touches
     one already-fetched entry and does not walk the library at all.
     """
     reset_owned_games_cache()
@@ -394,12 +397,10 @@ PIPELINES: dict[str, PipelineSpec] = {
         budget=comicvine_rate_limiter.has_capacity,
         # Fill Comic is run on its own, never inside Fill All (quota), and there
         # is no bulk Replace. The single Replace - the Autofill button - fetches
-        # one volume, fill-only; a save fetches nothing (save_replace is a
-        # no-op) and only re-syncs options, so editing a comic spends no quota.
+        # one volume, fill-only.
         in_fill_all=False,
         replace_select=None,
         replace=_replace_comic,
-        save_replace=lambda db, e, bulk: None,
         single_after=(run_sync_comic,),
         in_replace_all=False,
     ),
@@ -442,11 +443,6 @@ PIPELINES: dict[str, PipelineSpec] = {
             Game, Game.steam_appid, Game.steam_link, Game.igdb_id, Game.igdb_link
         ),
         replace=lambda db, e, bulk: apply_single_replace_game(db, e, bulk=bulk),
-        # The save write hook: the same Replace, minus re-searching a
-        # HowLongToBeat miss - a save is not a request to retry it.
-        save_replace=lambda db, e, bulk: apply_single_replace_game(
-            db, e, bulk=bulk, retry_hltb_misses=False
-        ),
         replace_sleep=STEAM_PAUSE,
         replace_after=(("Syncing system options...", run_sync_game),),
         single_after=(run_sync_game,),
@@ -455,7 +451,7 @@ PIPELINES: dict[str, PipelineSpec] = {
     # serialization status, the two dates, the cover, and a finished KR
     # entry's chapter total (autofill_h_comic_from_mal); then E-Hentai's
     # cover and illustrator for what MAL left empty (_fill_h_comic). All
-    # fill-only. Every run and the single-entry hook end in the h-comic sync,
+    # fill-only. Every run and the single-entry Replace end in the h-comic sync,
     # which keeps the region rule, and the gated label sync, which keeps the
     # label on.
     "h-comic": PipelineSpec(
@@ -485,7 +481,7 @@ PIPELINES: dict[str, PipelineSpec] = {
     # Tenrai, like anime minus AniList, for four things only: airing status,
     # release date, episode count and the cover, then AniDB for whichever of
     # them MAL left blank - all fill-only (_fill_hentai). Every run and the single-entry
-    # hook end in the hentai sync and the gated label sync, which keeps the
+    # Replace end in the hentai sync and the gated label sync, which keeps the
     # label on.
     "hentai": PipelineSpec(
         key="hentai", label="Hentai", model=Hentai,
@@ -551,9 +547,6 @@ PIPELINES: dict[str, PipelineSpec] = {
             HGame.dlsite_link_tw,
         ),
         replace=lambda db, e, bulk: apply_single_replace_h_game(db, e, bulk=bulk),
-        save_replace=lambda db, e, bulk: apply_single_replace_h_game(
-            db, e, bulk=bulk, retry_hltb_misses=False
-        ),
         replace_sleep=STEAM_PAUSE,
         replace_after=(
             ("Syncing system options...", run_sync_game),

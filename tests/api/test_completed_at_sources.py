@@ -86,7 +86,7 @@ class TestTheEditFormNeverStamps:
     ):
         # Modify's movie save is the catalogue PUT.
         response = owner_client.put(
-            f"/api/movies/{rewatching_movie.system_id}?replace=false",
+            f"/api/movies/{rewatching_movie.system_id}",
             json={
                 "movie_name_en": "Stamped Movie",
                 "release_status": "Released",

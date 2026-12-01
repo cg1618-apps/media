@@ -301,7 +301,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
         entryId={ownerId}
       />
 
-      {/* The MAL id is not typed in: the write hook derives it from the
+      {/* The MAL id is not typed in: the Autofill route derives it from the
           link, and Tenrai fills the serialization status, the dates, the
           cover and a finished KR entry's chapter total from it where they
           are blank. The E-Hentai gallery is the second fill source, after

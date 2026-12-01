@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "../../contexts/AuthContext";
 import { ToastProvider } from "../../hooks/useToast";
+import Toast from "../../components/layout/Toast";
 import Comic from "./Comic";
 
 describe("Comic detail page — Replace", () => {
@@ -22,7 +23,7 @@ describe("Comic detail page — Replace", () => {
     credit_refs: {},
   };
 
-  function mockFetch({ isAdmin }) {
+  function mockFetch({ isAdmin, replaceAnswer = { status: "success", message: "done" } }) {
     const calls = [];
     vi.stubGlobal(
       "fetch",
@@ -40,7 +41,7 @@ describe("Comic detail page — Replace", () => {
         } else if (u.startsWith("/api/comic/k1")) {
           body = COMIC;
         } else if (u.startsWith("/api/data-control/replace/")) {
-          body = { status: "success", message: "done" };
+          body = replaceAnswer;
         }
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
       }),
@@ -61,6 +62,7 @@ describe("Comic detail page — Replace", () => {
                 <Route path="/comic/:publicId/:slug?" element={<Comic />} />
               </Routes>
             </MemoryRouter>
+            <Toast />
           </ToastProvider>
         </AuthProvider>
       </QueryClientProvider>,
@@ -78,6 +80,30 @@ describe("Comic detail page — Replace", () => {
         url: "/api/data-control/replace/comic/k1",
         method: "POST",
       }),
+    );
+  });
+
+  it("says in yellow which source warned, and still reloads the comic", async () => {
+    const message = "Test Comic saved, but: Comic Vine: hourly budget spent; try again later";
+    const calls = mockFetch({
+      isAdmin: true,
+      replaceAnswer: {
+        status: "warning",
+        message,
+        warnings: ["Comic Vine: hourly budget spent; try again later"],
+      },
+    });
+    mount();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Autofill & update" }));
+
+    const toast = await screen.findByText(message);
+    expect(toast.closest("[role=status]")).toHaveTextContent("Warning");
+    const replaceAt = calls.findIndex((c) => c.url === "/api/data-control/replace/comic/k1");
+    await waitFor(() =>
+      expect(
+        calls.slice(replaceAt).some((c) => c.url.startsWith("/api/comic/k1") && c.method === "GET"),
+      ).toBe(true),
     );
   });
 
