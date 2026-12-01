@@ -12,6 +12,7 @@ Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
 import uuid
+from datetime import datetime
 
 import pytest
 from sqlalchemy import text
@@ -131,6 +132,10 @@ def every_tab(db_session):
         (models.HGame, "h_game_name_en", "h-game"),
     ):
         entries[media_type] = _add(db, model(**{name_column: f"RT {media_type}"}))
+    # The ratings stamp travels: a machine that pulled must not take every
+    # entry for never refreshed and put them all first in the next Replace.
+    for media_type in ("movie", "tv-show", "cartoon"):
+        entries[media_type].ratings_refreshed_at = datetime(2026, 11, 30, 21, 5, 7)
     anime = entries["anime"]
     db.query(models.Media).filter_by(system_id=anime.system_id).update(
         {"franchise_id": franchise.system_id, "series_id": series.system_id}

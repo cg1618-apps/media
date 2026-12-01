@@ -65,6 +65,12 @@ class RateLimitExceeded(Exception):
     pass
 
 
+class RecordNotFound(Exception):
+    """TMDB holds no title for this IMDb id: Find answered 404 or with no
+    movie, show or episode, or the title it named answered 404. Not
+    retried - asking again cannot change the answer."""
+
+
 def _get_api_key() -> Optional[str]:
     api_key = settings.tmdb_api_key
     if not api_key:
@@ -72,10 +78,25 @@ def _get_api_key() -> Optional[str]:
     return api_key
 
 
-def _find_tmdb_id(imdb_tt_id: str, api_key: str) -> Optional[Tuple[int, str]]:
+# The lists of a Find answer a title can be in, in the order they win: a
+# movie over a show or an episode, a show over an episode. One IMDb id names
+# one title, so two lists answering is rare; the order makes it decided.
+FIND_KINDS = (
+    ("movie_results", "movie"),
+    ("tv_results", "tv"),
+    ("tv_episode_results", "episode"),
+)
+
+
+def _find_tmdb_id(
+    imdb_tt_id: str, api_key: str
+) -> Optional[Tuple[int, str, Dict[str, Any]]]:
     """
-    Resolves an IMDb tt-ID to a TMDB ID and media type ('movie' or 'tv').
-    Returns (tmdb_id, media_type) or None if not found.
+    Resolves an IMDb tt-ID through TMDB's Find to (tmdb_id, kind, result):
+    kind is 'movie', 'tv' or 'episode' (FIND_KINDS), and result is Find's
+    own row for it - for an episode that row already carries its air_date,
+    runtime and show_id. None when TMDB is unavailable (a 5xx); a 404 or an
+    answer with nothing in it raises RecordNotFound.
     """
     tmdb_rate_limiter.wait_if_needed()
     url = f"{TMDB_BASE_URL}/find/{imdb_tt_id}"
@@ -89,7 +110,7 @@ def _find_tmdb_id(imdb_tt_id: str, api_key: str) -> Optional[Tuple[int, str]]:
 
     if response.status_code == 404:
         logger.warning("TMDB Find: No results for IMDb ID %s.", imdb_tt_id)
-        return None
+        raise RecordNotFound(imdb_tt_id)
 
     if response.status_code >= 500:
         logger.warning("TMDB server error (%s) on Find for %s.", response.status_code, imdb_tt_id)
@@ -98,16 +119,13 @@ def _find_tmdb_id(imdb_tt_id: str, api_key: str) -> Optional[Tuple[int, str]]:
     response.raise_for_status()
 
     data = response.json()
-    movie_results = data.get("movie_results", [])
-    tv_results = data.get("tv_results", [])
+    for key, kind in FIND_KINDS:
+        results = data.get(key) or []
+        if results:
+            return results[0]["id"], kind, results[0]
 
-    if movie_results:
-        return movie_results[0]["id"], "movie"
-    if tv_results:
-        return tv_results[0]["id"], "tv"
-
-    logger.warning("TMDB Find: No movie or TV results for IMDb ID %s.", imdb_tt_id)
-    return None
+    logger.warning("TMDB Find: No movie, TV or episode results for IMDb ID %s.", imdb_tt_id)
+    raise RecordNotFound(imdb_tt_id)
 
 
 def _fetch_movie_details(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
@@ -126,7 +144,7 @@ def _fetch_movie_details(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]
 
     if response.status_code == 404:
         logger.warning("TMDB: Movie %s not found.", tmdb_id)
-        return None
+        raise RecordNotFound(f"movie/{tmdb_id}")
 
     if response.status_code >= 500:
         logger.warning(
@@ -156,7 +174,7 @@ def _fetch_tv_details(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
 
     if response.status_code == 404:
         logger.warning("TMDB: TV show %s not found.", tmdb_id)
-        return None
+        raise RecordNotFound(f"tv/{tmdb_id}")
 
     if response.status_code >= 500:
         logger.warning(
@@ -233,9 +251,16 @@ def fetch_tmdb_tv_season_data(
 def fetch_tmdb_data(imdb_id: str) -> Optional[Dict[str, Any]]:
     """
     Fetches title details from TMDB by IMDb ID (e.g. 'tt1234567').
-    Makes two API calls: Find (IMDb ID → TMDB ID + media type),
-    then Details (movie with credits, or TV without).
-    Returns raw TMDB dict with '_media_type' key ('movie' or 'tv'), or None.
+    Makes two API calls: Find (IMDb ID → TMDB ID + kind), then the details
+    the kind needs - the movie with credits, the show, or, for an episode,
+    its show (for the show's poster: the episode's own image is a landscape
+    still). Returns the raw TMDB dict with a '_media_type' key ('movie',
+    'tv' or 'episode'). An episode's dict is Find's episode row (air_date,
+    runtime, show_id, ...) with the show's details under '_show'.
+
+    None when TMDB is unavailable (a 5xx, or no TMDB_API_KEY);
+    RecordNotFound when it holds no such title; tenacity's RetryError once a
+    429 or a network error has spent the retries.
     """
     if not imdb_id:
         return None
@@ -248,12 +273,15 @@ def fetch_tmdb_data(imdb_id: str) -> Optional[Dict[str, Any]]:
     if not find_result:
         return None
 
-    tmdb_id_resolved, media_type = find_result
+    tmdb_id_resolved, media_type, found = find_result
 
     if media_type == "movie":
         data = _fetch_movie_details(tmdb_id_resolved, api_key)
-    else:
+    elif media_type == "tv":
         data = _fetch_tv_details(tmdb_id_resolved, api_key)
+    else:
+        show = _fetch_tv_details(found.get("show_id"), api_key)
+        data = None if show is None else {**found, "_show": show}
 
     if data is not None:
         data["_media_type"] = media_type

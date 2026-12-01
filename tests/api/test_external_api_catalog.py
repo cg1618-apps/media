@@ -92,9 +92,15 @@ def test_every_service_client_module_imports():
 
 
 def test_a_multi_source_media_type_declares_how_they_combine():
-    movie = next(c for c in EXTERNAL_APIS if c.key == "movie")
-    assert len(movie.sources) > 1
-    assert movie.combination == "merged"
+    anime = next(c for c in EXTERNAL_APIS if c.key == "anime")
+    assert len(anime.sources) > 1
+    assert anime.combination == "merged"
+
+    # TMDB and OMDb are each asked only for what is empty, outside the bulk
+    # Replace - so neither is fetched for every entry.
+    for key in ("movie", "tv-show", "cartoon"):
+        coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+        assert coverage.combination == "as-needed", key
 
     book = next(c for c in EXTERNAL_APIS if c.key == "book")
     assert book.combination == "either-or"
@@ -173,6 +179,10 @@ def test_open_library_fills_both_release_dates():
 
 def test_imdb_rating_is_overwritten_and_comes_from_omdb():
     assert _rule_for("movie", "omdb", "imdb_rating") == "overwrite"
+
+
+def test_a_cartoon_takes_its_runtime_from_tmdb():
+    assert _rule_for("cartoon", "tmdb", "runtime_min") == "fill-only"
 
 
 @pytest.mark.parametrize("key", ["tv-show", "cartoon"])

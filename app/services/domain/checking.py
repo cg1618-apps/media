@@ -41,6 +41,7 @@ from app.utils.utils import (
     MOVIE_LINK_FIELDS_TO_FILL,
     PERSON_FIELDS_TO_FILL,
     PERSON_TMDB_FIELDS_TO_FILL,
+    SPECIAL_FIELDS_TO_FILL,
     STUDIO_FIELDS_TO_FILL,
     TV_SHOW_FIELDS_TO_FILL,
     validate_ch_math,
@@ -201,8 +202,17 @@ def has_missing_values_movie(db, movie) -> bool:
 
 
 def has_missing_values_tv_show(tv_show: TVShows) -> bool:
-    """Returns True if any required TVShows field is missing."""
-    for field in TV_SHOW_FIELDS_TO_FILL:
+    """
+    Returns True if any required TVShows field is missing: TV_SHOW_FIELDS_TO_FILL
+    for an entry on TV (or with no airing type), SPECIAL_FIELDS_TO_FILL for a
+    Special, which the autofill routes by TMDB's Find.
+    """
+    fields = (
+        TV_SHOW_FIELDS_TO_FILL
+        if tv_show.airing_type in (None, "TV")
+        else SPECIAL_FIELDS_TO_FILL
+    )
+    for field in fields:
         val = getattr(tv_show, field, None)
         if val is None or str(val).strip() == "":
             return True
@@ -210,12 +220,15 @@ def has_missing_values_tv_show(tv_show: TVShows) -> bool:
 
 
 def has_missing_values_cartoon(cartoon: Cartoon) -> bool:
-    """Returns True if any required Cartoon field is missing."""
-    fields = (
-        CARTOON_MOVIE_FIELDS_TO_FILL
-        if cartoon.airing_type == "Movie"
-        else CARTOON_TV_FIELDS_TO_FILL
-    )
+    """
+    Returns True if any required Cartoon field is missing: the Movie list,
+    the TV list, or - for a Special and any other airing type, routed by
+    TMDB's Find - SPECIAL_FIELDS_TO_FILL.
+    """
+    fields = {
+        "Movie": CARTOON_MOVIE_FIELDS_TO_FILL,
+        "TV": CARTOON_TV_FIELDS_TO_FILL,
+    }.get(cartoon.airing_type, SPECIAL_FIELDS_TO_FILL)
     for field in fields:
         val = getattr(cartoon, field, None)
         if val is None or str(val).strip() == "":

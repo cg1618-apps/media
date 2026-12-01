@@ -22,8 +22,8 @@ FETCHERS = (
     "fetch_dlsite_product",
     "fetch_igdb_game",
     "fetch_igdb_time_to_beat",
-    "fetch_imdb_data",
-    "fetch_omdb_season_data",
+    "fetch_omdb_season",
+    "fetch_omdb_title",
     "fetch_openlibrary_work",
     "fetch_owned_games",
     "fetch_player_achievements",
@@ -31,7 +31,8 @@ FETCHERS = (
     "fetch_steam_library_capsule_url",
     "fetch_tenrai_anime_data",
     "fetch_tenrai_manga_novel_data",
-    "fetch_tmdb_tv_season_data",
+    "fetch_tmdb_season",
+    "fetch_tmdb_title",
     "find_hltb_game_id",
 )
 

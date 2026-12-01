@@ -31,6 +31,7 @@ from app.models.content_label import (
     PersonContentLabel,
     SeriesContentLabel,
 )
+from app.models.external_api_usage import ExternalApiUsage
 from app.models.franchise import Franchise, FranchiseRelation, Series, SeriesRelation
 from app.models.game import Game
 from app.models.game_choice import GameChoiceEdge, GameChoiceMark, GameChoiceNode
@@ -95,6 +96,7 @@ __all__ = [
     "get_taipei_now",
     "NameFallbackMixin",
     "Collection",
+    "ExternalApiUsage",
     "Franchise",
     "FranchiseRelation",
     "Series",

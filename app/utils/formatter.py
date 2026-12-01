@@ -981,6 +981,7 @@ def parse_movie_from_sheet(raw: dict) -> dict:
         "movie_name_alt": parse_from_sheet(raw.get("movie_name_alt"), str),
         "release_status": _film_release_status_from_sheet(raw),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "movie_type": parse_from_sheet(raw.get("movie_type"), str),
         "is_main": parse_from_sheet(raw.get("is_main"), str),
         # No legacy column - movie/original_source is a tag field the credits
@@ -1032,6 +1033,7 @@ def parse_tv_show_from_sheet(raw: dict) -> dict:
         "runtime_min": parse_from_sheet(raw.get("runtime_min"), int),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
         "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
         "imdb_link": parse_from_sheet(raw.get("imdb_link"), str),
@@ -1070,6 +1072,7 @@ def parse_cartoon_from_sheet(raw: dict) -> dict:
         ),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
         "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
         "imdb_link": parse_from_sheet(raw.get("imdb_link"), str),

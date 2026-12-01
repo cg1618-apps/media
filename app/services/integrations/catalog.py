@@ -25,10 +25,12 @@ Note what Replace is NOT: a different set of writes. `apply_single_replace_*`
 in post_processing.py calls the same `autofill_*` function Fill calls. Fill and
 Replace differ in which entries they select - Fill takes entries with
 something missing, Replace takes every entry carrying an external id - and in
-two arguments: Fill writes MAL's and AniList's ratings and ranks only where
-the entry has none, and the bulk Replace never rewrites an anime movie's
+two arguments: Fill writes MAL's, AniList's and IMDb's ratings and ranks only
+where the entry has none, and the bulk Replace never rewrites an anime movie's
 release_type. Those exceptions are in each write's note, so this module still
-records one rule per field.
+records one rule per field. Movie, TV Show and Cartoon also differ in when
+each source is asked at all: outside the bulk Replace, TMDB and OMDb are asked
+only while they have an empty field to fill ("as-needed").
 
 Hand-authored, because the rules are imperative code in
 app/services/domain/autofill.py and there is nothing to derive them from. The
@@ -86,6 +88,10 @@ COLUMN_TARGETS: frozenset[str] = frozenset({"column", "image"})
 COMBINATIONS: dict[str, str] = {
     "single": "One source.",
     "merged": "Both are fetched for every entry and their results merged.",
+    "as-needed": (
+        "Each is asked only while it has an empty field to fill; the bulk "
+        "Replace asks both for every entry."
+    ),
     "either-or": (
         "One or the other per entry, never both - the routing note says which."
     ),
@@ -168,7 +174,10 @@ SERVICES: dict[str, Service] = {
         module="app.services.integrations.omdb",
         base_url="http://www.omdbapi.com",
         auth="OMDB_API_KEY",
-        rate_limit="1000 / day (free tier)",
+        rate_limit=(
+            "1000 / Taipei day, counted in the database; a spent day skips "
+            "the ratings and never waits"
+        ),
         docs_anchor="omdb",
     ),
     "comicvine": Service(
@@ -450,9 +459,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
     Coverage(
         key="movie",
         keyed_by="imdb_id",
-        combination="merged",
-        requests_per_entry="3",
-        note="OMDb wins on imdb_rating, the only key the two sources share.",
+        combination="as-needed",
+        requests_per_entry="up to 3: 2 TMDB, 1 OMDb",
+        note=(
+            "Fill selects only movies with an IMDb id. A spent OMDb quota "
+            "skips the rating without failing the entry."
+        ),
         sources=(
             SourceBlock(
                 source="tmdb",
@@ -483,7 +495,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "imdb_rating",
                         "column",
                         "overwrite",
-                        "the one thing TMDB does not expose",
+                        "the one thing TMDB does not expose; Fill writes it only "
+                        "when empty, and N/A never blanks it",
                     ),
                 ),
             ),
@@ -492,12 +505,14 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
     Coverage(
         key="tv-show",
         keyed_by="imdb_id",
-        combination="merged",
-        requests_per_entry="5",
+        combination="as-needed",
+        requests_per_entry="up to 5: 3 TMDB, 2 OMDb",
         note=(
-            "Two more calls fetch the one season this entry is, taken from "
-            "season_part: TMDB's for its dates, episodes and poster, OMDb's "
-            "for its episodes' ratings."
+            "On TV, two more calls fetch the one season this entry is, taken "
+            "from season_part: TMDB's for its dates, episodes and poster, "
+            "OMDb's for its episodes' ratings. A Special is routed by what "
+            "TMDB's Find returns - a movie, a show or an episode - and takes "
+            "that path's writes, as a cartoon's Special does."
         ),
         sources=(
             SourceBlock(
@@ -561,11 +576,14 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
     Coverage(
         key="cartoon",
         keyed_by="imdb_id",
-        combination="merged",
-        requests_per_entry="3 for a Movie, 5 for a TV cartoon",
+        combination="as-needed",
+        requests_per_entry="up to 3 on the movie or episode path, 5 on the TV path",
         note=(
-            "Routes on airing_type: Movie takes the movie path, TV the season "
-            "path, anything else is skipped entirely."
+            "Every airing type. TV takes the season path, Movie the movie "
+            "path; a Special, or any other type, is routed by what TMDB's Find "
+            "returns: a movie takes the movie path, a show the season path, an "
+            "episode the episode path (its air date, its runtime when TMDB has "
+            "one, the show's poster, OMDb's rating for the episode)."
         ),
         sources=(
             SourceBlock(
@@ -575,7 +593,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "release_date",
                         "column",
                         "fill-only",
-                        "the film's release date, or the season's air date",
+                        "the film's release date, the season's air date, or the "
+                        "episode's",
                     ),
                     Write(
                         "ep_total",
@@ -588,15 +607,21 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "airing_status",
                         "column",
                         "fill-only",
-                        "derived, by whichever path ran",
+                        "derived on the movie and season paths; the episode path "
+                        "writes none",
                     ),
-                    Write("cover_image_file", "image", "if-empty"),
                     Write(
                         "runtime_min",
-                        "none",
-                        "never",
-                        "the mapper computes it from the season's episode runtimes, "
-                        "but the autofill does not write it",
+                        "column",
+                        "fill-only",
+                        "the film's runtime, the season's most common episode "
+                        "runtime (falling back to the show's), or the episode's",
+                    ),
+                    Write(
+                        "cover_image_file",
+                        "image",
+                        "if-empty",
+                        "the film's or season's poster; an episode takes its show's",
                     ),
                 ),
             ),

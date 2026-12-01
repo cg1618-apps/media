@@ -9,12 +9,19 @@ always None, so every movie and every comic was queued on every Fill run.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
+from datetime import datetime
+
+import pytest
+
 from app import models
 from app.services.domain.checking import (
+    has_missing_values_cartoon,
     has_missing_values_comic,
     has_missing_values_movie,
+    has_missing_values_tv_show,
 )
 from app.services.domain.credits import replace_credits
+from app.services.pipelines.specs import PIPELINES
 
 
 def make_movie(db):
@@ -84,3 +91,85 @@ def test_issue_total_of_zero_is_a_real_value_not_a_blank(db_session):
     replace_credits(db_session, "comic", c.system_id, "illustrator", ["Steve Ditko"])
     replace_credits(db_session, "comic", c.system_id, "publisher", ["Marvel"])
     assert has_missing_values_comic(db_session, c) is False
+
+
+# ------------------------------------------- the IMDb-keyed types' Fill / Replace
+
+def _cartoon(db, **kwargs):
+    values = dict(
+        cartoon_name_en="Toon", imdb_id="tt9000001", airing_status="Finished Airing",
+        release_date="2020", ep_total=1, runtime_min=22, imdb_rating="7.0",
+        imdb_series_rating="7.0", cover_image_file="c.jpg",
+    )
+    values.update(kwargs)
+    c = models.Cartoon(**values)
+    db.add(c)
+    db.flush()
+    return c
+
+
+def test_a_special_cartoon_is_checked_on_the_fields_every_path_fills(db_session):
+    c = _cartoon(
+        db_session, airing_type="Special", airing_status=None, ep_total=None,
+        runtime_min=None, imdb_series_rating=None,
+    )
+    assert has_missing_values_cartoon(c) is False
+    c.release_date = None
+    assert has_missing_values_cartoon(c) is True
+
+
+@pytest.mark.parametrize("airing_type", ["TV", "Movie"])
+def test_a_tv_or_movie_cartoon_needs_its_runtime(db_session, airing_type):
+    c = _cartoon(db_session, airing_type=airing_type)
+    assert has_missing_values_cartoon(c) is False
+    c.runtime_min = None
+    assert has_missing_values_cartoon(c) is True
+
+
+def test_a_tv_show_special_is_checked_on_the_common_fields(db_session):
+    show = models.TVShows(
+        tv_name_en="Show", airing_type="Special", release_date="2020",
+        imdb_rating="7.0", cover_image_file="s.jpg",
+    )
+    db_session.add(show)
+    db_session.flush()
+    assert has_missing_values_tv_show(show) is False
+
+
+@pytest.mark.parametrize("key", ["movie", "tv-show", "cartoon"])
+def test_fill_selects_only_entries_with_an_imdb_id(db_session, key):
+    model = PIPELINES[key].model
+    name = {"movie": "movie_name_en", "tv-show": "tv_name_en", "cartoon": "cartoon_name_en"}[key]
+    entry = model(**{name: "No id"}, airing_type="TV") if key != "movie" else model(**{name: "No id"})
+    db_session.add(entry)
+    db_session.flush()
+    assert PIPELINES[key].fill_eligible(db_session, entry) is False
+    entry.imdb_id = "tt9000002"
+    assert PIPELINES[key].fill_eligible(db_session, entry) is True
+
+
+def test_cartoon_fill_takes_every_airing_type(db_session):
+    c = _cartoon(db_session, airing_type="Special", release_date=None)
+    assert PIPELINES["cartoon"].fill_eligible(db_session, c) is True
+
+
+@pytest.mark.parametrize("key", ["movie", "tv-show", "cartoon"])
+def test_bulk_replace_takes_the_oldest_refreshed_first_never_refreshed_before_all(
+    db_session, key
+):
+    model = PIPELINES[key].model
+    name = {"movie": "movie_name_en", "tv-show": "tv_name_en", "cartoon": "cartoon_name_en"}[key]
+    extra = {} if key == "movie" else {"airing_type": "Special"}
+    rows = [
+        model(**{name: "Recent"}, imdb_id="tt9100001", ratings_refreshed_at=datetime(2026, 11, 30), **extra),
+        model(**{name: "Never"}, imdb_id="tt9100002", **extra),
+        model(**{name: "Old"}, imdb_id="tt9100003", ratings_refreshed_at=datetime(2026, 1, 1), **extra),
+    ]
+    db_session.add_all(rows)
+    db_session.flush()
+
+    picked = [
+        getattr(e, name) for e in PIPELINES[key].replace_select(db_session)
+        if getattr(e, name) in ("Recent", "Never", "Old")
+    ]
+    assert picked == ["Never", "Old", "Recent"]

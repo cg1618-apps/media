@@ -30,10 +30,14 @@ class FetchReport:
 
     failures: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # A source skipped because its daily quota is spent (OMDb). Neither a
+    # failure nor an ordinary warning: a run counts these entries apart and
+    # says how many, a single action shows it as a warning.
+    quota_spent: list[str] = field(default_factory=list)
 
     @property
     def reasons(self) -> list[str]:
-        return self.failures + self.warnings
+        return self.failures + self.warnings + self.quota_spent
 
 
 _current: ContextVar[Optional[FetchReport]] = ContextVar("fetch_report", default=None)
@@ -65,3 +69,14 @@ def fetch_warning(source: str, detail: str) -> None:
     report = _current.get()
     if report is not None:
         report.warnings.append(f"{source}: {detail}")
+
+
+def fetch_quota_spent(source: str, detail: str) -> None:
+    """A source was not asked because its daily quota is spent. Recorded once
+    per source and detail for the open report, if there is one; the runner
+    counts the entry as not refreshed rather than failed."""
+    report = _current.get()
+    if report is not None:
+        reason = f"{source}: {detail}"
+        if reason not in report.quota_spent:
+            report.quota_spent.append(reason)

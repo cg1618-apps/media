@@ -186,7 +186,7 @@ replaced ~20 hand-copied SSE loops that had drifted. Per-type facts live in
 | `fill_sleep` | pause between fetches (`MAL_PAUSE = 1`, `COMICVINE_PAUSE = 1`) |
 | `post_process(entry, db)` | every entry after the queue (derivations) |
 | `fill_after`, `replace_after` | `(progress message, fn(db))` steps run after the loop |
-| `budget()` | `False` stops early and reports the rest (OMDb daily quota) |
+| `budget()` | `False` stops early and reports the rest - Comic Vine's hourly budget (comic) and the Steam storefront's window (game, h-game). OMDb's daily quota is not a budget: a spent day skips only the ratings, inside the autofill, and the run carries on with TMDB |
 | `in_fill_all`, `in_replace_all` | whether "Fill All"/"Replace All" include this type |
 | `replace_select(db)` / `replace(db, entry, bulk)` | bulk Replace; `None` means no bulk Replace |
 | `single_after` | steps after a single-entry Replace |
@@ -201,7 +201,10 @@ alive. `request.is_disconnected()` is checked between entries and raises
 inside a fetch report (`collecting`, `app/services/fetch_report.py`): an
 autofill that catches its source's failure records it there, so the entry
 counts as failed in a Fill or Replace and the single-entry Replace answers a
-warning, while what the other sources wrote is kept. One row is written to the
+warning, while what the other sources wrote is kept. A source skipped because
+its daily quota is spent (OMDb, `fetch_quota_spent`) is neither: a run counts
+the entry as not refreshed and says how many, and the single-entry Replace
+answers a warning. One row is written to the
 data-control log per run the user actually started (`log_action=False` for
 sub-pipelines under Fill All / Replace All).
 

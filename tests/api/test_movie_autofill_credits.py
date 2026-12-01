@@ -30,7 +30,7 @@ TMDB_RAW = {
     },
 }
 
-OMDB_RAW = {}
+OMDB_RAW = {"Response": "True", "imdbRating": "8.8"}
 
 
 def make_movie(db_session, **kwargs):
@@ -56,13 +56,14 @@ def patched(monkeypatch):
 
     def fake_fetch(imdb_id):
         calls["fetch"].append(imdb_id)
-        return {"tmdb_raw": TMDB_RAW, "omdb_raw": OMDB_RAW}
+        return TMDB_RAW
 
     def fake_download(url, owner_type, system_id):
         calls["download"].append((url, system_id))
         return "downloaded.jpg"
 
-    monkeypatch.setattr(autofill_module, "fetch_imdb_data", fake_fetch)
+    monkeypatch.setattr(autofill_module, "fetch_tmdb_title", fake_fetch)
+    monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: OMDB_RAW)
     monkeypatch.setattr(autofill_module, "download_cover_image", fake_download)
     return calls
 

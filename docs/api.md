@@ -285,7 +285,7 @@ library's Relation filter reads it.
 
 **Response model:** `MovieResponse`
 
-**IMDb pipeline:** the single-entry Replace (`POST /api/data-control/replace/movie/{entry_id}`, which the Add and Modify pages call after a save) extracts the IMDb ID from `imdb_link`, calls TMDB and OMDb, and fills missing fields (length, director, release dates, imdb_rating, cover image). `POST /` and `PUT /{entry_id}` fetch nothing.
+**IMDb pipeline:** the single-entry Replace (`POST /api/data-control/replace/movie/{entry_id}`, which the Add and Modify pages call after a save) extracts the IMDb ID from `imdb_link`, then asks TMDB only while a column it fills is empty (length, US release date, director credit, the cover file, or a status still empty or `Not Released`) and OMDb only while `imdb_rating` is empty. TMDB's columns are fill-only; the IMDb rating is overwritten when OMDb answers with one, and `ratings_refreshed_at` is stamped. When the day's OMDb quota is spent the entry is saved with TMDB's answer and the route answers 200 with the warning `OMDb: daily quota spent; ratings not refreshed`. TV Show and Cartoon follow the same rule on their own columns, a Special of either routed by TMDB's Find ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md)). `POST /` and `PUT /{entry_id}` fetch nothing.
 
 ---
 
@@ -2581,9 +2581,9 @@ see [authorization.md](authorization.md) for why that is accepted.
 | ------ | ------------------- | ---------------------------------------------------------------------------- |
 | `POST` | `/fill/anime`       | Fill missing metadata for all anime from Tenrai. Streams SSE progress.        |
 | `POST` | `/fill/anime-movie` | Fill missing metadata for all anime movies from Tenrai. Streams SSE progress. |
-| `POST` | `/fill/movie`       | Fill missing metadata for all movies from TMDB/OMDb. Streams SSE progress.   |
-| `POST` | `/fill/tv-show`     | Fill missing metadata for all TV shows from TMDB/OMDb. Streams SSE progress. |
-| `POST` | `/fill/cartoon`     | Fill missing metadata for all cartoons from TMDB/OMDb. Streams SSE progress. |
+| `POST` | `/fill/movie`       | Fill missing metadata for every movie with an IMDb id and an empty fillable column, from TMDB (only while a TMDB column is empty) and OMDb (only while the rating is empty); the rating is fill-only. Streams SSE progress. |
+| `POST` | `/fill/tv-show`     | As `/fill/movie`, for TV shows; a Special routed by TMDB's Find. Streams SSE progress. |
+| `POST` | `/fill/cartoon`     | As `/fill/movie`, for cartoons of every airing type; a Special routed by TMDB's Find. Streams SSE progress. |
 | `POST` | `/fill/manga`       | Fill missing metadata for all manga from Tenrai. Streams SSE progress.        |
 | `POST` | `/fill/book`        | Fill missing metadata for all books from Tenrai, or from Open Library for a book with no MAL link. Streams SSE progress. |
 | `POST` | `/fill/comic`       | Fill missing volume label, release year, issue total, credits and cover for every comic with a `comicvine_id` and a blank column, from Comic Vine; stops when the hourly budget is spent and reports how many were left. Then options extraction. Not part of Fill All. Streams SSE progress. |
@@ -2604,12 +2604,12 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/anime/{entry_id}`             | Replace metadata for a single anime entry by UUID. Returns JSON.                     |
 | `POST` | `/replace/anime-movie`                  | Replace metadata for all anime movies that have a MAL ID. Streams SSE progress.      |
 | `POST` | `/replace/anime-movie/{entry_id}` | Replace metadata for a single anime movie entry by UUID. Returns JSON.               |
-| `POST` | `/replace/movie`                        | Replace metadata for all movies that have an IMDb ID. Streams SSE progress.          |
-| `POST` | `/replace/movie/{entry_id}`             | Replace metadata for a single movie entry by UUID. Returns JSON.                     |
-| `POST` | `/replace/tv-show`                      | Replace metadata for all TV shows that have an IMDb ID. Streams SSE progress.        |
-| `POST` | `/replace/tv-show/{entry_id}`         | Replace metadata for a single TV show entry by UUID. Returns JSON.                   |
-| `POST` | `/replace/cartoon`                      | Replace metadata for all cartoons that have an IMDb ID. Streams SSE progress.        |
-| `POST` | `/replace/cartoon/{entry_id}`         | Replace metadata for a single cartoon entry by UUID. Returns JSON.                   |
+| `POST` | `/replace/movie`                        | Replace for every movie with an `imdb_id` or `imdb_link`, the stalest `ratings_refreshed_at` first and never-refreshed ones before all: TMDB every time (its columns fill-only), OMDb every time within its daily quota (the IMDb rating overwritten when OMDb has one). Entries the spent quota left unrated are not failed; the final message counts them. Streams SSE progress. |
+| `POST` | `/replace/movie/{entry_id}`             | The same for one movie - the Autofill button, the Add save, Save & Replace - except that each source is asked only while it has an empty column to fill. Returns JSON. |
+| `POST` | `/replace/tv-show`                      | As `/replace/movie`, for every TV show with an IMDb id or link; a Special routed by TMDB's Find. Streams SSE progress. |
+| `POST` | `/replace/tv-show/{entry_id}`         | As `/replace/movie/{entry_id}`, for one TV show. Returns JSON. |
+| `POST` | `/replace/cartoon`                      | As `/replace/movie`, for every cartoon with an IMDb id or link, of any airing type; a Special (or any type other than TV and Movie) routed by TMDB's Find. Streams SSE progress. |
+| `POST` | `/replace/cartoon/{entry_id}`         | As `/replace/movie/{entry_id}`, for one cartoon of any airing type. Returns JSON. |
 | `POST` | `/replace/manga`                        | Replace metadata for all manga that have a MAL ID. Streams SSE progress.             |
 | `POST` | `/replace/manga/{entry_id}`             | Replace metadata for a single manga entry by UUID. Returns JSON.                     |
 | `POST` | `/replace/book`                         | Replace metadata for all books with a MAL id or link (from Tenrai and AniList) or, with no MAL link, an Open Library id or link (from Open Library, fill-only). Streams SSE progress. |
@@ -2625,7 +2625,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/hentai/{entry_id}`            | The same for one hentai — the detail page's Autofill button: the Tenrai fetch, then `run_sync_hentai` and `run_sync_gated_labels`. Returns JSON. |
 | `POST` | `/replace/all`                          | Replace all + auto-backup on completion. Streams SSE progress.                       |
 
-**Single replace answers.** Every `/replace/<type>/{entry_id}` is the detail page's **Autofill & update**, and also what the Add page calls after a create and Modify's **Save & Replace** after a save. It answers **200** `{"status": "success", "message"}` when every source answered, or **200** `{"status": "warning", "message": "<name> saved, but: <reasons>", "warnings": [...]}` when a source failed or warned: the entry is saved with what the other sources wrote, and each reason reads like `"MAL: fetch failed (<detail>)"` or `"Comic Vine: hourly budget spent; try again later"`. The errors are **404** for a missing entry and **500** when the replace itself raised; the router raises the code the status dict names in `status_code`, falling back to **400**.
+**Single replace answers.** Every `/replace/<type>/{entry_id}` is the detail page's **Autofill & update**, and also what the Add page calls after a create and Modify's **Save & Replace** after a save. It answers **200** `{"status": "success", "message"}` when every source answered, or **200** `{"status": "warning", "message": "<name> saved, but: <reasons>", "warnings": [...]}` when a source failed or warned: the entry is saved with what the other sources wrote, and each reason reads like `"MAL: fetch failed (<detail>)"`, `"Comic Vine: hourly budget spent; try again later"` or `"OMDb: daily quota spent; ratings not refreshed"`. The errors are **404** for a missing entry and **500** when the replace itself raised; the router raises the code the status dict names in `status_code`, falling back to **400**.
 
 **No bulk `/replace/comic`.** Comic Vine allows about 200 requests an hour, so a pass over every comic would not finish; Fill Comic is the bulk pass, and it stops when the budget is gone. There is no `execute_replace_comic` and no `/replace/comic` route — only the single-entry route above.
 

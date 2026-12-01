@@ -1204,7 +1204,7 @@ again in the Plan page sort described in
 |---|---|---|
 | Tenrai (MAL) | `TenraiRateLimiter.DEFAULT_LIMITS = ((4, 1), (120, 60))` | 4 requests / 1 s **and** 120 requests / 60 s |
 | TMDB | `TMDbRateLimiter(max_requests=40, time_window=10)` | 40 / 10 s |
-| OMDb | `OMDbRateLimiter(max_requests=1000, time_window=86400)` | 1000 / day |
+| OMDb | no limiter: `OMDB_DAILY_LIMIT = 1000` in `omdb.py`, counted per Taipei day in the database (`external_api_usage`, `api_usage.claim_request`) - see [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota) | 1000 / day |
 | Comic Vine | `ComicVineRateLimiter(max_requests=200, time_window=3600)` | 200 / hour |
 
 **Pipeline pauses** (`app/services/pipelines/specs.py`): `MAL_PAUSE = 1` and
