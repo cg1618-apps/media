@@ -47,7 +47,9 @@ def test_pull_all_logs_the_unresolved_references(db, monkeypatch):
         .first()
     )
     assert log is not None
-    assert log.status == "Failed"
+    # Partial, not Success: every tab pulled, but a row did not restore.
+    assert log.status == "Partial"
+    assert result["status"] == "warning"
     assert "unresolved" in (log.error_message or "").lower()
     assert "wizard" in json.dumps(json.loads(log.details_json))
 

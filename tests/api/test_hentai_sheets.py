@@ -7,6 +7,8 @@ Every test stubs get_all_raw_rows; nothing reaches a real sheet.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
+import json
+
 from app import models
 from app.services.domain.content_labels import (
     label_keys_for_entry,
@@ -127,7 +129,10 @@ def test_backup_writes_the_author_under_its_own_key(db_session):
     headers = sheet_link_headers("hentai")
     assert headers[:3] == ["studio", "director", "author"]
     row = dict(zip(headers, sheet_link_rows(db_session, "hentai", [entry])[0]))
-    assert row["author"] == "Author B, Author A"
+    assert json.loads(row["author"]) == [
+        {"name": "Author B", "remark": None},
+        {"name": "Author A", "remark": None},
+    ]
 
 
 def test_a_label_tab_restore_repairs_a_missing_label(monkeypatch, db_session):

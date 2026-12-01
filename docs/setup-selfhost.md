@@ -799,7 +799,8 @@ Two values there decide more than they look like they do:
   volume while the real data sits in the old one — which looks exactly like
   data loss.
 - **`GOOGLE_SHEET_ID`** decides which spreadsheet Backup **overwrites**, and
-  Backup overwrites every tab. Leave it empty until
+  Backup overwrites every tab and deletes every tab it does not write. Leave
+  it empty until
   [step 17](#step-17--the-production-google-sheet). A development sheet id here
   destroys the development backup.
 
@@ -968,9 +969,9 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://media.cg1618.com/
 #### Step 17 — The production Google Sheet
 
 **Production gets its own spreadsheet and never reads the development one.**
-Backup overwrites every tab, so the configuration in which production knows the
-development sheet's id is the one that could destroy the development backup; it
-should not exist.
+Backup overwrites every tab and deletes every tab it does not write, so the
+configuration in which production knows the development sheet's id is the one
+that could destroy the development backup; it should not exist.
 
 1. Create a new, empty Google Sheet. Its *name* is cosmetic — the application
    opens a spreadsheet by key, never by title — but the **tab** names inside are
@@ -985,7 +986,8 @@ should not exist.
    ```
 
 4. Log in to the site as admin, go to `/system`, and run **Backup**. Every tab
-   is created as it goes, so an empty spreadsheet is the right starting point.
+   is created as it goes and the spreadsheet's own first tab is deleted, so an
+   empty spreadsheet is the right starting point.
 5. **Open the development sheet and confirm it is untouched.** Comparing the two
    ids proves the configuration; looking at the sheet proves the outcome.
 
@@ -1078,7 +1080,7 @@ Healthchecks check, which stays grey and unmonitored until its first ping:
 
 ```bash
 ./deploy/backup/backup.sh    # dump to R2 — first, because the drill needs one
-./deploy/backup/sheets.sh    # OVERWRITES EVERY TAB of the production sheet
+./deploy/backup/sheets.sh    # OVERWRITES EVERY TAB of the production sheet, deletes the rest
 ./deploy/backup/verify.sh    # the drill: restores that dump and asserts it
 ```
 

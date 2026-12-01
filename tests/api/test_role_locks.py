@@ -95,7 +95,7 @@ def test_guest_can_only_view():
 
 def test_neither_catalogue_nor_pipelines_is_a_choice_for_user():
     """Writing the catalogue is what makes an account `super`, and one Pull
-    All overwrites every table."""
+    All rewrites every row the sheet carries."""
     on, off = locked_permissions(USER_ROLE)
     assert PERM_MANAGE_PIPELINES in off
     assert PERM_MANAGE_CATALOG in off

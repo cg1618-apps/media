@@ -37,6 +37,18 @@ def test_the_guard_names_whichever_tab_was_asked_for():
     assert "Anime Movie" in str(exc.value)
 
 
+def test_the_whole_sheet_calls_are_blocked_too():
+    """Deleting tabs and reading the Backup Info marker open the spreadsheet
+    itself rather than one tab, so the guard blocks that too."""
+    with pytest.raises(AssertionError):
+        sheets.delete_unlisted_tabs({"Media"})
+    # read_backup_info reports any failure to open the sheet as the sheet
+    # being unavailable, so the guard's message arrives inside that.
+    with pytest.raises((AssertionError, sheets.SheetsUnavailableError)) as exc:
+        sheets.read_backup_info()
+    assert "real Google Sheet" in str(exc.value)
+
+
 def test_a_test_may_still_patch_the_sheet_helpers_for_itself(monkeypatch):
     """The guard must not get in the way of the normal pattern: a test that
     stubs bulk_overwrite_sheet or get_all_raw_rows still works, because it

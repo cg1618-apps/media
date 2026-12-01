@@ -1842,7 +1842,7 @@ columns of `uq_media_source_row` (including `option_id`, resolved to the
 *local* id before the natural-key match runs) — without it, two `main` rows
 on one entry for different platforms would both have `name = NULL` and
 collide as duplicates on a second Pull. See
-[data-actions.md](data-actions.md) for the breaking-change note on this tab.
+[google-sheets.md](external-sources/google-sheets.md) for the breaking-change note on this tab.
 
 ---
 
@@ -2376,7 +2376,7 @@ group takes its mark with it. `owner_type` and `owner_id` are derived
 read-only properties, as on `note`.
 
 On the Sheets backup as the `Needs Work` tab, every column as it stands
-([data-actions.md](data-actions.md#22-the-tab-list)).
+([google-sheets.md](external-sources/google-sheets.md#the-tab-list)).
 
 ---
 
@@ -2441,7 +2441,7 @@ Nickelodeon, Adult Swim, Cartoon Network for cartoons). A value with `usage =
 `usage = "watch"` (or no rows at all) is offered normally. Backed up and
 restored through the `System Option Usage` tab, like its
 `system_option_scope` sibling, so a row set on one machine reaches the other.
-See [data-actions.md](data-actions.md).
+See [google-sheets.md](external-sources/google-sheets.md).
 
 ### `system_option_alias`
 

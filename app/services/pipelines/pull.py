@@ -54,6 +54,7 @@ from app.services.domain.character_tags import (
 )
 from app.services.domain.credits import (
     AmbiguousNameError,
+    credits_from_sheet_value,
     find_person,
     find_publisher,
     find_studio,
@@ -87,12 +88,16 @@ from app.services.domain.user_list import installation_owner_id, no_owner_messag
 from app.services.integrations.sheets import (
     SheetsUnavailableError,
     get_all_raw_rows,
-    sheet_tab_titles,
+    read_backup_info,
 )
-from app.services.pipelines.legacy_names import (
-    LEGACY_TAB_NAMES,
-    legacy_cell_values,
+from app.services.pipelines.areas import (
+    Area,
+    area_tabs,
+    get_area,
+    row_selector,
 )
+from app.services.pipelines.legacy_names import legacy_cell_values
+from app.services.pipelines.marker import IncompleteBackup, check_marker
 from app.services.pipelines.tabs import (
     AUTHZ_TABS,
     TAB_BY_NAME,
@@ -447,6 +452,13 @@ DERIVED_IDENTITY_PARENTS: dict[str, tuple[tuple[str, str], ...]] = {
     # per anime per list) carries a different one on every database; the
     # Note tab's own fold is what tells which local row the sheet's is.
     "Note Mark": (("note_id", "Note"),),
+    # A note on a person, studio or publisher names it by the uuid the other
+    # database minted.
+    "Note": (
+        ("person_id", "Person"),
+        ("studio_id", "Studio"),
+        ("publisher_id", "Publisher"),
+    ),
     "Collection Content Label": (("label_id", "Content Label"),),
     "Series Content Label": (("label_id", "Content Label"),),
     "Person Content Label": (
@@ -647,30 +659,6 @@ RETIRED_HEADERS: dict[str, frozenset[str]] = {
     # h_comic.ehentai_link was dropped with its values.
     "H-Comic": frozenset({"ehentai_link"}),
 }
-
-
-def read_sheet_tab(tab_name: str) -> list:
-    """
-    A tab's rows, from under its pre-rename title when the sheet predates the
-    rename (LEGACY_TAB_NAMES).
-
-    The current title wins whenever it holds anything: a sheet backed up after
-    the rename may still keep the old tab beside it, and that one is stale.
-    The old title is read only when the sheet has it, because reading a title
-    the sheet lacks would create it.
-    """
-    raw_matrix = get_all_raw_rows(tab_name)
-    legacy_titles = LEGACY_TAB_NAMES.get(tab_name)
-    if (raw_matrix and len(raw_matrix) >= 2) or not legacy_titles:
-        return raw_matrix
-    present = sheet_tab_titles()
-    for legacy in legacy_titles:
-        if legacy in present:
-            legacy_matrix = get_all_raw_rows(legacy)
-            if legacy_matrix and len(legacy_matrix) >= 2:
-                logger.info("Reading '%s' from its pre-rename tab '%s'.", tab_name, legacy)
-                return legacy_matrix
-    return raw_matrix
 
 
 def unexpected_headers(tab_name: str, headers: list) -> list[str]:
@@ -1068,8 +1056,8 @@ def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
 
     Built by reading the parent's OWN tab and matching each of its rows to a
     local row by natural key. Deriving it from the sheet rather than from a
-    map threaded through Pull All is what lets a single-tab Pull of a child
-    work on its own - the parent tab need not have been pulled first.
+    map threaded through the run is what lets a tab translate on its own -
+    the parent tab need not have been pulled first.
     """
     mapping: dict[str, object] = {}
     try:
@@ -1220,6 +1208,8 @@ def execute_pull_specific(
     may_restore_authz: bool = False,
     split_acg_types: bool = True,
     log_ids: Optional[list] = None,
+    select_rows: Optional[Callable[[list, list], list]] = None,
+    kept: Optional[list] = None,
 ) -> dict:
     """
     Pulls data from a specific Google Sheet tab and gracefully Upserts it into PostgreSQL.
@@ -1247,6 +1237,11 @@ def execute_pull_specific(
 
     `log_ids`, when given, receives the id of the row this tab logs, so Pull
     All can link each tab's row to its own.
+
+    `select_rows(headers, data_rows)`, when given, narrows the tab to the rows
+    it returns - an area Pull's filter (pipelines/areas.py) - and `kept`, when
+    given, receives each restored-or-attempted row as {header: cell}, so the
+    area can filter the tabs after this one by it.
     """
 
     started_at = get_taipei_now()
@@ -1289,7 +1284,7 @@ def execute_pull_specific(
     logger.info("Starting Pull Pipeline for '%s'...", tab_name)
 
     try:
-        raw_matrix = read_sheet_tab(tab_name)
+        raw_matrix = get_all_raw_rows(tab_name)
     except SheetsUnavailableError as e:
         # A tab we could not read is not a tab with nothing in it. Reporting
         # this as "no data / Success" is how a Google outage used to slip
@@ -1318,6 +1313,14 @@ def execute_pull_specific(
 
     headers = raw_matrix[0]
     data_rows = raw_matrix[1:]
+    if select_rows is not None:
+        data_rows = select_rows(headers, data_rows)
+    if kept is not None:
+        kept.extend(
+            legacy_cell_values(tab_name, parse_row_to_dict(headers, row))
+            for row in data_rows
+            if row and any(row)
+        )
     if tab_name in SELF_REFERENCES:
         data_rows = parents_first(headers, data_rows, SELF_REFERENCES[tab_name])
 
@@ -1693,24 +1696,29 @@ def execute_pull_specific(
                 continue
             clean_header_dict["user_id"] = owner
 
-        # Credit/tag columns (studio, director, genre_main, ...) no longer
-        # back a real column on the entry model - Task 10 dropped them once
-        # media_credit/media_tag took over. Pop them out under their legacy
-        # header names here so neither the setattr loop nor Model(**...)
-        # below ever sees them; they are applied via replace_credits/
-        # replace_tags once the row itself exists, further down.
+        # Credit/tag columns (studio, director, genre_main, ...) back no
+        # column on the entry model: media_credit and media_tag hold them.
+        # Read straight from the raw row - every header sheet_link_headers
+        # names, whatever the tab's parser emits - and popped from the
+        # payload so neither the setattr loop nor Model(**...) below sees
+        # them; applied via replace_credits/replace_tags once the row itself
+        # exists, further down. Only a header the sheet carries is applied:
+        # an absent one leaves the links as they are, a present but empty
+        # cell clears them.
         media_type = MEDIA_TYPE_FOR_TAB.get(tab_name)
         pending_credits: list[tuple[str, object]] = []
         pending_tags: list[tuple[str, object]] = []
         if media_type:
             for role in credit_roles_for(media_type):
                 header = sheet_column_for(media_type, role.key)
-                if header in clean_header_dict:
-                    pending_credits.append((role.key, clean_header_dict.pop(header)))
+                clean_header_dict.pop(header, None)
+                if header in raw_header_dict:
+                    pending_credits.append((role.key, raw_header_dict[header]))
             for field in tag_fields_for(media_type):
                 header = sheet_column_for(media_type, field.key)
-                if header in clean_header_dict:
-                    pending_tags.append((field.key, clean_header_dict.pop(header)))
+                clean_header_dict.pop(header, None)
+                if header in raw_header_dict:
+                    pending_tags.append((field.key, raw_header_dict[header]))
 
         # The Character tab's appearance and trait cells, the same idea. The
         # parser does not carry them, so they are read from the raw row - and
@@ -1749,10 +1757,15 @@ def execute_pull_specific(
                     sheet_ref,
                     tab_name,
                 )
+                unresolved_refs.append(
+                    f"{tab_name}: {fk_column} {sheet_ref} names no {parent_tab} "
+                    "row here; row skipped"
+                )
                 unresolved_parent = True
                 break
             clean_header_dict[fk_column] = local_ref
         if unresolved_parent:
+            rows_skipped += 1
             continue
 
         # Resolve String Foreign Keys -> Actual UUIDs
@@ -1925,6 +1938,10 @@ def execute_pull_specific(
                     clean_header_dict["franchise_id"] = fran.system_id
                 else:
                     logger.warning("Could not resolve franchise FK for: %s. Skipping row.", fname)
+                    unresolved_refs.append(
+                        f"{tab_name}: franchise {fname!r} is unknown here; row skipped"
+                    )
+                    rows_skipped += 1
                     continue
 
         if "collection_id" in clean_header_dict and isinstance(
@@ -1969,6 +1986,10 @@ def execute_pull_specific(
                     clean_header_dict["series_id"] = series.system_id
                 else:
                     logger.warning("Could not resolve series FK for: %s. Skipping row.", sname)
+                    unresolved_refs.append(
+                        f"{tab_name}: series {sname!r} is unknown here; row skipped"
+                    )
+                    rows_skipped += 1
                     continue
 
         # Media Source carries the option it targets as (category, value),
@@ -2007,6 +2028,11 @@ def execute_pull_specific(
                             category,
                             value,
                         )
+                        unresolved_refs.append(
+                            f"Media Source: option ({category}, {value}) is "
+                            "unknown here; row skipped"
+                        )
+                        rows_skipped += 1
                         continue
                 clean_header_dict["option_id"] = option.system_id if option else None
 
@@ -2539,7 +2565,8 @@ def execute_pull_specific(
                 # A duplicate entity is a data fault, not a reason to lose the
                 # restore: skip this one link, leaving it unset rather than
                 # guessing which row was meant, and keep the rest of the row.
-                names = names_from_sheet_value(raw_value)
+                items = credits_from_sheet_value(raw_value)
+                names = [name for name, _remark in items]
                 try:
                     # Looked up before the write, because resolve_* creates on
                     # a miss and afterwards the two cases are indistinguishable.
@@ -2551,6 +2578,7 @@ def execute_pull_specific(
                     replace_credits(
                         db, media_type, entry.system_id, role_key,
                         names,
+                        remarks=[remark for _name, remark in items],
                     )
                 except AmbiguousNameError as e:
                     credit_conflicts.append(f"{tab_name} [{role_key}]: {e}")
@@ -2680,14 +2708,16 @@ def execute_pull_specific(
 
     logger.info("Successfully pulled and upserted %s records from '%s'.", processed, tab_name)
     if log_action:
+        tab_warnings = unresolved_refs + credit_conflicts
         _log(
             db,
             "Pull",
             f"Pull {tab_name}",
             action_type,
-            "Success",
+            "Partial" if tab_warnings else "Success",
             rows_added=rows_added,
             rows_updated=rows_updated,
+            error_message="; ".join(tab_warnings) if tab_warnings else None,
         )
 
     return {
@@ -2710,49 +2740,138 @@ def execute_pull_all(
     on_progress: Optional[Progress] = None,
 ) -> dict:
     """
-    Pulls ALL tabs from Google Sheets into the database.
-    WARNING: The execution order is STRICT to satisfy Foreign Key constraints.
+    Pulls ALL tabs from Google Sheets into the database, in TABS_IN_ORDER -
+    STRICT, to satisfy the foreign keys. See _run_pull for what it reports.
 
     `on_progress(tab, n, total)` is called before each tab, the way Backup
-    reports its own.
-
-    `may_restore_authz` is passed straight through to every tab; see
-    execute_pull_specific. A caller without it restores the whole catalogue and
-    has the AUTHZ_TABS skipped, each named in skipped_tabs - reported, but kept
-    out of unresolved_refs so an expected skip does not turn the audit row red.
+    reports its own. `may_restore_authz` is passed straight through to every
+    tab; see execute_pull_specific.
     """
     logger.info("Starting Full Pull Pipeline (All Tabs)...")
+    return _run_pull(
+        db,
+        "Pull All",
+        list(TABS_IN_ORDER),
+        lambda tab, kept: None,
+        action_type,
+        may_restore_authz,
+        on_progress,
+    )
+
+
+def execute_pull_area(
+    db: Session,
+    area_key: str,
+    action_type: str = "Manual",
+    may_restore_authz: bool = False,
+    on_progress: Optional[Progress] = None,
+) -> dict:
+    """
+    Pulls one area (pipelines/areas.py): its parent tabs whole, then its own
+    tabs, then its child tabs filtered to the rows that cite the area's rows,
+    in restore order. Raises UnknownArea for a key that names no area.
+    """
+    area: Area = get_area(area_key)
+    logger.info("Starting Pull of the %s area...", area.label)
+    return _run_pull(
+        db,
+        f"Pull {area.label}",
+        area_tabs(area),
+        lambda tab, kept: row_selector(area, tab, kept),
+        action_type,
+        may_restore_authz,
+        on_progress,
+    )
+
+
+def _warning_lines(
+    marker_warning: Optional[str],
+    unresolved_refs: list[str],
+    credit_conflicts: list[str],
+    skipped_tabs: list[str],
+) -> list[str]:
+    """One line per kind of warning, counted."""
+    lines = []
+    if marker_warning:
+        lines.append(marker_warning)
+    if unresolved_refs:
+        lines.append(
+            f"{len(unresolved_refs)} unresolved reference(s); those rows did "
+            "not restore"
+        )
+    if credit_conflicts:
+        lines.append(
+            f"{len(credit_conflicts)} ambiguous link(s) skipped; merge the "
+            "duplicate entities, then pull again"
+        )
+    if skipped_tabs:
+        lines.append(
+            f"{len(skipped_tabs)} tab(s) skipped: restoring them needs admin.authz"
+        )
+    return lines
+
+
+def _run_pull(
+    db: Session,
+    label: str,
+    tabs: list[str],
+    selector_for: Callable[[str, dict], Optional[Callable[[list, list], list]]],
+    action_type: str,
+    may_restore_authz: bool,
+    on_progress: Optional[Progress],
+) -> dict:
+    """
+    Pull `tabs` in order, each narrowed by `selector_for(tab, kept)` (None
+    pulls it whole), and log the run as `label`.
+
+    Before anything is read, the sheet's Backup Info marker is checked
+    (marker.check_marker): a Backup that started and did not complete is
+    refused with IncompleteBackup, and a sheet with no marker is pulled with
+    a warning.
+
+    Answers status "success", or "warning" - "completed with warnings" -
+    when the marker could not vouch for the sheet, a row did not restore
+    (unresolved_refs), a link was ambiguous (credit_conflicts) or a tab was
+    skipped for want of admin.authz (skipped_tabs). The log row says Success
+    or Partial accordingly. A tab that could not be read, or any other error,
+    fails the run: the row says Failed and the error is raised.
+
+    A name a credit cell creates because it matched nothing
+    (created_entities) is reported but is not a warning: creating a studio
+    the sheet names is the restore working.
+    """
     started_at = get_taipei_now()
-
-    tabs_in_order = TABS_IN_ORDER
-
-    results = {}
-    unread_tabs = {}
-    total_added = 0
-    total_updated = 0
-    # Every ambiguous link seen across every tab. The admin page shows a
-    # generic toast and reloads the log table, so the audit row below is the
-    # only place these actually reach a human.
-    credit_conflicts: list[str] = []
-    created_entities: list[str] = []
-    # References no local row matched - an unknown role, username or entry,
-    # or a header that is not a column any more. Each one is a row that did
-    # NOT restore, so it is reported the way an ambiguous credit is: the run
-    # still succeeds (the other rows landed), and the audit row is red so the
-    # gap is visible.
-    unresolved_refs: list[str] = []
-    # Tabs a policy gate declined to restore - see AUTHZ_TABS. Reported, but
-    # kept out of unresolved_refs so an expected skip does not read as failure.
-    skipped_tabs: list[str] = []
     # The id of the row each tab logs, linked to the run's own row once it
     # is written (log_run), so the Data Control log opens them as its
     # operations.
     child_ids: list = []
 
     try:
-        for index, tab in enumerate(tabs_in_order, start=1):
+        marker_warning = check_marker(read_backup_info())
+    except (IncompleteBackup, SheetsUnavailableError) as e:
+        logger.error("%s refused: %s", label, e)
+        log_run(
+            db, child_ids, "Pull", label, action_type, "Failed",
+            error_message=str(e), started_at=started_at,
+        )
+        raise
+
+    results: dict[str, int] = {}
+    unread_tabs: dict[str, str] = {}
+    total_added = 0
+    total_updated = 0
+    credit_conflicts: list[str] = []
+    created_entities: list[str] = []
+    unresolved_refs: list[str] = []
+    skipped_tabs: list[str] = []
+    # The rows each tab kept, for the area filters of the tabs after it.
+    kept: dict[str, list[dict]] = {}
+
+    try:
+        for index, tab in enumerate(tabs, start=1):
             if on_progress:
-                on_progress(tab, index, len(tabs_in_order))
+                on_progress(tab, index, len(tabs))
+            kept[tab] = []
             res = execute_pull_specific(
                 db,
                 tab,
@@ -2761,6 +2880,8 @@ def execute_pull_all(
                 may_restore_authz=may_restore_authz,
                 split_acg_types=False,
                 log_ids=child_ids,
+                select_rows=selector_for(tab, kept),
+                kept=kept[tab],
             )
 
             if res.get("status") == "error":
@@ -2796,28 +2917,25 @@ def execute_pull_all(
         db.commit()
 
     except Exception as e:
-        logger.error("Full Pull Pipeline crashed: %s", e)
+        logger.error("%s crashed: %s", label, e)
         # A flush that failed inside a tab's loop leaves the session needing a
         # rollback, and an audit row added to it would be lost with it. The
         # tab's own rows are discarded either way: its commit never ran.
         db.rollback()
         log_run(
-            db, child_ids, "Pull", "Pull All", action_type, "Failed",
+            db, child_ids, "Pull", label, action_type, "Failed",
             error_message=str(e), started_at=started_at,
         )
         raise e
 
     if unread_tabs:
-        summary = (
-            "Full Pull Pipeline incomplete. Tabs not pulled: "
-            f"{', '.join(unread_tabs)}"
-        )
+        summary = f"{label} incomplete. Tabs not pulled: {', '.join(unread_tabs)}"
         logger.error(summary)
         log_run(
             db,
             child_ids,
             "Pull",
-            "Pull All",
+            label,
             action_type,
             "Failed",
             started_at=started_at,
@@ -2828,128 +2946,55 @@ def execute_pull_all(
         )
         raise SheetsUnavailableError(summary)
 
-    if unresolved_refs:
-        # Every tab pulled, but some rows named a user, a role or an entry
-        # this database does not have, so they did not restore. Not raised:
-        # the caller needs the list to act on, and a raise would replace it
-        # with a generic error.
-        summary = (
-            f"Full Pull Pipeline completed with {len(unresolved_refs)} "
-            "unresolved reference(s); those rows did not restore. Fix the "
-            "sheet or restore the missing parent, then pull again: "
-            + "; ".join(unresolved_refs)
+    warnings = _warning_lines(
+        marker_warning, unresolved_refs, credit_conflicts, skipped_tabs
+    )
+    details = {
+        "pulled": results,
+        "warnings": warnings,
+        "unresolved_refs": unresolved_refs,
+        "credit_conflicts": credit_conflicts,
+        "skipped_tabs": skipped_tabs,
+        "created_entities": created_entities,
+    }
+    error_message = None
+    if warnings:
+        message = "Pull completed with warnings: " + "; ".join(warnings) + "."
+        # The audit row is where the individual rows reach a human.
+        error_message = "; ".join(
+            [message, *unresolved_refs, *credit_conflicts, *skipped_tabs]
         )
-        logger.error(summary)
-        log_run(
-            db,
-            child_ids,
-            "Pull",
-            "Pull All",
-            action_type,
-            "Failed",
-            started_at=started_at,
-            rows_added=total_added,
-            rows_updated=total_updated,
-            error_message=summary,
-            details_json=json.dumps(
-                {
-                    "pulled": results,
-                    "unresolved_refs": unresolved_refs,
-                    "credit_conflicts": credit_conflicts,
-                    "created_entities": created_entities,
-                }
-            ),
-        )
-        return {
-            "status": "success",
-            "details": results,
-            "credit_conflicts": credit_conflicts,
-            "created_entities": created_entities,
-            "unresolved_refs": unresolved_refs,
-            "skipped_tabs": skipped_tabs,
-        }
-
-    if credit_conflicts:
-        # Every tab pulled, but some links were skipped - an incomplete
-        # restore, audited the way an unread tab is. Not raised: the caller
-        # needs the list to act on, and a raise would replace it with a
-        # generic error.
-        summary = (
-            f"Full Pull Pipeline completed with {len(credit_conflicts)} "
-            "ambiguous link(s) skipped. Merge the duplicate entities, then "
-            "pull again: " + "; ".join(credit_conflicts)
-        )
-        logger.error(summary)
-        log_run(
-            db,
-            child_ids,
-            "Pull",
-            "Pull All",
-            action_type,
-            "Failed",
-            started_at=started_at,
-            rows_added=total_added,
-            rows_updated=total_updated,
-            error_message=summary,
-            details_json=json.dumps(
-                {
-                    "pulled": results,
-                    "credit_conflicts": credit_conflicts,
-                    "created_entities": created_entities,
-                }
-            ),
-        )
-        return {
-            "status": "success",
-            "details": results,
-            "credit_conflicts": credit_conflicts,
-            "created_entities": created_entities,
-            "unresolved_refs": unresolved_refs,
-        }
-
-    if skipped_tabs:
-        # Same rule as created_entities below: a policy skip is the gate
-        # working, not a failure, so the row stays green and the detail rides
-        # in details_json. Without admin.authz this happens on every run.
-        logger.warning(
-            f"Full Pull Pipeline skipped {len(skipped_tabs)} tab(s) the "
-            "caller may not restore: " + "; ".join(skipped_tabs)
-        )
+        logger.warning(error_message)
+    else:
+        message = "Pull complete."
+        logger.info("%s completed successfully.", label)
     if created_entities:
-        # Deliberately still a Success: inventing a studio the sheet named is
-        # correct behaviour, and colouring the row red would train the reader
-        # to ignore red. The names ride in details_json instead.
         logger.warning(
-            f"Full Pull Pipeline created {len(created_entities)} new "
-            f"entit(ies) from names that matched nothing: "
-            + "; ".join(created_entities)
+            f"{label} created {len(created_entities)} new entit(ies) from "
+            "names that matched nothing: " + "; ".join(created_entities)
         )
-    elif not skipped_tabs:
-        logger.info("Full Pull Pipeline completed successfully.")
     log_run(
         db,
         child_ids,
         "Pull",
-        "Pull All",
+        label,
         action_type,
-        "Success",
+        "Partial" if warnings else "Success",
         started_at=started_at,
         rows_added=total_added,
         rows_updated=total_updated,
-        details_json=json.dumps(
-            {
-                "pulled": results,
-                "created_entities": created_entities,
-                "skipped_tabs": skipped_tabs,
-            }
-        ),
+        error_message=error_message,
+        details_json=json.dumps(details),
     )
     return {
-        "status": "success",
+        "status": "warning" if warnings else "success",
+        "message": message,
+        "tabs": list(results),
         "details": results,
-        "credit_conflicts": [],
+        "warnings": warnings,
+        "credit_conflicts": credit_conflicts,
         "created_entities": created_entities,
-        "unresolved_refs": [],
+        "unresolved_refs": unresolved_refs,
         "skipped_tabs": skipped_tabs,
     }
 
@@ -2968,10 +3013,6 @@ class PullAlreadyRunning(AlreadyRunning):
     """Another Pull, or a Backup, holds the sheet; this one was refused before reading."""
 
 
-class UnknownTab(ValueError):
-    """The tab named is not one Pull restores."""
-
-
 def claim_pull() -> Claim:
     return claim(
         PULL_LOCK_KEY,
@@ -2987,23 +3028,23 @@ def claim_pull() -> Claim:
 def start_pull(
     session_factory: Callable[[], Session],
     emit: Emit,
-    tab_name: Optional[str] = None,
+    area: Optional[str] = None,
     action_type: str = "Manual",
     may_restore_authz: bool = False,
 ) -> threading.Thread:
     """
-    Claim the Pull, then run Pull All (`tab_name` None) or one tab on a thread
-    of its own, reporting through `emit`: a `processing` event per tab, then
-    the pipeline's own result dict unchanged - `status` `success`, `skipped`
-    or `error` - or `{"status": "error", "message"}` if it raised.
+    Claim the Pull, then run Pull All (`area` None) or one area on a thread of
+    its own, reporting through `emit`: a `processing` event per tab, then the
+    pipeline's own result dict unchanged - `status` `success` or `warning` -
+    or `{"status": "error", "message"}` if it raised.
 
-    An unknown tab raises UnknownTab, and a refusal PullAlreadyRunning, HERE,
-    before anything starts. Like start_backup, the thread opens its own session
-    and never waits on its listener: a dropped connection must not stop a
-    restore halfway.
+    An unknown area raises UnknownArea, and a refusal PullAlreadyRunning,
+    HERE, before anything starts. Like start_backup, the thread opens its own
+    session and never waits on its listener: a dropped connection must not
+    stop a restore halfway.
     """
-    if tab_name is not None and tab_name not in TAB_MODELS:
-        raise UnknownTab(f"Unknown tab: {tab_name}")
+    if area is not None:
+        get_area(area)
     held = claim_pull()
 
     def progress(tab: str, done: int, total: int) -> None:
@@ -3013,21 +3054,19 @@ def start_pull(
     def run() -> None:
         db = session_factory()
         try:
-            if tab_name is None:
+            if area is None:
                 result = execute_pull_all(
                     db, action_type, may_restore_authz=may_restore_authz,
                     on_progress=progress,
                 )
             else:
-                progress(tab_name, 1, 1)
-                result = execute_pull_specific(
-                    db, tab_name, action_type=action_type, log_action=True,
-                    may_restore_authz=may_restore_authz,
+                result = execute_pull_area(
+                    db, area, action_type, may_restore_authz=may_restore_authz,
+                    on_progress=progress,
                 )
             emit(result)
         except Exception as e:
-            # Pull All has logged and recorded its own failure; one tab's
-            # unexpected crash has not, so it is logged here.
+            # The run has logged and recorded its own failure.
             logger.exception("Pull failed")
             db.rollback()
             emit({"status": "error", "message": str(e)})

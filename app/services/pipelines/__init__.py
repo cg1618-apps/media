@@ -24,6 +24,7 @@ from app.services.pipelines.fill import (
 )
 from app.services.pipelines.pull import (
     execute_pull_all,
+    execute_pull_area,
     execute_pull_specific,
 )
 from app.services.pipelines.replace import (
@@ -89,5 +90,6 @@ __all__ = [
     "execute_replace_hentai",
     "execute_replace_all",
     "execute_pull_specific",
+    "execute_pull_area",
     "execute_pull_all",
 ]

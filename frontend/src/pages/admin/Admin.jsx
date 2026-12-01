@@ -919,8 +919,10 @@ export default function Admin() {
   const [fillStatus, setFillStatus] = useState("");
   const [replaceStatus, setReplaceStatus] = useState("");
 
-  // Pull state
-  const [pullTab, setPullTab] = useState("Anime");
+  // Pull state. The areas come from the server, which offers a gated type's
+  // area only to a session that may see the type.
+  const pullAreas = useApiQuery(["pull-areas"], endpoints.dataControl.pullAreas()).data ?? [];
+  const [pullArea, setPullArea] = useState("anime");
   const [pullLoading, setPullLoading] = useState(false);
   const [pullProgress, setPullProgress] = useState(null);
   const [pushLoading, setPushLoading] = useState(false);
@@ -1043,12 +1045,12 @@ export default function Admin() {
     abortRef.current?.abort();
   }
 
-  // Pull All, or the one tab named - streamed like Backup, counting tabs.
-  async function handlePull(tab) {
+  // Pull All, or the one area named - streamed like Backup, counting tabs.
+  async function handlePull(area) {
     setPullLoading(true);
     try {
       const result = await runPull({
-        tab,
+        area,
         onProgress: ({ processed, total }) => setPullProgress(`${processed}/${total}`),
       });
       showToast(...pullToast(result));
@@ -1551,33 +1553,18 @@ export default function Admin() {
               </button>
               <div className="flex gap-2">
                 <select
-                  value={pullTab}
-                  onChange={(e) => setPullTab(e.target.value)}
+                  value={pullArea}
+                  onChange={(e) => setPullArea(e.target.value)}
                   className="w-full bg-surface border border-border-strong text-text rounded-lg text-[10px] font-bold px-1 py-2"
                 >
-                  <option value="Anime">Anime</option>
-                  <option value="Anime Movie">Anime Movie</option>
-                  <option value="Movies">Movies</option>
-                  <option value="TV Shows">TV Show</option>
-                  <option value="Cartoons">Cartoon</option>
-                  <option value="Manga">Manga</option>
-                  <option value="Book">Book</option>
-                  <option value="Comic">Comic</option>
-                  <option value="Collection">Collection</option>
-                  <option value="Franchise">Franchise</option>
-                  <option value="Series">Series</option>
-                  <option value="Order List">Order List</option>
-                  <option value="Order Item">Order Item</option>
-                  <option value="Media Relation">Media Relation</option>
-                  <option value="Quote">Quote</option>
-                  <option value="Meme">Meme</option>
-                  <option value="Note">Note</option>
-                  <option value="System Options">Options</option>
-                  <option value="System Configs">Configs</option>
-                  <option value="Seasonal">Seasonal</option>
+                  {pullAreas.map((area) => (
+                    <option key={area.key} value={area.key}>
+                      {area.label}
+                    </option>
+                  ))}
                 </select>
                 <button
-                  onClick={() => handlePull(pullTab)}
+                  onClick={() => handlePull(pullArea)}
                   disabled={pullLoading}
                   className="bg-surface hover:border-text border border-border-strong text-text px-2.5 rounded-lg text-[10px] font-bold disabled:opacity-60"
                 >

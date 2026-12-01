@@ -7,10 +7,11 @@
 # alerts, independent failure domains.
 #
 # It is scheduled AFTER the dump (04:00 for media-backup, 04:10 here) because
-# execute_backup overwrites every tab. Automating it removes the implicit
-# human gate, so on an ordinary night the R2 dump is already written before
-# Sheets is overwritten, and Google Sheets' own version history holds the
-# previous revision as a second fallback behind that.
+# execute_backup overwrites every tab and deletes the tabs it does not write.
+# Automating it removes the implicit human gate, so on an ordinary night the
+# R2 dump is already written before Sheets is overwritten, and Google Sheets'
+# own version history holds the previous revision as a second fallback behind
+# that.
 #
 # That ordering is enforced by the schedule gap, the shared flock in lib.sh
 # (acquire_lock), and, since deploy/backup/units/media-sheets.service adds

@@ -5,6 +5,8 @@ fixed number of queries.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
+import pytest
+
 from app import models
 from app.services.domain.character_tags import character_tag_sheet_headers
 from app.services.domain.credits import (
@@ -13,9 +15,13 @@ from app.services.domain.credits import (
     sheet_link_rows,
     sheet_link_values,
 )
+from app.services.integrations.sheets import BACKUP_INFO_TAB
 from app.services.pipelines import backup, pull
 from app.services.pipelines.tabs import MEDIA_TYPE_FOR_TAB, SHEET_TABS, TAB_NAMES
 from app.utils.media_resolver import MEDIA_TABLES
+
+# Backup refuses an empty Media table; see conftest.backup_ready.
+pytestmark = pytest.mark.usefixtures("backup_ready")
 
 
 def test_pull_restores_exactly_the_registry_in_registry_order():
@@ -37,7 +43,9 @@ def test_backup_writes_every_tab_in_registry_order(db_session, monkeypatch):
     monkeypatch.setattr(backup, "bulk_overwrite_sheet", record)
     backup.execute_backup(db_session)
 
-    assert [tab for tab, _ in written] == TAB_NAMES
+    # The Backup Info marker brackets the tabs: "started at" first,
+    # "completed at" last.
+    assert [tab for tab, _ in written] == [BACKUP_INFO_TAB, *TAB_NAMES, BACKUP_INFO_TAB]
     headers = dict(written)
     for tab in SHEET_TABS:
         expected = [
@@ -67,4 +75,4 @@ def test_batched_link_rows_match_the_per_row_values(db_session):
         sheet_link_values(db_session, "anime", a),
         sheet_link_values(db_session, "anime", b),
     ]
-    assert "MAPPA, WIT" in rows[0]
+    assert '[{"name": "MAPPA", "remark": null}, {"name": "WIT", "remark": null}]' in rows[0]

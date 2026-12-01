@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services.domain.credits import resolve_option
 from app.utils.credit_roles import CHARACTER_TAG_FIELD_KEYS, CHARACTER_TAG_FIELDS
-from app.utils.name_normalize import normalize_name, split_names
+from app.utils.name_normalize import names_from_cell, normalize_name, sheet_list_cell
 
 
 def clean_tag_values(values: Iterable[str]) -> list[str]:
@@ -155,7 +155,7 @@ def merge_character_tags(db: Session, keep_id: UUID, drop_id: UUID) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Sheets: the Character tab carries one comma-joined cell per field, headed by
+# Sheets: the Character tab carries one JSON-list cell per field, headed by
 # the field key, after the plain columns.
 # ---------------------------------------------------------------------------
 
@@ -166,15 +166,16 @@ def character_tag_sheet_headers() -> list[str]:
 
 
 def character_tag_sheet_rows(db: Session, characters) -> list[list[str]]:
-    """Comma-joined cells for many characters, aligned with the headers."""
+    """JSON-list cells for many characters, aligned with the headers."""
     characters = list(characters)
     values = character_tag_values(db, [c.system_id for c in characters])
     return [
-        [", ".join(values[c.system_id][field]) for field in CHARACTER_TAG_FIELD_KEYS]
+        [sheet_list_cell(values[c.system_id][field]) for field in CHARACTER_TAG_FIELD_KEYS]
         for c in characters
     ]
 
 
 def character_tags_from_sheet(raw: Optional[str]) -> list[str]:
-    """Split one comma-joined sheet cell back into values."""
-    return split_names(raw)
+    """The values in one sheet cell: a JSON list, or an older sheet's
+    comma-joined cell."""
+    return names_from_cell(raw)

@@ -1162,7 +1162,7 @@ type and is left alone. A `type_covers` choice filed under `ACG` moves to the
 type of the entry it names. A `Novel` token from a sheet older than the Book
 type is read as `Book` the same way, token-wise and never listed twice, and a
 `type_covers` choice under `Novel` moves to `Book` (`legacy_names.py`, see
-[data-actions.md](data-actions.md)); that one needs no entries to decide. The
+[google-sheets.md](external-sources/google-sheets.md)); that one needs no entries to decide. The
 `ACG` split decides by the entries, so Pull All runs
 it once, after every tab; pulling the Franchise tab alone runs it against the
 entries already in the database.

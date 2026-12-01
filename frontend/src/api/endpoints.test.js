@@ -167,7 +167,8 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.replace("manga")).toBe("/api/data-control/replace/manga");
     expect(endpoints.dataControl.replaceSingle("anime", "X")).toBe("/api/data-control/replace/anime/X");
     expect(endpoints.dataControl.replaceAll()).toBe("/api/data-control/replace/all");
-    expect(endpoints.dataControl.pull("Anime")).toBe("/api/data-control/pull/Anime");
+    expect(endpoints.dataControl.pullAreas()).toBe("/api/data-control/pull/areas");
+    expect(endpoints.dataControl.pullArea("anime")).toBe("/api/data-control/pull/areas/anime");
     expect(endpoints.dataControl.pullAll()).toBe("/api/data-control/pull");
     expect(endpoints.dataControl.backup()).toBe("/api/data-control/backup");
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");

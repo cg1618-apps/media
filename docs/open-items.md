@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-11-26
+Last verified: 2026-12-01
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -129,14 +129,6 @@ shape: its `Note` tab carries `parent_id` and `fields`, and a Pull All from it
 restores every tab on the company machine. Arrival procedure is
 [switching-environments.md](switching-environments.md).
 
-**A sheet backed up before `r1e2mcatalog3` turns private remarks public.**
-Its `Note` tab holds every 備註 Remark as a personal row, and a Pull reads
-`remark` as catalogue scope now, so each one comes back as the entry's shared
-remark, readable by guests. Nothing in a row says which side of the migration
-wrote it, so Pull cannot reshape it. Until Backup has run on a database past
-that revision, do not Pull All from the sheet. Closed by that first Backup, or
-by Pull learning to tell the two apart.
-
 **The company machine's owner flag is applied; whether every row followed is
 unverified.** That database is now at head, it has the
 `users.is_installation_owner` column, and `cg1618` holds the flag while `admin`
@@ -243,10 +235,9 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Shutdown dies when stdout is not UTF-8 — one `print()` of an emoji, with nothing catching it. The startup half of this is closed: the seeding handler logs with `%s` through `logging`, which never lets an emit failure propagate | `app/main.py`, the `print` after `yield` in `lifespan` |
 | `delete_studio` never calls `delete_cover_image`, so a studio logo leaks; publisher does it correctly | `app/routers/studio.py` |
 | `_STRIPPED` holds a stray backslash. `"\/"` is not an escape in Python, so the backslash survives and `clean_string` strips a character the JS `cleanString` it is kept "character-for-character in step with" does not. Warns today, and is a `SyntaxError` in a future Python | `app/services/domain/search.py:39` |
-| A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/data-actions.md`, Pull All; `app/routers/character.py` merge |
+| A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/external-sources/google-sheets.md`, Pull All; `app/routers/character.py` merge |
 | A Pull fails with `duplicate key value violates unique constraint "uq_character_casting"` when the sheet's casting for an entry was rebuilt under new row ids while this database still holds the old rows: Pull writes the sheet's rows before removing local ones, so the same character-in-entry exists twice for a moment. Seen pulling production onto the company machine, on a book whose casting production had re-saved. Until Pull removes the local rows of a re-cast entry first, delete that entry's local casting rows (or rebuild the database from the sheet) before pulling | `app/services/pipelines/pull.py`, the Character Casting tab |
 | A person, character or other public entity created on **both** machines fails Pull at commit with `duplicate key value violates unique constraint "uq_<table>_public_id"`. Each machine mints the row under its own uuid and `public_id`; Pull matches it to the local copy only by uuid or, for a person, by all four names exactly, so a copy whose names differ (one filled in from MAL, one not) restores as a second row carrying the sheet's `public_id`, which a row that exists only here may already hold. Nothing renumbers a local-only row. Until it does, delete or merge the local duplicate before pulling. A copy that does not collide still arrives as a duplicate, which the credit pass then reports as ambiguous | `app/services/pipelines/pull.py`, `_match_by_natural_key`, `resync_public_id_sequence` |
-| A Sheets Pull drops link columns that Backup writes, when the tab's parser does not name them: Pull keeps only the keys a parser emits. Game's `studio`, `publisher`, `director`, `composer`, `game_genre`, `game_theme`, `game_mode`, `combat_mode` and `game_platform`, anime's and anime-movie's `exclusive_source`, and manga's and book's `serialization_platform` are written to the sheet and never read back. The fix is to add each key to its parser and widen `test_every_parser_reads_back_the_genre_and_label_columns_its_tab_writes` to every link header | `app/utils/formatter.py`, the `parse_*_from_sheet` functions; `app/services/pipelines/pull.py`, the header filter |
 | Undecided: should a franchise auto-created from an Anime Movie be typed `Anime Movie`? The Anime Movie form's franchise picker offers only `Anime Movie` and untyped franchises, but `FRANCHISE_TYPE_FOR["anime-movie"]` creates the franchise as `Anime`, so the next anime movie is not offered it. The recommendation is to create it as `Anime Movie`; existing franchises would not be retyped. The picker rule is enforced in the frontend only; the server checks the family alone | `app/services/domain/hierarchy.py`, `FRANCHISE_TYPE_FOR`; `docs/business-rules.md` |
 | Entry tabs may still mint entities. `credits.resolve_*` is find-or-create for the Add form too, and whether entry tabs should refuse instead is a policy call. A game's developer and publisher already refuse (pick-only, `PICK_ONLY_CREDITS`); every other credit field, the h-game developer included, still creates | `app/services/domain/credits.py` |
 

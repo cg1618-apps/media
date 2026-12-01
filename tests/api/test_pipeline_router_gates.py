@@ -2,7 +2,7 @@
 Running a pipeline is a separate permission from editing the catalogue.
 
 The distinction is blast radius: an account that may fix a typo on an entry
-must not thereby be able to overwrite every table with a Pull All. A tab of a
+must not thereby be able to rewrite every row the sheet carries with a Pull All. A tab of a
 Pull All silently rolled back on 2026-09-11, which is the failure this split
 is drawn around.
 """

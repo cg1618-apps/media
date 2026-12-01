@@ -72,15 +72,21 @@ label reference and the RBAC pages — never the catalogue editors.
   **Character** (`/fill/character`, characters with a MAL link, from MAL's
   character record). Fill All runs all four, Person (MAL) before Person
   (TMDB).
-- **Sync actions.** **Pull All**, Pull `<tab>` and **Push All Data**
+- **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/60`), and the
-  toast is success, an error naming the server's message (a failing tab, an
-  unknown tab), or a **warning** - never a failure - when the other run or
-  a second one already holds the sheet (409), when a tab was skipped for
-  want of `admin.authz`, or when the stream drops before the run ends, since
-  the run keeps going on the server and its result lands in the log table,
-  which reloads either way. Calculate All and the cover-image maintenance
+  endpoint's event stream: the busy button counts tabs (`12/60`). The area
+  dropdown is the server's list (`GET /api/data-control/pull/areas`): the
+  twelve entry types - a gated one only for a session that may see it -
+  then Groups, Order lists, Options, System Configs and Seasonal. The toast
+  is green on success; a yellow **warning** - never a failure - carrying the
+  server's message when the run completed with warnings ("Pull completed
+  with warnings: …": rows or tabs skipped, no Backup Info marker; "Backup
+  completed with warnings: …": a tab skipped), when the other run or a
+  second one already holds the sheet (409), or when the stream drops before
+  the run ends, since the run keeps going on the server and its result lands
+  in the log table, which reloads either way; and red naming the server's
+  message on an error (a failing tab, an unknown area, a sheet whose last
+  Backup did not complete). Calculate All and the cover-image maintenance
   endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Check & Download

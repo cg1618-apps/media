@@ -212,16 +212,17 @@ Pull restores from that list.
 ### How `/api/data-control` routes are generated
 
 `app/routers/data_control.py` declares literal routes first (`/fill/all`,
-`/replace/all`, `/backup`, `/pull`, the Calculate and Check endpoints), then
-loops:
+`/replace/all`, `/backup`, `/pull`, `/pull/areas`, the Calculate and Check
+endpoints), then loops:
 
 - `for spec in PIPELINES.values()`: `POST /fill/<key>`, `POST /replace/<key>`
   (only if `replace_select` is set), `POST /replace/<key>/{entry_id}`.
-- `for tab, media in MEDIA_TYPE_FOR_TAB.items()`: `POST /pull/<key>` per
-  entry tab, then a generic `POST /pull/{tab_name}` for the remaining tabs.
 
-Fill/Replace return `StreamingResponse` (SSE); Backup/Pull/Calculate return
-JSON, with a 404/400 mapped from the result dict. Adding a type to
+`POST /pull/areas/{area}` takes its area from `AREAS`
+(`app/services/pipelines/areas.py`), which holds one per entry tab in
+`MEDIA_TYPE_FOR_TAB` plus five more. Fill/Replace/Backup/Pull return
+`StreamingResponse` (SSE); Calculate returns JSON, with a 404/400 mapped from
+the result dict. Adding a type to
 `PIPELINES` therefore adds its routes with no router edit.
 
 ## Boot sequence (`app/main.py`)

@@ -21,7 +21,7 @@ Start at **`docs/README.md`** — it indexes every doc. Docs are written for hum
 - Schema or column change → `docs/data-model.md`, then `docs/options.md` if a vocabulary moves.
 - New or changed media type → `docs/entry-types.md`, `docs/data-actions.md`, `docs/frontend/components.md` ("adding a media type").
 - Auth or visibility → `docs/authentication.md`, `docs/authorization.md`.
-- Pipelines (Backup/Pull/Fill/Replace/Calculate) → `docs/data-actions.md`, `docs/external-sources/README.md`.
+- Pipelines (Fill/Replace/Calculate) → `docs/data-actions.md`, `docs/external-sources/README.md`; Backup/Pull → `docs/external-sources/google-sheets.md`.
 - Rules and derivations → `docs/business-rules.md`; per-subsystem detail → `docs/systems/*.md`.
 - Endpoints → `docs/api.md`. UI → `docs/frontend/*.md`; any visual change → `docs/frontend/design-system.md` first. Tests → `docs/testing.md`. Production: what runs → `docs/deployment-selfhost.md`, deploying and rolling back → `deploy/README.md`, building a box from scratch → `docs/setup-selfhost.md`; `docs/deployment-gcp.md` is history.
 - Decided work not built yet, in build order → **`docs/to-do-next.md`**.
@@ -177,10 +177,12 @@ channel for data. This is that channel.
 - Admin `/system` → **Backup** writes the local database to the sheet; **Pull
   All** writes the sheet back into the local database.
 - **The sheet holds exactly one version of the data.** Backup overwrites every
-  tab; Pull All overwrites every table. So back up *from* the machine whose
-  database is newer, before touching the other one, and never Pull All over
-  unsaved local changes. If both databases moved since the last backup, stop and
-  reconcile by hand — there is no merge.
+  tab and deletes every tab it does not write. Pull is an upsert: every row the
+  sheet carries overwrites its local copy or is inserted, and nothing a Pull
+  does deletes a row - only Clean removes the rows the sheet has forgotten. So
+  back up *from* the machine whose database is newer, before touching the other
+  one, and never Pull All over unsaved local changes. If both databases moved
+  since the last backup, stop and reconcile by hand — there is no merge.
 - **Passwords do not travel.** The `Users` tab carries who exists and what role
   they hold, but not the password hash. An account Pull created on this machine
   cannot be logged into until an admin sets a password at `/users`.

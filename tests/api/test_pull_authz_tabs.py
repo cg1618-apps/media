@@ -174,9 +174,9 @@ def test_an_unrestricted_tab_is_unaffected_by_the_flag(db, sheets):
 
 def test_pull_all_without_authz_skips_the_three_and_reports_them(db, sheets):
     """
-    The run still succeeds - the catalogue landed - and the skipped tabs are
-    named in unresolved_refs, so the audit row is red and the gap is visible
-    rather than silent.
+    The catalogue lands, and the skipped tabs are a warning: the run answers
+    "warning" and names each one in skipped_tabs, so the gap is visible
+    rather than silent - and is not mistaken for a failure.
     """
     sheets({
         "Users": [USERS_HEADERS, ["", "smuggled2", "false", "", "admin"]],
@@ -188,11 +188,8 @@ def test_pull_all_without_authz_skips_the_three_and_reports_them(db, sheets):
 
     result = pull.execute_pull_all(db, may_restore_authz=False)
 
-    # Success, NOT failure: a policy skip is the gate working as intended, and
-    # for an account without admin.authz it would happen on every single run.
-    # A permanently red audit row teaches people to ignore red - the same
-    # reasoning created_entities already follows in execute_pull_all.
-    assert result["status"] == "success"
+    assert result["status"] == "warning"
+    assert any("admin.authz" in line for line in result["warnings"])
     assert not result["unresolved_refs"]
 
     skipped = " ".join(result.get("skipped_tabs") or [])

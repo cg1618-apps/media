@@ -313,7 +313,8 @@ restored dump. The password in use was set by hand; `ADMIN_PASSWORD` is what
 would apply to a rebuilt-empty database.
 
 **`GOOGLE_SHEET_ID` decides which spreadsheet Backup overwrites, and Backup
-overwrites every tab.** Production's sheet is named **App Database**. The
+overwrites every tab and deletes every tab it does not write.** Production's
+sheet is named **App Database**. The
 development sheet's id must never appear in this file, and production never runs
 Pull All.
 

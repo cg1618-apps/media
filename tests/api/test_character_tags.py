@@ -318,7 +318,7 @@ def test_replace_then_read_round_trips(db_session, character):
 
 
 def test_backup_writes_both_lists_on_the_character_tab(
-    db_session, character, monkeypatch
+    db_session, character, monkeypatch, backup_ready
 ):
     replace_character_tags(
         db_session, character.system_id, "appearance", ["Twin Tails", "Red Eyes"]
@@ -339,8 +339,8 @@ def test_backup_writes_both_lists_on_the_character_tab(
     row = next(
         dict(zip(headers, r)) for r in rows if r[0] == str(character.system_id)
     )
-    assert row["appearance"] == "Twin Tails, Red Eyes"
-    assert row["trait"] == ""
+    assert row["appearance"] == '["Twin Tails", "Red Eyes"]'
+    assert row["trait"] == "[]"
 
 
 def test_pull_restores_the_lists_and_creates_missing_values(

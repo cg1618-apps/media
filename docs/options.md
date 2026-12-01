@@ -911,7 +911,7 @@ pickers, so it is the only one a usage can narrow. The API refuses usage rows
 on any other category, and the Add / Modify forms show `UsagePicker` only when
 the category is Platform. `resolve_option`/the options router read it exactly like `scope` — see
 [data-model.md](data-model.md#system_option_usage). Round-tripped through the
-`System Option Usage` tab — see [data-actions.md](data-actions.md) — so a
+`System Option Usage` tab — see [google-sheets.md](external-sources/google-sheets.md) — so a
 `usage` row set on one machine reaches the other via Backup/Pull.
 
 **The `alias` axis (`system_option_alias`, model `SystemOptionAlias`)** is the

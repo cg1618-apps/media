@@ -79,7 +79,10 @@ def test_pull_all_aggregates_the_mints_without_failing_the_run(
 
     monkeypatch.setattr(pull, "get_all_raw_rows", _tab)
 
-    result = pull.execute_pull_all(db_session, action_type="Manual")
+    # With admin.authz, so no tab is skipped and nothing else warns.
+    result = pull.execute_pull_all(
+        db_session, action_type="Manual", may_restore_authz=True
+    )
 
     assert result["status"] == "success"
     assert "Studio Bind" in " | ".join(result["created_entities"])

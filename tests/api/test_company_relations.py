@@ -13,7 +13,6 @@ import pytest
 
 from app import models
 from app.services.pipelines import pull
-from app.services.pipelines.legacy_names import LEGACY_TAB_NAMES
 
 
 def _studio(db, name):
@@ -232,10 +231,6 @@ def test_also_related_cannot_name_the_record_itself(owner_client, studio, publis
     )
     assert r.status_code == 422
     assert _related(owner_client, "studio", studio) == []
-
-
-def test_the_pre_publisher_tab_title_still_restores():
-    assert "Studio Relation" in LEGACY_TAB_NAMES["Company Relation"]
 
 
 def test_a_cross_kind_row_round_trips_through_the_tab(monkeypatch, db_session, studio, publisher):

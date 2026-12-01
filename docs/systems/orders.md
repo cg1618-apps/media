@@ -15,7 +15,7 @@ Three tables, defined in `app/models/order.py`, plus the per-user `order_follow`
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `system_id` | UUID | PK | indexed |
-| `public_id` | Integer | no | Per-table sequence `order_list_public_id_seq`; the short id in `/order/<public_id>/<slug>`. `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction — see [../data-actions.md](../data-actions.md) |
+| `public_id` | Integer | no | Per-table sequence `order_list_public_id_seq`; the short id in `/order/<public_id>/<slug>`. `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction — see [../external-sources/google-sheets.md](../external-sources/google-sheets.md) |
 | `franchise_id` | UUID | yes | FK `franchise.system_id`, ON DELETE CASCADE, indexed |
 | `collection_id` | UUID | yes | FK `collection.system_id`, ON DELETE CASCADE, indexed |
 | `series_id` | UUID | yes | FK `series.system_id`, ON DELETE CASCADE, indexed |

@@ -585,6 +585,12 @@ def parse_user_media_list_from_sheet(raw: dict) -> dict:
         "time_fin": _text_cell_from_sheet(raw.get("time_fin")),
         # NOT NULL; a sheet backed up before the column existed reads unpinned.
         "is_pinged": bool(parse_from_sheet(raw.get("is_pinged"), bool)),
+        # Only a stamp the cell holds: a blank one leaves the column's default.
+        **{
+            column: stamp
+            for column in ("created_at", "updated_at")
+            if (stamp := parse_from_sheet(raw.get(column), datetime)) is not None
+        },
     }
 
 
@@ -1598,9 +1604,7 @@ def parse_company_relation_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Company Relation sheet: one side of a
     relation, with that side's remark. Each end is a studio or a publisher,
-    so of each pair of id columns one is set and the other blank. A sheet
-    from before publishers could relate carries the tab as Studio Relation,
-    with no publisher columns at all (LEGACY_TAB_NAMES).
+    so of each pair of id columns one is set and the other blank.
 
     Every end cites its company by uuid, and a company's uuid is minted per
     database - Pull translates each through the Studio or Publisher tab by
@@ -2416,6 +2420,14 @@ def parse_meme_from_sheet(raw: dict) -> dict:
         "collection_id": _uuid_or_none(raw.get("collection_id")),
         "franchise_id": _uuid_or_none(raw.get("franchise_id")),
         "series_id": _uuid_or_none(raw.get("series_id")),
+        # The entity owners. A person's, studio's or publisher's uuid is
+        # minted per database and is translated through its own tab by pull.py
+        # (DERIVED_IDENTITY_PARENTS); a character's and an identity's travel.
+        "studio_id": _uuid_or_none(raw.get("studio_id")),
+        "publisher_id": _uuid_or_none(raw.get("publisher_id")),
+        "person_id": _uuid_or_none(raw.get("person_id")),
+        "character_id": _uuid_or_none(raw.get("character_id")),
+        "identity_id": _uuid_or_none(raw.get("identity_id")),
         "_legacy_owner_type": parse_from_sheet(raw.get("owner_type"), str),
         "_legacy_owner_id": _uuid_or_none(raw.get("owner_id")),
         # NOT NULL in the database; Pull falls back to the admin when the cell
@@ -2619,6 +2631,14 @@ def parse_note_from_sheet(raw: dict) -> dict:
         "collection_id": _uuid_or_none(raw.get("collection_id")),
         "franchise_id": _uuid_or_none(raw.get("franchise_id")),
         "series_id": _uuid_or_none(raw.get("series_id")),
+        # The entity owners. A person's, studio's or publisher's uuid is
+        # minted per database and is translated through its own tab by pull.py
+        # (DERIVED_IDENTITY_PARENTS); a character's and an identity's travel.
+        "studio_id": _uuid_or_none(raw.get("studio_id")),
+        "publisher_id": _uuid_or_none(raw.get("publisher_id")),
+        "person_id": _uuid_or_none(raw.get("person_id")),
+        "character_id": _uuid_or_none(raw.get("character_id")),
+        "identity_id": _uuid_or_none(raw.get("identity_id")),
         "_legacy_owner_type": parse_from_sheet(raw.get("owner_type"), str),
         "_legacy_owner_id": _uuid_or_none(raw.get("owner_id")),
         # A real foreign key that is NOT NULL, so an unparseable or absent cell

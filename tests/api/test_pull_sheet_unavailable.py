@@ -100,7 +100,7 @@ def test_full_pull_finishes_the_other_tabs_then_fails(db_session, monkeypatch):
 def test_full_pull_still_reports_success_when_every_tab_reads(db_session, monkeypatch):
     monkeypatch.setattr(pull, "get_all_raw_rows", lambda tab: [])
 
-    result = pull.execute_pull_all(db_session)
+    result = pull.execute_pull_all(db_session, may_restore_authz=True)
 
     assert result["status"] == "success"
     assert [entry.status for entry in _logs(db_session, "Pull All")] == ["Success"]

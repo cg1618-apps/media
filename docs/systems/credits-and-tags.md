@@ -20,7 +20,7 @@ matched to an existing row, or why the sheet header is `music` but the role is
 
 Related: [options.md](../options.md) (the Tier 2 `system_option` vocabulary
 `media_tag` points at), [data-model.md](../data-model.md),
-[data-actions.md](../data-actions.md) (Backup/Pull carry the links),
+[google-sheets.md](../external-sources/google-sheets.md) (Backup/Pull carry the links),
 [authorization.md](../authorization.md) (credit counts are viewer-filtered).
 
 ## Tables
