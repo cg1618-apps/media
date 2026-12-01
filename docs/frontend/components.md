@@ -592,10 +592,9 @@ columns.
   section by media type through `accessHeading(mediaType)` — "Where to Watch",
   "Where to Read", or **"Where to Play"** for a game or an h-game — and renders the
   column-backed
-  `malLink`/`anidbLink`/`ehentaiLink`/`imdbLink`/`comicvineLink`/`openLibraryLink`/`igdbLink`
+  `malLink`/`anidbLink`/`imdbLink`/`comicvineLink`/`openLibraryLink`/`igdbLink`
   props beside the reference rows (`anidbLink` is a hentai's AniDB page, drawn after MyAnimeList as
-  "AniDB"; `ehentaiLink` is an h-comic's gallery,
-  drawn after MyAnimeList as "E-Hentai"), `steamLink` (a storefront, not a reference
+  "AniDB"), `steamLink` (a storefront, not a reference
   database) beside the **access** rows instead — the access section renders
   for a `steamLink` alone, so a game whose only place to play is its Steam
   page still gets one; a game's `gameExclusive` (its `exclusive_platform`)

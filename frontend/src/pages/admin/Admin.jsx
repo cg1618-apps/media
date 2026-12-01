@@ -1455,9 +1455,8 @@ export default function Admin() {
                   ? [{ label: "H-Game", url: "/api/data-control/fill/h-game" }]
                   : []),
                 // Tenrai's airing status, release date, episode count and
-                // cover over the hentai table, then AniDB's, fill-only, in
-                // Fill All. Gated like every
-                // other hentai surface.
+                // cover over the hentai table, fill-only, in Fill All. Gated
+                // like every other hentai surface.
                 ...(canSeeHentai
                   ? [{ label: "Hentai", url: "/api/data-control/fill/hentai" }]
                   : []),

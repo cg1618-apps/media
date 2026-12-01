@@ -55,15 +55,14 @@ label reference and the RBAC pages — never the catalogue editors.
   aborts the fetch via an `AbortController`, and the page aborts any running
   stream on unmount. Only one stream runs at a time. The Fill box's
   **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
-  a session that can see the type; both fetch Tenrai's manga record and then
-  the E-Hentai gallery (the cover and the illustrator) over the h-comic
-  table, fill-only, and end in the region clears and the label. The
+  a session that can see the type; both fetch Tenrai's manga record over the
+  h-comic table, fill-only, and end in the region clears and the label. The
   **H-Game** buttons (`/fill/h-game` in the Fill box, `/replace/h-game` in the
   Replace box) are gated the same way; they run Game's IGDB and Steam fill and
   Game's Replace (IGDB fill-only, then Steam) over the h-game table. The
   **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
   way too; both fetch Tenrai's airing status, release date and cover over the
-  hentai table, then AniDB's for whatever MAL left blank, and both are fill-only - Replace completes what is blank and
+  hentai table, and both are fill-only - Replace completes what is blank and
   overwrites nothing. The Fill box ends on the four entity buttons, which have
   no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
   facts from MAL's producer record), **Person (MAL)** (`/fill/person-mal`,
@@ -864,7 +863,7 @@ needs a region and a CN or EN name, blanks what the region does not use
 (`clearedForRegion` - names are kept), quick-creates the typed people and genre
 values through `hComicSourceFields`, then `POST /api/h-comic/`, the credits,
 the cast and the labels; the enrichment then fills from Tenrai when a MAL
-link was given, and from E-Hentai when a gallery link was. The restricted
+link was given. The restricted
 sources h-comic prefills are picked per region, and the form starts with what
 both regions prefill - built-in, `禁漫天堂` on JP, and that plus the six KR
 names (`污汙漫畫`, `漫小肆ikanhm`, `ToonGod`, `Anime Planet`, `MANGA18`,
@@ -874,9 +873,7 @@ anything typed stays (`lib/restrictedSources.js`). A `region` default starts
 the form on that region's prefill. Modify offers the same names through the
 editor's **Prefill suggested** button instead. The Links section holds the
 MAL Link, the MAL ID beside it - read-only: the single-entry Replace, Fill
-and Replace derive it from the link - and the **E-Hentai Link**, the gallery URL the second fill source reads
-(no id field: the gallery id and token are read out of the link). A blank
-E-Hentai Link is sent as `null` (`hComicFieldsPayload`). The
+and Replace derive it from the link. The
 content-label picker shows the `h-comic` label checked and locked: every entry
 carries it, and the save adds it back. The form never sends
 `highlight_group_order` - it is each viewer's own, written through
@@ -935,7 +932,8 @@ beside one; sources, Watch Next /
 To Rewatch and cover. Submit needs a CN or EN name and a franchise,
 quick-creates the studio, director, author and genre values through `hentaiSourceFields`, then
 `POST /api/hentai/`, the credits, the labels and the cast, then the
-enrichment (Tenrai, then AniDB); the `hentai` label is checked and locked in
+enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
+it); the `hentai` label is checked and locked in
 the picker.
 
 **Copies editor.** `components/forms/GameCopiesEditor.jsx`, one row per copy
@@ -1691,8 +1689,7 @@ the Add page runs after a create derives each from its link), and `mal_link`
 and `anidb_link` are auto-filled by default - copying a link copies its id,
 which that Replace derives again.
 `h-comic`'s `mal_id` is hidden the same way and its `mal_link` is auto-filled by
-default; its `ehentai_link` (group Links) is neither defaultable nor
-auto-fillable. A stored auto-fill list for either type carries the links too,
+default. A stored auto-fill list for either type carries the links too,
 since a list saved before they could be ticked was given them; switching one
 off here stops it being copied.
 

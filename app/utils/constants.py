@@ -434,8 +434,8 @@ H_COMIC_USEFULNESS: tuple[str, ...] = ("非常實用", "實用", "特定情況�
 # status AiringStatus.
 # ---------------------------------------------------------------------------
 
-# What the episode is adapted from, or Original. Neither MAL nor AniDB records
-# a source material for a hentai, so nothing fills it: it is always hand-set.
+# What the episode is adapted from, or Original. MAL records no source
+# material for a hentai, so nothing fills it: it is always hand-set.
 HENTAI_SOURCE_MATERIALS: tuple[str, ...] = ("Original", "Manga", "Novel", "Game")
 
 

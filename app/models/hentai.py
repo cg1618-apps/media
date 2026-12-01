@@ -25,8 +25,8 @@ class Hentai(Base, NameFallbackMixin):
     user_media_list, and no ep_previous or ep_special. Orders still
     treat an entry as whole. Tenrai fills airing_status, release_date,
     ep_total, the cover and the Official site / Twitter reference rows from
-    `mal_link` (autofill_hentai_from_mal); AniDB then fills what is still
-    blank from `anidb_link` (autofill_hentai_from_anidb).
+    `mal_link` (autofill_hentai_from_mal). `anidb_link` is typed by hand and
+    nothing fetches from it.
 
     Every row carries the `hentai` content label, attached server-side on
     every write path - REQUIRED_LABEL_FOR_TYPE in
@@ -94,8 +94,8 @@ class Hentai(Base, NameFallbackMixin):
     mal_id = Column(Integer, nullable=True)
     mal_link = Column(String, nullable=True)
 
-    # The AniDB anime filled from after MAL, for what MAL left blank - the
-    # cover above all. anidb_id is extracted from anidb_link, as mal_id is.
+    # The AniDB anime, typed by hand; nothing fetches from AniDB. anidb_id is
+    # extracted from anidb_link, as mal_id is.
     anidb_id = Column(Integer, nullable=True)
     anidb_link = Column(String, nullable=True)
 

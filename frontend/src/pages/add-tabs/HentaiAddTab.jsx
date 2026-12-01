@@ -204,8 +204,8 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
 
       {/* Neither id is typed in: the Autofill route derives each from its link.
           Tenrai fills the airing status, release date, episode count and
-          cover from the MAL link where they are blank, then AniDB fills what
-          MAL left blank. */}
+          cover from the MAL link where they are blank. The AniDB link is
+          kept as typed; nothing fetches from it. */}
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {text("mal_link", "MAL Link", "https://myanimelist.net/anime/...", "url")}

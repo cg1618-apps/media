@@ -1892,14 +1892,12 @@ Both regions carry the tracker's reading status, rating, **usefulness**
 `HComicTrackerBlock`, drawn for `self.list` and saved through `saveOwn`;
 **Behind official** is the work's and is also in the Information card; a **Genres** card (Genre
 Plot / Appearance / Relation); `SourcesCard` with the KR official source as its
-tag, and the MAL link and the E-Hentai gallery (`ehentaiLink`, tag "EH")
-under "Where to Look Up"; `RelationsSection`; a **Cast** slip, the shared
+tag, and the MAL link under "Where to Look Up"; `RelationsSection`; a **Cast** slip, the shared
 `CastSection` (characters only - an h-comic casting never carries a seiyuu);
 the series number beside the
 series link on JP. **Autofill & update** in the admin actions runs
 `POST /replace/h-comic/{id}` - Tenrai's
-manga record, then the E-Hentai gallery's cover and illustrator where still
-blank, all fill-only.
+manga record, fill-only.
 
 A JP entry's **Animation Status** is hand-set or derived, as
 `animation_status_source` says (`lib/hComicAnimation.js`). While a hentai
@@ -1966,10 +1964,10 @@ Credits and Genres - the shared `CastSection`, characters with "voiced by"
 every seiyuu, from `useCasting("hentai", …)`, drawn only when the entry has a
 cast. The series number sits beside the series link. The left
 column carries `SourcesCard` with `malLink` and `anidbLink` and `RelationsSection`. **Autofill & update**
-in the admin actions is the single-entry Tenrai and AniDB fetch (`replaceSingle("hentai")`: airing
+in the admin actions is the single-entry Tenrai fetch (`replaceSingle("hentai")`: airing
 status, release date, episode count, cover and the Official site / Twitter
-reference rows,
-each only where blank, AniDB only for what MAL left blank).
+reference rows, each only where blank). The AniDB link is the hand-typed one;
+nothing fetches from AniDB.
 `HentaiNotes.jsx` is the plain wrapper - the type has no notes section of its own.
 
 `MarkAiringModal` is not used by any detail page; only `MediaCard` opens it.

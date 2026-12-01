@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-11-26
+Last verified: 2026-12-01
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -86,7 +86,7 @@ Hentai reads anime's record through anime's mapper, and `autofill_hentai_from_ma
 
 Names, studio, scores, ranks and AniList are not written. Because nothing is overwritten, a hentai Replace completes what is blank and changes nothing else.
 
-AniDB runs after this, for whichever of the four columns and the Official site row are still blank - see [AniDB](anidb.md). MAL's value wins wherever both have one.
+Tenrai is the hentai's only source. Its `anidb_link` is typed by hand and its `anidb_id` extracted from it, but nothing fetches from AniDB.
 
 ## Mapping for `manga` / `book` — `map_tenrai_to_manga_data`, `map_tenrai_to_book_data`
 
@@ -112,7 +112,7 @@ H-comic reads manga's record through manga's mapper, and `autofill_h_comic_from_
 
 Scores, ranks, volumes, names and AniList are not written - `h_comic` has no rating columns, and MAL reports no page count, so a JP entry's `page_total` stays hand-set. Because nothing is overwritten, an h-comic Replace completes what is blank and changes nothing else.
 
-Tenrai is the h-comic's **first** source, not its only one: [E-Hentai](e-hentai.md) runs after it in the same fill, and supplies the cover and the illustrator credit where MAL left them empty. MAL lists few doujinshi, so for most `同人` entries the cover is E-Hentai's.
+Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` entries keep a cover set by hand.
 
 ## What autofill actually writes (fill-only vs overwrite)
 

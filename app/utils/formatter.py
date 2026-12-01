@@ -1395,7 +1395,6 @@ def parse_h_comic_from_sheet(raw: dict) -> dict:
         "end_date": release_date.normalize(parse_from_sheet(raw.get("end_date"), str)),
         "mal_id": parse_from_sheet(raw.get("mal_id"), int),
         "mal_link": parse_from_sheet(raw.get("mal_link"), str),
-        "ehentai_link": parse_from_sheet(raw.get("ehentai_link"), str),
         # An old sheet's header: no column any more. Pull hands it to
         # legacy_personal, which files it as the installation owner's order.
         "highlight_group_order": _safe_json(raw.get("highlight_group_order")),

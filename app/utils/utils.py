@@ -24,6 +24,12 @@ IMDB_ID_PATTERN = re.compile(r"imdb\.com/title/tt(\d+)")
 # A person is a name page, /name/nm<digits>/, never a /title/ - the two never
 # poach each other.
 IMDB_PERSON_ID_PATTERN = re.compile(r"imdb\.com/name/nm(\d+)")
+# AniDB anime URLs: `https://anidb.net/anime/<aid>`, the short
+# `anidb.net/a<aid>`, and the old `perl-bin/animedb.pl?...aid=<aid>` form.
+ANIDB_ANIME_PATH_PATTERN = re.compile(r"anidb\.net/(?:anime/|a)(\d+)(?![\d])", re.IGNORECASE)
+ANIDB_PERL_PATTERN = re.compile(
+    r"anidb\.net/perl-bin/animedb\.pl\?(?:[^#]*&)?aid=(\d+)(?![\d])", re.IGNORECASE
+)
 SEASON_PART_PATTERN = re.compile(r"(?i)(season\s*\d+|part\s*\d+|cour\s*\d+)")
 SEASON_PATTERN = re.compile(r"season\s*(\d+)", re.IGNORECASE)
 PART_PATTERN = re.compile(r"part\s*(\d+)", re.IGNORECASE)
@@ -106,7 +112,7 @@ CHARACTER_FIELDS_TO_FILL = [
     "photo_file",
 ]
 
-# What Tenrai (and then AniDB) fills on a hentai, and nothing else.
+# What Tenrai fills on a hentai, and nothing else.
 HENTAI_FIELDS_TO_FILL = [
     "airing_status",
     "release_date",
@@ -123,11 +129,6 @@ H_COMIC_FIELDS_TO_FILL = [
     "end_date",
     "cover_image_file",
 ]
-
-# What E-Hentai fills on an h-comic, after MAL: the cover, and the
-# illustrator credit from the gallery's artist tags.
-H_COMIC_EHENTAI_FIELDS_TO_FILL = ["cover_image_file"]
-H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL = [("credit", "illustrator")]
 
 ANIME_MOVIE_FIELDS_TO_FILL = [
     "release_status",
@@ -407,6 +408,21 @@ def extract_mal_id_anime(url: str) -> Optional[int]:
         return int(match.group(1))
 
     return None
+
+
+def extract_anidb_aid(url: Optional[str]) -> Optional[int]:
+    """
+    The anime id in an AniDB anime URL, or None for an empty value or a URL
+    that names no anime (an episode, a creator, a search).
+    """
+    if not url:
+        return None
+    text = str(url).strip()
+    match = ANIDB_ANIME_PATH_PATTERN.search(text) or ANIDB_PERL_PATTERN.search(text)
+    if not match:
+        return None
+    aid = int(match.group(1))
+    return aid if aid > 0 else None
 
 
 def extract_season_from_title(title: str) -> Optional[str]:

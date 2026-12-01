@@ -228,7 +228,7 @@ def get_external_api_coverage(
     cannot see has no row in `media`, so a catalogue editor in a narrower mode
     is not told the type exists (gated_types.py). The same goes for the
     services: a hidden type is dropped from every service's `feeds`, and a
-    service that feeds hidden types only (DLsite, E-Hentai) is dropped whole.
+    service that feeds hidden types only (DLsite) is dropped whole.
     """
     hidden = unseeable_gated_types(db, viewer)
     payload = catalog_payload()

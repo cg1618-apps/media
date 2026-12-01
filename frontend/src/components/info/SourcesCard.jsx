@@ -71,7 +71,7 @@ const GAME_EXCLUSIVE_ICONS = {
 };
 
 // A fixed 16px slot, empty when the source has no icon. The white tile keeps
-// the dark-on-transparent favicons (Wikipedia, FX, E-Hentai) legible in dark
+// the dark-on-transparent favicons (Wikipedia, FX) legible in dark
 // mode. A cover fills the slot instead: it is a photo, not a transparent mark,
 // so it is cropped to the square rather than letterboxed on white.
 function SourceIcon({ src, cover = false }) {
@@ -209,7 +209,6 @@ export default function SourcesCard({
   mediaType,
   malLink,
   anidbLink,
-  ehentaiLink,
   imdbLink,
   comicvineLink,
   openLibraryLink,
@@ -284,7 +283,6 @@ export default function SourcesCard({
     referenceRows.length > 0 ||
     Boolean(malLink) ||
     Boolean(anidbLink) ||
-    Boolean(ehentaiLink) ||
     Boolean(imdbLink) ||
     Boolean(comicvineLink) ||
     Boolean(openLibraryLink) ||
@@ -384,7 +382,6 @@ export default function SourcesCard({
       {(referenceRows.length > 0 ||
         malLink ||
         anidbLink ||
-        ehentaiLink ||
         imdbLink ||
         comicvineLink ||
         openLibraryLink ||
@@ -410,15 +407,6 @@ export default function SourcesCard({
               icon={sourceIconUrl("AniDB")}
             >
               AniDB
-            </SourceLink>
-          )}
-          {/* An h-comic's gallery, the second fill source after MAL. */}
-          {ehentaiLink && (
-            <SourceLink
-              href={ehentaiLink}
-              icon={sourceIconUrl("E-Hentai")}
-            >
-              E-Hentai
             </SourceLink>
           )}
           {imdbLink && (

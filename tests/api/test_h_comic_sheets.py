@@ -53,7 +53,6 @@ def test_the_parser_types_every_column():
             "club": "Circle A, Circle B",
             "mal_id": "777",
             "mal_link": "https://myanimelist.net/manga/777",
-            "ehentai_link": "https://e-hentai.org/g/618395/0439fa3666/",
         }
     )
     assert parsed["region"] == "KR"
@@ -64,7 +63,30 @@ def test_the_parser_types_every_column():
     assert parsed["club"] == "Circle A, Circle B"
     assert parsed["mal_id"] == 777
     assert parsed["mal_link"] == "https://myanimelist.net/manga/777"
-    assert parsed["ehentai_link"] == "https://e-hentai.org/g/618395/0439fa3666/"
+
+
+def test_the_parser_reads_no_ehentai_link():
+    parsed = parse_h_comic_from_sheet(
+        {"h_comic_name_cn": "名", "ehentai_link": "https://e-hentai.org/g/1/a/"}
+    )
+    assert "ehentai_link" not in parsed
+
+
+def test_pull_accepts_an_old_sheets_ehentai_link(monkeypatch, db_session):
+    """A sheet backed up before the column was dropped still carries it. The
+    Pull stays green and reports nothing about it; the row lands without it."""
+    result = _pull(
+        monkeypatch,
+        db_session,
+        "H-Comic",
+        ["h_comic_name_cn", "region", "ehentai_link"],
+        [["Zvornik Old Sheet", "JP", "https://e-hentai.org/g/1/a/"]],
+    )
+    assert not any("ehentai_link" in ref for ref in result.get("unresolved_refs", []))
+    assert db_session.query(models.HComic).filter_by(h_comic_name_cn="Zvornik Old Sheet").count() == 1
+    assert pull.unexpected_headers("H-Comic", ["ehentai_link"]) == []
+    # The mirror: an unknown header on the same tab is still reported.
+    assert pull.unexpected_headers("H-Comic", ["no_such_column"]) == ["no_such_column"]
 
 
 def test_pull_clears_the_columns_the_region_does_not_use(monkeypatch, db_session):

@@ -375,10 +375,12 @@ describe("h-comic animation_status", () => {
 });
 
 describe("h-comic ehentai_link", () => {
-  it("is sent as typed, and a blank one as null", () => {
+  it("is never sent, even when a stale form still holds one", () => {
     const link = "https://e-hentai.org/g/618395/0439fa3666/";
-    expect(hComicFieldsPayload({ region: "JP", ehentai_link: link }).ehentai_link).toBe(link);
-    expect(hComicFieldsPayload({ region: "JP", ehentai_link: "" }).ehentai_link).toBeNull();
+    const payload = hComicFieldsPayload({ region: "JP", mal_link: "https://myanimelist.net/manga/1", ehentai_link: link });
+    expect(payload).not.toHaveProperty("ehentai_link");
+    // The mirror: the MAL link beside it is sent.
+    expect(payload.mal_link).toBe("https://myanimelist.net/manga/1");
   });
 });
 
