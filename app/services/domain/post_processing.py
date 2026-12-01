@@ -140,22 +140,27 @@ def apply_single_replace_hentai(db: Session, hentai, bulk: bool = False) -> None
 
 
 def apply_single_replace_movie(db: Session, movie: Movies, bulk: bool = False) -> None:
-    """Core 'Replace' logic for a single Movies entry."""
+    """
+    Core 'Replace' logic for a single Movies entry. The bulk Replace asks
+    TMDB and OMDb every time (`always_fetch`); the single one - the Autofill
+    button, the Add save, Save & Replace - asks each only while it has an
+    empty field to fill. Either way the IMDb rating is overwritten when
+    OMDb answers with one.
+    """
     apply_extract_imdb_id(movie)
-    autofill_movie_from_imdb(movie, db)
+    autofill_movie_from_imdb(movie, db, always_fetch=bulk)
 
 
 def apply_single_replace_tv_show(
     db: Session, tv_show: TVShows, bulk: bool = False
 ) -> None:
     """
-    Core 'Replace' logic for a single TVShows entry.
-    Nothing is derived franchise-wide any more - order was the only such
-    field and it moved to order_list - so `bulk` no longer changes what
-    this does. It is kept for signature parity with the other media types.
+    Core 'Replace' logic for a single TVShows entry. `bulk` decides whether
+    TMDB and OMDb are asked every time or only while they have an empty
+    field to fill, as for a movie (apply_single_replace_movie).
     """
     apply_extract_imdb_id(tv_show)
-    autofill_tv_show_from_imdb(tv_show, db)
+    autofill_tv_show_from_imdb(tv_show, db, always_fetch=bulk)
     tv_show_post_processing(tv_show, db)
 
 
@@ -163,13 +168,13 @@ def apply_single_replace_cartoon(
     db: Session, cartoon: Cartoon, bulk: bool = False
 ) -> None:
     """
-    Core 'Replace' logic for a single Cartoon entry.
-    Nothing is derived franchise-wide any more - order was the only such
-    field and it moved to order_list - so `bulk` no longer changes what
-    this does. It is kept for signature parity with the other media types.
+    Core 'Replace' logic for a single Cartoon entry, of any airing type.
+    `bulk` decides whether TMDB and OMDb are asked every time or only while
+    they have an empty field to fill, as for a movie
+    (apply_single_replace_movie).
     """
     apply_extract_imdb_id(cartoon)
-    autofill_cartoon_from_imdb(cartoon, db)
+    autofill_cartoon_from_imdb(cartoon, db, always_fetch=bulk)
     cartoon_post_processing(cartoon, db)
 
 

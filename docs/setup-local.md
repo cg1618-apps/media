@@ -134,6 +134,10 @@ for the integrations you have not configured.
 
 - **TMDB**: free key from themoviedb.org (Settings > API).
 - **OMDb**: free key from omdbapi.com (1,000 requests/day on the free tier).
+  Each database counts its own requests per Taipei day; a machine sharing the
+  box's key also shares its daily limit, and OMDb's own "Request limit
+  reached!" answer is what stops both - see
+  [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota).
 - **Comic Vine**: sign in to a GameSpot account, then the key is shown at
   comicvine.gamespot.com/api/.
 - **IGDB**: there is no IGDB key. IGDB authenticates through **Twitch**:

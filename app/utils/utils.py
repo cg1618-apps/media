@@ -166,11 +166,23 @@ CARTOON_TV_FIELDS_TO_FILL = [
     "imdb_rating",
     "imdb_series_rating",
     "ep_total",
+    "runtime_min",
     "cover_image_file",
 ]
 
 CARTOON_MOVIE_FIELDS_TO_FILL = [
     "airing_status",
+    "release_date",
+    "imdb_rating",
+    "runtime_min",
+    "cover_image_file",
+]
+
+# A Special - a cartoon's, a TV show's, or a cartoon of any airing type other
+# than TV and Movie - is routed by what TMDB's Find returns, to the movie, TV
+# or episode path. Only these three are filled on all three paths (an
+# episode's runtime is not always given), so they are what makes it eligible.
+SPECIAL_FIELDS_TO_FILL = [
     "release_date",
     "imdb_rating",
     "cover_image_file",

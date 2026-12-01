@@ -11,6 +11,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from tenacity import RetryError
 
+from app.database import get_taipei_now
 from app.models import (
     Anime,
     AnimeMovies,
@@ -46,8 +47,12 @@ from app.services.integrations.image_manager import (
     cover_needs_download,
     download_cover_image,
 )
-from app.services.integrations.imdb import fetch_imdb_data
-from app.services.integrations.omdb import fetch_omdb_season_data
+from app.services.integrations.imdb import (
+    fetch_omdb_season,
+    fetch_omdb_title,
+    fetch_tmdb_season,
+    fetch_tmdb_title,
+)
 from app.services.integrations.openlibrary import RecordNotFound as OpenLibraryNotFound
 from app.services.integrations.openlibrary import fetch_openlibrary_work
 from app.services.integrations.steam import (
@@ -64,10 +69,7 @@ from app.services.integrations.tenrai import (
     fetch_tenrai_person_data,
     fetch_tenrai_producer_data,
 )
-from app.services.integrations.tmdb import (
-    fetch_tmdb_person_data,
-    fetch_tmdb_tv_season_data,
-)
+from app.services.integrations.tmdb import fetch_tmdb_person_data
 from app.utils.anilist_utils import map_anilist_record
 from app.utils.comicvine_utils import map_comicvine_to_comic_data
 from app.utils.constants import ANIME_MOVIE_RELEASE_TYPE_DEFAULT, H_COMIC_REGION_KR
@@ -78,11 +80,10 @@ from app.utils.igdb_utils import map_igdb_to_game_data
 from app.utils.imdb_utils import (
     _derive_tv_season_airing_status,
     _parse_season_number,
-    map_imdb_to_cartoon_data,
-    map_imdb_to_movie_data,
     map_imdb_to_tv_show_data,
 )
 from app.utils.name_normalize import names_of, split_names
+from app.utils.omdb_utils import map_omdb_to_movie_data, map_omdb_to_tv_data
 from app.utils.openlibrary_utils import map_openlibrary_to_book_data
 from app.utils.steam_utils import (
     REGIONS,
@@ -101,7 +102,12 @@ from app.utils.tenrai_utils import (
     map_tenrai_to_person_data,
     map_tenrai_to_studio_data,
 )
-from app.utils.tmdb_utils import map_tmdb_to_person_data
+from app.utils.tmdb_utils import (
+    map_tmdb_episode_to_entry_data,
+    map_tmdb_movie_to_entry_data,
+    map_tmdb_to_movie_data,
+    map_tmdb_to_person_data,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -699,62 +705,266 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
         fetch_failed("Open Library", str(e))
 
 
-def autofill_movie_from_imdb(movie: Movies, db: Session) -> None:
+# ---------------------------------------------------------------------------
+# The IMDb-keyed types: Movie, TV Show, Cartoon (TMDB + OMDb)
+# ---------------------------------------------------------------------------
+#
+# TMDB fills the dates, runtimes, episode counts, statuses and the cover, all
+# fill-only. OMDb fills the IMDb ratings. Each source is asked only while it
+# has something to fill - a TMDB field empty or the cover file missing, an
+# IMDb rating empty - except under the bulk Replace (`always_fetch`), which
+# asks TMDB every time and OMDb within the daily quota, so a drifted rating
+# is refreshed. A rating is written only where it is empty under Fill
+# (`force_replace_ratings=False`) and overwritten under Replace; OMDb's N/A
+# never blanks one. `ratings_refreshed_at` is stamped whenever OMDb answered
+# for the entry, which orders the bulk Replace. The fetch helpers
+# (app/services/integrations/imdb.py) report each source's failure.
+
+
+def _is_blank(value) -> bool:
+    return value is None or str(value).strip() == ""
+
+
+def _any_blank(entry, fields) -> bool:
+    return any(_is_blank(getattr(entry, field, None)) for field in fields)
+
+
+def _fill(entry, field: str, value) -> None:
+    """Fill-only: `value` lands only where the field is empty."""
+    if value is not None and _is_blank(getattr(entry, field, None)):
+        setattr(entry, field, value)
+
+
+def _cover_missing(entry, owner_type: str) -> bool:
+    return cover_needs_download(entry.cover_image_file, owner_type, str(entry.system_id))
+
+
+def _fill_cover(entry, owner_type: str, url: Optional[str]) -> None:
+    if url and _cover_missing(entry, owner_type):
+        key = download_cover_image(url, owner_type, str(entry.system_id))
+        if key:
+            entry.cover_image_file = key
+
+
+def _status_from_date(raw_date: Optional[str], released: str, unreleased: str) -> Optional[str]:
+    """`released` when TMDB's full date is today or past, `unreleased` when it
+    is ahead, None when there is no date to read."""
+    if not raw_date:
+        return None
+    try:
+        when = date.fromisoformat(raw_date)
+    except (ValueError, TypeError):
+        return None
+    return released if when <= date.today() else unreleased
+
+
+def _write_rating(entry, field: str, value: Optional[str], force: bool) -> None:
+    """A fetched rating: overwrites when `force`, else fills; None never writes."""
+    if value is None:
+        return
+    if force or _is_blank(getattr(entry, field, None)):
+        setattr(entry, field, value)
+
+
+def _refresh_title_rating(entry, force: bool, omdb_raw: Optional[dict] = None) -> None:
     """
-    Fetches TMDB + OMDb data for a single Movies entry and fills/overwrites fields.
-    Does not commit — caller is responsible.
+    imdb_rating from OMDb's record for the entry's own IMDb id - a film's, or
+    an episode's. Stamps ratings_refreshed_at when OMDb answered, N/A
+    included: the rating was asked for and IMDb has none yet.
+    """
+    if omdb_raw is None:
+        omdb_raw = fetch_omdb_title(entry.imdb_id)
+    if omdb_raw is None:
+        return
+    _write_rating(entry, "imdb_rating", map_omdb_to_movie_data(omdb_raw)["imdb_rating"], force)
+    entry.ratings_refreshed_at = get_taipei_now()
+
+
+def _refresh_season_ratings(entry, force: bool, omdb_raw: Optional[dict] = None) -> None:
+    """
+    A season entry's two ratings: imdb_series_rating is the show's,
+    imdb_rating the season's own - the mean of its episodes' ratings, from
+    OMDb's season listing (map_omdb_to_tv_data). The season is asked only
+    when the show answered. Stamped only when both answered; a season OMDb
+    does not have is an answer (an empty listing).
+    """
+    if omdb_raw is None:
+        omdb_raw = fetch_omdb_title(entry.imdb_id)
+    if omdb_raw is None:
+        return
+    season_raw = fetch_omdb_season(entry.imdb_id, _parse_season_number(entry.season_part))
+    mapped = map_omdb_to_tv_data(omdb_raw, season_raw)
+    for field in SEASON_RATING_FIELDS:
+        _write_rating(entry, field, mapped.get(field), force)
+    if season_raw is not None:
+        entry.ratings_refreshed_at = get_taipei_now()
+
+
+def _write_tmdb_season(entry, owner_type: str, tmdb_raw: dict) -> None:
+    """
+    The TV path: the season the entry is (season_part, Season 1 when none),
+    read from TMDB's season record, with the show's poster and runtime where
+    the season has none (map_imdb_to_tv_show_data). release_date, ep_total,
+    runtime_min (the most common episode runtime) and airing_status
+    (_derive_tv_season_airing_status) are fill-only, as is the cover.
+    """
+    season_raw = None
+    if tmdb_raw.get("id"):
+        season_raw = fetch_tmdb_season(tmdb_raw["id"], _parse_season_number(entry.season_part))
+    mapped = map_imdb_to_tv_show_data(tmdb_raw, season_raw, None)
+    _fill(entry, "release_date", mapped.get("release_date"))
+    # TMDB lists no episodes for a season it has not detailed; 0 is not a count.
+    _fill(entry, "ep_total", mapped.get("ep_total") or None)
+    _fill(entry, "runtime_min", mapped.get("runtime_min"))
+    if entry.airing_status is None:
+        _fill(
+            entry,
+            "airing_status",
+            _derive_tv_season_airing_status(
+                mapped.get("_season_air_date"), mapped.get("_episodes")
+            ),
+        )
+    _fill_cover(entry, owner_type, mapped.get("cover_image_url"))
+
+
+def _write_tmdb_film(entry, owner_type: str, tmdb_raw: dict) -> None:
+    """
+    The movie path for a season-shaped entry (a Movie cartoon, a Special TMDB
+    calls a movie): the release date, the runtime, Finished Airing or Not Yet
+    Aired from the date, and the poster - all fill-only.
+    """
+    mapped = map_tmdb_movie_to_entry_data(tmdb_raw)
+    _fill(entry, "release_date", mapped["release_date"])
+    _fill(entry, "runtime_min", mapped["runtime_min"])
+    _fill(
+        entry,
+        "airing_status",
+        _status_from_date(tmdb_raw.get("release_date"), "Finished Airing", "Not Yet Aired"),
+    )
+    _fill_cover(entry, owner_type, mapped["cover_image_url"])
+
+
+def _write_tmdb_episode(entry, owner_type: str, tmdb_raw: dict) -> None:
+    """
+    The episode path (a Special TMDB calls an episode): the air date, the
+    episode's runtime when TMDB gives one, and the show's poster - all
+    fill-only. No status and no episode count: an episode has neither.
+    """
+    mapped = map_tmdb_episode_to_entry_data(tmdb_raw)
+    _fill(entry, "release_date", mapped["release_date"])
+    _fill(entry, "runtime_min", mapped["runtime_min"])
+    _fill_cover(entry, owner_type, mapped["cover_image_url"])
+
+
+_TMDB_WRITERS = {
+    "tv": _write_tmdb_season,
+    "movie": _write_tmdb_film,
+    "episode": _write_tmdb_episode,
+}
+
+# The TMDB-filled columns per path; an empty one (or a missing cover file)
+# is what asks TMDB outside the bulk Replace. A routed entry's path is not
+# known before TMDB answers, so it is asked on the columns every path fills.
+_TMDB_FIELDS = {
+    "tv": ("release_date", "ep_total", "runtime_min", "airing_status"),
+    "movie": ("release_date", "runtime_min", "airing_status"),
+    None: ("release_date", "runtime_min"),
+}
+SEASON_RATING_FIELDS = ("imdb_rating", "imdb_series_rating")
+
+
+def _autofill_season_entry(
+    entry, owner_type: str, path: Optional[str], force: bool, always_fetch: bool
+) -> None:
+    """
+    One TV show or cartoon. `path` is "tv" or "movie" when the airing type
+    decides it, None when TMDB's Find decides it (a Special, and any airing
+    type that is neither): movie_results take the movie path, tv_results the
+    TV path, tv_episode_results the episode path. The path found is not
+    stored. A routed entry TMDB did not answer for is rated by OMDb's own
+    Type: a series gets the season's and the show's ratings, anything else
+    the title's.
+    """
+    kind = path
+    if (
+        always_fetch
+        or _any_blank(entry, _TMDB_FIELDS[path])
+        or _cover_missing(entry, owner_type)
+    ):
+        tmdb_raw = fetch_tmdb_title(entry.imdb_id)
+        if tmdb_raw is not None:
+            if path is None:
+                kind = tmdb_raw.get("_media_type")
+            writer = _TMDB_WRITERS.get(kind)
+            if writer is not None:
+                writer(entry, owner_type, tmdb_raw)
+
+    rating_fields = SEASON_RATING_FIELDS if kind == "tv" else ("imdb_rating",)
+    if not (always_fetch or _any_blank(entry, rating_fields)):
+        return
+    if kind == "tv":
+        _refresh_season_ratings(entry, force)
+    elif kind is None:
+        omdb_raw = fetch_omdb_title(entry.imdb_id)
+        if omdb_raw is not None and omdb_raw.get("Type") == "series":
+            _refresh_season_ratings(entry, force, omdb_raw)
+        elif omdb_raw is not None:
+            _refresh_title_rating(entry, force, omdb_raw)
+    else:
+        _refresh_title_rating(entry, force)
+
+
+def _movie_needs_tmdb(db, movie: Movies) -> bool:
+    """A TMDB-filled movie field is empty: length, US release date, director
+    credit, the cover file - or the status is Not Released, which counts as
+    unfilled because TMDB's date is what moves it on."""
+    return (
+        _any_blank(movie, ("length_min", "release_date_usa"))
+        or movie.release_status in (None, "Not Released")
+        or not credit_names(db, movie.system_id, "director")
+        or _cover_missing(movie, "movie")
+    )
+
+
+def autofill_movie_from_imdb(
+    movie: Movies,
+    db: Session,
+    force_replace_ratings: bool = True,
+    always_fetch: bool = False,
+) -> None:
+    """
+    TMDB (length, US release date, director, status, cover - fill-only) and
+    OMDb (imdb_rating) for one Movies entry, each asked only when it has
+    something to fill unless `always_fetch` (the bulk Replace). Does not
+    commit — caller is responsible.
     """
     if movie.imdb_id is None:
         return
 
     try:
-
-        result = fetch_imdb_data(movie.imdb_id)
-        tmdb_raw = result.get("tmdb_raw")
-        omdb_raw = result.get("omdb_raw")
-
-        mapped = map_imdb_to_movie_data(tmdb_raw, omdb_raw)
-
-        # Fill-only fields
-        if movie.length_min is None:
-            movie.length_min = mapped.get("length_min")
-        if not credit_names(db, movie.system_id, "director"):
-            replace_credits(
-                db, "movie", movie.system_id, "director", split_names(mapped.get("director"))
-            )
-        if movie.release_date_usa is None:
-            movie.release_date_usa = mapped.get("release_date_usa")
-
-        # Always overwrite imdb_rating if fetched
-        fetched_rating = mapped.get("imdb_rating")
-        if fetched_rating is not None:
-            movie.imdb_rating = fetched_rating
-
-        # Derive release_status from raw release_date. Fill-only, with Not
-        # Released - the status a new movie starts at - counting as unfilled.
-        if movie.release_status in (None, "Not Released") and tmdb_raw is not None:
-            raw_date = tmdb_raw.get("release_date")
-            if raw_date:
-                try:
-                    release_date = date.fromisoformat(raw_date)
-                    movie.release_status = (
-                        "Released"
-                        if release_date <= date.today()
-                        else "Not Released"
+        if always_fetch or _movie_needs_tmdb(db, movie):
+            tmdb_raw = fetch_tmdb_title(movie.imdb_id)
+            if tmdb_raw is not None:
+                mapped = map_tmdb_to_movie_data(tmdb_raw)
+                _fill(movie, "length_min", mapped.get("length_min"))
+                if not credit_names(db, movie.system_id, "director"):
+                    replace_credits(
+                        db, "movie", movie.system_id, "director",
+                        split_names(mapped.get("director")),
                     )
-                except (ValueError, TypeError):
-                    pass
+                _fill(movie, "release_date_usa", mapped.get("release_date_usa"))
+                # Fill-only, with Not Released - the status a new movie starts
+                # at - counting as unfilled.
+                if movie.release_status in (None, "Not Released"):
+                    status = _status_from_date(
+                        tmdb_raw.get("release_date"), "Released", "Not Released"
+                    )
+                    if status is not None:
+                        movie.release_status = status
+                _fill_cover(movie, "movie", mapped.get("cover_image_url"))
 
-        # Download cover image if missing
-        if (
-            cover_needs_download(movie.cover_image_file, "movie", str(movie.system_id))
-            and mapped.get("cover_image_url")
-        ):
-            key = download_cover_image(
-                mapped["cover_image_url"], "movie", str(movie.system_id)
-            )
-            if key:
-                movie.cover_image_file = key
+        if always_fetch or _is_blank(movie.imdb_rating):
+            _refresh_title_rating(movie, force_replace_ratings)
 
     except Exception as e:
         logger.error(
@@ -766,87 +976,25 @@ def autofill_movie_from_imdb(movie: Movies, db: Session) -> None:
         fetch_failed("IMDb", str(e))
 
 
-def _fetch_omdb_season(imdb_id: str, season_part: Optional[str], omdb_raw) -> Optional[dict]:
+def autofill_tv_show_from_imdb(
+    tv_show: TVShows,
+    db: Session,
+    force_replace_ratings: bool = True,
+    always_fetch: bool = False,
+) -> None:
     """
-    The OMDb season listing for the season this entry is, which a season's
-    own rating is computed from. Skipped when OMDb did not find the title;
-    a failure leaves the season unrated rather than failing the autofill.
-    """
-    if omdb_raw is None:
-        return None
-    try:
-        return fetch_omdb_season_data(imdb_id, _parse_season_number(season_part))
-    except Exception as e:
-        logger.error("OMDb season fetch failed for IMDb ID %s: %s", imdb_id, e)
-        fetch_failed("OMDb", str(e))
-        return None
-
-
-def _write_imdb_ratings(entry, mapped: dict) -> None:
-    """Overwrites the season's and the show's IMDb rating with whichever was fetched."""
-    for field in ("imdb_rating", "imdb_series_rating"):
-        fetched = mapped.get(field)
-        if fetched is not None:
-            setattr(entry, field, fetched)
-
-
-def autofill_tv_show_from_imdb(tv_show: TVShows, db: Session) -> None:
-    """
-    Fetches TMDB + OMDb season data for a single TVShows entry and fills/overwrites fields.
-    Does not commit — caller is responsible.
+    TMDB and OMDb for one TVShows entry (_autofill_season_entry). An entry on
+    TV - or with no airing type - takes the TV path; a Special is routed by
+    what TMDB's Find returns for its IMDb id. Does not commit — caller is
+    responsible.
     """
     if tv_show.imdb_id is None:
         return
-
+    path = "tv" if tv_show.airing_type in (None, "TV") else None
     try:
-        result = fetch_imdb_data(tv_show.imdb_id)
-        tmdb_raw = result.get("tmdb_raw")
-        omdb_raw = result.get("omdb_raw")
-
-        tmdb_season_raw = None
-        if tmdb_raw is not None:
-            tmdb_id = tmdb_raw.get("id")
-            if tmdb_id:
-                season_number = _parse_season_number(tv_show.season_part)
-                tmdb_season_raw = fetch_tmdb_tv_season_data(tmdb_id, season_number)
-
-        omdb_season_raw = _fetch_omdb_season(tv_show.imdb_id, tv_show.season_part, omdb_raw)
-
-        mapped = map_imdb_to_tv_show_data(
-            tmdb_raw, tmdb_season_raw, omdb_raw, omdb_season_raw
+        _autofill_season_entry(
+            tv_show, "tv-show", path, force_replace_ratings, always_fetch
         )
-
-        # Fill-only fields
-        if tv_show.release_date is None:
-            tv_show.release_date = mapped.get("release_date")
-        if tv_show.ep_total is None:
-            fetched_ep_total = mapped.get("ep_total")
-            if fetched_ep_total:
-                tv_show.ep_total = fetched_ep_total
-        if tv_show.runtime_min is None:
-            tv_show.runtime_min = mapped.get("runtime_min")
-
-        _write_imdb_ratings(tv_show, mapped)
-
-        # Derive airing_status (fill-only)
-        if tv_show.airing_status is None:
-            derived_status = _derive_tv_season_airing_status(
-                mapped.get("_season_air_date"), mapped.get("_episodes")
-            )
-            if derived_status is not None:
-                tv_show.airing_status = derived_status
-
-        # Download cover image if missing
-        if (
-            cover_needs_download(tv_show.cover_image_file, "tv-show", str(tv_show.system_id))
-            and mapped.get("cover_image_url")
-        ):
-            key = download_cover_image(
-                mapped["cover_image_url"], "tv-show", str(tv_show.system_id)
-            )
-            if key:
-                tv_show.cover_image_file = key
-
     except Exception as e:
         logger.error(
             "IMDb Autofill failed for TV Show ID %s (IMDb %s): %s",
@@ -857,104 +1005,25 @@ def autofill_tv_show_from_imdb(tv_show: TVShows, db: Session) -> None:
         fetch_failed("IMDb", str(e))
 
 
-def autofill_cartoon_from_imdb(cartoon: Cartoon, db: Session) -> None:
+def autofill_cartoon_from_imdb(
+    cartoon: Cartoon,
+    db: Session,
+    force_replace_ratings: bool = True,
+    always_fetch: bool = False,
+) -> None:
     """
-    Fetches TMDB + OMDb data for a single Cartoon entry and fills/overwrites fields.
-    Routes to movie path (airing_type == "Movie") or TV path (airing_type == "TV").
-    All other airing_type values skip autofill entirely.
-    Does not commit — caller is responsible.
+    TMDB and OMDb for one Cartoon entry, of any airing type
+    (_autofill_season_entry): TV takes the TV path, Movie the movie path, and
+    a Special - or any other airing type, or none - is routed by what TMDB's
+    Find returns for its IMDb id. Does not commit — caller is responsible.
     """
     if cartoon.imdb_id is None:
         return
-    if cartoon.airing_type not in {"Movie", "TV"}:
-        return
-
+    path = {"TV": "tv", "Movie": "movie"}.get(cartoon.airing_type)
     try:
-        result = fetch_imdb_data(cartoon.imdb_id)
-        tmdb_raw = result.get("tmdb_raw")
-        omdb_raw = result.get("omdb_raw")
-
-        if cartoon.airing_type == "Movie":
-            mapped = map_imdb_to_movie_data(tmdb_raw, omdb_raw)
-
-            if cartoon.release_date is None:
-                cartoon.release_date = mapped.get("release_date_usa")
-
-            fetched_rating = mapped.get("imdb_rating")
-            if fetched_rating is not None:
-                cartoon.imdb_rating = fetched_rating
-
-            if cartoon.airing_status is None and tmdb_raw is not None:
-                raw_date = tmdb_raw.get("release_date")
-                if raw_date:
-                    try:
-                        release_date = date.fromisoformat(raw_date)
-                        cartoon.airing_status = (
-                            "Finished Airing"
-                            if release_date <= date.today()
-                            else "Not Yet Aired"
-                        )
-                    except (ValueError, TypeError):
-                        pass
-
-            if (
-
-                cover_needs_download(cartoon.cover_image_file, "cartoon", str(cartoon.system_id))
-
-                and mapped.get("cover_image_url")
-
-            ):
-                key = download_cover_image(
-                    mapped["cover_image_url"], "cartoon", str(cartoon.system_id)
-                )
-                if key:
-                    cartoon.cover_image_file = key
-
-        else:  # airing_type == "TV"
-            tmdb_season_raw = None
-            if tmdb_raw is not None:
-                tmdb_id = tmdb_raw.get("id")
-                if tmdb_id:
-                    season_number = _parse_season_number(cartoon.season_part)
-                    tmdb_season_raw = fetch_tmdb_tv_season_data(tmdb_id, season_number)
-
-            omdb_season_raw = _fetch_omdb_season(
-                cartoon.imdb_id, cartoon.season_part, omdb_raw
-            )
-
-            mapped = map_imdb_to_cartoon_data(
-                tmdb_raw, tmdb_season_raw, omdb_raw, omdb_season_raw
-            )
-
-            if cartoon.release_date is None:
-                cartoon.release_date = mapped.get("release_date")
-            if cartoon.ep_total is None:
-                fetched_ep_total = mapped.get("ep_total")
-                if fetched_ep_total:
-                    cartoon.ep_total = fetched_ep_total
-
-            _write_imdb_ratings(cartoon, mapped)
-
-            if cartoon.airing_status is None:
-                derived_status = _derive_tv_season_airing_status(
-                    mapped.get("_season_air_date"), mapped.get("_episodes")
-                )
-                if derived_status is not None:
-                    cartoon.airing_status = derived_status
-
-            if (
-
-                cover_needs_download(cartoon.cover_image_file, "cartoon", str(cartoon.system_id))
-
-                and mapped.get("cover_image_url")
-
-            ):
-                key = download_cover_image(
-                    mapped["cover_image_url"], "cartoon", str(cartoon.system_id)
-                )
-                if key:
-                    cartoon.cover_image_file = key
-
+        _autofill_season_entry(
+            cartoon, "cartoon", path, force_replace_ratings, always_fetch
+        )
     except Exception as e:
         logger.error(
             "IMDb Autofill failed for Cartoon ID %s (IMDb %s): %s",
@@ -963,6 +1032,7 @@ def autofill_cartoon_from_imdb(cartoon: Cartoon, db: Session) -> None:
             e,
         )
         fetch_failed("IMDb", str(e))
+
 
 
 def _credit_names(

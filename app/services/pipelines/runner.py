@@ -113,13 +113,16 @@ class _Tally:
     failed. A reported failure does not undo the entry's writes: what the
     other sources returned is committed and kept, and the entry is counted
     failed so the run says it is not finished. Warnings alone do not fail an
-    entry."""
+    entry, and neither does a source skipped for a spent daily quota: those
+    entries are counted apart (
+ot_refreshed) and the run says how many."""
 
     def __init__(self) -> None:
         self.processed = 0
         self.failed: list[str] = []
         self.reasons: dict[str, list[str]] = {}
         self.warnings: dict[str, list[str]] = {}
+        self.not_refreshed: list[str] = []
 
     def crashed(self, name: str, error: Exception) -> None:
         self.failed.append(name)
@@ -133,17 +136,22 @@ class _Tally:
             self.processed += 1
         if report.warnings:
             self.warnings[name] = report.warnings
+        if report.quota_spent:
+            self.not_refreshed.append(name)
 
     def log_columns(self) -> dict:
         """The log columns the run fills: the failed count, and in
         details_json the failed names under "failed", each one's reasons
-        under "reasons", and any warnings under "warnings"."""
+        under "reasons", any warnings under "warnings", and the entries a
+        spent quota left unrefreshed under "ratings_not_refreshed"."""
         details: dict = {}
         if self.failed:
             details["failed"] = self.failed
             details["reasons"] = self.reasons
         if self.warnings:
             details["warnings"] = self.warnings
+        if self.not_refreshed:
+            details["ratings_not_refreshed"] = self.not_refreshed
         columns: dict = {}
         if self.failed:
             columns["rows_failed"] = len(self.failed)
@@ -154,6 +162,17 @@ class _Tally:
 
 def _failure_note(failed: list[str]) -> str:
     return f" {len(failed)} entries failed; their names are in the log." if failed else ""
+
+
+def _quota_note(not_refreshed: list[str]) -> str:
+    """The run's word on a spent OMDb quota: how many entries kept their old
+    ratings. Their other sources were still fetched and written."""
+    if not not_refreshed:
+        return ""
+    return (
+        f" {len(not_refreshed)} entries' ratings were not refreshed - the OMDb daily"
+        " quota is spent; their names are in the log."
+    )
 
 
 async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
@@ -248,6 +267,7 @@ async def run_fill(
                 " reached. Run again later to finish."
             )
         message += _failure_note(tally.failed)
+        message += _quota_note(tally.not_refreshed)
         yield _sse(status="success", message=message, total=total, processed=tally.processed,
                    failed=len(tally.failed))
 
@@ -354,8 +374,8 @@ async def run_replace(
                 f". {left_for_next_run} entries skipped - the external API's budget was"
                 " reached. Run again later to finish."
             )
-        if tally.failed:
-            message += "." + _failure_note(tally.failed)
+        if tally.failed or tally.not_refreshed:
+            message += "." + _failure_note(tally.failed) + _quota_note(tally.not_refreshed)
         yield _sse(status="success", message=message, total=total, processed=tally.processed,
                    failed=len(tally.failed))
 

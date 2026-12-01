@@ -1889,7 +1889,7 @@ The distinction the page is built around, and the reason it is not laid out as
 a Fill column beside a Replace column: **Replace does not write a different set
 of fields from Fill**. `apply_single_replace_*` calls the same `autofill_*`
 function; the two pipelines differ in which entries they select, and in that
-Fill writes MAL's and AniList's scores and ranks only when they are empty (and
+Fill writes MAL's, AniList's and IMDb's scores and ranks only when they are empty (and
 the bulk Replace leaves an anime movie's release type alone) - which each
 write's note states. A two-column table would print nearly every value twice
 and teach the wrong model, so the page states one rule per field and calls
@@ -1900,8 +1900,10 @@ than none.
 One section per media type, in `PIPELINES` order, each holding the id it is
 keyed on, the requests it costs per entry, chips for the pipelines it actually
 has, and one table per source. A type with several sources says how they
-combine: Movie / TV Show / Cartoon are `merged` (TMDB and OMDb both fetched,
-OMDb winning on `imdb_rating`, the only key they share), Book is `either-or`
+combine: Anime / Anime Movie / Manga are `merged` (Tenrai and AniList both
+fetched for every entry), Movie / TV Show / Cartoon are `as-needed` (TMDB asked
+only while a column it fills is empty and OMDb only while an IMDb rating is,
+except under the bulk Replace, which asks both), Book is `either-or`
 (a `mal_link` routes to Tenrai, otherwise Open Library). Below the sections, a
 service table with the env var and rate limit behind each API, and a legend for
 the six rules.

@@ -140,8 +140,24 @@ def _linked(model, *columns):
     return lambda db: db.query(model).filter(or_(*[c.isnot(None) for c in columns])).all()
 
 
-# Fill is fill-only for the scores too: a MAL or AniList rating or rank is
-# written only where the entry has none. Overwriting them is Replace's job
+def _imdb_linked(model):
+    """
+    The bulk Replace of an IMDb-keyed type (Movie, TV Show, Cartoon): every
+    entry with an IMDb id or link, whose ratings OMDb refreshed longest ago
+    first and never-refreshed ones before all. OMDb's daily quota can end a
+    run's rating refreshes part way; this order makes the next run start
+    where the stalest ratings are, instead of re-refreshing the same head.
+    """
+    return lambda db: (
+        db.query(model)
+        .filter(or_(model.imdb_id.isnot(None), model.imdb_link.isnot(None)))
+        .order_by(model.ratings_refreshed_at.asc().nullsfirst(), model.system_id)
+        .all()
+    )
+
+
+# Fill is fill-only for the scores too: a MAL, AniList or IMDb rating or rank
+# is written only where the entry has none. Overwriting them is Replace's job
 # (bulk, the Autofill button, Save & Replace - apply_single_replace_*).
 
 
@@ -289,37 +305,41 @@ PIPELINES: dict[str, PipelineSpec] = {
         replace_after=(("Syncing system options...", run_sync_anime_movie),),
         single_after=(run_sync_anime_movie,),
     ),
+    # The IMDb-keyed types. Fill selects an entry with an IMDb id (extract_id
+    # has read it from the link first) and an empty field, and asks TMDB and
+    # OMDb only for what is empty; its ratings are fill-only. The bulk
+    # Replace takes the stalest ratings first (_imdb_linked) and asks both
+    # sources every time, OMDb within its daily quota. No fill_sleep: TMDB is
+    # throttled by tmdb_rate_limiter, OMDb by the database counter.
     "movie": PipelineSpec(
         key="movie", label="Movie", model=Movies,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=has_missing_values_movie,
-        fill=lambda db, e: autofill_movie_from_imdb(e, db),
-        replace_select=_linked(Movies, Movies.imdb_id, Movies.imdb_link),
+        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_movie(db, e),
+        fill=lambda db, e: autofill_movie_from_imdb(e, db, force_replace_ratings=False),
+        replace_select=_imdb_linked(Movies),
         replace=lambda db, e, bulk: apply_single_replace_movie(db, e, bulk=bulk),
     ),
     "tv-show": PipelineSpec(
         key="tv-show", label="TV Show", model=TVShows,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=lambda db, e: has_missing_values_tv_show(e),
-        fill=lambda db, e: autofill_tv_show_from_imdb(e, db),
+        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_tv_show(e),
+        fill=lambda db, e: autofill_tv_show_from_imdb(e, db, force_replace_ratings=False),
         post_process=tv_show_post_processing,
         fill_after=(("Syncing system options...", run_sync_tv_show),),
-        replace_select=_linked(TVShows, TVShows.imdb_id, TVShows.imdb_link),
+        replace_select=_imdb_linked(TVShows),
         replace=lambda db, e, bulk: apply_single_replace_tv_show(db, e, bulk=bulk),
         replace_after=(("Syncing system options...", run_sync_tv_show),),
     ),
     "cartoon": PipelineSpec(
         key="cartoon", label="Cartoon", model=Cartoon,
         extract_id=apply_extract_imdb_id,
-        # Only TV and Movie cartoons have a TMDB/OMDb record to fetch.
-        fill_eligible=lambda db, e: e.airing_type in {"Movie", "TV"} and has_missing_values_cartoon(e),
-        fill=lambda db, e: autofill_cartoon_from_imdb(e, db),
+        # Every airing type: TV and Movie by their own path, a Special (or
+        # anything else) routed by what TMDB's Find returns.
+        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_cartoon(e),
+        fill=lambda db, e: autofill_cartoon_from_imdb(e, db, force_replace_ratings=False),
         post_process=cartoon_post_processing,
         fill_after=(("Syncing system options...", run_sync_cartoon),),
-        replace_select=lambda db: db.query(Cartoon).filter(
-            Cartoon.airing_type.in_(["Movie", "TV"]),
-            or_(Cartoon.imdb_id.isnot(None), Cartoon.imdb_link.isnot(None)),
-        ).all(),
+        replace_select=_imdb_linked(Cartoon),
         replace=lambda db, e, bulk: apply_single_replace_cartoon(db, e, bulk=bulk),
         replace_after=(("Syncing system options...", run_sync_cartoon),),
         single_after=(run_sync_cartoon,),

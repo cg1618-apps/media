@@ -101,17 +101,14 @@ def omdb(monkeypatch):
     """Patches the IMDb fetches; records which season OMDb was asked for."""
     asked = []
 
-    monkeypatch.setattr(
-        autofill_module,
-        "fetch_imdb_data",
-        lambda imdb_id: {"tmdb_raw": None, "omdb_raw": OMDB_SHOW},
-    )
+    monkeypatch.setattr(autofill_module, "fetch_tmdb_title", lambda imdb_id: None)
+    monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: OMDB_SHOW)
 
     def fake_season(imdb_id, number):
         asked.append((imdb_id, number))
         return season("7.0", "8.0")
 
-    monkeypatch.setattr(autofill_module, "fetch_omdb_season_data", fake_season)
+    monkeypatch.setattr(autofill_module, "fetch_omdb_season", fake_season)
     monkeypatch.setattr(autofill_module, "cover_needs_download", lambda *a: False)
     return asked
 
@@ -131,9 +128,7 @@ def test_a_movie_cartoon_keeps_its_title_rating_and_asks_for_no_season(
     omdb, monkeypatch
 ):
     monkeypatch.setattr(
-        autofill_module,
-        "fetch_imdb_data",
-        lambda imdb_id: {"tmdb_raw": None, "omdb_raw": {"imdbRating": "7.7"}},
+        autofill_module, "fetch_omdb_title", lambda imdb_id: {"imdbRating": "7.7"}
     )
     entry = make_entry(airing_type="Movie", season_part=None)
     autofill_cartoon_from_imdb(entry, db=None)
@@ -143,11 +138,7 @@ def test_a_movie_cartoon_keeps_its_title_rating_and_asks_for_no_season(
 
 
 def test_no_season_is_asked_for_when_omdb_did_not_find_the_show(omdb, monkeypatch):
-    monkeypatch.setattr(
-        autofill_module,
-        "fetch_imdb_data",
-        lambda imdb_id: {"tmdb_raw": None, "omdb_raw": None},
-    )
+    monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: None)
     entry = make_entry(imdb_rating="6.0")
     autofill_tv_show_from_imdb(entry, db=None)
     assert omdb == []

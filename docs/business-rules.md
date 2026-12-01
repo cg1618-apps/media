@@ -632,9 +632,9 @@ in `app/utils/utils.py`.
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
 | Anime Movie | `release_status, release_date_jp, length_min, mal_rating, mal_rank, cover_image_file`                       | `Not Released` ignores rating/rank. `ep_total` is **not** required (and autofill never writes it); `release_type` is not checked - `Cinema` is a value, not a gap. A film MAL gives no duration for stays eligible. Same `official_link`/`twitter_link` exclusion as Anime. Also missing on an AniList gap (below). |
-| Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`.                                                                                                                                                |
-| TV Show     | `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file`                   |                                                                                                                                                                                                                                                                                         |
-| Cartoon     | TV: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, cover_image_file`; Movie: `airing_status, release_date, imdb_rating, cover_image_file` | List chosen by `airing_type == "Movie"`; every other type uses the TV list. The Fill spec additionally requires `airing_type in {TV, Movie}` before queueing.                                                                                                                          |
+| Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`. The spec additionally requires `imdb_id`; `apply_extract_imdb_id` derives it from `imdb_link` first, so a link-only movie is queued. |
+| TV Show     | On `TV` or with no airing type: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`TV_SHOW_FIELDS_TO_FILL`); on `Special`: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The spec additionally requires `imdb_id`, derived from the link first. A Special is routed by TMDB's Find to the movie, TV or episode path (below), so it is checked only on the three columns every path fills. |
+| Cartoon     | `TV`: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`CARTOON_TV_FIELDS_TO_FILL`); `Movie`: `airing_status, release_date, imdb_rating, runtime_min, cover_image_file` (`CARTOON_MOVIE_FIELDS_TO_FILL`); `Special`, any other airing type and none: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The list is chosen by `airing_type` in `has_missing_values_cartoon`. Every airing type is filled; the spec additionally requires `imdb_id`, derived from the link first. `runtime_min` is checked on TV and Movie, where TMDB has a runtime to give, and not on a routed entry, whose episode path often has none - checking it there would queue such an entry on every Fill. |
 | Manga       | `serialization_status, release_date, end_date, mal_rating, mal_rank, cover_image_file`                                     | `未出` ignores rating/rank. When `serialization_status == "完結"`, also missing if **either** `vol_total` or `ch_total` is `None` - so a finished series MAL gives one total for stays eligible. Also missing on an AniList gap (below). |
 | Book        | same as manga, with `release_date_jp` for `release_date`                                                                  | Gate: `mal_link is None` → never missing by this list. `未出` ignores rating/rank. `完結` rule uses `vol_total_original` and `ch_total`, missing when **either** is `None`. Also missing on an AniList gap (below), on the MAL branch. A book with no `mal_link` and an `openlibrary_id` is checked by `has_missing_values_book_openlibrary` instead: `BOOK_OPENLIBRARY_FIELDS_TO_FILL` (`release_date_jp`, `release_date_tw`, `cover_image_file`) and the `author` credit. |
 | Comic       | `release_date, issue_total, cover_image_file`                                                                             | Plus `COMIC_LINK_FIELDS_TO_FILL`: `author` credit, `illustrator` credit, `publisher` credit — Comic Vine's publisher resolves to a `publisher` entity, not a tag. Imprint, continuity, era and events and `end_date` are manual and never required — Comic Vine does not model them.                                                          |
@@ -648,7 +648,32 @@ in `app/utils/utils.py`.
 
 **The AniList gap.** On anime, anime movie, manga and book (book's MAL branch), an entry with a `mal_id` is also Fill-eligible while `has_missing_values_anilist(db, entry)` is true: `anilist_rating`, `anilist_rank` or `anilist_popularity_rank` is `None`, or it has no AniList `reference` row in `media_source`. An unreleased entry - `airing_status` `Not Yet Aired`, `release_status` `Not Released`, `serialization_status` `未出` - is exempt from all four, as from its MAL rating and rank. An entry AniList has no record of, or no all-time rank for, is therefore picked by every Fill - accepted ([open-items.md](open-items.md)).
 
-**Fill writes scores only when empty.** A Fill writes `mal_rating`, `mal_rank` and the three AniList values only where the entry has none; the bulk Replace, **Autofill & update**, the Add save and **Save & Replace** overwrite them whenever the source has a value ([data-actions.md](data-actions.md)).
+**Airing types and the IMDb autofills.** `CARTOON_AIRING_TYPES = ("TV", "Movie", "Special")` and
+`TV_SHOW_AIRING_TYPES = ("TV", "Special")` (`constants.py`) are what the
+dropdowns offer via `/api/constants`. Fill, Replace and the single Replace
+run on a cartoon of **every** airing type, and on a TV show of either.
+
+- **The airing type decides the path where it can.** A cartoon on `TV` and a
+  TV show on `TV` (or with no airing type) take the TV path - the season
+  `season_part` names, read from TMDB's season record and OMDb's season
+  listing. A cartoon on `Movie` takes the movie path.
+- **A Special is routed by TMDB.** A cartoon's or TV show's `Special` - and
+  a cartoon of any other airing type, or none - is routed by what TMDB's
+  `/find/{imdb_id}?external_source=imdb_id` returns for its IMDb id:
+  `movie_results` → the movie path, `tv_results` → the TV path,
+  `tv_episode_results` → the episode path, the movie winning when several
+  come back. The episode path writes the episode's air date as
+  `release_date`, its runtime when TMDB gives one, the **show's** poster as
+  the cover (one more request, `/tv/{show_id}`; the episode's still is
+  landscape), and OMDb's rating for the episode's own IMDb id as
+  `imdb_rating`. The path found is not stored; each fetch routes again
+  (`_autofill_season_entry` in `autofill.py`).
+- **Nothing found.** A Find answer with none of the three is reported as
+  `TMDB: fetch failed (no such record)`.
+
+The full field list per path is [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#routing-a-special).
+
+**Fill writes scores only when empty.** A Fill writes `mal_rating`, `mal_rank`, the three AniList values, `imdb_rating` and `imdb_series_rating` only where the entry has none; the bulk Replace, **Autofill & update**, the Add save and **Save & Replace** overwrite them whenever the source has a value ([data-actions.md](data-actions.md)). The IMDb two are asked for outside the bulk Replace only while one of them is empty, because OMDb's daily quota is spent on every request ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)).
 
 The link checks (`_link_missing`) read `media_credit` / `media_tag` through
 `credit_names` / `tag_values`; the dropped `director` / `writer` / `artist` /
@@ -1008,8 +1033,9 @@ Two consequences worth knowing:
 
 ## 10c. A season's IMDb rating (`app/utils/omdb_utils.py`)
 
-A TV show or `TV` cartoon entry is one season, and IMDb rates only the whole
-show and each episode - it publishes no season rating. So the entry holds two:
+A TV show or cartoon entry on the TV path - airing type `TV`, or a Special
+TMDB's Find calls a show - is one season, and IMDb rates only the whole show
+and each episode - it publishes no season rating. So the entry holds two:
 
 - **`imdb_series_rating`** - the whole show's, as IMDb gives it. Every season
   of a show carries the same one. It belongs to the IMDb title the entry's
@@ -1024,8 +1050,12 @@ show and each episode - it publishes no season rating. So the entry holds two:
 A season with no rated episode has no rating, except in a show with one
 season, where the season and the show are the same thing and it takes the
 show's. It never otherwise borrows the show's rating: that is what would make
-every season read alike. Both are overwritten on every Fill and Replace that
-computes them, so a season still airing follows its episodes.
+every season read alike. Fill writes each only where it is empty; Replace
+overwrites both whenever OMDb returns a value, and the bulk Replace asks OMDb
+for every linked entry within the daily quota, so a season still airing
+follows its episodes. An `N/A` - no rated episode, or no show rating - never
+blanks a value already stored. When OMDb has no listing for the season, the
+show's answer still stands and the season is unrated by the rule above.
 
 Episode ratings come from the viewers who rate single episodes, who tend to be
 the show's fans, so a season's rating usually sits above the show's. Compare
@@ -1373,18 +1403,8 @@ relying on any of them - a symbol acquires a caller.
 | `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
 | `get_entry_franchise_id`                 | `order.py`                        | Exported from `app/services/domain/__init__.py` but never called.                                                                                                             |
-| `runtime_min` mapping for cartoons       | `tmdb_utils.map_tmdb_to_cartoon_data`, `imdb_utils.map_imdb_to_cartoon_data` | The mappers compute the most-common episode runtime (season) with a show-level `episode_run_time` fallback, but `autofill_cartoon_from_imdb` never writes `cartoon.runtime_min`. The column exists and round-trips through Sheets; it is manual today. (The TV show autofill does write its own `runtime_min` from the same mapping.) |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |
-
-### Cartoon airing types and Fill
-
-- `CARTOON_AIRING_TYPES = ("TV", "Movie", "Special")` (`constants.py`) is
-  what the dropdown offers via `/api/constants`.
-- The Fill spec and `autofill_cartoon_from_imdb` accept **only** `TV` and
-  `Movie`; a Special cartoon is never fetched.
-
-The code rule is: Special cartoons are storable but never autofilled.
 
 ---
 

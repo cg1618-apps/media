@@ -420,3 +420,58 @@ async def test_bulk_replace_primes_its_selected_entries(db_session, movies):
     )
     await events(run_replace(spec, db_session, FakeRequest()))
     assert seen == [["B"]]
+
+
+# ------------------------------------------------------------- OMDb quota
+
+
+def _fill_with_quota_spent(db, e):
+    from app.services.fetch_report import fetch_quota_spent
+
+    e.imdb_rating = "8.0"
+    fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_is_counted_not_failed_in_a_fill(db_session, movies):
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=_fill_with_quota_spent)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    assert "2 entries' ratings were not refreshed" in out[-1]["message"]
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Success" and row.rows_failed in (None, 0)
+    assert json.loads(row.details_json)["ratings_not_refreshed"] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_is_counted_not_failed_in_a_bulk_replace(db_session, movies):
+    spec = movie_spec(replace=lambda db, e, bulk: _fill_with_quota_spent(db, e))
+    out = await events(run_replace(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    assert "2 entries' ratings were not refreshed" in out[-1]["message"]
+    (row,) = logs(db_session, "Replace")
+    assert json.loads(row.details_json)["ratings_not_refreshed"] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_run_with_the_quota_unspent_says_nothing_about_it(db_session, movies):
+    spec = movie_spec(fill_eligible=lambda db, e: True)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+    assert "not refreshed" not in out[-1]["message"]
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_on_a_single_replace_is_a_saved_warning(db_session, movies):
+    result = await run_replace_single(
+        movie_spec(replace=lambda db, e, bulk: _fill_with_quota_spent(db, e)),
+        db_session, str(movies[0].system_id),
+    )
+    assert result == {
+        "status": "warning",
+        "message": "A saved, but: OMDb: daily quota spent; ratings not refreshed",
+        "warnings": ["OMDb: daily quota spent; ratings not refreshed"],
+    }
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "8.0"

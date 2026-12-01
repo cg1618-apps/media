@@ -440,3 +440,31 @@ def test_the_cover_is_stored_on_the_media_row(db_session):
         .cover_image_file
         == "anime/x.jpg"
     )
+
+
+@pytest.mark.parametrize(
+    "model, owner, columns",
+    [
+        (models.Cartoon, "cartoon", {"cartoon_name_en": "Holiday Special", "airing_type": "Special"}),
+        (models.TVShows, "tv-show", {"tv_name_en": "Holiday Special", "airing_type": "Special"}),
+    ],
+)
+def test_a_special_takes_its_show_poster_from_tmdb_alone(db_session, monkeypatch, model, owner, columns):
+    """A Special TMDB calls an episode is covered with its show's poster, and
+    the cover download asks OMDb nothing: it holds no image, and its daily
+    quota is spent only on ratings."""
+    from app.services.domain import covers
+
+    entry = _missing(db_session, monkeypatch, model, owner, imdb_id="tt0000900", **columns)
+    monkeypatch.setattr(
+        covers, "fetch_tmdb_data",
+        lambda imdb_id: {
+            "_media_type": "episode", "air_date": "2019-12-24", "still_path": "/still.jpg",
+            "_show": {"poster_path": "/show.jpg"},
+        },
+    )
+    assert not hasattr(covers, "fetch_omdb_data")
+    _downloads(monkeypatch)
+
+    calculation.bulk_download_missing_covers(db_session, system_ids=[str(entry.system_id)])
+    assert entry.cover_image_file.endswith("https://image.tmdb.org/t/p/w500/show.jpg")

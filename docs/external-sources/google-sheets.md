@@ -406,6 +406,13 @@ as well as the column ([authorization.md](../authorization.md#per-account-featur
 Pull never touch it: the inbox lives on the box and in its own dumps, and a
 Pull would otherwise overwrite it with a development machine's.
 
+**OMDb's request counter is not on the sheet.** `external_api_usage` has no
+tab, so Backup and Pull never touch it: it counts this database's own OMDb
+requests per Taipei day, and a Pull would otherwise hand one machine another's
+count ([tmdb-omdb.md](tmdb-omdb.md#omdbs-daily-quota)). The `ratings_refreshed_at`
+column on the Movies, TV Shows and Cartoons tabs does travel, so the bulk
+Replace's oldest-first order survives a machine switch.
+
 **The image library is not on the sheet, and neither is a person's gallery of
 works.** `image` and `image_attachment` have no tab. An owner's single picture
 still travels as a key - `photo_file`, `cover_image_file` and the rest are

@@ -30,7 +30,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Planning](#planning): plan_next
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
-- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_configs, seasonal
+- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_configs, seasonal, external_api_usage
 - [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, person_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
@@ -401,6 +401,7 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 | `movie_name_en` / `_cn` / `_alt` | String | yes | | Three names only |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
 | `imdb_rating` | String | yes | | From OMDb |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this movie (see below) |
 | `movie_type` | String | yes | | MOVIE_TYPES (`Reality` / `Animation`) |
 | `is_main` | String | yes | | IS_MAIN |
 | `length_min` | Integer | yes | | |
@@ -432,9 +433,10 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `airing_status` | String | yes | | |
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
-| `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's season runtime |
-| `imdb_rating` | String | yes | | This season's own: the mean of its episodes' ratings (see `business-rules.md` §10c) |
-| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike |
+| `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
+| `imdb_rating` | String | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
 
@@ -452,13 +454,14 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 |---|---|:-:|---|---|
 | `cartoon_name_en` / `_cn` / `_alt` | String | yes | | |
 | `season_part` | String | yes | | |
-| `airing_type` | String | yes | | CARTOON_AIRING_TYPES. Fill/Replace only touch `TV` and `Movie`. |
+| `airing_type` | String | yes | | CARTOON_AIRING_TYPES (`TV`, `Movie`, `Special`). Fill and Replace touch every airing type; a Special is routed by TMDB's Find |
 | `airing_status` | String | yes | | |
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
-| `runtime_min` | Integer | yes | | Minutes per episode |
-| `imdb_rating` | String | yes | | A `TV` cartoon's is this season's own (see `business-rules.md` §10c); any other's is the title's |
-| `imdb_series_rating` | String | yes | | The whole show's on a `TV` cartoon; empty on any other |
+| `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
+| `imdb_rating` | String | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_series_rating` | String | yes | | The whole show's on the TV path; empty on any other |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
 
@@ -466,6 +469,21 @@ Virtual: `watch_next`, `display_name`, `genre_main` / `genre_sub` / `label` (tag
 fields under their own keys), `source_official` (the response attribute for
 the `original_source` tag field - `cartoon` also kept its pre-rename sheet
 header).
+
+**`ratings_refreshed_at`** (on `movies`, `tv_shows` and `cartoons`) is the
+time OMDb last answered for the entry, a naive Taipei timestamp like the
+tables' `created_at` and `updated_at`. The movie, TV show and cartoon autofills
+set it to `get_taipei_now()` whenever OMDb returned the entry's record - in
+Fill and in Replace, and with `N/A` too, since the rating was asked for and
+IMDb has none yet. On the TV path it is set only when the title and the
+season listing both answered. NULL means never refreshed. It orders the
+bulk Replace of the three types - oldest first, NULL before all - so a run
+that the OMDb daily quota cuts short is resumed from the stalest ratings by
+the next ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#bulk-replace-order)).
+It is not shown in the UI and not accepted from a form. It travels in Backup
+and Pull as a column of the Movies, TV Shows and Cartoons tabs, so a machine
+that pulled keeps the same order instead of taking every entry for never
+refreshed.
 
 ### `manga`
 
@@ -2533,6 +2551,34 @@ user's** `user_media_list` rows. Model: `Seasonal`. Per user
 
 Primary key `pk_seasonal` on `(user_id, seasonal)`: two users hold "WIN 2026"
 independently. No timestamps.
+
+### `external_api_usage`
+
+The requests this database has made, per Taipei day, to an external source
+with a daily quota. OMDb is the only source counted. Model: `ExternalApiUsage`
+(`app/models/external_api_usage.py`); written only by
+`app/services/integrations/api_usage.py`.
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `source` | String | no | | PK part 1 - the source's name, `OMDb` |
+| `day` | Date | no | | PK part 2 - the Taipei day (`get_taipei_now().date()`) |
+| `count` | Integer | no | `0` (server default) | Requests claimed that day, retries included |
+| `spent` | Boolean | no | `false` (server default) | The source itself said the day's quota is spent (OMDb's `401` with `Request limit reached!`) |
+
+Primary key `external_api_usage_pkey` on `(source, day)`. A request is claimed
+before it is made, by one `INSERT … ON CONFLICT … DO UPDATE` that adds one only
+while the day is neither `spent` nor at the limit (`OMDB_DAILY_LIMIT`, 1000),
+and the claim commits in a transaction of its own, so an entry the runner rolls
+back never un-counts a request OMDb already counted. A new day starts a new row;
+old rows are kept and nothing reads them. The full rule is
+[external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota).
+
+**Not backed up.** The table is per-machine state: it is not a sheet tab, so
+Backup never writes it and Pull never restores it, and each database counts
+only its own requests. The box and the development machines may share one OMDb
+key, so the count is a lower bound on what the key has spent; OMDb's own
+`Request limit reached!` answer is the real stop.
 
 ---
 

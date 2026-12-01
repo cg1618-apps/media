@@ -23,22 +23,20 @@ from app.services.domain.autofill import (
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import fetch_dlsite_product
 from app.services.integrations.image_manager import download_cover_image
-from app.services.integrations.imdb import fetch_imdb_data
 from app.services.integrations.openlibrary import fetch_openlibrary_work
 from app.services.integrations.tenrai import (
     fetch_tenrai_anime_data,
     fetch_tenrai_manga_novel_data,
 )
-from app.services.integrations.tmdb import fetch_tmdb_tv_season_data
+from app.services.integrations.tmdb import fetch_tmdb_data, fetch_tmdb_tv_season_data
 from app.utils.comicvine_utils import map_comicvine_to_comic_data
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
-from app.utils.imdb_utils import (
-    _parse_season_number,
-    map_imdb_to_cartoon_data,
-    map_imdb_to_movie_data,
-    map_imdb_to_tv_show_data,
-)
+from app.utils.imdb_utils import _parse_season_number, map_imdb_to_tv_show_data
 from app.utils.openlibrary_utils import map_openlibrary_to_book_data
+from app.utils.tmdb_utils import (
+    map_tmdb_episode_to_entry_data,
+    map_tmdb_movie_to_entry_data,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,37 +67,46 @@ def _openlibrary_url(entry) -> Optional[str]:
     return map_openlibrary_to_book_data(raw).get("cover_image_url") if raw else None
 
 
-def _imdb_film_url(entry) -> Optional[str]:
-    result = fetch_imdb_data(entry.imdb_id)
-    return map_imdb_to_movie_data(result.get("tmdb_raw"), result.get("omdb_raw")).get(
-        "cover_image_url"
-    )
-
-
-def _imdb_season_url(mapper) -> Callable:
+def _tmdb_season_poster(entry, tmdb_raw: dict) -> Optional[str]:
     """A season's poster, TMDB's show poster when the season has none - the
-    TV show and TV cartoon autofills' cover. OMDb's season listing is for
-    ratings, so it is not fetched."""
-
-    def url(entry) -> Optional[str]:
-        result = fetch_imdb_data(entry.imdb_id)
-        tmdb_raw = result.get("tmdb_raw")
-        season_raw = None
-        if tmdb_raw and tmdb_raw.get("id"):
-            season_raw = fetch_tmdb_tv_season_data(
-                tmdb_raw["id"], _parse_season_number(entry.season_part)
-            )
-        return mapper(tmdb_raw, season_raw, result.get("omdb_raw"), None).get(
-            "cover_image_url"
+    TV path's cover."""
+    season_raw = None
+    if tmdb_raw.get("id"):
+        season_raw = fetch_tmdb_tv_season_data(
+            tmdb_raw["id"], _parse_season_number(entry.season_part)
         )
+    return map_imdb_to_tv_show_data(tmdb_raw, season_raw, None).get("cover_image_url")
 
-    return url
+
+def _tmdb_poster(entry, path: Optional[str]) -> Optional[str]:
+    """
+    The cover the IMDb-keyed autofills take, from TMDB alone - OMDb carries
+    no image, so it is never asked and its daily quota is not spent here.
+    `path` is the autofill's: "tv" a season poster, "movie" the film's
+    poster, None routed by what TMDB's Find returns (the movie's poster, the
+    season's, or an episode's show poster).
+    """
+    tmdb_raw = fetch_tmdb_data(entry.imdb_id)
+    if not tmdb_raw:
+        return None
+    kind = path or tmdb_raw.get("_media_type")
+    if kind == "tv":
+        return _tmdb_season_poster(entry, tmdb_raw)
+    if kind == "episode":
+        return map_tmdb_episode_to_entry_data(tmdb_raw).get("cover_image_url")
+    return map_tmdb_movie_to_entry_data(tmdb_raw).get("cover_image_url")
+
+
+def _movie_url(entry) -> Optional[str]:
+    return _tmdb_poster(entry, "movie")
+
+
+def _tv_show_url(entry) -> Optional[str]:
+    return _tmdb_poster(entry, "tv" if entry.airing_type in (None, "TV") else None)
 
 
 def _cartoon_url(entry) -> Optional[str]:
-    if entry.airing_type == "Movie":
-        return _imdb_film_url(entry)
-    return _imdb_season_url(map_imdb_to_cartoon_data)(entry)
+    return _tmdb_poster(entry, {"TV": "tv", "Movie": "movie"}.get(entry.airing_type))
 
 
 def _comicvine_url(entry) -> Optional[str]:
@@ -158,14 +165,9 @@ COVER_SOURCES: dict[str, tuple] = {
         _MAL_MANGA,
         (_has("openlibrary_id"), _from_url("Open Library", _openlibrary_url)),
     ),
-    "movie": ((_has("imdb_id"), _from_url("IMDb", _imdb_film_url)),),
-    "tv-show": ((_has("imdb_id"), _from_url("IMDb", _imdb_season_url(map_imdb_to_tv_show_data))),),
-    "cartoon": (
-        (
-            lambda e: bool(e.imdb_id) and e.airing_type in ("Movie", "TV"),
-            _from_url("IMDb", _cartoon_url),
-        ),
-    ),
+    "movie": ((_has("imdb_id"), _from_url("TMDB", _movie_url)),),
+    "tv-show": ((_has("imdb_id"), _from_url("TMDB", _tv_show_url)),),
+    "cartoon": ((_has("imdb_id"), _from_url("TMDB", _cartoon_url)),),
     "comic": ((_has("comicvine_id"), _from_url("Comic Vine", _comicvine_url)),),
     "game": (_IGDB, _STEAM, _STEAM_HEADER),
     "h-game": (
