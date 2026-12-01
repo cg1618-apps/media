@@ -1,0 +1,29 @@
+# Changes to make
+
+## Code
+
+- [ ] **Unused code still in the app**: unused airing-type order, H-Comic franchise check, entry-franchise lookup (docs already list two as dead) — rec: delete, with their doc rows
+- [ ] **Entry needs at least one name on the server** (R4): refuse an entry with every name blank on Add, Modify and any direct save, as people / companies already are; Pull reports and skips such a row; drop the "(unnamed …)" search-name fallback and the "Unknown Title" display once no such entry can exist (check existing data first)
+- [ ] **Check "Entries without a franchise"** (R1, P3): Control Center check listing entries with no franchise, linking to Modify; count in Calculate All's report; franchise delete with Cascade Delete unticked says how many entries it leaves without one (P1)
+
+## Docs
+
+- [ ] catalogue.md ← R1, R2, R3
+- [ ] entry-types.md ← R4, R5, R6
+- [ ] options.md ← R7
+- [ ] systems/labels.md (new) ← R8
+- [ ] systems/images.md (new) ← R9
+- [ ] systems/credits-and-tags.md, systems/people-and-characters.md (new) ← R10
+- [ ] systems/tracking.md (new) ← R11, R12
+- [ ] systems/game-copies.md (new) ← R13
+- [ ] systems/relations.md ← R14
+- [ ] systems/orders.md, systems/plan-next.md ← R15
+- [ ] systems/notes.md, systems/quotes-memes.md, systems/requests.md ← R16
+- [ ] systems/derived-data.md (new) ← R17
+- [ ] frontend/pages.md ← P0, P4
+- [ ] frontend/admin-pages.md ← P1, P2
+- [ ] data-actions.md ← P3
+- [ ] authentication.md, authorization.md, account.md, viewers.md ← Access
+- [ ] business-rules.md: deleted once split
+- [ ] docs/README.md index updated
+- [ ] **Repository docs out of date**: Replace table omits the AniList fetch for Anime, Anime Movie, Manga; the credits-and-tags doc names a credit-deletion helper that does not exist; the business-rules doc names a game-completion helper that does not exist; code comments count "nine" or "eight" media types (12) — rec: fix in the docs pass of this review
