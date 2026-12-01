@@ -20,6 +20,7 @@ def make_book(db_session, **kwargs):
         book_name_en="Mistborn",
         openlibrary_id="OL5738148W",
         release_date_jp="2006",
+        release_date_tw="2006",
         cover_image_file="cover.jpg",
     )
     defaults.update(kwargs)
@@ -43,6 +44,10 @@ class TestHasMissingValuesBookOpenlibrary:
 
     def test_true_when_the_release_date_is_missing(self, db_session):
         book = complete(db_session, release_date_jp=None)
+        assert has_missing_values_book_openlibrary(db_session, book) is True
+
+    def test_true_when_the_tw_release_date_is_missing(self, db_session):
+        book = complete(db_session, release_date_tw=None)
         assert has_missing_values_book_openlibrary(db_session, book) is True
 
     def test_true_when_the_cover_is_missing(self, db_session):

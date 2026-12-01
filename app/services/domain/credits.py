@@ -621,6 +621,59 @@ def fill_mal_credits(
             _link_mal(db, matches[0], item.get("mal_id"), item.get("url"))
 
 
+@dataclass
+class NameCredits:
+    """What a source's names did when credited: the names skipped because
+    several rows answer to them, and the people a name found who were given
+    the role for the first time."""
+
+    ambiguous: list[str] = dataclass_field(default_factory=list)
+    given_role: list[str] = dataclass_field(default_factory=list)
+
+
+def _holds_role(person: models.Person, role: str) -> bool:
+    return any(r.role == role for r in person.roles)
+
+
+def fill_credits_by_name(
+    db: Session, media_type: str, media_id: UUID, role: str, names: list[str]
+) -> NameCredits:
+    """
+    Credit a source's names on an entry, for one role - replace_credits for
+    an autofill, which must not lose the rest of the entry to one name.
+
+    Each name is found or created as replace_credits does it. A name several
+    people (or publishers) answer to is skipped rather than raised, and the
+    other names still land; a person found who held the role in no scope is
+    given it, as resolve_person does, and named in the result so the caller
+    can say so. The form's credit save keeps replace_credits, which refuses
+    an ambiguous name outright.
+    """
+    target = CREDIT_ROLES[role].target
+    result = NameCredits()
+    resolved = {}
+    for name in names:
+        if not (name or "").strip():
+            continue
+        try:
+            if target == "person":
+                person = _find_by_name(db, models.Person, name)
+                if person is not None and not _holds_role(person, role):
+                    result.given_role.append(name)
+                row = resolve_person(db, name, role=role, scope=media_type)
+            elif target == "publisher":
+                row = resolve_publisher(db, name, scope=media_type)
+            else:
+                row = _RESOLVERS[target](db, name)
+        except AmbiguousNameError:
+            result.ambiguous.append(name)
+            continue
+        resolved.setdefault(row.system_id, row)
+    if resolved:
+        replace_credit_targets(db, media_id, role, list(resolved.values()))
+    return result
+
+
 def replace_tags(
     db: Session, media_id: UUID, field: str, values: list[str]
 ) -> None:

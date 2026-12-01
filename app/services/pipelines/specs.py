@@ -380,7 +380,12 @@ PIPELINES: dict[str, PipelineSpec] = {
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         fill_after=(("Syncing system options...", run_sync_book),),
-        replace_select=_linked(Book, Book.mal_id, Book.mal_link),
+        # Either source: a MAL-linked book refetches from MAL and AniList,
+        # one linked only to Open Library from Open Library (the same
+        # routing as `fill`, in apply_single_replace_book).
+        replace_select=_linked(
+            Book, Book.mal_id, Book.mal_link, Book.openlibrary_id, Book.openlibrary_link
+        ),
         replace=lambda db, e, bulk: apply_single_replace_book(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(("Syncing system options...", run_sync_book),),

@@ -2614,8 +2614,8 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/cartoon/{entry_id}`         | Replace metadata for a single cartoon entry by UUID. Returns JSON.                   |
 | `POST` | `/replace/manga`                        | Replace metadata for all manga that have a MAL ID. Streams SSE progress.             |
 | `POST` | `/replace/manga/{entry_id}`             | Replace metadata for a single manga entry by UUID. Returns JSON.                     |
-| `POST` | `/replace/book`                         | Replace metadata for all books that have a MAL ID. Streams SSE progress.             |
-| `POST` | `/replace/book/{entry_id}`              | Replace metadata for a single book entry by UUID. Returns JSON.                      |
+| `POST` | `/replace/book`                         | Replace metadata for all books with a MAL id or link (from Tenrai and AniList) or, with no MAL link, an Open Library id or link (from Open Library, fill-only). Streams SSE progress. |
+| `POST` | `/replace/book/{entry_id}`              | Replace metadata for a single book entry by UUID, routed as the bulk Replace. Returns JSON. |
 | `POST` | `/replace/game`                         | Replace for every game with a `steam_appid`, `steam_link`, `igdb_id` or `igdb_link`: IGDB (fill-only), then Steam (overwrites the Metacritic score and the two progress columns; the list prices are fill-only). Stops cleanly when the Steam storefront budget is spent. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/game/{entry_id}`              | The same for one game — the detail page's Autofill button — then `run_sync_game`. Returns JSON. |
 | `POST` | `/replace/comic/{entry_id}`             | The detail page's Autofill button: one Comic Vine volume fetch for a comic with a `comicvine_id`, fill-only (`autofill_comic_from_comicvine`, as Fill Comic), then `run_sync_comic`. When the hourly Comic Vine budget is spent it sends nothing, rather than blocking for the hour, leaves the entry as saved and answers 200 with a warning. Returns JSON. |

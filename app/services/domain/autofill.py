@@ -9,6 +9,7 @@ from datetime import date
 from typing import Optional
 
 from sqlalchemy.orm import Session
+from tenacity import RetryError
 
 from app.models import (
     Anime,
@@ -28,6 +29,7 @@ from app.services.domain.credits import (
     AmbiguousNameError,
     credit_existing,
     credit_names,
+    fill_credits_by_name,
     fill_mal_credits,
     find_person,
     match_existing_credits,
@@ -35,9 +37,10 @@ from app.services.domain.credits import (
     replace_tags,
     tag_values,
 )
-from app.services.fetch_report import fetch_failed
+from app.services.fetch_report import fetch_failed, fetch_warning
 from app.services.integrations.anidb import fetch_anidb_anime
 from app.services.integrations.anilist import anilist_record
+from app.services.integrations.comicvine import RecordNotFound as ComicVineNotFound
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import fetch_dlsite_product
 from app.services.integrations.ehentai import fetch_ehentai_gallery
@@ -49,6 +52,7 @@ from app.services.integrations.image_manager import (
 )
 from app.services.integrations.imdb import fetch_imdb_data
 from app.services.integrations.omdb import fetch_omdb_season_data
+from app.services.integrations.openlibrary import RecordNotFound as OpenLibraryNotFound
 from app.services.integrations.openlibrary import fetch_openlibrary_work
 from app.services.integrations.steam import (
     fetch_owned_games,
@@ -71,6 +75,7 @@ from app.utils.anidb_utils import map_anidb_to_hentai_data
 from app.utils.anilist_utils import map_anilist_record
 from app.utils.comicvine_utils import map_comicvine_to_comic_data
 from app.utils.constants import H_COMIC_REGION_KR
+from app.utils.credit_roles import CREDIT_ROLES
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
 from app.utils.ehentai_utils import ehentai_gallery_key_for, map_ehentai_to_h_comic_data
 from app.utils.hltb_utils import hltb_link_for
@@ -704,7 +709,12 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
     the stored work id names the entry's *anchor* book, so this writes only what
     is true of the whole entry when read off book one — when it starts, who wrote
     it, what it looks like. end_date, volume and chapter totals and serialization
-    status belong to the set, and are never touched.
+    status belong to the set, and are never touched. The first-publication date
+    fills release_date_jp where blank; then a blank release_date_tw copies
+    whatever release_date_jp holds, typed or just filled.
+
+    A work that comes back with nothing is reported as a failure; an author
+    name several people answer to is skipped with a warning (_credit_names).
     """
     work_id = book.openlibrary_id
     if not work_id:
@@ -718,16 +728,19 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
             work_id, want_editions=want_editions, want_authors=want_authors
         )
         if not raw_data:
+            fetch_failed("Open Library", "unavailable")
             return
 
         ol_data = map_openlibrary_to_book_data(raw_data)
 
         if want_editions and ol_data.get("release_date_jp"):
             book.release_date_jp = ol_data.get("release_date_jp")
+        if not book.release_date_tw and book.release_date_jp:
+            book.release_date_tw = book.release_date_jp
 
         if want_authors and ol_data.get("author"):
-            replace_credits(
-                db, "book", book.system_id, "author", split_names(ol_data.get("author"))
+            _credit_names(
+                db, "Open Library", "book", book, "author", split_names(ol_data.get("author"))
             )
 
         if (
@@ -743,6 +756,17 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
             if key:
                 book.cover_image_file = key
 
+    except OpenLibraryNotFound:
+        logger.warning("Open Library has no work %s for Book ID %s", work_id, book.system_id)
+        fetch_failed("Open Library", "no such record")
+    except RetryError as e:
+        logger.error(
+            "Open Library Autofill failed for Book ID %s (Work %s): %s",
+            book.system_id,
+            work_id,
+            e,
+        )
+        fetch_failed("Open Library", "unavailable")
     except Exception as e:
         logger.error(
             "Open Library Autofill failed for Book ID %s (Work %s): %s",
@@ -1019,6 +1043,26 @@ def autofill_cartoon_from_imdb(cartoon: Cartoon, db: Session) -> None:
         fetch_failed("IMDb", str(e))
 
 
+def _credit_names(
+    db: Session, source: str, media_type: str, entry, role: str, names: list[str]
+) -> None:
+    """
+    Credit names a source returned, through fill_credits_by_name: a name
+    several rows answer to is skipped and the rest still land, and both that
+    and a person given the role for the first time are reported as warnings.
+    """
+    result = fill_credits_by_name(db, media_type, entry.system_id, role, names)
+    kind = "people" if CREDIT_ROLES[role].target == "person" else "publishers"
+    for name in result.ambiguous:
+        logger.warning(
+            "%s %s %r skipped for %s ID %s: several %s match",
+            source, role, name, media_type, entry.system_id, kind,
+        )
+        fetch_warning(source, f"'{name}' matches several {kind}; not credited")
+    for name in result.given_role:
+        fetch_warning(source, f"'{name}' was given the {role} role")
+
+
 def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
     """
     Enriches a single Comic entry with Comic Vine volume data. Does not commit —
@@ -1027,6 +1071,9 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
     Fill-only throughout: nothing already set by the admin is replaced. That
     includes comic_name_en, which is the entry's identity and often a deliberate
     shorthand, so it is never touched at all.
+
+    A volume that comes back with nothing is reported as a failure; a credit
+    name several rows answer to is skipped with a warning (_credit_names).
     """
     comicvine_id = comic.comicvine_id
     if not comicvine_id:
@@ -1035,6 +1082,7 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
     try:
         raw_data = fetch_comicvine_volume(comicvine_id)
         if not raw_data:
+            fetch_failed("Comic Vine", "unavailable")
             return
 
         cv_data = map_comicvine_to_comic_data(raw_data)
@@ -1043,18 +1091,15 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
             if getattr(comic, field, None) is None:
                 setattr(comic, field, cv_data.get(field))
 
-        if not credit_names(db, comic.system_id, "author"):
-            replace_credits(
-                db, "comic", comic.system_id, "author", split_names(cv_data.get("writer"))
-            )
-        if not credit_names(db, comic.system_id, "illustrator"):
-            replace_credits(
-                db, "comic", comic.system_id, "illustrator", split_names(cv_data.get("artist"))
-            )
-        if not credit_names(db, comic.system_id, "publisher"):
-            replace_credits(
-                db, "comic", comic.system_id, "publisher", split_names(cv_data.get("publisher"))
-            )
+        for role, key in (
+            ("author", "writer"),
+            ("illustrator", "artist"),
+            ("publisher", "publisher"),
+        ):
+            if not credit_names(db, comic.system_id, role):
+                _credit_names(
+                    db, "Comic Vine", "comic", comic, role, split_names(cv_data.get(key))
+                )
 
         if (
 
@@ -1069,6 +1114,19 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
             if key:
                 comic.cover_image_file = key
 
+    except ComicVineNotFound:
+        logger.warning(
+            "Comic Vine has no volume %s for Comic ID %s", comicvine_id, comic.system_id
+        )
+        fetch_failed("Comic Vine", "no such record")
+    except RetryError as e:
+        logger.error(
+            "Comic Vine Autofill failed for Comic ID %s (Volume %s): %s",
+            comic.system_id,
+            comicvine_id,
+            e,
+        )
+        fetch_failed("Comic Vine", "unavailable")
     except Exception as e:
         logger.error(
             "Comic Vine Autofill failed for Comic ID %s (Volume %s): %s",

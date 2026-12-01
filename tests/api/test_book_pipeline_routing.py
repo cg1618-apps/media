@@ -130,6 +130,41 @@ class TestFillRouting:
         assert called == ["mal"]
 
 
+class TestBulkReplace:
+    def test_selects_a_book_linked_only_to_open_library(self, db_session):
+        book = make_book(
+            db_session, openlibrary_link="https://openlibrary.org/works/OL5738148W"
+        )
+        assert book in SPEC.replace_select(db_session)
+
+    def test_selects_a_book_linked_to_mal(self, db_session):
+        book = make_book(db_session, mal_link="https://myanimelist.net/manga/23390/")
+        assert book in SPEC.replace_select(db_session)
+
+    def test_does_not_select_a_book_with_neither_source(self, db_session):
+        """The mirror: the selection is not simply every book."""
+        book = make_book(db_session)
+        assert book not in SPEC.replace_select(db_session)
+
+    def test_replace_routes_an_open_library_book_to_open_library(
+        self, db_session, monkeypatch
+    ):
+        called = []
+        monkeypatch.setattr(
+            "app.services.domain.post_processing.autofill_book_from_openlibrary",
+            lambda e, db: called.append(("openlibrary", e.openlibrary_id)),
+        )
+        monkeypatch.setattr(
+            "app.services.domain.post_processing.autofill_book_from_mal",
+            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+        )
+        book = make_book(
+            db_session, openlibrary_link="https://openlibrary.org/works/OL5738148W"
+        )
+        SPEC.replace(db_session, book, True)
+        assert called == [("openlibrary", "OL5738148W")]
+
+
 class TestExtractId:
     def test_the_spec_uses_the_combined_extractor(self, db_session):
         book = make_book(

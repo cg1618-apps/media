@@ -50,7 +50,8 @@ A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in c
 ## A failed fetch
 
 A source that fails — an exception, a retry budget spent, Comic Vine's hourly
-budget — is reported, not just logged:
+budget, a Comic Vine volume or Open Library work that comes back with nothing —
+is reported, not just logged:
 
 - **Autofill & update, Add, Save & Replace**: the entry stays saved with
   whatever the other sources wrote; the route answers `status: "warning"` with
@@ -62,7 +63,8 @@ The reports go through `app/services/fetch_report.py`: the runner opens a
 collector per entry (`collecting`), and a source step that catches its
 failure (so the other sources still run) records it there with
 `fetch_failed`, or with `fetch_warning` for an answer it cannot use without
-failing, such as Comic Vine's spent budget. A warning alone does not fail an
+failing, such as Comic Vine's spent budget, or a credit name from Comic Vine or
+Open Library that several people answer to. A warning alone does not fail an
 entry in Fill or Replace.
 
 ## A pick on the Add page
@@ -102,8 +104,8 @@ The metadata clients (Tenrai, TMDB, OMDb, Comic Vine, Open Library, IGDB) are bu
 | HTTP library | `requests`, synchronous, `timeout=15` seconds on every call (also on the cover-image download in `image_manager.py`). |
 | Rate limiter | One module-level instance per service (`tenrai_rate_limiter`, `tmdb_rate_limiter`, `omdb_rate_limiter`, `comicvine_rate_limiter`, `openlibrary_rate_limiter`, `igdb_rate_limiter`). DLsite, which publishes no limit to window against, and AniDB, which bans rather than throttles, instead space their requests by a fixed `MIN_INTERVAL` - see [DLsite](dlsite.md) and [AniDB](anidb.md) - and so does E-Hentai ([E-Hentai](e-hentai.md)). Each limiter is a sliding window of request timestamps kept **in memory, per process** — it resets on restart, and two uvicorn workers do not share it. `wait_if_needed()` sleeps before a request when the window is full. |
 | Retry | `tenacity` decorator: `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried only on `requests.exceptions.RequestException` (network / timeout) and the client's own `RateLimitExceeded` (raised on HTTP 429, plus 420 for Comic Vine). `reraise=False`. |
-| Not retried | HTTP 404 → warning, returns `None`. HTTP 5xx → warning `"… skipping retries"`, returns `None`. OMDb and Comic Vine also return `None` on 401 (bad key); IGDB's 401 additionally **clears the cached token** so the next call refetches one. |
-| When the 5 attempts run out | Because `reraise=False`, tenacity raises its own `tenacity.RetryError`. Every `autofill_*` function in `app/services/domain/autofill.py` catches it, logs it and reports it with `fetch_failed`, so the other sources still run and the entry is reported as failed — see [A failed fetch](#a-failed-fetch). A source that answers 404 or 5xx without raising still reads as "nothing to fetch". |
+| Not retried | HTTP 404 → warning, returns `None`; Comic Vine's volume fetch and Open Library's work fetch raise `RecordNotFound` instead, which their autofills report as "no such record". HTTP 5xx → warning `"… skipping retries"`, returns `None`. OMDb and Comic Vine also return `None` on 401 (bad key); IGDB's 401 additionally **clears the cached token** so the next call refetches one. |
+| When the 5 attempts run out | Because `reraise=False`, tenacity raises its own `tenacity.RetryError`. Every `autofill_*` function in `app/services/domain/autofill.py` catches it, logs it and reports it with `fetch_failed`, so the other sources still run and the entry is reported as failed — see [A failed fetch](#a-failed-fetch). A source that answers 404 or 5xx without raising still reads as "nothing to fetch", except Comic Vine and Open Library, whose autofills report it. |
 
 ## Add-tab picker searches
 
@@ -193,12 +195,12 @@ From `PIPELINES` in `app/services/pipelines/specs.py` (the runner loop itself is
 | `tv-show` | `apply_extract_imdb_id` | `autofill_tv_show_from_imdb` | none | TMDB (+ season), OMDb (+ season) |
 | `cartoon` | `apply_extract_imdb_id` | `autofill_cartoon_from_imdb` (only `airing_type` in `{"Movie", "TV"}`) | none | TMDB (+ season for TV), OMDb (+ season for TV) |
 | `manga` | `apply_extract_mal_id_manga_book` | `autofill_manga_from_mal`, `autofill_from_anilist` | 1 s | Tenrai, AniList |
-| `book` | `apply_extract_book_ids` (`apply_extract_mal_id_manga_book` then `apply_extract_openlibrary_id`) | `autofill_book_from_mal` + `autofill_from_anilist` when `mal_link` is present, else `autofill_book_from_openlibrary` alone (nothing for AniList to key on without a `mal_id`) | 1 s | Tenrai **or** Open Library, plus AniList on the Tenrai branch |
+| `book` | `apply_extract_book_ids` (`apply_extract_mal_id_manga_book` then `apply_extract_openlibrary_id`) | `autofill_book_from_mal` + `autofill_from_anilist` when `mal_link` is present, else `autofill_book_from_openlibrary` alone (nothing for AniList to key on without a `mal_id`); Replace (bulk and single, `apply_single_replace_book`) routes the same way and also selects books linked only to Open Library | 1 s | Tenrai **or** Open Library, plus AniList on the Tenrai branch |
 | `studio` | `apply_extract_mal_id_studio` | `autofill_studio_from_mal`; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
 | `person-mal` | `apply_extract_mal_id_person` (every person) | `autofill_person_from_mal`, for any person with a `mal_id` and a blank MAL-fillable column; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
 | `person-tmdb` | `apply_extract_imdb_id_person` (every person) | `autofill_person_from_tmdb`, for any person with an `imdb_id` and a blank `name_en`, `photo_file` or `gender`; runs after `person-mal`; `fill_only`, so no Replace routes exist | none | TMDB |
 | `character` | `apply_extract_mal_id_character` | `autofill_character_from_mal`, for a character with a `mal_id` and a blank fillable column; identities are not walked; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
-| `comic` | `apply_extract_comicvine_id` | `autofill_comic_from_comicvine`; stops when `comicvine_rate_limiter.has_capacity()` is false; not in Fill All; no bulk Replace; the single Replace (Autofill button) runs the same fill | `COMICVINE_PAUSE` (1 s) | Comic Vine |
+| `comic` | `apply_extract_comicvine_id` | `autofill_comic_from_comicvine`; stops when `comicvine_rate_limiter.has_capacity()` is false; not in Fill All; no bulk Replace; the single Replace (Autofill button) runs the same fill; a fetch that returns nothing is reported as a failure | `COMICVINE_PAUSE` (1 s) | Comic Vine |
 | `game` | `apply_extract_game_ids` (IGDB then Steam) | `autofill_game_from_igdb` (no budget) then `autofill_game_from_steam` (`budget=steam_store_rate_limiter.has_capacity`), then `autofill_hltb_source` (not repeating a miss), then `autofill_cover_from_steam` and `autofill_cover_from_steam_header` while the cover is still empty; in Fill All; Replace (bulk and single) runs all five, IGDB fill-only, and retries a HowLongToBeat miss | `STEAM_PAUSE` (0.5 s), plus HowLongToBeat's own 1 s spacing | IGDB (+ Twitch for the token), Steam, HowLongToBeat |
 | `h-comic` | `apply_extract_mal_id_manga_book` | `_fill_h_comic`: `autofill_h_comic_from_mal` - manga's record, the columns `h_comic` has - then `autofill_h_comic_from_ehentai` - the cover and illustrator MAL left empty (see [E-Hentai](e-hentai.md)); all fill-only; no AniList; in Fill All and Replace All, and Replace (`apply_single_replace_h_comic`) runs the same order and also selects entries linked only to E-Hentai | 1 s | Tenrai, E-Hentai |
 | `hentai` | `apply_extract_hentai_ids` (MAL then AniDB) | `_fill_hentai`: `autofill_hentai_from_mal`, then `autofill_hentai_from_anidb` for what MAL left blank (see [AniDB](anidb.md)); stops when `anidb.has_capacity()` is false (an AniDB error answer); in Fill All; Replace (`apply_single_replace_hentai`) runs the same order and also selects entries linked only to AniDB | 1 s, plus AniDB's own 4 s spacing | Tenrai, AniDB (API and image CDN) |
@@ -210,7 +212,7 @@ Bulk Replace (`_linked(...)`) re-fetches only entries that already have an exter
 
 Things the code does today that a reader might not expect. None is a documentation error — they are worth knowing before changing the code.
 
-- A source that answers 404 or 5xx returns `None` without raising, so it is not reported: that entry reads as "nothing to fill" (see [Shared behaviour](#shared-behaviour)).
+- A source that answers 404 or 5xx returns `None` without raising, so it is not reported: that entry reads as "nothing to fill" (see [Shared behaviour](#shared-behaviour)). Comic Vine and Open Library are the exceptions: their autofills report a fetch that returns nothing as a failure, "no such record" for a 404 and "unavailable" otherwise ([Comic Vine](comic-vine.md), [Open Library](open-library.md)).
 - All rate limiters are per-process memory: the OMDb daily count in particular restarts at zero on every restart. The IGDB **token** cache is per-process too, so N workers mean N Twitch token requests — harmless, since Twitch issues one per client-credentials grant regardless.
 - IGDB company enrichment is not built: Fill links existing `studio` and `publisher` rows **by name only** and creates none, so a company IGDB names that is not on file is a logged skip until someone adds it from the Studio or Publisher tab.
 - `fetch_tmdb_data`'s retry wraps both TMDB calls, so a flaky details call costs an extra Find call per attempt.

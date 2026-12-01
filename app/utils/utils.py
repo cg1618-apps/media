@@ -198,6 +198,7 @@ BOOK_FIELDS_TO_FILL = [
 # permanently "needs filling" and re-request it on every run.
 BOOK_OPENLIBRARY_FIELDS_TO_FILL = [
     "release_date_jp",
+    "release_date_tw",
     "cover_image_file",
 ]
 

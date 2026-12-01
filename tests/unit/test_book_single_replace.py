@@ -1,14 +1,14 @@
 """
 apply_single_replace_book derives BOTH of a book's external ids.
 
-Replace still re-fetches from MAL only — Open Library is deliberately not wired
-into Replace — but the id *derivation* must not skip openlibrary_id. Otherwise a
-book whose Open Library link was pasted just before a Replace comes out of it
-with no id, and the next Fill has nothing to key off.
+Replace routes on those ids the way Fill does, so the derivation must not skip
+openlibrary_id: a book whose Open Library link was pasted just before a Replace
+must be fetched from Open Library on that same Replace.
 
 apply_single_replace_book touches only the entry (its `db` argument is unused),
 so these are SimpleNamespace fakes in the no-database tier. The MAL autofill is
-patched out — this is about derivation, not the network.
+patched out, and so is the Open Library one — this is about derivation and
+routing, not the network.
 """
 
 import types
@@ -35,9 +35,12 @@ def make_book(**kwargs):
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    """Replace calls the MAL autofill; nothing here should reach it."""
+    """Replace calls one of the autofills; nothing here should reach either."""
     monkeypatch.setattr(
         post_processing, "autofill_book_from_mal", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        post_processing, "autofill_book_from_openlibrary", lambda *a, **k: None
     )
 
 
@@ -63,13 +66,40 @@ class TestApplySingleReplaceBook:
         post_processing.apply_single_replace_book(None, book)
         assert book.openlibrary_id == "OL999W"
 
-    def test_replace_still_refetches_from_mal_only(self, monkeypatch):
-        """Deriving the Open Library id must not start fetching from it."""
+
+class TestApplySingleReplaceBookRouting:
+    """Fill's routing: a MAL link means MAL and AniList; a book with no MAL
+    link and an Open Library id is filled from Open Library."""
+
+    @pytest.fixture
+    def calls(self, monkeypatch):
         calls = []
         monkeypatch.setattr(
             post_processing,
             "autofill_book_from_mal",
             lambda book, force_replace_ratings=True, db=None: calls.append("mal"),
         )
+        monkeypatch.setattr(
+            post_processing,
+            "autofill_from_anilist",
+            lambda book, kind, db: calls.append("anilist"),
+        )
+        monkeypatch.setattr(
+            post_processing,
+            "autofill_book_from_openlibrary",
+            lambda book, db: calls.append("openlibrary"),
+        )
+        return calls
+
+    def test_an_open_library_book_is_refetched_from_open_library(self, calls):
+        """The id is extracted from its link first, as Fill does."""
         post_processing.apply_single_replace_book(None, make_book())
-        assert calls == ["mal"]
+        assert calls == ["openlibrary"]
+
+    def test_a_mal_book_is_refetched_from_mal_and_anilist_only(self, calls):
+        post_processing.apply_single_replace_book(None, make_book(mal_link=MAL_LINK))
+        assert calls == ["mal", "anilist"]
+
+    def test_an_empty_mal_link_routes_like_fill(self, calls):
+        post_processing.apply_single_replace_book(None, make_book(mal_link=""))
+        assert calls == ["openlibrary"]

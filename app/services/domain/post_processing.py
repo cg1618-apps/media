@@ -19,6 +19,7 @@ from app.services.domain.autofill import (
     autofill_anime_from_mal,
     autofill_anime_movie_from_mal,
     autofill_book_from_mal,
+    autofill_book_from_openlibrary,
     autofill_cartoon_from_imdb,
     autofill_cover_from_steam,
     autofill_cover_from_steam_header,
@@ -190,11 +191,15 @@ def apply_single_replace_book(db: Session, book: Book, bulk: bool = False) -> No
     Core 'Replace' logic for a single Book entry.
     No post_processing and nothing derived franchise-wide — book has neither.
 
-    Both ids are derived, but only MAL is re-fetched: Replace is deliberately
-    not wired to Open Library. Deriving openlibrary_id here anyway keeps the id
-    in step with its link, so the next Fill has something to key off.
+    Both ids are derived from their links first, then routed as Fill routes
+    them (specs._fill_book): a book with no MAL link and an Open Library id is
+    filled from Open Library, fill-only; every other book is refetched from
+    MAL and AniList, and never from Open Library.
     """
     apply_extract_book_ids(book)
+    if not book.mal_link and book.openlibrary_id:
+        autofill_book_from_openlibrary(book, db)
+        return
     autofill_book_from_mal(book, force_replace_ratings=True, db=db)
     autofill_from_anilist(book, MANGA, db)
 

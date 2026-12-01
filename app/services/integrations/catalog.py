@@ -680,11 +680,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "A mal_link routes to Tenrai, which returns strictly more. Open "
             "Library covers only the books MAL does not have, and its stored "
             "work id names the entry's anchor book rather than the whole entry - "
-            "which is why it writes so little. Bulk Replace only selects "
-            "MAL-linked rows, so an Open-Library-only book is never re-fetched; "
-            "every Open Library write is fill-only, so there is nothing for "
-            "Replace to redo. AniList accompanies the Tenrai branch only - a "
-            "book filled via Open Library never queries AniList."
+            "which is why it writes so little. Replace routes the same way: "
+            "a MAL-linked book is refetched from Tenrai and AniList, one linked "
+            "only to Open Library is filled from Open Library, fill-only. "
+            "AniList accompanies the Tenrai branch only - a book filled via "
+            "Open Library never queries AniList. A credit name several people "
+            "answer to is skipped with a warning."
         ),
         sources=(
             SourceBlock(
@@ -740,6 +741,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "entirely when a date is already set",
                     ),
                     Write(
+                        "release_date_tw",
+                        "column",
+                        "fill-only",
+                        "copies the JP date when blank, typed or just filled",
+                    ),
+                    Write(
                         "author",
                         "credit",
                         "if-absent",
@@ -758,7 +765,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         requests_per_entry="1",
         note=(
             "Fill-only throughout, and Fill Comic runs on its own: it is out of "
-            "Fill All, and stops early when the hourly budget is gone."
+            "Fill All, and stops early when the hourly budget is gone. A "
+            "credit name several people or publishers answer to is skipped "
+            "with a warning, and the rest of the entry is still filled."
         ),
         sources=(
             SourceBlock(
