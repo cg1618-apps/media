@@ -43,27 +43,26 @@ order**. Each section covers non-gated types first and gated types last:
     seasonal, statistics and the rest
 12. L. Access: sign-in, registration, roles, modes, who sees what
 
-The inventory keeps its own grouping (by action). Each section of the
-reviewed document names the inventory groups it covers, and every group is
-covered by one; where docs and code disagree (inventory section I), it is
-settled inside the section the subject belongs to.
+The inventory uses the same sections. Where docs and code disagree, the
+disagreement is listed and settled inside the section its subject belongs to.
 
 Two artifacts on claude.ai carry the review. Both are private to the owner.
 Read them through the Artifact tool and the Claude Docs connector, never by
 fetching the URL:
 
 - **The inventory**, https://claude.ai/artifact/LKXnhUAHabEMaQXtuiyWJx. It is
-  the technical list of everything found in the code, organised by action,
-  with numbered steps, [GAP] / [FB] / [CC] tags and one checkbox per point.
+  the technical list of everything found in the code, grouped into the same
+  sections as the review, with numbered steps, [GAP] / [FB] / [CC] tags and one checkbox per point.
   The checkboxes are the review's progress: a point is ticked once it has
   been reviewed. Its ticks live in the artifact's database (collection
   `ticks`), readable with the ArtifactData tool.
-- **The reviewed rules**, the Claude Docs document "Media business rules",
-  https://claude.ai/artifact/23Apykz3E8s25JrR8LrMKn. It holds the rules as
-  they stand after review: readable, with details. **It is the source of
-  truth while the review runs**, above `docs/business-rules.md` and the
-  other pages. A section is written into it as that section is reviewed. It
-  may grow into more than one document where one gets too long.
+- **The reviewed rules**, the Claude Docs document "Media business logic",
+  https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27: a Contents tab, a
+  "Changes to make" tab (the code and doc work the review decides), and one
+  tab per section. **It is the source of truth while the review runs**, above
+  `docs/business-rules.md` and the other pages. A section's tab is written as
+  that section is reviewed; sections may still be regrouped as the review
+  goes.
 
 As each section is settled, the matching pages under `docs/` are updated or
 created from the reviewed document, and any fix the review decides lands
