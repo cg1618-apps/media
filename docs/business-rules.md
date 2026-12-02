@@ -900,7 +900,10 @@ Every finder is the same rule with different parameters: rows that agree
 duplicates, **transitively** (A~B and B~C put A, B, C in one cluster).
 `cluster(items, match, key)` is a union-find: items are bucketed by `key`, only
 pairs within a bucket are compared with `match`, and clusters of two or more
-are returned in first-member order.
+are returned in first-member order. A blank franchise or series is a value
+like any other in a key: two records with no franchise are compared with each
+other, never with one that has a franchise. Every cluster row carries the
+record's `system_id`.
 
 The default `match` is "share at least one name": `a.get_all_names() &
 b.get_all_names()` is non-empty (case-insensitive, every name column, each
@@ -909,27 +912,44 @@ fragment of an `*_alt` list a name of its own - section 10).
 | Report key        | Rows considered                        | Exact key                                                                   | Match                                                                                                   |
 | ----------------- | -------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `franchise`       | all franchises                         | each comma-separated token of `franchise_type` (a franchise is bucketed under every token) | shared name; a franchise appearing in two clusters via two types is collapsed back to distinct franchises |
-| `series`          | series with a franchise                | `franchise_id`                                                              | shared name                                                                                             |
+| `series`          | all series                             | `franchise_id`                                                              | shared name                                                                                             |
+| `collection`      | all collections                        | none                                                                        | shared name                                                                                             |
+| `character`       | characters cast in at least one media entry | none                                                                   | shared name **and** a franchise in common: each character's franchises are those of the media entries it is cast in (`character_casting` → `media.franchise_id`) |
 | `anime`           | all anime                              | `(franchise_id, series_id, airing_type, season_part lower-stripped, is_main, original_or_remake, ep_special)` | shared name                                                                                             |
-| `anime_movie`     | with a franchise                       | `franchise_id`                                                              | shared name                                                                                             |
-| `movie`           | with a franchise                       | `(franchise_id, series_id)`                                                 | shared name                                                                                             |
-| `tv_show`         | with a franchise                       | `(franchise_id, series_id, season_part, is_main)`                           | shared name                                                                                             |
-| `cartoon`         | with a franchise                       | `(franchise_id, series_id, season_part, is_main)`                           | shared name                                                                                             |
-| `manga`           | with a franchise                       | `(franchise_id, series_id, is_main)`                                        | shared name                                                                                             |
-| `book`           | with a franchise                       | `(franchise_id, series_id, is_main)`                                        | shared name                                                                                             |
-| `comic`           | with a franchise                       | `(franchise_id, series_id)`                                                 | shared name **or** same non-null `comicvine_id` (two unfilled rows sharing NULL is not a match)         |
-| `game`            | with a franchise                       | `(franchise_id, series_id, game_type, is_main)` - a DLC shares its base game's name stem, and a remake or remaster its original's name | shared name |
-| `h_comic`         | with a franchise                       | `(franchise_id, series_id, region, series_number)` | shared name |
-| `h_game`          | with a franchise                       | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
-| `hentai`          | with a franchise                       | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
+| `anime_movie`     | all                                    | `(franchise_id, release_type)` - an anime movie has no series               | shared name                                                                                             |
+| `movie`           | all                                    | `(franchise_id, series_id, is_main, movie_type)`                            | shared name                                                                                             |
+| `tv_show`         | all                                    | `(franchise_id, series_id, season_part lower-stripped, is_main, airing_type, region)` | shared name                                                                                   |
+| `cartoon`         | all                                    | `(franchise_id, series_id, season_part lower-stripped, is_main, airing_type)` | shared name                                                                                           |
+| `manga`           | all                                    | `(franchise_id, series_id, is_main, region)`                                | shared name                                                                                             |
+| `book`            | all                                    | `(franchise_id, series_id, is_main, region, type, version)`                 | shared name                                                                                             |
+| `comic`           | all                                    | `(franchise_id, series_id)`                                                 | shared name **or** same non-null `comicvine_id` (two unfilled rows sharing NULL is not a match)         |
+| `game`            | all                                    | `(franchise_id, series_id, game_type, is_main)` - a DLC shares its base game's name stem, and a remake or remaster its original's name | shared name |
+| `h_comic`         | all                                    | `(franchise_id, series_id, region, series_number)` | shared name |
+| `h_game`          | all                                    | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
+| `hentai`          | all                                    | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
 | `system_options`  | all options                            | `(category lower, value lower)`                                             | always — `uq_system_option_value_normalised` already refuses `Netflix` beside ` netflix`, so a group here differs only in whitespace `btrim` keeps (a tab, a full-width space) |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
-Entries with no franchise are ignored by every per-type finder except anime;
-they are listed by the Control Center's separate **Entries Without a
-Franchise** check instead (section 12, "Every entry belongs to a franchise"),
-which Find Duplicates neither runs nor replaces. Results are returned as `find_all_duplicates(db)` from `GET
-/api/data-control/check/duplicates`.
+The Control Center's **Entries Without a Franchise** check (section 12,
+"Every entry belongs to a franchise") is a separate list, which Find
+Duplicates neither runs nor replaces. Results are returned as
+`find_all_duplicates(db, viewer)` from `GET
+/api/data-control/check/duplicates`. A gated type the caller's access mode
+cannot see is left out whole: its report key is absent, a franchise type
+stamped only for it buckets nothing, and the character check does not read
+the casts in it. A franchise with no type is never checked.
+
+### The duplicate warning on Add and Modify (`find_name_matches`)
+
+A looser check than the key above, for the Add and Modify pages of all twelve
+media types: every name of the form (each name column, each piece of an
+`*_alt` list) against every name of the other media entries of its type,
+equal after `loose_name_key` (section 10: width, case, spaces and punctuation
+ignored). Nothing else is compared, and nothing is refused - the page asks
+"Proceed Anyway" or "Cancel". On Modify the media entry itself is left out.
+Only the media entries the caller may see are compared
+(`apply_entry_visibility`), so a gated type answers nothing to a session that
+cannot see it. Route: `POST /api/<type>/name-matches` ([api.md](api.md)).
 
 ---
 
@@ -965,6 +985,11 @@ So `"Ｋｙｏｔｏ Animation "` and `"kyotoanimation"` collide. Used by person
 studio / option resolution when a credit is written, and by the entity
 duplicate check.
 
+`loose_name_key(raw)` folds further: NFKC, `casefold()`, and only letters and
+digits kept, so `"Breaking-Bad!"` and `"breaking bad"` collide. A name of
+punctuation alone folds to `""` and matches nothing. Used only by the Add and
+Modify duplicate warning (section 9), which asks and never refuses.
+
 `split_names(raw)` splits a comma-joined name column, drops empty fragments,
 and de-duplicates on the normalised key, keeping the **first** spelling seen.
 
@@ -982,7 +1007,8 @@ contributes its stripped value. Every name match reads names through it:
 | person / studio / publisher credit resolution (`_find_by_name`, `resolve_*`, `find_*`, and the name step of the MAL credit match below) | `app/services/domain/credits.py` | `normalize_name` |
 | `POST /api/person`, `/api/studio`, `/api/publisher` find-or-create - the lookup name is the body's first name, so a body carrying only `name_alt` is looked up by its first fragment | the three routers | `normalize_name` |
 | the entity duplicate check (`find_duplicate_entities`) | `app/services/domain/checking.py` | `normalize_name` |
-| every entry, franchise and series duplicate finder (`get_all_names`, section 9) | `app/models/base.py` | stripped, lowercased |
+| every entry, franchise, series, collection and character duplicate finder (`get_all_names`, section 9) | `app/models/base.py` | stripped, lowercased |
+| the Add and Modify duplicate warning (`find_name_matches`, section 9) | `app/services/domain/duplicates.py` | `loose_name_key` |
 | franchise, series and collection lookup on save and on Pull (`find_by_names`, section 12) | `app/services/domain/hierarchy.py` | stripped, lowercased, exact |
 
 A MAL cast row is compared with a held character the same way

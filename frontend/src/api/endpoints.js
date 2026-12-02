@@ -22,6 +22,8 @@ export function resource(type) {
   return {
     ...crud(cfg.apiEndpoint),
     complete: (id) => `${cfg.apiEndpoint}/${id}/complete`,
+    // The Add / Modify duplicate warning (hooks/useDuplicateWarning.jsx).
+    nameMatches: () => `${cfg.apiEndpoint}/name-matches`,
   };
 }
 

@@ -1,11 +1,17 @@
 """
-Duplicate-entry detection across all tables.
+Duplicate detection across all tables (R2's duplicate key), and the looser
+name check the Add and Modify pages warn with.
 
 Every finder is the same rule with different parameters: rows that agree
 exactly on a grouping key (same franchise, same season...) and share at least
 one name (case-insensitive, via `get_all_names`) are duplicates, transitively.
-`app.utils.clustering.cluster` does the grouping; each finder below only says
-which rows, which key, and which columns to report.
+A blank franchise or series is a value like any other in the key, so two
+records with no franchise are compared with each other and never with one
+that has a franchise. `app.utils.clustering.cluster` does the grouping; each
+finder below only says which rows, which key, and which columns to report.
+
+Every cluster row carries the record's `system_id`, so a cluster names the
+records a merge would take.
 """
 
 import logging
@@ -18,6 +24,9 @@ from app.models import (
     AnimeMovies,
     Book,
     Cartoon,
+    Character,
+    CharacterCasting,
+    Collection,
     Comic,
     Franchise,
     Game,
@@ -25,13 +34,17 @@ from app.models import (
     Hentai,
     HGame,
     Manga,
+    Media,
     Movies,
     Series,
     SystemOption,
     TVShows,
 )
 from app.services.domain.checking import find_duplicate_entities
+from app.services.rbac.enforcement import apply_entry_visibility
+from app.services.rbac.gated_types import hidden_franchise_types, unseeable_gated_types
 from app.utils.clustering import cluster
+from app.utils.name_normalize import loose_name_key, names_of
 
 logger = logging.getLogger(__name__)
 
@@ -70,18 +83,17 @@ def _find(
     return _report(cluster(rows, match=match, key=key), fields)
 
 
-def _with_franchise(db: Session, model):
-    return db.query(model).filter(model.franchise_id.isnot(None)).all()
-
-
-def find_duplicate_franchises(db: Session) -> list[list[dict]]:
+def find_duplicate_franchises(
+    db: Session, hidden_types: frozenset[str] = frozenset()
+) -> list[list[dict]]:
     """Same franchise_type + a shared name. A comma-separated type list buckets
-    the franchise under each of its types."""
+    the franchise under each of its types; a type in `hidden_types` (a gated
+    franchise type the session cannot see) buckets nothing."""
     rows = []
     for f in db.query(Franchise).all():
         raw = (f.franchise_type or "").strip()
         tokens = [t.strip() for t in raw.split(",") if t.strip()] or ([raw] if raw else [])
-        rows.extend((token, f) for token in tokens)
+        rows.extend((token, f) for token in tokens if token not in hidden_types)
 
     clusters = cluster(rows, key=lambda r: r[0], match=lambda a, b: _share_a_name(a[1], b[1]))
     # A franchise listed under two types can appear in two clusters; collapse
@@ -102,11 +114,52 @@ def find_duplicate_franchises(db: Session) -> list[list[dict]]:
 
 
 def find_duplicate_series(db: Session) -> list[list[dict]]:
-    """Same franchise + a shared name."""
+    """Same franchise (or none) + a shared name."""
     return _find(
-        _with_franchise(db, Series),
-        key=lambda s: str(s.franchise_id),
+        db.query(Series).all(),
+        key=lambda s: _ref(s.franchise_id),
         fields=("franchise_id", "series_name_en", "series_name_cn", "series_name_alt"),
+    )
+
+
+def find_duplicate_collections(db: Session) -> list[list[dict]]:
+    """A shared name; nothing else is compared."""
+    return _find(
+        db.query(Collection).all(),
+        key=None,
+        fields=("collection_name_en", "collection_name_cn", "collection_name_alt"),
+    )
+
+
+def _character_franchises(db: Session, hidden: frozenset[str]) -> dict:
+    """{character_id: the franchises of the entries it is cast in}, leaving
+    out the casts in a media type the session cannot see."""
+    query = (
+        db.query(CharacterCasting.character_id, Media.franchise_id)
+        .join(Media, Media.system_id == CharacterCasting.entry_id)
+        .filter(Media.franchise_id.isnot(None))
+    )
+    if hidden:
+        query = query.filter(CharacterCasting.media_type.notin_(sorted(hidden)))
+    franchises: dict = {}
+    for character_id, franchise_id in query.all():
+        franchises.setdefault(character_id, set()).add(franchise_id)
+    return franchises
+
+
+def find_duplicate_characters(
+    db: Session, hidden: frozenset[str] = frozenset()
+) -> list[list[dict]]:
+    """A shared name + a franchise in common through the entries each is cast
+    in. A character cast nowhere has no franchise, so it is never flagged."""
+    franchises = _character_franchises(db, hidden)
+    rows = [c for c in db.query(Character).all() if franchises.get(c.system_id)]
+    return _find(
+        rows,
+        key=None,
+        fields=("name_en", "name_cn", "name_jp", "name_alt"),
+        match=lambda a, b: bool(franchises[a.system_id] & franchises[b.system_id])
+        and _share_a_name(a, b),
     )
 
 
@@ -129,60 +182,68 @@ def find_duplicate_anime(db: Session) -> list[list[dict]]:
 
 
 def find_duplicate_anime_movie(db: Session) -> list[list[dict]]:
-    """Same franchise + a shared name."""
+    """Same franchise, release type + a shared name. An anime movie has no
+    series."""
     return _find(
-        _with_franchise(db, AnimeMovies),
-        key=lambda m: str(m.franchise_id),
-        fields=("franchise_id", "anime_movie_name_en", "anime_movie_name_cn",
+        db.query(AnimeMovies).all(),
+        key=lambda m: (_ref(m.franchise_id), m.release_type),
+        fields=("franchise_id", "release_type", "anime_movie_name_en", "anime_movie_name_cn",
                 "anime_movie_name_roman", "anime_movie_name_jp", "anime_movie_name_alt"),
     )
 
 
 def find_duplicate_movie(db: Session) -> list[list[dict]]:
-    """Same franchise and series + a shared name."""
+    """Same franchise, series, main flag, movie type + a shared name."""
     return _find(
-        _with_franchise(db, Movies),
-        key=lambda m: (str(m.franchise_id), _ref(m.series_id)),
-        fields=("franchise_id", "series_id", "movie_name_en", "movie_name_cn", "movie_name_alt"),
+        db.query(Movies).all(),
+        key=lambda m: (_ref(m.franchise_id), _ref(m.series_id), m.is_main, m.movie_type),
+        fields=("franchise_id", "series_id", "is_main", "movie_type",
+                "movie_name_en", "movie_name_cn", "movie_name_alt"),
     )
 
 
 def find_duplicate_tv_show(db: Session) -> list[list[dict]]:
-    """Same franchise, series, season, main flag + a shared name."""
+    """Same franchise, series, season, main flag, airing type, region + a
+    shared name."""
     return _find(
-        _with_franchise(db, TVShows),
-        key=lambda t: (str(t.franchise_id), _ref(t.series_id), _season(t.season_part), t.is_main),
-        fields=("franchise_id", "series_id", "season_part", "is_main",
+        db.query(TVShows).all(),
+        key=lambda t: (_ref(t.franchise_id), _ref(t.series_id), _season(t.season_part),
+                       t.is_main, t.airing_type, t.region),
+        fields=("franchise_id", "series_id", "season_part", "is_main", "airing_type", "region",
                 "tv_name_en", "tv_name_cn", "tv_name_alt"),
     )
 
 
 def find_duplicate_cartoon(db: Session) -> list[list[dict]]:
-    """Same franchise, series, season, main flag + a shared name."""
+    """Same franchise, series, season, main flag, airing type + a shared name."""
     return _find(
-        _with_franchise(db, Cartoon),
-        key=lambda c: (str(c.franchise_id), _ref(c.series_id), _season(c.season_part), c.is_main),
-        fields=("franchise_id", "series_id", "season_part", "is_main",
+        db.query(Cartoon).all(),
+        key=lambda c: (_ref(c.franchise_id), _ref(c.series_id), _season(c.season_part),
+                       c.is_main, c.airing_type),
+        fields=("franchise_id", "series_id", "season_part", "is_main", "airing_type",
                 "cartoon_name_en", "cartoon_name_cn", "cartoon_name_alt"),
     )
 
 
 def find_duplicate_manga(db: Session) -> list[list[dict]]:
-    """Same franchise, series, main flag + a shared name."""
+    """Same franchise, series, main flag, region + a shared name."""
     return _find(
-        _with_franchise(db, Manga),
-        key=lambda m: (str(m.franchise_id), _ref(m.series_id), m.is_main),
-        fields=("franchise_id", "series_id", "is_main", "manga_name_cn", "manga_name_en",
+        db.query(Manga).all(),
+        key=lambda m: (_ref(m.franchise_id), _ref(m.series_id), m.is_main, m.region),
+        fields=("franchise_id", "series_id", "is_main", "region", "manga_name_cn", "manga_name_en",
                 "manga_name_roman", "manga_name_jp", "manga_name_alt"),
     )
 
 
 def find_duplicate_book(db: Session) -> list[list[dict]]:
-    """Same franchise, series, main flag + a shared name."""
+    """Same franchise, series, main flag, region, type, version + a shared
+    name."""
     return _find(
-        _with_franchise(db, Book),
-        key=lambda n: (str(n.franchise_id), _ref(n.series_id), n.is_main),
-        fields=("franchise_id", "series_id", "is_main", "book_name_cn", "book_name_en",
+        db.query(Book).all(),
+        key=lambda n: (_ref(n.franchise_id), _ref(n.series_id), n.is_main,
+                       n.region, n.type, n.version),
+        fields=("franchise_id", "series_id", "is_main", "region", "type", "version",
+                "book_name_cn", "book_name_en",
                 "book_name_roman", "book_name_jp", "book_name_alt"),
     )
 
@@ -199,8 +260,8 @@ def _same_run(a: Comic, b: Comic) -> bool:
 def find_duplicate_comic(db: Session) -> list[list[dict]]:
     """Same franchise and series + (a shared name OR the same Comic Vine volume)."""
     return _find(
-        _with_franchise(db, Comic),
-        key=lambda c: (str(c.franchise_id), _ref(c.series_id)),
+        db.query(Comic).all(),
+        key=lambda c: (_ref(c.franchise_id), _ref(c.series_id)),
         fields=("franchise_id", "series_id", "comicvine_id",
                 "comic_name_en", "comic_name_cn", "comic_name_alt"),
         match=_same_run,
@@ -217,8 +278,8 @@ def find_duplicate_game(db: Session) -> list[list[dict]]:
     its original's name exactly.
     """
     return _find(
-        _with_franchise(db, Game),
-        key=lambda g: (str(g.franchise_id), _ref(g.series_id), g.game_type, g.is_main),
+        db.query(Game).all(),
+        key=lambda g: (_ref(g.franchise_id), _ref(g.series_id), g.game_type, g.is_main),
         fields=("franchise_id", "series_id", "game_type", "is_main", "game_name_en",
                 "game_name_cn", "game_name_roman", "game_name_jp", "game_name_alt"),
     )
@@ -231,8 +292,8 @@ def find_duplicate_h_comic(db: Session) -> list[list[dict]]:
     works; series_number because a numbered run shares its series' name.
     """
     return _find(
-        _with_franchise(db, HComic),
-        key=lambda h: (str(h.franchise_id), _ref(h.series_id), h.region, h.series_number),
+        db.query(HComic).all(),
+        key=lambda h: (_ref(h.franchise_id), _ref(h.series_id), h.region, h.series_number),
         fields=("franchise_id", "series_id", "region", "series_number",
                 "h_comic_name_cn", "h_comic_name_en", "h_comic_name_alt",
                 "h_comic_name_jp", "h_comic_name_kr"),
@@ -246,8 +307,8 @@ def find_duplicate_hentai(db: Session) -> list[list[dict]]:
     share its name.
     """
     return _find(
-        _with_franchise(db, Hentai),
-        key=lambda h: (str(h.franchise_id), _ref(h.series_id), h.series_number),
+        db.query(Hentai).all(),
+        key=lambda h: (_ref(h.franchise_id), _ref(h.series_id), h.series_number),
         fields=("franchise_id", "series_id", "series_number",
                 "hentai_name_cn", "hentai_name_en", "hentai_name_roman",
                 "hentai_name_jp", "hentai_name_alt"),
@@ -259,9 +320,9 @@ def find_duplicate_h_game(db: Session) -> list[list[dict]]:
     name - with the series number in the key too, because a numbered run
     shares its series' name."""
     return _find(
-        _with_franchise(db, HGame),
+        db.query(HGame).all(),
         key=lambda h: (
-            str(h.franchise_id), _ref(h.series_id), h.game_type, h.is_main,
+            _ref(h.franchise_id), _ref(h.series_id), h.game_type, h.is_main,
             h.series_number,
         ),
         fields=("franchise_id", "series_id", "game_type", "is_main", "series_number",
@@ -286,11 +347,25 @@ def find_duplicate_system_options(db: Session) -> list[list[dict]]:
     ]
 
 
-def find_all_duplicates(db: Session) -> dict:
-    """Runs all duplicate checks and returns a combined report."""
-    return {
-        "franchise": find_duplicate_franchises(db),
+# The report keys of the gated media types' finders, by owner type.
+_GATED_REPORT_KEYS = {"h-comic": "h_comic", "hentai": "hentai", "h-game": "h_game"}
+
+
+def find_all_duplicates(db: Session, viewer: Optional[object] = None) -> dict:
+    """
+    Runs all duplicate checks and returns a combined report.
+
+    A gated type `viewer` cannot see is left out whole - its key is absent,
+    not empty - and so are the franchise types stamped only for it and its
+    casts, which the character check would otherwise read. A None viewer
+    (not a request) sees everything.
+    """
+    hidden = unseeable_gated_types(db, viewer)
+    report = {
+        "franchise": find_duplicate_franchises(db, hidden_franchise_types(hidden)),
         "series": find_duplicate_series(db),
+        "collection": find_duplicate_collections(db),
+        "character": find_duplicate_characters(db, hidden),
         "anime": find_duplicate_anime(db),
         "anime_movie": find_duplicate_anime_movie(db),
         "cartoon": find_duplicate_cartoon(db),
@@ -306,3 +381,65 @@ def find_all_duplicates(db: Session) -> dict:
         "system_options": find_duplicate_system_options(db),
         "entities": find_duplicate_entities(db),
     }
+    for media_type in hidden:
+        report.pop(_GATED_REPORT_KEYS.get(media_type, ""), None)
+    return report
+
+
+# ---------------------------------------------------------------------------
+# The duplicate warning on Add and Modify
+# ---------------------------------------------------------------------------
+
+
+def find_name_matches(
+    db: Session,
+    model,
+    owner_type: str,
+    names: dict,
+    viewer,
+    exclude_id: Optional[str] = None,
+) -> list[dict]:
+    """
+    The media entries of `model`'s type sharing a name with `names`.
+
+    `names` is a form's name columns ({column: value}); every one of the
+    type's name columns counts, each piece of an Alt list on its own, on both
+    sides. Two names match when they are equal ignoring case, width, spaces
+    and punctuation (loose_name_key). Nothing else is compared - franchise,
+    season and the rest of the duplicate key stay with Find Duplicates.
+    `exclude_id` (the system_id of the media entry being modified) is left
+    out. Only the media entries `viewer` may see are compared, so a gated
+    type answers nothing to a session that cannot see it.
+    """
+    wanted = {loose_name_key(name) for name in names_of(names, model._name_fields)}
+    wanted.discard("")
+    if not wanted:
+        return []
+
+    query = apply_entry_visibility(db.query(model), model, owner_type, db, viewer)
+    excluded = str(exclude_id or "")
+    matches = [
+        row
+        for row in query.all()
+        if str(row.system_id) != excluded
+        and wanted & {loose_name_key(n) for n in names_of(row, model._name_fields)}
+    ]
+    franchise_ids = {row.franchise_id for row in matches if row.franchise_id}
+    franchises = (
+        {
+            f.system_id: f.display_name
+            for f in db.query(Franchise).filter(Franchise.system_id.in_(franchise_ids))
+        }
+        if franchise_ids
+        else {}
+    )
+    return [
+        {
+            "system_id": str(row.system_id),
+            "public_id": row.public_id,
+            "name": row.display_name,
+            "franchise": franchises.get(row.franchise_id),
+            "season": getattr(row, "season_part", None),
+        }
+        for row in sorted(matches, key=lambda r: r.display_name.casefold())
+    ]
