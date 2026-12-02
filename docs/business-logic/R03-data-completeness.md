@@ -4,7 +4,7 @@
 
 1. Fully completed
 2. Enough completed
-3. Complete what we currently could
+3. Temporarily completed
 4. Minimum completed
 5. Not completed
 
@@ -12,13 +12,13 @@
 
 - ✓ = the field must be filled (or marked, finding 1) for the entry to reach that tier; blank = not needed
 - Not completed: Minimum not met
-- Complete what we currently could: the Fully completed fields, a field marked "Not out yet" counting as filled
+- Temporarily completed (e.g. an on-going entry): every Enough field filled, and every other Fully field filled or marked "Not out yet"; an entry announced with little more than a name stays below it
 - A field shown only on some entries (JP / KR region, DLC, a book type): needed only where shown
 - Draft for review: every field is listed; personal data, notes, Restricted Sources left out
 
 ### Anime
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -67,7 +67,7 @@
 
 ### Anime Movie
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -104,7 +104,7 @@
 
 ### Movie
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -134,7 +134,7 @@
 
 ### TV Show
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -166,7 +166,7 @@
 
 ### Cartoon
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -197,7 +197,7 @@
 
 ### Manga
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -240,7 +240,7 @@
 
 ### Book
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -289,7 +289,7 @@
 
 ### Comic
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -324,7 +324,7 @@
 
 ### Game
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -371,7 +371,7 @@
 
 ### H-Comic
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |  |
@@ -409,7 +409,7 @@
 
 ### H-Game
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -459,7 +459,7 @@
 
 ### Hentai
 
-| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -494,9 +494,10 @@
 
 ## Found while checking
 
-1. **A blank field cannot say why it is blank**: "not filled yet", "not out yet" and "does not exist" (e.g. no MAL page, never will be) all look the same, so a finished entry is flagged and tier 3 cannot be told from tier 4 — rec: a per-field mark on the entry, not a tier field set by hand:
+1. **A blank field cannot say why it is blank**: "not filled yet", "not out yet" and "does not exist" (e.g. no MAL page, never will be) all look the same, so a finished entry is flagged and an on-going entry cannot be told from an unfinished one — rec: a per-field mark on the entry, not a tier field set by hand:
     - **Does not exist**: counts as filled for every tier; set by hand only
-    - **Not out yet**: counts as filled for tier 3 only; set by hand, or by Fill when every source returns nothing; Fill keeps retrying it
+    - **Not out yet**: counts as filled for Temporarily completed only, and only on a field not needed for Enough; set by hand, or by Fill when every source returns nothing; Fill keeps retrying it
     - Filling the field clears its mark; the tier itself is always computed, never stored by hand
 2. **Three existing notions overlap**: Fill's "missing values" test (what Fill fetches), Needs Work marks (by hand, R17), request kind "incomplete data" (R17) — rec: Fill targets records below tier 1; Needs Work and the request kind stay manual, shown beside the tier
 3. **Tier names** — suggested: Complete, Sufficient, Best available, Minimum, Incomplete
+4. **Temporarily completed is listed below Enough**, but needs every Enough field plus the rest (or "Not out yet"), so it ranks above — rec: order Fully, Temporarily, Enough, Minimum, Not completed (the tables' column order already)
