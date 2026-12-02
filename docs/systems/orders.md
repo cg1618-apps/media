@@ -1,6 +1,6 @@
 # Orders
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -127,7 +127,7 @@ Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order
 | POST | `/lists/release/backfill` | admin | — | `{status, created, skipped_too_small, skipped_opted_out}` | — |
 | PUT | `/lists/{id}` | admin | `OrderListUpdate` (unset fields untouched) | list | 404, 400 owner rule / owner change |
 | PATCH | `/lists/{id}` | admin | dict, columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`) | list | 404, 400 owner change |
-| DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; logs via `log_deleted_record` | 404 |
+| DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; not recorded in Data History | 404 |
 | POST | `/lists/{id}/duplicate` | admin | — | new list | 404, 500 |
 | POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / bad importance / foreign section |
 | PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above |
@@ -267,7 +267,6 @@ Hooks: `frontend/src/api/mutations/useOrderFollows.js` — `useOrderFollows`, `u
 - `../data-model.md`, `docs/api.md`, `../frontend/pages.md`, `../business-rules.md` — older overviews; this file is the current reference for orders.
 - `app/utils/release_date.py` — `RELEASE_PRIORITY`, `sort_key`, `display` used by built-in orders.
 - `app/services/rbac/enforcement.py` — `apply_entry_visibility`, `drop_hidden_rows`.
-- `app/utils/data_control_utils.py` — "Order" branch of `log_deleted_record`.
 - `tests/api/test_order_hidden_owner.py` — an order or relations scope whose owning group is hidden reads as missing.
 - `tests/api/test_order_follow.py` — following: one per group, per user, permission, every progress rule, visibility, built-in orders, entry context, importance, skips and their refusals, Sheets.
 - `tests/unit/test_order_follow_next.py` — what is next: the importance ladder, the direct next, the lookahead and the next released step.

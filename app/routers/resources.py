@@ -26,7 +26,6 @@ from app.services.rbac.resolver import (
     Viewer,
     require_manage_resources,
 )
-from app.utils.data_control_utils import log_deleted_record
 
 logger = logging.getLogger(__name__)
 
@@ -328,9 +327,6 @@ def delete_resource(
     the parent_id foreign key cascades - so one call removes a whole subtree.
     """
     node = _get_or_404(db, _parse_id(system_id))
-
-    # Stage the deleted record log before actually deleting
-    log_deleted_record(db, node, "Resource")
 
     db.delete(node)
     db.commit()

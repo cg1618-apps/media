@@ -154,7 +154,7 @@ that differ only in the hooks they declare.
 | PUT | `/api/<route>/{id}` | admin | full update, same hook sequence |
 | PATCH | `/api/<route>/{id}` | admin | column patch through `_patching.apply_column_patch` (whitelisted columns) |
 | POST | `/api/<route>/{id}/complete` | admin | `mark_completed` on the entry + `finish_list_row` on the caller's list row, which stamps `completed_at`; POST / PUT / PATCH write the personal half without that stamp |
-| DELETE | `/api/<route>/{id}` | admin | deletes credits links, plans, cover image; logs to the deleted-record table |
+| DELETE | `/api/<route>/{id}` | admin | deletes credit links, plans, relations and cast rows (foreign keys), its image attachments, and its cover file unless anything else uses it; logs to the deleted-record table |
 
 Field-level gating (`app/services/rbac/field_gate.gate`) is applied to
 responses so viewers without a permission do not receive the gated columns;

@@ -1,6 +1,6 @@
 # Resources
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -62,9 +62,7 @@ string as given.
   descendants (422): the target parent's ancestor chain must not contain any
   node being moved.
 - **Deleting a group deletes everything under it**, through the cascading
-  FK, in one statement. Every delete is logged to `deleted_record` as type
-  "Resource", named by the node's title or, for an untitled item, by the start
-  of its content.
+  FK, in one statement. A delete is not recorded in Data History.
 - **Reads return the tree.** `GET` reads every row and nests them in Python,
   each level sorted by `sort_index` (a NULL index sinks to the end; creation
   time breaks ties). The page is one small table, so this is simpler than a

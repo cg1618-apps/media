@@ -12,17 +12,13 @@ identity with no casting of its own still belongs to a character that may be
 cast elsewhere - but a removed character's identities go with it, because the
 database cascades them (CharacterIdentity.character_id ondelete="CASCADE").
 
-Removing a character also releases every image it and its identities own,
-the same three places the images router's Remove button clears:
+Removing a character also releases every image it and its identities own
+(image_release.release_owner_images): each attachment is deleted, an uploaded
+image stays in the library, a downloaded one goes with its file, and the file
+downloaded for the owner goes - each file only while nothing else uses it.
 
-  * each image attachment - an uploaded image stays in the library, a
-    downloaded one is deleted with its file (`drop_if_unused_download`);
-  * the owner's mirror column, which goes with the row itself;
-  * the file downloaded for the owner, `covers/<owner_type>/<id>.jpg`, unless
-    an image row attached somewhere else still points at it.
-
-Files are removed only after the commit, so a failed delete never leaves a
-row pointing at a file that is already gone.
+Each removed character is recorded in Data History. Its identities go with
+it, and are not recorded one by one.
 """
 
 from uuid import UUID
@@ -31,7 +27,8 @@ from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from app import models
-from app.services.integrations import image_library, image_manager
+from app.services.domain.image_release import release_owner_images
+from app.utils.data_control_utils import log_deleted_record
 
 CHARACTER_OWNER = "character"
 IDENTITY_OWNER = "character-identity"
@@ -67,46 +64,6 @@ def find_uncast_characters(db: Session) -> dict:
     return {"status": "success", "characters": rows, "count": len(rows)}
 
 
-def _release_images(
-    db: Session, owners: list[tuple[str, UUID]]
-) -> tuple[list[tuple[str, str]], list[tuple[str, UUID]]]:
-    """
-    Detach every image these owners hold. Returns the files to delete once
-    the commit lands: library files of downloads nothing else uses, and the
-    owners whose own downloaded file no other image row points at.
-    """
-    library_files: list[tuple[str, str]] = []
-    for owner_type, owner_id in owners:
-        attachments = (
-            db.query(models.ImageAttachment)
-            .filter(
-                models.ImageAttachment.owner_type == owner_type,
-                models.ImageAttachment.owner_id == owner_id,
-            )
-            .all()
-        )
-        for attachment in attachments:
-            image = db.get(models.Image, attachment.image_id)
-            db.delete(attachment)
-            dropped = image_library.drop_if_unused_download(db, image)
-            if dropped:
-                library_files.append(dropped)
-
-    db.flush()
-    own_downloads = [
-        (owner_type, owner_id)
-        for owner_type, owner_id in owners
-        if db.query(models.Image)
-        .filter(
-            models.Image.storage_key
-            == f"covers/{image_manager.cover_key(owner_type, str(owner_id))}"
-        )
-        .first()
-        is None
-    ]
-    return library_files, own_downloads
-
-
 def remove_uncast_characters(db: Session, system_ids: list[UUID]) -> dict:
     """
     Delete the named characters that are STILL uncast, with their identities
@@ -124,22 +81,20 @@ def remove_uncast_characters(db: Session, system_ids: list[UUID]) -> dict:
         else []
     )
 
-    owners: list[tuple[str, UUID]] = []
+    owners = []
     for character in characters:
-        owners.append((CHARACTER_OWNER, character.system_id))
+        owners.append((CHARACTER_OWNER, character.system_id, character.photo_file))
         owners.extend(
-            (IDENTITY_OWNER, identity.system_id) for identity in character.identities
+            (IDENTITY_OWNER, identity.system_id, identity.photo_file)
+            for identity in character.identities
         )
 
-    library_files, own_downloads = _release_images(db, owners)
+    released = release_owner_images(db, owners, keep_uploads=True)
     for character in characters:
+        log_deleted_record(db, character, "Character")
         db.delete(character)
     db.commit()
-
-    for keys in library_files:
-        image_library.delete_file(*keys)
-    for owner_type, owner_id in own_downloads:
-        image_manager.delete_cover_image(owner_type, str(owner_id))
+    released.delete()
 
     removed = len(characters)
     skipped = len(wanted) - removed

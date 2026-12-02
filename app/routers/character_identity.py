@@ -37,6 +37,7 @@ from app.services.rbac.shared_visibility import (
     apply_shared_visibility,
     require_visible_shared,
 )
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 
 router = APIRouter(prefix="/api/character-identity", tags=["Character Identity"])
@@ -217,6 +218,7 @@ def delete_identity(
             detail=f"This identity now has {actual} cast rows, not {castings}. Reload and confirm again.",
         )
     fold_into_main(db, identity)
+    log_deleted_record(db, identity, "Character Identity")
     db.delete(identity)
     db.commit()
     return {"status": "success", "castings_folded": actual}

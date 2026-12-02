@@ -38,7 +38,7 @@ Related: [options.md](../options.md) (the Tier 2 `system_option` vocabulary
 | `character` | One fictional character, shaped like `person`: four optional names, `display_name_field`, `gender`, `photo_file`, `photo_fallback_entry_id`, `role` (overall, `CHARACTER_ROLES`; a NULL one is filled from the castings' highest-ranked role), `first_mention` / `first_appearance` / `first_encounter` (free text: first named, first shown, first met by the main character), timestamps. No owning franchise — see [Character and character_casting](#character-and-character_casting). | `ck_character_has_a_name` (at least one name). **No unique constraint on the names** — deliberately, see below. |
 | `character_tag` | One vocabulary value on one character, `media_tag`'s twin: `character_id` FK → `character.system_id` (cascade), `field` (`appearance` or `trait`, one of `CHARACTER_TAG_FIELD_KEYS`), `option_id` → `system_option` (cascade), `position`. See [Character tags](#character-tags). | `uq_character_tag_row (character_id, field, option_id)`; index on `character_id` |
 | `character_identity` | One of a character's other identities (the `character` row is the main one): `character_id` (FK, cascade), four optional names, `display_name_field`, `gender` (NULL inherits the character's), its own `first_mention` / `first_appearance` / `first_encounter` (never inherited), `photo_file`, `position`, `public_id` (its page's URL id, own sequence). No tags, rating, role or MAL fields. | `ck_character_identity_has_a_name`; `uq_character_identity_owner (system_id, character_id)`, the composite FK's target; `uq_character_identity_public_id`, deferred |
-| `character_casting` | THE cast record for one character, in one entry: FK-less `(media_type, entry_id)` pair, `character_id` (FK, cascade), `identity_id` (NULL = main identity), `role` (optional; `CHARACTER_ROLES` or NULL), `position`, `photo_file`, `credited_name` (the name the character goes by in that entry; NULL is none), `remark`. Its seiyuu are `character_casting_voice` rows. No `media_credit` row for `seiyuu` ever exists alongside it. | `uq_character_casting (character_id, identity_id, media_type, entry_id)` **NULLS NOT DISTINCT**; `fk_casting_identity (identity_id, character_id)` -> `character_identity`, deferred; `uq_character_casting_entry (system_id, media_type, entry_id)`, the composite FK's target; index on `(media_type, entry_id)` |
+| `character_casting` | THE cast record for one character, in one entry: `(media_type, entry_id)` pair, a composite FK onto `media` (`fk_casting_media`, ON DELETE CASCADE: deleting a media entry deletes its cast rows and their voices), `character_id` (FK, cascade), `identity_id` (NULL = main identity), `role` (optional; `CHARACTER_ROLES` or NULL), `position`, `photo_file`, `credited_name` (the name the character goes by in that entry; NULL is none), `remark`. Its seiyuu are `character_casting_voice` rows. No `media_credit` row for `seiyuu` ever exists alongside it. | `uq_character_casting (character_id, identity_id, media_type, entry_id)` **NULLS NOT DISTINCT**; `fk_casting_identity (identity_id, character_id)` -> `character_identity`, deferred; `uq_character_casting_entry (system_id, media_type, entry_id)`, the composite FK's target; `fk_casting_media (entry_id, media_type)` -> `media`, cascade; index on `(media_type, entry_id)` |
 | `character_casting_voice` | One seiyuu voicing one casting: `casting_id`, the casting's `media_type` and `entry_id` repeated, `person_id` (FK, **cascade**), `position`, `remark` (free text: `child`, `ep 13-`). A casting has zero or more. | `fk_casting_voice_casting (casting_id, media_type, entry_id)` → `character_casting (system_id, media_type, entry_id)`, cascade on delete and update; `uq_casting_voice (casting_id, person_id)`; `ck_casting_voice_scope` (only on `anime`/`anime-movie`/`hentai`); index on `(media_type, entry_id)` |
 
 **Why NULLS NOT DISTINCT everywhere.** Postgres treats two NULLs as distinct
@@ -344,16 +344,13 @@ All.
 | `GET /api/casting/{media_type}/{entry_id}` | public (viewer) | The entry's cast, ordered by `position`; each row carries `voices: [{person_id, person_public_id, person_name, remark}]` in voice order, `credited_name` and `remark`. Missing or hidden entry → 404 (`entry_visible`), exactly as `/api/credits` behaves. |
 | `PUT /api/casting/{media_type}/{entry_id}` | admin | Replaces the whole cast in submitted order, each row with its `voices: [{person_id, remark?}]` in order. `media_type` is one of `CASTING_MEDIA_TYPES` (anime, anime-movie, manga, book, h-comic, hentai, game). `role` is optional - null or blank stores no role. `credited_name` is trimmed, and null or blank stores none. Rejects (422) voices on a non-voiced media type - h-comic included - one person twice in a row's voices, or a non-blank role outside `CHARACTER_ROLES`, before a row ever reaches `ck_casting_voice_scope` or `uq_casting_voice`. |
 
-**Deleting a publisher removes its logo; deleting a studio does not.** This
-asymmetry is deliberate, not an oversight. `delete_publisher` calls
-`delete_cover_image(str(system_id))` after the row is gone;
-`delete_studio` never has, so a deleted studio leaves its logo object behind
-in GCS — image cleanup was only ever wired into the media-entry paths
-(`app/routers/_factory.py`, `calculation.py`). Publisher does not inherit that
-gap, and `tests/api/test_publisher_router.py` pins the call by monkeypatching
-`delete_cover_image` on the router module. Fixing studio the same way is a
-one-line change nobody has made yet; until somebody does, the two paths differ
-on purpose rather than by accident.
+**Deleting a studio or a publisher removes its logo.** Both delete paths
+release the record's images (`app/services/domain/image_release.py`): its
+attachments are deleted, an uploaded logo staying in the library and a
+downloaded one going with its file, and its downloaded logo file is deleted
+after the commit. A file another record still names - its image column, an
+attachment, a cast photo - is kept (`image_usage.file_in_use`).
+`tests/api/test_image_files_kept_while_used.py` pins both cases.
 
 ## Duplicate entity check
 
@@ -746,14 +743,16 @@ System page's **Remove Uncast Characters** sweeps them up
   identity with no casting may still belong to a character who is cast
   elsewhere. A removed character's identities do go with it, because
   `character_identity.character_id` cascades.
-- **Images go with their owners.** For the character and each of its
-  identities, every image attachment is removed. An uploaded image stays in the
-  library. A downloaded one is deleted with its file
-  (`image_library.drop_if_unused_download`, which the images router's Remove
-  button also uses). The owner's own download, `character/<id>.jpg` or
-  `character-identity/<id>.jpg`, is also deleted, unless an `image` row
-  attached somewhere else still points at it. Files are deleted only after the
-  commit.
+- **Images go with their owners** (`image_release.release_owner_images`,
+  which studio and publisher delete also use). For the character and each of
+  its identities, every image attachment is removed. An uploaded image stays
+  in the library. A downloaded one is deleted with its file. The owner's own
+  download, `character/<id>.jpg` or `character-identity/<id>.jpg`, is also
+  deleted. Every file is kept while anything else names it - another record's
+  image column, an attachment, a cast photo (`image_usage.file_in_use`).
+  Files are deleted only after the commit.
+- Each removed character is recorded in Data History (`deleted_record`, type
+  `Character`); its identities go with it unrecorded.
 - Both routes are gated on `manage.pipelines`, as is the rest of
   `/api/data-control`. Removal writes a `Calculate` / `Remove Uncast
   Characters` log row with `rows_deleted`.

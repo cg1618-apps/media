@@ -1,6 +1,6 @@
 # Quotes and memes
 
-Last verified: 2026-11-19
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -129,7 +129,7 @@ Memes sections of a detail page
 | GET | `/api/quote/{quote_id}` | 404 if the row is missing **or** its entry is hidden from the viewer |
 | POST | `/api/quote/` | admin; `media_type` validated against `MEDIA_TABLES` → 400 on unknown |
 | PUT / PATCH | `/api/quote/{quote_id}` | admin; PATCH follows the shared `_patching.py` rules |
-| DELETE | `/api/quote/{quote_id}` | admin; logs a deleted record; `image_file` is left on disk |
+| DELETE | `/api/quote/{quote_id}` | admin; not recorded in Data History; `image_file` is left on disk |
 
 `QuoteResolved` adds `missing`, `entry_display_name`, `cover_image_file`,
 `cover_image_focus`, `franchise_id`, `entry_nav_path` and `meme_id`. `meme_id` is a reverse lookup

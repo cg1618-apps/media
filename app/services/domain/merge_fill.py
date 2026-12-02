@@ -27,6 +27,7 @@ from app import models
 from app.services.domain.entity_remarks import move_entity_notes
 from app.services.domain.user_rating import merge_user_ratings
 from app.services.integrations import image_manager
+from app.utils.data_control_utils import ENTITY_LABELS, log_deleted_record
 
 # Never copied: identity and bookkeeping, not facts about the thing.
 _NEVER_FILLED = frozenset({"system_id", "public_id", "created_at", "updated_at"})
@@ -122,7 +123,10 @@ def merge_fill(db: Session, owner_type: str, keep, drop) -> Optional[tuple[str, 
 
     rename = None
     if image_manager.is_own_download(key, owner_type, str(drop.system_id)):
-        old = image_manager.cover_key(owner_type, str(drop.system_id))
+        # The key it holds - a suffixed download included - unless that is
+        # the bare flat-layout name, which names no file; then its own key.
+        held = image_manager.own_download_keys(owner_type, str(drop.system_id), key)
+        old = held[-1]
         new = image_manager.cover_key(owner_type, str(keep.system_id))
         # A backfilled `image` row names the file by its static/-relative
         # key, so it follows the rename too.
@@ -186,6 +190,8 @@ def finish_merge(db: Session, owner_type: str, keep, drop) -> None:
     # Its notes too - the remark list, resources and personal notes - which
     # the delete would also cascade away.
     move_entity_notes(db, owner_type, keep.system_id, drop.system_id)
+    # The loser is a deleted record like any other, in Data History.
+    log_deleted_record(db, drop, ENTITY_LABELS[owner_type])
     db.delete(drop)
     db.flush()
     rename = merge_fill(db, owner_type, keep, drop)

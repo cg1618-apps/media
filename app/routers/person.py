@@ -89,6 +89,7 @@ from app.utils.credit_roles import (
     credit_label,
     legal_scopes,
 )
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_person_gender
 from app.utils.media_resolver import MEDIA_TABLES
@@ -1008,6 +1009,7 @@ def delete_person(
     # Their gallery of works goes with them: its attachments name the person
     # without a foreign key, so nothing cascades to them.
     dropped = person_work_images.remove_all(db, system_id)
+    log_deleted_record(db, person, "Person")
     db.delete(person)
     db.commit()
     for keys in dropped:

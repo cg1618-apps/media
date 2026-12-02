@@ -47,6 +47,8 @@ def test_a_bare_entry_costs_nothing(db_session):
         "memes": 0,
         "needs_work": 0,
         "list_rows": 0,
+        "cast_rows": 0,
+        "image_attachments": 0,
     }
     assert counts["detached"] == {"quotes": 0}
 
@@ -164,3 +166,31 @@ def test_the_detail_row_dies_with_its_media_parent(db_session):
         .first()
         is None
     )
+
+
+def test_cast_rows_and_image_attachments_are_counted_as_deleted(db_session):
+    """Both name their media entry by (type, id), not media_id, so the
+    generic count cannot see them."""
+    entry, media = _anime(db_session)
+    character = models.Character(system_id=uuid.uuid4(), name_en="Counted")
+    image = models.Image(storage_key="library/counted.jpg", checksum=uuid.uuid4().hex)
+    db_session.add_all([character, image])
+    db_session.flush()
+    db_session.add_all(
+        [
+            models.CharacterCasting(
+                character_id=character.system_id,
+                media_type="anime",
+                entry_id=entry.system_id,
+            ),
+            models.ImageAttachment(
+                image_id=image.system_id, owner_type="anime", owner_id=entry.system_id
+            ),
+        ]
+    )
+    db_session.flush()
+
+    counts = clean.blast_radius(db_session, media)
+
+    assert counts["deleted"]["cast_rows"] == 1
+    assert counts["deleted"]["image_attachments"] == 1

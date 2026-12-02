@@ -1,6 +1,6 @@
 # Game Choices
 
-Last verified: 2026-11-19
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -111,12 +111,10 @@ A link takes no mark: `PUT /edges/{edge_id}/mark` on a link answers `422` "Only 
 
 | Delete | What goes with it |
 | --- | --- |
-| A block | Every edge **out** of it, and every mark on the block or on those edges (foreign keys). Every **link into** it, deleted by the router first, since `SET NULL` would leave a link the CHECK refuses. Every **branch into** it survives, leading nowhere again (`ON DELETE SET NULL`), so its title, description and marks are kept. `choice_node` is removed from the `fields` of every note naming the block (`clear_save_links`). The block and every edge that goes are logged to the deleted-record log (`"Game Choice Node"`, `"Game Choice Edge"`). One commit covers all of it. |
-| An edge | Its marks (foreign key). Logged as `"Game Choice Edge"`. The blocks it joins are untouched. |
+| A block | Every edge **out** of it, and every mark on the block or on those edges (foreign keys). Every **link into** it, deleted by the router first, since `SET NULL` would leave a link the CHECK refuses. Every **branch into** it survives, leading nowhere again (`ON DELETE SET NULL`), so its title, description and marks are kept. `choice_node` is removed from the `fields` of every note naming the block (`clear_save_links`). One commit covers all of it; none of it is recorded in Data History. |
+| An edge | Its marks (foreign key). The blocks it joins are untouched. |
 | A game | All three tables' rows for it (foreign keys onto `media`). |
 | A user | Their marks (foreign key onto `users`). |
-
-The deleted-record row names a block by its title and records its kind; it names a branch by its title, and a link - which has none - by the two blocks it joins, with the edge's kind as the category.
 
 `clear_save_links` is one `UPDATE note SET fields = fields - 'choice_node' WHERE fields->>'choice_node' = :node_id`, so the rest of each save's fields are left as they were. Saves are personal, so this rewrites other users' rows; that is correct, because the block they named no longer exists.
 

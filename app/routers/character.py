@@ -55,6 +55,7 @@ from app.services.rbac.shared_visibility import (
     require_visible_shared,
 )
 from app.utils.character_roles import check_character_role
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_gender
 
@@ -473,6 +474,7 @@ def delete_character(
             ),
         )
 
+    log_deleted_record(db, character, "Character")
     db.delete(character)
     db.commit()
 

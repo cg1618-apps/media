@@ -48,7 +48,6 @@ from app.services.rbac.resolver import (
     require_manage_catalog,
     require_permission,
 )
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 
 logger = logging.getLogger(__name__)
@@ -1140,8 +1139,6 @@ def delete_order_list(
     CASCADE; the referenced media entries are of course untouched.
     """
     db_list = _get_list_or_404(db, system_id)
-
-    log_deleted_record(db, db_list, "Order")
 
     db.delete(db_list)
     db.commit()

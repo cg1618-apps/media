@@ -1120,8 +1120,7 @@ holds and the admin does not. `manage.options`, the Note pages' key, opens
 only reads. Add and update reject an exact
 `(category, value)` duplicate (`uq_system_option_value`); update replaces the
 scope, usage and alias lists wholesale with the ones in the payload (a common
-option keeps its scope rows, see [Common option scopes](#common-option-scopes)); delete logs a tombstone to
-`deleted_record` under type `System Options` and cascades to the scope rows.
+option keeps its scope rows, see [Common option scopes](#common-option-scopes)); delete cascades to the scope rows and is not recorded in Data History.
 Scopes are edited under System → System Option on Add / Modify
 (`frontend/src/components/forms/ScopePicker.jsx`, used by `OptionsAddTab.jsx`
 and `OptionsModifyTab.jsx`), alongside `UsagePicker.jsx` and `AliasPicker.jsx`,

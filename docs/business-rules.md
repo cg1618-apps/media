@@ -1679,6 +1679,47 @@ about; the live name is shown while it exists.
 
 ---
 
+## 18b. Deleting, and the stored image files (`image_usage.py`, `image_release.py`)
+
+### A file is deleted only once nothing names it
+
+A stored image file is in use while anything names it: a record's image
+column (`media.cover_image_file`, `photo_file`, `logo_file`,
+`book_unit.cover_image_file`, `quote.image_file`, `meme.image_file`), a cast
+photo, or an attachment of the `image` row whose storage key names it, in
+either spelling (`<owner_type>/<stem>.jpg`, `covers/<owner_type>/<stem>.jpg`).
+Every path that deletes a file - a media entry, studio or publisher delete,
+Clean Orphans, Remove Uncast, the cover's Remove, a library delete, Delete
+All Orphaned Files - asks `image_usage.file_in_use` first and keeps a file in
+use. The records being deleted or cleared do not count as users of their own
+files.
+
+### A cover download never overwrites a shared file
+
+A download for an owner writes `<owner_type>/<id>.jpg`, unless another record
+uses that file; then it writes `<owner_type>/<id>-<suffix>.jpg` and points
+only this owner at it (`image_manager.download_stem`). The suffixed file is
+still the owner's own download: `cover_needs_download` re-fetches it when it
+is missing, and deleting or clearing the owner deletes it.
+
+### Deleting a media entry
+
+Its cast rows and their voices go by `fk_casting_media`. Its image
+attachments, and a book's units', are deleted, and each attached image goes
+too - row and file, uploaded or downloaded - unless anything else uses it.
+Its downloaded cover file goes unless anything else uses it. The same holds
+whichever path deletes it: Delete, or Clean Orphans.
+
+### What Data History records
+
+`deleted_record` gets a row for a group (collection, franchise, series), a
+media entry, or an entity (person, character, character identity, studio,
+publisher) - deleted by its Delete, as a merge's loser, by Remove Uncast or by
+Clean Orphans. A character removed by Remove Uncast is recorded; its
+identities, which go with it, are not. Nothing else is recorded: an order, a
+note, a meme, a quote, a plan-next row, an option, a resource, a relation or
+a canvas Reset, a game choice block or link.
+
 ## 19. Removed by migrations
 
 | Rule / column                                                    | Migration                                                       | Replaced by                                                                                          |

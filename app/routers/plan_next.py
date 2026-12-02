@@ -28,7 +28,6 @@ from app.services.domain.user_rating import own_expectations
 from app.services.rbac.enforcement import drop_hidden_rows
 from app.services.rbac.permissions import PERM_SELF_LIST
 from app.services.rbac.resolver import Viewer, get_viewer, require_permission
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.media_resolver import OWNER_TABLES
 from app.utils.plan_next_kinds import (
     KINDS,
@@ -290,7 +289,6 @@ def delete_plan_next_by_target(
     )
     if not row:
         raise HTTPException(status_code=404, detail="Not planned.")
-    log_deleted_record(db, row, "Plan Next")
     db.delete(row)
     db.commit()
     return {"status": "success"}
@@ -318,7 +316,6 @@ def delete_plan_next(
     # this viewer, treat the row as not found rather than leak that it exists.
     if not target_visible(db, viewer, row.scope, row.media_type, row.target_id):
         raise HTTPException(status_code=404, detail="Plan not found.")
-    log_deleted_record(db, row, "Plan Next")
     db.delete(row)
     db.commit()
     return {"status": "success"}
