@@ -8,7 +8,12 @@
 
 ## Franchise type field
 
-- Comma list of media types; one franchise may hold several or none
+- Comma list of media types; one franchise may hold several; at least one required
+- Each type one of the 11 franchise types: Anime, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai; anything else refused, on every path
+    - Pull: Franchise row with an unknown type → row skipped, reported
+- Franchise without a type: refused on Add, Modify and direct saves
+    - Only Pull leaves one (Franchise row with a blank type), until fixed; counts as mainstream meanwhile
+    - Listed by the check "Franchises without a type" (P3)
 - Refused: any actions that will mix both families
     - types from both families in one list
     - retyping a franchise into the other family while it holds an entry
@@ -78,8 +83,3 @@
 
 - Two or more records match a name → no guess: link left empty and reported; an entry or series left without a franchise this way shows in the P3 check
 - Every created franchise or series, every empty link and every ambiguous name reported in the Pull result, with counts and names; nothing skipped silently
-
-## Found while checking
-
-1. **Franchise type tokens not checked**: any text stored; only the family is checked — rec: refuse tokens outside the franchise-type list
-2. **New series typed Anime by default**: Modify's Series tab — rec: type from the series' entries; none → no type

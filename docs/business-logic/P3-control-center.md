@@ -294,6 +294,13 @@
 - Read-only, not logged
 - Counts also shown in Calculate All's report
 
+## Franchises without a type
+
+- Lists every franchise with no type; gated rows hidden from a viewer who cannot see them
+- Each row links to its Modify page; the fix is a Modify save, which requires a type (R1)
+- Read-only, not logged
+- Count also shown in Calculate All's report
+
 ## Find Duplicates
 
 - Read-only, not logged: two records flagged when they are duplicates by the key (R2); A = B and B = C → one group A, B, C; gated rows hidden from a viewer who cannot see them

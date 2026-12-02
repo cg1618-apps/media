@@ -66,7 +66,7 @@
 - Series dialog: EN, CN, Alt prefilled from the entry; Roman, JP left empty
 - Cancel on the franchise: nothing created, entry not saved
 - Cancel or failure after the franchise was created: franchise kept, form points at it, entry not saved; saving again asks only about the series
-- Modify's Series tab, franchise typed: franchise dialog with EN = the typed text, type Anime pre-ticked, can be unticked
+- Modify's Series tab, franchise typed: franchise dialog with EN = the typed text, no type pre-ticked; at least one type must be ticked
 
 ## Duplicate warning on Add
 

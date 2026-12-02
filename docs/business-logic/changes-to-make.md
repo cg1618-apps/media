@@ -8,6 +8,9 @@
 - [ ] **Series within the entry's franchise, created when new** (R1): entry's franchise resolved first; series picked from another franchise refused (422); typed series name matched within the entry's franchise only (EN, CN, Alt pieces, ignoring case); no match → series created under that franchise, typed text as its name — every type with a series, on Add, Modify and Pull (Pull no longer skips the row); blank → no series
 - [ ] **Series must have a franchise** (R1): Add, Modify (Series tab) and direct saves refuse a series with no franchise (422); Modify's Series tab requires it; the server fallback (franchise found by the series' own names in either family, else a new Anime-typed franchise) removed; Pull: a Series row whose franchise cell is blank or not found keeps the series without a franchise, creates none, and it shows in the check above
 - [ ] **Pull: one name-lookup rule, nothing silent** (R1): Anime's franchise cell works as the other 11 types (unknown name → franchise created, row no longer skipped); a name matching two or more franchises / series / collections → link left empty and reported, never the first match; every created franchise or series, empty link and ambiguous name reported in the Pull result with counts and names (collection left empty included)
+- [ ] **Franchise type: only the 11 types, at least one** (R1): refuse any type outside Anime, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai on every path (Pull: row skipped, reported); Add, Modify and direct saves refuse a franchise with no type; Pull may leave one untyped (blank type cell)
+- [ ] **Check "Franchises without a type"** (R1, P3): Control Center check listing untyped franchises, linking to Modify; count in Calculate All's report
+- [ ] **Series tab's new-franchise dialog: no type pre-ticked** (P1): today Anime is pre-ticked; at least one type must be ticked before it saves
 
 ## Docs
 
