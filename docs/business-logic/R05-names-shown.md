@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | Anime, Anime Movie, Manga, Book, Game | CN, EN, Alt, Roman, JP | CN, EN, Roman, JP, Alt | EN, Roman, CN, Alt, JP |
 | Movie, TV Show, Cartoon | CN, EN, Alt | CN, EN, Alt | EN, CN, Alt |
-| Comic | EN, CN, Alt | CN, EN, Alt | EN, CN, Alt |
+| Comic | EN, CN, Alt | EN, CN, Alt (decided; today CN, EN, Alt) | EN, CN, Alt |
 | H-Comic | CN, EN, Alt, JP, KR | CN, EN, Alt, JP, KR | EN, CN, Alt, JP, KR |
 | H-Game, Hentai | CN, EN, Alt, Roman, JP | CN, EN, Roman, JP, Alt | EN, Roman, CN, Alt, JP |
 
@@ -41,6 +41,5 @@
 ## Found while checking
 
 1. **Name order differs by where the name is shown**: detail page, search name, library sort, series on cards and pickers, library franchise column each try names in a different order; Alt 3rd on the page, last in search; series on cards and pickers skip Roman and JP — rec: one order per type (the detail page's), shared by server and browser, sort included
-2. **Comic shows EN first on the detail page only**: its search name leads with CN — rec: one order for Comic everywhere
 
 Corrected from the inventory: the statistics franchise-name order was not found on dev (the library franchise column is the outlier).
