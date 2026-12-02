@@ -28,7 +28,8 @@ Base: `dev` at 61b70201 (2026-12-01), plus the decisions recorded since.
   Fill / Replace, Calculate)
 - `P0` … `P4`: pages — what a screen shows or does
 - `access.md`: sign-in, roles, modes, who sees what
-- `changes-to-make.md`: code and docs work decided in the review
+- `changes-to-make.md`: code and docs work decided in the review, not yet handed over; its Docs list is the end-of-review merge plan
+- `changes-implementing-now.md`: the batch the implementation session is building; when that batch's release PR is open the section is cleared and the next batch moves in from `changes-to-make.md`
 
 Test for rule vs page: still true if the page or button did not exist (data
 arriving by Pull, Fill, Calculate) → rule; else page.
