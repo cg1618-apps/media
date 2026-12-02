@@ -18,11 +18,13 @@ from app.dependencies import get_db
 from app.models.media import Media
 from app.models.user_media_list import UserMediaList
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import NameMatch, NameMatchRequest
 from app.schemas.image_focus import coerce_image_focus
 from app.services.domain.completeness import clear_filled_marks
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
+from app.services.domain.duplicates import find_name_matches
 from app.services.domain.entry_fields import attach_entry_list_fields
 from app.services.domain.game_copies import attach_own_copies
 from app.services.domain.h_comic import attach_animation_status
@@ -355,6 +357,21 @@ def make_media_router(spec) -> APIRouter:
     ):
         entry = _get_or_404(db, entry_id, viewer)
         return _read_gates(viewer, _finish(db, entry, viewer))
+
+    @router.post("/name-matches", response_model=List[NameMatch],
+                 summary=f"{spec.label} Entries Sharing a Name")
+    def name_matches(
+        payload: NameMatchRequest,
+        db: Session = Depends(get_db),
+        admin: Viewer = Depends(require_manage_catalog),
+        viewer: Viewer = Depends(get_viewer),
+    ):
+        # The Add and Modify pages' duplicate warning: read-only, refuses
+        # nothing, and compares names alone (duplicates.find_name_matches).
+        return find_name_matches(
+            db, spec.model, spec.owner_type, payload.names, viewer,
+            exclude_id=payload.exclude_id,
+        )
 
     # ------------------------------------------------------------------
     # Protected write (admin only)

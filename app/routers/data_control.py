@@ -524,8 +524,13 @@ def check_bought_copies_without_list_price(
 
 
 @router.get("/check/duplicates")
-def check_duplicates(db: Session = Depends(get_db)):
-    return JSONResponse(content=find_all_duplicates(db))
+def check_duplicates(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # Read-only and logs nothing. A gated type the caller's mode cannot see
+    # is left out of the report whole (find_all_duplicates).
+    return JSONResponse(content=find_all_duplicates(db, viewer))
 
 
 @router.get("/check/entries-without-franchise")

@@ -44,6 +44,7 @@ import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import OptionCategorySelect from "../../components/forms/OptionCategorySelect";
 import OptionValueGroups from "../../components/forms/OptionValueGroups";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
+import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
 import { entryGroupNames, SERIES_AUTOFILL_KEYS } from "../../lib/groupQuickCreate";
 import CollectionModifyTab from "../modify-tabs/CollectionModifyTab";
@@ -375,6 +376,7 @@ export default function Modify() {
     onFranchiseCreated: (nf) => setAllFranchises((prev) => [...prev, nf]),
     onSeriesCreated: (ns) => setAllSeries((prev) => [...prev, ns]),
   });
+  const { confirmNotDuplicate, duplicateModal } = useDuplicateWarning();
   const setAllAnimeMovies = (v) => setList("anime-movie", v);
   const setAllMovies = (v) => setList("movie", v);
   const setAllTvShows = (v) => setList("tv-show", v);
@@ -1425,6 +1427,14 @@ export default function Modify() {
       exclusiveForm && exclusiveSourceProblem(exclusiveForm);
     if (exclusiveProblem) {
       showToast("warning", exclusiveProblem);
+      return;
+    }
+    // Every name of the media entry against those of the other media entries
+    // of its type: Cancel stops the save, Proceed Anyway carries on.
+    if (
+      nameForm &&
+      !(await confirmNotDuplicate(editingType, nameForm, editingItem.system_id))
+    ) {
       return;
     }
     // The browser is not told which labels a mode carries, so this cannot say
@@ -3357,6 +3367,7 @@ export default function Modify() {
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}
+      {duplicateModal}
     </div>
     </RestrictedPrefillProvider>
   );
