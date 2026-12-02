@@ -4,9 +4,10 @@
 // Drawn by the Duplicates block of /review-queue and by the Control Center's
 // Duplicates modal, so the two cannot drift apart.
 //
-// Three cluster shapes come back. A franchise, series or media-type cluster
-// is a list of rows carrying system_id, the columns its grouping key was
-// built from, and its names. A system-option cluster is a list of
+// Three cluster shapes come back. A franchise, series, collection, character
+// or media-type cluster is a list of rows carrying system_id, the columns its
+// grouping key was built from, and its names - system_id being what a merge
+// of the cluster takes. A system-option cluster is a list of
 // { id, category, option_value }. An entity cluster (person, studio,
 // publisher) is ONE object, { kind, key, ids, names }.
 //
@@ -24,6 +25,8 @@ const FRANCHISE = { label: "Franchise", field: "franchise_id", id: true };
 const SERIES = { label: "Series", field: "series_id", id: true };
 const MAIN = { label: "Main", field: "is_main" };
 const SEASON = { label: "Season", field: "season_part" };
+const AIRING_TYPE = { label: "Type", field: "airing_type" };
+const REGION = { label: "Region", field: "region" };
 
 // `key` is the response key, `type` the media type a gated tab is checked
 // against (none for the tiers, options and entities). `shared` lists the
@@ -35,22 +38,33 @@ export const DUPLICATE_TABS = [
     names: [["CN", "franchise_name_cn"], ["EN", "franchise_name_en"]] },
   { key: "series", label: "Series", shared: [FRANCHISE],
     names: [["CN", "series_name_cn"], ["EN", "series_name_en"], ["Alt", "series_name_alt"]] },
+  { key: "collection", label: "Collection", shared: [],
+    names: [["CN", "collection_name_cn"], ["EN", "collection_name_en"],
+      ["Alt", "collection_name_alt"]] },
+  { key: "character", label: "Character", shared: [],
+    names: [["EN", "name_en"], ["CN", "name_cn"], ["JP", "name_jp"], ["Alt", "name_alt"]] },
   { key: "anime", type: "anime", label: "Anime",
-    shared: [FRANCHISE, SERIES, { label: "Type", field: "airing_type" }, SEASON, MAIN,
+    shared: [FRANCHISE, SERIES, AIRING_TYPE, SEASON, MAIN,
       { label: "Original / Remake", field: "original_or_remake" },
       { label: "Special", field: "ep_special" }],
     names: [["CN", "anime_name_cn"], ["EN", "anime_name_en"]] },
-  { key: "anime_movie", type: "anime-movie", label: "Anime Movie", shared: [FRANCHISE],
+  { key: "anime_movie", type: "anime-movie", label: "Anime Movie",
+    shared: [FRANCHISE, { label: "Release", field: "release_type" }],
     names: [["CN", "anime_movie_name_cn"], ["EN", "anime_movie_name_en"]] },
-  { key: "movie", type: "movie", label: "Movie", shared: [FRANCHISE, SERIES],
+  { key: "movie", type: "movie", label: "Movie",
+    shared: [FRANCHISE, SERIES, MAIN, { label: "Type", field: "movie_type" }],
     names: [["CN", "movie_name_cn"], ["EN", "movie_name_en"], ["Alt", "movie_name_alt"]] },
-  { key: "tv_show", type: "tv-show", label: "TV Show", shared: [FRANCHISE, SERIES, SEASON, MAIN],
+  { key: "tv_show", type: "tv-show", label: "TV Show",
+    shared: [FRANCHISE, SERIES, SEASON, MAIN, AIRING_TYPE, REGION],
     names: [["CN", "tv_name_cn"], ["EN", "tv_name_en"], ["Alt", "tv_name_alt"]] },
-  { key: "cartoon", type: "cartoon", label: "Cartoon", shared: [FRANCHISE, SERIES, SEASON, MAIN],
+  { key: "cartoon", type: "cartoon", label: "Cartoon",
+    shared: [FRANCHISE, SERIES, SEASON, MAIN, AIRING_TYPE],
     names: [["CN", "cartoon_name_cn"], ["EN", "cartoon_name_en"], ["Alt", "cartoon_name_alt"]] },
-  { key: "manga", type: "manga", label: "Manga", shared: [FRANCHISE, SERIES, MAIN],
+  { key: "manga", type: "manga", label: "Manga", shared: [FRANCHISE, SERIES, MAIN, REGION],
     names: [["CN", "manga_name_cn"], ["EN", "manga_name_en"], ["Alt", "manga_name_alt"]] },
-  { key: "book", type: "book", label: "Book", shared: [FRANCHISE, SERIES, MAIN],
+  { key: "book", type: "book", label: "Book",
+    shared: [FRANCHISE, SERIES, MAIN, REGION, { label: "Type", field: "type" },
+      { label: "Version", field: "version" }],
     names: [["CN", "book_name_cn"], ["EN", "book_name_en"], ["Alt", "book_name_alt"]] },
   { key: "comic", type: "comic", label: "Comic", shared: [FRANCHISE, SERIES],
     names: [["EN", "comic_name_en"], ["CN", "comic_name_cn"], ["Alt", "comic_name_alt"],
@@ -59,8 +73,7 @@ export const DUPLICATE_TABS = [
     shared: [FRANCHISE, SERIES, { label: "Type", field: "game_type" }, MAIN],
     names: [["CN", "game_name_cn"], ["EN", "game_name_en"], ["Alt", "game_name_alt"]] },
   { key: "h_comic", type: "h-comic", label: "H-Comic",
-    shared: [FRANCHISE, SERIES, { label: "Region", field: "region" },
-      { label: "No.", field: "series_number" }],
+    shared: [FRANCHISE, SERIES, REGION, { label: "No.", field: "series_number" }],
     names: [["CN", "h_comic_name_cn"], ["EN", "h_comic_name_en"], ["Alt", "h_comic_name_alt"]] },
   { key: "hentai", type: "hentai", label: "Hentai",
     shared: [FRANCHISE, SERIES, { label: "No.", field: "series_number" }],
@@ -105,13 +118,13 @@ function RowCluster({ tab, group }) {
     <div className={card}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
         {tab.shared.map((c) =>
-          first[c.field] == null ? null : (
+          first[c.field] == null && !c.id ? null : (
             <span key={c.field} className="text-[10px] font-mono text-text-faint">
               {c.label}: {c.id ? shortId(first[c.field]) : showValue(first[c.field])}
             </span>
           ),
         )}
-        <span className="text-xs text-text-faint">{group.length} entries</span>
+        <span className="text-xs text-text-faint">{group.length} records</span>
       </div>
       <table className="w-full text-xs">
         <thead>

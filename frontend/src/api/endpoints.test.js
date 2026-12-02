@@ -28,6 +28,7 @@ describe("resource() endpoints (derived from MEDIA_CONFIG)", () => {
       expect(r.patch("X")).toBe(`${base}/X`);
       expect(r.remove("X")).toBe(`${base}/X`);
       expect(r.complete("X")).toBe(`${base}/X/complete`);
+      expect(r.nameMatches()).toBe(`${base}/name-matches`);
     });
   }
 

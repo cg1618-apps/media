@@ -61,3 +61,44 @@ it("renders an entity cluster's names", () => {
   expect(screen.getByText("person")).toBeInTheDocument();
   expect(screen.getByText("KANA")).toBeInTheDocument();
 });
+
+it("draws collection and character clusters by their names", () => {
+  const more = {
+    collection: [
+      [
+        { system_id: "k1aaaaaaaa", collection_name_en: "Gundam" },
+        { system_id: "k2aaaaaaaa", collection_name_alt: "gundam, 鋼彈" },
+      ],
+    ],
+    character: [
+      [
+        { system_id: "h1aaaaaaaa", name_en: "Fern" },
+        { system_id: "h2aaaaaaaa", name_cn: "菲倫", name_alt: "fern" },
+      ],
+    ],
+  };
+  render(<DuplicatesView results={more} />);
+  fireEvent.click(screen.getByRole("tab", { name: /^Collection/ }));
+  expect(screen.getByText("Gundam")).toBeInTheDocument();
+  expect(screen.getByText("gundam, 鋼彈")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: /^Character/ }));
+  expect(screen.getByText("Fern")).toBeInTheDocument();
+  expect(screen.getByText("菲倫")).toBeInTheDocument();
+});
+
+it("draws the new key columns, and a blank franchise as none", () => {
+  const book = {
+    book: [
+      [
+        { system_id: "b1aaaaaaaa", franchise_id: null, region: "JP", type: "輕小說", version: "Original", book_name_en: "Dune" },
+        { system_id: "b2aaaaaaaa", franchise_id: null, region: "JP", type: "輕小說", version: "Original", book_name_en: "dune" },
+      ],
+    ],
+  };
+  render(<DuplicatesView results={book} />);
+  fireEvent.click(screen.getByRole("tab", { name: /^Book/ }));
+  expect(screen.getByText("Franchise: —")).toBeInTheDocument();
+  expect(screen.getByText("Region: JP")).toBeInTheDocument();
+  expect(screen.getByText("Type: 輕小說")).toBeInTheDocument();
+  expect(screen.getByText("Version: Original")).toBeInTheDocument();
+});
