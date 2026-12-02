@@ -114,7 +114,7 @@ export default function FamilyLineageFields({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <Field label="Franchise" hint={hint}>
+      <Field label="Franchise" hint={hint} markKey="franchise_id">
         <ComboBox
           items={franchiseItems}
           selectedId={f.franchise_id}

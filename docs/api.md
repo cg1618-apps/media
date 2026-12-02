@@ -82,6 +82,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [Announcements — `/api/announcements`](#announcements--apiannouncements)
 - [Form Defaults — `/api/form-defaults`](#form-defaults--apiform-defaults)
 - [Random Picker Defaults — `/api/random-picker-defaults`](#random-picker-defaults--apirandom-picker-defaults)
+- [Data Completeness — `/api/completeness`](#data-completeness--apicompleteness)
 - [Data Control — `/api/data-control`](#data-control--apidata-control)
 - [System — `/api/system`](#system--apisystem)
 - [Order — Sections](#order--sections)
@@ -2638,6 +2639,36 @@ session that may not see the type, so the endpoint does not say it exists.
 
 ---
 
+## Data Completeness — `/api/completeness`
+
+`app/routers/completeness.py`. One media entry's data completeness tier and
+its Does not exist marks; the field tables and the rules are
+[business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy).
+Every route needs `manage.catalog` (403 otherwise). `{media_type}` is the
+hyphenated owner type (`anime-movie`, `tv-show`, `h-comic`); any other is
+**400**. A media entry that does not exist, or whose gated type the caller's
+access mode cannot see, is **404** `Media entry not found.`
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| `GET` | `/{media_type}/{entry_id}` | — | The stored media entry's answer (below). |
+| `POST` | `/{media_type}/{entry_id}/preview` | `{values: {key: value}, marks: [key]}` | The answer for the media entry as the edit form would save it: each key of `values` the type's table or its conditions read replaces the stored value, any other key is ignored, and a key left out keeps the stored value. `marks` is the form's whole set of marks. Saves nothing. A mark outside the table is **422**. |
+| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. A field already holding a value is dropped rather than marked; a field outside the type's table is **422** and nothing is written. An empty set stores `NULL`. |
+
+The answer:
+
+| Key | Value |
+|---|---|
+| `media_type` | The owner type. |
+| `tier` | `Complete`, `Temporarily complete`, `Sufficient`, `Minimum` or `Incomplete`. |
+| `tiers` | Every tier, top down. |
+| `missing` | `{tier: [key]}`: per tier, the fields it still needs. `Temporarily complete` is present only on an on-going Manga, Book or Comic; `Incomplete` never is. |
+| `marks` | The marked keys, sorted. |
+| `fields` | The type's table in order: `{key, label, tiers, condition, applies, filled, marked}`. `condition` is the "Only when" text or `null`; `applies` whether this media entry meets it; `filled` whether the field holds a value, a mark aside. |
+| `condition_fields` | The keys the conditions and Temporarily complete read (`airing_type`, `region`, `type`, `game_type`, `serialization_status`), which `preview` also takes in `values`. |
+
+---
+
 ## Data Control — `/api/data-control`
 
 All endpoints in this router require admin authentication.
@@ -2741,6 +2772,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST`   | `/calculate/zero-free-games-list-price` | Body `{system_ids: uuid[]}` (required). Sets all three `price_original_*` to 0 on each listed game or h-game that **still** qualifies for the check above; one that no longer does is skipped. Returns `{status, message, updated_count, skipped_count}`; logged `Calculate` / `Zero Free Games' List Price`. |
 | `GET`    | `/check/bought-copies-without-list-price` | Every copy the **caller** holds with `acquisition = 'Bought'` whose game or h-game has no list price in any region (all three `price_original_*` NULL or 0), one row per copy, by name: `{status, count, copies: [{copy_id, system_id, public_id, media_type, name, storefront, copy_format, price_paid, price_currency}]}`, `price_paid` a decimal string or `null`. Read-only, logs nothing. |
 | `GET`    | `/check/entries-without-franchise`   | Every entry, of all twelve types, whose `franchise_id` is NULL - which an entry gets only when its franchise is deleted with Cascade Delete unticked ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)). Sorted by media type, then by name: `{count, entries: [{system_id, public_id, media_type, name}]}`, `media_type` the hyphenated owner type and `name` the entry's `media.display_name`. A gated type's entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`), so the answer never says such an entry exists. Read-only, logs nothing. `find_entries_without_franchise` in `app/services/domain/entries_without_franchise.py`. |
+| `GET`    | `/check/short-of-tier?tier=`         | Every media entry, of all twelve types, whose data completeness tier is below `tier` (`Complete`, `Temporarily complete`, `Sufficient` or `Minimum`; any other is **422**). Needs `manage.pipelines`. `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label}], marks}]}`, sorted by media type then name, `tier` the media entry's own and `missing` the fields it still needs for the asked tier. A tier ranks by the tier shown, so a media entry showing Temporarily complete is not short of Sufficient, and `Temporarily complete` lists only on-going Manga, Book and Comic. A gated type is left out, and not counted, for a caller whose access mode cannot see it (`unseeable_gated_types`). Read-only, logs nothing. `find_entries_short_of` in `app/services/domain/completeness.py`. |
 | `GET`    | `/check/duplicates`                  | Every duplicate group, one key per check: `franchise`, `series`, `collection`, `character`, the twelve media types (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`), `system_options`, `entities`. Each group is a list of rows carrying `system_id` and the columns its key was built from (an `entities` group is one `{kind, key, ids, names}`). A gated type the caller's access mode cannot see is left out: its key is absent. Read-only, logs nothing. `find_all_duplicates` in `app/services/domain/duplicates.py`; the rules are [business-rules.md](business-rules.md), section 9. |
 | `GET`    | `/check/alone-groups`                | Every franchise and series holding exactly one media entry (any of the twelve types), less those whose lone entry was marked reviewed: `{franchise: [...], series: [...]}`, each `{system_id, public_id, display_name, entry: {system_id, media_type, public_id, display_name}}`. |
 | `POST`   | `/check/alone-groups/{kind}/{system_id}/reviewed` | `kind` is `franchise` or `series` (422 otherwise). Records the group's current lone entry in `alone_reviewed_media_id`, so the group is listed again once that entry is replaced. Returns `{system_id, alone_reviewed_media_id}`; 404 for an unknown group, 409 when it no longer holds exactly one entry. |

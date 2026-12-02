@@ -15,6 +15,8 @@
 // index (`j === i`, `j !== i`) means duplicate names never collide.
 import { inputCls, selectCls } from "./FormField";
 import SuggestInput from "./SuggestInput";
+import { MarkButton, MarkedValue } from "./FieldMark";
+import { useFieldMark } from "../../contexts/CompletenessContext";
 import { getSourceValues } from "../../lib/formatters";
 import { restrictedSourcesFor } from "../../lib/restrictedSources";
 import { usePrefillPicks } from "../../contexts/RestrictedPrefillContext";
@@ -217,6 +219,22 @@ function FreeTextRows({
 // Mirrors SERIALIZATION_ACCESS_TYPES in app/utils/source_fields.py.
 const SERIALIZATION_ACCESS_TYPES = new Set(["manga", "book"]);
 
+// A bucket's label, with the Does not exist button beside it when it has one.
+function MarkableLabel({ label, mark }) {
+  const labelEl = (
+    <label className="block text-[10px] font-bold text-text-faint mb-1">
+      {label}
+    </label>
+  );
+  if (!mark) return labelEl;
+  return (
+    <div className="flex items-start justify-between gap-2">
+      {labelEl}
+      <MarkButton mark={mark} />
+    </div>
+  );
+}
+
 export default function SourcesEditor({
   value,
   onChange,
@@ -229,6 +247,10 @@ export default function SourcesEditor({
   const picks = usePrefillPicks(mediaType);
   const restricted = restrictedSources || restrictedSourcesFor(mediaType, "", picks);
   const rows = value || [];
+  // The two vocabulary buckets are fields of the data completeness table;
+  // on Modify each can be marked Does not exist (components/forms/FieldMark).
+  const mainMark = useFieldMark("main_sources");
+  const referenceMark = useFieldMark("reference_sources");
   const mainIndices = [];
   const referenceIndices = [];
   const otherIndices = [];
@@ -271,43 +293,51 @@ export default function SourcesEditor({
     <div className="space-y-4">
       {showAccess && (
         <div>
-          <label className="block text-[10px] font-bold text-text-faint mb-1">
-            Main Sources
-          </label>
-          <VocabRows
-            indices={mainIndices}
-            names={platforms}
-            showAvailability
-            onChange={onChange}
-            value={rows}
-          />
-          <button
-            type="button"
-            className="text-xs text-brand hover:underline mt-1"
-            onClick={() => onChange([...rows, addRow("main", "access")])}
-          >
-            + Add main source
-          </button>
+          <MarkableLabel label="Main Sources" mark={mainMark} />
+          {mainMark?.marked ? (
+            <MarkedValue label={mainMark.label} />
+          ) : (
+            <>
+              <VocabRows
+                indices={mainIndices}
+                names={platforms}
+                showAvailability
+                onChange={onChange}
+                value={rows}
+              />
+              <button
+                type="button"
+                className="text-xs text-brand hover:underline mt-1"
+                onClick={() => onChange([...rows, addRow("main", "access")])}
+              >
+                + Add main source
+              </button>
+            </>
+          )}
         </div>
       )}
       <div>
-        <label className="block text-[10px] font-bold text-text-faint mb-1">
-          Reference Sources
-        </label>
-        <VocabRows
-          indices={referenceIndices}
-          names={referenceNames}
-          showAvailability={false}
-          onChange={onChange}
-          value={rows}
-        />
-        <button
-          type="button"
-          className="text-xs text-brand hover:underline mt-1"
-          onClick={() => onChange([...rows, addRow("main", "reference")])}
-        >
-          + Add reference source
-        </button>
+        <MarkableLabel label="Reference Sources" mark={referenceMark} />
+        {referenceMark?.marked ? (
+          <MarkedValue label={referenceMark.label} />
+        ) : (
+          <>
+            <VocabRows
+              indices={referenceIndices}
+              names={referenceNames}
+              showAvailability={false}
+              onChange={onChange}
+              value={rows}
+            />
+            <button
+              type="button"
+              className="text-xs text-brand hover:underline mt-1"
+              onClick={() => onChange([...rows, addRow("main", "reference")])}
+            >
+              + Add reference source
+            </button>
+          </>
+        )}
       </div>
       <FreeTextRows
         indices={otherIndices}

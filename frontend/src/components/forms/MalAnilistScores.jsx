@@ -9,7 +9,7 @@ import { Field, SectionHeader, inputCls } from "./FormField";
 
 function NumberField({ f, u, name, label, placeholder, ...attrs }) {
   return (
-    <Field label={label}>
+    <Field label={label} markKey={name}>
       <input
         className={inputCls}
         type="number"
@@ -38,7 +38,7 @@ export default function MalAnilistScores({ f, u }) {
           min="0"
           max="10"
         />
-        <Field label="MAL Rank">
+        <Field label="MAL Rank" markKey="mal_rank">
           <input
             className={inputCls}
             aria-label="MAL Rank"

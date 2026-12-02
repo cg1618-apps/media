@@ -9,6 +9,7 @@
 // anime's, seiyuu included, since a hentai is voiced. The `hentai` content label is
 // the page's to lock on (ContentLabelPicker's `required`), not this form's.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import FamilyLineageFields from "../../components/forms/FamilyLineageFields";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
@@ -71,7 +72,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
     />
   );
   const text = (key, label, placeholder, type = "text") => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <input
         className={inputCls}
         type={type}
@@ -83,7 +84,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const num = (key, label, placeholder) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <input
         className={inputCls}
         type="number"
@@ -97,7 +98,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const select = (key, label, values) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -115,7 +116,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Watching Status">
+        <Field markKey="watching_status" label="Watching Status">
           <select
             className={selectCls}
             aria-label="Watching Status"
@@ -137,7 +138,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {select("airing_status", "Airing Status", AIRING_STATUSES)}
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
@@ -146,7 +147,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {select("source_material", "Source Material", HENTAI_SOURCE_MATERIALS)}
         {select("originality", "Originality", H_COMIC_ORIGINALITY)}
-        <Field label="Series Number" hint="Its place in its series">
+        <Field markKey="series_number" label="Series Number" hint="Its place in its series">
           <input
             className={inputCls}
             type="number"
@@ -161,11 +162,11 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-tags" title="Genres" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Genre Plot">{tagField("h_genre_plot", "Select or type genre...")}</Field>
-        <Field label="Genre Appearance">
+        <Field markKey="h_genre_plot" label="Genre Plot">{tagField("h_genre_plot", "Select or type genre...")}</Field>
+        <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField("h_genre_appearance", "Select or type genre...")}
         </Field>
-        <Field label="Genre Relation">
+        <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField("h_genre_relation", "Select or type genre...")}
         </Field>
       </div>
@@ -181,11 +182,11 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Studio">{tagField("studio", "Select studio...")}</Field>
-        <Field label="Director">{tagField("director", "Select director...")}</Field>
+        <Field markKey="studio" label="Studio">{tagField("studio", "Select studio...")}</Field>
+        <Field markKey="director" label="Director">{tagField("director", "Select director...")}</Field>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Author" hint="The original work's writer">
+        <Field markKey="author" label="Author" hint="The original work's writer">
           {tagField("author", "Select or type author...")}
         </Field>
       </div>
@@ -193,14 +194,16 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
       {/* Saved through PUT /api/casting/hentai/{id} once the entry exists,
           by the Add and Modify pages - not part of the entry payload. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="hentai"
-        value={f.cast}
-        onChange={(v) => u("cast", v)}
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="hentai"
+          value={f.cast}
+          onChange={(v) => u("cast", v)}
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+        />
+      </MarkableBlock>
 
       {/* Neither id is typed in: the Autofill route derives each from its link.
           Tenrai fills the airing status, release date, episode count and

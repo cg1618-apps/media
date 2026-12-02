@@ -35,7 +35,7 @@ export default function GenreLabelFields({
       <SectionHeader icon="fa-tags" title="Genres & Labels" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {GENRE_LABEL_FIELDS.map(({ key, category, label, placeholder }) => (
-          <Field key={key} label={label}>
+          <Field key={key} label={label} markKey={key}>
             <MultiSelect
               options={getSourceValues(sources, genreLabelSource(mediaType, category))}
               value={values[key]}

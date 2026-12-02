@@ -6,6 +6,7 @@
 // boxes on top: EntryAutofillSearch copies fields from a manga already in the
 // catalogue, the MAL search links the new entry to its MAL record.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import EntryNameFields from "../../components/forms/EntryNameFields";
@@ -52,7 +53,7 @@ const acceptsMangaFranchise = (type) =>
  */
 export function MangaFormBody({ f, u, sources, ownerId }) {
   const select = (key, label, options) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -69,7 +70,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const count = (key, label) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <input
         className={inputCls}
         type="number"
@@ -83,7 +84,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const tags = (key, label, source, placeholder, attrs) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <MultiSelect
         options={getSourceValues(sources, source)}
         value={f[key]}
@@ -102,7 +103,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className={ROW2}>
-        <Field label="Reading Status">
+        <Field markKey="reading_status" label="Reading Status">
           <select
             className={selectCls}
             aria-label="Reading Status"
@@ -136,24 +137,24 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
         {select("is_main", "Is Main", IS_MAIN)}
       </div>
       <div className={ROW2}>
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="end_date"
           label="End Date"
           value={f.end_date}
           onChange={(v) => u("end_date", v)}
         />
       </div>
       <div className={ROW2}>
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="next_vol_release_date_jp"
           label="Next Volume (JP)"
           value={f.next_vol_release_date_jp}
           onChange={(v) => u("next_vol_release_date_jp", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="next_vol_release_date_tw"
           label="Next Volume (TW)"
           value={f.next_vol_release_date_tw}
           onChange={(v) => u("next_vol_release_date_tw", v)}
@@ -201,18 +202,20 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
           in a manga), saved separately via PUT /api/casting/manga/{id} -
           never part of the entry payload. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="manga"
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-        value={f.cast}
-        onChange={(v) => u("cast", v)}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="manga"
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+          value={f.cast}
+          onChange={(v) => u("cast", v)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className={ROW2}>
-        <Field label="MAL ID">
+        <Field markKey="mal_id" label="MAL ID">
           <input
             className={inputCls}
             type="number"
@@ -222,7 +225,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
             placeholder="12345"
           />
         </Field>
-        <Field label="MAL Link">
+        <Field markKey="mal_link" label="MAL Link">
           <input
             className={inputCls}
             type="url"

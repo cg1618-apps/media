@@ -76,6 +76,17 @@ Steps, for each tab in `SHEET_TABS` order ([the tab list](#the-tab-list)):
 3. If the tab has a `media_type` (the twelve entry tabs), the credit and tag link columns are appended **after** the plain columns: `sheet_link_headers(media_type)` gives the legacy header names (studio, director, genre_main, ...) and `sheet_link_rows(db, media_type, rows)` fills them in a fixed number of queries. Each cell is a **JSON list** (`sheet_list_cell` in `app/utils/name_normalize.py`): a credit as `{"name": ..., "remark": ...}`, so the credit's remark travels, a tag as its value - `[{"name": "MAPPA", "remark": null}]`, `["Action", "Comedy"]`, `[]` for none. A name holding a comma stays one name. The `Character` tab's `appearance` and `trait` cells are JSON lists of values the same way. Pull matches these by header name, never by position, so appending them is safe.
 4. `bulk_overwrite_sheet(tab.name, [headers] + matrix)` (`app/services/integrations/sheets.py`): **write first, trim after**. It updates from `A1` with `USER_ENTERED`, then `batch_clear`s only the cells beyond the new data (rows below, columns to the right). A failed write therefore leaves the previous backup intact rather than a blank tab. **Two refusals.** An empty matrix raises `ValueError`, and a **header-only** write over a tab that already has data raises `WouldBlankTab` before writing anything. The second is the one that matters: Backup always calls this as `[headers] + matrix`, which is never falsy, so an **empty table** arrives as a header-only write, and written and trimmed it would erase every row beneath the header - the shape of a Backup run against the wrong database (an empty worktree database, the wrong `DATABASE_URL`). An empty *table* is not by itself wrong — `Character`, `Character Identity`, `Character Casting` and `Media Content Label` can be legitimately empty — so the rule is not “refuse every header-only write” but **“refuse to blank a tab that currently has data”**, probed with one small read and only when the matrix has no data rows. The probe asks whether any **cell** in the first data row holds a value, not merely whether the API returned something: gspread answers an empty cell with `[[]]`, which is truthy, so a bare truthiness check would refuse every legitimately empty tab. Backup catches `WouldBlankTab`: that one tab is **skipped** and keeps its older copy, the rest are backed up, and the run reports it.
 
+**The Does not exist marks travel as one column per entry tab.** Each of the
+twelve entry tables has a `field_marks` column, so it is one of the plain
+columns of step 2: a media entry's marks are one cell holding the JSON object,
+`{"mal_link": "does_not_exist"}`, and a media entry with none has a blank cell.
+Pull reads it back through `_field_marks_from_sheet` (`app/utils/formatter.py`)
+in every entry tab's parser: the object's `"does_not_exist"` pairs are restored
+as they are, and a blank cell, or one a hand edit left holding anything other
+than an object, restores as no marks rather than refusing the row. Pull writes
+them verbatim - it does not drop a mark whose field the row also fills
+([business-rules.md](../business-rules.md#the-does-not-exist-mark)).
+
 After the last tab, `delete_unlisted_tabs` deletes every tab of the backup
 sheet (`GOOGLE_SHEET_ID`, never the pull sheet) that is neither in
 `SHEET_TABS` nor `Backup Info` - a tab under a title the registry no longer
