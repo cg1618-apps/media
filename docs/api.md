@@ -707,7 +707,7 @@ per-entry `watch_order` Float column, which has been dropped.
 | -------- | ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/lists`                      | Public | List order summaries (no items). Optional params: `franchise_id`, `collection_id`, `series_id` (owner filters), `search_query`, `auto` (`exclude` hides generated lists, `only` shows just them), `limit` (≤2000), `offset`. Sorted most-recommended, then default, then `sort_index`, then name. An order whose owning collection, franchise or series the viewer's mode hides is left out. |
 | `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. 404 when its owning group is hidden from the viewer, as for a missing order. |
-| `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the eight media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
+| `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
 | `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `anime_only=true` for the anime variant). Idempotent per kind. 400 below 2 entries in scope, or for a collection that opts out. |
 | `POST`   | `/lists/release/backfill`     | Admin  | Give every franchise, series and collection its built-in orders, skipping owners that already have them, those below 2 entries, and opted-out collections. Safe to re-run; returns `created`, `skipped_too_small` and `skipped_opted_out`. |
@@ -970,11 +970,12 @@ account can hold; every write needs `manage.catalog`.
 a derived `meme_id` when the quote is also a line of a meme),
 `QuoteGroup` (an entry header plus its `quotes`).
 
-**Entry resolution.** `quote` stores only `(media_type, entry_id)` — no foreign
-key spans eight tables — so every read enriches rows through
+**Entry resolution.** A quote points at its media entry by `media_id`, a
+foreign key to `media` (`ON DELETE SET NULL`), read as the
+`(media_type, entry_id)` pair, and every read enriches rows through
 `app/utils/media_resolver.py`. That issues one query per media type present,
-never one per quote. A quote whose entry no longer exists comes back with
-`missing: true` rather than being dropped, so the dangling row stays fixable.
+never one per quote. A quote whose entry no longer resolves comes back with
+`missing: true` rather than being dropped, so the row stays fixable.
 
 `search_query` searches `text`, `translation`, `speaker`, and `original_source`.
 `tag` uses JSONB containment against the `tags` list.
@@ -1004,8 +1005,10 @@ fields — `owner_display_name`, `owner_label`, `owner_is_tier`, `owner_nav_path
 — plus `quote_speaker` / `quote_translation` when the text is also a quote),
 `MemeGroup` (an owner header plus its `memes`).
 
-**Resolution.** `meme` stores only `(owner_type, owner_id)`, resolved through
-`app/utils/media_resolver.py` against **`OWNER_TABLES`** — the eight media
+**Resolution.** A meme's owner is one of four foreign keys - `media_id`,
+`collection_id`, `franchise_id`, `series_id` - read as the
+`(owner_type, owner_id)` pair and resolved through
+`app/utils/media_resolver.py` against **`OWNER_TABLES`** — the twelve media
 tables plus Series, Franchise and Collection — one query per table present.
 Quote and order pass the narrower default map, so they keep rejecting a
 tier. `quote_id` is hydrated in a single batched query for the whole response,
@@ -1176,8 +1179,8 @@ whether the file exists on this machine — and `attachments`, the list of
 ## Note — `/api/notes`
 
 Structured commentary on any owner: one row per bullet, linked resource or
-episode comment. This is the only storage for them — there is no `notes` JSONB column on the
-seven media tables. Reads are public. Every write — create, reorder, edit and delete — asks its **section**'s capability, shown as "By scope" below: `manage.catalog` for a catalogue section, `self.personal_notes` for a personal one, where a row is edited and deleted by its author alone and anyone else, whatever the role, gets the 404 a missing note gets ([authorization.md](authorization.md#note-scope)). The admin account holds neither key, so it writes no note.
+episode comment. This is the only storage for them — there is no `notes` JSONB column on any
+media table. Reads are public. Every write — create, reorder, edit and delete — asks its **section**'s capability, shown as "By scope" below: `manage.catalog` for a catalogue section, `self.personal_notes` for a personal one, where a row is edited and deleted by its author alone and anyone else, whatever the role, gets the 404 a missing note gets ([authorization.md](authorization.md#note-scope)). The admin account holds neither key, so it writes no note.
 
 Like Meme, a note's owner may be a media entry **or** one of the three
 grouping tiers — the same hyphenated `owner_type` values. A note may also be

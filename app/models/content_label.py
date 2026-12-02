@@ -57,8 +57,8 @@ class MediaContentLabel(Base):
 
     The entry endpoint is `media_id`, a real foreign key up to the `media`
     supertable, ON DELETE CASCADE - so a deleted entry takes its labels with
-    it. It was an FK-less (media_type, entry_id) pair until Step 0 gave the
-    nine media tables one shared id space; `media_credit`, `media_tag` and
+    it. It was an FK-less (media_type, entry_id) pair until the `media`
+    supertable gave the media tables one shared id space; `media_credit`, `media_tag` and
     `order_item` moved the same way. `media_relation` and
     `character_casting` still carry a (type, id) pair; `media_relation`'s is
     a composite foreign key onto media(system_id, media_type).

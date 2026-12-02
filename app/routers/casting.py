@@ -10,7 +10,7 @@ of those needs its own column rather than collapsing into a name string -
 and the seiyuu are a list of their own, one character may have several.
 Keeping the two endpoints apart also keeps /api/credits' role vocabulary
 (credit_roles_for) untouched by a concern - character casting - that only
-four of the eight media types even have.
+seven of the twelve media types even have (CASTING_MEDIA_TYPES).
 
 Mirrors app/routers/credits.py's shape: `_resolve_entry` validates media_type
 before doing anything else, so an unknown type is a 400 rather than a

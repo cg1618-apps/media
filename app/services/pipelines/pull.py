@@ -2592,7 +2592,7 @@ def execute_pull_specific(
             # Media List tab carries them, and an entry with no list row reads
             # back as user_list.DEFAULT_STATUS anyway.
             #
-            # The seven tabs are the ones that had a status default to lose,
+            # These ten tabs are the ones that had a status default to lose,
             # unchanged. Book and Comic were never in this branch and are not
             # added here - whether they need a timestamp stamp is a separate
             # question from confining the pipelines.
@@ -2631,7 +2631,7 @@ def execute_pull_specific(
         # keeps its old headers until the next Backup overwrites them. Step 0
         # added this for the denormalised display_name it writes on purpose;
         # step 1's move of the personal columns (watching_status, my_rating,
-        # ep_fin, ...) off the nine detail models is the second wave. Which
+        # ep_fin, ...) off the detail models is the second wave. Which
         # of those headers are UNEXPECTED is decided once per tab, above -
         # see unexpected_headers.
         # An old sheet's rating / expectation / unit remark, held aside: they

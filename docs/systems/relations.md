@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-11-26
+Last verified: 2026-12-02
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -10,7 +10,7 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the seven media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the anime sequel chains of an Anime franchise that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the anime sequel chains of an Anime franchise that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
 
 Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
@@ -120,7 +120,7 @@ It returns `relations_created`, `franchises_seeded` and `groups_skipped_tied`, w
 
 - Candidate nodes come from `list_candidate_entries` (`app/services/domain/order.py`) for the franchise ids, or `series_ids` for a series scope. **Every in-scope entry is a node, connected or not** — you cannot drag a line from a node that is not drawn.
 - Candidates are narrowed by `filter_visible_pairs(db, viewer, …)` first; hidden entries are not nodes.
-- Rows are loaded by id at either end, then re-checked against `(type, id)` because SQL cannot express the type discriminator across seven tables.
+- Rows are loaded by id at either end, then re-checked against `(type, id)` because SQL cannot express the type discriminator across twelve tables.
 - Endpoints outside the scope become **ghost nodes** (`in_scope: false`), resolved in one batch via `resolve_entries`; `missing` is always false for a relation's endpoint (see the foreign keys above). Ghosts the viewer may not see are dropped **with every edge touching them**, so an edge label alone can never reveal a hidden entry.
 - Node key is `"{media_type}:{entry_id}"` (`_node_key`), type-qualified because each table has its own id space.
 - `anime_movie` has no `series_id`, so an anime movie only ever appears on a series graph as a ghost.

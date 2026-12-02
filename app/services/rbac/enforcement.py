@@ -138,12 +138,12 @@ def _hidden_by_label(entry_id_column, hidden: list[UUID]):
     any group above it", for any expression naming a media.system_id.
 
     No media_type test on the direct half: media_content_label.media_id is a
-    media.system_id, which is unique across all nine media tables, so matching
+    media.system_id, which is unique across all twelve media tables, so matching
     the entry's own system_id already pins the type.
 
     The groups' half goes through an aliased `media` supertable, because
     media.franchise_id and media.series_id are the only place an entry's
-    groups are recorded - the nine detail tables do not carry them. So this
+    groups are recorded - the twelve detail tables do not carry them. So this
     correlates on the entry id whatever table the caller is selecting from,
     which is what lets one helper serve the detail tables, the supertable and
     the pair filter alike. The entry's series is asked in full (its franchise
@@ -522,7 +522,7 @@ def filter_visible_pairs(
     if not hidden or not allowed:
         return allowed
 
-    # One id column, not a tuple: media_id is unique across the nine media
+    # One id column, not a tuple: media_id is unique across the twelve media
     # tables, so a pair is hidden exactly when its id carries a hidden label -
     # its own, or a group's above it.
     hidden_ids = _label_hidden_ids(

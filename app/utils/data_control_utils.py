@@ -187,8 +187,9 @@ def log_deleted_record(db: Session, entry: Any, entry_type: str):
 
         elif entry_type == "Quote":
             # A quote has no name of its own, so the text stands in for one.
-            # The entry it came from is resolved through media_resolver, since
-            # entry_id is FK-less and may point at any of the seven tables.
+            # The entry it came from is resolved through media_resolver by the
+            # quote's media_type and entry_id, both derived from its media_id
+            # (app/models/__init__.py).
             from app.utils.media_resolver import MEDIA_TABLES
 
             text = (getattr(entry, "text", None) or "").strip()

@@ -1,8 +1,9 @@
 """
 Order resolution.
 
-An order_item stores only (media_type, entry_id) - no foreign key can span
-the eight media tables. This module turns those pairs into display data.
+An order_item points at its media entry by `media_id`, read as the
+(media_type, entry_id) pair (app/models/__init__.py). This module turns those
+pairs into display data.
 
 Resolution happens on the backend rather than in the page because a
 collection-scoped order spans franchises, so the frontend has no reason to
@@ -226,7 +227,7 @@ def resolve_items(
     Enriches order_item rows with their referenced entry's display data.
 
     Issues at most one query per media type present (never one per item), so a
-    200-step guide still costs eight queries. Items whose entry_id no longer
+    200-step guide costs at most one query per media type. Items whose entry_id no longer
     resolves - the entry was deleted, or the media_type is unknown - come back
     with missing=True rather than being dropped, so the admin can see and
     remove the broken step.
@@ -291,12 +292,12 @@ def list_candidate_entries(
     viewer=None,
 ) -> List[Dict[str, Any]]:
     """
-    Every entry belonging to the given franchises, flattened across the eight
+    Every entry belonging to the given franchises, flattened across the twelve
     media tables into one pickable list.
 
     Backs the admin editor's entry picker. A collection-owned order spans
     several franchises, so doing this client-side would mean one request per
-    franchise per media type - eight queries total is cheaper by far.
+    franchise per media type - one query per media type is cheaper by far.
 
     `series_ids` narrows to the middle tier instead. Note anime_movies has no
     series_id column, so that type is simply absent from a series-scoped
