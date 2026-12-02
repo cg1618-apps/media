@@ -81,7 +81,7 @@
 
 - Can merge: entry (same type), collection, franchise, series, character, person, studio, publisher; both records visible to the editor; never a record into itself
 - Survivor (record kept): its blank fields filled from the loser (record removed), names included; a filled field never overwritten
-- Filled names would equal a third record's names → merge refused, nothing changed
+- Filled names would equal a third record's names → merge refused, nothing changed (people, characters, studios, publishers only; media entry and group names may repeat)
 - Picture: loser's taken when the survivor has none; library images move unless the survivor already has one in that slot
 - Notes: every Remark, Resources and personal note moves, appended after the survivor's
 - Ratings, per account
@@ -94,6 +94,8 @@
 | Person | Credits (both credited on the same entry in the same role → survivor's kept); voices (both voicing the same cast row → survivor's kept); roles; club memberships, as club and as member; affiliations; content labels (union); works gallery |
 | Studio | Credits; related companies; affiliations |
 | Publisher | Credits; media types it is offered on (union); related companies |
+| Media entry (same type) | Credits, tags, cast, sources, labels, relations, images, quotes, memes, Needs Work, game copies, order and plan-next places (decided) |
+| Collection, franchise, series | Its children (franchises, series, media entries), labels, related records, images; a franchise only into one of the same family (R1); a series only within one franchise (decided) |
 
 ## Found while checking
 
@@ -103,6 +105,5 @@
 4. **Merge drops a duplicate credit or voice's remark**: survivor's row kept, loser's remark lost — rec: fill the survivor's blank remark, as cast rows do
 5. **Sync Cast copies a cast remark to the character only when its Remark list is empty**: a later cast remark never reaches the character — rec: keep; Sync from cast covers it
 6. **Clearing a character's role does not stick** while a cast row names one: next cast save or Calculate refills it — rec: keep fill-only; note it beside the role field
-7. **Merging entries, collections, franchises, series: what moves not yet set** — rec: same survivor rules as above (blank fields filled, notes appended, ratings and list rows per account: survivor's row kept whole); the third-record name clash does not apply (their names may repeat); entry: credits, tags, cast, sources, labels, relations, images, quotes, memes, Needs Work, game copies, order and plan-next places move; group: its children (franchises, series, entries), labels, related records, images move; franchise only into the same family (R1); series only within one franchise
 
 Corrected from the inventory: merge fills names too (refused only when it clashes with a third record); notes always move, appended; ratings move per account; Game only is picked-only for companies (H-Game is find-or-create); Sync Cast fills an empty Remark list, not a remark field; the studio links on entry data (studio_refs) … already match the code.
