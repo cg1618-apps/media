@@ -53,15 +53,15 @@
 
 ## What Data History records
 
-- Recorded under deleted records (`deleted_record`, the Data History page): entry, collection, franchise, series, order (with its steps and parts), note, meme, quote, plan-next row, option, resource; rows Clean Orphans deletes
-- Not recorded (decided; recorded today): removing a relation, canvas Reset, game choice graph block delete (and its links), link delete
+- Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), an entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these (decided)
+- Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
+- Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
 
 ## Found while checking
 
 1. **Cast rows and image attachments survive their entry**, pointing at nothing; a downloaded cover's library row also stays, its file deleted — rec: deleted with the entry; a downloaded cover's library row goes too, as Detach does; an uploaded image stays
 2. **Nothing re-derived after a delete**: siblings' previous-episode counts, seasonal rows stale until Calculate — rec: re-derive the franchise's counts and the season's rows, as a save does
 3. **Studio delete leaves its logo file** — rec: delete it, as publisher
-4. **Deleting people and characters leaves no Data History record**: deleting a character, identity, person, studio or publisher, a merge's loser, and Remove Uncast write nothing to Data History — rec: log them as entry and group deletes are
-5. **A shared downloaded cover changes under its other users**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; A's next download overwrites it and B's cover changes (deleting A no longer removes it: decided, the file stays while used) — rec: a download writes a new file when another record uses the current one
+4. **A shared downloaded cover changes under its other users**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; A's next download overwrites it and B's cover changes (deleting A no longer removes it: decided, the file stays while used) — rec: a download writes a new file when another record uses the current one
 
 Corrected from the inventory: order steps are deleted with their entry (not left missing or shown as missing); roles have no delete
