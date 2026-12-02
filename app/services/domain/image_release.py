@@ -1,6 +1,7 @@
 """
 Releasing the images of records that are being deleted - a media entry, a
-studio, a publisher, an uncast character and its identities.
+person, a character and its identities, a character identity, a studio, a
+publisher.
 
 An owner's image can live in three places, and all three are released:
 
@@ -27,8 +28,11 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services.integrations import image_library, image_manager, image_usage
 
-# A book unit's owner type in the image library (images.BOOK_UNIT_OWNER).
+# Owner types in the image library (images.BOOK_UNIT_OWNER, COVER_OWNERS).
 BOOK_UNIT_OWNER = "book-unit"
+PERSON_OWNER = "staff"
+CHARACTER_OWNER = "character"
+IDENTITY_OWNER = "character-identity"
 
 # (owner_type, owner_id, the key its image column holds)
 Owner = tuple[str, object, Optional[str]]
@@ -92,6 +96,14 @@ def release_owner_images(
                 db.delete(stale)
             released.covers.append(key)
     return released
+
+
+def character_owners(character) -> list["Owner"]:
+    """A character and every one of its identities, which go with it."""
+    return [(CHARACTER_OWNER, character.system_id, character.photo_file)] + [
+        (IDENTITY_OWNER, identity.system_id, identity.photo_file)
+        for identity in character.identities
+    ]
 
 
 def release_media_entry_images(

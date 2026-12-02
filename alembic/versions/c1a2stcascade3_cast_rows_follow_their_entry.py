@@ -1,4 +1,5 @@
-"""Deleting a media entry deletes its cast rows; dangling attachments go
+"""Deleting a media entry deletes its cast rows; dangling attachments go;
+Data History keeps only the kinds it records
 
   character_casting
           new foreign key fk_casting_media: (entry_id, media_type) onto
@@ -22,10 +23,19 @@ stays in the library, listed as unused, where it can be deleted with its
 file. No file is touched: the cover tree is a volume this revision does not
 own, and the entry's delete already removed its downloaded cover.
 
+  deleted_record
+          Data History records groups, media entries and entities only. The
+          rows of every other kind it ever recorded - order (and its older
+          name, watch order), note, meme, quote, plan next, system option,
+          resource, media relation (a canvas Reset included), game choice
+          block and link - are deleted.
+
 Reversible: the downgrade drops the key, which is the schema the earlier
-code ran on. The deleted rows are not put back - each named a media entry
-that is gone - and the earlier code reads the cleaned tables as it read the
-old ones, so it is not marked irreversible.
+code ran on. **The downgrade does not bring any deleted row back** - not the
+cast rows, attachments and images, each of which named a media entry that is
+gone, and not the Data History rows of the dropped kinds. The earlier code
+reads the cleaned tables as it read the old ones, so the revision is not
+marked irreversible.
 
 Revision ID: c1a2stcascade3
 Revises: a1l2rework3
@@ -132,8 +142,42 @@ def delete_dangling_rows(bind) -> dict[str, int]:
     return counts
 
 
+# Every type label log_deleted_record has written for a kind Data History no
+# longer records.
+UNRECORDED_KINDS = (
+    "Order",
+    "Watch Order",
+    "Note",
+    "Meme",
+    "Quote",
+    "Plan Next",
+    "System Options",
+    "Resource",
+    "Media Relation",
+    "Game Choice Node",
+    "Game Choice Edge",
+)
+
+_DELETE_UNRECORDED_HISTORY = sa.text(
+    "DELETE FROM deleted_record WHERE type IN :kinds"
+).bindparams(sa.bindparam("kinds", expanding=True))
+
+
+def delete_unrecorded_history(bind) -> int:
+    """
+    Delete the Data History rows of kinds no longer recorded; returns how
+    many went. Split out, like delete_dangling_rows, for its test.
+    """
+    removed = bind.execute(
+        _DELETE_UNRECORDED_HISTORY, {"kinds": list(UNRECORDED_KINDS)}
+    ).rowcount
+    logger.info("deleted %d Data History row(s) of kinds no longer recorded", removed)
+    return removed
+
+
 def upgrade() -> None:
     delete_dangling_rows(op.get_bind())
+    delete_unrecorded_history(op.get_bind())
     op.create_foreign_key(
         "fk_casting_media",
         "character_casting",

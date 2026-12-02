@@ -3024,7 +3024,7 @@ Model: `DeletedRecord`.
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
-| `type` | String | no | | What was deleted: `Collection`, `Franchise`, `Series`, a media type's label (`Anime`, `TV Show`, …), `Person`, `Character`, `Character Identity`, `Studio` or `Publisher`. Rows written before other kinds stopped being recorded keep their label (`Order`, `Note`, `System Options`, …) |
+| `type` | String | no | | What was deleted: `Collection`, `Franchise`, `Series`, a media type's label (`Anime`, `TV Show`, …), `Person`, `Character`, `Character Identity`, `Studio` or `Publisher`. No other kind is ever stored |
 | `franchise_type` | String | yes | | |
 | `franchise_cn` | String | yes | | Parent franchise name at deletion time |
 | `series_cn` | String | yes | | |

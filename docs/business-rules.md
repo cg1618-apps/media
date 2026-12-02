@@ -1688,7 +1688,8 @@ column (`media.cover_image_file`, `photo_file`, `logo_file`,
 `book_unit.cover_image_file`, `quote.image_file`, `meme.image_file`), a cast
 photo, or an attachment of the `image` row whose storage key names it, in
 either spelling (`<owner_type>/<stem>.jpg`, `covers/<owner_type>/<stem>.jpg`).
-Every path that deletes a file - a media entry, studio or publisher delete,
+Every path that deletes a file - a media entry, person, character, character
+identity, studio or publisher delete,
 Clean Orphans, Remove Uncast, the cover's Remove, a library delete, Delete
 All Orphaned Files - asks `image_usage.file_in_use` first and keeps a file in
 use. The records being deleted or cleared do not count as users of their own

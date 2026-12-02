@@ -27,11 +27,8 @@ from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from app import models
-from app.services.domain.image_release import release_owner_images
+from app.services.domain.image_release import character_owners, release_owner_images
 from app.utils.data_control_utils import log_deleted_record
-
-CHARACTER_OWNER = "character"
-IDENTITY_OWNER = "character-identity"
 
 
 def _uncast_query(db: Session):
@@ -83,11 +80,7 @@ def remove_uncast_characters(db: Session, system_ids: list[UUID]) -> dict:
 
     owners = []
     for character in characters:
-        owners.append((CHARACTER_OWNER, character.system_id, character.photo_file))
-        owners.extend(
-            (IDENTITY_OWNER, identity.system_id, identity.photo_file)
-            for identity in character.identities
-        )
+        owners.extend(character_owners(character))
 
     released = release_owner_images(db, owners, keep_uploads=True)
     for character in characters:

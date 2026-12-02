@@ -27,6 +27,7 @@ from app.services.domain.character_identities import (
     identity_response,
 )
 from app.services.domain.entity_photos import character_media
+from app.services.domain.image_release import IDENTITY_OWNER, release_owner_images
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.resolver import (
     Viewer,
@@ -209,6 +210,9 @@ def delete_identity(
 
     `castings` is the count the confirmation showed and is required, as on
     character delete: a count that moved underneath the dialog is 409.
+
+    Its images go with it, as a character's do
+    (image_release.release_owner_images).
     """
     identity = _load(db, admin, system_id)
     actual = identity_casting_count(db, system_id)
@@ -218,7 +222,11 @@ def delete_identity(
             detail=f"This identity now has {actual} cast rows, not {castings}. Reload and confirm again.",
         )
     fold_into_main(db, identity)
+    released = release_owner_images(
+        db, [(IDENTITY_OWNER, identity.system_id, identity.photo_file)], keep_uploads=True
+    )
     log_deleted_record(db, identity, "Character Identity")
     db.delete(identity)
     db.commit()
+    released.delete()
     return {"status": "success", "castings_folded": actual}

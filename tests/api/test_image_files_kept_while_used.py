@@ -290,6 +290,118 @@ def test_publisher_delete_keeps_a_logo_file_another_record_uses(
     assert key not in deleted_files["covers"]
 
 
+def _person(db):
+    person = models.Person(system_id=uuid.uuid4(), name_en="Gone Person")
+    db.add(person)
+    db.flush()
+    person.photo_file = f"staff/{person.system_id}.jpg"
+    db.commit()
+    return person
+
+
+def _character(db):
+    character = models.Character(system_id=uuid.uuid4(), name_en="Gone Character")
+    db.add(character)
+    db.flush()
+    character.photo_file = f"character/{character.system_id}.jpg"
+    identity = models.CharacterIdentity(
+        system_id=uuid.uuid4(), character_id=character.system_id, name_en="Alter Ego"
+    )
+    db.add(identity)
+    db.flush()
+    identity.photo_file = f"character-identity/{identity.system_id}.jpg"
+    db.commit()
+    return character, identity
+
+
+def test_person_delete_removes_its_photo_file_and_attached_download(
+    owner_client, db_session, deleted_files
+):
+    person = _person(db_session)
+    download = _image(db_session, f"covers/staff/{person.system_id}.jpg")
+    _attach(db_session, download, "staff", person.system_id)
+    db_session.commit()
+
+    response = owner_client.delete(f"/api/person/{person.system_id}?credits=0")
+
+    assert response.status_code == 200
+    assert f"staff/{person.system_id}.jpg" in deleted_files["covers"]
+    assert db_session.query(models.ImageAttachment).count() == 0
+    assert db_session.get(models.Image, download.system_id) is None
+
+
+def test_person_delete_keeps_a_photo_file_another_record_uses(
+    owner_client, db_session, deleted_files
+):
+    person = _person(db_session)
+    key = person.photo_file
+    _anime(db_session, cover=key, name="Borrower")
+
+    owner_client.delete(f"/api/person/{person.system_id}?credits=0")
+
+    assert key not in deleted_files["covers"]
+
+
+def test_character_delete_removes_its_and_its_identities_photo_files(
+    owner_client, db_session, deleted_files
+):
+    character, identity = _character(db_session)
+    keys = [character.photo_file, identity.photo_file]
+
+    response = owner_client.delete(f"/api/character/{character.system_id}?castings=0")
+
+    assert response.status_code == 200
+    assert sorted(deleted_files["covers"]) == sorted(keys)
+
+
+def test_character_delete_keeps_a_photo_file_a_cast_photo_uses(
+    owner_client, db_session, deleted_files
+):
+    character, identity = _character(db_session)
+    other, _ = _character(db_session)
+    anime = _anime(db_session, name="Cast Elsewhere")
+    db_session.add(
+        models.CharacterCasting(
+            character_id=other.system_id,
+            media_type="anime",
+            entry_id=anime.system_id,
+            photo_file=character.photo_file,
+        )
+    )
+    db_session.commit()
+    character_key, identity_key = character.photo_file, identity.photo_file
+
+    owner_client.delete(f"/api/character/{character.system_id}?castings=0")
+
+    assert character_key not in deleted_files["covers"]
+    assert identity_key in deleted_files["covers"]
+
+
+def test_identity_delete_removes_its_photo_file(owner_client, db_session, deleted_files):
+    _, identity = _character(db_session)
+    key = identity.photo_file
+
+    response = owner_client.delete(
+        f"/api/character-identity/{identity.system_id}?castings=0"
+    )
+
+    assert response.status_code == 200
+    assert deleted_files["covers"] == [key]
+
+
+def test_identity_delete_keeps_a_photo_file_another_record_uses(
+    owner_client, db_session, deleted_files
+):
+    character, identity = _character(db_session)
+    key = identity.photo_file
+    character.photo_file = key
+    db_session.commit()
+
+    owner_client.delete(f"/api/character-identity/{identity.system_id}?castings=0")
+
+    assert key not in deleted_files["covers"]
+
+
 # --- Remove, forced delete, orphan sweep ----------------------------------------
 
 

@@ -155,3 +155,28 @@ def test_a_download_a_column_still_names_is_kept(revision, without_key, sample_a
 
     db.expire_all()
     assert db.get(models.Image, named) is not None
+
+
+def test_data_history_keeps_only_the_kinds_still_recorded(revision, db_session):
+    """
+    Rows of kinds Data History no longer records go; groups, media entries
+    and entities stay - the kept rows are what make the delete bite.
+    """
+    dropped = [
+        "Order", "Watch Order", "Note", "Meme", "Quote", "Plan Next",
+        "System Options", "Resource", "Media Relation", "Game Choice Node",
+        "Game Choice Edge",
+    ]
+    kept = [
+        "Collection", "Franchise", "Series", "Anime", "H-Game", "Person",
+        "Character", "Character Identity", "Studio", "Publisher",
+    ]
+    for kind in dropped + kept:
+        db_session.add(models.DeletedRecord(type=kind, name_cn=f"gone {kind}"))
+    db_session.flush()
+
+    removed = revision.delete_unrecorded_history(db_session.connection())
+
+    assert removed == len(dropped)
+    remaining = sorted(t for (t,) in db_session.query(models.DeletedRecord.type))
+    assert remaining == sorted(kept)

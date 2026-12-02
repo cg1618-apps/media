@@ -744,7 +744,7 @@ System page's **Remove Uncast Characters** sweeps them up
   elsewhere. A removed character's identities do go with it, because
   `character_identity.character_id` cascades.
 - **Images go with their owners** (`image_release.release_owner_images`,
-  which studio and publisher delete also use). For the character and each of
+  which person, character, identity, studio and publisher delete also use). For the character and each of
   its identities, every image attachment is removed. An uploaded image stays
   in the library. A downloaded one is deleted with its file. The owner's own
   download, `character/<id>.jpg` or `character-identity/<id>.jpg`, is also
