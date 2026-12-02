@@ -16,7 +16,7 @@ this revision introduced, and nothing that existed before it, so it is not
 marked irreversible.
 
 Revision ID: f1m2fieldmark3
-Revises: a1l2rework3
+Revises: u1q2relaxed3
 Create Date: 2026-12-02 00:00:00.000000
 
 """
@@ -29,7 +29,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "f1m2fieldmark3"
-down_revision: Union[str, Sequence[str], None] = "a1l2rework3"
+down_revision: Union[str, Sequence[str], None] = "u1q2relaxed3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
