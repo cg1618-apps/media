@@ -45,9 +45,10 @@ class Note(Base):
     Columns a shape does not use stay null; this is one table on purpose, so
     adding a section costs a registry entry rather than a migration.
 
-    The owner is four nullable foreign keys with a CHECK that exactly one is
-    set: `media_id` for any of the nine media types, and one column each for
-    collection, franchise and series. No single FK can span them, because
+    The owner is nine nullable foreign keys with a CHECK that exactly one is
+    set: `media_id` for any of the twelve media types, and one column each for
+    collection, franchise, series, studio, publisher, person, character and
+    identity. No single FK can span them, because
     `media.system_id` cannot hold a franchise id. `owner_type` and `owner_id`
     survive as read-only Python properties derived from whichever column is
     set, so every existing caller keeps working - and, being properties rather
@@ -66,9 +67,10 @@ class Note(Base):
     )
 
     # --- Linkage ---
-    # A note's owner is any of the twelve OWNER_TABLES keys - the nine media
-    # types plus collection, franchise and series - and media.system_id cannot
-    # hold a franchise id, so no single FK can span them. Four nullable FKs
+    # A note's owner is any of the twenty NOTE_OWNER_TABLES keys - the twelve
+    # media types, collection, franchise and series, and studio, publisher,
+    # person, character and identity - and media.system_id cannot hold a
+    # franchise id, so no single FK can span them. Nine nullable FKs
     # with a CHECK that exactly one is set is what makes every owner cascade;
     # the alternative, an `entity` supertable spanning media and the tiers, was
     # rejected in the design spec because it could hold nothing but an id.

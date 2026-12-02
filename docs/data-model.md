@@ -692,7 +692,7 @@ Deliberately **not** a `media_source` row. "Where can I watch this" and "which
 storefront do I own this on" look alike at one field, but a copy carries six
 more (ownership, format, acquisition, price paid, currency, date) and at that
 size it is a purchase record, not a source. Putting it on `media_source` would
-mean six columns meaning nothing for the other eight media types. And
+mean six columns meaning nothing for the other eleven media types. And
 `game_id` is a real foreign key rather than the polymorphic `(media_type,
 entry_id)` pair the other child tables use. It points at `media.system_id`,
 which every entry shares with its detail row, so one FK covers game and h-game
@@ -1026,9 +1026,9 @@ once already (`TV.jsx`/`Cartoon.jsx` read `original_source`, which is
 
 Two tables, and the reason there are two.
 
-`user_media_list` is **one wide, null-heavy table** rather than ten per-type
-ones. That was the accepted trade and it is not worth relitigating: ten
-tables would mean ten models, ten migrations, ten joins in every list
+`user_media_list` is **one wide, null-heavy table** rather than twelve per-type
+ones. That was the accepted trade and it is not worth relitigating: twelve
+tables would mean twelve models, twelve migrations, twelve joins in every list
 query, and a `media_type` switch at every call site - to buy column-level
 tidiness on a table nobody queries by column. One table means one join, one
 service (`app/services/domain/user_list.py`), and `LIST_FIELDS` as the single
@@ -3093,7 +3093,7 @@ type added without them.
 
 ## Cross-table references without foreign keys
 
-Ten entry tables each have their own `system_id` space, so a bare UUID would
+Twelve entry tables each have their own `system_id` space, so a bare UUID would
 be ambiguous — except that the `media` supertable makes a media entry's id
 unique across all twelve, and six tables hold a real `media_id` FK instead of a
 pair. `media_relation` keeps its two pairs, but each is a composite FK onto

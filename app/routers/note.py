@@ -1,14 +1,16 @@
 """
 routers/note.py
 Handles all operations for Notes - the structured commentary attached to a
-media entry or to a collection, franchise or series.
+media entry, to a collection, franchise or series, or to a studio, publisher,
+person, character or identity.
 
-A note names its owner with one of four foreign keys - `media_id` for any of
-the nine media types, plus one column each for collection, franchise and series
-- because no single FK spans the twelve owner tables. The API still speaks the
-(owner_type, owner_id) pair: `_owner_filters` and `_owner_columns` translate it
-in one place, and resolution goes through OWNER_TABLES rather than the
-entry-only MEDIA_TABLES.
+A note names its owner with one of nine foreign keys - `media_id` for any of
+the twelve media types, plus one column each for collection, franchise, series,
+studio, publisher, person, character and identity - because no single FK spans
+the twenty owner tables. The API still speaks the (owner_type, owner_id) pair:
+`_owner_filters` and `_owner_columns` translate it in one place, and an owner
+type is checked against NOTE_OWNER_TABLES rather than the entry-only
+MEDIA_TABLES.
 
 Every write is validated against app/utils/note_sections.NOTE_SECTIONS, which
 is the authority on what a section is. That is the point of the table: the

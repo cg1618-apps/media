@@ -2,8 +2,8 @@
 One place that answers "what is this entry called?".
 
 media.display_name is denormalized: it is derived from the detail table's
-*_name_* columns and stored on media so that a search across all nine types is
-one indexed query instead of a nine-way UNION. Denormalized state needs one
+*_name_* columns and stored on media so that a search across all twelve types
+is one indexed query instead of a twelve-way UNION. Denormalized state needs one
 producer, and this is it - the backfills and the write hook both call this, so
 they cannot disagree.
 

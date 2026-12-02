@@ -1,7 +1,7 @@
 """
 Reading and writing one user's list row.
 
-Step 1 moved the personal columns off the nine detail tables into
+Step 1 moved the personal columns off the detail tables into
 user_media_list. The response schemas did not change - AnimeResponse still
 declares watching_status, my_rating and ep_fin - so something has to put those
 values back on the ORM instance before it is serialized, and take them back off
