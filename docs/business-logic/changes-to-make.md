@@ -12,6 +12,9 @@
 - [ ] **Check "Franchises without a type"** (R1, P3): Control Center check listing untyped franchises, linking to Modify; count in Calculate All's report
 - [ ] **Series tab's new-franchise dialog: no type pre-ticked** (P1): today Anime is pre-ticked; at least one type must be ticked before it saves
 - [ ] **Check "Empty franchises and series"** (R1, P3): Control Center check listing every franchise and series with no entries, linking to Modify; nothing deleted automatically; counts in Calculate All's report
+- [ ] **Series name unique within its franchise** (R2): refuse a series sharing any name (ignoring case; each Alt piece) with another series in its franchise, on Add, Modify, direct saves (422); Pull skips and reports the row; check existing data first
+- [ ] **Option value unique per category ignoring case and spaces** (R2): constraint on category + lower(trim(value)), as `uq_system_option_alias_normalised`; replaces `uq_system_option_value`; check existing data first
+- [ ] **Drop the person, studio, publisher name constraints** (R2): `uq_person_name`, `uq_studio_name`, `uq_publisher_name` (four names together) removed; Find Duplicates and Merge remain
 
 ## Docs
 

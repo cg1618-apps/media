@@ -2,10 +2,9 @@
 
 ## What the system refuses
 
-- Server: never refuses a duplicate entry, franchise or series name
+- Server: never refuses a duplicate entry or franchise name; refuses a series sharing any name (ignoring case; each Alt piece counts) with another series in its franchise, on every path (Pull: row skipped, reported)
 - Database (unique constraints):
-  - Same four names on a person, studio or publisher
-  - Option value per category
+  - Option value per category (ignoring case, spaces)
   - Username (ignoring case)
   - Role name
   - Option alias per option + source + value (ignoring case, spaces)
@@ -18,6 +17,7 @@
   - Voice per person in a cast row
   - Image by checksum
   - Public id per kind
+- Person, studio, publisher names: no database rule; Find Duplicates and Merge (R10) only
 
 ## What counts as a duplicate
 
@@ -58,7 +58,4 @@ Corrected from the inventory: merged ratings move per account (R10)
 2. **Warning and Find Duplicates disagree**: warning covers 4 of 12 types (Anime, Anime Movie, Movie, TV Show), compares one name against existing EN/CN only (no Alt, no franchise, series, season) — rec: one duplicate key; Add and Modify warn on every type with the Find Duplicates key (table above)
 3. **Find Duplicates skips entries and series with no franchise** (`_with_franchise` in `app/services/domain/duplicates.py`) — rec: compare them too, a blank franchise counting as equal
 4. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R10) — rec: collections by any name; characters by any name + same franchise
-5. **Same-named series allowed in one franchise**, but a typed series name is now matched within the franchise (R1), so two such series make it ambiguous — rec: refuse a series sharing any name (ignoring case, each Alt piece) with another series in its franchise, on every path (Pull: row skipped, reported); franchise names stay unrefused (Find Duplicates flags them)
-6. **"Merged ratings move per account" line** belongs to R10, not R2 — rec: move it there
-7. **Option value unique per category is case-sensitive** (`uq_system_option_value` in `app/models/system.py`), while Find Duplicates compares options ignoring case — rec: make the constraint ignore case and spaces, as the alias one does (`uq_system_option_alias_normalised`: lower + trim)
-8. **Person, studio, publisher name constraint only stops an exact repeat of all four names** (`uq_person_name`, `uq_studio_name`, `uq_publisher_name`: EN, CN, JP, Alt together, nulls not distinct): "Yuki" vs "Yuki" + a CN name passes; two real people with identical names are refused — rec: keep it as the backstop for one name being created twice at once; Find Duplicates + Merge stay the duplicate rule
+5. **"Merged ratings move per account" line** belongs to R10, not R2 — rec: move it there
