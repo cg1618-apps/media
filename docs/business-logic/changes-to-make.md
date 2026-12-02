@@ -3,7 +3,7 @@
 ## Code
 
 - [ ] **Group needs at least one name on the server** (R5): refuse a collection, franchise or series with every name blank on Add, Modify and any direct save (422), as media entries and people already are; Pull reports and skips such a row; check existing data first
-- [ ] **Comic search name EN first** (R5): stored search name for Comic tries EN, CN, Alt (today CN, EN, Alt), as its detail page and library sort; recompute the stored names
+- [ ] **One display order and one sort order for names** (R5): display (detail page title, stored search name, group pages, series on cards and pickers, library franchise column) CN, EN, Roman, Alt, JP, KR; sort (every title and series sort) EN, Roman, CN, Alt, JP, KR; Comic displays in sort order; one definition shared by server and browser; recompute the stored search names
 
 
 ## Docs

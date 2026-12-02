@@ -6,24 +6,27 @@
 
 ## Which name a media entry shows
 
+- Display order — detail page title, stored search name: CN, EN, Roman, Alt, JP, KR (decided)
+- Sort order — library and every title sort: EN, Roman, CN, Alt, JP, KR (decided)
+- Comic: sort order for display too (decided)
+- First filled name is used; names a type lacks are skipped (Movie, TV Show, Cartoon, Comic: no Roman or JP; H-Comic: no Roman)
+- Stored search name: one per media entry, so one search covers all 12 types
+- Latin before CJK whatever the browser language
+- Today each place tries its own order:
+
 | Type | Detail page title | Stored search name | Library sorted by |
 | --- | --- | --- | --- |
 | Anime, Anime Movie, Manga, Book, Game | CN, EN, Alt, Roman, JP | CN, EN, Roman, JP, Alt | EN, Roman, CN, Alt, JP |
 | Movie, TV Show, Cartoon | CN, EN, Alt | CN, EN, Alt | EN, CN, Alt |
-| Comic | EN, CN, Alt | EN, CN, Alt (decided; today CN, EN, Alt) | EN, CN, Alt |
+| Comic | EN, CN, Alt | CN, EN, Alt | EN, CN, Alt |
 | H-Comic | CN, EN, Alt, JP, KR | CN, EN, Alt, JP, KR | EN, CN, Alt, JP, KR |
 | H-Game, Hentai | CN, EN, Alt, Roman, JP | CN, EN, Roman, JP, Alt | EN, Roman, CN, Alt, JP |
 
-- Each cell = names in the order tried; the first filled one is used
-- Movie, TV Show, Cartoon have no Roman or JP name
-- Stored search name: one per entry, so one search covers all 12 types
-- Title sorts: English name first; Latin before CJK whatever the browser language
-
 ## Which name a collection, franchise or series shows
 
-- Collection, franchise, series pages: CN, EN, Alt, Roman, JP
-- Series on cards and in pickers: CN, EN, Alt, else "Unknown Series"; series sorted by EN, CN, Alt
-- Library franchise column: CN, EN, Roman, else "Unknown"
+- Collection, franchise, series pages, series on cards and in pickers, library franchise column: display order; series sorted by sort order (decided)
+- Today: pages CN, EN, Alt, Roman, JP; series on cards and in pickers CN, EN, Alt; series sorted by EN, CN, Alt; library franchise column CN, EN, Roman
+- No name → "Unknown Series" (series on cards and in pickers) / "Unknown" (library franchise column)
 - Order with no name → "Untitled Order"; order section → "Untitled Section"
 
 ## Which name a person, studio, publisher or character shows
@@ -39,7 +42,5 @@
 - Cast row shows: name = credited name, else identity's, else character's
 
 ## Found while checking
-
-1. **Name order differs by where the name is shown**: detail page, search name, library sort, series on cards and pickers, library franchise column each try names in a different order; Alt 3rd on the page, last in search; series on cards and pickers skip Roman and JP — rec: one order per type (the detail page's), shared by server and browser, sort included
 
 Corrected from the inventory: the statistics franchise-name order was not found on dev (the library franchise column is the outlier).
