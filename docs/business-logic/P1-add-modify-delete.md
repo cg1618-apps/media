@@ -68,16 +68,19 @@
 - Cancel or failure after the franchise was created: franchise kept, form points at it, entry not saved; saving again asks only about the series
 - Modify's Series tab, franchise typed: franchise dialog with EN = the typed text, no type pre-ticked; at least one type must be ticked
 
-## Duplicate warning on Add
+## Duplicate warning on Add and Modify
 
-- Add page warning "Potential Duplicate": Anime, Anime Movie, Movie, TV Show only; the entry's first EN or CN name compared with every EN / CN name of that type, ignoring case, spaces, punctuation
+- Every entry type, on Add and Modify (R2)
+- Every name of the record (EN, CN, each Alt piece) against every name of the other entries of its type; ignoring case, spaces, punctuation
+- Nothing else compared (franchise, season…): the full duplicate key stays with Find Duplicates (P3)
+- Match → "Potential Duplicate" popup listing the matching entries with franchise and season; Proceed Anyway or Cancel; nothing refused
 
 ## Add: pressing Append Entry (entry types)
 
 1. Cast check (types with a cast): a cast row with no identity picked → refused
 2. Exclusive-source check (Anime, Anime Movie): platform must be a Main Source marked Available
 3. Type's required fields checked (per-type table below)
-4. Duplicate warning (4 types; above); Cancel stops the save
+4. Duplicate warning (above); Cancel stops the save
 5. Franchise / series creation dialogs when the typed name is new (above); Cancel stops the save
 6. New credit and tag values added to their vocabularies (before the create on Book, Comic, Game, H-Comic, H-Game, Hentai; after it on the rest)
 7. Create request (server steps below)
@@ -238,7 +241,7 @@
 2. **Franchise dialog ignores the typed text**: names come from the entry — rec: typed text in EN (Latin) or CN (CJK), the rest from the entry
 3. **Blank franchise silently matched or created** (Movie / TV Show on Add, every type on Modify) — rec: keep matching by name; ask through the franchise dialog before creating one
 4. **Anime Movie: new franchise typed Anime, picker offers Anime Movie-typed** — a franchise created here is not offered next time — rec: picker also offers Anime-typed
-5. **Add duplicate warning on 4 types, page-loaded list only** — rec: every entry type + franchise, series, collection; checked on the server against the type's key
+5. **No duplicate warning for franchise, series, collection** (entries decided: quick name check, above) — rec: the same quick name check on their Add and Modify; a series sharing a name in its franchise is already refused (R2)
 6. **Add writes content labels before the cast and Autofill**: a label the current mode lacks hides the new entry → the cast save answers not found and is lost; Autofill runs but its re-read fails, shown as "autofill failed"; no confirm on Add — rec: labels last, with Modify's confirm, as Modify does
 7. **Vocabulary values created in two orders**: before the create on 6 types, after on 6 → a refused create leaves new values behind on the first 6 — rec: after the entry saves, on every type
 8. **Modify checks nothing Add requires**: an entry saves with every name blank; Anime EP Finished above EP Total accepted — rec: the same required checks on both pages, and on the server

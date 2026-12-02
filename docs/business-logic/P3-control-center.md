@@ -311,7 +311,8 @@
 ## Find Duplicates
 
 - Read-only, not logged: two records flagged when they are duplicates by the key (R2); A = B and B = C → one group A, B, C; gated rows hidden from a viewer who cannot see them
-- Never checks: entries without a franchise (except Anime), untyped franchises, series without a franchise, collections, characters
+- Also checks entries and series without a franchise, collections, characters (R2)
+- Never checks: untyped franchises
 
 ## Which runs are refused while another runs
 
@@ -425,7 +426,7 @@
 24. **Price checks need manage.pipelines but read the caller's copies**: the admin account always sees nothing; a member with copies cannot run them — rec: move both to the member's own Statistics game spend page
 25. **H-Game price rows hidden in the browser only** — rec: filter on the server by the viewer's types
 26. **Exchange-rate refusal reason dropped** — rec: show the server's message
-27. **Find Duplicates misses** entries without a franchise (except Anime), untyped franchises, series without a franchise, collections, characters — rec: check all; without a franchise, compare by name + the key's other parts
+27. **Find Duplicates misses untyped franchises** (entries, series without a franchise, collections, characters decided: R2) — rec: compare an untyped franchise by name against every franchise
 28. **No server lock on Fill, Replace, Calculate, Clean Orphans**: a second tab or account runs them at once, or during a Pull; Clean Orphans can scan a sheet a Backup is half-way through — rec: one pipeline lock for Fill / Replace / Calculate, refused with a yellow toast as Backup and Pull are; Clean Orphans refused while a Backup or Pull runs
 29. **Replace with nothing to replace leaves the page hanging**: "Initiating connection…", no toast, no log reload — rec: treat it as a finished run
 30. **A toast per type under Fill All / Replace All**: about fifteen green toasts in one Fill All — rec: one toast at the end of the run

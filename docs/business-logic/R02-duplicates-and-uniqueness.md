@@ -20,7 +20,7 @@
 
 ## What counts as a duplicate
 
-- Duplicate key (as Find Duplicates [P3] uses it): two records flagged when they share a name (ignoring case; each Alt piece counts) and every field in the table's right column is equal
+- Duplicate key (as Find Duplicates [P3] uses it): two records flagged when they share a name (ignoring case; each Alt piece counts) and every field in the table's right column is equal; a blank franchise or series counts as equal, so entries and series with no franchise are compared too
 
 | Record type | Must also be equal |
 | --- | --- |
@@ -38,23 +38,14 @@
 | H-Game | Franchise, series, game type, main flag, series number |
 | Franchise | Each of its types |
 | Series | Franchise |
+| Collection | Nothing else |
+| Character | A franchise in common (through the entries it is cast in) |
 | Option | Category + value, ignoring case |
 | Person, studio, publisher | Any name equal after folding width, case, spaces |
 
 - Duplicates fixed by Merge (R11): entries (same type), collections, franchises, series, characters, people, studios, publishers
 
-## Duplicate warning on Add and Modify: a quick name check
+## Duplicate warning on Add and Modify
 
-- Every type, on Add and Modify
-- Every name of the record (EN, CN, each Alt piece) against every name of the other entries of its type; ignoring case, spaces, punctuation
-- Nothing else compared (franchise, season…): the full duplicate key stays with Find Duplicates
-- Match → "Potential Duplicate" popup listing the matching entries with franchise and season; Proceed Anyway or Cancel; nothing refused
+- Quick name check on every type; nothing refused; details in P1
 
-Corrected from the inventory: merged ratings move per account (R11)
-
-## Found while checking
-
-1. **Duplicate warning is page behaviour, not a rule** (today on Add only, `frontend/src/pages/admin/Add.jsx`) — rec: move it to P1
-2. **Find Duplicates skips entries and series with no franchise** (`_with_franchise` in `app/services/domain/duplicates.py`) — rec: compare them too, a blank franchise counting as equal
-3. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R11) — rec: collections by any name; characters by any name + same franchise
-4. **"Merged ratings move per account" line** belongs to R11, not R2 — rec: move it there

@@ -19,6 +19,7 @@
 - [ ] **Merge for entries, collections, franchises, series** (R2, R11): fixes their duplicates as people's are; what moves per R11 once decided
 - [ ] **Duplicate key: more fields must be equal** (R2, `app/services/domain/duplicates.py`): Anime Movie + release type; Movie + main flag (`is_main`), movie type; TV Show + airing type, region; Cartoon + airing type; Manga + region; Book + region, type, version
 - [ ] **Duplicate warning: every type, Add and Modify** (R2): today Add only, Anime / Anime Movie / Movie / TV Show, one name; becomes every name of the record (EN, CN, each Alt piece) against every name of other entries of its type, ignoring case, spaces, punctuation; popup lists the matches with franchise and season; Proceed Anyway or Cancel
+- [ ] **Find Duplicates: more records** (R2, P3): entries and series with no franchise compared (a blank franchise / series counts as equal); collections by any name; characters by any name + a franchise in common through their casts
 
 ## Docs
 
