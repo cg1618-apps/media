@@ -38,7 +38,7 @@ reads the cleaned tables as it read the old ones, so the revision is not
 marked irreversible.
 
 Revision ID: c1a2stcascade3
-Revises: u1q2relaxed3
+Revises: f1m2fieldmark3
 Create Date: 2026-12-02 00:00:00.000000
 
 """
@@ -51,7 +51,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c1a2stcascade3"
-down_revision: Union[str, Sequence[str], None] = "u1q2relaxed3"
+down_revision: Union[str, Sequence[str], None] = "f1m2fieldmark3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
