@@ -146,8 +146,7 @@ cell - an entry tab's credit and tag cells name `Person`, `Studio`,
 `Publisher` and `System Options`, and the Character tab's tag cells `System
 Options`. `tests/api/test_sheet_restore_order.py` holds the declarations to
 the models: every foreign key onto another tab's table is declared, nothing
-else is except those cell links and a casting's FK-less `(media_type,
-entry_id)` pair, every declared parent restores first, and every column a
+else is except those cell links, every declared parent restores first, and every column a
 link names is one Backup writes. The one foreign key left undeclared is
 `collection.cover_franchise_id`, which points forward (collection and
 franchise cite each other). The area Pull reads the same declarations
@@ -488,6 +487,10 @@ skipped and named in `unresolved_refs`, and an empty order is skipped.
 here are skipped and named in `unresolved_refs`
 (`_missing_relation_endpoint`): both ends are foreign keys onto `media`, so
 writing one would roll back every relation in the tab at its commit.
+**`Character Casting`** and **`Character Casting Voice`** rows whose
+`(media_type, entry_id)` names no media entry here are skipped and named in
+`unresolved_refs` the same way (`_missing_cast_entry`): a cast row's pair is
+`fk_casting_media` onto `media`, and a voice's is a key onto its cast row.
 
 **The Note tab's owner columns** are every owner column of `note`, the five
 entity columns (`studio_id`, `publisher_id`, `person_id`, `character_id`,

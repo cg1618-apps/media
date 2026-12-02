@@ -8,7 +8,8 @@ import logging
 from datetime import date
 from typing import Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm.exc import UnmappedInstanceError
 from tenacity import RetryError
 
 from app.config import settings
@@ -48,6 +49,7 @@ from app.services.integrations.igdb import fetch_igdb_game, fetch_igdb_id_by_slu
 from app.services.integrations.image_manager import (
     cover_needs_download,
     download_cover_image,
+    download_stem,
 )
 from app.services.integrations.imdb import (
     fetch_omdb_season,
@@ -331,9 +333,7 @@ def autofill_anime_from_mal(
             cover_needs_download(anime.cover_image_file, "anime", str(anime.system_id))
             and j_data.get("cover_image_url")
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "anime", str(anime.system_id)
-            )
+            key = _download_cover(anime, "anime", j_data.get("cover_image_url"))
             if key:
                 anime.cover_image_file = key
 
@@ -377,9 +377,7 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
             cover_needs_download(hentai.cover_image_file, "hentai", str(hentai.system_id))
             and j_data.get("cover_image_url")
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "hentai", str(hentai.system_id)
-            )
+            key = _download_cover(hentai, "hentai", j_data.get("cover_image_url"))
             if key:
                 hentai.cover_image_file = key
 
@@ -433,9 +431,7 @@ def autofill_h_comic_from_mal(h_comic, db: Session = None) -> None:
             cover_needs_download(h_comic.cover_image_file, "h-comic", str(h_comic.system_id))
             and j_data.get("cover_image_url")
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "h-comic", str(h_comic.system_id)
-            )
+            key = _download_cover(h_comic, "h-comic", j_data.get("cover_image_url"))
             if key:
                 h_comic.cover_image_file = key
 
@@ -517,9 +513,7 @@ def autofill_anime_movie_from_mal(
             and j_data.get("cover_image_url")
 
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "anime-movie", str(anime_movie.system_id)
-            )
+            key = _download_cover(anime_movie, "anime-movie", j_data.get("cover_image_url"))
             if key:
                 anime_movie.cover_image_file = key
 
@@ -588,9 +582,7 @@ def autofill_manga_from_mal(
             and j_data.get("cover_image_url")
 
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "manga", str(manga.system_id)
-            )
+            key = _download_cover(manga, "manga", j_data.get("cover_image_url"))
             if key:
                 manga.cover_image_file = key
 
@@ -654,9 +646,7 @@ def autofill_book_from_mal(
             and j_data.get("cover_image_url")
 
         ):
-            key = download_cover_image(
-                j_data.get("cover_image_url"), "book", str(book.system_id)
-            )
+            key = _download_cover(book, "book", j_data.get("cover_image_url"))
             if key:
                 book.cover_image_file = key
 
@@ -715,9 +705,7 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
             and ol_data.get("cover_image_url")
 
         ):
-            key = download_cover_image(
-                ol_data.get("cover_image_url"), "book", str(book.system_id)
-            )
+            key = _download_cover(book, "book", ol_data.get("cover_image_url"))
             if key:
                 book.cover_image_file = key
 
@@ -772,13 +760,30 @@ def _fill(entry, field: str, value) -> None:
         setattr(entry, field, value)
 
 
+def _download_cover(record, owner_type: str, url: Optional[str]) -> Optional[str]:
+    """
+    Download `url` as this record's image, returning the key to store on it.
+
+    The file is the record's own `<owner_type>/<id>.jpg` unless another record
+    uses that file, when it is a fresh name (image_manager.download_stem): a
+    download never changes the picture another record shows. Every autofill
+    downloads through here.
+    """
+    try:
+        db = object_session(record)
+    except UnmappedInstanceError:
+        db = None
+    stem = download_stem(db, owner_type, record.system_id)
+    return download_cover_image(url, owner_type, stem)
+
+
 def _cover_missing(entry, owner_type: str) -> bool:
     return cover_needs_download(entry.cover_image_file, owner_type, str(entry.system_id))
 
 
 def _fill_cover(entry, owner_type: str, url: Optional[str]) -> None:
     if url and _cover_missing(entry, owner_type):
-        key = download_cover_image(url, owner_type, str(entry.system_id))
+        key = _download_cover(entry, owner_type, url)
         if key:
             entry.cover_image_file = key
 
@@ -1168,9 +1173,7 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
             and cv_data.get("cover_image_url")
 
         ):
-            key = download_cover_image(
-                cv_data.get("cover_image_url"), "comic", str(comic.system_id)
-            )
+            key = _download_cover(comic, "comic", cv_data.get("cover_image_url"))
             if key:
                 comic.cover_image_file = key
 
@@ -1229,9 +1232,7 @@ def autofill_studio_from_mal(studio: Studio) -> None:
             cover_needs_download(studio.logo_file, "studio", str(studio.system_id))
             and j_data.get("logo_url")
         ):
-            key = download_cover_image(
-                j_data.get("logo_url"), "studio", str(studio.system_id)
-            )
+            key = _download_cover(studio, "studio", j_data.get("logo_url"))
             if key:
                 studio.logo_file = key
 
@@ -1263,7 +1264,7 @@ def _fill_person_photo(person: Person, photo_url: Optional[str]) -> None:
     """Downloads the photo when the person has none. Done last by each
     autofill, so a download failure cannot cost the cheap columns."""
     if cover_needs_download(person.photo_file, "staff", str(person.system_id)) and photo_url:
-        key = download_cover_image(photo_url, "staff", str(person.system_id))
+        key = _download_cover(person, "staff", photo_url)
         if key:
             person.photo_file = key
 
@@ -1389,9 +1390,7 @@ def autofill_character_from_mal(character: Character) -> None:
             )
             and c_data.get("photo_url")
         ):
-            key = download_cover_image(
-                c_data["photo_url"], "character", str(character.system_id)
-            )
+            key = _download_cover(character, "character", c_data["photo_url"])
             if key:
                 character.photo_file = key
 
@@ -1427,7 +1426,7 @@ def _fill_game_cover(game, image_url) -> None:
     owner_type = _game_owner_type(game)
     if not cover_needs_download(game.cover_image_file, owner_type, str(game.system_id)):
         return
-    key = download_cover_image(image_url, owner_type, str(game.system_id))
+    key = _download_cover(game, owner_type, image_url)
     if key:
         game.cover_image_file = key
 

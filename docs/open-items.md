@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -233,7 +233,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Item | Where |
 |---|---|
 | Shutdown dies when stdout is not UTF-8 — one `print()` of an emoji, with nothing catching it. The startup half of this is closed: the seeding handler logs with `%s` through `logging`, which never lets an emit failure propagate | `app/main.py`, the `print` after `yield` in `lifespan` |
-| `delete_studio` never calls `delete_cover_image`, so a studio logo leaks; publisher does it correctly | `app/routers/studio.py` |
 | `_STRIPPED` holds a stray backslash. `"\/"` is not an escape in Python, so the backslash survives and `clean_string` strips a character the JS `cleanString` it is kept "character-for-character in step with" does not. Warns today, and is a `SyntaxError` in a future Python | `app/services/domain/search.py:39` |
 | A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/external-sources/google-sheets.md`, Pull All; `app/routers/character.py` merge |
 | A Pull fails with `duplicate key value violates unique constraint "uq_character_casting"` when the sheet's casting for an entry was rebuilt under new row ids while this database still holds the old rows: Pull writes the sheet's rows before removing local ones, so the same character-in-entry exists twice for a moment. Seen pulling production onto the company machine, on a book whose casting production had re-saved. Until Pull removes the local rows of a re-cast entry first, delete that entry's local casting rows (or rebuild the database from the sheet) before pulling | `app/services/pipelines/pull.py`, the Character Casting tab |

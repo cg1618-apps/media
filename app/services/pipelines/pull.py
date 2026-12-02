@@ -1035,6 +1035,34 @@ def _missing_relation_endpoint(db: Session, payload: dict):
     return None
 
 
+def _missing_cast_entry(db: Session, tab_name: str, payload: dict):
+    """
+    A Character Casting or Character Casting Voice row whose (media_type,
+    entry_id) names no media entry here.
+
+    A cast row's pair is a foreign key onto media(system_id, media_type)
+    (fk_casting_media), and a voice's is one onto its cast row, so such a row
+    would raise at the tab's single commit and roll back every row the sheet
+    carries. That happens to a sheet backed up from a database that still
+    held cast rows of deleted media entries, or naming a media entry the
+    other machine has and this one does not. Returns a one-line reason, or
+    None.
+    """
+    media_type = payload.get("media_type")
+    entry_id = payload.get("entry_id")
+    exists = (
+        entry_id is not None
+        and db.query(Media.system_id)
+        .filter(Media.system_id == entry_id, Media.media_type == media_type)
+        .first()
+        is not None
+    )
+    if exists:
+        return None
+    logger.warning("%s: no %s entry %s; row skipped.", tab_name, media_type, entry_id)
+    return f"{tab_name}: its media entry ({media_type}, {entry_id}) is unknown here"
+
+
 def _resolve_owner_columns(db: Session, tab_name: str, payload: dict):
     """
     Turn a Note or Meme row's owner into exactly one of its four FK columns.
@@ -1762,6 +1790,15 @@ def execute_pull_specific(
         # reported, rather than failing every relation at the commit.
         if tab_name == "Media Relation":
             unresolved = _missing_relation_endpoint(db, clean_header_dict)
+            if unresolved is not None:
+                unresolved_refs.append(unresolved)
+                rows_skipped += 1
+                continue
+
+        # So is a cast row, or a voice, of a media entry this database does
+        # not hold.
+        if tab_name in ("Character Casting", "Character Casting Voice"):
+            unresolved = _missing_cast_entry(db, tab_name, clean_header_dict)
             if unresolved is not None:
                 unresolved_refs.append(unresolved)
                 rows_skipped += 1

@@ -216,7 +216,10 @@ label reference and the RBAC pages — never the catalogue editors.
 
 Lists the runs in `data_control_logs` (`GET /api/system/logs`, which leaves
 out the operations of a batch run) and `deleted_record`
-(`GET /api/system/deleted`), each with a per-row delete
+(`GET /api/system/deleted`): the groups, media entries and entities (person,
+character, character identity, studio, publisher) deleted by Delete, a
+merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
+character. Each list has a per-row delete
 (`DELETE /api/system/logs/{id}`, `/deleted/{id}`). Deleted-record rows link
 back to the owning franchise/series where the ids still exist.
 
@@ -1777,7 +1780,7 @@ reads as empty, which would offer to delete a franchise that still holds
 entries. The modal says "Checking what else this would delete…" while that
 completes. Deletion order is the entry, then any orphaned parents the admin
 ticked. Every delete goes through the type's `DELETE` endpoint, which also
-removes cover images, plan rows, credit links and writes a `deleted_record`.
+removes plan rows, credit links, relations, cast rows, image attachments and the cover file (kept while anything else uses it) and writes a `deleted_record`.
 
 **The quote and meme tabs list nothing until asked.** They render
 `QuoteManageTab` and `MemeManageTab` with `mode="delete"`, which query
@@ -1805,7 +1808,8 @@ holding one type, or to everyone on All, then the selected person's whole record
 `PUT` replaces the role set wholesale. The picker searches all four name
 columns, not just the displayed one. The panel mirrors the studio one below:
 credit count, a warning that credits and seiyuu voices are `ON DELETE CASCADE`
-while the characters voiced stay in each cast,
+while the characters voiced stay in each cast (the delete also removes the
+person's photo and gallery, each file kept while anything else uses it),
 **Merge Into Another Person** offered before Delete, and the confirmed credit
 count sent as `?credits=N` so a count that moved while the dialog was open
 comes back as a 409 rather than a silent over-deletion.
@@ -1819,8 +1823,9 @@ therefore offers **Merge Into Another Studio** beside Delete — merge
 repoints the credits onto the survivor first, fills the survivor's blank
 fields from the duplicate, and is the correct fix for a duplicate. Every
 Merge Into Another confirmation says so, and a refused merge shows the
-server's message. Delete itself is two-step (confirm, then execute) and writes no
-`deleted_record`.
+server's message. Delete itself is two-step (confirm, then execute), writes a
+`deleted_record`, and removes the studio's downloaded logo file unless
+anything else uses it.
 
 **Publisher tab (Entity).** The same shape as the studio tab above: a picker
 over `/api/publisher/` showing picture, names and credit count; a warning
@@ -1828,9 +1833,9 @@ that `media_credit.publisher_id` is `ON DELETE CASCADE`, so deleting destroys
 this publisher's *n* credits; **Merge Into Another Publisher**
 (`POST /api/publisher/{keep}/merge` with the selected publisher as
 `source_id`) offered beside Delete as the correct fix for a duplicate; and a
-two-step delete writing no `deleted_record`. The one thing the studio path
-does not do: the publisher `DELETE` endpoint also removes the publisher's logo
-object from GCS — see [../api.md](../api.md#publisher--apipublisher).
+two-step delete writing a `deleted_record` and removing the publisher's
+downloaded logo file unless anything else uses it — see
+[../api.md](../api.md#publisher--apipublisher).
 
 ## /defaults (`FormDefaults.jsx`)
 

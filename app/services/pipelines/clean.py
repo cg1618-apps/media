@@ -249,8 +249,28 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
         model = getattr(models, model_name)
         return db.query(model).filter(model.media_id == media_id).count()
 
+    deleted = {key: count(name) for key, name in _CASCADED}
+    # Cast rows and image attachments name their entry by a (type, id) pair,
+    # not by media_id: cast rows cascade through fk_casting_media, and the
+    # attachments are deleted by the delete itself (image_release).
+    deleted["cast_rows"] = (
+        db.query(models.CharacterCasting)
+        .filter(
+            models.CharacterCasting.media_type == media_row.media_type,
+            models.CharacterCasting.entry_id == media_id,
+        )
+        .count()
+    )
+    deleted["image_attachments"] = (
+        db.query(models.ImageAttachment)
+        .filter(
+            models.ImageAttachment.owner_type == media_row.media_type,
+            models.ImageAttachment.owner_id == media_id,
+        )
+        .count()
+    )
     return {
-        "deleted": {key: count(name) for key, name in _CASCADED},
+        "deleted": deleted,
         "detached": {key: count(name) for key, name in _DETACHED},
     }
 
@@ -515,6 +535,7 @@ def apply_clean(db, items: list[dict]) -> dict:
     """
     import json
 
+    from app.services.domain.image_release import release_media_entry_images
     from app.utils.data_control_utils import log_data_control, log_deleted_record
 
     report = scan_orphans(db)
@@ -526,6 +547,7 @@ def apply_clean(db, items: list[dict]) -> dict:
 
     per_tab: dict[str, int] = {}
     skipped: list[dict] = []
+    released = []
     deleted = 0
 
     for tab in _DELETE_ORDER:
@@ -561,11 +583,22 @@ def apply_clean(db, items: list[dict]) -> dict:
             # together.
             if entry_type:
                 log_deleted_record(db, loggable, entry_type)
+            if tab == "Media":
+                # A media entry deleted here is deleted as Delete deletes one:
+                # its image attachments and cover file go too, each only while
+                # nothing else uses it. The files go after the commit.
+                released.append(
+                    release_media_entry_images(
+                        db, row.media_type, row.system_id, row.cover_image_file
+                    )
+                )
             db.delete(row)
             deleted += 1
             per_tab[tab] = per_tab.get(tab, 0) + 1
 
     db.commit()
+    for files in released:
+        files.delete()
 
     # After the commit, because log_data_control commits on its own.
     log_data_control(

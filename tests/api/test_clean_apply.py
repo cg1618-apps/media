@@ -186,3 +186,47 @@ def test_tiers_are_deleted_child_first_and_unticked_children_survive(
         .one()
     )
     assert survivor.franchise_id is None
+
+
+def test_apply_deletes_a_media_entry_as_delete_does(db_session, fake_sheet, monkeypatch):  # noqa: F811
+    """
+    Its cast rows go (fk_casting_media), its attachments go, and its cover
+    file goes - here nothing else uses it. The kept case is pinned in
+    test_image_files_kept_while_used.py.
+    """
+    from app.services.integrations import image_manager
+
+    deleted = []
+    monkeypatch.setattr(
+        image_manager, "delete_cover_image", lambda owner, stem: deleted.append(stem)
+    )
+    media = _anime(db_session, "Doomed With Extras")
+    media.cover_image_file = f"anime/{media.system_id}.jpg"
+    character = models.Character(system_id=uuid.uuid4(), name_en="Cast Here")
+    db_session.add(character)
+    db_session.flush()
+    db_session.add(
+        models.CharacterCasting(
+            character_id=character.system_id,
+            media_type="anime",
+            entry_id=media.system_id,
+        )
+    )
+    image = models.Image(storage_key="covers/x.jpg", checksum=uuid.uuid4().hex)
+    db_session.add(image)
+    db_session.flush()
+    db_session.add(
+        models.ImageAttachment(
+            image_id=image.system_id, owner_type="anime", owner_id=media.system_id
+        )
+    )
+    db_session.flush()
+    system_id = media.system_id
+    fake_sheet(media_rows=[])
+
+    clean.apply_clean(db_session, [_item(media)])
+
+    db_session.expire_all()
+    assert db_session.query(models.CharacterCasting).filter_by(entry_id=system_id).count() == 0
+    assert db_session.query(models.ImageAttachment).filter_by(owner_id=system_id).count() == 0
+    assert deleted == [str(system_id)]

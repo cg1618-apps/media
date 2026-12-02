@@ -1659,7 +1659,7 @@ the casting, because one character may have several seiyuu in one entry.
 | `character_id` | UUID | no | | FK `character.system_id` **ON DELETE CASCADE**, indexed |
 | `media_type` | String | no | | Hyphenated key: one of `CASTING_MEDIA_TYPES` (`anime`, `anime-movie`, `manga`, `book`, `h-comic`, `hentai`, `game`) |
 | `identity_id` | UUID | yes | | NULL is the **main identity** (the character itself); otherwise one of *this character's* [`character_identity`](#character_identity) rows, enforced by `fk_casting_identity`. Indexed |
-| `entry_id` | UUID | no | | FK-less - see [Cross-table references](#cross-table-references-without-foreign-keys) |
+| `entry_id` | UUID | no | | With `media_type`, a composite FK onto `media` (`fk_casting_media`, below) |
 | `role` | String | yes | | Optional: one of `CHARACTER_ROLES` (`Main`, `Core`, `Important Supporting`, `Supporting`, `Other`), or NULL for no role recorded - what the character is in this entry. A blank value from the API or a Sheets cell is stored as NULL. Fills a NULL `character.role`; never written from it |
 | `position` | Integer | no | `0` (server default too) | Display / drag-reorder order |
 | `photo_file` | String | yes | | Storage key: this character as she appears in this entry, usually a library image (`library/<checksum>.jpg`) set through the cast editor's picker. NULL stays NULL in the row; readers display the row's identity's `photo_file` when it names one with a photo, then `character.photo_file` (the cast response's `display_photo_file`, resolved at read time). Not an attachment - castings are re-inserted on every cast save, so their ids cannot own one - so the image library reads this column itself when it asks whether an image is in use. |
@@ -1693,6 +1693,11 @@ Constraints and indexes:
   is what `character_casting_voice`'s composite FK references.
 - `ix_character_casting_entry` (`media_type`, `entry_id`) - the cast-list
   query.
+- `fk_casting_media` FOREIGN KEY (`entry_id`, `media_type`) -> `media`
+  (`system_id`, `media_type`) **ON DELETE CASCADE**, the shape
+  `fk_media_relation_from` has: whatever path deletes a media entry (Delete,
+  Clean Orphans) deletes its cast rows, and their voices go with them by
+  `fk_casting_voice_casting`. The character and the seiyuu are kept.
 
 `character_id` is `ON DELETE CASCADE`: deleting the character genuinely
 removes their castings (identity rows included), and `POST /api/character/{id}/merge` (repoint then
@@ -2044,6 +2049,17 @@ the storage key itself, because its rows are re-inserted on every cast save
 and so have no lasting id to attach to. An image is in use when it has an
 attachment **or** a cast row names its `storage_key`.
 
+A stored **file** is in use when anything names it: a record's image column
+(`media.cover_image_file`, the entity `photo_file` / `logo_file` columns,
+`book_unit.cover_image_file`, `quote.image_file`, `meme.image_file`), a cast
+photo, or an attachment of the `image` row whose `storage_key` names it. A
+download has two spellings - `<owner_type>/<stem>.jpg` in a column,
+`covers/<owner_type>/<stem>.jpg` as a storage key - and both count. Every path
+that deletes a file asks first (`app/services/integrations/image_usage.py`,
+`file_in_use`) and keeps a file in use, and a cover download for an owner
+whose own file another record uses writes a new
+`<owner_type>/<id>-<suffix>.jpg` and points only that owner at it.
+
 A **downloaded** image (`uploaded_by` NULL) is not library content in the same
 sense: its file is keyed on the owner it was downloaded for, and the next
 download for that owner overwrites it in place. So it lives only as long as an
@@ -2085,7 +2101,7 @@ string, not a migration. Model: `ImageAttachment`.
 | `system_id` | UUID | no | uuid4 | PK |
 | `image_id` | UUID | no | | FK `image.system_id` ON DELETE CASCADE, indexed |
 | `owner_type` | String | no | | Hyphenated for media types (`anime-movie`, `tv-show`, matching `app/utils/media_resolver.py`), plain for the rest: `staff`, `character`, `character-identity`, `publisher`, `studio`, `quote`, `meme`, and `book-unit` for a book unit's cover |
-| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so nothing in the database stops an attachment outliving its owner; the manager page's `unused` filter is what finds those |
+| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so nothing in the database stops an attachment outliving its owner. The delete code removes them: deleting a media entry, a studio, a publisher or an uncast character deletes its attachments (`app/services/domain/image_release.py`) |
 | `role` | String | no | `"cover"` | What the image is for: `cover` for every media/entity owner, `quote`/`quote-image`-shaped roles for quote and meme (see `app/routers/images.py`'s `NON_COVER_ROLE_OWNERS`), and `work` for a picture in a person's gallery of works (below) |
 | `position` | Integer | no | `0` | Order within one owner's role. 0 for every single-image role; a `work` gallery numbers its pictures 0, 1, 2 … with no gaps |
 | `caption` | String | yes | | What a gallery picture shows. NULL for every single-image role, and for an uncaptioned picture |
@@ -2994,17 +3010,21 @@ operation's `parent_id` naming the run.
 
 ### `deleted_record`
 
-Tombstone written by `app/utils/data_control_utils.py` when an entry is
-deleted. Model: `DeletedRecord`.
+Tombstone written by `app/utils/data_control_utils.py`'s
+`log_deleted_record` when a group (collection, franchise, series), a media
+entry or an entity (person, character, character identity, studio,
+publisher) is deleted - by its Delete, a merge's loser, Remove Uncast or
+Clean Orphans. Nothing else writes one. The Data History page lists them.
+Model: `DeletedRecord`.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
-| `type` | String | no | | Entry type deleted |
+| `type` | String | no | | What was deleted: `Collection`, `Franchise`, `Series`, a media type's label (`Anime`, `TV Show`, …), `Person`, `Character`, `Character Identity`, `Studio` or `Publisher`. No other kind is ever stored |
 | `franchise_type` | String | yes | | |
 | `franchise_cn` | String | yes | | Parent franchise name at deletion time |
 | `series_cn` | String | yes | | |
-| `category` | String | yes | | Sub-category of the deleted row (e.g. airing type) |
+| `category` | String | yes | | A character identity's character name; NULL otherwise |
 | `name_cn` / `name_en` | String | yes | | |
 | `timestamp` | DateTime | yes | now | |
 
@@ -3106,10 +3126,11 @@ from whichever column is set, so the API shape is the pair even though the
 storage is not; being properties rather than columns, they are absent from the
 Google Sheets row.
 
-What still stores a **(type, id) pair** with no FK are `character_casting` and
-`character_casting_voice`, and `user_request`, whose target may be an entry, a
-tier or an entity. `media_relation` stores pairs too, but each is a composite
-FK onto `media(system_id, media_type)`. They resolve at read time through
+What still stores a **(type, id) pair** with no FK is `user_request`, whose
+target may be an entry, a tier or an entity. `media_relation` and
+`character_casting` store pairs too, but each is a composite FK onto
+`media(system_id, media_type)`, and `character_casting_voice`'s pair is a
+composite FK onto its casting. They resolve at read time through
 `app/utils/media_resolver.py`:
 
 | Registry | Keys | Still used by |
@@ -3122,9 +3143,9 @@ FK onto `media(system_id, media_type)`. They resolve at read time through
 `resolve_entries()` issues at most one query per involved table. A pair whose
 row does not exist resolves to `missing=True` rather than vanishing, so a
 dangling reference stays visible and fixable in the admin pages. Consequence:
-**deleting an entry does not cascade** to `character_casting`,
-`character_casting_voice` or `user_request`. Every other table listed below,
-`media_relation` included, cascades in the database.
+**deleting an entry does not cascade** to `user_request`. Every other table
+listed below, `media_relation` and `character_casting` included, cascades in
+the database.
 
 ### `note`, `quote` and `meme`: who wrote it
 

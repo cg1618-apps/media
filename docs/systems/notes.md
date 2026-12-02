@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -804,7 +804,7 @@ Router: `app/routers/note.py`, prefix `/api/notes`. Thin fetch wrappers on the f
 | PATCH | `/api/notes/reorder` | by scope | body `NoteReorder` `{owner_type, owner_id, section, ordered_ids}` | `{"status":"success","reordered":n}`; rewrites `sort_index` as 0,1,2… — in a mixed section over one kind | 400 unknown owner_type / unknown section / `ordered_ids` names a note twice / `ordered_ids` not exactly the section's rows |
 | POST | `/api/notes/rename-group` | by scope | body `NoteGroupRename` `{owner_type, owner_id, section, from, to}` | `NoteGroupRenameResult` `{"renamed": n}` — the rows whose group changed; `from` equal to `to` is 0 | 400 unknown owner_type / unknown section; 401 may not write the section; 404 owner not visible; 422 section has no groups / blank `from` or `to` / `to` outside a closed vocabulary |
 | PATCH | `/api/notes/{note_id}` | by scope | body `NoteUpdate` (partial; `exclude_unset`) | `NoteResponse` | 404; 422 — a personal row moved to a section that is not mixed, or the merged row (current values + patch, built from `NoteUpdate.model_fields`) failing validation, which runs **before** mutation so autoflush never writes a bad row. A PATCH may move a note to another owner, or to another section; a PATCH that changes `section` without sending `sort_index` puts the row at the end of its new section, since its old index orders it among rows it is no longer with. |
-| DELETE | `/api/notes/{note_id}` | by scope | — | 204 | 404. Audited via `log_deleted_record(db, note, "Note")` (`app/utils/data_control_utils.py`). Every account's marks on the row go with it (CASCADE). |
+| DELETE | `/api/notes/{note_id}` | by scope | — | 204 | 404. Not recorded in Data History. Every account's marks on the row go with it (CASCADE). |
 | PUT | `/api/notes/{note_id}/mark` | `self.personal_notes` | body `NoteMarkWrite` `{"values": {key: value｜null}}` — a key is one of the row's personal values; a value sets it, null or blank clears it, an unnamed key is left alone | the `NoteResponse` as the caller now reads it | 401 without the permission (the admin included) or for a value granted by a feature the caller lacks; 404 note missing or its owner not visible; 422 a key that is not personal on the row's section, a value outside its vocabulary |
 | POST | `/api/notes/ng-reset` | `self.personal_notes` | body `{owner_type, owner_id}` | `{"cleared": n}` — how many of the caller's marks changed | 400 unknown owner_type; 401 as above; 404 owner not visible |
 

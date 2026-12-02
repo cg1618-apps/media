@@ -9,6 +9,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session, selectinload
 
+from app import models
 from app.database import get_taipei_now
 from app.models import (
     Anime,
@@ -16,7 +17,6 @@ from app.models import (
     Book,
     Cartoon,
     Character,
-    CharacterCasting,
     CharacterIdentity,
     Comic,
     Game,
@@ -60,6 +60,7 @@ from app.services.domain.user_list import (
     list_row,
     no_owner_message,
 )
+from app.services.integrations import image_usage
 from app.services.integrations.image_library import uploaded_image_ids
 from app.services.integrations.image_manager import (
     cover_image_exists,
@@ -96,32 +97,36 @@ def bulk_check_unused_cover_images(db: Session) -> dict:
     Compare what is in storage against what the database references.
 
     A file is `should_use` when a row with that id exists but has not recorded
-    the image, and `orphaned` only when no row owns it at all - orphaned files
-    are what the delete action removes, so every table that owns images must be
-    scanned here or its images are deleted as strays.
+    the image, and `orphaned` only when no row owns it and nothing names it -
+    orphaned files are what the delete action removes, so every place that
+    names an image (image_usage.FILE_COLUMNS, and the attached `image` rows)
+    is read here, in either spelling of the key, or its images are deleted as
+    strays.
     """
     all_files = set(list_all_cover_images())
 
     referenced: set[str] = set()
-    owned: dict[str, object] = {}
-    for owner_type, model, column in COVER_OWNER_TABLES:
+    for _owner, model, column in image_usage.FILE_COLUMNS:
         col = getattr(model, column)
         referenced |= {
-            row[0] for row in db.query(col).filter(col.isnot(None)).all()
+            row[0].removeprefix(image_usage.COVERS_PREFIX)
+            for row in db.query(col).filter(col.isnot(None)).all()
         }
+    referenced |= {
+        row[0].removeprefix(image_usage.COVERS_PREFIX)
+        for row in db.query(models.Image.storage_key)
+        .join(
+            models.ImageAttachment,
+            models.ImageAttachment.image_id == models.Image.system_id,
+        )
+        .all()
+    }
+
+    owned: dict[str, object] = {}
+    for owner_type, model, _column in COVER_OWNER_TABLES:
         for row in db.query(model).all():
             folder = owner_type if owner_type is not None else row.media_type
             owned[cover_key(folder, str(row.system_id))] = row
-
-    # A casting may override a character's portrait with its own photo. It has
-    # no folder of its own - the file sits among the character images - so it
-    # only needs to count as referenced.
-    referenced |= {
-        row[0]
-        for row in db.query(CharacterCasting.photo_file)
-        .filter(CharacterCasting.photo_file.isnot(None))
-        .all()
-    }
 
     should_use = []
     orphaned = []
@@ -339,14 +344,20 @@ def bulk_set_cover_image_fields(db: Session) -> dict:
 
 
 def bulk_delete_orphaned_cover_images(db: Session) -> dict:
-    from app.services.integrations.image_manager import delete_cover_image
+    """
+    Delete every orphaned file the check reports, each asked once more
+    whether anything uses it (image_usage.file_in_use) before it goes.
+    """
+    from app.services.integrations.image_manager import delete_cover_file
 
     unused_result = bulk_check_unused_cover_images(db)
-    orphaned = unused_result["orphaned"]
+    orphaned = [
+        key
+        for key in unused_result["orphaned"]
+        if not image_usage.file_in_use(db, key)
+    ]
     for key in orphaned:
-        owner_type, _, filename = key.partition("/")
-        stem = filename[:-4] if filename.endswith(".jpg") else filename
-        delete_cover_image(owner_type, stem)
+        delete_cover_file(key)
     return {"status": "success", "deleted_count": len(orphaned)}
 
 
