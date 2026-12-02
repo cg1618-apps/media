@@ -24,6 +24,7 @@
 - [ ] **Does not exist mark** (R3): per-field mark on an entry, counted as filled; mark button beside each field of the type's table in the edit form (hidden behind a toggle if too busy); edit form shows the tier on Save; Control Center list of entries short of a tier with their missing fields and the same buttons; one field-marks value per entry, carried by Backup / Pull as one column per type tab; typing or Fill writing a value clears it
 - [ ] **Fill picks entries below Complete** (R3, P3): missing-values test = the type's Complete fields, a Does not exist field counting as filled
 - [ ] **Cover file kept while used** (R4): every path that deletes a cover file (entry, publisher, studio delete; Remove Uncast; Clean Orphans; image delete) first checks nothing else names it (another record's cover column, an image attachment, a cast photo); used → file kept
+- [ ] **Data History: stop recording relations and game choice data** (R4): removing a relation, canvas Reset, game choice block and link delete no longer write `deleted_record` rows (`media_relation.py`, `game_choice.py`)
 
 ## Docs
 

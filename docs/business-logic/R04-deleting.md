@@ -53,10 +53,8 @@
 
 ## What Data History records
 
-- Entry delete → recorded under deleted records
-- Removing a relation, and canvas Reset → recorded under deleted records
-- Order delete → logged
-- Game choice graph block delete → recorded under deleted records
+- Recorded under deleted records (`deleted_record`, the Data History page): entry, collection, franchise, series, order (with its steps and parts), note, meme, quote, plan-next row, option, resource; rows Clean Orphans deletes
+- Not recorded (decided; recorded today): removing a relation, canvas Reset, game choice graph block delete (and its links), link delete
 
 ## Found while checking
 
