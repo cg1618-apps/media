@@ -301,6 +301,13 @@
 - Read-only, not logged
 - Count also shown in Calculate All's report
 
+## Empty franchises and series
+
+- Lists every franchise and series with no entries; gated rows hidden from a viewer who cannot see them
+- Each row links to its Modify page; nothing deleted automatically
+- Read-only, not logged
+- Counts also shown in Calculate All's report
+
 ## Find Duplicates
 
 - Read-only, not logged: two records flagged when they are duplicates by the key (R2); A = B and B = C → one group A, B, C; gated rows hidden from a viewer who cannot see them

@@ -29,7 +29,7 @@
     - Exceptions, until fixed: its franchise deleted with Cascade Delete unticked (R3); a Pull whose franchise name matched more than one franchise
     - Such entries listed by the check "Entries and series without a franchise" (P3)
     - Fixed by a save that sends the franchise (Modify): picked, or blank → the name search above
-- Franchise or series an entry leaves: not re-checked or cleaned up
+- Franchise or series an entry leaves: kept, even when left empty; empty ones listed by the check "Empty franchises and series" (P3)
 
 | Media type | New franchise's type | Can have a series |
 | --- | --- | --- |
@@ -63,14 +63,6 @@
     - Also left without one: its franchise deleted with Cascade Delete unticked (R3)
     - Listed by the check "Entries and series without a franchise" (P3)
 - Franchise → collection: optional; an entry belongs to a collection only through its franchise
-
-## Adding a collection, franchise or series
-
-| Record | What the server does on Add |
-| --- | --- |
-| Collection | Created |
-| Franchise | Mixed families refused; gated type's label attached |
-| Series | Created under it |
 
 ## Pull: franchise, series and collection found by name
 

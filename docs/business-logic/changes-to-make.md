@@ -11,6 +11,7 @@
 - [ ] **Franchise type: only the 11 types, at least one** (R1): refuse any type outside Anime, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai on every path (Pull: row skipped, reported); Add, Modify and direct saves refuse a franchise with no type; Pull may leave one untyped (blank type cell)
 - [ ] **Check "Franchises without a type"** (R1, P3): Control Center check listing untyped franchises, linking to Modify; count in Calculate All's report
 - [ ] **Series tab's new-franchise dialog: no type pre-ticked** (P1): today Anime is pre-ticked; at least one type must be ticked before it saves
+- [ ] **Check "Empty franchises and series"** (R1, P3): Control Center check listing every franchise and series with no entries, linking to Modify; nothing deleted automatically; counts in Calculate All's report
 
 ## Docs
 
