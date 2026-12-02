@@ -24,6 +24,7 @@ from app.services.domain.hierarchy import (
     check_franchise_type_family,
 )
 from app.services.domain.peer_relation import FRANCHISE_RELATIONS
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import (
     apply_franchise_visibility,
@@ -337,3 +338,18 @@ def delete_franchise(
     db.commit()
 
     return {"status": "success", "message": "Franchise deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Franchise Into This One")
+def merge_franchise(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this franchise and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "franchise", system_id, payload.source_id)

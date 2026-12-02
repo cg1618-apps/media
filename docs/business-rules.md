@@ -952,6 +952,64 @@ reviewed records the entry it holds **now**, so:
 
 ---
 
+## 9b. Merging a duplicate media entry or group (`record_merge.py`)
+
+Two media entries of one type, two collections, two franchises or two series
+are merged on the admin Delete page: the record picked first is merged away
+(the loser), the one picked as the target survives. The rules are the
+entities' (character, person, studio, publisher - `merge_fill.py`), with no
+name-clash refusal: media entry and group names may repeat.
+
+**Who may merge what.** `manage.catalog`, and both records visible to the
+caller (404 otherwise, as for a missing one). Never a record into itself
+(400). A media entry only into one of the same type; a franchise only into
+one of the same family (restricted = H-Comic, Hentai, H-Game; mainstream =
+every other type, and an untyped franchise); a series only into one of the
+same franchise. A refusal (422) changes nothing.
+
+**The survivor's own fields.** Every field the survivor leaves blank is
+filled from the loser's, names included; a filled field is never
+overwritten. A media entry's franchise and series are blanks like any other,
+and the loser's series is taken only when it sits in the survivor's
+franchise. A media entry's cover comes with its focus when the survivor has
+none, a downloaded one renamed onto the survivor's own key.
+
+**What moves from a media entry.**
+
+| Rows | When the survivor already has one |
+| --- | --- |
+| Credits, tags, sources, labels, source values | Same credit (role and record), tag, source or label: the survivor's kept |
+| Cast rows | Same character and identity: one row, the survivor's, its blanks filled and the loser's seiyuu added |
+| Relations, both sides | Same relation: the survivor's kept; one between the two records is dropped |
+| Library images (not the cover) | Same slot (role and position): the survivor's kept, the loser's attachment removed |
+| Quotes, memes, game copies, order steps | All move; an order may name one media entry at several steps |
+| Needs Work mark, book units, game choice graph | Moves whole only when the survivor has none; otherwise the loser's is dropped |
+| List rows, plan-next rows, highlight orders, order skips | Per account: only the loser's → moves; both → the survivor's row kept whole |
+| Notes (remarks, resources, personal notes) | All move, after the survivor's own in each section |
+
+A franchise's or series' cover entry and reviewed-alone entry, a franchise's
+per-type cover choice and a DLC's base game that named the loser name the
+survivor.
+
+**What moves from a group.**
+
+| Rows | When the survivor already has one |
+| --- | --- |
+| Children: a collection's franchises, a franchise's series and media entries, a series' media entries | All move |
+| Labels | Same label: the survivor's kept |
+| Related franchises or series, both sides | Same record: the survivor's kept, its remark wins; one between the two records is dropped |
+| Memes, orders | All move; a moved order loses the default or most-recommended flag the survivor's orders already hold |
+| Needs Work mark | Moves only when the survivor has none |
+| Ratings and expectations, plan-next rows, order follows | Per account: only the loser's → moves; both → the survivor's row kept whole |
+| Notes | All move, after the survivor's own in each section |
+
+A collection whose cover franchise was the loser franchise names the
+survivor. A franchise's type is a field like the others: filled only when the
+survivor's is blank.
+
+**The loser** is recorded in Data History (`deleted_record`, under its own
+type) and deleted in the same transaction.
+
 ## 10. Name normalisation (`app/utils/name_normalize.py`)
 
 `normalize_name(raw)` produces a comparison key **only** — the original

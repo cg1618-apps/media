@@ -17,6 +17,7 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_group_content_labels
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import (
     apply_collection_visibility,
@@ -246,3 +247,18 @@ def delete_collection(
     db.commit()
 
     return {"status": "success", "message": "Collection deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Collection Into This One")
+def merge_collection(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this collection and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "collection", system_id, payload.source_id)

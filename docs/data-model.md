@@ -1178,9 +1178,9 @@ on each row as `my_rating` and the tier's `collection_expectation` /
 `franchise_expectation` / `series_expectation`, one query per page; they are
 plain class attributes defaulted to `None` (`app/models/__init__.py`), not
 columns, so they cannot be filtered or sorted on in SQL. A merge of two
-characters, people, studios or publishers moves the loser's rows to the
-survivor for every account that has none there (`merge_user_ratings`); the
-survivor's own rating wins.
+characters, people, studios, publishers, collections, franchises or series
+moves the loser's rows to the survivor for every account that has none there
+(`merge_user_ratings`); the survivor's own rating wins.
 
 ### `user_favorite`
 
@@ -2994,7 +2994,8 @@ operation's `parent_id` naming the run.
 ### `deleted_record`
 
 Tombstone written by `app/utils/data_control_utils.py` when an entry is
-deleted. Model: `DeletedRecord`.
+deleted, and for the loser of a media entry, collection, franchise or series
+merge. Model: `DeletedRecord`.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
