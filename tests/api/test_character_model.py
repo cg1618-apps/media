@@ -30,8 +30,8 @@ def test_two_unrelated_characters_may_share_a_name(db_session):
     """
     Decision G. Character names are NOT unique - 'Yuki' recurs across unrelated
     works and there is no owning franchise to scope a constraint to. This test
-    exists so that anyone 'restoring' a uq_character_name to match uq_person_name
-    fails loudly instead of silently merging two people's favourite characters.
+    exists so that anyone adding a uq_character_name fails loudly instead of
+    silently merging two people's favourite characters.
     """
     db_session.add(models.Character(name_en="Yuki"))
     db_session.add(models.Character(name_en="Yuki"))

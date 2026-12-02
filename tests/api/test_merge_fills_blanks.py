@@ -192,8 +192,7 @@ def test_a_casting_both_hold_fills_from_the_losers(owner_client, db_session, ani
 
 
 def test_filling_the_losers_own_names_is_not_a_clash(owner_client, db_session):
-    # The survivor ends with exactly the loser's names; the loser is gone by
-    # then, so uq_person_name has nothing to collide with.
+    # The survivor ends with exactly the loser's names.
     keep = _add(db_session, models.Person(system_id=uuid.uuid4(), name_en="A"))
     drop = _add(
         db_session, models.Person(system_id=uuid.uuid4(), name_en="A", name_cn="B")
@@ -205,17 +204,21 @@ def test_filling_the_losers_own_names_is_not_a_clash(owner_client, db_session):
     assert (merged.name_en, merged.name_cn) == ("A", "B")
 
 
-def test_filling_a_third_records_names_is_a_409_that_changes_nothing(
-    owner_client, db_session
-):
-    _add(db_session, models.Person(system_id=uuid.uuid4(), name_en="A", name_cn="B"))
+def test_filling_a_third_records_names_merges(owner_client, db_session):
+    """Names are not unique, so ending with a third record's names is no
+    clash: the merge goes through, and Find Duplicates lists the pair."""
+    third = _add(
+        db_session, models.Person(system_id=uuid.uuid4(), name_en="A", name_cn="B")
+    )
     keep = _add(db_session, models.Person(system_id=uuid.uuid4(), name_en="A"))
     drop = _add(db_session, models.Person(system_id=uuid.uuid4(), name_cn="B"))
     r = owner_client.post(
         f"/api/person/{keep.system_id}/merge", json={"source_id": str(drop.system_id)}
     )
-    assert r.status_code == 409
+    assert r.status_code == 200
 
     db_session.expire_all()
-    assert db_session.get(models.Person, drop.system_id) is not None
-    assert db_session.get(models.Person, keep.system_id).name_cn is None
+    assert db_session.get(models.Person, drop.system_id) is None
+    merged = db_session.get(models.Person, keep.system_id)
+    assert (merged.name_en, merged.name_cn) == ("A", "B")
+    assert db_session.get(models.Person, third.system_id) is not None

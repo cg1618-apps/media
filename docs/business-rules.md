@@ -914,7 +914,7 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `h_comic`         | with a franchise                       | `(franchise_id, series_id, region, series_number)` | shared name |
 | `h_game`          | with a franchise                       | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
 | `hentai`          | with a franchise                       | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
-| `system_options`  | all options                            | `(category lower, value lower)`                                             | always — catches `Netflix` vs `netflix`, which the exact UNIQUE cannot                                  |
+| `system_options`  | all options                            | `(category lower, value lower)`                                             | always — `uq_system_option_value_normalised` already refuses `Netflix` beside ` netflix`, so a group here differs only in whitespace `btrim` keeps (a tab, a full-width space) |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
 Entries with no franchise are ignored by every per-type finder except anime;

@@ -34,27 +34,13 @@ def test_a_publisher_with_no_name_at_all_is_rejected(db_session):
     db_session.rollback()
 
 
-def test_publisher_names_are_unique_together(db_session):
-    db_session.add(models.Publisher(name_en="Kadokawa"))
-    db_session.commit()
-    db_session.add(models.Publisher(name_en="Kadokawa"))
-    with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
-
-
-def test_uniqueness_holds_when_three_of_four_names_are_null(db_session):
-    """
-    NULLS NOT DISTINCT. Without it the constraint is INERT for the typical row
-    - Postgres treats two NULLs as distinct, so duplicates commit cleanly. The
-    same lesson is already recorded on uq_studio_name and uq_person_name.
-    """
+def test_two_publishers_may_hold_the_same_names(db_session):
+    """Find Duplicates and Merge handle them; the database does not refuse."""
     db_session.add(models.Publisher(name_cn="曼迪"))
     db_session.commit()
     db_session.add(models.Publisher(name_cn="曼迪"))
-    with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+    db_session.commit()
+    assert db_session.query(models.Publisher).filter_by(name_cn="曼迪").count() == 2
 
 
 def test_founded_date_must_be_iso(db_session):

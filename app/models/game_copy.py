@@ -12,7 +12,6 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -34,17 +33,13 @@ class GameCopy(Base):
     entry shares with its detail row, so one FK covers game and h-game
     purchases - and their DLCs, which are rows of the same tables - alike.
     The column keeps its name because the Game Copy sheet tab is headed by it.
+
+    Nothing makes a copy unique beyond its id: one account may hold several
+    copies of a game on one storefront and format (a gift copy beside its own).
     """
 
     __tablename__ = "game_copy"
     __table_args__ = (
-        # One game can be Digital-on-Steam and Physical-on-Switch without
-        # colliding; buying the same edition on the same store twice cannot.
-        # user_id leads: we can both own Hollow Knight, Digital, on Steam.
-        UniqueConstraint(
-            "user_id", "game_id", "storefront", "copy_format",
-            name="uq_game_copy_row",
-        ),
         CheckConstraint(
             r"acquired_date ~ '^\d{4}(-\d{2}(-\d{2})?)?$'",
             name="ck_game_copy_acquired_date_iso",
