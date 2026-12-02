@@ -2,7 +2,24 @@
 
 ## Deleting an entry
 
-- Removes: cover file; the entry; credits, tags, sources, labels, relations (every relation it is on, from either side), every list row, copies, game choice data, notes, memes, Needs Work mark, order steps, plan-next rows, highlight orders, book units and their ratings
+- Removes:
+    - Cover file
+    - The entry
+    - Credits
+    - Tags
+    - Sources
+    - Labels
+    - Relations: every relation it is on, from either side
+    - Every list row
+    - Copies
+    - Game choice data
+    - Notes
+    - Memes
+    - Needs Work mark
+    - Order steps
+    - Plan-next rows
+    - Highlight orders
+    - Book units and their ratings
 - Kept: quotes (unlinked), characters, people, studios, user requests ("(deleted)")
 - Kept pointing at nothing: cast rows and voices, image attachments
 - DLC of a deleted game: base game cleared
