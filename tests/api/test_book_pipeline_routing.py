@@ -83,6 +83,13 @@ class TestFillEligible:
             db_session, book.system_id, "reference", ANILIST_VALUE,
             "https://anilist.co/manga/1",
         )
+        # MAL's genres already recorded: the source-value clause admits
+        # nothing either.
+        from app.services.domain.aliases import record_source_values
+
+        record_source_values(
+            db_session, book, "book", "mal", {"genre": ["Drama"]}, additive=False
+        )
         db_session.flush()
         assert SPEC.fill_eligible(db_session, book) is False
 
@@ -98,7 +105,7 @@ class TestFillEligible:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(db_session, mal_link="", openlibrary_id="OL5738148W")
         assert SPEC.fill_eligible(db_session, book) is True
@@ -117,7 +124,7 @@ class TestFillRouting:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(db_session, openlibrary_id="OL5738148W")
         PIPELINES["book"].fill(db_session, book)
@@ -131,7 +138,7 @@ class TestFillRouting:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(
             db_session,
@@ -169,7 +176,7 @@ class TestBulkReplace:
         )
         monkeypatch.setattr(
             "app.services.domain.post_processing.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(
             db_session, openlibrary_link="https://openlibrary.org/works/OL5738148W"

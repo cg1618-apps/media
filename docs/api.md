@@ -71,6 +71,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [FX Rates — `/api/fx-rates`](#fx-rates--apifx-rates)
 - [Constants — `/api/constants`](#constants--apiconstants)
 - [Options — `/api/options`](#options--apioptions)
+- [Alias Review — `/api/aliases`](#alias-review--apialiases)
 - [Person — `/api/person`](#person--apiperson)
 - [Studio — `/api/studio`](#studio--apistudio)
 - [Publisher — `/api/publisher`](#publisher--apipublisher)
@@ -1727,20 +1728,24 @@ cannot see answers `[]`, and a visible value's `scopes` omit such types. `PUT`
 and `DELETE` on a hidden value answer 404, and `PUT` keeps the scope rows the
 editor cannot see.
 | `GET`    | `/record-counts` | `manage.options` | System Options' Entities table: `{person_roles: {role: distinct people}, studios: n, publishers: n, characters: n}`, numbers only. The same tally as `/api/person/role-counts` and the studio, publisher and character lists, counted as the viewer may see them (`app/services/domain/credit_counts.py`), behind the page's own key, because the admin reaches `/options` holding none of the entity view keys. Declared before `/{category}`. |
-| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value}, ...]}`). 400 if `(category, value)` already exists. A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
-| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 on a duplicate `(category, value)`. |
+| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 if `(category, value)` already exists. A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
+| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. Alias rows are diffed rather than re-inserted: a row whose `(source, value ignoring case)` is still in the body keeps its id - and the provenance of every tag it gave - and takes the body's spelling and types (`sync_option_aliases`). A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 on a duplicate `(category, value)`. |
 | `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Logs to `deleted_record`.                  |
 
-**Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value}, ...], family}`). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](options.md#game-platform-families-and-consoles). A body sending it back is ignored.
+**Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](options.md#game-platform-families-and-consoles). A body sending it back is ignored.
 
 **Validation.** `scopes` must be `MEDIA_TYPE_KEYS`, `usages` must be
-`OPTION_USAGES`, and each alias `source` must be `ALIAS_SOURCES`
-(`app/utils/source_fields.py` — `igdb` today). A non-empty `aliases` list is
-rejected unless `category` is in `ALIAS_CATEGORIES` (`Game Genre`, `Game
-Theme`, `Game Mode`, `Game Platform` — the four IGDB fields Fill resolves,
-all four game's alone; `H Game Genre` and `H Game Theme` are refused like
-any other) —
-the category itself saves fine, only its alias rows are refused. A non-empty
+`OPTION_USAGES`, each alias `source` must be `ALIAS_SOURCES`
+(`app/utils/source_fields.py` — `igdb`, `mal`, `tmdb`) and each alias
+`media_types` entry a `MEDIA_TYPE_KEYS` key (kept once each, in key order). A
+non-empty `aliases` list is rejected unless `category` is in
+`ALIAS_CATEGORIES` (`Game Genre`, `Game Theme`, `Game Mode`, `Game Platform`,
+`Genre Main`, `Genre Sub`, `Label` — the categories a source value resolves
+into; `H Game Genre`, `H Game Theme` and every other category are refused) —
+the category itself saves fine, only its alias rows are refused. An alias
+covering a type its value is blocked on (every type, when it names none) is a
+422 naming the value and the types: a value cannot be blocked and mapped on
+one type ([systems/aliases.md](systems/aliases.md#block)). A non-empty
 `usages` list is refused the same way unless `category` is in
 `USAGE_CATEGORIES` (`Platform` alone). There is no
 per-alias endpoint: a single row is removed by `PUT`ting the option without
@@ -1750,6 +1755,43 @@ so a repeat would trip `uq_system_option_alias_normalised` and 500 the save.
 Alias values are trimmed, and two of one source that differ only in case are
 a 422 naming both (`Aliases 'RPG' and 'rpg' for igdb differ only in case`).
 An unknown value in any of the three is a 422 naming what was expected.
+
+---
+
+## Alias Review — `/api/aliases`
+
+`app/routers/aliases.py`: the Alias Review page (`/alias-review`), its nav
+badge and the Blocked values section of the alias editor. Every route asks
+**`manage.options`** (super and the admin). The rules are
+[systems/aliases.md](systems/aliases.md); the work is
+`app/services/domain/alias_review.py`.
+
+| Method | Path | Auth | Description |
+| ------ | ---- | ---- | ----------- |
+| `GET` | `/pending` | `manage.options` | Every pending source value, one group per `(source, kind, value ignoring case)`: `[{source, kind, value, entry_count, last_seen_at, media_types, blocked_types, entries: [{media_id, media_type, display_name, nav_path}]}]`. `value` is the most common recorded spelling; `entries` and `media_types` are the entries and types the value is pending on; `blocked_types` the types it is blocked on. Ordered by source, kind, most entries first. Gated types never appear. |
+| `GET` | `/pending/count` | `manage.options` | `{count}` - the number of pending groups, for the nav badge. |
+| `GET` | `/blocked` | `manage.options` | Every block: `[{id, source, value, media_types}]`, by source then value. |
+| `POST` | `/map` | `manage.options` | Body `{source, kind, value, option_ids: [uuid, ...], media_types: [...], preview}`. Aliases the value to each option, limited to `media_types` (`[]` = every type); adds the tagged entries' types to an option's scope where it names others; tags every recorded entry the alias reaches, beside what it holds. |
+| `POST` | `/new-option` | `manage.options` | Body `{source, kind, value, category, option_value, media_types, preview}`. Creates `option_value` in `category`, scoped to the types of the recorded entries it will tag, then does what `/map` does. |
+| `POST` | `/block` | `manage.options` | Body `{source, value, media_types, preview}`, at least one type. Removes every tag the value's aliases gave to entries of those types, takes the types off each mapped alias of the value (deleting one left covering nothing), and adds them to the value's block row. |
+| `POST` | `/unblock` | `manage.options` | Body `{source, value, media_types}`. Takes the types off the value's block, deleting the row when none is left. Answers `{source, value, media_types}` - the types still blocked. |
+
+**Preview.** `/map`, `/new-option` and `/block` with `"preview": true` write
+nothing and answer what the action would do; without it they do it and answer
+the same shape: `ReviewResult` (`{source, value, kind, media_types, options:
+[{option_id, category, value}], new_option_scopes, scope_additions:
+[{option_id, category, value, media_types}], alias_changes: [{alias_id,
+category, option_value, from_types, to_types, deleted}], entries, tags_added,
+tags_removed}`). `kind` is null on a block, which is per value, not per kind.
+
+**Refusals** are 422 with the reason as `detail`: an unknown source, kind or
+media type (gated types are not among them); a blank value; no option or a
+missing one; an option category the kind may not land in (a `mode` only in
+Game Mode, a `platform` only in Game Platform, a `genre` or `theme` in the
+other alias categories); a category that carries no aliases; a `/new-option`
+value the category already holds, ignoring case; a `/map` or `/new-option`
+covering a type the value is blocked on; a `/block` with no type; an
+`/unblock` of a value that is not blocked.
 
 ---
 

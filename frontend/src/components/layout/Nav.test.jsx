@@ -819,3 +819,31 @@ describe("Nav - the Guide link", () => {
     expect(d.queryByRole("button", { name: /^guide$/i })).toBeNull();
   });
 });
+
+describe("the Alias Review badge", () => {
+  it("shows the pending count on the System tab for a holder of manage.options", async () => {
+    auth.held = [...ADMIN_PERMISSIONS];
+    auth.username = "admin";
+    auth.role = "admin";
+    fetch.mockImplementation((url) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(String(url).includes("/api/aliases/pending/count") ? { count: 7 } : []),
+      }),
+    );
+    renderNav("/");
+    expect(await screen.findByLabelText("7 pending")).toBeInTheDocument();
+  });
+
+  it("never asks for the count without manage.options", async () => {
+    auth.held = [...USER_PERMISSIONS];
+    auth.username = "member";
+    auth.role = "user";
+    renderNav("/");
+    await screen.findAllByTitle("Your role").catch(() => null);
+    const asked = fetch.mock.calls.some(([url]) => String(url).includes("/api/aliases/"));
+    expect(asked).toBe(false);
+    expect(screen.queryByLabelText(/pending$/)).toBeNull();
+  });
+});

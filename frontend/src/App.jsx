@@ -88,6 +88,7 @@ const Orders = lazy(() => import("./pages/admin/Orders"));
 const Relations = lazy(() => import("./pages/admin/Relations"));
 const SystemOptions = lazy(() => import("./pages/admin/SystemOptions"));
 const Aliases = lazy(() => import("./pages/admin/Aliases"));
+const AliasReview = lazy(() => import("./pages/admin/AliasReview"));
 const ExternalApis = lazy(() => import("./pages/admin/ExternalApis"));
 const BusinessLogic = lazy(() => import("./pages/admin/BusinessLogic"));
 const Images = lazy(() => import("./pages/admin/Images"));
@@ -407,6 +408,11 @@ export default function App() {
                   <Route path="/options" element={<SystemOptions />} />
                   <Route path="/aliases" element={<Aliases />} />
                   <Route path="/external-apis" element={<ExternalApis />} />
+                  {/* The pending source values and the three actions on
+                      them. Listed under the System tab in navigation.js,
+                      but the same key as the pages above: /api/aliases asks
+                      manage.options. */}
+                  <Route path="/alias-review" element={<AliasReview />} />
                 </Route>
 
                 {/* The image library: manage.images, the key /api/images

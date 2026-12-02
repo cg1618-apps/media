@@ -35,6 +35,8 @@ def test_anilist_columns_are_not_in_the_column_lists():
 
 
 def _complete_anime(db_session, anime, *, link=True):
+    from app.services.domain.aliases import record_source_values
+
     """An anime nothing but AniList could still fill."""
     anime.mal_id = 1
     anime.airing_type = "Movie"
@@ -54,6 +56,11 @@ def _complete_anime(db_session, anime, *, link=True):
             db_session, anime.system_id, "reference", ANILIST_VALUE,
             "https://anilist.co/anime/1",
         )
+    # MAL's genres already recorded, so the source-value clause admits
+    # nothing and these tests see the AniList clause they are about.
+    record_source_values(
+        db_session, anime, "anime", "mal", {"genre": ["Drama"]}, additive=False
+    )
     db_session.flush()
     return anime
 
@@ -137,7 +144,7 @@ def test_fill_calls_both_sources_for_anime(monkeypatch, db_session, sample_anime
     called = []
     monkeypatch.setattr(
         specs_module, "autofill_anime_from_mal",
-        lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+        lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",
@@ -159,7 +166,7 @@ def test_manga_fill_gives_anilist_the_session(monkeypatch, db_session, sample_ma
     seen = {}
     monkeypatch.setattr(
         specs_module, "autofill_manga_from_mal",
-        lambda e, force_replace_ratings=True, db=None: None,
+        lambda e, force_replace_ratings=True, db=None, additive_tags=True: None,
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",
@@ -201,7 +208,7 @@ def test_book_with_no_mal_link_uses_openlibrary_not_anilist(
     )
     monkeypatch.setattr(
         specs_module, "autofill_book_from_mal",
-        lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+        lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",

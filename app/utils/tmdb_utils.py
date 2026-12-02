@@ -156,3 +156,22 @@ def map_tmdb_episode_to_entry_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "runtime_min": raw_data.get("runtime") or None,
         "cover_image_url": _build_poster_url(show.get("poster_path")),
     }
+
+
+def map_tmdb_source_values(raw_data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """
+    TMDB's genres for a title, as the source values the alias layer records
+    (app/services/domain/aliases.py): `genres[].name` of the movie or the
+    show - for an episode, of its show (`_show`), since an episode carries
+    none of its own. TMDB has no themes.
+    """
+    genres = raw_data.get("genres")
+    if genres is None:
+        genres = (raw_data.get("_show") or {}).get("genres")
+    return {
+        "genre": [
+            g["name"].strip()
+            for g in genres or []
+            if isinstance(g, dict) and (g.get("name") or "").strip()
+        ]
+    }

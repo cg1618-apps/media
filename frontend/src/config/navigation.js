@@ -21,6 +21,9 @@
 //   gatedType the gated media type this row belongs to. The row is drawn only
 //            for a session that may see that type (canSeeGatedType in
 //            lib/gatedTypes.js), the same question App.jsx's route asks
+//   badge    the name of a count drawn beside the row and on its tab
+//            (NAV_BADGES in Nav.jsx), read only for a viewer the row is
+//            drawn for
 //
 // Sections either carry `items` (a single list) or `columns` (a mega-panel),
 // or neither and a `to` of their own: a tab that is itself the link, with no
@@ -439,6 +442,18 @@ export const NAV_SECTIONS = [
         icon: "fas fa-inbox",
         to: "/request-inbox",
         requires: "manage.requests",
+      },
+      // The source values no alias resolves yet, with their count as a
+      // badge. manage.options, the key App.jsx's /alias-review route and
+      // /api/aliases ask; super and the admin hold it and the section's key
+      // alike.
+      { divider: true, requires: "manage.options" },
+      {
+        label: "Alias Review",
+        icon: "fas fa-right-left",
+        to: "/alias-review",
+        requires: "manage.options",
+        badge: "aliasPending",
       },
     ],
   },

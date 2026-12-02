@@ -732,3 +732,29 @@ def map_tenrai_cast(items: list) -> list[Dict[str, Any]]:
             }
         )
     return rows
+
+
+def _names(items) -> list[str]:
+    """The `name` of each {mal_id, type, name, url} item, blanks dropped."""
+    return [
+        item["name"].strip()
+        for item in items or []
+        if isinstance(item, dict) and (item.get("name") or "").strip()
+    ]
+
+
+def map_tenrai_source_values(raw_data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """
+    The genres and themes a Tenrai anime or manga record carries, as the
+    source values the alias layer records (app/services/domain/aliases.py).
+
+    `genres` and `explicit_genres` are both kind "genre" - MAL lists Ecchi
+    and its kin apart, but to the vocabulary they are genres like the rest -
+    and `themes` is kind "theme". `demographics` (Shounen, Seinen, ...) is
+    deliberately not read: it says who a work is marketed to, not what it
+    is.
+    """
+    return {
+        "genre": _names(raw_data.get("genres")) + _names(raw_data.get("explicit_genres")),
+        "theme": _names(raw_data.get("themes")),
+    }

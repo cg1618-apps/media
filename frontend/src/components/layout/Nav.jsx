@@ -30,6 +30,7 @@ import {
   activeItem,
   activeSectionKey,
 } from "../../config/navigation";
+import { useNavBadges } from "../../hooks/useNavBadges";
 import NavSearch from "./NavSearch";
 
 // Placeholder entries route to the holding page instead of their own.
@@ -37,9 +38,30 @@ function itemHref(item) {
   return item.dev ? "/under-development" : item.to;
 }
 
+// A count beside a row or on a tab (useNavBadges); nothing when it is 0.
+function NavBadge({ count, label }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-label={`${count} ${label}`}
+      className="ml-2 inline-flex min-w-[1.25rem] justify-center rounded-full bg-brand px-1.5 font-mono text-[10px] leading-4 text-on-brand"
+    >
+      {count}
+    </span>
+  );
+}
+
+// A section's badge: the sum of its rows' counts.
+function sectionBadge(section, badges) {
+  const items = section.columns
+    ? section.columns.flatMap((c) => c.items)
+    : (section.items ?? []);
+  return items.reduce((n, item) => n + (item.badge ? badges[item.badge] || 0 : 0), 0);
+}
+
 // One row inside an open panel. Text only - the label is the link. `roomy`
 // is the drawer's size: a finger needs a taller row than a pointer does.
-function PanelLink({ item, current, onNavigate, roomy = false }) {
+function PanelLink({ item, current, onNavigate, roomy = false, badges = {} }) {
   if (item.divider) {
     return <div className="border-t border-border my-1.5" role="separator" />;
   }
@@ -58,12 +80,13 @@ function PanelLink({ item, current, onNavigate, roomy = false }) {
       }`}
     >
       {item.label}
+      {item.badge && <NavBadge count={badges[item.badge]} label="pending" />}
     </Link>
   );
 }
 
 // A section's panel: a single list, or the library's three labelled columns.
-function SectionPanel({ section, currentItem, onNavigate }) {
+function SectionPanel({ section, currentItem, onNavigate, badges }) {
   if (section.columns) {
     return (
       <div className="flex gap-6 p-3">
@@ -79,6 +102,7 @@ function SectionPanel({ section, currentItem, onNavigate }) {
                   item={item}
                   current={item === currentItem}
                   onNavigate={onNavigate}
+                  badges={badges}
                 />
               ))}
             </div>
@@ -95,6 +119,7 @@ function SectionPanel({ section, currentItem, onNavigate }) {
           item={item}
           current={item === currentItem}
           onNavigate={onNavigate}
+          badges={badges}
         />
       ))}
     </div>
@@ -111,7 +136,7 @@ const DRAWER_ROW =
 
 // The drawer's body for one section. Library's columns become labelled
 // two-up grids, so its links take half the rows a single list would.
-function DrawerSection({ section, currentItem, onNavigate }) {
+function DrawerSection({ section, currentItem, onNavigate, badges }) {
   if (section.columns) {
     return section.columns.map((col) => (
       <div key={col.heading} className="pb-1">
@@ -125,6 +150,7 @@ function DrawerSection({ section, currentItem, onNavigate }) {
               item={item}
               current={item === currentItem}
               onNavigate={onNavigate}
+              badges={badges}
               roomy
             />
           ))}
@@ -140,6 +166,7 @@ function DrawerSection({ section, currentItem, onNavigate }) {
           item={item}
           current={item === currentItem}
           onNavigate={onNavigate}
+          badges={badges}
           roomy
         />
       ))}
@@ -187,6 +214,7 @@ export default function Nav() {
   );
   const currentSection = activeSectionKey(location.pathname);
   const currentItem = activeItem(location.pathname)?.item ?? null;
+  const badges = useNavBadges(has, location.pathname);
 
   // Any route change closes whatever was open.
   useEffect(() => {
@@ -505,6 +533,7 @@ export default function Nav() {
                       <span className="absolute inset-x-0 top-0 h-0.5 bg-brand"></span>
                     )}
                     {section.label}
+                    <NavBadge count={sectionBadge(section, badges)} label="pending" />
                   </button>
 
                   {isOpen && (
@@ -516,6 +545,7 @@ export default function Nav() {
                         section={section}
                         currentItem={currentItem}
                         onNavigate={() => setOpenKey(null)}
+                        badges={badges}
                       />
                     </div>
                   )}
@@ -564,7 +594,10 @@ export default function Nav() {
                       isCurrent ? "text-brand" : "text-text-muted hover:text-text"
                     }`}
                   >
-                    {section.label}
+                    <span>
+                      {section.label}
+                      <NavBadge count={sectionBadge(section, badges)} label="pending" />
+                    </span>
                     <i
                       className={`fas fa-chevron-down text-[10px] transition-transform ${
                         isOpen ? "rotate-180" : ""
@@ -577,6 +610,7 @@ export default function Nav() {
                         section={section}
                         currentItem={currentItem}
                         onNavigate={() => setMobileOpen(false)}
+                        badges={badges}
                       />
                     </div>
                   )}

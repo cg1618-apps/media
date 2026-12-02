@@ -180,7 +180,7 @@ class TestWiring:
         from app.services.pipelines import specs
 
         monkeypatch.setattr(
-            specs, "autofill_game_from_igdb", lambda entry, db: None
+            specs, "autofill_game_from_igdb", lambda entry, db, **k: None
         )
         monkeypatch.setattr(
             specs, "autofill_game_from_steam", lambda entry, db, **k: None

@@ -32,11 +32,11 @@ describe("groupAliasesBySource", () => {
     const [igdb] = groupAliasesBySource(OPTIONS);
     const genres = igdb.categories.find((c) => c.category === "Game Genre");
     expect(genres.rows).toEqual([
-      { external: "Role-playing (RPG)", value: "角色扮演", family: null },
-      { external: "RPG", value: "角色扮演", family: null },
-      { external: "Shooter", value: "射擊", family: null },
+      { external: "Role-playing (RPG)", value: "角色扮演", family: null, types: [] },
+      { external: "RPG", value: "角色扮演", family: null, types: [] },
+      { external: "Shooter", value: "射擊", family: null, types: [] },
       // 獨立 sits in a category IGDB fills, but nothing IGDB says maps to it.
-      { external: null, value: "獨立", family: null },
+      { external: null, value: "獨立", family: null, types: [] },
     ]);
     expect(genres.aliased).toBe(3);
   });
@@ -62,8 +62,19 @@ describe("groupAliasesBySource", () => {
       },
     ]);
     expect(igdb.categories[0].rows).toEqual([
-      { external: "Android", value: "Android", family: "Mobile" },
+      { external: "Android", value: "Android", family: "Mobile", types: [] },
     ]);
+  });
+
+  it("carries the types an alias is limited to", () => {
+    const [mal] = groupAliasesBySource([
+      {
+        category: "Genre Sub",
+        value: "奇幻",
+        aliases: [{ source: "mal", value: "Fantasy", media_types: ["manga"] }],
+      },
+    ]);
+    expect(mal.categories[0].rows[0].types).toEqual(["manga"]);
   });
 
   it("returns nothing when no option carries an alias", () => {

@@ -43,6 +43,7 @@ from app import models
 from app.models.system import USER_STATUS_PENDING
 from app.utils import formatter as f
 from app.utils.credit_roles import credit_roles_for, tag_fields_for
+from app.utils.name_normalize import sheet_list_cell
 
 
 @dataclass(frozen=True)
@@ -187,6 +188,11 @@ def _option_value(row: Any, db: Session) -> Optional[str]:
     return option.value if option else None
 
 
+def _alias_types_cell(row: Any, db: Session) -> str:
+    """An alias row's media types as a JSON list - [] for every type."""
+    return sheet_list_cell(row.media_types)
+
+
 def _media_display_name(row: Any, db: Session) -> str:
     """
     The entry's name as `media` stores it, for the human reading the sheet.
@@ -324,7 +330,16 @@ SHEET_TABS: tuple[SheetTab, ...] = (
     SheetTab("System Options", models.SystemOption, f.parse_system_option_from_sheet, parents=()),
     SheetTab("System Option Scope", models.SystemOptionScope, f.parse_system_option_scope_from_sheet, parents=(L("option_id", "System Options"),)),
     SheetTab("System Option Usage", models.SystemOptionUsage, f.parse_system_option_usage_from_sheet, parents=(L("option_id", "System Options"),)),
-    SheetTab("System Option Alias", models.SystemOptionAlias, f.parse_system_option_alias_from_sheet, parents=(L("option_id", "System Options"),)),
+    # A block is a row with a blank option_id. Its types, and a mapped row's,
+    # travel as one JSON-list cell (media_types), applied by pull.py after the
+    # row is written - their own table's alias_id is minted per database.
+    SheetTab(
+        "System Option Alias",
+        models.SystemOptionAlias,
+        f.parse_system_option_alias_from_sheet,
+        extra_columns=(("media_types", _alias_types_cell),),
+        parents=(L("option_id", "System Options"),),
+    ),
     # Restriction labels. A vocabulary like the options above, but the one
     # whose absence fails OPEN: with no tab, a Pull restored every entry
     # unlabelled and therefore visible. Deliberately NOT system_option - see
@@ -693,6 +708,16 @@ SHEET_TABS: tuple[SheetTab, ...] = (
                 ("category", "value"),
             ),
         ),
+    ),
+    # After every media tab: what an external source said about an entry
+    # (app/services/domain/aliases.py). Cites the entry by media_id, which is
+    # the same in every database; its own integer id is minted per database,
+    # so a row is matched by (media_id, source, kind, value ignoring case).
+    SheetTab(
+        "Source Value",
+        models.SourceValue,
+        f.parse_source_value_from_sheet,
+        parents=(L("media_id", "Media"),),
     ),
     # After Content Label and after every media tab: cites a label by uuid
     # (translated in pull.py, the label's own uuid being database-local) and an

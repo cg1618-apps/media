@@ -37,6 +37,7 @@ NOT_TRAVELLING: frozenset[tuple[str, str]] = frozenset(
         ("System Option Scope", "id"),
         ("System Option Usage", "id"),
         ("System Option Alias", "id"),
+        ("Source Value", "id"),
         ("Person Role", "id"),
         ("Publisher Scope", "id"),
         ("System Options", "created_at"),
@@ -84,6 +85,12 @@ def every_tab(db_session):
     _add(db, models.SystemOptionScope(option_id=option.system_id, scope="anime"))
     _add(db, models.SystemOptionUsage(option_id=option.system_id, usage="origin"))
     _add(db, models.SystemOptionAlias(option_id=option.system_id, source="steam", value="rt-act"))
+    # A mapped alias limited to one type, and a block: the media_types cell
+    # and the blank option_id both have to travel.
+    limited = _add(db, models.SystemOptionAlias(option_id=option.system_id, source="mal", value="RT Action"))
+    _add(db, models.SystemOptionAliasType(alias_id=limited.id, media_type="anime"))
+    blocked = _add(db, models.SystemOptionAlias(option_id=None, source="mal", value="RT Blocked"))
+    _add(db, models.SystemOptionAliasType(alias_id=blocked.id, media_type="manga"))
     label = ensure_label(db, "nsfw")
 
     person, club = _add(db, models.Person(name_en="RT Person"), models.Person(name_en="RT Club"))
@@ -210,6 +217,11 @@ def every_tab(db_session):
         media_id=anime.system_id, kind="reference", bucket="main", option_id=option.system_id
     ))
     _add(db, models.MediaContentLabel(media_id=anime.system_id, label_id=label.system_id))
+    _add(db, models.SourceValue(
+        media_id=anime.system_id, media_type="anime", source="mal", kind="genre",
+        value="RT Action", first_seen_at=datetime(2026, 1, 2, 3, 4, 5),
+        last_seen_at=datetime(2026, 2, 3, 4, 5, 6),
+    ))
     _add(db, models.FranchiseContentLabel(franchise_id=franchise.system_id, label_id=label.system_id))
     _add(db, models.CollectionContentLabel(collection_id=collection.system_id, label_id=label.system_id))
     _add(db, models.SeriesContentLabel(series_id=series.system_id, label_id=label.system_id))

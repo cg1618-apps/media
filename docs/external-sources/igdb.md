@@ -134,8 +134,8 @@ stays one request.
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
 | `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped, logged, and reported as a warning on the entry: `IGDB: '<name>' matches no studio; not credited` or `IGDB: '<name>' matches several studios; not credited` |
 | `involved_companies` where `publisher` | `publishers` | `media_credit` role `publisher` | only when the entry has no publisher credit yet, and **only for an existing publisher**, as the developer, with the same warnings (`… matches no publisher; not credited`, `… matches several publishers; not credited`); a credited publisher is offered on the entry's type (its scope is widened) |
-| `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `media_tag` fields `game_genre` / `game_theme` / `game_mode`, on a game only | raw **English**, translated by the alias layer — see below. Never written on an h-game |
-| `platforms.name` | `platforms` | `media_tag` field `game_platform` | raw **English**; each console's IGDB name is an alias of the console and of its family, so `PlayStation 4` resolves to `PlayStation` and `PS4`, and a family two consoles share (`PlayStation 4`, `PlayStation 5`) is kept once. Stored through `replace_tags`, so the main platforms (families) come first, in their fixed order: `PlayStation 4, PlayStation 5, PC (Microsoft Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows` |
+| `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `source_value` rows of kind `genre` / `theme` / `mode`, then `media_tag` fields `game_genre` / `game_theme` / `game_mode` (or `label`, for a genre or theme aliased there), on a game only | raw **English**, recorded and translated by the alias layer — see below. Never recorded or written on an h-game |
+| `platforms.name` | `platforms` | `source_value` rows of kind `platform`, then `media_tag` field `game_platform` | raw **English**, recorded and translated by the alias layer; a platform lands in Game Platform alone. Each console's IGDB name is an alias of the console and of its family, so `PlayStation 4` resolves to `PlayStation` and `PS4`, and a family two consoles share (`PlayStation 4`, `PlayStation 5`) is kept once. Stored through `replace_tags`, so the main platforms (families) come first, in their fixed order: `PlayStation 4, PlayStation 5, PC (Microsoft Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows` |
 | `parent_game` | `parent_igdb_id` | `games.base_game_id` | a bare IGDB id; resolved against the database by the autofill |
 
 A company that is neither a developer nor a publisher (a porting or supporting
@@ -151,10 +151,11 @@ whose scope does not include it is skipped - an h-game takes the `studio`
 credit and **no tag**, never `publisher` - and the DLC parent is looked up in
 the entry's own table.
 
-**IGDB tags an h-game with nothing.** The four tag fields it resolves,
-`game_genre`, `game_theme`, `game_mode` and `game_platform`, are game's alone
-(`TagField.media_types` is `("game",)` for all four), so the loop skips each
-of them on an h-game before it asks the alias layer anything. An h-game's
+**IGDB tags an h-game with nothing.** h-game is a gated type, and
+`record_source_values` returns before it records or resolves anything for a
+gated entry - and the four tag fields IGDB's values resolve into, `game_genre`,
+`game_theme`, `game_mode` and `game_platform`, are game's alone
+(`TagField.media_types` is `("game",)` for all four) besides. An h-game's
 genre and theme are its own fields, `h_game_genre` and `h_game_theme`, in the
 gated `H Game Genre` and `H Game Theme` vocabularies, which carry no aliases
 and are hand-entered: a gated type's vocabulary is never filled from a
@@ -174,7 +175,12 @@ passes it: a game's cover is IGDB's first, and Steam's only as the fallback.
 IGDB's cover still comes before Steam's header image on both tables, because
 that one is landscape. See [DLsite](dlsite.md) for the whole h-game order.
 
-**Fill-only throughout**, and the whole body sits in one `try` whose
+**Fill-only for its columns, credits and cover**, the tags following the
+alias layer's own rule: under Fill (`additive_tags=False`, what `_fill_game`
+and `_fill_h_game` pass) a tag field that holds any tag is left alone, and
+under Replace - the bulk Replace, the Autofill button, the Add page's save,
+Save & Replace - each resolved option is added beside what the field holds
+and nothing is removed. The whole body sits in one `try` whose
 handlers log the failure and report it with `fetch_failed`, as every other
 autofill does, so Steam still runs and the entry is reported - see
 [A failed fetch](README.md#a-failed-fetch). It runs only for an entry with an
@@ -192,14 +198,20 @@ autofill does, so Steam still runs and the entry is reported - see
 same id afterwards and does not report an unknown id or an unavailable IGDB
 again: `autofill_game_from_igdb` ran first on the same id and reported it.
 
-The one rule unique to games is the **alias translation**. IGDB speaks English;
-the tag vocabulary is Chinese. Each genre/theme/mode/platform value goes through
-`resolve_option_aliases(db, category, "igdb", english)`, which returns every
-value carrying that alias, ignoring case and surrounding spaces - one, except in `Game Platform`, where a console's
-name names the console and its family - and a value with **no
-`system_option_alias` row is logged and skipped** — never stored raw, never
-invented, never dropped silently. A new IGDB genre is supposed to surface as a
-gap to fill on the Options admin page.
+The tags go through the **alias layer** ([systems/aliases.md](../systems/aliases.md)).
+IGDB speaks English; the tag vocabulary is Chinese. `autofill_game_from_igdb`
+hands IGDB's genres, themes, game modes and platforms to
+`record_source_values(db, game, owner_type, "igdb", ...)`, which records
+each against the game (`source_value`, kinds `genre`, `theme`, `mode`,
+`platform`) and resolves it for the game's type, ignoring case and
+surrounding spaces - usually to one value, two in `Game Platform`, where a
+console's name names the console and its family. A mode lands only in Game
+Mode and a platform only in Game Platform; a genre or theme may land in Game
+Genre, Game Theme or Label. A value with **no alias row is pending** -
+recorded, never stored raw as a tag, never invented - and is listed on the
+Alias Review page for an editor to map, give a new option or block. A
+blocked value is dropped. The IGDB aliases `game_vocabulary.py` seeds cover
+every type.
 
 The developer and publisher follow the same rule against their own tables:
 `match_existing_credits` looks each name up with `find_studio` /
@@ -216,7 +228,10 @@ and `cover_image_file` — and takes no `db` argument. The three `hltb_*`
 columns are not in it: they are HowLongToBeat's, under a clause of their own
 (`has_missing_values_hltb`, see [HowLongToBeat](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
 Including the genre/theme/mode tags would leave a game whose genre has no alias
-yet permanently "needs filling", re-requested on every single run.
+yet permanently "needs filling", re-requested on every single run. What
+selects a complete game once more is the separate clause that IGDB's values
+were never recorded for it (`has_source_values(db, id, "igdb")`), which the
+first Fill clears.
 
 `parent_game` is why IGDB was chosen over RAWG: when the parent game is already
 in the database (matched on `igdb_id`, excluding the row itself), Fill sets

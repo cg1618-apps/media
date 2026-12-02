@@ -55,6 +55,7 @@ ENTRY_CHILDREN: tuple[str, ...] = (
     "Note Mark",
     "Needs Work",
     "Media Source",
+    "Source Value",
     "Media Content Label",
 )
 _GAME_CHILDREN = (

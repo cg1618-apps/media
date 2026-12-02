@@ -117,6 +117,7 @@ from app.services.domain import (
     needs_igdb_id_lookup,
     tv_show_post_processing,
 )
+from app.services.domain.aliases import has_source_values
 from app.services.fetch_report import fetch_warning
 from app.services.integrations.anilist import (
     ANIME,
@@ -166,17 +167,23 @@ def _imdb_linked(model):
 
 def _fill_anime(db, entry) -> None:
     """Tenrai first, then AniList: two sources, one pass, like _fill_game."""
-    autofill_anime_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_anime_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
     autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_anime_movie(db, entry) -> None:
-    autofill_anime_movie_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_anime_movie_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
     autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_manga(db, entry) -> None:
-    autofill_manga_from_mal(entry, force_replace_ratings=False, db=db)
+    autofill_manga_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
     autofill_from_anilist(entry, MANGA, db, overwrite=False)
 
 
@@ -185,7 +192,9 @@ def _fill_book(db, entry) -> None:
     # Open Library. AniList applies to the Tenrai branch only - an entry with
     # no mal_id has nothing for AniList to key on either.
     if entry.mal_link:
-        autofill_book_from_mal(entry, force_replace_ratings=False, db=db)
+        autofill_book_from_mal(
+            entry, force_replace_ratings=False, db=db, additive_tags=False
+        )
         autofill_from_anilist(entry, MANGA, db, overwrite=False)
     else:
         autofill_book_from_openlibrary(entry, db)
@@ -212,7 +221,7 @@ def _fill_game(db, entry) -> None:
     one whose search already missed (hltb_missed_at) - a bulk Replace and the
     Autofill button retry those. See autofill_hltb_source."""
     autofill_igdb_id_from_link(entry)
-    autofill_game_from_igdb(entry, db)
+    autofill_game_from_igdb(entry, db, additive_tags=False)
     autofill_game_from_steam(entry, db, overwrite=False)
     autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
@@ -233,7 +242,7 @@ def _fill_h_game(db, entry) -> None:
     makes them."""
     autofill_h_game_from_dlsite(entry, db)
     autofill_igdb_id_from_link(entry)
-    autofill_game_from_igdb(entry, db, cover=False)
+    autofill_game_from_igdb(entry, db, cover=False, additive_tags=False)
     autofill_game_from_steam(entry, db, overwrite=False)
     autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
@@ -274,7 +283,9 @@ PIPELINES: dict[str, PipelineSpec] = {
         key="anime", label="Anime", model=Anime,
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
-            has_missing_values_anime(e) or has_missing_values_anilist(db, e)
+            has_missing_values_anime(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
         ),
         fill=_fill_anime,
         prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
@@ -298,7 +309,9 @@ PIPELINES: dict[str, PipelineSpec] = {
         key="anime-movie", label="Anime Movie", model=AnimeMovies,
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
-            has_missing_values_anime_movie(e) or has_missing_values_anilist(db, e)
+            has_missing_values_anime_movie(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
         ),
         fill=_fill_anime_movie,
         prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
@@ -321,16 +334,26 @@ PIPELINES: dict[str, PipelineSpec] = {
     "movie": PipelineSpec(
         key="movie", label="Movie", model=Movies,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_movie(db, e),
-        fill=lambda db, e: autofill_movie_from_imdb(e, db, force_replace_ratings=False),
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_movie(db, e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_movie_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
         replace_select=_imdb_linked(Movies),
         replace=lambda db, e, bulk: apply_single_replace_movie(db, e, bulk=bulk),
     ),
     "tv-show": PipelineSpec(
         key="tv-show", label="TV Show", model=TVShows,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_tv_show(e),
-        fill=lambda db, e: autofill_tv_show_from_imdb(e, db, force_replace_ratings=False),
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_tv_show(e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_tv_show_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
         post_process=tv_show_post_processing,
         fill_after=(("Syncing system options...", run_sync_tv_show),),
         replace_select=_imdb_linked(TVShows),
@@ -342,8 +365,13 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_imdb_id,
         # Every airing type: TV and Movie by their own path, a Special (or
         # anything else) routed by what TMDB's Find returns.
-        fill_eligible=lambda db, e: e.imdb_id is not None and has_missing_values_cartoon(e),
-        fill=lambda db, e: autofill_cartoon_from_imdb(e, db, force_replace_ratings=False),
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_cartoon(e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_cartoon_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
         post_process=cartoon_post_processing,
         fill_after=(("Syncing system options...", run_sync_cartoon),),
         replace_select=_imdb_linked(Cartoon),
@@ -355,7 +383,9 @@ PIPELINES: dict[str, PipelineSpec] = {
         key="manga", label="Manga", model=Manga,
         extract_id=apply_extract_mal_id_manga_book,
         fill_eligible=lambda db, e: e.mal_id is not None and (
-            has_missing_values_manga(e) or has_missing_values_anilist(db, e)
+            has_missing_values_manga(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
         ),
         fill=_fill_manga,
         prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
@@ -388,6 +418,10 @@ PIPELINES: dict[str, PipelineSpec] = {
                 and (
                     has_missing_values_book(e)
                     or (e.mal_id is not None and has_missing_values_anilist(db, e))
+                    or (
+                        e.mal_id is not None
+                        and not has_source_values(db, e.system_id, "mal")
+                    )
                 )
             )
             or (
@@ -443,9 +477,17 @@ PIPELINES: dict[str, PipelineSpec] = {
         # still spends its IGDB request. That is accepted rather than gated:
         # has_missing_values_game reads columns only, and gating IGDB on it
         # would also skip the credit/tag/Steam-pair writes that legitimately
-        # still run once the columns are full.
+        # still run once the columns are full. A fifth reason: IGDB's
+        # genres, themes, modes and platforms were never recorded for it
+        # (has_source_values), so the first Fill records every linked game.
         fill_eligible=lambda db, e: (
-            (e.igdb_id is not None and has_missing_values_game(e))
+            (
+                e.igdb_id is not None
+                and (
+                    has_missing_values_game(e)
+                    or not has_source_values(db, e.system_id, "igdb")
+                )
+            )
             or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_hltb(db, e)

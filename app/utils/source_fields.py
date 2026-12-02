@@ -20,38 +20,68 @@ FREE_FORM_BUCKETS: tuple[str, ...] = ("other", "restricted")
 # system_option_usage.usage. A value with no usage rows serves both.
 OPTION_USAGES: tuple[str, ...] = ("watch", "origin")
 
-# system_option_alias.source. The external APIs whose English is resolved back
-# to a vocabulary value on the way in. Closed, because a source is asked for by
-# name - autofill_game_from_igdb asks for "igdb" - so a value not on this list
-# can never be matched by anything and would sit in the table doing nothing.
-ALIAS_SOURCES: tuple[str, ...] = ("igdb",)
+# system_option_alias.source and source_value.source. The external APIs whose
+# values are recorded per entry and resolved back to a vocabulary value on the
+# way in: IGDB for a game, MAL (through Tenrai) for anime, anime movie, manga
+# and book, TMDB for movie, TV show and cartoon. Closed, because a source is
+# asked for by name - each autofill records under its own - so a value not on
+# this list can never be matched by anything and would sit in the table doing
+# nothing.
+ALIAS_SOURCES: tuple[str, ...] = ("igdb", "mal", "tmdb")
+
+# source_value.kind: which list of the source's record a value came from.
+# MAL's genres and explicit genres are both "genre", its themes "theme"; IGDB
+# has all four; TMDB has genres alone.
+SOURCE_VALUE_KINDS: tuple[str, ...] = ("genre", "theme", "mode", "platform")
 
 # The system_option categories that may carry alias rows at all.
 #
 # Deliberately a constant rather than an admin-editable setting. An alias is
-# only useful where a pipeline actually asks for one, and the code that asks is
-# autofill_game_from_igdb - so opening a category to aliases means teaching a
-# pipeline to read them, which is a code change by definition. Left open, an
-# admin could attach "Shooter" to a Genre Main row and watch it do nothing
-# forever, with nothing anywhere to say why.
+# only useful where a pipeline actually asks for one, so opening a category to
+# aliases means teaching a pipeline to read it, which is a code change by
+# definition. Left open, an admin could alias a value into Song Type and watch
+# it do nothing forever, with nothing anywhere to say why.
 #
-# These are exactly the four IGDB fields autofill_game_from_igdb resolves.
-# Combat Mode is the game category NOT here: PvE/PvP is a hand-made
-# classification IGDB does not model, so it carries no aliases at all.
+# The four game fields IGDB fills, and the three tag fields every mainstream
+# type shares: MAL's and TMDB's genres and themes land in Genre Main on first
+# review, and may be moved to Genre Sub or Label later. Combat Mode is the
+# game category NOT here: PvE/PvP is a hand-made classification IGDB does not
+# model, so it carries no aliases at all. Nothing gated is here either - a
+# gated type's vocabulary is hand-entered and no source value is recorded for
+# a gated entry.
 #
-# Game Platform is the odd one of the four. Its values are brand names at two
-# grains, a family and a console, and every console's IGDB name is an alias of
-# both - "PlayStation 4" resolves to PlayStation and to PS4 - so its rows are
-# many-to-many where the other three are mostly one-to-one.
-# game_vocabulary.py seeds them; editing them by hand is
-# allowed, because a new console generation is exactly the case where waiting
-# for a code change would be silly.
+# Game Platform is the odd one. Its values are brand names at two grains, a
+# family and a console, and every console's IGDB name is an alias of both -
+# "PlayStation 4" resolves to PlayStation and to PS4 - so its rows are
+# many-to-many where the others are mostly one-to-one. game_vocabulary.py
+# seeds them; editing them by hand is allowed, because a new console
+# generation is exactly the case where waiting for a code change would be
+# silly.
 ALIAS_CATEGORIES: tuple[str, ...] = (
     "Game Genre",
     "Game Theme",
     "Game Mode",
     "Game Platform",
+    "Genre Main",
+    "Genre Sub",
+    "Label",
 )
+
+# The categories a mode or a platform value may land in: their own and no
+# other. A genre or theme value may land in any other alias category
+# (alias_categories_for_kind).
+KIND_ONLY_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "mode": ("Game Mode",),
+    "platform": ("Game Platform",),
+}
+
+
+def alias_categories_for_kind(kind: str) -> tuple[str, ...]:
+    """The alias categories a source value of `kind` may resolve into."""
+    if kind in KIND_ONLY_CATEGORIES:
+        return KIND_ONLY_CATEGORIES[kind]
+    reserved = {c for cats in KIND_ONLY_CATEGORIES.values() for c in cats}
+    return tuple(c for c in ALIAS_CATEGORIES if c not in reserved)
 
 # system_option categories.
 PLATFORM_CATEGORY = "Platform"

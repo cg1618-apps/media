@@ -47,6 +47,7 @@ from app.services.domain import (
     resolve_movie_parent_hierarchy,
     resolve_tv_show_parent_hierarchy,
 )
+from app.services.domain.aliases import replace_alias_types
 from app.services.domain.character_tags import (
     character_tag_sheet_headers,
     character_tags_from_sheet,
@@ -244,11 +245,21 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
     ),  # uq_publisher_name
     "System Option Scope": ("option_id", "scope"),  # uq_system_option_scope
     "System Option Usage": ("option_id", "usage"),  # uq_system_option_usage
+    # A block's option_id is NULL, which the match compares as IS NULL - so a
+    # block folds onto the local block of the same value
+    # (uq_system_option_alias_blocked).
     "System Option Alias": (
         "option_id",
         "source",
         "value",
     ),  # uq_system_option_alias_normalised; see _NORMALISED_KEY_COLUMNS
+    # Minted per database; media_id is an entry id, the same everywhere.
+    "Source Value": (
+        "media_id",
+        "source",
+        "kind",
+        "value",
+    ),  # uq_source_value_normalised; see _NORMALISED_KEY_COLUMNS
     "Content Label": ("key",),  # content_label.key is UNIQUE
     "Person Role": ("person_id", "role", "scope"),  # uq_person_role
     # Mints its own uuid; both ends are people, translated to local uuids by
@@ -482,6 +493,7 @@ DERIVED_IDENTITY_MINTED_PK: frozenset[str] = frozenset(
         "System Option Scope",
         "System Option Usage",
         "System Option Alias",
+        "Source Value",
         "Person Role",
         "Publisher Scope",
         # Its uuid is minted per database and the sheet carries no id at all -
@@ -1097,7 +1109,7 @@ def _match_by_natural_key(db: Session, tab_name: str, payload: dict):
 # match must too: an exact match would miss the local row, INSERT, and the
 # index would roll back the whole tab.
 _NORMALISED_KEY_COLUMNS: frozenset[tuple[str, str]] = frozenset(
-    {("System Option Alias", "value")}
+    {("System Option Alias", "value"), ("Source Value", "value")}
 )
 
 
@@ -1807,6 +1819,18 @@ def execute_pull_specific(
             for header in character_tag_sheet_headers():
                 if header in raw_header_dict:
                     pending_character_tags.append((header, raw_header_dict[header]))
+
+        # An alias row's media types, the same idea: one JSON-list cell
+        # backing system_option_alias_type, applied once the row has its local
+        # id. A sheet written before the column existed leaves the row's types
+        # as they are.
+        pending_alias_types = None
+        if tab_name == "System Option Alias":
+            clean_header_dict.pop("media_types", None)
+            if "media_types" in raw_header_dict:
+                pending_alias_types = names_from_sheet_value(
+                    raw_header_dict["media_types"]
+                )
 
         # A child of a derived-identity tab cites its parent by the uuid the
         # OTHER database minted. Translate it to the local one before anything
@@ -2720,6 +2744,11 @@ def execute_pull_specific(
                 replace_character_tags(
                     db, entry.system_id, field_key, character_tags_from_sheet(raw_value)
                 )
+
+        if pending_alias_types is not None:
+            if entry.id is None:
+                db.flush()
+            replace_alias_types(db, entry.id, pending_alias_types)
 
         processed += 1
 

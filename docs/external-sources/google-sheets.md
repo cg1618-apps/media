@@ -67,7 +67,7 @@ it started and did not complete, and Pull refuses that sheet
 ([Pull](#pull-restore-from-google-sheets)). The tab is not in `SHEET_TABS`:
 Pull never restores it and Backup never deletes it.
 
-**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (67 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
+**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (68 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
 
 Steps, for each tab in `SHEET_TABS` order ([the tab list](#the-tab-list)):
 
@@ -274,12 +274,13 @@ reader's half without an owner and says so the same way
 | 59 | `Needs Work` | `NeedsWork` |  |
 | 60 | `Resources` | `ResourceNode` |  |
 | 61 | `Media Source` | `MediaSource` |  |
-| 62 | `Media Content Label` | `MediaContentLabel` |  |
-| 63 | `Franchise Content Label` | `FranchiseContentLabel` |  |
-| 64 | `Collection Content Label` | `CollectionContentLabel` |  |
-| 65 | `Series Content Label` | `SeriesContentLabel` |  |
-| 66 | `Person Content Label` | `PersonContentLabel` | `person_id` translated through `Person` |
-| 67 | `Seasonal` | `Seasonal` |  |
+| 62 | `Source Value` | `SourceValue` | `media_id` is an entry id; `id` is minted per database |
+| 63 | `Media Content Label` | `MediaContentLabel` |  |
+| 64 | `Franchise Content Label` | `FranchiseContentLabel` |  |
+| 65 | `Collection Content Label` | `CollectionContentLabel` |  |
+| 66 | `Series Content Label` | `SeriesContentLabel` |  |
+| 67 | `Person Content Label` | `PersonContentLabel` | `person_id` translated through `Person` |
+| 68 | `Seasonal` | `Seasonal` |  |
 
 `Media` sits immediately before the twelve entry tabs: every entry table has a
 composite FK `(system_id, media_type)` up to `media`, and although that FK is
@@ -609,7 +610,31 @@ position, and the same derived-identity treatment, its two siblings have.
 Its natural key compares `value` ignoring case and surrounding spaces, as
 `uq_system_option_alias_normalised` does, so a sheet's `nintendo switch`
 updates the local `Nintendo Switch` rather than inserting beside it and
-rolling the tab back on the index.
+rolling the tab back on the index. A **block** - an alias with no option -
+is a row with a blank `option_id`; the natural key compares the blank as
+`IS NULL`, so it updates the local block of the same value
+(`uq_system_option_alias_blocked`). Every row also carries a `media_types`
+cell, a JSON list of the media types the alias is limited to (`[]` for every
+type), written by the tab's extra column `_alias_types_cell`. It backs
+`system_option_alias_type`, a table with no tab of its own because its
+`alias_id` is minted per database: Pull pops the cell, writes the row, and
+then makes the row's types exactly the cell's (`replace_alias_types`). A
+sheet written before the column existed leaves a row's types as they are.
+
+`Source Value` sits after every entry tab, beside `Media Source`, because its
+`media_id` is a real FK into `media`. It records what MAL, TMDB and IGDB
+returned for each entry ([systems/aliases.md](../systems/aliases.md)): the
+entry id travels unchanged, while the integer `id` is minted per database, so
+Pull drops it (`DERIVED_IDENTITY_MINTED_PK`) and matches a row by
+(`media_id`, `source`, `kind`, `value` ignoring case) - the
+`uq_source_value_normalised` key, normalised in `_NORMALISED_KEY_COLUMNS`. An
+area Pull of an entry type restores it as a child of the area.
+
+**Which alias gave a tag does not travel.** Tags travel as values in the
+entry tabs' tag cells, and Pull writes them through `replace_tags`, which
+keeps `media_tag.alias_id` on every option the local field already held and
+writes the rest with none - so on a database built by Pull alone they read as
+set by hand, and a later block removes none of them.
 
 **An older sheet's h-game genres land in the gated vocabularies.** A sheet
 backed up while h-game still drew its genre and theme from game's `Game
@@ -968,7 +993,7 @@ Returns a status dict; the route streams it as the last event, `"status": "error
      The three lookups above go through `find_by_names` (`hierarchy.py`), as the resolvers do: exact and case-insensitive, with an `*_alt` column matching on any one of its comma-separated fragments - never on its whole value.
 
    - **Every skipped row is reported.** A row Pull cannot store is skipped rather than allowed to fail the tab's single commit, and named in the tab's `unresolved_refs`: an entry row with no name, an unknown user, role or entry, a franchise or series name that matches nothing, a cited uuid no parent tab translates (`DERIVED_IDENTITY_PARENTS`), and a `Media Source` option `(category, value)` this database lacks. A tab that skipped any logs its row `Partial`, with the lines in `error_message`.
-   - **Primary key field**: the tab's model's own primary-key column (`_primary_key_column`) - `id` for the autoincrement integer tabs (`System Configs`, `Person Role`, `Publisher Scope`, `System Option Scope`, `System Option Usage`, `System Option Alias`) and for `Users` (`users.id` is a uuid, but it is spelled `id`), `system_id` for everything else - except `Seasonal`, whose key is `(user_id, seasonal)` and whose rows are matched on `seasonal`. On a tab whose integer id is minted per database (`DERIVED_IDENTITY_MINTED_PK`) the sheet's id is dropped and the row is matched by natural key, so a match keeps its local id and a new row takes the next one from the sequence.
+   - **Primary key field**: the tab's model's own primary-key column (`_primary_key_column`) - `id` for the autoincrement integer tabs (`System Configs`, `Person Role`, `Publisher Scope`, `System Option Scope`, `System Option Usage`, `System Option Alias`, `Source Value`) and for `Users` (`users.id` is a uuid, but it is spelled `id`), `system_id` for everything else - except `Seasonal`, whose key is `(user_id, seasonal)` and whose rows are matched on `seasonal`. On a tab whose integer id is minted per database (`DERIVED_IDENTITY_MINTED_PK`) the sheet's id is dropped and the row is matched by natural key, so a match keeps its local id and a new row takes the next one from the sequence.
    - **Id-less matching**: when the PK cell is blank the row is matched to an existing local row by a natural key so a re-import updates instead of duplicating:
 
      | Tab | Matched on |
@@ -1124,7 +1149,7 @@ order the admin page offers them (`GET /api/data-control/pull/areas`):
 
 | Area | Own tabs | Child tabs |
 |---|---|---|
-| each of the twelve entry types (`anime` … `h-game`) | `Media` (filtered to the type), the entry tab | `User Media List`, `Order Item`, `Media Relation`, `Plan Next`, `Quote`, `Character Casting`, `Character Casting Voice`, `Meme`, `User Favorite`, `Note`, `Note Mark`, `Needs Work`, `Media Source`, `Media Content Label`; and `Book Unit` + `User Book Unit Rating` for a book, `Game Copy` + the three `Game Choice` tabs for a game and an h-game, `User Highlight Group Order` for an h-comic and an h-game |
+| each of the twelve entry types (`anime` … `h-game`) | `Media` (filtered to the type), the entry tab | `User Media List`, `Order Item`, `Media Relation`, `Plan Next`, `Quote`, `Character Casting`, `Character Casting Voice`, `Meme`, `User Favorite`, `Note`, `Note Mark`, `Needs Work`, `Media Source`, `Source Value`, `Media Content Label`; and `Book Unit` + `User Book Unit Rating` for a book, `Game Copy` + the three `Game Choice` tabs for a game and an h-game, `User Highlight Group Order` for an h-comic and an h-game |
 | `groups` | `Collection`, `Franchise`, `Series` | `Franchise Relation`, `Series Relation`, `User Rating`, `Plan Next`, `Note`, `Note Mark`, `Needs Work`, the three tier `Content Label` tabs |
 | `orders` | `Order List`, `Order Section`, `Order Item` | `Order Follow`, `Order Follow Skip` |
 | `options` | `System Options`, `System Option Scope`, `System Option Usage`, `System Option Alias` | |

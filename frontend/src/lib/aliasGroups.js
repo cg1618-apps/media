@@ -19,13 +19,14 @@
  *   [{ source, total, categories: [{
  *        category,
  *        aliased,                          // how many alias rows
- *        rows: [{ external, value, family }],
+ *        rows: [{ external, value, family, types }],
  *      }] }]
  *
  * A category's rows are its values in the order GET /api/options serves them
  * (sort_order, so a Game Platform's main platforms come first): one row per
  * alias, and one row with `external: null` for a value with none. `family` is
- * a Game Platform console's main platform, null otherwise.
+ * a Game Platform console's main platform, null otherwise; `types` the media
+ * types an alias is limited to, empty for every type.
  *
  * Categories are only listed under a source if at least one of their values
  * carries a row for it - otherwise every category in the database would
@@ -55,10 +56,15 @@ export function groupAliasesBySource(options) {
             const own = (option.aliases || []).filter((a) => a.source === source);
             const family = option.family ?? null;
             if (own.length === 0) {
-              rows.push({ external: null, value: option.value, family });
+              rows.push({ external: null, value: option.value, family, types: [] });
             }
             for (const alias of own) {
-              rows.push({ external: alias.value, value: option.value, family });
+              rows.push({
+                external: alias.value,
+                value: option.value,
+                family,
+                types: alias.media_types ?? [],
+              });
               aliased += 1;
             }
           }

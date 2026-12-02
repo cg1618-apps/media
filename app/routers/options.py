@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
+from app.services.domain.aliases import alias_conflicts, sync_option_aliases
 from app.services.domain.credit_counts import entity_count, person_role_counts, studio_count
 from app.services.rbac.resolver import (
     Viewer,
@@ -226,6 +227,17 @@ def resolve_option_aliases(db: Session, category: str, source: str, value: str):
     )
 
 
+def _refuse_blocked_aliases(db: Session, aliases) -> None:
+    """422 when an alias would map a value on a type it is blocked on."""
+    conflicts = alias_conflicts(db, aliases)
+    if conflicts:
+        raise HTTPException(
+            status_code=422,
+            detail="; ".join(conflicts)
+            + ". Limit the alias to other types, or unblock the value first.",
+        )
+
+
 @router.post("/", response_model=schemas.SystemOptionResponse, summary="Add System Option")
 def add_system_option(
     payload: schemas.SystemOptionCreate,
@@ -262,11 +274,10 @@ def add_system_option(
     new_option.usages = [
         models.SystemOptionUsage(usage=u) for u in payload.usages
     ]
-    new_option.aliases = [
-        models.SystemOptionAlias(source=a.source, value=a.value)
-        for a in payload.aliases
-    ]
+    _refuse_blocked_aliases(db, payload.aliases)
     db.add(new_option)
+    db.flush()
+    sync_option_aliases(db, new_option.system_id, payload.aliases)
     db.commit()
     db.refresh(new_option)
 
@@ -312,6 +323,8 @@ def update_system_option(
     )
     if duplicate_check:
         raise HTTPException(status_code=400, detail="This exact option already exists.")
+    # Before any write: the scope and usage rows below are replaced at once.
+    _refuse_blocked_aliases(db, payload.aliases)
 
     # A common option keeps the scope rows it has: the Modify form shows no
     # scope picker for one, so the payload's scopes say nothing. A value moved
@@ -360,15 +373,9 @@ def update_system_option(
     for usage in payload.usages:
         db.add(models.SystemOptionUsage(option_id=option_id, usage=usage))
 
-    db.query(models.SystemOptionAlias).filter_by(option_id=option_id).delete(
-        synchronize_session=False
-    )
-    for alias in payload.aliases:
-        db.add(
-            models.SystemOptionAlias(
-                option_id=option_id, source=alias.source, value=alias.value
-            )
-        )
+    # Diffed rather than replaced: a kept alias keeps its id, and with it
+    # the provenance of every tag it gave (sync_option_aliases).
+    sync_option_aliases(db, option_id, payload.aliases)
 
     db.commit()
     db.refresh(db_option)
