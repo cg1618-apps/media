@@ -8,7 +8,7 @@
 4. Minimum
 5. Incomplete
 
-- Temporarily complete: Manga, Book and Comic only, while the Serialization Status is on-going; the other types have no such tier (it would equal Complete), so their tables leave the column out
+- Temporarily complete: Manga, Book and Comic only, while the Serialization Status is on-going (the 連載中 family, 停更, 可能更多, 未出); the other types have no such tier (it would equal Complete), so their tables leave the column out
 - Temporarily complete and Sufficient are not steps of one another: each needs fields the other doesn't; an entry meeting both shows Temporarily complete; a finished series goes from Sufficient to Complete
 - The tier is always computed, never set by hand
 
@@ -21,7 +21,7 @@
 ## Does not exist mark
 
 - Marks a blank field that has no value and never will (e.g. no MAL page); counts as filled for every tier
-- Set by hand only; typing a value, Fill writing one, or clicking the mark clears it
+- Set by hand only; typing a value, Fill or Replace writing one, or clicking the mark clears it
 - Edit form: a mark button beside each field in the type's table; fields not in the table get none. A marked field shows its mark, greyed, in place of the input (e.g. "MAL Link — does not exist"). The form shows the tier the entry would reach on Save.
 - If the buttons make the form too busy once built: hidden by default behind a toggle that shows them all, or another layout; decided after implementation
 - Control Center: a list of entries short of a tier, each row showing its missing fields with the same mark buttons, to mark without opening each edit page

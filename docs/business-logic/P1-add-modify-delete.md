@@ -63,7 +63,7 @@
 - Dialog shown when the box holds text not picked from the list
 - Both new: franchise dialog first, then series dialog; series created under the new franchise
 - Franchise dialog: five name fields prefilled from the entry's names (not the typed text); the entry's media type ticked and locked; other types of the same family the viewer can see may be ticked; needs at least one name
-- Series dialog: EN, CN, Alt prefilled from the entry; Roman, JP left empty
+- Series dialog: every name field prefilled from the entry's names, as the franchise dialog; the server fills the same names (decided; today EN, CN, Alt only, Roman and JP empty)
 - Cancel on the franchise: nothing created, entry not saved
 - Cancel or failure after the franchise was created: franchise kept, form points at it, entry not saved; saving again asks only about the series
 - Modify's Series tab, franchise typed: franchise dialog with EN = the typed text, no type pre-ticked; at least one type must be ticked

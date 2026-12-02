@@ -36,9 +36,9 @@
 
 | Record | Goes with it |
 | --- | --- |
-| Character | Castings; identities |
-| Identity | Its cast rows fold into the main identity |
-| Person | Credits, voices, works gallery and its files; cast rows stay |
+| Character | Castings; identities; photo files and image attachments, kept while anything else uses them (decided) |
+| Identity | Its cast rows fold into the main identity; photo files and image attachments, kept while anything else uses them (decided) |
+| Person | Credits, voices, works gallery and its files; photo files and image attachments, kept while anything else uses them (decided); cast rows stay |
 | Studio | Credits; logo file, kept while anything else uses it (decided; today it stays) |
 | Publisher | Credits; cover file |
 | Quote | Image kept |
@@ -56,6 +56,7 @@
 
 - Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), a media entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these (decided)
 - Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
+- Old Data History rows of kinds no longer recorded: removed (decided)
 - Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
 
 Corrected from the inventory: order steps are deleted with their media entry (not left missing or shown as missing); roles have no delete

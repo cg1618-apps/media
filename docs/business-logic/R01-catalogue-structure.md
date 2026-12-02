@@ -9,7 +9,7 @@
 ## Franchise type field
 
 - Comma list of media types; one franchise may hold several; at least one required
-- Each type one of the 11 franchise types: Anime, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai; anything else refused, on every path
+- Each type one of the 12 franchise types: Anime, Anime Movie, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai; anything else refused, on every path
     - Pull: Franchise row with an unknown type → row skipped, reported
 - Franchise without a type: refused on Add, Modify and direct saves
     - Only Pull leaves one (Franchise row with a blank type), until fixed; counts as mainstream meanwhile
@@ -24,6 +24,7 @@
 - Franchise picked is refused if it is of the other family, on Add and on Modify
 - Franchise box left blank → server searches by the entry's own names
     - Every name field (EN, CN, Roman, JP) and each comma piece of Alt; exact, ignoring case
+- Franchise name typed, or the name search, matching two or more franchises → save refused (422), on Add and Modify; no first-match guess (decided)
 - Nothing found → new franchise created from the entry's names, its type set by the media type (table)
 - Every entry belongs to a franchise
     - Exceptions, until fixed: its franchise deleted with Cascade Delete unticked (R4); a Pull whose franchise name matched more than one franchise
@@ -34,7 +35,7 @@
 | Media type | New franchise's type | Can have a series |
 | --- | --- | --- |
 | Anime | Anime | Yes |
-| Anime Movie | Anime | No |
+| Anime Movie | Anime Movie | No |
 | Movie | Movie | Yes |
 | TV Show | TV | Yes |
 | Cartoon | Cartoon | Yes |
@@ -51,8 +52,8 @@
 - Entry's franchise resolved first; the series always within it
 - Series picked from the list → that series; refused if it belongs to another franchise
 - Series name typed, not picked → matched within the entry's franchise only: EN, CN and each Alt piece, ignoring case
-- No match → new series created under the entry's franchise, typed text as its name; every type with a series, on every path (Add, Modify, Pull)
-    - The form asks first (series dialog, P1)
+- No match → new series created under the entry's franchise, every name field taken from the entry's names (as a new franchise); every type with a series, on every path (Add, Modify, Pull)
+    - The form asks first (series dialog, P1), prefilled the same way (decided)
 - Series box blank → no series
 
 ## Where series and franchises sit
