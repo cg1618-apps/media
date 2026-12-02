@@ -64,5 +64,6 @@
 2. **Nothing re-derived after a delete**: siblings' previous-episode counts, seasonal rows stale until Calculate — rec: re-derive the franchise's counts and the season's rows, as a save does
 3. **Studio delete leaves its logo file** — rec: delete it, as publisher
 4. **Deleting people and characters leaves no Data History record**: deleting a character, identity, person, studio or publisher, a merge's loser, and Remove Uncast write nothing to Data History — rec: log them as entry and group deletes are
+5. **A downloaded cover can be shared, then lost**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; deleting A deletes B's cover, A's next download replaces it — rec: Attach copies a downloaded image of another owner into the library first, as "Copy from entry" does
 
 Corrected from the inventory: order steps are deleted with their entry (not left missing or shown as missing); roles have no delete
