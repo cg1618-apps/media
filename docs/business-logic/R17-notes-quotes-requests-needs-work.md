@@ -10,7 +10,7 @@
     4. Appended at the end of the section
 - Edit: the row with the edits applied checked as a new one; moved to another section → last there; a personal row moves only to a mixed section
 - Nesting a row under a parent: not under itself, no loop, no catalogue row under a personal one
-- Delete: logged as a deleted record; every account's personal values on it go too; personal rows nested under a deleted catalogue row move to the section's top level
+- Delete: logged as a deleted record today; decided (R4): no longer recorded; every account's personal values on it go too; personal rows nested under a deleted catalogue row move to the section's top level
 - My value on a catalogue row (collected, amount, beaten, ending done, stat Mine, mod status, song and song-list status)
     1. Only fields the section marks personal, each within its vocabulary
     2. Blank clears it; a row with no values left is deleted

@@ -385,7 +385,7 @@
 
 - Four tables of the 15 newest: Modified Franchise, Added Franchise, Modified Anime, Added Entry (series, anime, book, comic only)
 - Read through the ordinary entry lists, so they follow the viewer's role and mode; the admin account (no permission to read the catalogue) sees them empty
-- Recently Deleted Records: records removed by Delete and Clean Orphans, eight per page, newest 50 fetched
+- Recently Deleted Records: records removed by Delete and Clean Orphans (decided, R4: groups, entries and entities only), eight per page, newest 50 fetched
 - x on a record: deletes it, no confirm; Clear Old: confirm, keeps the 5 newest
 
 ## Where the repository docs disagree with the code
