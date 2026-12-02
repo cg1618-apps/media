@@ -2,7 +2,7 @@
 
 ## Names required
 
-- Media entry (all 12 types), group (collection, franchise, series), entity (character, identity, person, studio, publisher): at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save, a one-field save (PATCH) included; a save that would leave every name blank is refused (groups: decided, today accepted)
+- Group, media, entity entry — group: collection, franchise, series; media: the 12 types; entity: character, identity, person, studio, publisher — at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save, a one-field save (PATCH) included; a save that would leave every name blank is refused (group entries: decided, today accepted)
 
 ## Which name a media entry shows
 
