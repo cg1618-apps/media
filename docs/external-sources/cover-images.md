@@ -1,6 +1,6 @@
 # Cover images (local disk)
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 Images are stored one per row at `"{owner_type}/{system_id}.jpg"` under `COVER_DIR = "static/covers"`, and the column that references one (`cover_image_file`, `photo_file`, `logo_file`) holds that whole key, folder included. The owner type is the table the id belongs to - each table has its own id space, so a bare id does not identify a file. `image_manager.cover_key()` is the only place the layout is spelled out, and `COVER_OWNERS` lists the seventeen folders: the twelve media types plus `staff`, `character`, `character-identity`, `publisher` and `studio`.
 
@@ -21,7 +21,8 @@ Local disk is the only storage path. `app/services/integrations/image_manager.py
 
 - **In the app**: there is no placeholder file on disk. When `cover_image_file` is empty or `"N/A"`, `getCoverUrl` returns `FALLBACK_SVG`, an inline grey "No Image" SVG; cards also set `onError` to swap in the same SVG if the real URL 404s.
 - **From Comic Vine**: its stock placeholder is filtered out before download (see above), so a comic with no real cover keeps `cover_image_file` empty and shows the app's fallback.
-- **From Tenrai / TMDB**: no filtering — whatever URL the mapper finds is downloaded.
+- **From Tenrai**: an entry's cover URL is downloaded as the mapper finds it. A person's or character's photo is not: `_mal_photo` (`app/utils/tenrai_utils.py`) drops MAL's question-mark placeholder image (`MAL_PLACEHOLDER_IMAGE_MARKER` in the URL), so a person or character MAL has no picture for keeps an empty photo.
+- **From TMDB**: no filtering — whatever URL the mapper finds is downloaded.
 
 ## Download missing covers
 

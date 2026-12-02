@@ -2038,28 +2038,35 @@ each or replaces it. Served by `GET /api/constants/external-apis` from
 `app/services/integrations/catalog.py`; the prose version, with the mapping
 rules the catalog omits, is [../external-sources/README.md](../external-sources/README.md).
 
-The distinction the page is built around, and the reason it is not laid out as
-a Fill column beside a Replace column: **Replace does not write a different set
-of fields from Fill**. `apply_single_replace_*` calls the same `autofill_*`
-function; the two pipelines differ in which entries they select, and in that
-Fill writes MAL's, AniList's and IMDb's scores and ranks only when they are empty (and
-the bulk Replace leaves an anime movie's release type alone) - which each
-write's note states. A two-column table would print nearly every value twice
-and teach the wrong model, so the page states one rule per field and calls
-out the overwrite list once, up front. That list is computed from the
-catalog rather than written into the page — a stale summary here would be worse
-than none.
+The page has no subtitle; under the title, links to System Options, Alias
+Conversion, Alias Review and the Control Center. Then two lists up front:
+
+- **When a source is asked** — the catalog's `when_asked` rows: a save
+  fetches nothing (bar a studio's, and a person's or character's create);
+  Autofill & update is the single Replace the Add page and Save & Replace
+  also call; Fill takes entries with something missing; Replace takes every
+  linked entry; Download missing covers writes covers only.
+- **Overwritten by Replace** — every field whose rule is `overwrite`, with
+  the sources that write it, computed from the catalog rather than written
+  into the page.
+
+The page is not laid out as a Fill column beside a Replace column:
+`apply_single_replace_*` calls the same `autofill_*` function Fill calls, so
+nearly every value would print twice. It states one rule per field; the
+`overwrite` rule says that Replace rewrites the field and Fill writes it only
+when empty.
 
 One section per media type, in `PIPELINES` order, each holding the id it is
 keyed on, the requests it costs per entry, chips for the pipelines it actually
-has, and one table per source. A type with several sources says how they
-combine: Anime / Anime Movie / Manga are `merged` (Tenrai and AniList both
-fetched for every entry), Movie / TV Show / Cartoon are `as-needed` (TMDB asked
-only while a column it fills is empty and OMDb only while an IMDb rating is,
-except under the bulk Replace, which asks both), Book is `either-or`
-(a `mal_link` routes to Tenrai, otherwise Open Library). Below the sections, a
-service table with the env var and rate limit behind each API, and a legend for
-the six rules.
+has, a note on when its sources run, and one table per source. A type with
+several sources says how they combine: Anime / Anime Movie / Manga / Game /
+H-Game are `merged` (every source the entry has an id for is asked), Movie /
+TV Show / Cartoon are `as-needed` (TMDB asked only while a column it fills is
+empty or its genres were never recorded, and OMDb only while an IMDb rating
+is, except under the bulk Replace, which asks both), Book is `either-or` (a
+`mal_link` routes to Tenrai and AniList, otherwise Open Library). Below the
+sections, a service table with the env var and rate limit behind each API and
+what a missing key does, and a legend for the seven rules.
 
 Colour carries one thing only: `overwrite` takes the brand chip, everything
 else is muted — design rule 1, and the whole point of the page in one glance.

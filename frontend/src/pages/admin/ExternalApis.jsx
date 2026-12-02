@@ -1,31 +1,23 @@
 // Frontend: read-only inventory of what the outside world writes into the
-// database.
+// database, per media type and per source.
 //
-// The question it answers is the one a Fill or Replace run raises and no
-// other page will tell you: I pointed a pipeline at Tenrai, so what did it
-// just change? Two answers, and the page is shaped around keeping them apart:
+// Two answers, kept apart:
 //
-//   * Per field - fill-only or overwrite. Nearly everything is fill-only,
-//     written once into an empty column and never touched again. Exactly
-//     three columns are rewritten on every run, and those three are the
-//     entire behavioural difference a Replace makes.
-//   * Per media type - which pipelines exist at all. Comic, Game and Studio
-//     have no bulk Replace; Comic sits out of Fill All to protect its quota.
+//   * When a source is asked - by a save, Autofill & update, Fill, Replace or
+//     Download missing covers. Served as `when_asked` and listed up front.
+//   * What it writes - one rule per field. Nearly everything is fill-only;
+//     the `overwrite` fields are the ones Replace rewrites and Fill writes
+//     only when empty, listed up front too, computed from the tables.
 //
-// The trap this page is built to avoid: Replace does NOT write a different
-// set of fields from Fill. It calls the same autofill function, and differs in
-// which entries it selects and in two arguments - Fill writes MAL's and
-// AniList's scores only when empty, and the bulk Replace leaves an anime
-// movie's release type alone - which each write's note states. A two-column
-// "Fill / Replace" table would print nearly every value twice and quietly
-// teach the wrong model, so the overwrite list is stated once, up front.
+// Replace calls the same autofill code as Fill, so the page states one rule
+// per field rather than a Fill column beside a Replace column, which would
+// print nearly every value twice.
 //
-// Read-only, and not merely unimplemented: every rule shown is a property of
-// the code in app/services/domain/autofill.py. There is nothing here an admin
-// could edit that would change what a Fill run does. The catalog is served by
-// GET /api/constants/external-apis from app/services/integrations/catalog.py;
-// the prose version, with the mapping rules this page omits, is
-// docs/external-sources/.
+// Every rule shown is a property of the code in
+// app/services/domain/autofill.py; there is nothing here an admin could edit.
+// The catalog is served by GET /api/constants/external-apis from
+// app/services/integrations/catalog.py; the prose version, with the mapping
+// rules this page omits, is docs/external-sources/.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -33,10 +25,10 @@ import { Chip, Eyebrow, Slip } from "../../components/ui/primitives";
 import { endpoints } from "../../api/endpoints";
 import { scopeChip } from "../../config/scopeColors";
 
-// Only "overwrite" changes something that is already there. Everything else
-// is a flavour of "written once, into an empty slot" - worth distinguishing
-// in the note column, not worth a second colour. Design rule 1: brand is the
-// page's one accent, and it is spent here.
+// Only "overwrite" changes something that is already there. Every other rule
+// is a flavour of "written once, into an empty slot" - worth a different
+// word, not a second colour. Design rule 1: brand is the page's one accent,
+// and it is spent here.
 const RULE_TONE = { overwrite: "brand" };
 
 // Studio is not a media entry, so it has no scope hue. Its key still reads
@@ -55,6 +47,14 @@ const SCOPED_KEYS = new Set([
   "h-game",
   "hentai",
 ]);
+
+// Where the vocabulary the values land in, and the pipelines, live.
+const RELATED_PAGES = [
+  ["/options", "System Options"],
+  ["/aliases", "Alias Conversion"],
+  ["/alias-review", "Alias Review"],
+  ["/system", "Control Center"],
+];
 
 function mediaId(key) {
   return `api-${key}`;
@@ -165,8 +165,8 @@ function MediaSection({ media, combinations }) {
             keyed on <span className="text-text-muted">{media.keyed_by}</span>
           </Eyebrow>
           <Eyebrow>
-            {media.requests_per_entry}{" "}
-            {media.requests_per_entry === "1" ? "request" : "requests"} per entry
+            requests per entry{" "}
+            <span className="text-text-muted">{media.requests_per_entry}</span>
           </Eyebrow>
           {pipelineChips(media).map((label) => (
             <Chip key={label} tone="muted">
@@ -204,9 +204,8 @@ export default function ExternalApis() {
       .finally(() => setLoading(false));
   }, []);
 
-  // Every field anywhere in the catalog that a run rewrites. Computed rather
-  // than declared so it cannot fall out of step with the tables below - this
-  // summary IS the page's answer, and a stale one would be worse than none.
+  // Every field anywhere in the catalog that Replace rewrites. Computed rather
+  // than declared so it cannot fall out of step with the tables below.
   const overwritten = useMemo(() => {
     if (!data) return [];
     const seen = new Map();
@@ -231,66 +230,18 @@ export default function ExternalApis() {
         <h1 className="font-display text-2xl font-black text-text">
           External APIs
         </h1>
-        <p className="text-sm text-text-faint mt-1">
-          Which outside service writes which field, and whether it fills the
-          field or replaces it.
-        </p>
+        <nav className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs">
+          {RELATED_PAGES.map(([to, label]) => (
+            <Link
+              key={to}
+              to={to}
+              className="font-bold text-brand hover:text-brand-hover"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
       </header>
-
-      <Slip title="What a run changes" className="mb-8">
-        <div className="space-y-3 text-sm text-text-muted max-w-3xl">
-          <p>
-            Replace does not write a different set of fields from Fill. It calls
-            the same code; the two differ in which entries they pick — Fill
-            takes entries with something missing, Replace takes every entry
-            that carries an external id — and Fill writes MAL&apos;s and
-            AniList&apos;s scores and ranks only when they are empty. The rule
-            below is per field; a note says where Fill differs.
-          </p>
-          <p>
-            Almost everything is{" "}
-            <span className="font-bold text-text">fill-only</span>: written once
-            into an empty column, and never touched again. Anything you have
-            typed by hand is safe from every pipeline on this page. These are
-            the only fields a run rewrites:
-          </p>
-          <ul data-testid="overwrite-summary" className="space-y-1">
-            {overwritten.map((row) => (
-              <li key={row.field} className="flex flex-wrap items-baseline gap-2">
-                <Chip tone="brand">overwrite</Chip>
-                <span className="font-mono text-xs text-text">{row.field}</span>
-                <Eyebrow>from {row.sources.join(", ")}</Eyebrow>
-              </li>
-            ))}
-          </ul>
-          <p>
-            Read-only. Every rule here is a property of the autofill code, not a
-            setting — there is nothing on this page to change. The vocabulary
-            those values are matched against lives on{" "}
-            <Link
-              to="/options"
-              className="font-bold text-brand hover:text-brand-hover"
-            >
-              System Options
-            </Link>
-            , and what each API&rsquo;s English becomes on{" "}
-            <Link
-              to="/aliases"
-              className="font-bold text-brand hover:text-brand-hover"
-            >
-              Alias Conversion
-            </Link>
-            . The pipelines themselves are run from the{" "}
-            <Link
-              to="/system"
-              className="font-bold text-brand hover:text-brand-hover"
-            >
-              Control Center
-            </Link>
-            .
-          </p>
-        </div>
-      </Slip>
 
       {loading && (
         <p className="text-sm text-text-faint py-12 text-center">Loading...</p>
@@ -305,6 +256,31 @@ export default function ExternalApis() {
 
       {!loading && data && (
         <>
+          <Slip title="When a source is asked" className="mb-8">
+            <dl data-testid="when-asked" className="space-y-2 text-sm max-w-3xl">
+              {(data.when_asked || []).map((row) => (
+                <div key={row.key} className="flex flex-wrap gap-2 items-baseline">
+                  <dt className="font-bold text-text w-44 shrink-0">{row.key}</dt>
+                  <dd className="text-xs text-text-muted flex-1 min-w-[16rem]">
+                    {row.description}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Slip>
+
+          <Slip title="Overwritten by Replace" className="mb-8">
+            <ul data-testid="overwrite-summary" className="space-y-1 text-sm">
+              {overwritten.map((row) => (
+                <li key={row.field} className="flex flex-wrap items-baseline gap-2">
+                  <Chip tone="brand">overwrite</Chip>
+                  <span className="font-mono text-xs text-text">{row.field}</span>
+                  <Eyebrow>from {row.sources.join(", ")}</Eyebrow>
+                </li>
+              ))}
+            </ul>
+          </Slip>
+
           {data.media.map((media) => (
             <MediaSection
               key={media.key}
