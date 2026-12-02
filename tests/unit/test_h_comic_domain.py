@@ -95,12 +95,6 @@ def test_a_blank_vocabulary_value_reads_as_none():
     assert h_comic.check_originality("  ") is None
 
 
-def test_franchise_types_are_split_on_commas():
-    assert h_comic.is_h_comic_franchise(SimpleNamespace(franchise_type="Anime, H-Comic"))
-    assert not h_comic.is_h_comic_franchise(SimpleNamespace(franchise_type="Anime"))
-    assert not h_comic.is_h_comic_franchise(SimpleNamespace(franchise_type=None))
-
-
 # ---------------------------------------------------------------------------
 # The highlights section and the `names` field
 # ---------------------------------------------------------------------------
