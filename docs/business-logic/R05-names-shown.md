@@ -2,11 +2,11 @@
 
 ## Names required
 
-- Entry, all 12 types: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save
+- Media entry, all 12 types: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save
 - Character, identity, person, studio, publisher: at least one name required; a save sending only some fields (partial update) may not clear the last one
 - Franchise, series, collection: server accepts one with no name at all
 
-## Which name an entry shows
+## Which name a media entry shows
 
 | Type | Detail page title | Stored search name | Library sorted by |
 | --- | --- | --- | --- |
