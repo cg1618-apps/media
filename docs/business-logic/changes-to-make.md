@@ -15,6 +15,7 @@
 - [ ] **Series name unique within its franchise** (R2): refuse a series sharing any name (ignoring case; each Alt piece) with another series in its franchise, on Add, Modify, direct saves (422); Pull skips and reports the row; check existing data first
 - [ ] **Option value unique per category ignoring case and spaces** (R2): constraint on category + lower(trim(value)), as `uq_system_option_alias_normalised`; replaces `uq_system_option_value`; check existing data first
 - [ ] **Drop the person, studio, publisher name constraints** (R2): `uq_person_name`, `uq_studio_name`, `uq_publisher_name` (four names together) removed; Find Duplicates and Merge remain
+- [ ] **Drop the game copy constraint** (R2): `uq_game_copy_row` removed; one person may hold several copies of a game on one storefront and format; Pull matches a Game Copy row by its id only (the user + game + storefront + format fallback in `app/services/pipelines/pull.py` removed)
 
 ## Docs
 

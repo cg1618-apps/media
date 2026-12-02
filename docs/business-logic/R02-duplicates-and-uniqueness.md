@@ -10,7 +10,6 @@
   - Option alias per option + source + value (ignoring case, spaces)
   - List row per person and entry
   - Rating row per person and record
-  - Game copy per person, game, storefront, format
   - Media relation per pair and kind
   - Related-record pair
   - Cast row per character + identity
