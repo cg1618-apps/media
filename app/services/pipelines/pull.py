@@ -220,10 +220,11 @@ TABS_IN_ORDER = TAB_NAMES
 # a sheet backed up from one of them is full of uuids the other has never seen.
 #
 # Resolving such a row by system_id alone misses every time, and the INSERT
-# that follows collides with the UNIQUE constraint the same logical row already
-# occupies - which rolls back the whole tab. So for these tabs the sheet's uuid
-# is only a hint; what actually identifies the row across databases is the
-# natural key its UNIQUE constraint already names. Same reasoning, and the same
+# that follows either collides with the unique constraint the same logical row
+# already occupies - which rolls back the whole tab - or, where nothing is
+# unique (person, studio and publisher names), quietly adds a second copy. So
+# for these tabs the sheet's uuid is only a hint; what actually identifies the
+# row across databases is its natural key. Same reasoning, and the same
 # keep-the-local-uuid handling, as the Note one-row block further down.
 # ---------------------------------------------------------------------------
 
@@ -237,12 +238,13 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
     # merely unknown, so trying it first is free and correctly follows a
     # username RENAMED in the sheet to the row that already holds it.
     "Users": ("username",),  # users.username is UNIQUE
-    "System Options": ("category", "value"),  # uq_system_option_value
-    "Person": ("name_en", "name_cn", "name_jp", "name_alt"),  # uq_person_name
-    "Studio": ("name_en", "name_cn", "name_jp", "name_alt"),  # uq_studio_name
-    "Publisher": (
-        "name_en", "name_cn", "name_jp", "name_alt",
-    ),  # uq_publisher_name
+    # uq_system_option_value_normalised; see _NORMALISED_KEY_COLUMNS
+    "System Options": ("category", "value"),
+    # Not unique: two people (studios, publishers) may share all four names,
+    # so these are matched as twins - see NAME_IDENTITY_TABS.
+    "Person": ("name_en", "name_cn", "name_jp", "name_alt"),
+    "Studio": ("name_en", "name_cn", "name_jp", "name_alt"),
+    "Publisher": ("name_en", "name_cn", "name_jp", "name_alt"),
     "System Option Scope": ("option_id", "scope"),  # uq_system_option_scope
     "System Option Usage": ("option_id", "usage"),  # uq_system_option_usage
     # A block's option_id is NULL, which the match compares as IS NULL - so a
@@ -384,14 +386,9 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "user_id",
         "media_id",
     ),  # uq_user_highlight_group_order
-    # The Steam import mints these locally, so the same purchase carries a
-    # different system_id on each machine while the natural key is identical.
-    # game_id is a real entry uuid and is the same everywhere, so no parent
-    # translation is needed - only the fallback match. user_id joined the key
-    # in Task 19 and is resolved below, not read from the sheet.
-    "Game Copy": (
-        "user_id", "game_id", "storefront", "copy_format",
-    ),  # uq_game_copy_row
+    # Game Copy is not here: one account may hold several copies of a game on
+    # one storefront and format, so a copy has no natural key and a sheet row
+    # is matched by its id only - an unknown id is a copy of its own.
     # Marks are written through the page on each machine, so the same
     # person's mark on the same node carries a different system_id here and
     # there. user_id is resolved below, as Game Copy's is, and node_id /
@@ -1109,8 +1106,50 @@ def _match_by_natural_key(db: Session, tab_name: str, payload: dict):
 # match must too: an exact match would miss the local row, INSERT, and the
 # index would roll back the whole tab.
 _NORMALISED_KEY_COLUMNS: frozenset[tuple[str, str]] = frozenset(
-    {("System Option Alias", "value"), ("Source Value", "value")}
+    {
+        ("System Options", "value"),
+        ("System Option Alias", "value"),
+        ("Source Value", "value"),
+    }
 )
+
+
+# The derived-identity tabs whose natural key is not unique: two people,
+# studios or publishers may share all four names, here or in the sheet.
+# _match_by_natural_key would hand every namesake the same local row and so
+# fold two of them into one; these pair one sheet row with one local row
+# instead (_match_name_twin).
+NAME_IDENTITY_TABS: frozenset[str] = frozenset({"Person", "Studio", "Publisher"})
+
+
+def _match_name_twin(
+    db: Session, tab_name: str, payload: dict, sheet_ids: set, claimed: set
+):
+    """
+    The local row a sheet person, studio or publisher is a copy of under
+    another uuid, or None.
+
+    The first local row (lowest public id) holding the same four names - a
+    NULL compares as IS NULL - that the sheet does not carry under its own
+    uuid (that row is its own sheet copy's match) and that no earlier sheet
+    row has already taken. So two namesakes stay two on either side, as
+    _match_note_twin keeps two identical notes, and a sheet namesake with no
+    local row left to pair with is inserted under its own uuid.
+    """
+    key_cols = DERIVED_IDENTITY_KEYS[tab_name]
+    if any(col not in payload for col in key_cols):
+        return None
+    Model = TAB_MODELS[tab_name]
+    candidates = (
+        db.query(Model)
+        .filter(*(getattr(Model, col) == payload[col] for col in key_cols))
+        .order_by(Model.public_id, Model.system_id)
+        .all()
+    )
+    for local in candidates:
+        if local.system_id not in sheet_ids and local.system_id not in claimed:
+            return local
+    return None
 
 
 def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
@@ -1139,6 +1178,8 @@ def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
     headers, parser = matrix[0], TAB_PARSERS[parent_tab]
     if parent_tab == "Note":
         return _note_uuid_map(db, headers, matrix[1:])
+    if parent_tab in NAME_IDENTITY_TABS:
+        return _name_uuid_map(db, parent_tab, headers, matrix[1:])
     for row in matrix[1:]:
         if not row or not any(row):
             continue
@@ -1149,6 +1190,38 @@ def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
             continue
         local = _match_by_natural_key(db, parent_tab, payload)
         if local is not None:
+            mapping[str(sheet_uuid)] = local.system_id
+    return mapping
+
+
+def _name_uuid_map(
+    db: Session, parent_tab: str, headers: list, data_rows: list
+) -> dict[str, object]:
+    """
+    {sheet uuid: local uuid} for a person, studio or publisher tab's rows
+    whose uuid this database does not hold, paired exactly as restoring the
+    tab pairs them (_match_name_twin, in sheet order). A namesake with no
+    local row left to pair with maps to nothing, so a row citing it is
+    skipped and reported rather than pointed at somebody else.
+    """
+    parser = TAB_PARSERS[parent_tab]
+    Model = TAB_MODELS[parent_tab]
+    sheet_ids = _sheet_ids(headers, data_rows)
+    claimed: set = set()
+    mapping: dict[str, object] = {}
+    for row in data_rows:
+        if not row or not any(row):
+            continue
+        raw = parse_row_to_dict(headers, row)
+        payload = {k: v for k, v in parser(raw).items() if k in raw}
+        sheet_uuid = payload.get("system_id")
+        if not sheet_uuid:
+            continue
+        if db.query(Model.system_id).filter(Model.system_id == sheet_uuid).first():
+            continue
+        local = _match_name_twin(db, parent_tab, payload, sheet_ids, claimed)
+        if local is not None:
+            claimed.add(local.system_id)
             mapping[str(sheet_uuid)] = local.system_id
     return mapping
 
@@ -1446,6 +1519,11 @@ def execute_pull_specific(
     # carries, and which local rows an earlier sheet row has already claimed.
     note_sheet_ids = _sheet_ids(headers, data_rows) if tab_name == "Note" else set()
     claimed_note_twins: set = set()
+    # The same pair for a person, studio or publisher (see _match_name_twin).
+    name_sheet_ids = (
+        _sheet_ids(headers, data_rows) if tab_name in NAME_IDENTITY_TABS else set()
+    )
+    claimed_name_twins: set = set()
 
     for row_index, row in enumerate(data_rows):
         if not row or not any(row):
@@ -1743,15 +1821,16 @@ def execute_pull_specific(
                 continue
             clean_header_dict["author_id"] = author_id
 
-        # A copy row belongs to whoever bought it (Task 19). The sheet holds
-        # one person's collection, so every row it restores is filed under the
+        # A copy row belongs to whoever bought it. The sheet holds one
+        # person's collection, so every row it restores is filed under the
         # installation owner (installation_owner_id - not whoever runs the
         # Pull) - and a stale user_id that a Backup did write is ignored
         # rather than trusted, because it names a uuid from whichever database
-        # wrote it. Runs before the natural-key match, which keys on user_id.
+        # wrote it.
         #
         # A Game Choice Mark is personal in the same way and restored the same
         # way: the installation owner holds every mark the sheet carries.
+        # Runs before the mark's natural-key match, which keys on user_id.
         if tab_name in ("Game Copy", "Game Choice Mark"):
             owner = installation_owner_id(db)
             if owner is None:
@@ -2121,7 +2200,7 @@ def execute_pull_specific(
                         db.query(SystemOption)
                         .filter(
                             SystemOption.category == category,
-                            SystemOption.value == value,
+                            SystemOption.value_matches(value),
                         )
                         .first()
                     )
@@ -2574,6 +2653,14 @@ def execute_pull_specific(
             # The sheet's id is meaningless here, including when it "matches".
             clean_header_dict.pop(pk_field, None)
             existing = _match_by_natural_key(db, tab_name, clean_header_dict)
+        elif existing is None and tab_name in NAME_IDENTITY_TABS:
+            twin = _match_name_twin(
+                db, tab_name, clean_header_dict, name_sheet_ids, claimed_name_twins
+            )
+            if twin is not None:
+                clean_header_dict.pop(pk_field, None)
+                claimed_name_twins.add(twin.system_id)
+                existing = twin
         elif existing is None and tab_name in DERIVED_IDENTITY_KEYS:
             local_row = _match_by_natural_key(db, tab_name, clean_header_dict)
             if local_row is not None:

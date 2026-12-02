@@ -1757,7 +1757,7 @@ therefore offers **Merge Into Another Studio** beside Delete — merge
 repoints the credits onto the survivor first, fills the survivor's blank
 fields from the duplicate, and is the correct fix for a duplicate. Every
 Merge Into Another confirmation says so, and a refused merge shows the
-server's message - a 409 when the filled names would equal another record's. Delete itself is two-step (confirm, then execute) and writes no
+server's message. Delete itself is two-step (confirm, then execute) and writes no
 `deleted_record`.
 
 **Publisher tab (Entity).** The same shape as the studio tab above: a picker

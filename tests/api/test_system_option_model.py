@@ -22,6 +22,15 @@ def test_category_and_value_are_unique_together(db_session):
     db_session.rollback()
 
 
+def test_category_and_value_are_unique_ignoring_case_and_spaces(db_session):
+    db_session.add(models.SystemOption(category="Genre Main", value="Action"))
+    db_session.commit()
+    db_session.add(models.SystemOption(category="Genre Main", value=" ACTION "))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+
 def test_same_value_in_two_categories_is_allowed(db_session):
     db_session.add(models.SystemOption(category="Genre Main", value="Action"))
     db_session.add(models.SystemOption(category="Genre Sub", value="Action"))

@@ -22,13 +22,12 @@ def test_gender_lives_on_the_person_not_a_seiyuu_extension(db_session):
     assert p.gender == "Female"
 
 
-def test_the_four_names_are_unique_together(db_session):
+def test_two_people_may_hold_the_same_four_names(db_session):
     db_session.add(models.Person(name_jp="新海誠", name_en="Makoto Shinkai"))
     db_session.commit()
     db_session.add(models.Person(name_jp="新海誠", name_en="Makoto Shinkai"))
-    with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+    db_session.commit()
+    assert db_session.query(models.Person).filter_by(name_jp="新海誠").count() == 2
 
 
 def test_display_name_honours_the_chosen_field(db_session):
