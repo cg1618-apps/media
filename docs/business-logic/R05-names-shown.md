@@ -2,9 +2,7 @@
 
 ## Names required
 
-- Media entry, all 12 types: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save
-- Character, identity, person, studio, publisher: at least one name required on every save, a one-field save (PATCH) included; no page sends a name that way today (the detail page's one-field save carries only the rating and remark), so that check guards direct calls only
-- Collection, franchise, series: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save (decided; today the server accepts one with no name)
+- Media entry (all 12 types), group (collection, franchise, series), entity (character, identity, person, studio, publisher): at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save, a one-field save (PATCH) included; a save that would leave every name blank is refused (groups: decided, today accepted)
 
 ## Which name a media entry shows
 
