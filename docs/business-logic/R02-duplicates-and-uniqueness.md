@@ -1,9 +1,9 @@
 # R2. Duplicates and uniqueness
 
-## What the server refuses
+## What the system refuses
 
 - Server: never refuses a duplicate entry, franchise or series name
-- Duplicates the database refuses (unique constraints):
+- Database (unique constraints):
   - Same four names on a person, studio or publisher
   - Option value per category
   - Username (ignoring case)
@@ -60,3 +60,5 @@ Corrected from the inventory: merged ratings move per account (R10)
 4. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R10) — rec: collections by any name; characters by any name + same franchise
 5. **Same-named series allowed in one franchise**, but a typed series name is now matched within the franchise (R1), so two such series make it ambiguous — rec: refuse a series sharing any name (ignoring case, each Alt piece) with another series in its franchise, on every path (Pull: row skipped, reported); franchise names stay unrefused (Find Duplicates flags them)
 6. **"Merged ratings move per account" line** belongs to R10, not R2 — rec: move it there
+7. **Option value unique per category is case-sensitive** (`uq_system_option_value` in `app/models/system.py`), while Find Duplicates compares options ignoring case — rec: make the constraint ignore case and spaces, as the alias one does (`uq_system_option_alias_normalised`: lower + trim)
+8. **Person, studio, publisher name constraint only stops an exact repeat of all four names** (`uq_person_name`, `uq_studio_name`, `uq_publisher_name`: EN, CN, JP, Alt together, nulls not distinct): "Yuki" vs "Yuki" + a CN name passes; two real people with identical names are refused — rec: keep it as the backstop for one name being created twice at once; Find Duplicates + Merge stay the duplicate rule
