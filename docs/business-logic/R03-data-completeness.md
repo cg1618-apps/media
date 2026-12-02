@@ -16,7 +16,7 @@
 - A field shown only on some entries (JP / KR region, DLC, a book type): needed only where shown
 - Draft for review: every field is listed; personal data, notes, Restricted Sources left out
 
-### Anime
+## Fields for Anime
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@
 | MAL ID (from the link) |  |  |  |  |
 | MAL Link | ✓ | ✓ | ✓ |  |
 
-### Anime Movie
+## Fields for Anime Movie
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -102,7 +102,7 @@
 | MAL ID (from the link) |  |  |  |  |
 | MAL Link | ✓ | ✓ | ✓ |  |
 
-### Movie
+## Fields for Movie
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -132,7 +132,7 @@
 | IMDb ID (from the link) |  |  |  |  |
 | IMDb Link | ✓ | ✓ | ✓ |  |
 
-### TV Show
+## Fields for TV Show
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -164,7 +164,7 @@
 | IMDb ID (from the link) |  |  |  |  |
 | IMDb Link | ✓ | ✓ | ✓ |  |
 
-### Cartoon
+## Fields for Cartoon
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -195,7 +195,7 @@
 | IMDb ID (from the link) |  |  |  |  |
 | IMDb Link | ✓ | ✓ | ✓ |  |
 
-### Manga
+## Fields for Manga
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -238,7 +238,7 @@
 | MAL ID (from the link) |  |  |  |  |
 | MAL Link | ✓ | ✓ | ✓ |  |
 
-### Book
+## Fields for Book
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -287,7 +287,7 @@
 | Open Library ID (from the link) |  |  |  |  |
 | Open Library Link | ✓ | ✓ |  |  |
 
-### Comic
+## Fields for Comic
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -322,7 +322,7 @@
 | Comic Vine ID (from the link) |  |  |  |  |
 | Comic Vine Link | ✓ | ✓ | ✓ |  |
 
-### Game
+## Fields for Game
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -369,7 +369,7 @@
 | Steam AppID (from IGDB or the link) |  |  |  |  |
 | Steam Link | ✓ | ✓ |  |  |
 
-### H-Comic
+## Fields for H-Comic
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -407,7 +407,7 @@
 | MAL Link |  |  |  |  |
 | MAL ID (from the link) |  |  |  |  |
 
-### H-Game
+## Fields for H-Game
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
@@ -457,7 +457,7 @@
 | DLsite Link JP | ✓ | ✓ | ✓ |  |
 | DLsite Link TW | ✓ | ✓ |  |  |
 
-### Hentai
+## Fields for Hentai
 
 | Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
 | --- | --- | --- | --- | --- |
