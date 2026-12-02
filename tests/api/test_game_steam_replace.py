@@ -22,6 +22,13 @@ def make_game(db_session, **kwargs):
     return game
 
 
+@pytest.fixture(autouse=True)
+def steam_on(monkeypatch):
+    """An enabled Steam, pinned against a machine's STEAM_ENABLED=false."""
+    monkeypatch.setattr(autofill_module.settings, "steam_enabled", True)
+    monkeypatch.setattr(autofill_module, "web_api_configured", lambda: True)
+
+
 @pytest.fixture
 def patched(monkeypatch):
     monkeypatch.setattr(

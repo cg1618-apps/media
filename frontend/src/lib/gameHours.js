@@ -14,7 +14,7 @@ const TIME_TO_BEAT = [
 ];
 
 /**
- * The IGDB time-to-beat figures an entry has, as InfoCard fields in the order
+ * The HowLongToBeat time-to-beat figures an entry has, as InfoCard fields in the order
  * Main, Main + Extra, Completionist. A figure that was never recorded gets no
  * field, so an entry with none returns [].
  */

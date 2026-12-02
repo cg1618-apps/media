@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 # slug, so they yield nothing. Matching the API shape keeps `igdb_link` honest:
 # a slug URL is a link, not an identifier.
 IGDB_ID_PATTERN = re.compile(r"api\.igdb\.com/v\d+/games/(\d+)")
+# The public page: `www.igdb.com/games/<slug>`. The slug is IGDB's own
+# `slug` field, which a one-request lookup turns into the id.
+IGDB_SLUG_PATTERN = re.compile(r"(?:^|[/.])igdb\.com/games/([a-z0-9-]+)", re.I)
 
 # IGDB serves protocol-relative cover URLs sized `t_thumb` (90x128). The size is
 # a path segment, swapped for the largest 2x size IGDB publishes.
@@ -42,6 +45,72 @@ def extract_igdb_id(url: Optional[str]) -> Optional[int]:
         return None
     match = IGDB_ID_PATTERN.search(str(url))
     return int(match.group(1)) if match else None
+
+
+def igdb_slug(url: Optional[str]) -> Optional[str]:
+    """
+    The slug out of a public IGDB link (`https://www.igdb.com/games/<slug>`),
+    or None for an empty value, an API URL or any other page. The slug is
+    what the game is looked up by when the entry has a link and no id.
+    """
+    if not url:
+        return None
+    match = IGDB_SLUG_PATTERN.search(str(url).strip())
+    return match.group(1).lower() if match else None
+
+
+def _localization(raw: Dict[str, Any], region: str) -> Optional[str]:
+    """The name of the game's localization for one region identifier."""
+    for item in raw.get("game_localizations") or []:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        if ((item.get("region") or {}).get("identifier") or "") == region:
+            return item["name"]
+    return None
+
+
+def _alternative_name(raw: Dict[str, Any], accepts) -> Optional[str]:
+    """The first alternative name whose lower-cased comment `accepts`."""
+    for item in raw.get("alternative_names") or []:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        if accepts((item.get("comment") or "").lower()):
+            return item["name"]
+    return None
+
+
+def _is_traditional_chinese(comment: str) -> bool:
+    return "chinese" in comment and "traditional" in comment
+
+
+def _is_japanese(comment: str) -> bool:
+    # "Japanese title - romanization" is the title in Latin letters, not a
+    # Japanese name.
+    return "japanese" in comment and "romaniz" not in comment
+
+
+def igdb_localized_names(raw: Optional[Dict[str, Any]]) -> Dict[str, Optional[str]]:
+    """
+    The CN and JP names IGDB holds for one game, for the Add page's pick.
+
+    CN is the `zh-TW` localization's name, else the first alternative name
+    whose comment says Chinese and Traditional ("Chinese title -
+    traditional"). A plain "Chinese title", a simplified one and a translated
+    one are not used: nothing says which script they are in, and the CN
+    column holds Traditional Chinese. JP is the `ja-JP` localization's name,
+    else the first alternative name whose comment says Japanese and is not a
+    romanization.
+
+    IGDB has no zh-TW region at all (its regions are ja-JP, ko-KR and EU), so
+    in practice CN always comes from an alternative name; the localization is
+    read first so a zh-TW region IGDB adds later wins without a change here.
+    """
+    raw = raw or {}
+    return {
+        "name_cn": _localization(raw, "zh-TW")
+        or _alternative_name(raw, _is_traditional_chinese),
+        "name_jp": _localization(raw, "ja-JP") or _alternative_name(raw, _is_japanese),
+    }
 
 
 def _names(items: Optional[List[Dict[str, Any]]]) -> List[str]:

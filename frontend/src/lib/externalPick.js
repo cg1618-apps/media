@@ -6,8 +6,10 @@
 // is left alone and the admin is told to clear the link first: a pick never
 // swaps one record for another. A MAL pick on anime, anime movie, manga or
 // book then asks the server for the rest of MAL's record (makeMalPick) and
-// fills only the fields still blank. Everything else is the Fill pipeline's
-// job (or, for a seiyuu or character, the create path's own MAL autofill).
+// fills only the fields still blank. An IGDB pick on game or h-game asks
+// the server for the CN and JP names IGDB holds (makeIgdbPick) and fills
+// each only where blank. Everything else is the Fill pipeline's job (or,
+// for a seiyuu or character, the create path's own MAL autofill).
 import { flushSync } from "react-dom";
 
 import { fetchJson } from "../api/client";
@@ -252,6 +254,70 @@ export function makeMalPick(setter, showToast, { nameField, prefillUrl, defaults
         ? "no blank field to fill"
         : `${filled} field${filled === 1 ? "" : "s"} filled`;
     showToast("success", `Linked to MAL: ${result.title} (${detail})`);
+  };
+}
+
+/**
+ * An IGDB pick for game and h-game. The id, link and English name land at
+ * once, exactly as makeExternalPick writes them; then `namesUrl(id)`
+ * (GET /api/<game|h-game>/igdb-names/{id}) answers {name_cn, name_jp} - the
+ * Traditional Chinese and Japanese names IGDB holds, either null - and each
+ * goes into `cnField` / `jpField` only while that field is blank. One more
+ * request on a pick, so the search itself stays lean.
+ *
+ * A form already linked to a different IGDB game is left alone and nothing
+ * is fetched. Names that arrive after the admin picked something else (the
+ * form's igdb_id moved on) are dropped. A failed fetch keeps the link and
+ * says the names did not load. The toast says which names were filled.
+ */
+export function makeIgdbPick(setter, showToast, { namesUrl, nameField, cnField, jpField }) {
+  const spec = {
+    source: "IGDB",
+    idField: "igdb_id",
+    cast: toIntId,
+    linkField: "igdb_link",
+    nameField,
+  };
+  return async (result) => {
+    const pickedId = toIntId(result.external_id);
+    const held = applyPick(setter, result, spec);
+    if (held) {
+      showToast("warning", alreadyLinkedMessage("IGDB", held));
+      return;
+    }
+
+    let names;
+    try {
+      names = await fetchJson(namesUrl(result.external_id));
+    } catch (e) {
+      const reason = e instanceof TypeError || !e?.message ? "" : ` ${e.message}`;
+      showToast(
+        "error",
+        `Linked to IGDB: ${result.title}, but its CN and JP names could not be loaded.${reason}`,
+      );
+      return;
+    }
+
+    let filled = null;
+    flushSync(() => {
+      setter((form) => {
+        if (form.igdb_id !== pickedId) {
+          filled = null;
+          return form;
+        }
+        const patch = blankOnlyPatch(form, {
+          [cnField]: names?.name_cn,
+          [jpField]: names?.name_jp,
+        });
+        filled = [cnField in patch && "CN", jpField in patch && "JP"].filter(Boolean);
+        return filled.length ? { ...form, ...patch } : form;
+      });
+    });
+    if (filled === null) return;
+    const detail = filled.length
+      ? `${filled.join(" and ")} name${filled.length === 1 ? "" : "s"} filled`
+      : "no CN or JP name filled";
+    showToast("success", `Linked to IGDB: ${result.title} (${detail})`);
   };
 }
 

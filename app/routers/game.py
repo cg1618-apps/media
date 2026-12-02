@@ -4,18 +4,26 @@ Per-type config lives in app/registry.py; endpoint logic in app/routers/_factory
 Game additionally exposes an IGDB search for the Add-tab picker, so the admin
 can pick the right entry and store its ID, which is Fill's only handle on the
 game. It answers in the shared ``ExternalSearchResult`` shape and turns an
-unreachable or unconfigured IGDB into a 502.
+unreachable or unconfigured IGDB into a 502. The pick then asks
+``/igdb-names/{igdb_id}`` for the CN and JP names IGDB holds, which the form
+takes only where blank.
 """
 
-from typing import List
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 
 from app.registry import MEDIA_REGISTRY
-from app.routers._external_search import SEARCH_LIMIT, SEARCH_QUERY, run_search
+from app.routers._external_search import (
+    IGDB_ID,
+    SEARCH_LIMIT,
+    SEARCH_QUERY,
+    run_igdb_names,
+    run_search,
+)
 from app.routers._factory import make_media_router
 from app.schemas.external_search import ExternalSearchResult
-from app.services.integrations.igdb import search_igdb_games
+from app.services.integrations.igdb import fetch_igdb_names, search_igdb_games
 from app.services.rbac.resolver import Viewer, require_manage_catalog
 
 # Declared before the factory routes are merged in: the factory registers
@@ -31,6 +39,15 @@ def search_igdb(
 ) -> List[ExternalSearchResult]:
     """Searches IGDB games by name so the admin can identify the right entry."""
     return run_search(search_igdb_games, q, limit)
+
+
+@router.get("/api/game/igdb-names/{igdb_id}", response_model=Dict[str, Optional[str]])
+def igdb_names(
+    igdb_id: int = IGDB_ID,
+    admin: Viewer = Depends(require_manage_catalog),
+) -> Dict[str, Optional[str]]:
+    """The CN and JP names IGDB holds for a picked game, for the Add form."""
+    return run_igdb_names(fetch_igdb_names, igdb_id)
 
 
 router.include_router(make_media_router(MEDIA_REGISTRY["game"]))

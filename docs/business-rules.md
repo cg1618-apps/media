@@ -113,7 +113,7 @@ unparseable link never clears an existing ID.
 | `apply_extract_imdb_id`           | `imdb_link`       | `imdb_id` (str)| `imdb.com/title/tt(\d+)` → stored as `"tt…"`   |
 | `apply_extract_imdb_id_person`    | `imdb_link`       | `imdb_id` (str)| `imdb.com/name/nm(\d+)` → stored as `"nm…"` — a person's IMDb page; a `/title/` URL is rejected, as a `/name/` one is by the title pattern |
 | `apply_extract_comicvine_id`      | `comicvine_link`  | `comicvine_id` | `comicvine.gamespot.com/<slug>/4050-(\d+)` — the `4050-` prefix means "volume"; issue (`4000-`) and character (`4005-`) URLs are rejected |
-| `apply_extract_igdb_id`           | `igdb_link`       | `igdb_id` (int)| `api\.igdb\.com/v\d+/games/(\d+)` — a public `www.igdb.com` URL carries only a slug, no id, and is rejected |
+| `apply_extract_igdb_id`           | `igdb_link`       | `igdb_id` (int)| `api\.igdb\.com/v\d+/games/(\d+)` — a public `www.igdb.com` URL carries only a slug, no id, and is rejected here; the id of such an entry is looked up from IGDB by the slug inside the fill (below) |
 | `apply_extract_anidb_id`          | `anidb_link`      | `anidb_id` (int) | `anidb\.net/(?:anime/\|a)(\d+)`, or the old `anidb\.net/perl-bin/animedb\.pl?...aid=(\d+)` — an episode, creator or search URL names no anime and is rejected. Nothing fetches from AniDB; the id is kept beside its hand-typed link |
 | `apply_extract_steam_appid`       | `steam_link`      | `steam_appid` (int) | `store\.steampowered\.com/app/(\d+)` — a `steamcommunity.com` hub link uses the same `/app/<id>/` shape but is rejected, since it is not the store page the prices and Metacritic score come from |
 
@@ -137,6 +137,15 @@ Steam link is never paired with an IGDB appid for a different edition) —
 `apply_extract_steam_appid` only comes into play when a `steam_link` was
 hand-typed ahead of any IGDB Fill. See
 [external-sources/README.md](external-sources/steam.md).
+
+`apply_extract_igdb_id` stays pure: it reads only an API URL and never asks
+IGDB. A hand-pasted public link (`www.igdb.com/games/<slug>`) is turned into
+an id by `autofill_igdb_id_from_link`, which runs before the IGDB fill in
+Fill and in every Replace, only for an entry with no `igdb_id`, and asks IGDB
+once - `where slug = "<slug>"` - for the game's id. An unknown slug is
+reported as "no such record" and leaves the id empty. Fill selects such an
+entry through `needs_igdb_id_lookup` - see
+[external-sources/igdb.md](external-sources/igdb.md#the-id-from-a-public-link).
 
 ### SteamDB, derived from the appid
 
@@ -189,13 +198,43 @@ queues) and inside Replace, never in post-processing.
 - **HowLongToBeat** is a search of the site, `autofill_hltb_source`, kept only
   when exactly one result matches one of the game's names exactly (the release
   year breaking a tie) — `https://howlongtobeat.com/game/<id>`. A failed or
-  ambiguous search writes nothing. A game that already has the row is never
-  searched. A miss is remembered for the life of the process: Fill does not
-  ask again; a bulk Replace and the single-entry Replace (the Autofill
-  button, Add, Save & Replace) do.
+  ambiguous search writes no row. The row is fill-only: a game that already
+  has one keeps it, and is still searched for its times, taking the result
+  whose id is the stored link's (below).
+
+### HowLongToBeat times, and a miss stored on the entry
+
+A game's and an h-game's `hltb_main`, `hltb_main_extra` and
+`hltb_completionist` come from the same HowLongToBeat search result as the
+link: `comp_main`, `comp_plus` and `comp_100`, seconds converted to hours and
+rounded to one decimal (`hltb_utils.hltb_times`). IGDB is not asked for them.
+
+- **Replace overwrites them; Fill writes them only where empty**
+  (`autofill_hltb_source(..., overwrite=...)`).
+- **A 0 is "no data"** and is never written, by either action, so a stored
+  figure survives a result that has none.
+- **An entry with a stored link is matched by the link, not the name rule.**
+  It is searched by name, and the result whose `game_id` is the link's id is
+  taken. No such result keeps everything stored and is neither a failure nor
+  a miss. A stored row whose URL carries no game id is not searched.
+- **A miss is stored per entry, not remembered per process.** When a search
+  for an entry with no link finds no single confident match,
+  `hltb_missed_at` is set to the Taipei time; a later match clears it. Fill
+  does not search a stamped entry; the bulk Replace, the Autofill button and
+  Save & Replace always search, so they retry it. The stamp survives a
+  restart and travels in Backup and Pull.
+- **A search that could not be made is a failure, not a miss**: reported as
+  `HowLongToBeat: fetch failed (<reason>)`, and nothing is stamped.
+- **Fill selects** a game or h-game (`has_missing_values_hltb`) while its
+  HowLongToBeat row or any of the three times is empty, it has a Latin name
+  to search by, and `hltb_missed_at` is `NULL`. Because a 0 is never
+  written, a game HowLongToBeat holds no completionist time for stays
+  selected and is searched on every Fill - accepted
+  ([open-items.md](open-items.md)).
+- `HLTB_ENABLED=false` asks nothing, writes nothing and stamps nothing.
 
 The matching rules and the search mechanism are in
-[external-sources/README.md](external-sources/howlongtobeat.md).
+[external-sources/howlongtobeat.md](external-sources/howlongtobeat.md).
 
 ### Season / Part from the title
 
@@ -644,7 +683,7 @@ in `app/utils/utils.py`.
 | Person (MAL) | `mal_link, name_en, name_jp, photo_file` (`PERSON_FIELDS_TO_FILL`)                                                      | A non-media type. Walks `person`; the spec also requires `mal_id`, and nothing else — whatever role the person holds. `apply_extract_mal_id_person` derives the id from a pasted people URL first, on Fill and on every person write. Birthday, website and the about text are not columns, so they are not listed. `name_alt` is not checked: a person missing only the alternate names is not fetched, though a fill that runs for another gap still writes them. |
 | Person (TMDB) | `name_en, photo_file, gender` (`PERSON_TMDB_FIELDS_TO_FILL`, `has_missing_values_person_tmdb`)                         | A non-media type, run after Person (MAL). The spec also requires `imdb_id`; `apply_extract_imdb_id_person` derives it from a pasted `imdb.com/name/nm<digits>/` URL first, on Fill and on every person write. `gender` counts as a gap though TMDB often reports none (`0`) or one outside the person vocabulary (`3`): such a person stays eligible and is fetched again on every run, the cost of never guessing a gender. |
 | Character   | `mal_link, name_en, name_jp, photo_file` (`CHARACTER_FIELDS_TO_FILL`)                                                    | A non-media type. The spec additionally requires `mal_id`; `apply_extract_mal_id_character` derives it from a pasted character URL first, on Fill and on every character write. `name_cn` is absent on purpose: MAL carries no Chinese name, so listing it would leave every character permanently missing. `name_alt` is not checked either: a character missing only its nicknames is not fetched, though a fill that runs for another gap still writes them. Only the character row is checked - an identity has no MAL link to fill from. |
-| Game        | `igdb_link, release_date, cover_image_file, hltb_main, hltb_main_extra, hltb_completionist`                                | Two independent sources, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-sources/README.md](external-sources/steam.md). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
+| Game        | `igdb_link, release_date, cover_image_file` (`GAME_FIELDS_TO_FILL`)                                | Four clauses, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; `needs_igdb_id_lookup(e)` admits an entry with a public IGDB link and no `igdb_id`, so its id can be looked up by the slug; `has_missing_values_hltb(db, e)` admits one whose HowLongToBeat row or any of `hltb_main`, `hltb_main_extra`, `hltb_completionist` is empty, that has a Latin name, and whose last search did not miss (`hltb_missed_at` is `NULL`) - the times are HowLongToBeat's, not IGDB's, so they are not in the column list; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-sources/README.md](external-sources/steam.md). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
 
 **The AniList gap.** On anime, anime movie, manga and book (book's MAL branch), an entry with a `mal_id` is also Fill-eligible while `has_missing_values_anilist(db, entry)` is true: `anilist_rating`, `anilist_rank` or `anilist_popularity_rank` is `None`, or it has no AniList `reference` row in `media_source`. An unreleased entry - `airing_status` `Not Yet Aired`, `release_status` `Not Released`, `serialization_status` `未出` - is exempt from all four, as from its MAL rating and rank. An entry AniList has no record of, or no all-time rank for, is therefore picked by every Fill - accepted ([open-items.md](open-items.md)).
 
@@ -673,7 +712,7 @@ run on a cartoon of **every** airing type, and on a TV show of either.
 
 The full field list per path is [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#routing-a-special).
 
-**Fill writes scores only when empty.** A Fill writes `mal_rating`, `mal_rank`, the three AniList values, `imdb_rating` and `imdb_series_rating` only where the entry has none; the bulk Replace, **Autofill & update**, the Add save and **Save & Replace** overwrite them whenever the source has a value ([data-actions.md](data-actions.md)). The IMDb two are asked for outside the bulk Replace only while one of them is empty, because OMDb's daily quota is spent on every request ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)).
+**Fill writes scores only when empty.** A Fill writes `mal_rating`, `mal_rank`, the three AniList values, `imdb_rating` and `imdb_series_rating` - and on games Steam's `metacritic_score`, `hours_played` and `achievements_earned` and HowLongToBeat's three `hltb_*` times - only where the entry has none; the bulk Replace, **Autofill & update**, the Add save and **Save & Replace** overwrite them whenever the source has a value ([data-actions.md](data-actions.md)). The IMDb two are asked for outside the bulk Replace only while one of them is empty, because OMDb's daily quota is spent on every request ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)).
 
 The link checks (`_link_missing`) read `media_credit` / `media_tag` through
 `credit_names` / `tag_values`; the dropped `director` / `writer` / `artist` /

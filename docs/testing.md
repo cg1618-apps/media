@@ -1,6 +1,6 @@
 # Testing
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -35,7 +35,7 @@ Frontend tests are co-located with the source they cover
 | File | Role |
 |---|---|
 | `pytest.ini` | `testpaths = tests`, `test_*.py` / `Test*` / `test_*` discovery, `addopts = -v --tb=short`. There is no `pyproject.toml`. |
-| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import (see "One database per run"); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123`, `APP_ENV=development` and `HLTB_ENABLED=false` via `os.environ.setdefault`. The last keeps the game pipeline, which searches HowLongToBeat for any game without a link, off the live site; `tests/unit/test_hltb_client.py` switches it back on with `requests` patched out. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
+| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import (see "One database per run"); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123`, `APP_ENV=development` and `HLTB_ENABLED=false` via `os.environ.setdefault`. The last keeps the game pipeline, which searches HowLongToBeat for the games it fills and replaces, off the live site; `tests/unit/test_hltb_client.py` switches it back on with `requests` patched out. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
 | `tests/databases.py` | Names, creates and drops every test database - the run's own and every scratch one - and drops leftovers from crashed runs. Imports nothing from `app` at module scope, so the root conftest can use it before the app reads the environment. |
 | `tests/api/conftest.py` | Engine, session, client and sample-row fixtures for the API tier, the migrated-database fixtures, and `cover_on_disk` (see below). |
 | `scripts/pr_tests.py` | Which backend tests a pull request's own CI run executes (see "What CI runs"). Tested by `tests/unit/test_pr_tests.py`. |

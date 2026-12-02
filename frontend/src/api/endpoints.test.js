@@ -124,6 +124,8 @@ describe("named endpoint groups", () => {
     expect(endpoints.game.searchIgdb("elden ring", 5)).toBe(
       "/api/game/search-igdb?q=elden%20ring&limit=5",
     );
+    expect(endpoints.game.igdbNames(1942)).toBe("/api/game/igdb-names/1942");
+    expect(endpoints.hGame.igdbNames("12")).toBe("/api/h-game/igdb-names/12");
   });
 
   it("external pickers", () => {

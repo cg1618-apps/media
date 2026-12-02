@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 **What this is for.** A map of the backend: how a request travels through the
 `app/` package, where each kind of code lives, and the two generator patterns
@@ -85,9 +85,9 @@ for the catch-all, which is last).
 | `note` | `/api/notes` | |
 | `book` | `/api/book` | factory; adds `GET /api/book/search-mal`, `/mal-prefill/{mal_id}` and `/search-openlibrary` |
 | `comic` | `/api/comic` | factory router nested in a prefix-less router that adds `GET /api/comic/search-comicvine` |
-| `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` |
+| `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` and `GET /api/game/igdb-names/{igdb_id}` |
 | `h_comic` | `/api/h-comic` | factory; a gated type |
-| `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb`; a gated type |
+| `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb` and `GET /api/h-game/igdb-names/{igdb_id}`; a gated type |
 | `order` | `/api/order` | |
 | `media_relation` | `/api/media-relation` | |
 | `game_choice` | `/api/game-choice` | a game's choice graph and each viewer's marks on it |

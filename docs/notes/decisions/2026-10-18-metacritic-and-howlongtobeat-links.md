@@ -15,16 +15,16 @@ Steam appid, not these).
   no link. Rejected: a fuzzy "best" match, which puts plausible wrong links on
   the Sources card where nobody checks them; and a search-results URL, which
   links to a question rather than to the game.
-- **The search is undocumented, so the client fails quietly.** It reads the
-  endpoint's path out of the site's script and fetches a token the way the page
-  does, and answers every failure as None. Rejected: depending on
+- **The search is undocumented, so the client is written here rather than
+  taken from a package.** It reads the endpoint's path out of the site's
+  script and fetches a token the way the page does. Rejected: depending on
   `howlongtobeatpy`, which brings several runtime dependencies for three
   `requests` calls and randomises its User-Agent, which the token is bound to.
-- **Fill asks only for the entries it queues, and does not repeat a miss.** A
-  search is not free, so it is not in post-processing. A miss is remembered per
-  process and retried by a bulk Replace or the Autofill button — not by an
-  ordinary save, which would add a slow search to every save of an unmatched
-  game. Rejected: storing "searched, not found", which is a migration and a
-  gated release for what a restart costs one extra search to forget.
-- The time-to-beat **figures** still come from IGDB; HowLongToBeat is asked for
-  its page link only.
+- **The search is a fetch, so it is not in post-processing.** Fill asks only
+  for the entries it queues; post-processing runs on the event loop for every
+  entry in the run.
+
+Where the three time-to-beat figures come from is
+[2026-12-02-howlongtobeat-supplies-the-times.md](2026-12-02-howlongtobeat-supplies-the-times.md);
+how a search that found nothing is remembered is
+[2026-12-02-a-howlongtobeat-miss-is-stored-on-the-entry.md](2026-12-02-a-howlongtobeat-miss-is-stored-on-the-entry.md).

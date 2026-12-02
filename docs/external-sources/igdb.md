@@ -1,8 +1,8 @@
 # IGDB
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
-IGDB fills `games`. It is the only integration here whose credentials belong to
+IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
 come from a developer application registered at
 [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps), not from
@@ -30,33 +30,98 @@ Three things make `igdb.py` a genuinely different client rather than a copy of
 
 | Item | Value |
 |---|---|
-| Endpoints | `POST /v4/games` twice over: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`) and `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb` — single attempt, see [Add-tab picker searches](README.md#add-tab-picker-searches)). Plus `POST /v4/game_time_to_beats` (`fetch_igdb_time_to_beat`). |
+| Endpoints | `POST /v4/games`, four ways: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`, the fill); `fields id; where slug = "{slug}"; limit 1;` (`fetch_igdb_id_by_slug`, the id of an entry that has only a public link - see [The id from a public link](#the-id-from-a-public-link)); `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb`); and `fields {NAMES_FIELDS}; where id = {igdb_id}; limit 1;` (`fetch_igdb_names`, the CN and JP names for a pick at `GET /api/game/igdb-names/{igdb_id}` and `/api/h-game/igdb-names/{igdb_id}` - see [CN and JP names for a pick](#cn-and-jp-names-for-a-pick)). The last two are single attempts - see [Add-tab picker searches](README.md#add-tab-picker-searches). No other IGDB resource is asked: completion times are HowLongToBeat's. |
 | Field lists | `GAME_FIELDS` and `SEARCH_FIELDS` are the contract with `igdb_utils.py`: IGDB returns nothing you do not ask for, so a new mapped field means editing both. |
-| ID from link | `extract_igdb_id` matches `api\.igdb\.com/v\d+/games/(\d+)`. A public `www.igdb.com` URL carries only a **slug**, no id, and deliberately yields `None` — a slug URL is a link, not an identifier. `apply_extract_igdb_id` runs it over `igdb_link` on every entry at the start of a Fill run. |
+| ID from link | `extract_igdb_id` matches `api\.igdb\.com/v\d+/games/(\d+)`. A public `www.igdb.com` URL carries only a **slug**, no id, and deliberately yields `None` — a slug URL is a link, not an identifier. `apply_extract_igdb_id` runs it over `igdb_link` on every entry at the start of a Fill run, and stays pure: it never asks IGDB. An entry left with a public link and no id has the id looked up by its slug instead, one request, inside the fill ([below](#the-id-from-a-public-link)). |
 | Search-term safety | An APIcalypse `search` term is a quoted string, so `search_igdb_games` strips every `"` from the query before interpolating it; a stray quote would terminate the term. |
-| Failure codes | 401 → clear the token cache, log, return `None`. 404 → warning, `None`. 429 → `RateLimitExceeded`, retried. 5xx → warning, `None`, no retries. Same `@retry(stop_after_attempt(5), wait_exponential(1, 2, 10), reraise=False)` as every other client, on the fetchers; `search_igdb_games` goes through its own single-attempt `_search_request` instead. |
+| Failure codes | 401 → clear the token cache, log, return `None`. 404 → warning, `None`. 429 → `RateLimitExceeded`, retried. 5xx → warning, `None`, no retries. Same `@retry(stop_after_attempt(5), wait_exponential(1, 2, 10), reraise=False)` as every other client, on `fetch_igdb_game` and `fetch_igdb_id_by_slug`; `search_igdb_games` and `fetch_igdb_names` go through the single-attempt `_search_request` instead. |
+| Unknown id or slug | Not an error status: IGDB answers `200 []`. `fetch_igdb_game` and `fetch_igdb_id_by_slug` raise `RecordNotFound` on it (not retried), so the autofill can tell "IGDB has no such game" from "IGDB could not be asked" - a `None` (no credentials, no token, a 401, 404 or 5xx) or tenacity's `RetryError` once the retries are spent. `fetch_igdb_names` answers `None` for it, which its route turns into a 404. |
 
-## Time to beat
+## No completion times
 
-This is the part that is easy to get wrong, and all three details were checked
-against IGDB's published reference:
+IGDB is not asked for a game's time to beat. The three `hltb_*` columns are
+HowLongToBeat's, read off the search result the game's HowLongToBeat link
+comes from - see [HowLongToBeat](howlongtobeat.md) and
+[2026-12-02-howlongtobeat-supplies-the-times.md](../notes/decisions/2026-12-02-howlongtobeat-supplies-the-times.md).
+So `autofill_game_from_igdb` makes exactly one IGDB request per entry, and
+`GAME_FIELDS_TO_FILL` (`app/utils/utils.py`) names no time column.
 
-- The resource is **`game_time_to_beats`**, plural. The singular `time_to_beat`
-  resource of earlier API versions **no longer exists**.
-- It is filtered on **`game_id`**, not `id` — `id` is the time-to-beat
-  record's own primary key, so `where id = <game id>` silently returns the
-  wrong row or none.
-- `hastily`, `normally` and `completely` are **integers in SECONDS**.
-  `fetch_igdb_time_to_beat` divides each by `SECONDS_PER_HOUR = 3600.0` and
-  rounds to one decimal before returning `hltb_main` / `hltb_main_extra` /
-  `hltb_completionist`, because those columns are hours. Storing them raw
-  would put `162000` in `hltb_main`.
+## The id from a public link
 
-Most games have no submissions at all, so `None` here is ordinary and not a
-failure. These figures — despite the `hltb_*` column names, which predate the
-integration — come from IGDB, not from HowLongToBeat, which publishes no
-official API. HowLongToBeat is searched for one thing only, the game's page
-link — see [HowLongToBeat](howlongtobeat.md).
+The picker writes `igdb_id` beside the public link, but a link pasted by hand
+(`https://www.igdb.com/games/<slug>`) carries no id, and Fill runs on the id.
+`autofill_igdb_id_from_link(game)` (`app/services/domain/autofill.py`)
+closes that gap:
+
+- It runs only for an entry with **no `igdb_id`** and an `igdb_link` that
+  carries a slug. `igdb_utils.igdb_slug` reads it with
+  `(?:^|[/.])igdb\.com/games/([a-z0-9-]+)` (case-insensitive, lower-cased),
+  so an API URL, another page or an empty value yields `None` and costs
+  nothing. An entry that has an id costs nothing either.
+- It makes one request, `fields id; where slug = "<slug>"; limit 1;`
+  (`fetch_igdb_id_by_slug`; a `"` in the slug is stripped), and writes the
+  answer into `igdb_id`. It does not commit; the caller does.
+- A slug IGDB does not know (`RecordNotFound`) is reported as `IGDB: fetch
+  failed (no such record)`; an IGDB that could not be asked (`None`, or any
+  exception, `RetryError` included) as `IGDB: fetch failed (unavailable)`.
+  Either way `igdb_id` stays empty, and the IGDB fill that follows skips, as
+  it does for any entry with no id.
+- It runs immediately before `autofill_game_from_igdb` everywhere that runs:
+  the single Replace (`apply_single_replace_game` / `_h_game` - the Add page's
+  save, Modify's Save & Replace and the Autofill button), the bulk Replace,
+  and Fill (`_fill_game` / `_fill_h_game`). Fill selects such an entry through
+  a `fill_eligible` clause of its own, `needs_igdb_id_lookup(entry)`
+  (`checking.py`): `igdb_id is None and igdb_slug(igdb_link) is not None`. It
+  is separate from `has_missing_values_game`, which reads the columns IGDB
+  fills and so needs the id first.
+
+There is no column for the slug: the id found is stored exactly as a picked
+one would be, and every later run reads it like any other.
+
+## CN and JP names for a pick
+
+An IGDB pick on the Add page's game or h-game tab writes the id, the link and
+the English name, then asks `GET /api/game/igdb-names/{igdb_id}` (or
+`/api/h-game/igdb-names/{igdb_id}`) for the Chinese and Japanese names, which
+the form takes only where its CN and JP fields are blank - see
+[admin-pages.md](../frontend/admin-pages.md) and
+[api.md](../api.md#add-tab-picker-searches). The route needs
+`manage.catalog` and answers `{"name_cn": str | null, "name_jp": str | null}`;
+404 when IGDB has no game with the id, 502 (the `ExternalSearchError` message
+as `detail`) when IGDB cannot be asked. `fetch_igdb_names` makes one request
+through the picker's single-attempt path, uncached:
+
+```
+fields alternative_names.name,alternative_names.comment,game_localizations.name,game_localizations.region.identifier; where id = <igdb_id>; limit 1;
+```
+
+`igdb_utils.igdb_localized_names` reads the answer:
+
+- **CN** is the name of the game's `zh-TW` localization; else the first
+  alternative name whose comment, lower-cased, contains both `chinese` and
+  `traditional`. A plain `Chinese title`, a simplified one and a translated
+  one are **not** used: nothing says which script they are in, and the CN
+  name columns hold Traditional Chinese.
+- **JP** is the name of the `ja-JP` localization; else the first alternative
+  name whose comment contains `japanese` and not `romaniz`. A romanization is
+  the title in Latin letters, not a Japanese name.
+- Either is `null` when nothing qualifies.
+
+What IGDB holds, checked against the live API: its localization regions are
+only `ja-JP` (Japan), `ko-KR` (Korea) and `EU` (Europe). There is **no
+`zh-TW` region**, so in practice CN always comes from an alternative name;
+the localization is read first so that a `zh-TW` region IGDB adds later wins
+without a change here. Alternative-name comments are free text; the ones seen
+include `Chinese title - traditional`, `Chinese title - simplified`,
+`Chinese title`, `Chinese Simplified title`, `Chinese title - translated`,
+`Japanese title - romanization`, `Japanese title - stylized`,
+`Japanese title - translated` and `Japanese title - original`. Under the rule
+above only the first yields CN, and every Japanese one but the romanization
+can yield JP - the first in IGDB's own order wins.
+
+The names are fetched only on a pick: neither Fill nor Replace writes a CN or
+JP name from IGDB, and the picker search does not ask for them, so a search
+stays one request.
 
 ## Mapping — `map_igdb_to_game_data`
 
@@ -67,8 +132,8 @@ link — see [HowLongToBeat](howlongtobeat.md).
 | `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only |
 | `url` | `igdb_link` | `games.igdb_link` | fill-only |
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
-| `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped and logged as a warning |
-| `involved_companies` where `publisher` | `publishers` | `media_credit` role `publisher` | only when the entry has no publisher credit yet, and **only for an existing publisher**, as the developer; a credited publisher is offered on the entry's type (its scope is widened) |
+| `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped, logged, and reported as a warning on the entry: `IGDB: '<name>' matches no studio; not credited` or `IGDB: '<name>' matches several studios; not credited` |
+| `involved_companies` where `publisher` | `publishers` | `media_credit` role `publisher` | only when the entry has no publisher credit yet, and **only for an existing publisher**, as the developer, with the same warnings (`… matches no publisher; not credited`, `… matches several publishers; not credited`); a credited publisher is offered on the entry's type (its scope is widened) |
 | `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `media_tag` fields `game_genre` / `game_theme` / `game_mode` | raw **English**, translated by the alias layer — see below |
 | `platforms.name` | `platforms` | `media_tag` field `game_platform` | raw **English**; each console's IGDB name is an alias of the console and of its family, so `PlayStation 4` resolves to `PlayStation` and `PS4`, and a family two consoles share (`PlayStation 4`, `PlayStation 5`) is kept once. Stored through `replace_tags`, so the main platforms (families) come first, in their fixed order: `PlayStation 4, PlayStation 5, PC (Microsoft Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows` |
 | `parent_game` | `parent_igdb_id` | `games.base_game_id` | a bare IGDB id; resolved against the database by the autofill |
@@ -98,11 +163,23 @@ passes it: a game's cover is IGDB's first, and Steam's only as the fallback.
 IGDB's cover still comes before Steam's header image on both tables, because
 that one is landscape. See [DLsite](dlsite.md) for the whole h-game order.
 
-**Fill-only throughout**, and the whole body sits in one
-`try: … except Exception as e: logger.error(...)` that also reports the
-failure with `fetch_failed`, as every other autofill does, so Steam still
-runs and the entry is reported - see
-[A failed fetch](README.md#a-failed-fetch).
+**Fill-only throughout**, and the whole body sits in one `try` whose
+handlers log the failure and report it with `fetch_failed`, as every other
+autofill does, so Steam still runs and the entry is reported - see
+[A failed fetch](README.md#a-failed-fetch). It runs only for an entry with an
+`igdb_id`; one without is not a failure and reports nothing. With an id:
+
+| What happened | Reported as |
+|---|---|
+| IGDB answered `[]` for the id (`RecordNotFound`) | `IGDB: fetch failed (no such record)` |
+| `fetch_igdb_game` answered `None` - no credentials, no token, a 401, 404 or 5xx | `IGDB: fetch failed (unavailable)` |
+| The retries were spent (`RetryError`) | `IGDB: fetch failed (unavailable)` |
+| Anything else that raised | `IGDB: fetch failed (<the exception's message>)` |
+| A developer or publisher matching no company, or several | a warning, which does not fail the entry (above) |
+
+`autofill_game_cover_from_igdb`, the h-game's late IGDB cover, asks for the
+same id afterwards and does not report an unknown id or an unavailable IGDB
+again: `autofill_game_from_igdb` ran first on the same id and reported it.
 
 The one rule unique to games is the **alias translation**. IGDB speaks English;
 the tag vocabulary is Chinese. Each genre/theme/mode/platform value goes through
@@ -116,13 +193,17 @@ gap to fill on the Options admin page.
 The developer and publisher follow the same rule against their own tables:
 `match_existing_credits` looks each name up with `find_studio` /
 `find_publisher`, which never write, and a name matching **no row, or
-several**, is logged and skipped. IGDB creates no company - a game's companies
+several**, is logged, skipped and reported as a warning on the entry, so a
+single action's toast and a run's log row name the company to add or to tell
+apart. IGDB creates no company - a game's companies
 are made from the Studio and Publisher tabs, and the next Fill credits them.
 The same holds on an h-game's developer.
 
 That choice is why `has_missing_values_game` (`app/services/domain/checking.py`)
-reads **columns only** — `GAME_FIELDS_TO_FILL` is `igdb_link`, `release_date`,
-`cover_image_file` and the three `hltb_*` columns — and takes no `db` argument.
+reads **columns only** — `GAME_FIELDS_TO_FILL` is `igdb_link`, `release_date`
+and `cover_image_file` — and takes no `db` argument. The three `hltb_*`
+columns are not in it: they are HowLongToBeat's, under a clause of their own
+(`has_missing_values_hltb`, see [HowLongToBeat](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
 Including the genre/theme/mode tags would leave a game whose genre has no alias
 yet permanently "needs filling", re-requested on every single run.
 

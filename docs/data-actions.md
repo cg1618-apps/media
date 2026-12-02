@@ -61,9 +61,9 @@ Per type (verbatim from `specs.py`):
 | `manga` | `mal_id` set and `has_missing_values_manga` or `has_missing_values_anilist(db, e)` | `autofill_manga_from_mal(e, force_replace_ratings=False, db=db)`, then `autofill_from_anilist(e, MANGA, db, overwrite=False)` | 1 s | `manga_post_processing` | `"Syncing system options..."` → `run_sync_manga` | — |
 | `book` | Two branches: `mal_link` set and `has_missing_values_book` (or, with a `mal_id`, `has_missing_values_anilist(db, e)`); **or** `mal_link` unset, `openlibrary_id` set, and `has_missing_values_book_openlibrary(db, e)` | `autofill_book_from_mal(e, force_replace_ratings=False, db=db)` then `autofill_from_anilist(e, MANGA, db, overwrite=False)` when `mal_link` is set, else `autofill_book_from_openlibrary(e, db)` alone | 1 s | — | `"Syncing system options..."` → `run_sync_book` | — |
 | `comic` | `comicvine_id` set and `has_missing_values_comic(db, e)` | `autofill_comic_from_comicvine(e, db)` | `COMICVINE_PAUSE` = 1 s | — | `"Syncing system options..."` → `run_sync_comic` | `comicvine_rate_limiter.has_capacity` |
-| `game` | `igdb_id` set and `has_missing_values_game(e)`, **or** `has_missing_values_game_steam(e)` | `_fill_game`: `autofill_game_from_igdb(e, db)`, `autofill_game_from_steam(e, db)`, then `autofill_cover_from_steam(e)` and `autofill_cover_from_steam_header(e)` - Steam's library capsule only when IGDB left the cover empty, and its header image only when the capsule did too | `STEAM_PAUSE` = 0.5 s | — | `"Syncing system options..."` → `run_sync_game` | `steam_store_rate_limiter.has_capacity` |
+| `game` | `igdb_id` set and `has_missing_values_game(e)`, **or** `needs_igdb_id_lookup(e)` (a public IGDB link and no id), **or** `has_missing_values_game_steam(e)`, **or** `has_missing_values_hltb(db, e)` (the HowLongToBeat row or a time empty, a Latin name, no stored miss) | `_fill_game`: `autofill_igdb_id_from_link(e)`, `autofill_game_from_igdb(e, db)`, `autofill_game_from_steam(e, db, overwrite=False)`, `autofill_hltb_source(e, db, overwrite=False)`, then `autofill_cover_from_steam(e)` and `autofill_cover_from_steam_header(e)` - Steam's library capsule only when IGDB left the cover empty, and its header image only when the capsule did too | `STEAM_PAUSE` = 0.5 s | — | `"Syncing system options..."` → `run_sync_game` | `steam_store_rate_limiter.has_capacity` |
 | `h-comic` | `mal_id` set and `has_missing_values_h_comic` (`serialization_status`, `release_date`, `end_date` or the cover blank, or `ch_total` on a `完結` KR entry) | `autofill_h_comic_from_mal(e, db=db)` - no AniList | `MAL_PAUSE` = 1 s | — | `"Syncing h-comic invariants..."` → `run_sync_h_comic`, `"Syncing gated labels..."` → `run_sync_gated_labels` | — |
-| `h-game` | as game | `_fill_h_game`: DLsite, then game's two autofills generalised over the model, then the Steam and IGDB covers (below) | `STEAM_PAUSE` = 0.5 s | `game_post_processing` | `"Syncing system options..."` → `run_sync_game`, `"Syncing gated labels..."` → `run_sync_gated_labels` | `steam_store_rate_limiter.has_capacity` |
+| `h-game` | as game, **or** `has_missing_values_h_game_dlsite(db, e)` | `_fill_h_game`: DLsite, then game's IGDB slug lookup, IGDB, Steam and HowLongToBeat autofills generalised over the model, then the Steam and IGDB covers (below) | `STEAM_PAUSE` = 0.5 s | `game_post_processing` | `"Syncing system options..."` → `run_sync_game`, `"Syncing gated labels..."` → `run_sync_gated_labels` | `steam_store_rate_limiter.has_capacity` |
 | `hentai` | `mal_id` set and `has_missing_values_hentai` (`airing_status`, `release_date`, `ep_total` or the cover blank) | `autofill_hentai_from_mal(e, db=db)` - also the Official site / Twitter reference rows; no AniList | `MAL_PAUSE` = 1 s | — | `"Syncing system options..."` → `run_sync_hentai`, `"Syncing gated labels..."` → `run_sync_gated_labels` | — |
 | `studio` | `mal_id` set and `has_missing_values_studio` | `autofill_studio_from_mal(e)` | `MAL_PAUSE` = 1 s | — | — | — |
 | `person-mal` | `mal_id` set and `has_missing_values_person` — whatever role the person holds | `autofill_person_from_mal(e, db)` | `MAL_PAUSE` = 1 s | — | — | — |
@@ -87,21 +87,34 @@ the games backend as a spec that fetched nothing — registration demands one,
 because `MEDIA_TABLES` membership is asserted by `test_sheet_tabs` and by the
 data-control route builder, which generates `/api/data-control/fill/game` and
 `/replace/game/...` from the registry. Fill Game calls
-`autofill_game_from_igdb`, then `autofill_game_from_steam` (which also writes
-the Metacritic reference row from the same answer), then
-`autofill_hltb_source` (the HowLongToBeat row, not asked again for a game
-whose search already missed in this process), and derives the SteamDB row in `post_process` (`game_post_processing`) rather than in `fill` —
+`autofill_igdb_id_from_link` (an entry with a public IGDB link and no
+`igdb_id` gets the id by the link's slug, one request), then
+`autofill_game_from_igdb`, then `autofill_game_from_steam` with
+`overwrite=False` (which also writes the Metacritic reference row from the
+same answer, and writes the Metacritic score and the two progress columns
+only where they are empty), then `autofill_hltb_source` with
+`overwrite=False` (the HowLongToBeat row and the three times off the same
+search result, the times only where empty; not asked for a game whose
+search already missed, `hltb_missed_at`), and derives the SteamDB row in `post_process` (`game_post_processing`) rather than in `fill` —
 it fetches nothing, and post-processing runs over every entry in the run
 rather than only the queue, which is what lets it reach a game whose columns
-`fill_eligible` already considers complete. Games are in Fill All. **Game's
-Replace runs both sources too** (`replace_select = _linked(Game,
+`fill_eligible` already considers complete. Games are in Fill All. Its
+`fill_eligible` has four clauses, one per reason to fetch: IGDB's columns are
+not full (with an `igdb_id`), an IGDB link has no id yet
+(`needs_igdb_id_lookup`), Steam has written nothing at all
+(`has_missing_values_game_steam`), and HowLongToBeat's row or a time is empty
+with no stored miss (`has_missing_values_hltb`). An entry admitted by any one
+still runs every autofill, each of which skips what it has nothing to do for.
+
+**Game's Replace runs every source too** (`replace_select = _linked(Game,
 Game.steam_appid, Game.steam_link, Game.igdb_id, Game.igdb_link)`,
-`in_replace_all=True`): IGDB first and still fill-only — nothing in an IGDB
-record drifts, so Replace keeps what is set, as the MAL Replace keeps
-everything but its scores — then Steam, whose Metacritic score and two
-progress columns are what Replace overwrites (its list prices are
-fill-only), then the HowLongToBeat search, retried
-here for a game whose last search missed (Fill does not retry it). IGDB runs because it can supply the appid
+`in_replace_all=True`): the IGDB slug lookup, then IGDB, still fill-only —
+nothing in an IGDB record drifts, so Replace keeps what is set, as the MAL
+Replace keeps everything but its scores — then Steam, whose Metacritic score
+and two progress columns are what Replace overwrites (its list prices and
+achievement total are fill-only), then the HowLongToBeat search, whose three
+times Replace overwrites (a 0 is never written) and which is retried here
+for a game whose last search missed (Fill does not retry it). IGDB runs because it can supply the appid
 Steam keys off, so one Replace (or one press of the detail page's Autofill
 button) finishes an entry that carries only an IGDB link.
 
@@ -109,8 +122,9 @@ button) finishes an entry that carries only an IGDB link.
 is 4 requests/second with no hourly quota, so the client's sliding-window
 limiter paces the run and nothing ever has to abandon it part-way;
 `has_missing_values_game` looks only at `GAME_FIELDS_TO_FILL` (`igdb_link`,
-`release_date`, `cover_image_file`, `hltb_main`, `hltb_main_extra`,
-`hltb_completionist`) — deliberately **not** at the genre/theme/mode tags,
+`release_date`, `cover_image_file`; the three `hltb_*` times are
+HowLongToBeat's and have their own clause) — deliberately **not** at the
+genre/theme/mode tags,
 because an IGDB value with no `system_option_alias` row is logged and skipped
 rather than stored, so a game with an un-aliased genre would otherwise be
 "needs filling" forever. **Steam's half does have a budget guard**: its
@@ -119,14 +133,19 @@ published, so `steam_store_rate_limiter.has_capacity` is wired as the game
 spec's `budget` and stops a run cleanly once the window is spent, reporting
 the remainder — the same bargain Comic Vine makes with its hourly quota.
 `STEAM_PAUSE` (0.5 s) is polite spacing on top of that limiter, not the guard
-itself, and it now paces the whole game pipeline since Steam's window is far
-tighter than IGDB's. See [external-sources/README.md](external-sources/igdb.md) and
+itself, and it paces the whole game pipeline since Steam's window is far
+tighter than IGDB's. A single action (section 5.2) does not wait on the
+window either: before the Steam step it asks whether a whole game's three
+storefront requests fit, and when they do not it skips Steam with a warning
+(`_steam_store_open`, [external-sources/steam.md](external-sources/steam.md#throttling)). See [external-sources/README.md](external-sources/igdb.md) and
 [external-sources/README.md](external-sources/steam.md).
 
 **IGDB credits existing companies and creates none.** A game's (and an
 h-game's) developer and publisher from IGDB are credited only when a studio
 or publisher of that name is already on file; one matching no row, or
-several, is logged as a warning and skipped, like an un-aliased genre. That
+several, is logged and skipped, like an un-aliased genre, and reported as a
+warning on the entry (`IGDB: '<name>' matches no studio; not credited`, or
+`… matches several studios …`, and likewise for a publisher). That
 holds wherever IGDB runs - Fill, Replace and the single-entry Replace the Add
 and Modify pages call after a save - so a linked game never mints a company. Companies are made from
 the Studio and Publisher tabs ([external-sources/README.md](external-sources/igdb.md)).
@@ -168,13 +187,16 @@ cover under `h-game`, skip a credit or tag whose scope lacks it (`publisher`,
 `game_mode`, `game_platform`), write a column only when `h_game` has it (no
 `hours_played`, no Metacritic score), and look the DLC parent up among
 h-games. Its own fill, `_fill_h_game`, and Replace,
-`apply_single_replace_h_game`, run `autofill_h_game_from_dlsite` first, IGDB
-with its cover held back, Steam, then `autofill_cover_from_steam`,
+`apply_single_replace_h_game`, run `autofill_h_game_from_dlsite` first, the
+IGDB slug lookup, IGDB with its cover held back, Steam, HowLongToBeat (with
+the same `overwrite` as game's: `False` in Fill, `True` in Replace), then
+`autofill_cover_from_steam`,
 `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - so
 the cover comes from DLsite, then Steam's library capsule, then IGDB, then
 Steam's header image ([external-sources/README.md](external-sources/dlsite.md)). Its
-`fill_eligible` adds a third clause, `has_missing_values_h_game_dlsite`, so an
-entry with only a DLsite link is filled. It has no invariant pass of its own:
+`fill_eligible` adds a fifth clause to game's four,
+`has_missing_values_h_game_dlsite`, so an entry with only a DLsite link is
+filled. It has no invariant pass of its own:
 `run_sync_gated_labels` follows `run_sync_game` after a Fill, a Replace and
 the single-entry Replace.
 
@@ -197,7 +219,7 @@ the single-entry Replace.
 4. `replace_after` steps: same as the type's `fill_after` for anime (`derive_ep_previous_all_anime`, `run_sync_anime`), anime-movie, tv-show, cartoon, manga, book; none for movie.
 5. Log `Replace` / `Replace {label}`, `rows_updated` = replaced count, with the status, `rows_failed`, `details_json` and `started_at` Fill's step 6 describes.
 
-`spec.replace` per type: `apply_single_replace_anime(db, e, bulk=bulk)`, `apply_single_replace_anime_movie(db, e, bulk=bulk)` — the bulk run passes `write_release_type=False` to the autofill, so a bulk Replace never rewrites `release_type`, while the single Replace (Autofill, the Add save, Save & Replace) writes it over a stored `Cinema`, `apply_single_replace_movie(db, e, bulk=bulk)`, `apply_single_replace_tv_show(db, e, bulk=bulk)` and `apply_single_replace_cartoon(db, e, bulk=bulk)` — each derives `imdb_id` from its link and passes `always_fetch=bulk` to its autofill, so the bulk run asks TMDB for every entry and OMDb for every entry within the daily quota, overwriting the IMDb ratings OMDb has a value for, while the single Replace asks each source only while it has an empty column to fill (TMDB's columns stay fill-only either way; [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)), `apply_single_replace_manga(db, e, bulk=bulk)`, `apply_single_replace_book(db, e, bulk=bulk)` — derives both ids (`apply_extract_book_ids`), then a book with no `mal_link` and an `openlibrary_id` runs `autofill_book_from_openlibrary` (fill-only) and every other book `autofill_book_from_mal` (ratings forced) and `autofill_from_anilist`, `apply_single_replace_game(db, e, bulk=bulk)` — both sources, as Fill: it derives `igdb_id` and `steam_appid` from their links (`apply_extract_game_ids`), runs `autofill_game_from_igdb` (fill-only), derives the SteamDB `media_source` row (`derive_steamdb_source`), then runs `autofill_game_from_steam` (prices, Metacritic score and Metacritic link) and `autofill_hltb_source` (the HowLongToBeat link, for a game without one). The SteamDB row costs no request and comes before the Steam fetch, so the link lands even on a run where the storefront is out of budget; it comes after IGDB, so an appid IGDB just supplied gets its row. In a bulk run the `budget` gate (the Steam limiter) is checked for every entry, IGDB-only ones included, because IGDB can hand Steam an appid mid-entry.
+`spec.replace` per type: `apply_single_replace_anime(db, e, bulk=bulk)`, `apply_single_replace_anime_movie(db, e, bulk=bulk)` — the bulk run passes `write_release_type=False` to the autofill, so a bulk Replace never rewrites `release_type`, while the single Replace (Autofill, the Add save, Save & Replace) writes it over a stored `Cinema`, `apply_single_replace_movie(db, e, bulk=bulk)`, `apply_single_replace_tv_show(db, e, bulk=bulk)` and `apply_single_replace_cartoon(db, e, bulk=bulk)` — each derives `imdb_id` from its link and passes `always_fetch=bulk` to its autofill, so the bulk run asks TMDB for every entry and OMDb for every entry within the daily quota, overwriting the IMDb ratings OMDb has a value for, while the single Replace asks each source only while it has an empty column to fill (TMDB's columns stay fill-only either way; [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)), `apply_single_replace_manga(db, e, bulk=bulk)`, `apply_single_replace_book(db, e, bulk=bulk)` — derives both ids (`apply_extract_book_ids`), then a book with no `mal_link` and an `openlibrary_id` runs `autofill_book_from_openlibrary` (fill-only) and every other book `autofill_book_from_mal` (ratings forced) and `autofill_from_anilist`, `apply_single_replace_game(db, e, bulk=bulk)` — every source, as Fill: it derives `igdb_id` and `steam_appid` from their links (`apply_extract_game_ids`), looks `igdb_id` up by the public link's slug when it is still empty (`autofill_igdb_id_from_link`), runs `autofill_game_from_igdb` (fill-only), derives the SteamDB `media_source` row (`derive_steamdb_source`), then runs `autofill_game_from_steam` (prices and the achievement total fill-only; the Metacritic score, `hours_played` and `achievements_earned` overwritten; the Metacritic link) and `autofill_hltb_source` (the HowLongToBeat link for a game without one, and the three times overwritten, a 0 never written; a stored miss retried), then the capsule and header-image covers while the cover is empty. The SteamDB row costs no request and comes before the Steam fetch, so the link lands even on a run where the storefront is out of budget; it comes after IGDB, so an appid IGDB just supplied gets its row. In a bulk run the `budget` gate (the Steam limiter) is checked for every entry, IGDB-only ones included, because IGDB can hand Steam an appid mid-entry. With `bulk=False` (the single Replace) `_steam_store_open` asks `steam_store_rate_limiter.has_capacity(len(REGIONS) + 1)` - room for the game's four storefront requests, one per region plus the header-image fallback - and, when there is none, skips `autofill_game_from_steam` and the header-image cover with the warning `Steam: storefront limit reached; try again later` instead of sleeping on the window; the library capsule (image CDN, not the storefront) is still tried. `apply_single_replace_h_game` is the same order with DLsite first and IGDB's cover after Steam's capsule.
 
 **Replace All** (`execute_replace_all` → `run_all("Replace", REPLACE_ALL, ...)`) covers the eleven types with `in_replace_all=True` — game, h-comic, h-game and hentai included — (comic, studio, person-mal, person-tmdb and character excluded), then Backup (`Auto`), one master row `Replace` / `Replace All`, same error handling as Fill All.
 
@@ -207,7 +229,7 @@ The detail page's **Autofill & update**, and what the Add page (after a create) 
 
 1. Look up `spec.model.system_id == entry_id`; missing → logs `Failed` (`"{label} not found 404"`) and returns `status_code: 404`.
 2. If the spec has `replace`, run it with `bulk=False` in a worker thread inside a fetch report; commit. A source that failed or warned does not undo what the others wrote.
-3. Run every `single_after` function: `run_sync_anime` (anime), `run_sync_anime_movie`, `run_sync_cartoon`, `run_sync_manga`, `run_sync_book`, `run_sync_comic`, `run_sync_game`, `run_sync_h_comic` then `run_sync_gated_labels` (h-comic), `run_sync_game` then `run_sync_gated_labels` (h-game), `run_sync_hentai` then `run_sync_gated_labels` (hentai). Movie and TV Show have none. Comic's `replace` is `_replace_comic`: one Comic Vine fetch, fill-only; when the hourly budget is spent it sends nothing, leaves the entry as saved and records a `fetch_warning` (`"Comic Vine: hourly budget spent; try again later"`). Movie, TV Show and Cartoon, when the day's OMDb quota is spent, save what TMDB returned, skip OMDb and record `"OMDb: daily quota spent; ratings not refreshed"`, which the answer carries as a warning.
+3. Run every `single_after` function: `run_sync_anime` (anime), `run_sync_anime_movie`, `run_sync_cartoon`, `run_sync_manga`, `run_sync_book`, `run_sync_comic`, `run_sync_game`, `run_sync_h_comic` then `run_sync_gated_labels` (h-comic), `run_sync_game` then `run_sync_gated_labels` (h-game), `run_sync_hentai` then `run_sync_gated_labels` (hentai). Movie and TV Show have none. Comic's `replace` is `_replace_comic`: one Comic Vine fetch, fill-only; when the hourly budget is spent it sends nothing, leaves the entry as saved and records a `fetch_warning` (`"Comic Vine: hourly budget spent; try again later"`). Movie, TV Show and Cartoon, when the day's OMDb quota is spent, save what TMDB returned, skip OMDb and record `"OMDb: daily quota spent; ratings not refreshed"`, which the answer carries as a warning. Game and H-Game, when the Steam storefront window has no room for the game's four requests, skip Steam (and its header-image cover), save what the other sources wrote and record `"Steam: storefront limit reached; try again later"`.
 4. With nothing reported: log `Replace` / `Success` with `rows_updated=1`; return `{"status": "success", "message": "Successfully updated {display_name}."}`. With a failure or warning reported: log `Partial` (a failure) or `Success` (warnings only) with the reasons in `details_json`, and return `{"status": "warning", "message": "{display_name} saved, but: {reasons joined by '; '}", "warnings": [...]}`. Any exception → rollback, log `Failed`, `status_code: 500`.
 
 **A save fetches nothing.** The media routers' `POST` and `PUT` write the row and run no source (`app/routers/_factory.py`). The Add page, after a create and its cover, credits, labels and cast, and Modify's **Save & Replace**, after the save, its credits and its cast, call this route (`enrichEntry`, `frontend/src/lib/enrich.js`) and re-read the entry; Modify's **Save** does not. So deriving ids from links, the type's post-processing and its `single_after` syncs happen on that route, on Fill and on Replace - not on a plain save. Anime alone keeps a `pre_commit_hook` (`prepare_anime_write`, `app/services/domain/anime_write.py`), which runs inside the create/update transaction and fetches nothing: the MAL id from `mal_link`, `anime_post_processing` (the episode clamp, the Bahamut verdict, the season from the release month and the title, Season 1), `ep_previous` for the entry's own franchise and series, and any seasonal row the entry now needs. Anime movie has no hook.

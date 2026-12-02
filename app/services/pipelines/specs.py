@@ -83,6 +83,7 @@ from app.services.domain import (
     autofill_h_game_from_dlsite,
     autofill_hentai_from_mal,
     autofill_hltb_source,
+    autofill_igdb_id_from_link,
     autofill_manga_from_mal,
     autofill_movie_from_imdb,
     autofill_person_from_mal,
@@ -105,6 +106,7 @@ from app.services.domain import (
     has_missing_values_h_comic,
     has_missing_values_h_game_dlsite,
     has_missing_values_hentai,
+    has_missing_values_hltb,
     has_missing_values_manga,
     has_missing_values_movie,
     has_missing_values_person,
@@ -112,6 +114,7 @@ from app.services.domain import (
     has_missing_values_studio,
     has_missing_values_tv_show,
     manga_post_processing,
+    needs_igdb_id_lookup,
     tv_show_post_processing,
 )
 from app.services.fetch_report import fetch_warning
@@ -189,46 +192,50 @@ def _fill_book(db, entry) -> None:
 
 
 def _fill_game(db, entry) -> None:
-    """Both of game's sources, in order: IGDB supplies the appid that Steam
-    then keys off, so a brand-new entry is complete after one pass. The cover
-    is IGDB's, then Steam's portrait library capsule, then Steam's landscape
-    header image - each only while the cover is still empty.
+    """Every game source, in order. An IGDB link with no id has the id looked
+    up by its slug first; IGDB then supplies the appid that Steam keys off, so
+    a brand-new entry is complete after one pass. The cover is IGDB's, then
+    Steam's portrait library capsule, then Steam's landscape header image -
+    each only while the cover is still empty.
 
-    The SteamDB row is NOT derived here. It used to be, and that put it behind
-    `fill_eligible`, which reads columns - so a game Steam had already filled
-    was never queued and never got its row. It is `game_post_processing` now,
-    which runs for every entry in the run, still after this queue, so an appid
-    IGDB supplied in this pass is picked up either way.
+    Fill-only throughout: Steam's Metacritic score and progress and
+    HowLongToBeat's three times, which Replace overwrites, are written here
+    only where empty (overwrite=False).
+
+    The SteamDB row is NOT derived here: it is `game_post_processing`, which
+    runs for every entry in the run - a pure derivation off the appid must not
+    sit behind `fill_eligible`, which gates network fetches.
 
     The Metacritic row rides on Steam's answer, inside
-    autofill_game_from_steam. The HowLongToBeat row is a search of its own,
-    and is here rather than in post-processing because it is a fetch: Fill
-    asks for queued entries only, and does not ask again for a game whose
-    search already missed in this process - a bulk Replace and the Autofill
-    button retry those. See
-    autofill_hltb_source."""
+    autofill_game_from_steam. The HowLongToBeat search is its own fetch:
+    Fill asks for a queued entry whose row or a time is empty, and not for
+    one whose search already missed (hltb_missed_at) - a bulk Replace and the
+    Autofill button retry those. See autofill_hltb_source."""
+    autofill_igdb_id_from_link(entry)
     autofill_game_from_igdb(entry, db)
-    autofill_game_from_steam(entry, db)
-    autofill_hltb_source(entry, db, retry_misses=False)
+    autofill_game_from_steam(entry, db, overwrite=False)
+    autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_cover_from_steam_header(entry)
 
 
 def _fill_h_game(db, entry) -> None:
-    """Game's two sources with DLsite in front, and the cover taken in
+    """Game's sources with DLsite in front, and the cover taken in
     priority order: DLsite, then Steam's library capsule, then IGDB, then
     Steam's landscape header image.
 
     Every write is fill-only, so the order IS the priority. DLsite goes first.
-    IGDB goes second, cover held back, because it may supply the appid Steam
-    keys off. Steam then writes its columns and offers its capsule, IGDB's
-    cover is fetched for an entry that still has none, and Steam's header
-    image is the last resort. The Metacritic and HowLongToBeat rows are
-    written as _fill_game writes them."""
+    IGDB goes second (its id looked up by the link's slug when missing),
+    cover held back, because it may supply the appid Steam keys off. Steam
+    then writes its columns and offers its capsule, IGDB's cover is fetched
+    for an entry that still has none, and Steam's header image is the last
+    resort. The Metacritic and HowLongToBeat writes are made as _fill_game
+    makes them."""
     autofill_h_game_from_dlsite(entry, db)
+    autofill_igdb_id_from_link(entry)
     autofill_game_from_igdb(entry, db, cover=False)
-    autofill_game_from_steam(entry, db)
-    autofill_hltb_source(entry, db, retry_misses=False)
+    autofill_game_from_steam(entry, db, overwrite=False)
+    autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_game_cover_from_igdb(entry)
     autofill_cover_from_steam_header(entry)
@@ -426,19 +433,22 @@ PIPELINES: dict[str, PipelineSpec] = {
     "game": PipelineSpec(
         key="game", label="Game", model=Game,
         extract_id=apply_extract_game_ids,
-        # Two sources with independent gates. IGDB's half is fill-only and
-        # stops when its columns are full; Steam's runs while it has written
-        # nothing at all. The two clauses are not independent in practice,
-        # though: `_fill_game` always calls both autofills, and
+        # Four clauses, one per reason to fetch: IGDB's columns are not
+        # full; an IGDB link has no id yet (looked up by its slug); Steam has
+        # written nothing at all; HowLongToBeat's row or a time is empty and
+        # no search has missed. The clauses are not independent in practice:
+        # `_fill_game` always calls every autofill, and
         # autofill_game_from_igdb only skips on a missing igdb_id - not on
-        # already-complete columns - so an entry admitted solely by the
-        # Steam clause still spends its two IGDB requests. That is accepted
-        # rather than gated: has_missing_values_game reads columns only, and
-        # gating IGDB on it would also skip the credit/tag/Steam-pair writes
-        # that legitimately still run once the columns are full.
+        # already-complete columns - so an entry admitted by another clause
+        # still spends its IGDB request. That is accepted rather than gated:
+        # has_missing_values_game reads columns only, and gating IGDB on it
+        # would also skip the credit/tag/Steam-pair writes that legitimately
+        # still run once the columns are full.
         fill_eligible=lambda db, e: (
             (e.igdb_id is not None and has_missing_values_game(e))
+            or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
+            or has_missing_values_hltb(db, e)
         ),
         fill=_fill_game,
         # Every entry, not just the queue: the SteamDB row is a pure
@@ -453,11 +463,11 @@ PIPELINES: dict[str, PipelineSpec] = {
         # ~200 requests/5 minutes: stop when the window is gone rather than
         # block, the same bargain Comic Vine makes with its hourly quota.
         budget=steam_store_rate_limiter.has_capacity,
-        # Both sources, as Fill: IGDB fill-only, then Steam, whose Metacritic
-        # score and playtime / achievement progress are what Replace
-        # overwrites. An entry
-        # linked to either source is selected; the Steam budget gates every
-        # entry, since IGDB can hand Steam an appid mid-run.
+        # Every source, as Fill: IGDB fill-only, then Steam, whose Metacritic
+        # score and playtime / achievement progress, and HowLongToBeat, whose
+        # three times, are what Replace overwrites. An entry linked to IGDB
+        # or Steam is selected; the Steam budget gates every entry, since
+        # IGDB can hand Steam an appid mid-run.
         replace_select=_linked(
             Game, Game.steam_appid, Game.steam_link, Game.igdb_id, Game.igdb_link
         ),
@@ -528,8 +538,10 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_game_ids,
         fill_eligible=lambda db, e: (
             (e.igdb_id is not None and has_missing_values_game(e))
+            or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_h_game_dlsite(db, e)
+            or has_missing_values_hltb(db, e)
         ),
         fill=_fill_h_game,
         post_process=game_post_processing,

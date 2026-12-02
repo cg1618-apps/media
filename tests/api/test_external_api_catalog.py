@@ -214,7 +214,34 @@ def test_only_volatile_numbers_are_ever_overwritten():
         "anilist_rating",
         "anilist_rank",
         "anilist_popularity_rank",
+        "hltb_main",
+        "hltb_main_extra",
+        "hltb_completionist",
     }
+
+
+@pytest.mark.parametrize("key", ["game", "h-game"])
+def test_the_completion_times_are_howlongtobeats_alone(key):
+    """One source per figure: IGDB writes no time, HowLongToBeat all three -
+    Replace rewrites them, Fill writes them only where empty."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    times = {"hltb_main", "hltb_main_extra", "hltb_completionist"}
+    igdb = next(b for b in coverage.sources if b.source == "igdb")
+    assert not times & {w.field for w in igdb.writes}
+    for field in times:
+        assert _rule_for(key, "hltb", field) == "overwrite"
+        note = next(
+            w.note for b, w in _writes(coverage) if b.source == "hltb" and w.field == field
+        )
+        assert "Fill writes it only when empty" in note
+
+
+@pytest.mark.parametrize("key", ["game", "h-game"])
+def test_fill_writes_steams_progress_only_when_empty(key):
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    for b, write in _writes(coverage):
+        if b.source == "steam" and write.rule == "overwrite":
+            assert "Fill writes it only when empty" in write.note, (key, write.field)
 
 
 def test_studio_is_fill_only_everywhere():

@@ -21,7 +21,7 @@ FETCHERS = (
     "fetch_comicvine_volume",
     "fetch_dlsite_product",
     "fetch_igdb_game",
-    "fetch_igdb_time_to_beat",
+    "fetch_igdb_id_by_slug",
     "fetch_omdb_season",
     "fetch_omdb_title",
     "fetch_openlibrary_work",
@@ -33,7 +33,7 @@ FETCHERS = (
     "fetch_tenrai_manga_novel_data",
     "fetch_tmdb_season",
     "fetch_tmdb_title",
-    "find_hltb_game_id",
+    "find_hltb_game",
 )
 
 # (registry key, payload carrying the link the type's sources key off). The

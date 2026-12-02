@@ -14,15 +14,19 @@ Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from tenacity import RetryError
 
 from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_h_game_from_dlsite
 from app.services.domain.credits import credit_names, replace_credits
 from app.services.domain.post_processing import apply_single_replace_h_game
+from app.services.fetch_report import collecting
+from app.services.integrations.dlsite import RecordNotFound as DLsiteNotFound
 from app.services.pipelines.specs import PIPELINES
 from app.utils.game_vocabulary import seed_game_vocabulary
 
@@ -61,6 +65,15 @@ STEAM = {
     "is_free": False,
     "price_original_us": Decimal("59.99"),
 }
+
+
+@pytest.fixture(autouse=True)
+def steam_on(monkeypatch):
+    """An enabled Steam with Web API credentials, pinned so STEAM_ENABLED=false
+    in a machine's .env does not turn these tests green by doing nothing."""
+    monkeypatch.setattr(autofill_module.settings, "steam_enabled", True)
+    monkeypatch.setattr(autofill_module, "web_api_configured", lambda: True)
+
 
 
 @pytest.fixture(autouse=True)
@@ -119,7 +132,6 @@ def sources(monkeypatch):
     monkeypatch.setattr(
         autofill_module, "map_igdb_to_game_data", lambda raw: dict(state["igdb"])
     )
-    monkeypatch.setattr(autofill_module, "fetch_igdb_time_to_beat", lambda igdb_id: {})
     monkeypatch.setattr(autofill_module, "fetch_steam_appdetails", appdetails)
     monkeypatch.setattr(autofill_module, "map_steam_to_game_data", lambda p: dict(STEAM))
     monkeypatch.setattr(autofill_module, "fetch_owned_games", lambda: {})
@@ -223,6 +235,45 @@ class TestDlsiteAutofill:
         entry = _h_game(db_session, dlsite_link_jp=JP_LINK)
         autofill_h_game_from_dlsite(entry, db_session)
         assert entry.release_date is None
+
+
+class TestDlsiteFailureReporting:
+    def _run(self, db_session, monkeypatch, fetch):
+        monkeypatch.setattr(autofill_module, "fetch_dlsite_product", fetch)
+        entry = _h_game(db_session, dlsite_link_jp=JP_LINK)
+        with collecting() as report:
+            autofill_h_game_from_dlsite(entry, db_session)
+        return report
+
+    def test_an_unknown_product_is_no_such_record(self, db_session, sources, monkeypatch):
+        def missing(product_id):
+            raise DLsiteNotFound(product_id)
+
+        report = self._run(db_session, monkeypatch, missing)
+        assert report.failures == ["DLsite: fetch failed (no such record)"]
+
+    def test_no_answer_is_unavailable(self, db_session, sources, monkeypatch):
+        report = self._run(db_session, monkeypatch, lambda product_id: None)
+        assert report.failures == ["DLsite: fetch failed (unavailable)"]
+
+    def test_exhausted_retries_are_unavailable(self, db_session, sources, monkeypatch):
+        def exhausted(product_id):
+            raise RetryError(None)
+
+        report = self._run(db_session, monkeypatch, exhausted)
+        assert report.failures == ["DLsite: fetch failed (unavailable)"]
+
+    def test_a_good_fetch_reports_nothing(self, db_session, sources, monkeypatch):
+        """The mirror, with the fixture's product record."""
+        with collecting() as report:
+            autofill_h_game_from_dlsite(_h_game(db_session, dlsite_link_jp=JP_LINK), db_session)
+        assert report.reasons == []
+
+    def test_no_link_reports_nothing(self, db_session, sources, monkeypatch):
+        monkeypatch.setattr(autofill_module, "fetch_dlsite_product", lambda product_id: None)
+        with collecting() as report:
+            autofill_h_game_from_dlsite(_h_game(db_session), db_session)
+        assert report.reasons == []
 
 
 # ---------------------------------------------------------------------------
@@ -430,6 +481,11 @@ class TestGameCoverFallback:
 # ---------------------------------------------------------------------------
 
 
+# HowLongToBeat already missed for the entry, so its clause admits nothing
+# and the selection tests below see the DLsite clause alone.
+MISSED = datetime(2026, 12, 1)
+
+
 class TestSelection:
     def test_an_entry_with_only_a_dlsite_link_is_eligible(self, db_session):
         entry = _h_game(db_session, dlsite_link_tw=TW_LINK)
@@ -437,6 +493,7 @@ class TestSelection:
 
     def test_a_dlsite_link_without_a_product_id_is_not(self, db_session):
         entry = _h_game(db_session, dlsite_link_jp="https://www.dlsite.com/maniax/")
+        entry.hltb_missed_at = MISSED
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is False
 
     def test_a_dlsite_complete_entry_is_not_eligible(self, db_session):
@@ -447,6 +504,7 @@ class TestSelection:
             release_date="2016-03-17",
             cover_image_file="library/hand-picked.jpg",
         )
+        entry.hltb_missed_at = MISSED
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is True
         replace_credits(db_session, "h-game", entry.system_id, "studio", ["ONEONE1"])
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is False

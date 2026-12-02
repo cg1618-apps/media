@@ -101,9 +101,21 @@ class SteamStoreRateLimiter:
 
         self.request_timestamps.append(time.time())
 
-    def has_capacity(self) -> bool:
-        """The pipeline's `budget`: False once the window is spent."""
-        return self._sleep_time(time.time()) <= 0
+    def has_capacity(self, requests: int = 1) -> bool:
+        """
+        Whether `requests` more storefront requests fit in the window without
+        waiting. With the default of one it is the pipeline's `budget`, False
+        once the window is spent. A single action (the Autofill button, the
+        Add page's save, Save & Replace) asks for a whole game's worth before
+        it starts, so it is skipped with a warning rather than left sleeping
+        on the window halfway through (post_processing._steam_store_open).
+        """
+        now = time.time()
+        for max_requests, window in self.limits:
+            recent = [t for t in self.request_timestamps if now - t < window]
+            if len(recent) + requests > max_requests:
+                return False
+        return True
 
 
 # Global instance shared across the application
@@ -131,6 +143,11 @@ class RateLimitExceeded(Exception):
     pass
 
 
+class RecordNotFound(Exception):
+    """The storefront has no record of this app in this region: a 404, or a
+    record that says `success: false` (delisted, or region-locked)."""
+
+
 def reset_owned_games_cache() -> None:
     """Drops the cached library and re-arms the missing-credentials warning.
     Called at the start of a pipeline run."""
@@ -143,7 +160,8 @@ def _store_request(path: str, params: Dict[str, Any], context: str) -> Optional[
     """
     Issues one throttled storefront request and returns the parsed JSON.
     Returns None on any non-retryable failure (a disabled integration
-    included); raises for retryable ones.
+    included); raises RecordNotFound on a 404, and raises for retryable
+    failures.
     """
     if not settings.steam_enabled:
         return None
@@ -155,7 +173,7 @@ def _store_request(path: str, params: Dict[str, Any], context: str) -> Optional[
 
         if response.status_code == 404:
             logger.warning("Steam has no such resource (404) for %s.", context)
-            return None
+            raise RecordNotFound(context)
 
         if response.status_code == 429:
             logger.warning("Steam rate limit (429) for %s.", context)
@@ -176,6 +194,13 @@ def _store_request(path: str, params: Dict[str, Any], context: str) -> Optional[
     except requests.exceptions.RequestException as e:
         logger.error("Network/Timeout Error connecting to Steam for %s: %s", context, e)
         raise
+
+
+def web_api_configured() -> bool:
+    """Whether both Web API credentials are set. Says nothing about whether
+    they work; the autofill uses it to report a game whose progress cannot be
+    read because they are missing."""
+    return bool(settings.steam_api_key and settings.steam_id)
 
 
 def _credentials() -> Optional[tuple]:
@@ -296,9 +321,12 @@ def fetch_steam_appdetails(appid: int, cc: str = "us") -> Optional[Dict[str, Any
     Fetches one app's storefront record for one country.
 
     The record carries its own success flag; a delisted or region-locked app
-    answers `success: false`, which is an ordinary outcome and returns None.
-    Which key the record is filed under is not reliable - see
-    _appdetails_entry.
+    answers `success: false`, which raises RecordNotFound - as a 404 does -
+    so the caller can tell "no record here" from "the storefront could not be
+    asked" (None). One region without a record is ordinary; the autofill
+    reports the app only when no region has one. An answer whose record
+    cannot be attributed to this app is None. Which key the record is filed
+    under is not reliable - see _appdetails_entry.
     """
     payload = _store_request(
         "appdetails",
@@ -309,9 +337,12 @@ def fetch_steam_appdetails(appid: int, cc: str = "us") -> Optional[Dict[str, Any
         return None
 
     entry = _appdetails_entry(payload, appid)
+    if not entry:
+        logger.warning("Steam answered no record attributable to app %s in %s.", appid, cc)
+        return None
     if not entry.get("success"):
         logger.info("Steam has no storefront record for app %s in %s.", appid, cc)
-        return None
+        raise RecordNotFound(f"app {appid} ({cc})")
 
     return entry.get("data")
 

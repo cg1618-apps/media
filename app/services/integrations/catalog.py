@@ -9,24 +9,27 @@ behind that, and they are the reason the catalog exists:
     when it is None. A few are overwritten on every run, and the set is
     deliberately small and shaped, not arbitrary: the ratings and ranks
     (mal_rating, mal_rank, imdb_rating, imdb_series_rating and AniList's
-    three), the Metacritic score, and the two personal-progress columns
-    (hours_played, achievements_earned). Those ARE "what gets replaced" -
+    three), the Metacritic score, the two personal-progress columns
+    (hours_played, achievements_earned) and HowLongToBeat's three completion
+    times. Those ARE "what gets replaced" -
     everything else stays fill-only, so a pipeline never rewrites
     something a person typed by hand. The two progress columns carry extra
     guards on top of being overwrite fields: steam_progress_sync=False skips
     both outright, and a zero or unknown value never overwrites a real one -
     see autofill_game_from_steam.
   * Per MEDIA TYPE - which pipelines exist at all. Comic, Studio, both Person
-    pipelines and Character have no bulk Replace; Comic is out of Fill All to protect its hourly quota. Game's
-    Replace runs both its sources, IGDB fill-only - nothing in an IGDB record
-    drifts, but it can supply the appid Steam keys off.
+    pipelines and Character have no bulk Replace; Comic is out of Fill All
+    to protect its hourly quota. Game's Replace runs every source, IGDB
+    fill-only - nothing in an IGDB record drifts, but it can supply the appid
+    Steam keys off.
 
 Note what Replace is NOT: a different set of writes. `apply_single_replace_*`
 in post_processing.py calls the same `autofill_*` function Fill calls. Fill and
 Replace differ in which entries they select - Fill takes entries with
 something missing, Replace takes every entry carrying an external id - and in
-two arguments: Fill writes MAL's, AniList's and IMDb's ratings and ranks only
-where the entry has none, and the bulk Replace never rewrites an anime movie's
+two arguments: Fill writes MAL's, AniList's and IMDb's ratings and ranks,
+Steam's Metacritic score and progress, and HowLongToBeat's times only where
+the entry has none, and the bulk Replace never rewrites an anime movie's
 release_type. Those exceptions are in each write's note, so this module still
 records one rule per field. Movie, TV Show and Cartoon also differ in when
 each source is asked at all: outside the bulk Replace, TMDB and OMDb are asked
@@ -303,8 +306,33 @@ _HLTB_LINK = Write(
     "if-absent",
     "a reference media_source row: the game page of the one search result "
     "whose name matches exactly, the release year breaking a tie; nothing "
-    "when the search fails or is ambiguous. Fill and a save do not repeat a "
-    "miss in the same process; a bulk Replace and Autofill do",
+    "when the search fails or is ambiguous. A miss is stamped on the entry "
+    "(hltb_missed_at): Fill does not repeat it, a bulk Replace, Autofill and "
+    "Save & Replace do",
+)
+
+# HowLongToBeat's three times, off the same search result as the link. An
+# entry that already has the link takes the result with the link's id.
+_HLTB_TIMES = (
+    Write(
+        "hltb_main",
+        "column",
+        "overwrite",
+        "comp_main, seconds to hours; a 0 is no data and never written; Fill "
+        "writes it only when empty",
+    ),
+    Write(
+        "hltb_main_extra",
+        "column",
+        "overwrite",
+        "comp_plus (main + extras), as hltb_main; Fill writes it only when empty",
+    ),
+    Write(
+        "hltb_completionist",
+        "column",
+        "overwrite",
+        "comp_100, as hltb_main; Fill writes it only when empty",
+    ),
 )
 
 # Identical on all four AniList-covered types: same three columns, same
@@ -854,14 +882,16 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "6 - the IGDB game and its time-to-beat, three Steam storefronts, "
-            "and one achievement call, skipped entirely when "
-            "steam_progress_sync is false; the Steam library is fetched once "
-            "a run. Plus one or two probes of Steam's image CDN when IGDB "
-            "supplied no cover, one more storefront call for the header "
-            "image when the capsule is missing too, and one HowLongToBeat "
-            "search while the entry has no HowLongToBeat link (the first "
-            "search in a process also reads the site's scripts and a token)"
+            "6 - the IGDB game, three Steam storefronts, one achievement "
+            "call (skipped when steam_progress_sync is false) and one "
+            "HowLongToBeat search; the Steam library is fetched once a run. "
+            "Plus one IGDB slug lookup when the entry has an IGDB link and "
+            "no id, one or two probes of Steam's image CDN when IGDB "
+            "supplied no cover, and one more storefront call for the header "
+            "image when the capsule is missing too. Fill skips the "
+            "HowLongToBeat search for an entry whose link and three times "
+            "are present or whose search missed (the first search in a "
+            "process also reads the site's scripts and a token)"
         ),
         note=(
             "Two sources keyed on different columns: IGDB on igdb_id, Steam "
@@ -874,7 +904,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "columns and the Metacritic link, plus its library capsule as the "
             "cover when IGDB had none, and its landscape header image when the "
             "capsule is missing too. HowLongToBeat is searched by the game's "
-            "Latin names for its page link alone."
+            "Latin names for its page link and the three completion times. "
+            "A failed fetch from any source, and a company IGDB names that "
+            "matches no studio or publisher or several, is reported on the "
+            "result."
         ),
         sources=(
             SourceBlock(
@@ -889,15 +922,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     ),
                     Write("igdb_link", "column", "fill-only"),
                     Write(
-                        "hltb_main",
+                        "igdb_id",
                         "column",
-                        "fill-only",
-                        "from IGDB's game_time_to_beats, converted from seconds to "
-                        "hours - HowLongToBeat is searched for its page link "
-                        "only, never for these figures",
+                        "conditional",
+                        "only when the entry has an IGDB link and no id: looked "
+                        "up by the link's slug, one request",
                     ),
-                    Write("hltb_main_extra", "column", "fill-only"),
-                    Write("hltb_completionist", "column", "fill-only"),
                     Write(
                         "base_game_id",
                         "column",
@@ -909,9 +939,16 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "studio",
                         "credit",
                         "if-absent",
-                        "IGDB's developer - a game's developer is its studio",
+                        "IGDB's developer - a game's developer is its studio; "
+                        "credited only when it matches exactly one existing "
+                        "studio, else skipped with a warning",
                     ),
-                    Write("publisher", "credit", "if-absent"),
+                    Write(
+                        "publisher",
+                        "credit",
+                        "if-absent",
+                        "as the studio: one existing publisher or a warning",
+                    ),
                     Write("game_genre", "tag", "if-absent", "alias-resolved"),
                     Write("game_theme", "tag", "if-absent", "alias-resolved"),
                     Write("game_mode", "tag", "if-absent", "alias-resolved"),
@@ -958,7 +995,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "column",
                         "overwrite",
                         "the critic metascore; Steam does not publish the user "
-                        "score, so metacritic_user_score stays hand-typed",
+                        "score, so metacritic_user_score stays hand-typed; "
+                        "Fill writes it only when empty",
                     ),
                     Write(
                         "price_original_us",
@@ -976,14 +1014,15 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "overwrite",
                         "from the Steam library, in hours; skipped entirely when "
                         "steam_progress_sync is false, and a zero never "
-                        "overwrites a hand-typed figure",
+                        "overwrites a hand-typed figure; Fill writes it only "
+                        "when empty",
                     ),
                     Write(
                         "achievements_earned",
                         "column",
                         "overwrite",
                         "same two guards as hours_played; an unknown count is "
-                        "not a zero",
+                        "not a zero; Fill writes it only when empty",
                     ),
                     Write(
                         "cover_image_file",
@@ -1010,7 +1049,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     _METACRITIC_LINK,
                 ),
             ),
-            SourceBlock(source="hltb", writes=(_HLTB_LINK,)),
+            SourceBlock(source="hltb", writes=(_HLTB_LINK, *_HLTB_TIMES)),
         ),
     ),
     # Manga's Tenrai record, for the columns h_comic has.
@@ -1075,13 +1114,13 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "7 to 10 - one DLsite product, then as for a game: the IGDB game "
-            "and its time-to-beat, three Steam storefronts, and one "
-            "achievement call, skipped when steam_progress_sync is false; "
-            "plus up to two Steam capsule checks, one more IGDB game request "
+            "7 to 10 - one DLsite product, then as for a game: the IGDB game, "
+            "three Steam storefronts, one achievement call (skipped when "
+            "steam_progress_sync is false) and one HowLongToBeat search; "
+            "plus one IGDB slug lookup when the entry has an IGDB link and no "
+            "id, up to two Steam capsule checks, one more IGDB game request "
             "and one more Steam storefront call for the header image while "
-            "the entry still has no cover, and one HowLongToBeat search while "
-            "it has no HowLongToBeat link"
+            "the entry still has no cover"
         ),
         note=(
             "Game's fill, generalised over the table, with DLsite in front. "
@@ -1128,9 +1167,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                 writes=(
                     Write("release_date", "column", "fill-only"),
                     Write("igdb_link", "column", "fill-only"),
-                    Write("hltb_main", "column", "fill-only"),
-                    Write("hltb_main_extra", "column", "fill-only"),
-                    Write("hltb_completionist", "column", "fill-only"),
+                    Write(
+                        "igdb_id",
+                        "column",
+                        "conditional",
+                        "looked up by the IGDB link's slug, as for a game",
+                    ),
                     Write(
                         "base_game_id",
                         "column",
@@ -1138,7 +1180,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "fill-only, and only when IGDB's parent game is already an "
                         "h-game in the database",
                     ),
-                    Write("studio", "credit", "if-absent", "IGDB's developer"),
+                    Write(
+                        "studio",
+                        "credit",
+                        "if-absent",
+                        "IGDB's developer; one existing studio or a warning",
+                    ),
                     Write("game_genre", "tag", "if-absent", "alias-resolved"),
                     Write("game_theme", "tag", "if-absent", "alias-resolved"),
                     Write(
@@ -1172,7 +1219,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "column",
                         "overwrite",
                         "skipped when steam_progress_sync is false; an unknown "
-                        "count is not a zero",
+                        "count is not a zero; Fill writes it only when empty",
                     ),
                     Write(
                         "cover_image_file",
@@ -1187,7 +1234,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     _METACRITIC_LINK,
                 ),
             ),
-            SourceBlock(source="hltb", writes=(_HLTB_LINK,)),
+            SourceBlock(source="hltb", writes=(_HLTB_LINK, *_HLTB_TIMES)),
         ),
     ),
     Coverage(

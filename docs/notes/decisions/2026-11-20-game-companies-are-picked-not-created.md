@@ -4,7 +4,8 @@ A game's developer (a `studio` row) and publisher (a `publisher` row) name a
 company that already exists. The Game form's Developer and Publisher fields
 offer no add row, the Add and Modify saves refuse a name matching no row
 before anything is written, `PUT /api/credits/game/...` refuses it with a 422,
-and the IGDB fill credits only companies already on file, logging the rest. A
+and the IGDB fill credits only companies already on file, skipping the rest
+with a warning on the entry. A
 company is made from its own Studio or Publisher tab, where its names, logo,
 country and founding date are entered together.
 
@@ -32,8 +33,8 @@ typing a thing.
 - **Refuse, don't drop.** A save naming an unknown company is refused as a
   whole and names every value. Saving the rest and silently dropping the
   credit would leave the admin believing it was saved. IGDB is the exception
-  because it has nobody to ask: it skips the name and logs a warning, the same
-  bargain an un-aliased IGDB genre gets.
+  because it has nobody to ask: it skips the name, logs it and reports it as
+  a warning on the entry's result, which does not fail the entry.
 - **An ambiguous name is refused or skipped, never guessed.** A name matching
   two rows (`AmbiguousNameError`) is treated like an unknown one.
 - **The publisher's scope still widens.** Crediting an existing publisher on a

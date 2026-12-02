@@ -1,6 +1,11 @@
 """Mapping IGDB's payload onto game columns."""
 
-from app.utils.igdb_utils import extract_igdb_id, map_igdb_to_game_data
+from app.utils.igdb_utils import (
+    extract_igdb_id,
+    igdb_localized_names,
+    igdb_slug,
+    map_igdb_to_game_data,
+)
 
 RAW = {
     "id": 1029,
@@ -116,3 +121,79 @@ def test_the_appid_is_found_when_category_is_null_but_the_new_field_is_set():
         "external_games": [{"category": None, "external_game_source": 1, "uid": "1245620"}],
     }
     assert map_igdb_to_game_data(raw)["steam_appid"] == 1245620
+
+
+class TestSlug:
+    def test_the_slug_is_read_from_a_public_link(self):
+        assert igdb_slug("https://www.igdb.com/games/elden-ring") == "elden-ring"
+        assert igdb_slug("igdb.com/games/god-of-war--1/") == "god-of-war--1"
+
+    def test_a_link_with_no_slug_yields_none(self):
+        assert igdb_slug("https://api.igdb.com/v4/games/1029") is None
+        assert igdb_slug("https://www.igdb.com/") is None
+        assert igdb_slug(None) is None
+
+
+class TestLocalizedNames:
+    """
+    Shapes seen on the live API: IGDB has no zh-TW region (its regions are
+    ja-JP, ko-KR and EU), so the CN name comes from an alternative name whose
+    comment marks it Traditional; the JP one from the ja-JP localization.
+    """
+
+    WITCHER = {
+        "alternative_names": [
+            {"name": "巫师3：狂猎", "comment": "Chinese title - simplified"},
+            {"name": "巫師3：狂獵", "comment": "Chinese title - traditional"},
+            {"name": "ウィッチャー３　ワイルドハント", "comment": "Japanese title - stylized"},
+        ],
+        "game_localizations": [
+            {"name": "ウィッチャー3 ワイルドハント", "region": {"identifier": "ja-JP"}},
+            {"name": "더 위쳐 3: 와일드 헌트", "region": {"identifier": "ko-KR"}},
+            {"region": {"identifier": "EU"}},
+        ],
+    }
+
+    def test_traditional_cn_and_the_japan_localization(self):
+        assert igdb_localized_names(self.WITCHER) == {
+            "name_cn": "巫師3：狂獵",
+            "name_jp": "ウィッチャー3 ワイルドハント",
+        }
+
+    def test_a_zh_tw_localization_wins_over_an_alternative_name(self):
+        raw = dict(
+            self.WITCHER,
+            game_localizations=[{"name": "巫師3 台版", "region": {"identifier": "zh-TW"}}],
+        )
+        assert igdb_localized_names(raw)["name_cn"] == "巫師3 台版"
+
+    def test_a_plain_or_simplified_chinese_title_is_not_used(self):
+        raw = {
+            "alternative_names": [
+                {"name": "俠盜獵車手 5", "comment": "Chinese title"},
+                {"name": "最终幻想VII 重制版", "comment": "Chinese title - simplified"},
+                {"name": "x", "comment": "Chinese Simplified title"},
+            ]
+        }
+        assert igdb_localized_names(raw)["name_cn"] is None
+
+    def test_a_japanese_alternative_name_stands_in_for_a_missing_localization(self):
+        raw = {
+            "alternative_names": [
+                {"name": "Super Mario Brothers", "comment": "Japanese title - romanization"},
+                {"name": "エルデンリング", "comment": "Japanese title - translated"},
+            ],
+            "game_localizations": [{"name": "엘든 링", "region": {"identifier": "ko-KR"}}],
+        }
+        assert igdb_localized_names(raw)["name_jp"] == "エルデンリング"
+
+    def test_a_romanization_is_not_a_japanese_name(self):
+        raw = {
+            "alternative_names": [
+                {"name": "Super Mario Brothers", "comment": "Japanese title - romanization"}
+            ]
+        }
+        assert igdb_localized_names(raw)["name_jp"] is None
+
+    def test_nothing_yields_two_nones(self):
+        assert igdb_localized_names({}) == {"name_cn": None, "name_jp": None}

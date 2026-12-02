@@ -116,13 +116,26 @@ class TestAppDetails:
         steam.fetch_steam_appdetails(1245620, cc="jp")
         assert seen["cc"] == "jp"
 
-    def test_an_unsuccessful_entry_is_a_none_not_a_crash(self, monkeypatch):
-        """A delisted or region-locked app answers success: false."""
+    def test_an_unsuccessful_entry_is_no_such_record(self, monkeypatch):
+        """A delisted or region-locked app answers success: false - the
+        storefront has no record for it in that region, which is not the
+        same as the storefront being down."""
         monkeypatch.setattr(
             steam.requests,
             "get",
             lambda url, **k: FakeResponse(200, {"1245620": {"success": False}}),
         )
+        with pytest.raises(steam.RecordNotFound):
+            steam.fetch_steam_appdetails(1245620)
+
+    def test_a_404_is_no_such_record(self, monkeypatch):
+        monkeypatch.setattr(steam.requests, "get", lambda url, **k: FakeResponse(404))
+        with pytest.raises(steam.RecordNotFound):
+            steam.fetch_steam_appdetails(1245620)
+
+    def test_a_500_is_none_not_no_such_record(self, monkeypatch):
+        """The mirror: a server error says nothing about the app."""
+        monkeypatch.setattr(steam.requests, "get", lambda url, **k: FakeResponse(503))
         assert steam.fetch_steam_appdetails(1245620) is None
 
     def test_a_timeout_is_set_on_every_call(self, monkeypatch):
@@ -462,3 +475,26 @@ class TestKillSwitch:
             steam.fetch_owned_games()
 
         assert not any("not public" in r.message for r in caplog.records)
+
+
+class TestCapacity:
+    def test_capacity_for_several_requests(self):
+        limiter = steam.SteamStoreRateLimiter(limits=((5, 300),))
+        limiter.request_timestamps = [__import__("time").time()] * 3
+        assert limiter.has_capacity() is True
+        assert limiter.has_capacity(2) is True
+        assert limiter.has_capacity(3) is False
+
+    def test_a_full_window_has_no_capacity(self):
+        limiter = steam.SteamStoreRateLimiter(limits=((2, 300),))
+        limiter.request_timestamps = [__import__("time").time()] * 2
+        assert limiter.has_capacity() is False
+
+
+class TestWebApiConfigured:
+    def test_both_credentials_are_needed(self, monkeypatch):
+        monkeypatch.setattr(steam.settings, "steam_api_key", "k")
+        monkeypatch.setattr(steam.settings, "steam_id", None)
+        assert steam.web_api_configured() is False
+        monkeypatch.setattr(steam.settings, "steam_id", "76561190000000000")
+        assert steam.web_api_configured() is True

@@ -232,7 +232,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         {text("current_patch", "Current Patch", "1.0.2", "e.g. 1.0.2")}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {num("hltb_main", "HLTB Main", "Hours, filled from IGDB")}
+        {num("hltb_main", "HLTB Main", "Hours, filled from HowLongToBeat")}
         {num("hltb_main_extra", "HLTB Main + Extra", "Hours")}
         {num("hltb_completionist", "HLTB Completionist", "Hours")}
       </div>

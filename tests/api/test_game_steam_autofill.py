@@ -14,6 +14,8 @@ import pytest
 from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_game_from_steam
+from app.services.fetch_report import collecting
+from app.services.integrations.steam import RecordNotFound
 
 MAPPED = {
     "metacritic_score": 96,
@@ -34,6 +36,15 @@ def make_game(db_session, **kwargs):
     db_session.add(game)
     db_session.flush()
     return game
+
+
+@pytest.fixture(autouse=True)
+def steam_on(monkeypatch):
+    """These tests describe an enabled integration with Web API credentials;
+    pinned so a machine whose .env sets STEAM_ENABLED=false does not turn
+    them green by doing nothing."""
+    monkeypatch.setattr(autofill_module.settings, "steam_enabled", True)
+    monkeypatch.setattr(autofill_module, "web_api_configured", lambda: True)
 
 
 @pytest.fixture
@@ -202,3 +213,124 @@ class TestFailureIsContained:
         autofill_game_from_steam(game, db_session)
 
         assert game.metacritic_score is None
+
+
+class TestFillIsFillOnly:
+    """Fill (overwrite=False) writes the Metacritic score and the progress
+    only where empty; Replace (the default) overwrites them."""
+
+    def test_fill_keeps_a_metacritic_score(self, db_session, patched):
+        game = make_game(db_session, steam_appid=1245620, metacritic_score=70)
+        autofill_game_from_steam(game, db_session, overwrite=False)
+        assert game.metacritic_score == 70
+
+    def test_fill_writes_an_empty_metacritic_score(self, db_session, patched):
+        game = make_game(db_session, steam_appid=1245620)
+        autofill_game_from_steam(game, db_session, overwrite=False)
+        assert game.metacritic_score == 96
+
+    def test_fill_keeps_the_progress(self, db_session, patched):
+        game = make_game(
+            db_session, steam_appid=1245620, hours_played=1.0, achievements_earned=2
+        )
+        autofill_game_from_steam(game, db_session, overwrite=False)
+        assert (game.hours_played, game.achievements_earned) == (1.0, 2)
+
+    def test_fill_writes_empty_progress(self, db_session, patched):
+        game = make_game(db_session, steam_appid=1245620)
+        autofill_game_from_steam(game, db_session, overwrite=False)
+        assert (game.hours_played, game.achievements_earned) == (3.0, 7)
+
+    def test_replace_overwrites_the_progress(self, db_session, patched):
+        """The mirror of test_fill_keeps_the_progress, same entry."""
+        game = make_game(
+            db_session, steam_appid=1245620, hours_played=1.0, achievements_earned=2
+        )
+        autofill_game_from_steam(game, db_session, overwrite=True)
+        assert (game.hours_played, game.achievements_earned) == (3.0, 7)
+
+
+class TestFailureReporting:
+    def test_no_record_in_any_region_is_no_such_record(self, db_session, monkeypatch, patched):
+        def delisted(appid, cc="us"):
+            raise RecordNotFound(f"app {appid} ({cc})")
+
+        monkeypatch.setattr(autofill_module, "fetch_steam_appdetails", delisted)
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1), db_session)
+        assert report.failures == ["Steam: fetch failed (no such record)"]
+
+    def test_no_answer_is_unavailable(self, db_session, monkeypatch, patched):
+        monkeypatch.setattr(
+            autofill_module, "fetch_steam_appdetails", lambda appid, cc="us": None
+        )
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1), db_session)
+        assert report.failures == ["Steam: fetch failed (unavailable)"]
+
+    def test_exhausted_retries_are_unavailable(self, db_session, monkeypatch, patched):
+        from tenacity import RetryError
+
+        def exhausted(appid, cc="us"):
+            raise RetryError(None)
+
+        monkeypatch.setattr(autofill_module, "fetch_steam_appdetails", exhausted)
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1), db_session)
+        assert report.failures == ["Steam: fetch failed (unavailable)"]
+
+    def test_one_region_without_a_record_is_not_a_failure(
+        self, db_session, monkeypatch, patched
+    ):
+        def region_locked(appid, cc="us"):
+            if cc == "jp":
+                raise RecordNotFound("jp")
+            return {"d": 1}
+
+        monkeypatch.setattr(autofill_module, "fetch_steam_appdetails", region_locked)
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1245620), db_session)
+        assert report.reasons == []
+
+    def test_missing_credentials_are_reported_when_progress_is_wanted(
+        self, db_session, monkeypatch, patched
+    ):
+        monkeypatch.setattr(autofill_module, "web_api_configured", lambda: False)
+        game = make_game(db_session, steam_appid=1245620)
+        with collecting() as report:
+            autofill_game_from_steam(game, db_session)
+        assert report.failures == ["Steam: fetch failed (Web API credentials not set)"]
+        assert game.metacritic_score == 96, "the storefront half still lands"
+
+    def test_missing_credentials_are_not_reported_for_a_game_played_elsewhere(
+        self, db_session, monkeypatch, patched
+    ):
+        """The mirror: steam_progress_sync False needs no credentials."""
+        monkeypatch.setattr(autofill_module, "web_api_configured", lambda: False)
+        game = make_game(db_session, steam_appid=1245620, steam_progress_sync=False)
+        with collecting() as report:
+            autofill_game_from_steam(game, db_session)
+        assert report.reasons == []
+
+    def test_an_unreachable_library_is_reported(self, db_session, monkeypatch, patched):
+        monkeypatch.setattr(autofill_module, "fetch_owned_games", lambda: None)
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1245620), db_session)
+        assert report.failures == ["Steam: fetch failed (library unavailable)"]
+
+    def test_a_good_fetch_reports_nothing(self, db_session, patched):
+        with collecting() as report:
+            autofill_game_from_steam(make_game(db_session, steam_appid=1245620), db_session)
+        assert report.reasons == []
+
+    def test_steam_switched_off_is_silent_and_asks_nothing(
+        self, db_session, monkeypatch, patched
+    ):
+        """STEAM_ENABLED=false is Steam being off, not Steam failing."""
+        monkeypatch.setattr(autofill_module.settings, "steam_enabled", False)
+        monkeypatch.setattr(autofill_module, "web_api_configured", lambda: False)
+        game = make_game(db_session, steam_appid=1245620)
+        with collecting() as report:
+            autofill_game_from_steam(game, db_session)
+        assert report.reasons == []
+        assert patched["appdetails"] == []
