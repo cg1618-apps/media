@@ -135,24 +135,24 @@ def test_anime_movie_resolver_has_no_series(db_session, existing):
     assert h.resolve_anime_movie_parent_hierarchy(db_session, "COWBOY bebop", {}) == f.system_id
 
 
-def test_an_anime_movie_creates_an_anime_franchise(db_session):
+def test_an_anime_movie_creates_an_anime_movie_franchise(db_session):
     fid = h.resolve_anime_movie_parent_hierarchy(db_session, None, {"en": "Brand New Film"})
-    assert db_session.get(models.Franchise, fid).franchise_type == "Anime"
+    assert db_session.get(models.Franchise, fid).franchise_type == "Anime Movie"
 
 
 def test_a_franchise_name_two_franchises_share(db_session, existing):
-    """A write route takes the first match; a Pull (given its PullLinks)
-    takes none and reports the name."""
-    f, _ = existing
+    """A write route refuses it; a Pull (given its PullLinks) takes none and
+    reports the name."""
     twin = models.Franchise(
         system_id=uuid.uuid4(), franchise_name_cn="Cowboy Bebop", franchise_type="Anime"
     )
     db_session.add(twin)
     db_session.flush()
-    assert h.resolve_franchise(db_session, "cowboy bebop", {}, "anime") in (
-        f.system_id,
-        twin.system_id,
-    )
+    with pytest.raises(h.HierarchyError, match="matches 2 franchises; pick one"):
+        h.resolve_franchise(db_session, "cowboy bebop", {}, "anime")
+    # The entry's own names, when the cell is blank, are judged the same way.
+    with pytest.raises(h.HierarchyError, match="matches 2 franchises"):
+        h.resolve_franchise(db_session, None, {"en": "Cowboy Bebop"}, "anime")
     links = h.PullLinks("Anime")
     assert h.resolve_franchise(db_session, "cowboy bebop", {}, "anime", links) is None
     assert links.empty == [
@@ -177,37 +177,38 @@ def test_a_pull_reports_the_groups_it_creates(db_session, existing):
 def test_acg_is_not_a_franchise_type():
     """ACG split into Anime and Manga, matching the media types."""
     assert "ACG" not in {t.value for t in FranchiseType}
-    for media_type in ("anime", "anime-movie"):
-        assert h.FRANCHISE_TYPE_FOR[media_type] is FranchiseType.ANIME
+    assert h.FRANCHISE_TYPE_FOR["anime"] is FranchiseType.ANIME
+    assert h.FRANCHISE_TYPE_FOR["anime-movie"] is FranchiseType.ANIME_MOVIE
     assert h.FRANCHISE_TYPE_FOR["manga"] is FranchiseType.MANGA
 
 
-def test_the_dropdown_offers_exactly_the_eleven_franchise_types():
+def test_the_dropdown_offers_exactly_the_twelve_franchise_types():
     """Every stamped type is one the dropdown offers, and the dropdown offers
     nothing the writes refuse."""
     from app.utils.constants import FRANCHISE_TYPES
 
     assert {t.value for t in h.FRANCHISE_TYPE_FOR.values()} <= set(FRANCHISE_TYPES)
     assert set(FRANCHISE_TYPES) == h.FRANCHISE_TYPE_VALUES
-    assert len(FRANCHISE_TYPES) == 11
+    assert len(FRANCHISE_TYPES) == 12
+    assert "Anime Movie" in FRANCHISE_TYPES
 
 
 @pytest.mark.parametrize(
     "value, problem",
     [
-        ("Anime Movie", "not a franchise type"),
+        ("Anime Film", "not a franchise type"),
         ("Anime, ACG", "not a franchise type"),
         ("Anime, H-Comic", "one family"),
         ("", "at least one type"),
         (None, "at least one type"),
     ],
 )
-def test_a_franchise_type_outside_the_eleven_or_none_is_refused(value, problem):
+def test_a_franchise_type_outside_the_twelve_or_none_is_refused(value, problem):
     with pytest.raises(ValueError, match=problem):
         h.check_franchise_types(value)
 
 
-def test_the_eleven_franchise_types_pass():
+def test_the_twelve_franchise_types_pass():
     """The mirror: every type alone, two of one family together, and an
     untyped franchise where none is required (a Pull)."""
     for franchise_type in h.FRANCHISE_TYPE_VALUES:

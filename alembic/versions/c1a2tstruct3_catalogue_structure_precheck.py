@@ -2,10 +2,10 @@
 
 Two catalogue-structure rules the code now enforces on every write:
 
-- A franchise's type names only the eleven franchise types (Anime, Movie, TV,
-  Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai). A franchise
-  typed with anything else - "Anime Movie" among them - is refused by every
-  save, and a Pull skips its row, so its entries would not restore either.
+- A franchise's type names only the twelve franchise types (Anime, Anime
+  Movie, Movie, TV, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game,
+  Hentai). A franchise typed with anything else is refused by every save,
+  and a Pull skips its row, so its entries would not restore either.
 - A series shares no name (EN, CN, Roman, JP or one piece of Alt, ignoring
   case) with another series of its franchise.
 
@@ -33,11 +33,11 @@ down_revision: Union[str, Sequence[str], None] = "a1l2rework3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# The eleven franchise types as they stand at this revision. Written out
+# The twelve franchise types as they stand at this revision. Written out
 # rather than imported: a migration must keep meaning what it meant when it
 # was written.
 FRANCHISE_TYPES = (
-    "Anime", "Movie", "TV", "Cartoon", "Manga", "Book", "Comic", "Game",
+    "Anime", "Anime Movie", "Movie", "TV", "Cartoon", "Manga", "Book", "Comic", "Game",
     "H-Comic", "H-Game", "Hentai",
 )
 
@@ -76,7 +76,7 @@ ORDER BY 1
 
 
 def catalogue_structure_problems(conn) -> list[str]:
-    """Each franchise with a type outside the eleven, and each pair of series
+    """Each franchise with a type outside the twelve, and each pair of series
     of one franchise sharing a name."""
     unknown = conn.execute(
         sa.text(_UNKNOWN_TYPES_SQL), {"types": list(FRANCHISE_TYPES)}

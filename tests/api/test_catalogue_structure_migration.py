@@ -1,6 +1,6 @@
 """
 API integration tests for revision c1a2tstruct3: the upgrade aborts, naming
-each one, while a franchise carries a type outside the eleven or two series of
+each one, while a franchise carries a type outside the twelve or two series of
 one franchise share a name - and lets a database that keeps both rules
 through.
 
@@ -53,12 +53,12 @@ def _series(db, franchise, **names):
     return s
 
 
-def test_a_franchise_typed_anime_movie_aborts_the_upgrade(revision, db_session):
-    bad = _franchise(db_session, "Movie, Anime Movie")
-    good = _franchise(db_session, "Anime, Manga")
+def test_a_franchise_typed_outside_the_twelve_aborts_the_upgrade(revision, db_session):
+    bad = _franchise(db_session, "Movie, Anime Film")
+    good = _franchise(db_session, "Anime, Anime Movie")
     with pytest.raises(RuntimeError) as raised:
         revision.assert_catalogue_structure(db_session.connection())
-    assert f"franchise {bad.public_id} (Movie, Anime Movie)" in str(raised.value)
+    assert f"franchise {bad.public_id} (Movie, Anime Film)" in str(raised.value)
     assert f"franchise {good.public_id} " not in str(raised.value)
 
 
@@ -74,7 +74,7 @@ def test_two_series_of_one_franchise_sharing_an_alt_piece_abort_it(
 
 
 def test_typed_franchises_and_distinct_series_pass(revision, db_session):
-    """The mirror: every type among the eleven, an untyped franchise, and the
+    """The mirror: every type among the twelve, an untyped franchise, and the
     same series name in two different franchises."""
     _franchise(db_session, None)
     one = _franchise(db_session, "H-Comic, Hentai")
@@ -84,5 +84,5 @@ def test_typed_franchises_and_distinct_series_pass(revision, db_session):
     revision.assert_catalogue_structure(db_session.connection())
 
 
-def test_the_written_out_types_are_the_eleven(revision):
+def test_the_written_out_types_are_the_twelve(revision):
     assert set(revision.FRANCHISE_TYPES) == {t.value for t in FranchiseType}

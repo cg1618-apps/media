@@ -13,8 +13,9 @@ Franchise
     way - the entry's own alt column is split into its names too;
   * nothing found -> a franchise is created, typed for the media
     (see FRANCHISE_TYPE_FOR), carrying whatever names were available.
-  * two or more found: a write route takes the first; a Pull (which passes
-    a PullLinks) takes none, leaves the link empty and reports the name.
+  * two or more found: a write route refuses it (HierarchyError, 422 - the
+    form picks one from the list); a Pull (which passes a PullLinks) takes
+    none, leaves the link empty and reports the name.
 
 Families
   * FRANCHISE_FAMILY_FOR_TYPE (app/utils/constants.py) sorts franchise types
@@ -32,8 +33,11 @@ Series - always within the entry's franchise, resolved after it
     franchise (HierarchyError otherwise: 422 on a write route);
   * a non-empty string is looked up within the entry's franchise only, by
     EN, CN and each fragment of series_name_alt, ignoring case;
-  * not found -> a series is created under the franchise, the text as its
-    EN name (check_series_names_unique still applies);
+  * not found -> a series is created under the franchise, every name field
+    filled from the entry's own names the way a new franchise is (the text
+    alone when a Pull row carries none); series_name_clash still applies.
+    The text itself is not stored unless it is one of those names, so the
+    same text matches the new series next time only then;
   * blank -> no series.
 
 A series itself always names its franchise by id (the series routes); there
@@ -68,12 +72,10 @@ FRANCHISE_NAME_COLUMNS = (
 )
 SERIES_NAME_COLUMNS = (Series.series_name_en, Series.series_name_cn, Series.series_name_alt)
 
-# Type stamped on an auto-created franchise, per media type. Anime franchises
-# are typed Anime, whether an anime or an anime movie created them; manga
-# franchises are typed Manga.
+# Type stamped on an auto-created franchise, per media type: one type each.
 FRANCHISE_TYPE_FOR = {
     "anime": FranchiseType.ANIME,
-    "anime-movie": FranchiseType.ANIME,
+    "anime-movie": FranchiseType.ANIME_MOVIE,
     "movie": FranchiseType.MOVIE,
     "tv-show": FranchiseType.TV,
     "cartoon": FranchiseType.CARTOON,
@@ -270,7 +272,7 @@ def check_franchise_type_family(franchise_type) -> None:
         )
 
 
-# The eleven franchise types: one per media type, Anime Movie sharing Anime's.
+# The twelve franchise types: one per media type.
 FRANCHISE_TYPE_VALUES = frozenset(t.value for t in FranchiseType)
 
 
@@ -279,7 +281,7 @@ def check_franchise_types(
 ) -> None:
     """
     ValueError unless every type in a franchise_type value is one of the
-    eleven franchise types (`allowed`), the types belong to one family, and -
+    twelve franchise types (`allowed`), the types belong to one family, and -
     when `required` - there is at least one. Every write route requires one;
     a Pull may restore an untyped franchise, and also allows the retired ACG
     type, which it splits once the entries are in.
@@ -444,8 +446,8 @@ def resolve_franchise(
 
     `links` is a Pull's report: given, a name matching two or more
     franchises leaves the link empty (None) and is reported, and a created
-    franchise is reported too. Without it - a write route - the first match
-    is taken."""
+    franchise is reported too. Without it - a write route - such a name
+    raises HierarchyError, so the form picks one from the list."""
     if franchise_id and not isinstance(franchise_id, str):
         return franchise_id
 
@@ -457,7 +459,12 @@ def resolve_franchise(
     matches = find_all_by_names(
         db, Franchise, FRANCHISE_NAME_COLUMNS, wanted, _segregation(media_type)
     )
-    if len(matches) > 1 and links is not None:
+    if len(matches) > 1:
+        if links is None:
+            raise HierarchyError(
+                f"The name {', '.join(wanted)!r} matches {len(matches)} "
+                "franchises; pick one from the list."
+            )
         links.add_empty(
             f"franchise name {', '.join(wanted)!r} matches {len(matches)} "
             "franchises; franchise left empty"
@@ -503,12 +510,14 @@ def resolve_series(
     series_id: Any,
     franchise_id: Any,
     links: Optional[PullLinks] = None,
+    names: Optional[Dict[str, Any]] = None,
 ) -> Any:
     """
     The series an entry of franchise `franchise_id` is saved into - see the
     module docstring. Returns a series system_id or None; raises
-    HierarchyError for a series the franchise cannot hold. `links`, a
-    Pull's report, is told about a series created from a name.
+    HierarchyError for a series the franchise cannot hold. A series created
+    from a name takes the entry's `names` ({en, cn, roman, jp, alt}).
+    `links`, a Pull's report, is told about a series created from a name.
     """
     if series_id is None:
         return None
@@ -519,7 +528,7 @@ def resolve_series(
         try:
             series_id = uuid.UUID(text)
         except ValueError:
-            return _series_by_name(db, text, franchise_id, links)
+            return _series_by_name(db, text, franchise_id, links, names)
     series = db.get(Series, series_id)
     if series is None:
         raise HierarchyError("Series not found.")
@@ -528,7 +537,7 @@ def resolve_series(
     return series.system_id
 
 
-def _series_by_name(db: Session, text: str, franchise_id: Any, links) -> Any:
+def _series_by_name(db: Session, text: str, franchise_id: Any, links, names) -> Any:
     if franchise_id is None:
         raise HierarchyError(
             f"Series {text!r} cannot be looked up: the media entry has no franchise."
@@ -542,10 +551,19 @@ def _series_by_name(db: Session, text: str, franchise_id: Any, links) -> Any:
         )
     if matches:
         return matches[0].system_id
+    # Named from the entry, the way a new franchise is; the text alone when
+    # the entry's names are not to hand (a narrow Pull tab).
+    own = _clean_names(names or {})
+    if not any(own.values()):
+        own = {"en": text}
     created = Series(
         system_id=uuid.uuid4(),
         franchise_id=franchise_id,
-        series_name_en=text,
+        series_name_en=own.get("en"),
+        series_name_cn=own.get("cn"),
+        series_name_roman=own.get("roman"),
+        series_name_jp=own.get("jp"),
+        series_name_alt=own.get("alt"),
         created_at=get_taipei_now(),
         updated_at=get_taipei_now(),
     )
@@ -554,9 +572,14 @@ def _series_by_name(db: Session, text: str, franchise_id: Any, links) -> Any:
         raise HierarchyError(clash)
     db.add(created)
     db.flush()
+    named = names_of(own, NAME_KEYS)[0]
     if links is not None:
-        links.add_created(f"series {text!r} created")
-    logger.info("Auto-created Series %r under franchise %s", text, franchise_id)
+        links.add_created(
+            f"series {text!r} created"
+            if named == text
+            else f"series {named!r} created for {text!r}"
+        )
+    logger.info("Auto-created Series %r under franchise %s", named, franchise_id)
     return created.system_id
 
 
@@ -616,7 +639,7 @@ def _entry_resolver(media_type: str):
         links: Optional[PullLinks] = None,
     ) -> Tuple[Any, Any]:
         resolved = resolve_franchise(db, franchise_id, names, media_type, links)
-        return resolved, resolve_series(db, series_id, resolved, links)
+        return resolved, resolve_series(db, series_id, resolved, links, names)
 
     resolve.__name__ = f"resolve_{media_type.replace('-', '_')}_parent_hierarchy"
     resolve.__doc__ = f"(franchise_id, series_id) for a {media_type} entry - see module docstring."

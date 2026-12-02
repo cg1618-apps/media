@@ -1916,11 +1916,13 @@ def execute_pull_specific(
             "franchise_id" in clean_header_dict or "series_id" in clean_header_dict
         ):
             spec = _SPEC_FOR_MEDIA_TYPE[media_type]
+            # The row's own names: a franchise or series created for it is
+            # named from them.
+            names = {
+                key: clean_header_dict.get(column)
+                for key, column in spec.hierarchy_names.items()
+            }
             if "franchise_id" in clean_header_dict:
-                names = {
-                    key: clean_header_dict.get(column)
-                    for key, column in spec.hierarchy_names.items()
-                }
                 franchise_id = resolve_franchise(
                     db, clean_header_dict["franchise_id"], names, media_type, links
                 )
@@ -1930,7 +1932,7 @@ def execute_pull_specific(
             if spec.has_series and "series_id" in clean_header_dict:
                 try:
                     clean_header_dict["series_id"] = resolve_series(
-                        db, clean_header_dict["series_id"], franchise_id, links
+                        db, clean_header_dict["series_id"], franchise_id, links, names
                     )
                 except HierarchyError as exc:
                     links.add_empty(
@@ -2589,7 +2591,7 @@ def execute_pull_specific(
 
         clean_header_dict = drop_non_columns(Model, clean_header_dict)
 
-        # A franchise's types: the eleven franchise types only, of one family
+        # A franchise's types: the twelve franchise types only, of one family
         # (hierarchy.check_franchise_types). Blank is allowed here alone - the
         # row restores untyped and shows in the Franchises without a type
         # check - and so is the retired ACG type, split after the entries.

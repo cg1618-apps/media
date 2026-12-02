@@ -110,9 +110,11 @@ class FranchiseType(str, Enum):
     TV = "TV"
     CARTOON = "Cartoon"
     COMIC = "Comic"
-    # The anime franchise type: an anime and an anime movie
-    # auto-create their franchise as Anime.
+    # The anime franchise type: an anime auto-creates its franchise as Anime.
     ANIME = "Anime"
+    # The anime movie franchise type: an anime movie auto-creates its
+    # franchise as Anime Movie.
+    ANIME_MOVIE = "Anime Movie"
     # The manga franchise type: a manga auto-creates its franchise as Manga.
     # Anime and Manga together are the AniManga group, which the statistics
     # and the favourite grid count as one (ANIMANGA_FRANCHISE_TYPES in
@@ -265,11 +267,12 @@ MUSIC_TYPE_STATUS_DEFAULT = "Not Done"
 # airing types with the trailing "Other" AnimeAiringType lacks. The
 # /api/constants endpoint serves these tuples rather than the enums (Ruling
 # R10 of the options redesign); backend logic keeps using the enums.
-# FRANCHISE_TYPES holds exactly the eleven FranchiseType values - a type
+# FRANCHISE_TYPES holds exactly the twelve FranchiseType values - a type
 # outside them is refused on every write (hierarchy.check_franchise_types).
 FRANCHISE_TYPES: tuple[str, ...] = (
     "Anime",
     "Manga",
+    "Anime Movie",
     "TV",
     "Movie",
     "Cartoon",

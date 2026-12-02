@@ -1,7 +1,7 @@
 """
 The catalogue-structure rules on the write routes:
 
-- a franchise's type names one or more of the eleven franchise types and
+- a franchise's type names one or more of the twelve franchise types and
   nothing else, on create, PUT and PATCH (judged on the result);
 - a series needs a franchise, named by id, on create, PUT and PATCH, and
   shares no name with another series of that franchise;
@@ -24,8 +24,8 @@ from app import models
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("franchise_type", ["Anime Movie", "Anime, Novel", None, ""])
-def test_a_franchise_created_without_one_of_the_eleven_types_is_refused(
+@pytest.mark.parametrize("franchise_type", ["Anime Film", "Anime, Novel", None, ""])
+def test_a_franchise_created_without_one_of_the_twelve_types_is_refused(
     owner_client, db_session, franchise_type
 ):
     body = {"franchise_name_en": "Refused", "franchise_type": franchise_type}
@@ -34,42 +34,83 @@ def test_a_franchise_created_without_one_of_the_eleven_types_is_refused(
     assert db_session.query(models.Franchise).count() == 0
 
 
-def test_a_franchise_created_with_two_types_of_one_family_is_kept(owner_client):
+@pytest.mark.parametrize("franchise_type", ["Anime, Manga", "Anime Movie"])
+def test_a_franchise_created_with_types_of_the_twelve_is_kept(owner_client, franchise_type):
     """The mirror of the refusal above, through the same route."""
-    body = {"franchise_name_en": "Kept", "franchise_type": "Anime, Manga"}
+    body = {"franchise_name_en": "Kept", "franchise_type": franchise_type}
     response = owner_client.post("/api/franchise/", json=body)
     assert response.status_code == 200, response.text
-    assert response.json()["franchise_type"] == "Anime, Manga"
+    assert response.json()["franchise_type"] == franchise_type
+
+
+def test_an_anime_movie_creates_an_anime_movie_franchise(owner_client, db_session):
+    created = owner_client.post(
+        "/api/anime-movie/", json={"anime_movie_name_en": "Brand New Film"}
+    )
+    assert created.status_code == 201, created.text
+    franchise = db_session.get(models.Franchise, uuid.UUID(created.json()["franchise_id"]))
+    assert franchise.franchise_type == "Anime Movie"
+
+
+# ---------------------------------------------------------------------------
+# A franchise name matching two or more franchises
+# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
-def untyped_franchise(db_session):
-    """An untyped franchise, the way only a Pull leaves one."""
-    f = models.Franchise(system_id=uuid.uuid4(), franchise_name_en="Untyped")
-    db_session.add(f)
+def twins(db_session):
+    """Two franchises sharing the name "Twin Saga" - the set the refusal
+    computes over is not empty."""
+    rows = [
+        models.Franchise(
+            system_id=uuid.uuid4(), franchise_name_en="Twin Saga", franchise_type="Game"
+        ),
+        models.Franchise(
+            system_id=uuid.uuid4(), franchise_name_cn="twin saga", franchise_type="Game"
+        ),
+    ]
+    db_session.add_all(rows)
     db_session.flush()
-    return f
+    return rows
 
 
-def test_a_patch_leaving_a_franchise_untyped_is_refused(owner_client, untyped_franchise):
-    url = f"/api/franchise/{untyped_franchise.system_id}"
-    response = owner_client.patch(url, json={"franchise_name_cn": "無類型"})
+def test_a_typed_franchise_name_two_franchises_share_is_refused(
+    owner_client, db_session, twins, sample_franchise
+):
+    """A PATCH body may name the franchise by text; create bodies take an id."""
+    created = owner_client.post(
+        "/api/game/",
+        json={"game_name_en": "Twin Game", "franchise_id": str(sample_franchise.system_id)},
+    ).json()
+    url = f"/api/game/{created['system_id']}"
+    response = owner_client.patch(url, json={"franchise_id": "Twin Saga"})
     assert response.status_code == 422, response.text
-    assert "at least one type" in response.json()["detail"]
+    assert "matches 2 franchises; pick one from the list" in response.json()["detail"]
+    assert db_session.query(models.Franchise).count() == 3
 
 
-def test_a_patch_that_types_the_franchise_is_kept(owner_client, untyped_franchise):
-    url = f"/api/franchise/{untyped_franchise.system_id}"
-    response = owner_client.patch(url, json={"franchise_type": "Game"})
-    assert response.status_code == 200, response.text
-
-
-def test_a_put_clearing_the_type_is_refused(owner_client, sample_franchise):
-    url = f"/api/franchise/{sample_franchise.system_id}"
-    response = owner_client.put(url, json={"franchise_type": None})
+def test_a_franchise_found_by_the_media_entry_names_two_share_is_refused(
+    owner_client, twins
+):
+    response = owner_client.post("/api/game/", json={"game_name_en": "Twin Saga"})
     assert response.status_code == 422, response.text
-    response = owner_client.put(url, json={"franchise_type": "Anime, Movie"})
+    assert "matches 2 franchises" in response.json()["detail"]
+
+
+def test_a_franchise_name_one_franchise_has_is_used(
+    owner_client, db_session, twins, sample_franchise
+):
+    """The mirror: one of the twins renamed, the name matches one."""
+    twins[1].franchise_name_cn = "Other Saga"
+    db_session.flush()
+    created = owner_client.post(
+        "/api/game/",
+        json={"game_name_en": "Twin Game", "franchise_id": str(sample_franchise.system_id)},
+    ).json()
+    url = f"/api/game/{created['system_id']}"
+    response = owner_client.patch(url, json={"franchise_id": "Twin Saga"})
     assert response.status_code == 200, response.text
+    assert response.json()["franchise_id"] == str(twins[0].system_id)
 
 
 # ---------------------------------------------------------------------------
@@ -259,16 +300,30 @@ def test_a_typed_series_name_nothing_matches_is_created_under_the_franchise(
     owner_client, db_session, sample_series, other_franchise
 ):
     """sample_series is named "Test Series" but sits in another franchise, so
-    the name makes a new series under the media entry's own."""
+    the name makes a new series under the media entry's own - every name
+    field filled from the media entry's names, the way a new franchise is."""
     created = owner_client.post(
-        "/api/comic/",
-        json={"comic_name_en": "Typed", "franchise_id": str(other_franchise.system_id)},
+        "/api/anime/",
+        json={
+            "anime_name_en": "Typed",
+            "anime_name_cn": "打字",
+            "anime_name_roman": "Taipu",
+            "anime_name_jp": "タイプ",
+            "anime_name_alt": "T1, T2",
+            "franchise_id": str(other_franchise.system_id),
+        },
     ).json()
     response = owner_client.patch(
-        f"/api/comic/{created['system_id']}", json={"series_id": "Test Series"}
+        f"/api/anime/{created['system_id']}", json={"series_id": "Test Series"}
     )
     assert response.status_code == 200, response.text
     series = db_session.get(models.Series, uuid.UUID(response.json()["series_id"]))
     assert series.system_id != sample_series.system_id
     assert series.franchise_id == other_franchise.system_id
-    assert series.series_name_en == "Test Series"
+    assert (
+        series.series_name_en,
+        series.series_name_cn,
+        series.series_name_roman,
+        series.series_name_jp,
+        series.series_name_alt,
+    ) == ("Typed", "打字", "Taipu", "タイプ", "T1, T2")

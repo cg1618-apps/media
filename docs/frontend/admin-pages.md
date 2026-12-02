@@ -821,13 +821,13 @@ refused before either is asked ("That series belongs to another franchise"):
 
 - **The names that will be used, editable.** Each confirmation shows its
   group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
-  (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise from all five
-  of the entry's names, a series from its EN, CN and Alt. A name the entry's
+  (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise and a series
+  each from all five of the entry's names. A name the entry's
   type does not carry starts blank. Confirm stays disabled while the group
   has no name at all; names are trimmed and a blank one is sent as `null`.
   The series confirmation also quotes the text typed in the series box.
-- **The franchise's types.** The type the media type implies (Anime for anime
-  and anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
+- **The franchise's types.** The type the media type implies (Anime for anime,
+  Anime Movie for anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
   H-Game, Hentai) is ticked and cannot be unticked; any other franchise type
   of the same family may be ticked as well (`offeredFranchiseTypes`), since
   the server refuses a `franchise_type` spanning two families. Gated types

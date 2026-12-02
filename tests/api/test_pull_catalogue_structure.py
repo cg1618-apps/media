@@ -9,7 +9,7 @@ series and collection cells, and nothing done silently.
 - The Series tab's franchise cell: blank, unknown or ambiguous -> the series
   restores without a franchise, and none is created.
 - A name matching two or more records leaves the link empty.
-- A Franchise row typed outside the eleven types is skipped; a blank type
+- A Franchise row typed outside the twelve types is skipped; a blank type
   restores untyped. A Series row sharing a name in its franchise is skipped.
 
 Every created group goes into created_entities, every empty link into
@@ -107,14 +107,20 @@ def test_a_series_name_is_matched_within_the_franchise(db_session, sheet, bebop)
 
 def test_an_unknown_series_name_is_created_under_the_franchise(db_session, sheet, bebop):
     franchise, series = bebop
-    sheet(ANIME, [["Movie 1", "Cowboy Bebop", "Bebop Films"]])
+    sheet(
+        ["anime_name_en", "anime_name_cn", "franchise_id", "series_id"],
+        [["Movie 1", "電影一", "Cowboy Bebop", "Bebop Films"]],
+    )
     result = pull.execute_pull_specific(db_session, "Anime", log_action=False)
 
     created = db_session.get(models.Series, _anime(db_session, "Movie 1").series_id)
     assert created.system_id != series.system_id
     assert created.franchise_id == franchise.system_id
-    assert created.series_name_en == "Bebop Films"
-    assert "Anime: series 'Bebop Films' created" in result["created_entities"]
+    # Named from the media entry, the way a new franchise is.
+    assert (created.series_name_en, created.series_name_cn) == ("Movie 1", "電影一")
+    assert (
+        "Anime: series 'Movie 1' created for 'Bebop Films'" in result["created_entities"]
+    )
 
 
 def test_a_series_of_another_franchise_is_left_empty(db_session, sheet, bebop):
@@ -161,20 +167,29 @@ def test_a_series_row_sharing_a_name_in_its_franchise_is_skipped(db_session, she
 FRANCHISE = ["franchise_name_en", "franchise_type"]
 
 
-def test_a_franchise_row_typed_outside_the_eleven_is_skipped(db_session, sheet):
+def test_a_franchise_row_typed_outside_the_twelve_is_skipped(db_session, sheet):
     sheet(
         FRANCHISE,
-        [["Film Saga", "Anime Movie"], ["Typed Saga", "Movie, TV"], ["Bare Saga", ""]],
+        [
+            ["Film Saga", "Anime Film"],
+            ["Typed Saga", "Movie, TV"],
+            ["Movie Saga", "Anime, Anime Movie"],
+            ["Bare Saga", ""],
+        ],
     )
     result = pull.execute_pull_specific(db_session, "Franchise", log_action=False)
 
     assert result["rows_skipped"] == 1, result
-    assert any("'Anime Movie' is not a franchise type" in r for r in result["unresolved_refs"])
+    assert any("'Anime Film' is not a franchise type" in r for r in result["unresolved_refs"])
     names = {
         f.franchise_name_en: f.franchise_type for f in db_session.query(models.Franchise)
     }
-    # The mirror rows: a valid type, and a blank one - restored untyped.
-    assert names == {"Typed Saga": "Movie, TV", "Bare Saga": None}
+    # The mirror rows: valid types, and a blank one - restored untyped.
+    assert names == {
+        "Typed Saga": "Movie, TV",
+        "Movie Saga": "Anime, Anime Movie",
+        "Bare Saga": None,
+    }
 
 
 def test_an_unknown_collection_is_reported(db_session, sheet):

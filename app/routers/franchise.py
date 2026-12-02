@@ -41,7 +41,7 @@ router = APIRouter(prefix="/api/franchise", tags=["Franchise Management"])
 def _check_type_family(db: Session, franchise, data: dict) -> None:
     """
     422 unless the franchise_type the write leaves - the body's when it
-    carries one, else the stored one - names at least one of the eleven
+    carries one, else the stored one - names at least one of the twelve
     franchise types and nothing else, all of one family, and - for an
     existing franchise - the family of every entry it holds. Checked before
     the payload is applied. See check_franchise_types and

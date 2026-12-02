@@ -1221,8 +1221,10 @@ cells.
    name is never a pattern, so `%` and `_` in it are literal - and
    `franchise_name_alt` matches when the name is any one of its
    comma-separated fragments (section 10). A name matching two or more
-   franchises: a write route takes the first; a Pull leaves the link empty
-   and reports it in `empty_links`
+   franchises - typed, or found by the entry's own names (step 3) - is
+   refused on a write route (422, "The name 'X' matches N franchises; pick
+   one from the list."), so the form picks one by id; a Pull leaves the link
+   empty and reports it in `empty_links`
    ([google-sheets.md](external-sources/google-sheets.md)).
 3. A blank cell falls back to the entry's own titles (`en, cn, roman, jp,
    alt`, stripped, the entry's own alt list split into its names), looked up
@@ -1233,7 +1235,8 @@ cells.
 
 | Media type                       | Auto-created `franchise_type` |
 | -------------------------------- | ----------------------------- |
-| anime, anime-movie               | `Anime`                       |
+| anime                            | `Anime`                       |
+| anime-movie                      | `Anime Movie`                 |
 | movie                            | `Movie`                       |
 | tv-show                          | `TV`                          |
 | cartoon                          | `Cartoon`                     |
@@ -1273,7 +1276,7 @@ A franchise gets the content label of each gated type its type list names - a
 (`app/services/domain/gated_labels.py`).
 
 Anime and manga franchises have a type each, matching the media types: an
-anime and an anime movie stamp `Anime`, a manga stamps `Manga`, and a
+anime stamps `Anime`, an anime movie `Anime Movie`, a manga `Manga`, and a
 franchise holding both carries both (`"Anime, Manga"`). Every type in the table
 is one the `FRANCHISE_TYPES` dropdown offers. Together `Anime` and `Manga` are
 the **AniManga** group (`ANIMANGA_FRANCHISE_TYPES`,
@@ -1305,18 +1308,17 @@ accepted, and only the family rule above is enforced. The franchise hub lists an
 franchise, anime movies on an `Anime` or `Anime Movie` one, manga on a `Manga`
 one, and books on a `Book`, `Anime` or `Manga` one.
 
-**A franchise's type is one or more of the eleven** (`FranchiseType`,
-`app/utils/constants.py`): `Anime`, `Movie`, `TV`, `Cartoon`, `Manga`,
-`Book`, `Comic`, `Game`, `H-Comic`, `Hentai` and `H-Game` - the types of the
-table above. `Anime Movie` is not one: an anime movie's franchise is an
-`Anime` one. Every franchise create, `PUT` and `PATCH` is judged on the type
+**A franchise's type is one or more of the twelve** (`FranchiseType`,
+`app/utils/constants.py`): `Anime`, `Anime Movie`, `Movie`, `TV`,
+`Cartoon`, `Manga`, `Book`, `Comic`, `Game`, `H-Comic`, `Hentai` and
+`H-Game` - the types of the table above, one per media type. Every franchise create, `PUT` and `PATCH` is judged on the type
 list it leaves (`check_franchise_types`, `hierarchy.py`, called from
-`app/routers/franchise.py`): a token outside the eleven is refused (422),
+`app/routers/franchise.py`): a token outside the twelve is refused (422),
 and so is a franchise left with no type at all ("A franchise needs at least
 one type.") or with types of two families. The Series tab's new-franchise
 dialog starts with no type ticked and will not confirm until one is. A Pull
 is the one way an untyped franchise comes in: a Franchise row with a blank
-type cell restores untyped, and a row naming any type outside the eleven -
+type cell restores untyped, and a row naming any type outside the twelve -
 other than the retired `ACG`, below - is skipped and reported in
 `unresolved_refs`. The Control Center's **Franchises Without a Type** check
 lists every untyped franchise (below).
@@ -1348,8 +1350,14 @@ entry's series sits within the media entry's franchise.
   same way across `series_name_en/cn/alt`, each fragment of
   `series_name_alt` a name of its own. One match is used; two or more are
   refused ("matches N series in the franchise"); none creates a series under
-  the franchise, the text as its `series_name_en` - refused when that name
-  clashes with a sibling's (below).
+  the franchise, named the way a new franchise is: every name field - EN,
+  CN, Roman, JP, Alt - from the media entry's own names, as its type has
+  them (on a Pull row that carries none of them, the text alone as EN). It
+  is refused when one of those names clashes with a sibling's (below). The
+  typed text is not stored unless it is one of the media entry's names, so a
+  later save or Pull typing the same text finds the new series only then;
+  otherwise it matches nothing again and creates another series, named from
+  that media entry - or, for the same media entry, is refused as a clash.
 - A name with no franchise to look in is refused.
 
 On the write routes a refusal is a 422 (`HierarchyError`, raised to the
@@ -1386,7 +1394,7 @@ more franchises, without a franchise, creating none, and reports it in
 reported in `unresolved_refs`.
 
 Revision `c1a2tstruct3` refuses to upgrade a database holding a franchise
-typed outside the eleven, or two series of one franchise sharing a name,
+typed outside the twelve, or two series of one franchise sharing a name,
 and lists each by public id, so a database reaches these rules already
 keeping them.
 
