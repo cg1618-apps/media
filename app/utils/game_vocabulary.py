@@ -152,8 +152,8 @@ GAME_PLATFORMS: tuple[
         "Xbox",
         (),
         (
-            # Not "Xbox": that is the family's value, and uq_system_option_value
-            # allows one per category.
+            # Not "Xbox": that is the family's value, and
+            # uq_system_option_value_normalised allows one per category.
             ("Original Xbox", "Xbox"),
             ("Xbox 360", "Xbox 360"),
             ("Xbox One", "Xbox One"),
@@ -289,9 +289,14 @@ GAME_SHARED_REFERENCE_SOURCES: tuple[str, ...] = ("Official site",)
 def _option(
     db: Session, category: str, value: str
 ) -> Optional["models.SystemOption"]:
+    # Matched as uq_system_option_value_normalised matches: an admin's
+    # "role-playing" already is the seed's value.
     return (
         db.query(models.SystemOption)
-        .filter_by(category=category, value=value)
+        .filter(
+            models.SystemOption.category == category,
+            models.SystemOption.value_matches(value),
+        )
         .first()
     )
 
@@ -341,9 +346,9 @@ def seed_game_vocabulary(db: Session) -> None:
     """
     Insert the game vocabulary, its `game` scopes and its IGDB aliases.
 
-    Idempotent on every row: uq_system_option_value would fail a whole Pull on
-    a second 角色扮演, and the migration is not the only caller - the test
-    fixture and any create_all database run it too.
+    Idempotent on every row: uq_system_option_value_normalised would fail a
+    whole Pull on a second 角色扮演, and the migration is not the only caller -
+    the test fixture and any create_all database run it too.
     """
     for category, values in GAME_VOCABULARY.items():
         for sort_order, (value, aliases) in enumerate(values):

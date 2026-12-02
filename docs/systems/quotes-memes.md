@@ -1,6 +1,6 @@
 # Quotes and memes
 
-Last verified: 2026-11-19
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -47,7 +47,7 @@ declaration order is also the Google Sheets column order
 | Column | Type | Notes |
 |---|---|---|
 | `system_id` | UUID PK | |
-| `media_id` | UUID, indexed | FK → `media.system_id`, `ON DELETE CASCADE`. Set when the owner is one of the nine media types |
+| `media_id` | UUID, indexed | FK → `media.system_id`, `ON DELETE CASCADE`. Set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID, indexed | FK to the matching tier table, `ON DELETE CASCADE`. Set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
 | `author_id` | UUID, indexed, **NOT NULL** | FK → `users.id`, `ON DELETE CASCADE`. Provenance only, as on `quote` |
 | `text` | text | one text and/or one image — never a list |

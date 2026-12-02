@@ -276,11 +276,11 @@ def test_autofill_fills_only_empty_columns(db_session, tenrai_calls):
     assert person.name_alt == "HanaKana, KanaHana"
 
 
-def test_autofill_skips_the_names_when_they_would_collide(db_session, tenrai_calls, caplog):
+def test_autofill_fills_names_another_person_already_holds(db_session, tenrai_calls):
     """
     The filled tuple (Kana Hanazawa, -, 花澤香菜, HanaKana, KanaHana) already
-    belongs to another row, so the names are skipped - uq_person_name would
-    refuse the commit - but the photo and the link still land.
+    belongs to another row. Names are not unique, so they land anyway, with
+    the photo and the link; Find Duplicates lists the pair.
     """
     db_session.add(
         models.Person(
@@ -289,12 +289,11 @@ def test_autofill_skips_the_names_when_they_would_collide(db_session, tenrai_cal
     )
     person = _seiyuu(db_session, name_en="Kana Hanazawa", mal_id=185)
     autofill_person_from_mal(person, db_session)
-    assert person.name_jp is None
-    assert person.name_alt is None
+    assert person.name_jp == "花澤香菜"
+    assert person.name_alt == "HanaKana, KanaHana"
     assert person.mal_link == KANA_LINK
     assert person.photo_file == f"staff/{person.system_id}.jpg"
-    assert "collide" in caplog.text
-    db_session.flush()  # and the row is still writable
+    db_session.flush()  # and the row is writable
 
 
 def test_autofill_swallows_a_failing_fetch(db_session, monkeypatch):

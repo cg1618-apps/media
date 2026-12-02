@@ -271,8 +271,10 @@ def find_duplicate_h_game(db: Session) -> list[list[dict]]:
 
 
 def find_duplicate_system_options(db: Session) -> list[list[dict]]:
-    """Same category and value, case-insensitively - what the exact-match
-    UNIQUE(category, value) constraint cannot catch ("Netflix" vs "netflix")."""
+    """Same category and value, case-insensitively ("Netflix" vs "netflix").
+    uq_system_option_value_normalised refuses such a pair on every write, so
+    this lists one only where Python's strip() reaches whitespace btrim()
+    keeps (a tab, a full-width space)."""
     groups = cluster(
         db.query(SystemOption).all(),
         key=lambda o: ((o.category or "").strip().lower(), (o.value or "").strip().lower()),

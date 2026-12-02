@@ -89,7 +89,7 @@ A person is reached through the same **Find** endpoint, by the IMDb **name** id:
 
 | TMDB field | Column | Rule |
 |---|---|---|
-| `name` | `name_en` | Fill-only, and under the same **together-or-not-at-all** check as MAL's names: if the four names with this one filled would equal another person's (`uq_person_name`), it is skipped with a warning and the rest still lands. |
+| `name` | `name_en` | Fill-only, as MAL's names are (`_fill_person_names`). Names are not unique, so it is written even when the four names then equal another person's. |
 | `gender` | `gender` | Fill-only, and only `2` → `男` and `1` → `女` (`TMDB_PERSON_GENDERS`). `0` (not specified), `3` (non-binary) or a missing value write nothing: the person vocabulary is `男` / `女` / NULL, and neither of those has a value in it. |
 | `profile_path` | `photo_file` | `TMDB_IMAGE_BASE_URL` + `profile_path`, downloaded by `download_cover_image(url, "staff", str(system_id))` when `cover_needs_download` says so - never over a photo MAL or an upload already supplied. |
 

@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-11-25
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -121,7 +121,7 @@ How the factory uses them (`app/routers/_factory.py`):
 - List: `planned_entry_ids` per flag, one query per kind, then `setattr` on each entry.
 - Get one: `attach_plan_flag` sets every flag as a plain instance attribute before serialization.
 - Create / Update: `pop_plan_flag` splits the flags out of the payload; only fields actually present are returned, so a PATCH that omits a flag leaves its row alone, one that sends `false` deletes it. `set_entry_flag` then upserts or deletes the row.
-- Delete: `delete_plans_for(db, "entry", entry.system_id)`.
+- Delete: no call; the entry's plan rows cascade from its `media` row (below).
 
 ### Group and entry deletes
 

@@ -1043,7 +1043,7 @@ def merge_person(
         require_visible_shared(db, admin, models.Person, person_id, NOT_FOUND)
 
     # media_id alone identifies the entry - it is globally unique across the
-    # nine media tables, which is what the supertable bought.
+    # twelve media tables, which is what the supertable bought.
     held = {
         (c.media_id, c.role)
         for c in db.query(models.MediaCredit).filter_by(person_id=system_id).all()

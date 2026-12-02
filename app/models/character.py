@@ -27,15 +27,13 @@ class Character(Base, NameFallbackMixin):
     """
     One fictional character, shared across every entry they appear in.
 
-    Shaped like Person deliberately, with ONE deviation: there is no unique
-    constraint over the names. uq_person_name works because a human's full
-    name is nearly unique; character names are not - "Yuki" and "Ichika" recur
-    across unrelated works - and a character has no owning franchise to scope
-    a constraint to, so any uniqueness rule here would refuse legitimate rows.
+    Shaped like Person deliberately, and like Person carries no unique
+    constraint over the names: character names recur across unrelated works -
+    "Yuki" and "Ichika" - and a character has no owning franchise to scope a
+    constraint to, so any uniqueness rule here would refuse legitimate rows.
     Duplicates are found by the name-match search the cast editor runs and
-    fixed by the merge endpoint. Do not "restore" a constraint to match the
-    siblings; test_two_unrelated_characters_may_share_a_name will stop you.
-    See the design spec's Decision G.
+    fixed by the merge endpoint; test_two_unrelated_characters_may_share_a_name
+    holds the rule.
     """
 
     __tablename__ = "character"
