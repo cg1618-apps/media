@@ -268,12 +268,14 @@ class HentaiLinkFields(AttachedFields):
 
 class HGameLinkFields(AttachedFields):
     # No legacy sheet column for any of these: the type is new, so every
-    # header is its own key (credit_roles.sheet_column_for's fallback).
+    # header is its own key (credit_roles.sheet_column_for's fallback). Pull
+    # also reads an older sheet's game_genre and game_theme into the genre
+    # and theme (credit_roles.OLDER_SHEET_HEADERS).
     credit_refs: dict[str, list[PersonRef]] = {}
     studio_refs: list[StudioRef] = []
     studio: Optional[str] = None
-    game_genre: Optional[str] = None
-    game_theme: Optional[str] = None
+    h_game_genre: Optional[str] = None
+    h_game_theme: Optional[str] = None
     h_genre_plot: Optional[str] = None
     h_genre_appearance: Optional[str] = None
     h_genre_relation: Optional[str] = None

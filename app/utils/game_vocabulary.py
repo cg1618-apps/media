@@ -17,6 +17,11 @@ none.
 Every row is scoped to `game`. That is the load-bearing part: a system_option
 with NO scope rows is offered in EVERY media type's picker, so an unscoped
 角色扮演 would silently appear in anime's genre dropdown.
+
+Nothing here is scoped to `h-game`, and nothing seeds h-game's own genre and
+theme vocabularies, H Game Genre and H Game Theme: they are gated, carry no
+aliases and are hand-entered, so a fresh database starts them empty - as it
+starts the three H Genre vocabularies.
 """
 
 from typing import Optional

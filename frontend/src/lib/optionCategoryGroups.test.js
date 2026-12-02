@@ -44,10 +44,12 @@ describe("isTagCategory", () => {
     expect(isTagCategory("Genre Main")).toBe(true);
   });
 
-  it("recognises the game, H Genre and character tag vocabularies", () => {
+  it("recognises the game, H Game, H Genre and character tag vocabularies", () => {
     for (const c of [
       "Game Genre",
       "Game Theme",
+      "H Game Genre",
+      "H Game Theme",
       "H Genre Plot",
       "H Genre Appearance",
       "H Genre Relation",

@@ -86,6 +86,8 @@ describe("OptionCategorySelect", () => {
           "Game Theme",
           "Genre Main",
           "Genre Sub",
+          "H Game Genre",
+          "H Game Theme",
           "H Genre Appearance",
           "H Genre Plot",
           "H Genre Relation",
@@ -98,10 +100,12 @@ describe("OptionCategorySelect", () => {
     expect(groupLabels(container)).toEqual([
       "Tags",
       "Game",
+      "H Game",
       "H Genre",
       "Character",
     ]);
     expect(groupOptions(container, "Game")).toEqual(["Game Genre", "Game Theme"]);
+    expect(groupOptions(container, "H Game")).toEqual(["H Game Genre", "H Game Theme"]);
     expect(groupOptions(container, "H Genre")).toEqual([
       "H Genre Plot",
       "H Genre Appearance",

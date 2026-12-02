@@ -134,7 +134,7 @@ stays one request.
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
 | `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped, logged, and reported as a warning on the entry: `IGDB: '<name>' matches no studio; not credited` or `IGDB: '<name>' matches several studios; not credited` |
 | `involved_companies` where `publisher` | `publishers` | `media_credit` role `publisher` | only when the entry has no publisher credit yet, and **only for an existing publisher**, as the developer, with the same warnings (`… matches no publisher; not credited`, `… matches several publishers; not credited`); a credited publisher is offered on the entry's type (its scope is widened) |
-| `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `media_tag` fields `game_genre` / `game_theme` / `game_mode` | raw **English**, translated by the alias layer — see below |
+| `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `media_tag` fields `game_genre` / `game_theme` / `game_mode`, on a game only | raw **English**, translated by the alias layer — see below. Never written on an h-game |
 | `platforms.name` | `platforms` | `media_tag` field `game_platform` | raw **English**; each console's IGDB name is an alias of the console and of its family, so `PlayStation 4` resolves to `PlayStation` and `PS4`, and a family two consoles share (`PlayStation 4`, `PlayStation 5`) is kept once. Stored through `replace_tags`, so the main platforms (families) come first, in their fixed order: `PlayStation 4, PlayStation 5, PC (Microsoft Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows` |
 | `parent_game` | `parent_igdb_id` | `games.base_game_id` | a bare IGDB id; resolved against the database by the autofill |
 
@@ -148,9 +148,20 @@ a developer would be wrong.
 works out the owner type from the model (`MEDIA_TYPE_FOR_MODEL`): credits,
 tags and the cover are written under that type, a credit role or tag field
 whose scope does not include it is skipped - an h-game takes the `studio`
-credit and the `game_genre` / `game_theme` tags, never `publisher`,
-`game_mode` or `game_platform` - and the DLC parent is looked up in the
-entry's own table. `autofill_game_from_steam` is shared the same way and
+credit and **no tag**, never `publisher` - and the DLC parent is looked up in
+the entry's own table.
+
+**IGDB tags an h-game with nothing.** The four tag fields it resolves,
+`game_genre`, `game_theme`, `game_mode` and `game_platform`, are game's alone
+(`TagField.media_types` is `("game",)` for all four), so the loop skips each
+of them on an h-game before it asks the alias layer anything. An h-game's
+genre and theme are its own fields, `h_game_genre` and `h_game_theme`, in the
+gated `H Game Genre` and `H Game Theme` vocabularies, which carry no aliases
+and are hand-entered: a gated type's vocabulary is never filled from a
+source, so no IGDB genre or theme is resolved, tagged or created as an
+h-game value. What IGDB does write on an h-game is as on a game: the release date,
+`igdb_link`, the Steam pair, the `studio` credit, the DLC parent and the
+cover. `autofill_game_from_steam` is shared the same way and
 writes a column only when the entry's table has it, so an h-game gets prices
 and achievements but never `hours_played` or a Metacritic score.
 

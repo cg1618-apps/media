@@ -233,8 +233,8 @@ describe("HGame detail page", () => {
     mockFetch(
       {
         ...ENTRY,
-        game_genre: "ADV",
-        game_theme: "Fantasy",
+        h_game_genre: "ADV",
+        h_game_theme: "Fantasy",
         h_genre_plot: "Romance",
         h_genre_appearance: "Elf",
         h_genre_relation: "Couple",

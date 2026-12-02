@@ -258,6 +258,8 @@ describe("declared option categories", () => {
       "Label",
       "Game Genre",
       "Game Theme",
+      "H Game Genre",
+      "H Game Theme",
       "H Genre Plot",
       "H Genre Appearance",
       "H Genre Relation",

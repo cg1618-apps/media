@@ -125,12 +125,29 @@ def test_igdb_never_creates_an_h_game_developer(db_session, patched):
     assert db_session.query(models.Studio).filter_by(name_en="Zvornik Dev").count() == 0
 
 
-def test_igdb_writes_studio_genre_and_theme_only(db_session, patched, companies):
+def test_igdb_writes_the_studio_and_no_tag(db_session, patched, companies):
+    """
+    An h-game's genre and theme are hand-entered: the gated H Game Genre and H
+    Game Theme vocabularies carry no aliases, so IGDB's genres and themes tag
+    nothing on an h-game and create no option. The seeded Game Genre alias
+    for the same IGDB name exists (asserted), so the refusal is not an empty
+    alias table - the game test below is the mirror, resolving the same names
+    to 角色扮演 and 奇幻.
+    """
+    assert (
+        db_session.query(models.SystemOptionAlias)
+        .filter_by(source="igdb", value="Role-playing (RPG)")
+        .count()
+        == 1
+    )
+    options_before = db_session.query(models.SystemOption).count()
     entry = _h_game(db_session)
     autofill_game_from_igdb(entry, db_session)
     assert credit_names(db_session, entry.system_id, "studio") == ["Zvornik Dev"]
-    assert tag_values(db_session, entry.system_id, "game_genre") == ["角色扮演"]
-    assert tag_values(db_session, entry.system_id, "game_theme") == ["奇幻"]
+    for field in ("h_game_genre", "h_game_theme", "game_genre", "game_theme"):
+        assert tag_values(db_session, entry.system_id, field) == [], field
+    assert db_session.query(models.MediaTag).filter_by(media_id=entry.system_id).count() == 0
+    assert db_session.query(models.SystemOption).count() == options_before
     # Not h-game's: no publisher credit, no mode or platform tag, and the
     # hand-set platform column is never filled.
     assert credit_names(db_session, entry.system_id, "publisher") == []
@@ -147,6 +164,8 @@ def test_igdb_on_a_game_still_writes_everything(db_session, patched, companies):
     autofill_game_from_igdb(game, db_session)
     assert credit_names(db_session, game.system_id, "publisher") == ["Zvornik Pub"]
     assert tag_values(db_session, game.system_id, "game_mode") != []
+    assert tag_values(db_session, game.system_id, "game_genre") == ["角色扮演"]
+    assert tag_values(db_session, game.system_id, "game_theme") == ["奇幻"]
     assert patched["download"] == ["game"]
 
 

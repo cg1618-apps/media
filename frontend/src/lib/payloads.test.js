@@ -262,8 +262,10 @@ describe("h-game payloads", () => {
   it("sends the developer credit and the five tag fields under their own keys", () => {
     const body = buildCreditsPayload("h-game", {
       studio: "Studio A",
-      game_genre: "RPG, Puzzle",
-      game_theme: "",
+      h_game_genre: "RPG, Puzzle",
+      h_game_theme: "",
+      // Game's own genre key is not an h-game field.
+      game_genre: "Wrong",
       h_genre_plot: "x",
       h_genre_appearance: undefined,
       h_genre_relation: "y",
@@ -273,8 +275,8 @@ describe("h-game payloads", () => {
     });
     expect(body.credits).toEqual({ studio: ["Studio A"] });
     expect(body.tags).toEqual({
-      game_genre: ["RPG", "Puzzle"],
-      game_theme: [],
+      h_game_genre: ["RPG", "Puzzle"],
+      h_game_theme: [],
       h_genre_plot: ["x"],
       h_genre_relation: ["y"],
     });

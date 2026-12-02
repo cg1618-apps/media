@@ -117,13 +117,117 @@ def test_pull_restores_credits_and_tags(monkeypatch, db_session):
         monkeypatch,
         db_session,
         "H-Game",
-        ["h_game_name_cn", "studio", "game_genre", "h_genre_relation"],
+        ["h_game_name_cn", "studio", "h_game_genre", "h_genre_relation"],
         [["Zvornik Credited", "Studio A", "Genre A", "Relation A"]],
     )
     entry = db_session.query(models.HGame).filter_by(h_game_name_cn="Zvornik Credited").one()
     assert credit_names(db_session, entry.system_id, "studio") == ["Studio A"]
-    assert tag_values(db_session, entry.system_id, "game_genre") == ["Genre A"]
+    assert tag_values(db_session, entry.system_id, "h_game_genre") == ["Genre A"]
     assert tag_values(db_session, entry.system_id, "h_genre_relation") == ["Relation A"]
+
+
+def test_an_older_sheets_genre_and_theme_land_in_the_gated_vocabularies(
+    monkeypatch, db_session
+):
+    """
+    An H-Game tab backed up while h-game still used game's vocabularies
+    carries its genre and theme under game_genre and game_theme. Pull files
+    them under h_game_genre and h_game_theme, in H Game Genre and H Game
+    Theme, and does not report the two headers as unexpected. A Game Genre
+    value of the same name exists (asserted), so landing in the gated
+    category is the field's doing and not a miss; the Game tab's same header
+    is the mirror, still resolving to Game Genre.
+    """
+    db_session.add(models.SystemOption(category="Game Genre", value="Zvornik Shared"))
+    db_session.flush()
+    result = _pull(
+        monkeypatch,
+        db_session,
+        "H-Game",
+        ["h_game_name_cn", "game_genre", "game_theme"],
+        [["Zvornik Split", "Zvornik Shared", "Zvornik Theme"]],
+    )
+    assert not [r for r in result["unresolved_refs"] if "game_genre" in r or "game_theme" in r]
+    entry = db_session.query(models.HGame).filter_by(h_game_name_cn="Zvornik Split").one()
+    def option(tag):
+        return db_session.get(models.SystemOption, tag.option_id)
+
+    tags = {
+        (t.field, option(t).category, option(t).value)
+        for t in db_session.query(models.MediaTag).filter_by(media_id=entry.system_id)
+    }
+    assert tags == {
+        ("h_game_genre", "H Game Genre", "Zvornik Shared"),
+        ("h_game_theme", "H Game Theme", "Zvornik Theme"),
+    }
+
+    _pull(
+        monkeypatch,
+        db_session,
+        "Game",
+        ["game_name_en", "game_genre"],
+        [["Zvornik Split Game", "Zvornik Shared"]],
+    )
+    game = db_session.query(models.Game).filter_by(game_name_en="Zvornik Split Game").one()
+    (tag,) = db_session.query(models.MediaTag).filter_by(media_id=game.system_id).all()
+    assert (tag.field, option(tag).category) == ("game_genre", "Game Genre")
+
+
+def test_the_current_header_wins_over_an_older_one(monkeypatch, db_session):
+    _pull(
+        monkeypatch,
+        db_session,
+        "H-Game",
+        ["h_game_name_cn", "h_game_genre", "game_genre"],
+        [["Zvornik Both", "Zvornik Current", "Zvornik Older"]],
+    )
+    entry = db_session.query(models.HGame).filter_by(h_game_name_cn="Zvornik Both").one()
+    assert tag_values(db_session, entry.system_id, "h_game_genre") == ["Zvornik Current"]
+
+
+def test_an_old_sheets_h_game_scope_on_a_game_genre_is_not_restored(monkeypatch, db_session):
+    """
+    A sheet backed up before the split scopes the Game Genre and Game Theme
+    values h-game used to h-game as well as to game. Pull skips those h-game
+    rows - game's vocabularies serve game alone now - and restores the rest:
+    the same value's game scope, and an h-game scope on a vocabulary that
+    still serves h-game (H Genre Plot), are the mirror.
+    """
+    genre_id = uuid.uuid4()
+    theme_id = uuid.uuid4()
+    plot_id = uuid.uuid4()
+    rows = {
+        "System Options": [
+            ["system_id", "category", "value", "sort_order"],
+            [str(genre_id), "Game Genre", "Zvornik Old Genre", "0"],
+            [str(theme_id), "Game Theme", "Zvornik Old Theme", "0"],
+            [str(plot_id), "H Genre Plot", "Zvornik Old Plot", "0"],
+        ],
+        "System Option Scope": [
+            ["id", "option_id", "scope"],
+            ["1", str(genre_id), "game"],
+            ["2", str(genre_id), "h-game"],
+            ["3", str(theme_id), "h-game"],
+            ["4", str(plot_id), "h-game"],
+        ],
+    }
+    monkeypatch.setattr(pull, "get_all_raw_rows", lambda name: rows[name])
+    for tab in ("System Options", "System Option Scope"):
+        result = pull.execute_pull_specific(db_session, tab, log_action=False)
+        assert result["status"] == "success", result
+
+    def scopes(category, value):
+        option = (
+            db_session.query(models.SystemOption)
+            .filter_by(category=category, value=value)
+            .one()
+        )
+        db_session.refresh(option)
+        return {s.scope for s in option.scopes}
+
+    assert scopes("Game Genre", "Zvornik Old Genre") == {"game"}
+    assert scopes("Game Theme", "Zvornik Old Theme") == set()
+    assert scopes("H Genre Plot", "Zvornik Old Plot") == {"h-game"}
 
 
 def test_a_label_tab_restore_repairs_a_missing_label(monkeypatch, db_session):

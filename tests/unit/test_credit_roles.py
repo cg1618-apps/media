@@ -192,14 +192,29 @@ def test_h_game_credits_and_tag_fields():
         "anime", "anime-movie", "game", "h-game", "hentai"
     )
     assert {f.key for f in cr.tag_fields_for("h-game")} == {
-        "game_genre",
-        "game_theme",
+        "h_game_genre",
+        "h_game_theme",
         "h_genre_plot",
         "h_genre_appearance",
         "h_genre_relation",
     }
+    # Gated and ungated vocabularies are separate: game's genre and theme
+    # serve game alone, h-game's are their own gated categories.
     for key in ("game_genre", "game_theme"):
-        assert cr.TAG_FIELDS[key].media_types == ("game", "h-game")
+        assert cr.TAG_FIELDS[key].media_types == ("game",)
+    assert cr.TAG_FIELDS["h_game_genre"].category == "H Game Genre"
+    assert cr.TAG_FIELDS["h_game_theme"].category == "H Game Theme"
+    for key in ("h_game_genre", "h_game_theme"):
+        assert cr.TAG_FIELDS[key].media_types == ("h-game",)
+    # The sheet header and the API attribute are the key; Pull also reads
+    # an older sheet's game_genre and game_theme headers on the H-Game tab.
+    assert cr.sheet_column_for("h-game", "h_game_genre") == "h_game_genre"
+    assert cr.sheet_column_for("h-game", "h_game_theme") == "h_game_theme"
+    assert cr.older_sheet_headers("h-game", "h_game_genre") == ("game_genre",)
+    assert cr.older_sheet_headers("h-game", "h_game_theme") == ("game_theme",)
+    # The mirror: game's own fields have no older header.
+    assert cr.sheet_column_for("game", "game_genre") == "game_genre"
+    assert cr.older_sheet_headers("game", "game_genre") == ()
     for key in ("game_mode", "combat_mode", "game_platform"):
         assert cr.TAG_FIELDS[key].media_types == ("game",)
     exclusive = cr.TAG_FIELDS["exclusive_platform"]
@@ -621,6 +636,8 @@ def test_the_tags_sub_tab_holds_every_vocabulary_that_tags_the_work():
         "Label",
         "Game Genre",
         "Game Theme",
+        "H Game Genre",
+        "H Game Theme",
         "H Genre Plot",
         "H Genre Appearance",
         "H Genre Relation",

@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -155,8 +155,9 @@ that names a credit which does not exist.
 | `comic_continuity` | Continuity | Comic Continuity | comic |
 | `comic_era` | Era | Comic Era | comic |
 | `comic_event` | Events | Comic Event | comic |
-| `game_genre` / `game_theme` | Genre / Theme | Game Genre / Game Theme | game, h-game |
+| `game_genre` / `game_theme` | Genre / Theme | Game Genre / Game Theme | game |
 | `game_mode` / `combat_mode` / `game_platform` | Mode / Combat Mode / Platform | Game Mode / Combat Mode / Game Platform | game |
+| `h_game_genre` / `h_game_theme` | Genre / Theme | H Game Genre / H Game Theme | h-game |
 | `h_genre_plot` | Genre Plot | H Genre Plot | h-comic, h-game, hentai |
 | `h_genre_appearance` | Genre Appearance | H Genre Appearance | h-comic, h-game, hentai |
 | `h_genre_relation` | Genre Relation | H Genre Relation | h-comic, h-game, hentai |
@@ -177,12 +178,32 @@ main-platform order; a family stays while any of its consoles does. See
 The three H genre vocabularies are admin-managed and shared by the gated
 types - one vocabulary per axis, not one per type; they serve gated types
 alone, so a value is hidden from a session that can see none of them.
-`game_genre` and `game_theme` reach h-game as well as game, filled from IGDB
-the same way; because game is ungated, a value of theirs is hidden only
-through its uses, like any ordinary vocabulary. No h-comic, h-game or hentai
-credit or tag has a legacy sheet header, so each travels under its own key
+
+**Gated and ungated genre vocabularies are separate.** h-game's genre and
+theme are its own fields, `h_game_genre` and `h_game_theme`, reading the
+gated `H Game Genre` and `H Game Theme`; `game_genre` and `game_theme` serve
+game alone. So no h-game ever shares a genre value, its usage count or its
+picker with a game, and the two H Game categories, serving h-game alone, are
+a connection of every value in them: a value is hidden from a session that
+cannot see h-game whatever its scopes or uses (`gated_tag_categories`,
+derived from `TAG_FIELDS`). `Game Genre` and `Game Theme`, serving only the
+ungated game, keep the ordinary rule - a value is hidden only through its
+uses and gated scopes. The H Game two carry **no aliases** and are
+hand-entered: `autofill_game_from_igdb` skips every tag field whose
+`media_types` leave out the entry's type, which on an h-game is all four it
+resolves, so IGDB tags an h-game with nothing and never creates a value from
+an IGDB name; DLsite writes no genre. A value typed into the H-Game form is
+created by `resolve_option` on save, like any tag value.
+
+No h-comic, h-game or hentai credit or tag has a legacy sheet header, so
+each travels under its own key, in the sheet and the API alike
 (`illustrator`, `author`, `club`, `original_source`, `studio`, `director`,
-`game_genre`, `game_theme`, `h_genre_*`).
+`h_game_genre`, `h_game_theme`, `h_genre_*`). Pull alone also reads an older
+H-Game tab's `game_genre` and `game_theme` columns - written while h-game
+still used game's vocabularies - into `h_game_genre` and `h_game_theme`,
+when the sheet carries no column under the current key
+(`OLDER_SHEET_HEADERS` and `older_sheet_headers` in
+`app/utils/credit_roles.py`). Backup never writes them.
 
 **Hentai shares anime's studio and director.** Both roles gain the `hentai`
 scope rather than a hentai-only role, so a studio credited on a mainstream

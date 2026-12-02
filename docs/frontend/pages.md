@@ -778,7 +778,7 @@ it:
 | cartoon | My Rating *(p)* · Genre Main · Genre Sub · Label |
 | comic | My Rating *(p)* · Genre Main · Genre Sub · Label · Era (`era`) · Event (`events`, multi-value) - the one library whose genres are not last |
 | game | Main / Remake (`is_main`, `GAME_IS_MAIN` order) · Ownership *(p)* (flagged `inPicker`, so the random picker still offers it) · HLTB Main + Extra (a range in hours, `hltb_main_extra`) · My Rating *(p)* · Genre (`game_genre`) · Theme (`game_theme`) · Label (`label`) |
-| h-game | My Rating *(p)* · Genre (`game_genre`) · Theme (`game_theme`) · Genre Plot (`h_genre_plot`) · Genre Appearance (`h_genre_appearance`) · Genre Relation (`h_genre_relation`) |
+| h-game | My Rating *(p)* · Genre (`h_game_genre`) · Theme (`h_game_theme`) - h-game's own gated vocabularies, under the same filter keys as game's (`hGameGenreFilters`) · Genre Plot (`h_genre_plot`) · Genre Appearance (`h_genre_appearance`) · Genre Relation (`h_genre_relation`) |
 | h-comic, hentai | My Rating *(p)* · Genre Plot · Genre Appearance · Genre Relation |
 
 **My Rating** *(p)* sits in every one of the twelve advanced sections,

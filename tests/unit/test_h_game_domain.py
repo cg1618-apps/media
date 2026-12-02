@@ -114,14 +114,16 @@ def test_the_sheet_form_drops_rather_than_raises():
 def test_credits_and_tags():
     assert [r.key for r in credit_roles_for("h-game")] == ["studio"]
     assert {f.key for f in tag_fields_for("h-game")} == {
-        "game_genre",
-        "game_theme",
+        "h_game_genre",
+        "h_game_theme",
         "h_genre_plot",
         "h_genre_appearance",
         "h_genre_relation",
     }
     assert "h-game" in CREDIT_ROLES["studio"].media_types
     assert "h-game" not in TAG_FIELDS["game_platform"].media_types
+    assert "h-game" not in TAG_FIELDS["game_genre"].media_types
+    assert "h-game" not in TAG_FIELDS["game_theme"].media_types
 
 
 # ---------------------------------------------------------------------------

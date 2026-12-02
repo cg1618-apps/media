@@ -295,11 +295,22 @@ export function genreFilters() {
   ];
 }
 
-/** Game's and h-game's IGDB-shaped genre and theme. */
+/** Game's IGDB-shaped genre and theme. */
 export function gameGenreFilters() {
   return [
     tagFilter("gameGenre", "Genre", "game_genre"),
     tagFilter("gameTheme", "Theme", "game_theme"),
+  ];
+}
+
+/**
+ * h-game's genre and theme: its own gated vocabularies. The same filter keys
+ * as game's, so the two libraries read alike; the fields differ.
+ */
+export function hGameGenreFilters() {
+  return [
+    tagFilter("gameGenre", "Genre", "h_game_genre"),
+    tagFilter("gameTheme", "Theme", "h_game_theme"),
   ];
 }
 

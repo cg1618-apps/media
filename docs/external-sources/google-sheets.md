@@ -610,6 +610,38 @@ Its natural key compares `value` ignoring case and surrounding spaces, as
 `uq_system_option_alias_normalised` does, so a sheet's `nintendo switch`
 updates the local `Nintendo Switch` rather than inserting beside it and
 rolling the tab back on the index.
+
+**An older sheet's h-game genres land in the gated vocabularies.** A sheet
+backed up while h-game still drew its genre and theme from game's `Game
+Genre` and `Game Theme` differs from a current one in two places, and Pull
+reads both into the present shape:
+
+- Its `H-Game` tab carries the genre and theme under `game_genre` and
+  `game_theme`. Pull reads those columns into `h_game_genre` and
+  `h_game_theme` - so the values resolve in `H Game Genre` and `H Game
+  Theme`, created there on a miss like any tag value - whenever the tab has
+  no column under the current key; when it has both, the current one wins.
+  The two older headers are not reported as unexpected. Backup writes only
+  the current ones. Declared in `OLDER_SHEET_HEADERS`
+  (`app/utils/credit_roles.py`) and read in `execute_pull_specific`'s tag
+  loop.
+- Its `System Option Scope` tab scopes the `Game Genre` and `Game Theme`
+  values h-game used to `h-game` as well as `game`. Pull skips those
+  `h-game` rows (`RETIRED_OPTION_SCOPES` in
+  `app/services/pipelines/pull.py`), quietly and counted in `rows_skipped`,
+  because game's vocabularies serve game alone and restoring them would
+  offer game's genres on h-game beside its own. Every other row of the tab
+  restores as usual - the same value's `game` scope, its aliases on `System
+  Option Alias`, and an `h-game` scope on any category that still serves
+  h-game. A `Game Genre` or `Game Theme` value the sheet scoped to `h-game`
+  alone therefore restores with no scope row, which offers it on game; the
+  value itself is still restored, since the `System Options` tab cannot tell
+  which of its rows only h-game used.
+
+What such a sheet does not carry is the `H Game Genre` and `H Game Theme`
+values themselves, so a Pull of it into an empty database creates them from
+the `H-Game` tab's cells, unscoped - which for a category only h-game reads
+offers them on h-game alone - and with the sort order a new value gets.
 `Game` follows `Comic` at the end of the media tabs, and `Game Copy` follows
 `Game`. `game_copy.game_id` is a real FK onto `media.system_id` - a copy
 belongs to a game or an h-game - so it is the `Media` tab that must land
@@ -656,7 +688,7 @@ under their own keys the same way. Its `ep_total` is an ordinary column of the
 tag columns (`illustrator`, `author`, `club`, `original_source`,
 `h_genre_plot`, `h_genre_appearance`, `h_genre_relation`) have no legacy
 header, so each travels under its own key. `H-Game` follows `H-Comic`, the same way: its credit and
-tag columns (`studio`, `game_genre`, `game_theme`, `h_genre_plot`,
+tag columns (`studio`, `h_game_genre`, `h_game_theme`, `h_genre_plot`,
 `h_genre_appearance`, `h_genre_relation`) travel under their own keys, and its
 six list fields (`dialogue_audio`, `sound_effect`, `h_presentation`,
 `art_style`, `h_art_style`, `platform`) as JSON

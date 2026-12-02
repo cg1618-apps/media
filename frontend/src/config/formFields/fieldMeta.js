@@ -1406,16 +1406,18 @@ export const TYPE_FIELD_META = {
       source: { kind: "studio" },
       group: "Credits",
     },
-    game_genre: {
+    // Gated vocabularies of h-game's own, hand-entered - not game's Game
+    // Genre and Game Theme, and never filled from IGDB.
+    h_game_genre: {
       label: "Genre",
       control: "tags",
-      source: { kind: "option", category: "Game Genre", scope: "h-game" },
+      source: { kind: "option", category: "H Game Genre", scope: "h-game" },
       group: "Classification",
     },
-    game_theme: {
+    h_game_theme: {
       label: "Theme",
       control: "tags",
-      source: { kind: "option", category: "Game Theme", scope: "h-game" },
+      source: { kind: "option", category: "H Game Theme", scope: "h-game" },
       group: "Classification",
     },
     h_genre_plot: {
