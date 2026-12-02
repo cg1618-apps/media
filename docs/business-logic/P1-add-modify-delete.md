@@ -56,7 +56,7 @@
 - Re-picking or retyping the franchise clears the series
 - Save refused when the franchise is new but the series is an existing one ("That series belongs to another franchise"); the server refuses it too (R1)
 - Entry counts in the pickers: only entries the viewer can see
-- Series tab, parent franchise of a new series: on Add picked from the list; on Modify picked or typed
+- Series tab, parent franchise: required; on Add picked from the list; on Modify picked or typed
 
 ## New franchise or series typed: confirm dialogs
 
@@ -214,7 +214,7 @@
 
 - Confirm dialog lists every member with a count per type; Confirm disabled until the list has loaded
 - Franchise, series: Cascade Delete tickbox; ticked → each listed entry deleted in turn (as in Deleting an entry; R3), then the franchise's series; stops at the first failure, deletes already done stay
-- Franchise, Cascade Delete unticked → dialog says how many entries will be left with no franchise, and that they show in "Entries without a franchise" (P3)
+- Franchise, Cascade Delete unticked → dialog says how many entries and series will be left with no franchise, and that they show in "Entries and series without a franchise" (P3)
 - Deleting a series also offers to delete its franchise when it is the franchise's only series and every entry of the franchise is in a series; a failure is reported
 
 ## Deleting other records: confirmation

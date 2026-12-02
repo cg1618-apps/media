@@ -22,7 +22,7 @@
 - Nothing found → new franchise created from the entry's names, its type set by the media type (table)
 - Every entry belongs to a franchise
     - Only exception: its franchise deleted with Cascade Delete unticked (R3) → entry kept with no franchise until fixed
-    - Such entries listed by the check "Entries without a franchise" (P3)
+    - Such entries listed by the check "Entries and series without a franchise" (P3)
     - Fixed by a save that sends the franchise (Modify): picked, or blank → the name search above
 - Franchise or series an entry leaves: not re-checked or cleaned up
 
@@ -52,7 +52,11 @@
 
 ## Where series and franchises sit
 
-- Series saved with no franchise → franchise found by the series' own names, in either family; none found → new franchise typed Anime
+- Every series belongs to a franchise
+    - Add, Modify (Series tab, or an entry's series): franchise required; a series saved without one refused
+    - Pull: Series row whose franchise cell is blank or not found → series kept without a franchise until fixed; no franchise created
+    - Also left without one: its franchise deleted with Cascade Delete unticked (R3)
+    - Listed by the check "Entries and series without a franchise" (P3)
 - Franchise → collection: optional; an entry belongs to a collection only through its franchise
 
 ## Adding a collection, franchise or series
@@ -71,8 +75,9 @@
 | Anime's franchise cell, any other franchise name | Name | Skipped, not reported |
 | Franchise's collection | Name | Kept uncollected |
 | Entry's series cell | Name, within the entry's franchise | Series created under that franchise |
+| Series tab's franchise cell | Name | Series kept without a franchise (P3 check) |
 
 ## Found while checking
 
 1. **Franchise type tokens not checked**: any text stored; only the family is checked — rec: refuse tokens outside the franchise-type list
-2. **New series typed Anime by default**: Modify's Series tab and the server fallback — rec: type from the series' entries; none → no type
+2. **New series typed Anime by default**: Modify's Series tab — rec: type from the series' entries; none → no type

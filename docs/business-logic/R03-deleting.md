@@ -11,7 +11,7 @@
 ## Deleting a collection, franchise or series
 
 - Collection: never deletes its franchises; they are kept, with no collection
-- Franchise, series, Cascade Delete [P1] unticked: entries and series kept, with no franchise / series; entries left with no franchise are listed by the check "Entries without a franchise" (P3)
+- Franchise, series, Cascade Delete [P1] unticked: entries and series kept, with no franchise / series; entries and series left with no franchise are listed by the check "Entries and series without a franchise" (P3)
 - Deleted with the collection, franchise or series itself: memes, notes, orders, Needs Work mark, plan-next rows, labels, everyone's ratings and expectations, related records
 
 ## Deleting other records

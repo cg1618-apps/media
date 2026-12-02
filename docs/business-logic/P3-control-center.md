@@ -287,12 +287,12 @@
 1. Browser checks: each filled box > 0, else "\<CODE\> needs a rate greater than zero."; at least one, else "Enter at least one rate."
 2. Toast "Exchange rates updated."; any refusal → "Failed to save exchange rates"
 
-## Entries without a franchise
+## Entries and series without a franchise
 
-- Lists every entry with no franchise, all 12 types; gated rows hidden from a viewer who cannot see them
-- Each row links to its Modify page; the fix is a Modify save (R1)
+- Lists every entry (all 12 types) and every series with no franchise; gated rows hidden from a viewer who cannot see them
+- Each row links to its Modify page; the fix is a Modify save, which requires a franchise (R1)
 - Read-only, not logged
-- Count also shown in Calculate All's report
+- Counts also shown in Calculate All's report
 
 ## Find Duplicates
 
