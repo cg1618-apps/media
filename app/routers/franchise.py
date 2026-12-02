@@ -21,7 +21,7 @@ from app.services.domain.gated_labels import ensure_franchise_labels
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import (
     check_franchise_entries_family,
-    check_franchise_type_family,
+    check_franchise_types,
 )
 from app.services.domain.peer_relation import FRANCHISE_RELATIONS
 from app.services.domain.user_rating import attach_ratings
@@ -38,18 +38,23 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/franchise", tags=["Franchise Management"])
 
 
-def _check_type_family(db: Session, franchise_id, data: dict) -> None:
+def _check_type_family(db: Session, franchise, data: dict) -> None:
     """
-    422 when a written franchise_type spans two families, or - for an existing
-    franchise - is another family than an entry it holds. Checked before the
-    payload is applied. See FRANCHISE_FAMILY_FOR_TYPE.
+    422 unless the franchise_type the write leaves - the body's when it
+    carries one, else the stored one - names at least one of the eleven
+    franchise types and nothing else, all of one family, and - for an
+    existing franchise - the family of every entry it holds. Checked before
+    the payload is applied. See check_franchise_types and
+    FRANCHISE_FAMILY_FOR_TYPE.
     """
-    if "franchise_type" not in data:
-        return
+    if "franchise_type" in data:
+        franchise_type = data["franchise_type"]
+    else:
+        franchise_type = getattr(franchise, "franchise_type", None)
     try:
-        check_franchise_type_family(data["franchise_type"])
-        if franchise_id is not None:
-            check_franchise_entries_family(db, franchise_id, data["franchise_type"])
+        check_franchise_types(franchise_type)
+        if franchise is not None and "franchise_type" in data:
+            check_franchise_entries_family(db, franchise.system_id, franchise_type)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -261,7 +266,7 @@ def update_franchise(
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
     update_data = payload.model_dump(exclude_unset=True)
-    _check_type_family(db, db_franchise.system_id, update_data)
+    _check_type_family(db, db_franchise, update_data)
     for key, value in update_data.items():
         setattr(db_franchise, key, value)
 
@@ -295,7 +300,7 @@ def patch_franchise(
     if not db_franchise or not franchise_visible(db, viewer, db_franchise.system_id):
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
-    _check_type_family(db, db_franchise.system_id, payload)
+    _check_type_family(db, db_franchise, payload)
     apply_column_patch(db_franchise, payload)
 
     db_franchise.updated_at = get_taipei_now()

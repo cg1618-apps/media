@@ -110,7 +110,7 @@ class FranchiseType(str, Enum):
     TV = "TV"
     CARTOON = "Cartoon"
     COMIC = "Comic"
-    # The anime franchise type: an anime, an anime movie and a series
+    # The anime franchise type: an anime and an anime movie
     # auto-create their franchise as Anime.
     ANIME = "Anime"
     # The manga franchise type: a manga auto-creates its franchise as Manga.
@@ -261,18 +261,15 @@ MUSIC_TYPE_STATUSES: tuple[str, ...] = (
 MUSIC_TYPE_STATUS_DEFAULT = "Not Done"
 
 # ---------------------------------------------------------------------------
-# frontend/src/config/fieldOptions.js diverges from the Enum classes above for
-# these two fields (FranchiseType has no "Anime Movie"; AnimeAiringType lacks
-# the trailing "Other"). The /api/constants endpoint must serve what the
-# dropdowns show, so it reads these tuples instead of the enums (Ruling R10
-# of the options redesign); backend logic keeps using the enums. Every
-# FranchiseType value is in FRANCHISE_TYPES, so whatever auto-creation stamps
-# is a type the dropdown offers. Do not collapse these back into `_values(c.FranchiseType)` /
-# `_values(c.AnimeAiringType)` without first reconciling the two lists.
+# The franchise types in the order the dropdowns show them, and the anime
+# airing types with the trailing "Other" AnimeAiringType lacks. The
+# /api/constants endpoint serves these tuples rather than the enums (Ruling
+# R10 of the options redesign); backend logic keeps using the enums.
+# FRANCHISE_TYPES holds exactly the eleven FranchiseType values - a type
+# outside them is refused on every write (hierarchy.check_franchise_types).
 FRANCHISE_TYPES: tuple[str, ...] = (
     "Anime",
     "Manga",
-    "Anime Movie",
     "TV",
     "Movie",
     "Cartoon",

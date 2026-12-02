@@ -377,7 +377,7 @@ describe("Delete page - franchise members", () => {
   // Unticked, the franchise's entries are kept with no franchise; the dialog
   // says how many and where to find them. Ticking Cascade Delete is the
   // mirror: nothing is left behind, so the sentence goes.
-  it("says how many entries a delete without cascade leaves without a franchise", async () => {
+  it("says how many media entries and series a delete without cascade leaves without a franchise", async () => {
     installMemberFetch();
     const user = userEvent.setup();
     renderDelete();
@@ -388,7 +388,7 @@ describe("Delete page - franchise members", () => {
     const cascade = await screen.findByRole("checkbox", { name: /cascade/i });
 
     const sentence =
-      "3 entries will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center.";
+      "3 media entries and 1 series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center.";
     expect(screen.getByText(sentence)).toBeInTheDocument();
 
     await user.click(cascade);

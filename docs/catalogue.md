@@ -57,7 +57,8 @@ Two things hold for every entry in the catalogue, of every type:
   in one, picking an existing franchise by name or creating it. The one way
   an entry is left without a franchise is when its franchise is deleted and
   the editor chooses to keep its entries; the editor then finds those
-  entries in one list on the Control Center ("Entries Without a Franchise")
+  entries in one list on the Control Center ("Media Entries and Series
+  Without a Franchise")
   and gives each a franchise again.
 
 ## Notes: yours or shared

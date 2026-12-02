@@ -318,7 +318,6 @@ export const RELEASE_MONTHS = [
 export const FRANCHISE_TYPES = [
   "Anime",
   "Manga",
-  "Anime Movie",
   "TV",
   "Movie",
   "Cartoon",

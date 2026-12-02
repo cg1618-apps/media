@@ -14,7 +14,7 @@ The hierarchy is `Collection → Franchise → Series → entry`. Only Franchise
 |---|---|---|---|---|---|
 | Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). "Deliberately inert: no derivation, no duplicate detection, no stats." Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
 | Franchise | `franchise` | "Top-level media franchise entity. Groups related series and individual entries." Every entry resolves to a franchise; if a form or sheet row names one that does not exist, it is **auto-created** (see below). | `franchise_type` | `collection_id` (nullable, `ON DELETE SET NULL`) | `/franchise/:system_id` |
-| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**; it is a deliberate sub-grouping and is **never auto-created** (an unknown series name resolves to `None` with a warning). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
+| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**. It always names its franchise, by id, and shares no name with another series of that franchise; a series name typed for a media entry is matched within the media entry's franchise and created there when none matches ([business-rules.md](business-rules.md#every-series-belongs-to-a-franchise-under-a-name-of-its-own)). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
 
 Library pages exist for collection (`/library/collection`) and franchise (`/library/franchise`); series has none.
 
@@ -87,7 +87,7 @@ apart in both directions:
 
 Resolution rule (module docstring): a UUID passes through; a non-empty string is looked up case-insensitively across all five franchise name columns, a fragment of the comma-separated `franchise_name_alt` matching on its own; a blank cell falls back to the entry's own titles; nothing found creates a franchise with the type above and whatever names were available.
 
-**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Entries Without a Franchise** check lists every such entry across the twelve types, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
+**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Media Entries and Series Without a Franchise** check lists every such media entry across the twelve types, and every series left the same way, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
 
 ## The twelve media types
 
@@ -447,7 +447,7 @@ Every finder is the same rule: rows that agree exactly on the key **and** share 
 | `h-game` | `franchise_id`, `series_id`, `game_type`, `is_main`, `series_number` | — |
 | `hentai` | `franchise_id`, `series_id`, `series_number` | — |
 
-All entry finders except anime skip rows whose `franchise_id` is null; those entries are listed by the separate Entries Without a Franchise check instead (`GET /api/data-control/check/entries-without-franchise`). Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
+All entry finders except anime skip rows whose `franchise_id` is null; those media entries are listed by the separate Media Entries and Series Without a Franchise check instead (`GET /api/data-control/check/without-franchise`). Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
 
 ### Notes sections (`app/utils/note_sections.py`)
 

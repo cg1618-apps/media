@@ -1597,7 +1597,7 @@ export default function Modify() {
       franchiseId,
       update: us,
       franchise: !franchiseId && sf.franchise_text.trim()
-        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: ["Anime"] }
+        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: [] }
         : null,
     });
     if (!groups) return;

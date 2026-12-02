@@ -154,7 +154,6 @@ from app.services.domain.hierarchy import (
     resolve_hentai_parent_hierarchy,
     resolve_manga_parent_hierarchy,
     resolve_movie_parent_hierarchy,
-    resolve_series_parent_hierarchy,
     resolve_tv_show_parent_hierarchy,
 )
 from app.services.domain.options_extraction import (
@@ -218,7 +217,6 @@ __all__ = [
     "replace_casting",
     "fill_character_roles",
     "CastingValidationError",
-    "resolve_series_parent_hierarchy",
     "resolve_anime_parent_hierarchy",
     "resolve_anime_movie_parent_hierarchy",
     "resolve_movie_parent_hierarchy",

@@ -574,8 +574,10 @@ export const endpoints = {
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
     checkRemarks: () => "/api/data-control/check/remarks",
-    checkEntriesWithoutFranchise: () =>
-      "/api/data-control/check/entries-without-franchise",
+    checkWithoutFranchise: () => "/api/data-control/check/without-franchise",
+    checkFranchisesWithoutType: () =>
+      "/api/data-control/check/franchises-without-type",
+    checkEmptyGroups: () => "/api/data-control/check/empty-groups",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

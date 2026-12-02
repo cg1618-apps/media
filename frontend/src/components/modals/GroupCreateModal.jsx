@@ -7,8 +7,10 @@
 // be written, as editable fields: the group's five names, filled from the
 // entry's (lib/groupQuickCreate.js), and for a franchise its types - the one
 // the entry's media type implies is ticked and cannot be unticked, and any
-// other type of its family may be added. Confirm hands back the edited names
-// (and types); nothing is created until then.
+// other type of its family may be added; a franchise asked for by the Series
+// tab starts with none ticked. A franchise needs at least one type, as the
+// server requires. Confirm hands back the edited names (and types); nothing is
+// created until then.
 //
 // It asks nothing else: an expectation is the viewer's own, set on the
 // group's page, and a 備註 Remark is added in its Notes card once it exists.
@@ -102,7 +104,9 @@ export default function GroupCreateModal({
       ? orderTypes([...(group.types ?? []), ...(group.lockedTypes ?? [])], franchiseTypes)
       : [],
   );
-  const ready = hasAnyName(names);
+  const named = hasAnyName(names);
+  const typed = !isFranchise || types.length > 0;
+  const ready = named && typed;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
@@ -134,8 +138,11 @@ export default function GroupCreateModal({
               />
             )}
           </section>
-          {!ready && (
+          {!named && (
             <p className="text-sm text-danger">Give the new {kind} at least one name.</p>
+          )}
+          {!typed && (
+            <p className="text-sm text-danger">Tick at least one franchise type.</p>
           )}
         </div>
         <div className="px-6 py-3 border-t border-border flex gap-2 justify-end">
