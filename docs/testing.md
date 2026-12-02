@@ -62,7 +62,7 @@ Representative files: `test_utils.py`, `test_tenrai_utils.py`,
 `test_book_unit_schemas.py` (`BookUnitWrite`/`Response`, `display_key`),
 `test_book_progress.py` (`normalize_arc_progress` rollover,
 `derive_book_catalog`, `derive_book_list`, `unit_display_key`), `test_book_completion.py`
-(`mark_book_completed` with and without arc rows), `test_formatter_book_unit.py`
+(`mark_book_catalog` and `mark_book_list` with and without arc rows), `test_formatter_book_unit.py`
 (`parse_book_unit_from_sheet`, the "Book Unit" sheet tab).
 `test_book_vocabulary.py` covers the `type` vocabulary and the rules that
 branch on it, and `legacy_names.py`'s mapping of an older sheet's values;

@@ -335,7 +335,7 @@ the two-machine workflow: delete an entry on **home**, Backup, then
 future Pull will remove it. Deletions do not propagate. Clean is what makes
 them propagate, under review.
 
-### 8.2 Scope — fifteen tabs
+### 8.2 Scope — sixteen tabs
 
 `Collection`, `Franchise`, `Series`, `Media`, and the twelve detail tabs
 (`Anime`, `Anime Movie`, `Movies`, `TV Shows`, `Cartoons`, `Manga`, `Book`,

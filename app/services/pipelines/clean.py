@@ -23,8 +23,8 @@ from app.services.integrations.sheets import (
     get_all_raw_rows,
 )
 
-# The thirteen tabs in scope, in scan order: the three grouping tiers, the entry
-# spine, then the nine detail tabs.
+# The sixteen tabs in scope, in scan order: the three grouping tiers, the entry
+# spine, then the twelve detail tabs.
 #
 # Everything else in SHEET_TABS is deliberately absent (Decision 2). The
 # vocabulary and entity tabs (System Options, Person, Studio, Publisher,
@@ -256,7 +256,7 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
 
 
 # Tier tab -> (models attribute, column prefix). Every prefix here was read off
-# the model rather than derived from the tab name: this codebase has nine entry
+# the model rather than derived from the tab name: this codebase has twelve entry
 # prefixes and one of them is `tv_`, not `tv_show_`.
 _TIER_TABS: tuple[tuple[str, str, str], ...] = (
     ("Collection", "Collection", "collection"),
@@ -315,7 +315,7 @@ def _detail_name(detail, suffix: str):
     The detail row's name column for a given suffix, whatever its prefix is.
 
     Derived from __table__.columns rather than from a hand-written map, because
-    the nine prefixes are irregular and a map would be one more place to get
+    the twelve prefixes are irregular and a map would be one more place to get
     `tv_name_en` wrong.
     """
     if detail is None:

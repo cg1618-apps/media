@@ -8,7 +8,7 @@ entry's relations from both endpoints and labelling each row for the side it is
 being read from.
 
 Resolution happens here rather than in the page because a relation may point at
-any of the seven media tables and across franchises, so the frontend has no
+any of the twelve media tables and across franchises, so the frontend has no
 reason to already hold the referenced entry.
 """
 
@@ -567,7 +567,7 @@ def graph_for_scope(
         else []
     )
     # The id filter above ignores the type discriminator, which SQL cannot
-    # express against seven tables at once. Re-check the pair here so a row
+    # express against twelve tables at once. Re-check the pair here so a row
     # whose id happens to collide across tables is not drawn on this canvas.
     rows = [
         row

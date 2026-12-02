@@ -1,7 +1,7 @@
 """
 Group items into duplicate clusters with union-find.
 
-Every duplicate finder (franchise, series, eight media types, people/studios)
+Every duplicate finder (franchise, series, twelve media types, people/studios)
 needs the same thing: bucket rows by a key that must match exactly, compare
 every pair inside a bucket with a looser test, and take the transitive closure
 so A~B and B~C put A, B and C in one cluster. Ten hand-written copies of the

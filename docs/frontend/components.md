@@ -442,7 +442,9 @@ columns.
   `ComicDashboardCard`, `GameDashboardCard`, `DashboardTable`,
   `MyTrackerCard`, `GameCompletionBlock` (the game detail page's four
   completion selects — game-only columns, so deliberately not folded into
-  `MyTrackerCard`, which serves nine types. It takes its rows as `axes`:
+  `MyTrackerCard`, which eight detail pages render (anime, anime movie, movie,
+  TV show, cartoon, comic, game, H-Game); manga, book, H-Comic and hentai draw
+  their own tracker blocks. It takes its rows as `axes`:
   `GAME_COMPLETION_AXES` by default, and the h-game page passes
   `H_GAME_COMPLETION_AXES` - Completion Level, All Endings, All CG and
   usefulness. The completion axes are columns on the entry: a select for

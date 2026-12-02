@@ -248,11 +248,13 @@ def add_system_option(
     Adds a new dropdown option to the database.
     Does NOT trigger a background Google Sheets backup in V2.
     """
+    # Ignoring case and surrounding spaces, as uq_system_option_value_normalised
+    # does: a 400 here rather than a 500 from the index at commit.
     existing_option = (
         db.query(models.SystemOption)
         .filter(
             models.SystemOption.category == payload.category,
-            models.SystemOption.value == payload.value,
+            models.SystemOption.value_matches(payload.value),
         )
         .first()
     )
@@ -311,12 +313,14 @@ def update_system_option(
         db, admin, models.SystemOption, option_id, "System option not found."
     )
 
-    # Prevent updating to a category+value combination that already exists
+    # Another value of the category spelled the same, ignoring case and
+    # surrounding spaces. The option's own row is excluded, so respelling
+    # "Action" as "ACTION" goes through.
     duplicate_check = (
         db.query(models.SystemOption)
         .filter(
             models.SystemOption.category == payload.category,
-            models.SystemOption.value == payload.value,
+            models.SystemOption.value_matches(payload.value),
             models.SystemOption.system_id != option_id,
         )
         .first()

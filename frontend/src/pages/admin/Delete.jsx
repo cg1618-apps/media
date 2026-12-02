@@ -612,8 +612,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge people");
       }
@@ -673,8 +672,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge characters");
       }
@@ -708,8 +706,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge publishers");
       }
@@ -740,8 +737,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge studios");
       }

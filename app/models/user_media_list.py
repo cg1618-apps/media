@@ -7,8 +7,8 @@ on a detail table before Step 1 and is on none of them after.
 
 The table is wide and null-heavy on purpose. A manga row leaves ep_fin and
 issue_fin null; a game row leaves almost everything null. The alternative -
-nine per-type list tables - turns "this user's list, all types, sorted by
-rating" into a nine-way UNION ALL that grows with every media type added. One
+twelve per-type list tables - turns "this user's list, all types, sorted by
+rating" into a twelve-way UNION ALL that grows with every media type added. One
 wide table with real foreign keys is the better finished system, and the design
 doc records the trade so it is not relitigated.
 

@@ -1,15 +1,7 @@
 """
-uq_person_name / uq_studio_name / uq_person_role must actually fire.
-
-These once also replayed n1u2l3l4s5n6d's COLLAPSE_DUPLICATES against seeded
-duplicates. That step is gone: its window functions partition by
-name_native, a column neither person nor studio still has after
-s1t2u3d4i5o6 and p7n8a9m10e11 renamed it away, so it can only run against
-the pre-reshape schema - and these tests build their database with
-create_all from the CURRENT models, never from Alembic. The scenario it
-covered (a duplicate surviving because the constraint was inert) is now
-prevented outright by the constraints below plus their find-or-create API
-paths, which the tests here do exercise.
+Person and studio names are not unique in the database - Find Duplicates and
+Merge handle two records sharing them - while uq_person_role must fire, and
+the find-or-create API paths must not mint a second row for a known name.
 
 Requires PostgreSQL 15+ (the run's own database). See tests/api/conftest.py.
 """
@@ -24,21 +16,21 @@ from app import models
 # ---------------------------------------------------------------------------
 
 
-def test_two_people_with_the_same_name_and_no_english_name_collide(db_session):
-    """The exact case the plain constraint missed: three name columns NULL."""
-    db_session.add(models.Person(name_en="Dup"))
+def test_two_people_may_hold_the_same_names(db_session):
+    """Two people of one name are two people; Find Duplicates lists them."""
+    db_session.add(models.Person(name_jp="同名"))
     db_session.flush()
-    db_session.add(models.Person(name_en="Dup"))
-    with pytest.raises(IntegrityError):
-        db_session.flush()
+    db_session.add(models.Person(name_jp="同名"))
+    db_session.flush()
+    assert db_session.query(models.Person).filter_by(name_jp="同名").count() == 2
 
 
-def test_two_studios_with_the_same_name_and_no_english_name_collide(db_session):
+def test_two_studios_may_hold_the_same_names(db_session):
     db_session.add(models.Studio(name_en="Dup Studio"))
     db_session.flush()
     db_session.add(models.Studio(name_en="Dup Studio"))
-    with pytest.raises(IntegrityError):
-        db_session.flush()
+    db_session.flush()
+    assert db_session.query(models.Studio).filter_by(name_en="Dup Studio").count() == 2
 
 
 def test_one_person_cannot_hold_the_same_role_and_scope_twice(db_session):
@@ -60,14 +52,6 @@ def test_one_person_cannot_hold_the_same_role_and_scope_twice(db_session):
     )
     with pytest.raises(IntegrityError):
         db_session.flush()
-
-
-def test_a_different_english_name_is_still_a_different_person(db_session):
-    """NULLS NOT DISTINCT must not over-collapse genuinely distinct rows."""
-    db_session.add(models.Person(name_jp="同名", name_en="One"))
-    db_session.add(models.Person(name_jp="同名", name_en="Two"))
-    db_session.flush()
-    assert db_session.query(models.Person).filter_by(name_jp="同名").count() == 2
 
 
 # ---------------------------------------------------------------------------
