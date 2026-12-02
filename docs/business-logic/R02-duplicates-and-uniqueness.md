@@ -25,10 +25,12 @@
 | Record type | Must also be equal |
 | --- | --- |
 | Anime | Franchise, series, airing type, season, main flag, original / remake, special |
-| Anime Movie | Franchise |
-| Movie | Franchise, series |
-| TV Show, Cartoon | Franchise, series, season, main flag |
-| Manga, Book | Franchise, series, main flag |
+| Anime Movie | Franchise, release type |
+| Movie | Franchise, series, main flag, movie type |
+| TV Show | Franchise, series, season, main flag, airing type, region |
+| Cartoon | Franchise, series, season, main flag, airing type |
+| Manga | Franchise, series, main flag, region |
+| Book | Franchise, series, main flag, region, type, version |
 | Comic | Franchise, series; same Comic Vine id counts as a match |
 | Game | Franchise, series, game type, main flag |
 | H-Comic | Franchise, series, region, series number |
@@ -39,7 +41,7 @@
 | Option | Category + value, ignoring case |
 | Person, studio, publisher | Any name equal after folding width, case, spaces |
 
-- Duplicate people, studios, publishers, characters: fixed by Merge (R10)
+- Duplicates fixed by Merge (R10): entries (same type), collections, franchises, series, characters, people, studios, publishers
 
 ## Duplicate warning on Add and Modify: which name is compared
 

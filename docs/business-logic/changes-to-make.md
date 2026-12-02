@@ -16,6 +16,8 @@
 - [ ] **Option value unique per category ignoring case and spaces** (R2): constraint on category + lower(trim(value)), as `uq_system_option_alias_normalised`; replaces `uq_system_option_value`; check existing data first
 - [ ] **Drop the person, studio, publisher name constraints** (R2): `uq_person_name`, `uq_studio_name`, `uq_publisher_name` (four names together) removed; Find Duplicates and Merge remain
 - [ ] **Drop the game copy constraint** (R2): `uq_game_copy_row` removed; one person may hold several copies of a game on one storefront and format; Pull matches a Game Copy row by its id only (the user + game + storefront + format fallback in `app/services/pipelines/pull.py` removed)
+- [ ] **Merge for entries, collections, franchises, series** (R2, R10): fixes their duplicates as people's are; what moves per R10 once decided
+- [ ] **Duplicate key: more fields must be equal** (R2, `app/services/domain/duplicates.py`): Anime Movie + release type; Movie + main flag (`is_main`), movie type; TV Show + airing type, region; Cartoon + airing type; Manga + region; Book + region, type, version
 
 ## Docs
 
