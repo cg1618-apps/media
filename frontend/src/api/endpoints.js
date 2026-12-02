@@ -286,6 +286,16 @@ export const endpoints = {
     tmdbImdbId: (ref) => `/api/person/tmdb-imdb-id?ref=${encodeURIComponent(ref)}`,
   },
 
+  // A media entry's data completeness tier and its Does not exist marks
+  // (app/routers/completeness.py). The field tables stay on the server.
+  completeness: {
+    get: (mediaType, entryId) => `/api/completeness/${mediaType}/${entryId}`,
+    preview: (mediaType, entryId) =>
+      `/api/completeness/${mediaType}/${entryId}/preview`,
+    marks: (mediaType, entryId) =>
+      `/api/completeness/${mediaType}/${entryId}/marks`,
+  },
+
   credits: {
     get: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
     update: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
@@ -574,6 +584,8 @@ export const endpoints = {
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
     checkRemarks: () => "/api/data-control/check/remarks",
+    checkShortOfTier: (tier) =>
+      `/api/data-control/check/short-of-tier?tier=${encodeURIComponent(tier)}`,
     checkEntriesWithoutFranchise: () =>
       "/api/data-control/check/entries-without-franchise",
     checkMusic: () => "/api/data-control/check/music",

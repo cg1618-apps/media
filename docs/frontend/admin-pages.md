@@ -92,7 +92,7 @@ label reference and the RBAC pages — never the catalogue editors.
   endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Entries Without a
-  Franchise, Check & Download Covers, Remove Uncast Characters, Free Games
+  Franchise, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
   With a List Price and Bought Copies Without a List Price. Calculate All's
   toast is the server's `message`, which ends "N entries without a franchise -
   see Entries Without a Franchise." whenever the run counted any. **Sync
@@ -154,6 +154,21 @@ label reference and the RBAC pages — never the catalogue editors.
   type twice over: the server does not list them, and the modal filters with
   `visibleByType` like the two game checks. It is not part of Find
   Duplicates, whose per-type finders skip entries with no franchise.
+  **Data Completeness**, after Entries Without a Franchise, opens a
+  `ListCheckModal` holding `ShortOfTierList`
+  (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
+  Complete, Temporarily complete, Sufficient and Minimum (Complete first),
+  and the media entries `endpoints.dataControl.checkShortOfTier(tier)`
+  (`GET /api/data-control/check/short-of-tier?tier=`) lists for it,
+  refetched on every change of the dropdown. A count line ("3 media entries
+  short of Complete"), then one row per media entry: its name linking to its
+  Modify page in a new tab, its type label and its own tier beside it, and
+  below them one chip per field it still needs for the chosen tier, each with
+  a **Does not exist** button. The button PUTs the media entry's marks plus
+  that field (`endpoints.completeness.marks`); the chip leaves the row, and a
+  row left needing nothing leaves the list. A failed mark is a toast. With
+  none short, the modal says "No media entry is short of <tier>." A gated
+  type's rows are left out twice over, by the server and by `visibleByType`.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -498,6 +513,8 @@ by the bodies. It holds, in order, each piece only on the tabs that have it:
   the tab's form and save with it;
 - **待補充** (`NEEDS_WORK_OWNER_TYPES`: the twelve media types and the three
   tiers) — see "待補充 Needs Work" under each page below;
+- **the data completeness tier** (Modify only, the twelve media types) —
+  see "Data completeness" under /modify below;
 - **the content labels** (`LABELLABLE_TABS`; on Modify, once the open record
   has an id).
 
@@ -1399,6 +1416,31 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   and as its only suggestions) with **Save note**. It saves on its own - ticking PUTs, unticking DELETEs - and never
   through the editor's Save: the mark is its own row, not a column of the
   entry. See [/needs-work](#needs-work-needsworkjsx).
+- **Data completeness.** In the marks section, for the twelve media types
+  (`CompletenessTier.jsx`): the eyebrow **Data completeness**, the tier the
+  media entry would reach on Save as a chip followed by "on Save", and a line
+  naming the next tier up and the fields it still needs ("Sufficient needs
+  MAL Link, Cast"); nothing once Complete. `hooks/useCompleteness.js` reads
+  the stored tier and marks on opening the media entry
+  (`GET /api/completeness/<type>/<id>`) and, 400 ms after the form or the
+  marks last changed, asks for the tier the form would reach
+  (`POST .../preview`, the form read by `lib/completeness.js` for the keys
+  the answer names), so the field tables stay on the server. The editor card
+  sits inside a `CompletenessProvider`
+  (`contexts/CompletenessContext.jsx`), and every field of the type's table
+  that applies to the media entry and holds no value draws a **Does not
+  exist** button beside its label (`MarkButton`, `components/forms/FieldMark.jsx`):
+  a `Field` given a `markKey`, the Cast and Units blocks (`MarkableBlock`),
+  and the Main Sources and Reference Sources labels in `SourcesEditor`. A
+  field whose condition is not met, or that holds a value, draws none.
+  Pressed, the field shows "<label> — does not exist", dashed and greyed, in
+  place of its input, and the button reads **Unmark**. Anime's Season / Part
+  is one field, marked from Season. The marks are the form's until **Save**:
+  `finishEntrySave` PUTs them (`PUT /api/completeness/<type>/<id>/marks`)
+  after the media entry and its credits have saved and before the
+  enrichment, and re-reads the tier after a Save & Replace. A failed marks
+  write leaves the media entry saved and says so in a warning toast. Add has
+  no provider, so no button and no tier.
 - **Other entries in this franchise.** Between the marks section and the
   editor card, a media entry
   in a franchise gets a ribbon of that franchise's other entries of the same

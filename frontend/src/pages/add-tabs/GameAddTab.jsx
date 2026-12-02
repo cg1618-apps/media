@@ -10,6 +10,7 @@
 // GameModifyTab too, so the two pages share one form in the canonical
 // entry-form section order.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import ComboBox from "../../components/forms/ComboBox";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
@@ -99,7 +100,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
     />
   );
   const num = (key, label, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         type="number"
@@ -113,7 +114,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
     </Field>
   );
   const text = (key, label, placeholder, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         aria-label={label}
@@ -124,7 +125,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
     </Field>
   );
   const select = (key, label, values, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <select
         className={selectCls}
         aria-label={label}
@@ -149,7 +150,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Playing Status">
+        <Field markKey="playing_status" label="Playing Status">
           <select
             className={selectCls}
             aria-label="Playing Status"
@@ -165,7 +166,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         {num("hours_played", "Hours Played")}
         {num("achievements_earned", "Achievements Earned")}
         {num("achievements_total", "Achievements Total")}
-        <Field label="Steam Progress Sync" hint="Off: Steam never writes playtime here">
+        <Field markKey="steam_progress_sync" label="Steam Progress Sync" hint="Off: Steam never writes playtime here">
           <select
             className={selectCls}
             aria-label="Steam Progress Sync"
@@ -214,7 +215,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         {select("game_type", "Game Type", GAME_TYPES)}
         {/* A base game only makes sense for a DLC, expansion or bundle -
             ck_games_base_no_parent rejects one on a Base Game row. */}
-        <Field
+        <Field markKey="base_game_id"
           label="Base Game"
           hint={
             f.game_type === "Base Game"
@@ -247,7 +248,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {select("release_status", "Release Status", GAME_RELEASE_STATUSES)}
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
@@ -260,21 +261,21 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         {num("hltb_completionist", "HLTB Completionist", "Hours")}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Platform" hint="Which platform the game is on">
+        <Field markKey="game_platform" label="Platform" hint="Which platform the game is on">
           {tagField(
             "game_platform",
             { kind: "option", category: "Game Platform", scope: "game" },
             "PlayStation, PC...",
           )}
         </Field>
-        <Field label="Mode">
+        <Field markKey="game_mode" label="Mode">
           {tagField(
             "game_mode",
             { kind: "option", category: "Game Mode", scope: "game" },
             "Single player, Co-op...",
           )}
         </Field>
-        <Field label="Combat Mode">
+        <Field markKey="combat_mode" label="Combat Mode">
           {tagField(
             "combat_mode",
             { kind: "option", category: "Combat Mode", scope: "game" },
@@ -294,14 +295,14 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
 
       <SectionHeader icon="fa-tags" title="Genres & Labels" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Genre">
+        <Field markKey="game_genre" label="Genre">
           {tagField(
             "game_genre",
             { kind: "option", category: "Game Genre", scope: "game" },
             "Select or type genre...",
           )}
         </Field>
-        <Field label="Theme">
+        <Field markKey="game_theme" label="Theme">
           {tagField(
             "game_theme",
             { kind: "option", category: "Game Theme", scope: "game" },
@@ -329,13 +330,13 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Picked, never created here: a new company is added on its own
             tab first (lib/gameForm.js). */}
-        <Field label="Developer" hint="An existing studio - add a new one on the Studio tab">
+        <Field markKey="studio" label="Developer" hint="An existing studio - add a new one on the Studio tab">
           {tagField("studio", GAME_STUDIO_SOURCE, "Select developer...", {
             allowNew: false,
             newHint: "No such studio - add it on the Studio tab first",
           })}
         </Field>
-        <Field
+        <Field markKey="publisher"
           label="Publisher"
           hint="An existing game publisher - add a new one on the Publisher tab"
         >
@@ -346,14 +347,14 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         </Field>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Director">
+        <Field markKey="director" label="Director">
           {tagField(
             "director",
             { kind: "person", role: "director", scope: "game" },
             "Select or type director...",
           )}
         </Field>
-        <Field label="Composer">
+        <Field markKey="composer" label="Composer">
           {tagField(
             "composer",
             { kind: "person", role: "composer", scope: "game" },
@@ -378,7 +379,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
       {canOwnCopies && (
         <>
           <SectionHeader icon="fa-box-open" title="Copies" />
-          <Field
+          <Field markKey="copies"
             label="Copies"
             hint="One row per copy owned or wanted — Ownership on the entry is derived from these"
           >
@@ -395,19 +396,21 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
           franchiseId and no malLink, so neither "Import cast from..." nor
           the MAL import is offered: a game's cast is entered here. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="game"
-        entryId={ownerId}
-        value={f.cast}
-        onChange={(rows) => u("cast", rows)}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="game"
+          entryId={ownerId}
+          value={f.cast}
+          onChange={(rows) => u("cast", rows)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       {/* The id, not the link, is what Fill runs on. The public IGDB URL
           carries a slug, so nothing can derive one from the other - both are
           typed, or both come from the picker on the Add page. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field
+        <Field markKey="igdb_id"
           label="IGDB ID"
           hint="Fill Game pulls genres, themes, companies, time-to-beat and the parent game from it — the link alone is not enough"
         >
@@ -424,7 +427,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         {text("igdb_link", "IGDB Link", "https://www.igdb.com/games/elden-ring")}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Steam AppID" hint="Reserved for the Steam sync">
+        <Field markKey="steam_appid" label="Steam AppID" hint="Reserved for the Steam sync">
           <input
             type="number"
             min="0"

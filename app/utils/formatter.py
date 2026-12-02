@@ -156,6 +156,22 @@ def _safe_json(val: Any) -> Any:
         return None
 
 
+def _field_marks_from_sheet(val: Any) -> Optional[dict]:
+    """
+    A media entry's Does not exist marks: the JSON object Backup wrote, kept
+    to its {field: "does_not_exist"} pairs. Anything else - a blank cell, a
+    hand edit that is not an object - restores as no marks rather than
+    aborting the tab.
+    """
+    parsed = _safe_json(val)
+    if not isinstance(parsed, dict):
+        return None
+    marks = {
+        str(k): v for k, v in parsed.items() if v == "does_not_exist"
+    }
+    return marks or None
+
+
 def _uuid_or_none(val: Any) -> Any:
     """
     Strict UUID parse for columns that have no name-resolution fallback.
@@ -912,6 +928,7 @@ def parse_anime_from_sheet(raw: dict) -> dict:
         ),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -960,6 +977,7 @@ def parse_anime_movie_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1004,6 +1022,7 @@ def parse_movie_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1042,6 +1061,7 @@ def parse_tv_show_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1081,6 +1101,7 @@ def parse_cartoon_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1134,6 +1155,7 @@ def parse_manga_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1194,6 +1216,7 @@ def parse_book_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1274,6 +1297,7 @@ def parse_comic_from_sheet(raw: dict) -> dict:
         "label": parse_from_sheet(raw.get("label"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1347,6 +1371,7 @@ def parse_game_from_sheet(raw: dict) -> dict:
         "steam_appid": parse_from_sheet(raw.get("steam_appid"), int),
         "steam_link": parse_from_sheet(raw.get("steam_link"), str),
         "type_slots": _safe_json(raw.get("type_slots")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1417,6 +1442,7 @@ def parse_h_comic_from_sheet(raw: dict) -> dict:
         "h_genre_relation": parse_from_sheet(raw.get("h_genre_relation"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1465,6 +1491,7 @@ def parse_hentai_from_sheet(raw: dict) -> dict:
         "h_genre_relation": parse_from_sheet(raw.get("h_genre_relation"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1581,6 +1608,7 @@ def parse_h_game_from_sheet(raw: dict) -> dict:
         "h_genre_relation": parse_from_sheet(raw.get("h_genre_relation"), str),
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
+        "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }

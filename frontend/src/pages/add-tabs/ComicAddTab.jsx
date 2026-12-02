@@ -47,7 +47,7 @@ const acceptsComicFranchise = (type) =>
 
 function SelectInput({ f, u, name, label, options }) {
   return (
-    <Field label={label}>
+    <Field markKey={name} label={label}>
       <select
         className={selectCls}
         value={f[name] ?? ""}
@@ -120,7 +120,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Reading Status">
+        <Field markKey="reading_status" label="Reading Status">
           <select
             className={selectCls}
             value={f.reading_status ?? ""}
@@ -132,7 +132,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
         <SelectInput f={f} u={u} name="my_rating" label="My Rating" options={MY_RATINGS} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Issues Finished">
+        <Field markKey="issue_fin" label="Issues Finished">
           <input
             className={inputCls}
             type="number"
@@ -143,7 +143,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
             placeholder="0"
           />
         </Field>
-        <Field label="Total Issues" hint="Leave blank if unknown or ongoing">
+        <Field markKey="issue_total" label="Total Issues" hint="Leave blank if unknown or ongoing">
           <input
             className={inputCls}
             type="number"
@@ -159,7 +159,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <SelectInput f={f} u={u} name="comic_type" label="Comic Type" options={COMIC_TYPES} />
-        <Field label="Volume Label" hint="e.g. Vol. 5 (2018)">
+        <Field markKey="volume_label" label="Volume Label" hint="e.g. Vol. 5 (2018)">
           <input
             className={inputCls}
             value={f.volume_label ?? ""}
@@ -178,26 +178,26 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
         />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="end_date"
           label="End Date"
           value={f.end_date}
           onChange={(v) => u("end_date", v)}
         />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Continuity">
+        <Field markKey="continuity" label="Continuity">
           {optionCombo(
             { kind: "option", category: "Comic Continuity", scope: "comic" },
             "continuity",
             "e.g. Earth-616",
           )}
         </Field>
-        <Field label="Era">
+        <Field markKey="era" label="Era">
           {optionCombo(
             { kind: "option", category: "Comic Era", scope: "comic" },
             "era",
@@ -205,7 +205,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
           )}
         </Field>
       </div>
-      <Field label="Events" hint="Marvel events this run is part of">
+      <Field markKey="events" label="Events" hint="Marvel events this run is part of">
         <MultiSelect
           options={getSourceValues(sources, {
             kind: "option",
@@ -230,7 +230,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Writer">
+        <Field markKey="writer" label="Writer">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "person",
@@ -242,7 +242,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
             placeholder="Select or type writer..."
           />
         </Field>
-        <Field label="Artist">
+        <Field markKey="artist" label="Artist">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "person",
@@ -259,14 +259,14 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
         {/* One publisher field, not two: the separate "Publisher TW" was
             defined and never used, and both vocabularies behind them are
             retired - this is a Publisher row now. */}
-        <Field label="Publisher">
+        <Field markKey="publisher" label="Publisher">
           {optionCombo(
             { kind: "publisher", scope: "comic" },
             "publisher",
             "e.g. Marvel",
           )}
         </Field>
-        <Field label="Imprint">
+        <Field markKey="imprint" label="Imprint">
           {optionCombo(
             { kind: "option", category: "Comic Imprint", scope: "comic" },
             "imprint",
@@ -277,7 +277,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-link" title="Read Order" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Read Order" hint="e.g. 1, 1.5, 2">
+        <Field markKey="read_order" label="Read Order" hint="e.g. 1, 1.5, 2">
           <input
             className={inputCls}
             type="number"
@@ -294,7 +294,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
       {/* The id travels as typed on both pages - the save path never derives
           it from the link - so a link-less comic can still carry one. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Comic Vine ID" hint="The volume's Comic Vine id">
+        <Field markKey="comicvine_id" label="Comic Vine ID" hint="The volume's Comic Vine id">
           <input
             className={inputCls}
             type="number"
@@ -305,7 +305,7 @@ export function ComicFormBody({ f, u, sources, ownerId }) {
             placeholder="2127"
           />
         </Field>
-        <Field
+        <Field markKey="comicvine_link"
           label="Comic Vine Link"
           hint="Volume URL — Fill Comic pulls publisher, credits, issue count and the cover from it"
         >

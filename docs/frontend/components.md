@@ -130,6 +130,15 @@ toggled inside a hub does not update the library cache until it goes stale.
   `usePageTitle` does nothing outside a provider, so a page rendered alone in
   a test needs no wrapper; a test of the title mounts `PageTitleProvider`
   inside its router.
+- **`CompletenessContext`** — the Does not exist marks of the media entry
+  open on Modify, provided around the editor card from
+  `hooks/useCompleteness.js`. `useFieldMark(key)` returns
+  `{key, label, marked, toggle}`, or `null` - draw nothing - with no
+  provider, for a key outside the type's table, for a field whose condition
+  the media entry does not meet, and for a field that holds a value and is
+  not marked. `Field` (`markKey`), `MarkableBlock` and `SourcesEditor` read
+  it, so the Add page and every non-entry form draw exactly as without it.
+  See [admin-pages.md](admin-pages.md#modify-modifyjsx).
 - **`RestrictedPrefillContext`** — the form-defaults config, provided by the
   Add and Modify pages, so the Sources editors deep inside each tab prefill
   the names picked on `/defaults`. `usePrefillPicks(mediaType)` returns the
@@ -645,7 +654,12 @@ columns.
   site's 12 px icon.
 - **`components/forms`** — `FormField` (`Field`, the input classes, and
   `SectionHeader`, which carries its title as `data-form-section` so a test
-  can read a form's section order), `ComboBox` (`onSelect(id, label)`;
+  can read a form's section order; a `Field` given `markKey` draws the
+  field's Does not exist button beside its label and, while marked, the
+  greyed mark in place of its input and hint - see `CompletenessContext`),
+  `FieldMark` (`MarkButton`, `MarkedValue` and `MarkableBlock`, the mark for
+  a block that is not one `Field`: Cast, Units), `CompletenessTier` (Modify's
+  tier on Save), `ComboBox` (`onSelect(id, label)`;
   `disabled` makes the input inert and opens no list, `ariaLabel` names the input and `clearLabel` (default "Clear") names the clear button(s); `rankMatches` orders what the typed text matches exact, then prefix, then
   contains, each tier in the order `items` came in — off by default, where
   matches keep the order of `items`; ten results at most, not counting an

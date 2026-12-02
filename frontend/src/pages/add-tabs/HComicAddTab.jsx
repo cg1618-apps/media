@@ -9,6 +9,7 @@
 // an author and an official source on KR - so until a region is chosen only
 // the fields both regions share are offered.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import FamilyLineageFields from "../../components/forms/FamilyLineageFields";
 import {
@@ -67,7 +68,7 @@ function Options({ values }) {
 export function HComicRegionField({ f, u, onRegion = u }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <Field label="Serialization Status">
+      <Field markKey="serialization_status" label="Serialization Status">
         <select
           className={selectCls}
           aria-label="Serialization Status"
@@ -77,7 +78,7 @@ export function HComicRegionField({ f, u, onRegion = u }) {
           <Options values={H_COMIC_SERIALIZATION_STATUSES} />
         </select>
       </Field>
-      <Field
+      <Field markKey="region"
         label="Region"
         required
         hint="JP counts pages, KR counts chapters - the rest of the form follows"
@@ -119,7 +120,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
     />
   );
   const num = (key, label, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         type="number"
@@ -133,7 +134,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const select = (key, label, values) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -160,7 +161,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Reading Status">
+        <Field markKey="reading_status" label="Reading Status">
           <select
             className={selectCls}
             aria-label="Reading Status"
@@ -185,12 +186,12 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
         />
-        <ReleaseDateInput label="End Date" value={f.end_date} onChange={(v) => u("end_date", v)} />
+        <ReleaseDateInput markKey="end_date" label="End Date" value={f.end_date} onChange={(v) => u("end_date", v)} />
       </div>
       {shows("ch_behind") && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -205,7 +206,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
               // Derived while a hentai adapts this h-comic: the server refuses
               // any other value, and the payload leaves it out
               // (hComicFieldsPayload), so it is shown, not offered.
-              <Field
+              <Field markKey="animation_status"
                 label="Animation Status"
                 hint="Derived from a linked hentai adaptation - remove the relation to set it by hand"
               >
@@ -227,21 +228,21 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-tags" title="Genres" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Genre Plot">
+        <Field markKey="h_genre_plot" label="Genre Plot">
           {tagField(
             "h_genre_plot",
             { kind: "option", category: "H Genre Plot", scope: "h-comic" },
             "Select or type genre..."
           )}
         </Field>
-        <Field label="Genre Appearance">
+        <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField(
             "h_genre_appearance",
             { kind: "option", category: "H Genre Appearance", scope: "h-comic" },
             "Select or type genre..."
           )}
         </Field>
-        <Field label="Genre Relation">
+        <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField(
             "h_genre_relation",
             { kind: "option", category: "H Genre Relation", scope: "h-comic" },
@@ -261,14 +262,14 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Club" hint="A person holding the Club role, quick-created if new">
+        <Field markKey="club" label="Club" hint="A person holding the Club role, quick-created if new">
           {tagField(
             "club",
             { kind: "person", role: "club", scope: "h-comic" },
             "Select or type club..."
           )}
         </Field>
-        <Field label="繪師" hint="The artists">
+        <Field markKey="illustrator" label="繪師" hint="The artists">
           {tagField(
             "illustrator",
             { kind: "person", role: "illustrator", scope: "h-comic" },
@@ -278,7 +279,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
       </div>
       {shows("author") && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field label="Author">
+          <Field markKey="author" label="Author">
             {tagField(
               "author",
               { kind: "person", role: "author", scope: "h-comic" },
@@ -292,14 +293,16 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
           cast is saved through PUT /api/casting/h-comic/{id} once the entry
           exists, never as part of the entry payload. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="h-comic"
-        value={f.cast}
-        onChange={(v) => u("cast", v)}
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="h-comic"
+          value={f.cast}
+          onChange={(v) => u("cast", v)}
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+        />
+      </MarkableBlock>
 
       {/* The MAL id is not typed in: the Autofill route derives it from the
           link, and Tenrai fills the serialization status, the dates, the
@@ -307,7 +310,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
           are blank. */}
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="MAL Link">
+        <Field markKey="mal_link" label="MAL Link">
           <input
             className={inputCls}
             type="url"
@@ -328,7 +331,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
         </Field>
       </div>
       {shows("original_source") && (
-        <Field label="Official Source" hint="Where the work is officially serialised">
+        <Field markKey="original_source" label="Official Source" hint="Where the work is officially serialised">
           {tagField(
             "original_source",
             { kind: "option", category: "Platform", scope: "h-comic", usage: "origin" },

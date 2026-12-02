@@ -281,6 +281,7 @@ FK up to [the `media` supertable](#the-media-supertable).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, and the FK up to `media` |
 | `media_type` | String | no | per table | Constant discriminator, pinned by `ck_<table>_media_type` |
+| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)). Not part of the entry's API response - `/api/completeness` reads and writes it. |
 | `created_at` / `updated_at` | DateTime | yes | now | Catalogue timestamps. The list row has its own pair. |
 
 **Four columns are NOT here any more.** `public_id`, `cover_image_file`,

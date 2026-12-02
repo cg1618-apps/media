@@ -7,6 +7,7 @@
 // movie already in the catalogue, the MAL search links the new entry to its
 // MAL record. An anime movie has a franchise but no series.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import EntryNameFields from "../../components/forms/EntryNameFields";
@@ -61,7 +62,7 @@ export function setReleaseType(f, u, value) {
  */
 export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
   const select = (key, label, options) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -78,7 +79,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const tags = (key, label, source, placeholder, attrs) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <MultiSelect
         options={getSourceValues(sources, source)}
         value={f[key]}
@@ -97,7 +98,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className={ROW3}>
-        <Field label="Watching Status">
+        <Field markKey="watching_status" label="Watching Status">
           <select
             className={selectCls}
             aria-label="Watching Status"
@@ -108,7 +109,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}
-        <Field label="Paused at">
+        <Field markKey="time_fin" label="Paused at">
           <input
             className={inputCls}
             type="text"
@@ -123,7 +124,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className={ROW3}>
         {select("release_status", "Release Status", FILM_RELEASE_STATUSES)}
-        <Field label="Release Type">
+        <Field markKey="release_type" label="Release Type">
           <select
             className={selectCls}
             aria-label="Release Type"
@@ -137,7 +138,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
             ))}
           </select>
         </Field>
-        <Field label="Runtime (min)">
+        <Field markKey="length_min" label="Runtime (min)">
           <input
             className={inputCls}
             type="number"
@@ -152,7 +153,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
       <div className={ROW2}>
         {f.release_type === ANIME_MOVIE_ONA ? (
           // One date, written to both columns.
-          <ReleaseDateInput
+          <ReleaseDateInput markKey="release_date_jp"
             label="Release Date"
             value={f.release_date_jp || f.release_date_tw}
             onChange={(v) => {
@@ -162,12 +163,12 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
           />
         ) : (
           <>
-            <ReleaseDateInput
+            <ReleaseDateInput markKey="release_date_jp"
               label="Release Date JP"
               value={f.release_date_jp}
               onChange={(v) => u("release_date_jp", v)}
             />
-            <ReleaseDateInput
+            <ReleaseDateInput markKey="release_date_tw"
               label="Release Date TW"
               value={f.release_date_tw}
               onChange={(v) => u("release_date_tw", v)}
@@ -211,18 +212,20 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
           PUT /api/casting/anime-movie/{id} - never part of the entry
           payload. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="anime-movie"
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-        value={f.cast}
-        onChange={(rows) => u("cast", rows)}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="anime-movie"
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+          value={f.cast}
+          onChange={(rows) => u("cast", rows)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className={ROW2}>
-        <Field label="MAL ID">
+        <Field markKey="mal_id" label="MAL ID">
           <input
             className={inputCls}
             type="number"
@@ -232,7 +235,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
             placeholder="e.g. 5114"
           />
         </Field>
-        <Field label="MAL Link">
+        <Field markKey="mal_link" label="MAL Link">
           <input
             className={inputCls}
             type="url"

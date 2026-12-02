@@ -58,6 +58,9 @@ import BookModifyTab from "../modify-tabs/BookModifyTab";
 import ComicModifyTab from "../modify-tabs/ComicModifyTab";
 import GameModifyTab from "../modify-tabs/GameModifyTab";
 import FranchiseRibbon from "../../components/forms/FranchiseRibbon";
+import CompletenessTier from "../../components/forms/CompletenessTier";
+import { CompletenessProvider } from "../../contexts/CompletenessContext";
+import { useCompleteness } from "../../hooks/useCompleteness";
 import HComicModifyTab from "../modify-tabs/HComicModifyTab";
 import { H_COMIC_FRANCHISE_TYPE } from "../add-tabs/HComicAddTab";
 import HGameModifyTab from "../modify-tabs/HGameModifyTab";
@@ -476,6 +479,23 @@ export default function Modify() {
     comic: [ccmf, setCcmf],
     game: [cgmf, setCgmf],
   };
+  // The data completeness tier and the Does not exist marks of the media
+  // entry open in the editor - the twelve media types, not the groups or
+  // the options (hooks/useCompleteness.js).
+  const completenessForm = {
+    ...Object.fromEntries(
+      Object.entries(labelForms).map(([type, [form]]) => [type, form]),
+    ),
+    "h-comic": chcf,
+    "h-game": chgf,
+    hentai: chtf,
+  }[editingType];
+  const completeness = useCompleteness(
+    completenessForm ? editingType : null,
+    editorOpen && completenessForm ? editingItem?.system_id : null,
+    completenessForm,
+  );
+
   const { editLabels, syncUpdater } = useLabelTagSync({
     mediaType: editingType,
     forms: labelForms,
@@ -637,14 +657,29 @@ export default function Modify() {
     updated,
     { replace, setForm, toForm, successMessage = "Update successful." },
   ) {
+    // The form's Does not exist marks, once the media entry and everything
+    // saved with it are in: a field that now holds a value loses its mark.
+    let marksFailed = false;
+    try {
+      await completeness.saveMarks(mediaType, updated.system_id);
+    } catch {
+      marksFailed = true;
+    }
     const result = replace ? await enrichEntry(mediaType, updated.system_id) : null;
     const item = result?.entry ?? updated;
     setEditingItem(item);
     setForm((prev) => toForm(item, prev));
     loadCreditsIntoForm(mediaType, item.system_id, setForm);
+    // Replace may have filled a marked field, which clears its mark.
+    if (result) completeness.reload();
     window.scrollTo(0, 0);
-    if (result) showEnrichToast(showToast, result, "Update and enrichment successful.");
-    else showToast("success", successMessage);
+    if (marksFailed) {
+      showToast("warning", "Saved, but its Does not exist marks failed to save.");
+    } else if (result) {
+      showEnrichToast(showToast, result, "Update and enrichment successful.");
+    } else {
+      showToast("success", successMessage);
+    }
   }
 
   const ua = syncUpdater("anime", (k, v) => setAf((p) => ({ ...p, [k]: v })));
@@ -2984,6 +3019,7 @@ export default function Modify() {
         activeTab !== "identity" &&
         activeTab !== "alias" && (
         <form onSubmit={handleSave}>
+        <CompletenessProvider value={completeness.contextValue}>
           <div className="flex items-center gap-3 mb-5">
             <button
               type="button"
@@ -3011,6 +3047,9 @@ export default function Modify() {
                 ownerType={editingType}
                 ownerId={editingItem.system_id}
               />
+            )}
+            {completenessForm && (
+              <CompletenessTier answer={completeness.answer} />
             )}
             {LABELLABLE_TABS.includes(editingType) && editingItem?.system_id && (
               <ContentLabelPicker
@@ -3312,6 +3351,7 @@ export default function Modify() {
                   : "Save Changes"}
             </button>
           </div>
+        </CompletenessProvider>
         </form>
       )}
 

@@ -19,6 +19,7 @@ from app.models.media import Media
 from app.models.user_media_list import UserMediaList
 from app.routers._patching import apply_column_patch
 from app.schemas.image_focus import coerce_image_focus
+from app.services.domain.completeness import clear_filled_marks
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
@@ -440,6 +441,8 @@ def make_media_router(spec) -> APIRouter:
         _resolve_parents(db, entry)
         if spec.pre_commit_hook:
             spec.pre_commit_hook(db, entry)
+        # A value typed into a field marked Does not exist clears the mark.
+        clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
@@ -476,6 +479,7 @@ def make_media_router(spec) -> APIRouter:
             )
 
         _write_list(db, entry, personal, viewer, complete_on_total=True)
+        clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
