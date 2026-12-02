@@ -43,9 +43,12 @@
 
 ## Which series an entry is saved into
 
-- Series picked from the list → that series
-- Series name typed, not picked → matched against every series' EN, CN and each Alt piece, ignoring case, in any franchise
-- No match → entry saved with no series; the server never creates a series for an entry
+- Entry's franchise resolved first; the series always within it
+- Series picked from the list → that series; refused if it belongs to another franchise
+- Series name typed, not picked → matched within the entry's franchise only: EN, CN and each Alt piece, ignoring case
+- No match → new series created under the entry's franchise, typed text as its name; every type with a series, on every path (Add, Modify, Pull)
+    - The form asks first (series dialog, P1)
+- Series box blank → no series
 
 ## Where series and franchises sit
 
@@ -67,11 +70,9 @@
 | Entry's franchise cell (not Anime) | Name in the entry's family; blank → entry's own names | Franchise created, typed for the type |
 | Anime's franchise cell, any other franchise name | Name | Skipped, not reported |
 | Franchise's collection | Name | Kept uncollected |
-| Series name | Name | Skipped, not reported |
+| Entry's series cell | Name, within the entry's franchise | Series created under that franchise |
 
 ## Found while checking
 
 1. **Franchise type tokens not checked**: any text stored; only the family is checked — rec: refuse tokens outside the franchise-type list
-2. **Series not tied to the entry's franchise on the server**: picked by id or matched by name across every series; only the browser refuses a mismatch — rec: server refuses a series of another franchise; typed name matched within the entry's franchise only
-3. **Typed series, blank franchise** (Movie / TV Show on Add, any type on Modify): series filed under a franchise from its own names in any family, or a new Anime one; entry filed separately by its own names — the two can differ, the series can land in the restricted family — rec: one resolution: entry's franchise first, series created under it
-4. **New series typed Anime by default**: Modify's Series tab and the server fallback — rec: type from the series' entries; none → no type
+2. **New series typed Anime by default**: Modify's Series tab and the server fallback — rec: type from the series' entries; none → no type

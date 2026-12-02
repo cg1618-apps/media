@@ -5,6 +5,7 @@
 - [ ] **Unused code still in the app**: unused airing-type order, H-Comic franchise check, entry-franchise lookup (docs already list two as dead) — rec: delete, with their doc rows
 - [ ] **Entry needs at least one name on the server** (R4): refuse an entry with every name blank on Add, Modify and any direct save, as people / companies already are; Pull reports and skips such a row; drop the "(unnamed …)" search-name fallback and the "Unknown Title" display once no such entry can exist (check existing data first)
 - [ ] **Check "Entries without a franchise"** (R1, P3): Control Center check listing entries with no franchise, linking to Modify; count in Calculate All's report; franchise delete with Cascade Delete unticked says how many entries it leaves without one (P1)
+- [ ] **Series within the entry's franchise, created when new** (R1): entry's franchise resolved first; series picked from another franchise refused (422); typed series name matched within the entry's franchise only (EN, CN, Alt pieces, ignoring case); no match → series created under that franchise, typed text as its name — every type with a series, on Add, Modify and Pull (Pull no longer skips the row); blank → no series
 
 ## Docs
 

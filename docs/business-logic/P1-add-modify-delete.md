@@ -54,7 +54,7 @@
 - New franchise typed → no existing series offered; a new one can be typed
 - Franchise blank → Series box lists the series of every franchise the picker lists; picking one fills in its franchise
 - Re-picking or retyping the franchise clears the series
-- Save refused when the franchise is new but the series is an existing one ("That series belongs to another franchise"); checked in the browser only, not on the server
+- Save refused when the franchise is new but the series is an existing one ("That series belongs to another franchise"); the server refuses it too (R1)
 - Entry counts in the pickers: only entries the viewer can see
 - Series tab, parent franchise of a new series: on Add picked from the list; on Modify picked or typed
 
