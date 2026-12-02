@@ -34,9 +34,10 @@ A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in c
   write the form and nothing else; no source is asked inside the save
   request. A person's or character's Modify "Save" fetches nothing either,
   and its "Save & Replace" saves, then calls the entity's
-  `POST /api/<kind>/{id}/autofill`. Their Add create, and a studio's create
-  and save, still run the MAL or TMDB fill inside the request - see
-  [Tenrai](tenrai.md).
+  `POST /api/<kind>/{id}/autofill`. Their Add create still runs the MAL fill
+  (and, for a person, then TMDB's) inside the request. A studio's create runs
+  the MAL fill, and a studio's save runs it only while a column it fills is
+  blank (`has_missing_values_studio`) - see [Tenrai](tenrai.md).
 - **Add, and Modify's "Save & Replace"**, ask afterwards, from the page: the
   entry is saved, then its cover, credits, tags and cast, and only then is the
   single-entry Replace (`POST /api/data-control/replace/<type>/<id>`, the same

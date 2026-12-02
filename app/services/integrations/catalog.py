@@ -1,48 +1,38 @@
 """
-What each external API actually writes, per media type - as data.
+What each external API writes, per media type - as data.
 
 The question this answers is the one a Fill or Replace run raises: I pointed
-the pipeline at Tenrai, so what did it just change? Two different answers hide
-behind that, and they are the reason the catalog exists:
+the pipeline at Tenrai, so what did it just change? Two answers, kept apart:
 
   * Per FIELD - the write rule. Nearly every column is fill-only, written only
-    when it is None. A few are overwritten on every run, and the set is
-    deliberately small and shaped, not arbitrary: the ratings and ranks
-    (mal_rating, mal_rank, imdb_rating, imdb_series_rating and AniList's
-    three), the Metacritic score, the two personal-progress columns
+    when it is empty, by Fill and Replace alike, so a pipeline never rewrites
+    something a person typed by hand. Thirteen are `overwrite`: the ratings
+    and ranks (mal_rating, mal_rank, imdb_rating, imdb_series_rating and
+    AniList's three), the Metacritic score, the two personal-progress columns
     (hours_played, achievements_earned) and HowLongToBeat's three completion
-    times. Those ARE "what gets replaced" -
-    everything else stays fill-only, so a pipeline never rewrites
-    something a person typed by hand. The two progress columns carry extra
-    guards on top of being overwrite fields: steam_progress_sync=False skips
-    both outright, and a zero or unknown value never overwrites a real one -
-    see autofill_game_from_steam.
+    times. Replace rewrites those; Fill writes them only where empty. The two
+    progress columns carry extra guards - see autofill_game_from_steam.
   * Per MEDIA TYPE - which pipelines exist at all. Comic, Studio, both Person
     pipelines and Character have no bulk Replace; Comic is out of Fill All
-    to protect its hourly quota. Game's Replace runs every source, IGDB's
-    columns fill-only - nothing in an IGDB record drifts, but it can supply
-    the appid Steam keys off.
+    to protect its hourly budget.
 
-Note what Replace is NOT: a different set of writes. `apply_single_replace_*`
-in post_processing.py calls the same `autofill_*` function Fill calls. Fill and
-Replace differ in which entries they select - Fill takes entries with
-something missing, Replace takes every entry carrying an external id - and in
-two arguments: Fill writes MAL's, AniList's and IMDb's ratings and ranks,
-Steam's Metacritic score and progress, and HowLongToBeat's times only where
-the entry has none, and the bulk Replace never rewrites an anime movie's
-release_type. Those exceptions are in each write's note, so this module still
-records one rule per field. The alias-resolved tags are the one rule that is
-itself two (alias-tag): Fill adds them only to a blank field, Replace beside
-what is there. Movie, TV Show and Cartoon also differ in when
-each source is asked at all: outside the bulk Replace, TMDB and OMDb are asked
-only while they have an empty field to fill ("as-needed").
+Replace is not a different set of writes: `apply_single_replace_*` in
+post_processing.py calls the same `autofill_*` function Fill calls. The two
+differ in which entries they select (Fill: something missing; Replace: every
+entry carrying an external id or link), in the overwrite rule above, and in
+the alias-resolved tags (alias-tag: Fill tags only a blank field, Replace adds
+beside what is there). The remaining exceptions sit in a write's note or a
+media type's note: an anime movie's release_type is never written by the bulk
+Replace, and outside the bulk Replace TMDB and OMDb are asked only while they
+have an empty field to fill (as-needed). When each action asks a source is
+WHEN_ASKED.
 
 Hand-authored, because the rules are imperative code in
 app/services/domain/autofill.py and there is nothing to derive them from. The
-pipeline flags below are the exception - they are read off PIPELINES at
-request time, never re-typed here. tests/api/test_external_api_catalog.py
-guards the rest against drift: media keys against PIPELINES, column names
-against the model, source keys against these client modules.
+pipeline flags are the exception - they are read off PIPELINES at request
+time, never re-typed here. tests/api/test_external_api_catalog.py guards the
+rest against drift: media keys against PIPELINES, column names against the
+model, source keys against the client modules.
 
 Served read-only to admins at GET /api/constants/external-apis and rendered by
 frontend/src/pages/admin/ExternalApis.jsx. The prose version, with the mapping
@@ -58,26 +48,26 @@ from dataclasses import dataclass
 # A write's rule: when the value actually lands. Only "overwrite" can change
 # something that is already there; every other rule leaves existing data alone.
 WRITE_RULES: dict[str, str] = {
-    "fill-only": "Written only when the column is empty. A second run changes nothing.",
+    "fill-only": "Written only when the column is empty, by Fill and Replace alike.",
     "overwrite": (
-        "Rewritten whenever the API returns a value. This is what Replace is "
-        "for; the note says where Fill writes it only when empty."
+        "Replace rewrites it with what the source returns; Fill writes it only "
+        "when empty. A source with no value never blanks a stored one."
     ),
     "conditional": "Fill-only, plus a further gate - the note says which.",
     "if-absent": (
-        "A credit, tag or source row added only when the entry has none of that "
+        "A credit or source row added only when the entry has none of that "
         "kind yet. Existing rows are never edited or removed."
     ),
     "if-empty": (
-        "An image downloaded only when the entry has no file yet. Done last, so "
-        "a failed download cannot cost the cheap columns."
+        "An image downloaded only when the entry has none, or its own "
+        "download is gone from disk. An upload is never replaced."
     ),
     "alias-tag": (
         "A tag resolved through the alias layer, for the entry's own media "
         "type, from the source value recorded against the entry. Fill adds it "
         "only to a field holding no tag; Replace adds it beside what is there "
         "and never removes one. A value no alias resolves is pending on Alias "
-        "Review and tags nothing."
+        "Review, a blocked one is dropped, and neither tags anything."
     ),
     "never": "Fetched and mapped, but deliberately not stored. The note says why.",
 }
@@ -85,7 +75,7 @@ WRITE_RULES: dict[str, str] = {
 # Where a write lands.
 WRITE_TARGETS: dict[str, str] = {
     "column": "a column on the entry's own table",
-    "image": "a cover or logo in Google Cloud Storage, keyed on the entry",
+    "image": "a cover, photo or logo file under static/covers/, keyed on the entry",
     "credit": "a media_credit row",
     "tag": "a media_tag row",
     "source": "a media_source row",
@@ -99,15 +89,52 @@ COLUMN_TARGETS: frozenset[str] = frozenset({"column", "image"})
 # How a media type's sources relate to each other.
 COMBINATIONS: dict[str, str] = {
     "single": "One source.",
-    "merged": "Both are fetched for every entry and their results merged.",
+    "merged": "Every source the entry has an id for is asked, and each writes its own fields.",
     "as-needed": (
-        "Each is asked only while it has an empty field to fill; the bulk "
-        "Replace asks both for every entry."
+        "Outside the bulk Replace, TMDB is asked only while a field it fills is "
+        "empty or its genres were never recorded, and OMDb only while an IMDb "
+        "rating is empty. The bulk Replace asks both for every entry, OMDb "
+        "within its daily quota."
     ),
     "either-or": (
         "One or the other per entry, never both - the routing note says which."
     ),
 }
+
+# When each action asks a source, and what it does with a failure. Every
+# source's own exceptions are in its media type's note and the service table.
+WHEN_ASKED: tuple[tuple[str, str], ...] = (
+    (
+        "Save",
+        "Add's create and Modify's Save write the form and fetch nothing. A "
+        "studio's create and save (while a column MAL fills is blank), and a "
+        "person's or character's create, fill from MAL and TMDB inside the "
+        "request.",
+    ),
+    (
+        "Autofill & update",
+        "One entry, every source: the single Replace. The Add page and "
+        "Modify's Save & Replace call it after the save, so a source's credits "
+        "land after the form's. A failed source leaves the rest written and "
+        "answers a yellow warning.",
+    ),
+    (
+        "Fill",
+        "Entries with something missing; writes only into empty fields, the "
+        "overwrite fields included. A failed source counts the entry failed in "
+        "the log, and the other sources' writes are kept.",
+    ),
+    (
+        "Replace",
+        "Every entry carrying the source's id or link; rewrites the overwrite "
+        "fields. Failures are counted as in Fill.",
+    ),
+    (
+        "Download missing covers",
+        "Every entry with no cover file on disk, uploads aside: the type's "
+        "cover sources in order until one lands. Writes the cover only.",
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -188,7 +215,7 @@ SERVICES: dict[str, Service] = {
         auth="OMDB_API_KEY",
         rate_limit=(
             "1000 / Taipei day, counted in the database; a spent day skips "
-            "the ratings and never waits"
+            "the ratings without failing the entry, and never waits"
         ),
         docs_anchor="omdb",
     ),
@@ -198,7 +225,10 @@ SERVICES: dict[str, Service] = {
         module="app.services.integrations.comicvine",
         base_url="https://comicvine.gamespot.com/api",
         auth="COMICVINE_API_KEY",
-        rate_limit="200 / hour - Fill stops when the budget is gone",
+        rate_limit=(
+            "200 / hour; Fill stops when it is spent, and a single Replace "
+            "skips Comic Vine with a warning"
+        ),
         docs_anchor="comic-vine",
     ),
     "openlibrary": Service(
@@ -228,9 +258,13 @@ SERVICES: dict[str, Service] = {
         base_url="https://store.steampowered.com/api (+ api.steampowered.com)",
         auth=(
             "none for the storefront; STEAM_API_KEY + STEAM_ID for playtime "
-            "and achievements earned"
+            "and achievements earned; STEAM_ENABLED=false stops both"
         ),
-        rate_limit="~200 requests / 5 minutes per IP, observed not documented",
+        rate_limit=(
+            "~200 storefront requests / 5 minutes per IP, observed not "
+            "documented; Fill and Replace stop when the window is spent, and a "
+            "single Replace skips Steam with a warning"
+        ),
         docs_anchor="steam",
     ),
     "dlsite": Service(
@@ -256,23 +290,24 @@ SERVICES: dict[str, Service] = {
     ),
 }
 
-# A missing key is never fatal: the client logs and returns None, so the run
-# simply fills nothing from that source.
+# A missing key is never fatal: the client returns nothing, and the autofill
+# reports that source as unavailable while the others still write.
 KEY_MISSING_BEHAVIOUR = (
-    "A missing key is never fatal. The client logs "
-    '"<NAME> environment variable is not set." and returns nothing, so the run '
-    "fills nothing from that source and moves on."
+    "A missing key is never fatal: the other sources still write, and the "
+    'source is reported as "unavailable" - a run counts the entry failed, a '
+    "single action warns. Steam's storefront needs no key; without "
+    'STEAM_API_KEY and STEAM_ID it reports "Web API credentials not set" '
+    "whenever it would read playtime or achievements."
 )
 
 # ---------------------------------------------------------------------------
 # The coverage, per media type
 # ---------------------------------------------------------------------------
 
-# MAL's score and rank: Replace rewrites them, Fill writes them only when
-# empty.
+# MAL's score and rank.
 _MAL_SCORES = (
-    Write("mal_rating", "column", "overwrite", "Fill writes it only when empty"),
-    Write("mal_rank", "column", "overwrite", "Fill writes it only when empty"),
+    Write("mal_rating", "column", "overwrite"),
+    Write("mal_rank", "column", "overwrite"),
 )
 
 # Manga's and book's one link: the Twitter row, without the Official site.
@@ -280,21 +315,17 @@ _TENRAI_TWITTER = Write(
     "Twitter",
     "source",
     "if-absent",
-    "a reference media_source row: the first twitter.com or x.com link",
+    "a reference row: the first twitter.com or x.com link",
 )
 
-# Tenrai returns an anime's links in one list; the two the app keeps become
-# media_source reference rows rather than columns.
 # MAL's genres, explicit genres and themes, recorded per entry and resolved
-# through the alias layer. They land in Genre Main on first review; an alias
-# may send a value to Genre Sub or Label instead.
+# through the alias layer into whichever field the alias points at.
 _MAL_GENRE_TAGS = tuple(
     Write(
         field,
         "tag",
         "alias-tag",
-        "from MAL's genres, explicit_genres and themes (not demographics), "
-        "through the alias layer",
+        "MAL's genres, explicit genres and themes (not demographics)",
     )
     for field in ("genre_main", "genre_sub", "label")
 )
@@ -305,24 +336,25 @@ _TMDB_GENRE_TAGS = tuple(
         field,
         "tag",
         "alias-tag",
-        "from TMDB's genres (the show's, for a season or an episode), through "
-        "the alias layer; TMDB is also asked when they were never recorded",
+        "TMDB's genres; the show's, for a season or an episode",
     )
     for field in ("genre_main", "genre_sub", "label")
 )
 
+# Tenrai returns an anime's links in one list; the two the app keeps become
+# media_source reference rows rather than columns.
 _TENRAI_LINKS = (
     Write(
         "Official site",
         "source",
         "if-absent",
-        "a reference media_source row, from Tenrai's external links",
+        "a reference row: the first link whose name contains Official",
     ),
     Write(
         "Twitter",
         "source",
         "if-absent",
-        "a reference media_source row; matched on twitter.com or x.com",
+        "a reference row: the first twitter.com or x.com link",
     ),
 )
 
@@ -332,18 +364,15 @@ _METACRITIC_LINK = Write(
     "Metacritic",
     "source",
     "if-absent",
-    "a reference media_source row: appdetails' metacritic.url, without its "
-    "tracking query and with the legacy platform segment dropped",
+    "a reference row: appdetails' metacritic.url, as the page it redirects to",
 )
 _HLTB_LINK = Write(
     "HowLongToBeat",
     "source",
     "if-absent",
-    "a reference media_source row: the game page of the one search result "
-    "whose name matches exactly, the release year breaking a tie; nothing "
-    "when the search fails or is ambiguous. A miss is stamped on the entry "
-    "(hltb_missed_at): Fill does not repeat it, a bulk Replace, Autofill and "
-    "Save & Replace do",
+    "a reference row: the one search result whose name matches exactly, the "
+    "release year breaking a tie. A miss is stamped on the entry "
+    "(hltb_missed_at): Fill skips it, Replace searches again",
 )
 
 # HowLongToBeat's three times, off the same search result as the link. An
@@ -353,21 +382,10 @@ _HLTB_TIMES = (
         "hltb_main",
         "column",
         "overwrite",
-        "comp_main, seconds to hours; a 0 is no data and never written; Fill "
-        "writes it only when empty",
+        "comp_main, in hours; a 0 is no data and never written",
     ),
-    Write(
-        "hltb_main_extra",
-        "column",
-        "overwrite",
-        "comp_plus (main + extras), as hltb_main; Fill writes it only when empty",
-    ),
-    Write(
-        "hltb_completionist",
-        "column",
-        "overwrite",
-        "comp_100, as hltb_main; Fill writes it only when empty",
-    ),
+    Write("hltb_main_extra", "column", "overwrite", "comp_plus (main + extras), as hltb_main"),
+    Write("hltb_completionist", "column", "overwrite", "comp_100, as hltb_main"),
 )
 
 # Identical on all four AniList-covered types: same three columns, same
@@ -377,27 +395,77 @@ _ANILIST_WRITES = (
         "anilist_rating",
         "column",
         "overwrite",
-        "AniList averageScore, an integer 0-100; a null never blanks a value; "
-        "Fill writes it only when empty",
+        "averageScore, an integer 0-100",
     ),
-    Write(
-        "anilist_rank",
-        "column",
-        "overwrite",
-        "the all-time RATED ranking; Fill writes it only when empty",
-    ),
+    Write("anilist_rank", "column", "overwrite", "the all-time RATED ranking"),
     Write(
         "anilist_popularity_rank",
         "column",
         "overwrite",
-        "the all-time POPULAR ranking; Fill writes it only when empty",
+        "the all-time POPULAR ranking",
     ),
     Write(
         "AniList",
         "source",
         "if-absent",
-        "a reference media_source row, from AniList's own siteUrl - MAL does "
-        "not publish an AniList link",
+        "a reference row, from AniList's own siteUrl",
+    ),
+)
+
+# A TV show and a cartoon: one season, one film or one episode, depending on
+# the path the entry takes (the media type's note says which). TMDB's writes
+# are fill-only on every path.
+_SEASON_ENTRY_TMDB_WRITES = (
+    *_TMDB_GENRE_TAGS,
+    Write(
+        "release_date",
+        "column",
+        "fill-only",
+        "the season's air date, the film's release date, or the episode's",
+    ),
+    Write(
+        "ep_total",
+        "column",
+        "conditional",
+        "season path only, and skipped when the season reports zero episodes",
+    ),
+    Write(
+        "runtime_min",
+        "column",
+        "fill-only",
+        "the season's most common episode runtime (else the show's), the "
+        "film's, or the episode's when TMDB has one",
+    ),
+    Write(
+        "airing_status",
+        "column",
+        "fill-only",
+        "derived from the dates on the season and movie paths; the episode "
+        "path writes none",
+    ),
+    Write(
+        "cover_image_file",
+        "image",
+        "if-empty",
+        "the season's poster (else the show's), the film's, or an episode's "
+        "show's",
+    ),
+)
+
+_SEASON_ENTRY_OMDB_WRITES = (
+    Write(
+        "imdb_rating",
+        "column",
+        "overwrite",
+        "on the season path the season's own - the mean of its rated "
+        "episodes, or with none rated the show's when it has one season; on "
+        "the other paths the title's",
+    ),
+    Write(
+        "imdb_series_rating",
+        "column",
+        "overwrite",
+        "season path only: the show's rating, every season of it alike",
     ),
 )
 
@@ -465,7 +533,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="mal_id",
         combination="merged",
         requests_per_entry="1 Tenrai + a 1/50 share of an AniList batch",
-        note="Same Tenrai anime record as Anime, read for fewer columns.",
+        note="The same Tenrai anime record as Anime, read for fewer columns.",
         sources=(
             SourceBlock(
                 source="tenrai",
@@ -527,8 +595,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="as-needed",
         requests_per_entry="up to 3: 2 TMDB, 1 OMDb",
         note=(
-            "Fill selects only movies with an IMDb id. A spent OMDb quota "
-            "skips the rating without failing the entry."
+            "Keyed on the IMDb id, through TMDB's Find. A spent OMDb quota skips "
+            "the rating without failing the entry."
         ),
         sources=(
             SourceBlock(
@@ -561,8 +629,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "imdb_rating",
                         "column",
                         "overwrite",
-                        "the one thing TMDB does not expose; Fill writes it only "
-                        "when empty, and N/A never blanks it",
+                        "the title's IMDb rating, which TMDB does not carry; "
+                        "N/A is no value",
                     ),
                 ),
             ),
@@ -572,146 +640,33 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         key="tv-show",
         keyed_by="imdb_id",
         combination="as-needed",
-        requests_per_entry="up to 5: 3 TMDB, 2 OMDb",
+        requests_per_entry="up to 5 on the season path, 3 on the movie or episode path",
         note=(
-            "On TV, two more calls fetch the one season this entry is, taken "
-            "from season_part: TMDB's for its dates, episodes and poster, "
-            "OMDb's for its episodes' ratings. A Special is routed by what "
-            "TMDB's Find returns - a movie, a show or an episode - and takes "
-            "that path's writes, as a cartoon's Special does."
+            "TV, or no airing type: the season path - TMDB's season (from "
+            "season_part) for its dates, episodes and poster, OMDb's season "
+            "listing for its episodes' ratings. A Special is routed by what "
+            "TMDB's Find returns: a movie takes the movie path, a show the "
+            "season path, an episode the episode path."
         ),
         sources=(
-            SourceBlock(
-                source="tmdb",
-                writes=(
-                    *_TMDB_GENRE_TAGS,
-                    Write(
-                        "release_date",
-                        "column",
-                        "fill-only",
-                        "the season's air date, not the show's",
-                    ),
-                    Write(
-                        "ep_total",
-                        "column",
-                        "conditional",
-                        "fill-only, and skipped when the season reports zero episodes",
-                    ),
-                    Write(
-                        "runtime_min",
-                        "column",
-                        "fill-only",
-                        "the season's most common episode runtime, falling back to "
-                        "the show's",
-                    ),
-                    Write(
-                        "airing_status",
-                        "column",
-                        "fill-only",
-                        "derived: a future air date is Not Yet Aired, an undated or "
-                        "future episode is Airing",
-                    ),
-                    Write(
-                        "cover_image_file",
-                        "image",
-                        "if-empty",
-                        "the season poster, falling back to the show's",
-                    ),
-                ),
-            ),
-            SourceBlock(
-                source="omdb",
-                writes=(
-                    Write(
-                        "imdb_rating",
-                        "column",
-                        "overwrite",
-                        "the season's own: the mean of its episodes' ratings from a "
-                        "season lookup, or the show's when it has one season; "
-                        "left as it is when neither applies",
-                    ),
-                    Write(
-                        "imdb_series_rating",
-                        "column",
-                        "overwrite",
-                        "the show's rating, every season of it alike",
-                    ),
-                ),
-            ),
+            SourceBlock(source="tmdb", writes=_SEASON_ENTRY_TMDB_WRITES),
+            SourceBlock(source="omdb", writes=_SEASON_ENTRY_OMDB_WRITES),
         ),
     ),
     Coverage(
         key="cartoon",
         keyed_by="imdb_id",
         combination="as-needed",
-        requests_per_entry="up to 3 on the movie or episode path, 5 on the TV path",
+        requests_per_entry="up to 5 on the season path, 3 on the movie or episode path",
         note=(
-            "Every airing type. TV takes the season path, Movie the movie "
-            "path; a Special, or any other type, is routed by what TMDB's Find "
-            "returns: a movie takes the movie path, a show the season path, an "
-            "episode the episode path (its air date, its runtime when TMDB has "
-            "one, the show's poster, OMDb's rating for the episode)."
+            "TV takes the season path, as a TV show's does; Movie the movie "
+            "path. A Special, or any other airing type, is routed by what "
+            "TMDB's Find returns: a movie takes the movie path, a show the "
+            "season path, an episode the episode path."
         ),
         sources=(
-            SourceBlock(
-                source="tmdb",
-                writes=(
-                    *_TMDB_GENRE_TAGS,
-                    Write(
-                        "release_date",
-                        "column",
-                        "fill-only",
-                        "the film's release date, the season's air date, or the "
-                        "episode's",
-                    ),
-                    Write(
-                        "ep_total",
-                        "column",
-                        "conditional",
-                        "TV path only, and skipped when the season reports zero "
-                        "episodes",
-                    ),
-                    Write(
-                        "airing_status",
-                        "column",
-                        "fill-only",
-                        "derived on the movie and season paths; the episode path "
-                        "writes none",
-                    ),
-                    Write(
-                        "runtime_min",
-                        "column",
-                        "fill-only",
-                        "the film's runtime, the season's most common episode "
-                        "runtime (falling back to the show's), or the episode's",
-                    ),
-                    Write(
-                        "cover_image_file",
-                        "image",
-                        "if-empty",
-                        "the film's or season's poster; an episode takes its show's",
-                    ),
-                ),
-            ),
-            SourceBlock(
-                source="omdb",
-                writes=(
-                    Write(
-                        "imdb_rating",
-                        "column",
-                        "overwrite",
-                        "the season's own: the mean of its episodes' ratings from a "
-                        "season lookup, or the show's when it has one season; "
-                        "left as it is when neither applies",
-                    ),
-                    Write(
-                        "imdb_series_rating",
-                        "column",
-                        "overwrite",
-                        "the show's rating, every season of it alike",
-                    ),
-                ),
-            ),
+            SourceBlock(source="tmdb", writes=_SEASON_ENTRY_TMDB_WRITES),
+            SourceBlock(source="omdb", writes=_SEASON_ENTRY_OMDB_WRITES),
         ),
     ),
     Coverage(
@@ -776,15 +731,11 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "branch; 1 to 3 via Open Library"
         ),
         note=(
-            "A mal_link routes to Tenrai, which returns strictly more. Open "
-            "Library covers only the books MAL does not have, and its stored "
-            "work id names the entry's anchor book rather than the whole entry - "
-            "which is why it writes so little. Replace routes the same way: "
-            "a MAL-linked book is refetched from Tenrai and AniList, one linked "
-            "only to Open Library is filled from Open Library, fill-only. "
-            "AniList accompanies the Tenrai branch only - a book filled via "
-            "Open Library never queries AniList. A credit name several people "
-            "answer to is skipped with a warning."
+            "A mal_link routes to Tenrai and AniList; a book with no mal_link "
+            "and an Open Library work to Open Library alone - in Fill and "
+            "Replace alike. The work id names the entry's first book, not the "
+            "whole entry, so Open Library writes only its date, author and "
+            "cover."
         ),
         sources=(
             SourceBlock(
@@ -839,7 +790,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "column",
                         "fill-only",
                         "the earliest edition year; the editions call is skipped "
-                        "entirely when a date is already set",
+                        "when a date is already set",
                     ),
                     Write(
                         "release_date_tw",
@@ -851,8 +802,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "author",
                         "credit",
                         "if-absent",
-                        "the authors call is skipped entirely when an author credit "
-                        "already exists",
+                        "matched by name, created when new; a name several "
+                        "people answer to is skipped with a warning. Not asked "
+                        "when an author credit exists",
                     ),
                     Write("cover_image_file", "image", "if-empty"),
                 ),
@@ -865,10 +817,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "Fill-only throughout, and Fill Comic runs on its own: it is out of "
-            "Fill All, and stops early when the hourly budget is gone. A "
-            "credit name several people or publishers answer to is skipped "
-            "with a warning, and the rest of the entry is still filled."
+            "Fill-only throughout. Out of Fill All, and Fill Comic stops when "
+            "the hourly budget is spent; a single Replace with none left saves "
+            "the entry and warns. A credit name several people or publishers "
+            "answer to is skipped with a warning."
         ),
         sources=(
             SourceBlock(
@@ -924,33 +876,17 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "6 - the IGDB game, three Steam storefronts, one achievement "
-            "call (skipped when steam_progress_sync is false) and one "
-            "HowLongToBeat search; the Steam library is fetched once a run. "
-            "Plus one IGDB slug lookup when the entry has an IGDB link and "
-            "no id, one or two probes of Steam's image CDN when IGDB "
-            "supplied no cover, and one more storefront call for the header "
-            "image when the capsule is missing too. Fill skips the "
-            "HowLongToBeat search for an entry whose link and three times "
-            "are present or whose search missed (the first search in a "
-            "process also reads the site's scripts and a token)"
+            "up to 6 (1 IGDB, 3 Steam storefront, 1 Steam achievements, 1 "
+            "HowLongToBeat), the Steam library once a run; more only for an "
+            "IGDB link with no id or a cover still missing after IGDB"
         ),
         note=(
-            "Two sources keyed on different columns: IGDB on igdb_id, Steam "
-            "on steam_appid - supplied by IGDB's external_games, or read "
-            "from a hand-typed steam_link, both written by IGDB rather than "
-            "Steam itself. The tag writes go through the alias layer: IGDB "
-            "speaks English and the vocabulary is Chinese, so every genre, "
-            "theme, mode and platform is recorded against the game, and one "
-            "no alias resolves waits on the Alias Review page, never stored "
-            "raw. Steam never touches that layer: it writes "
-            "columns and the Metacritic link, plus its library capsule as the "
-            "cover when IGDB had none, and its landscape header image when the "
-            "capsule is missing too. HowLongToBeat is searched by the game's "
-            "Latin names for its page link and the three completion times. "
-            "A failed fetch from any source, and a company IGDB names that "
-            "matches no studio or publisher or several, is reported on the "
-            "result."
+            "IGDB is keyed on igdb_id (looked up by the link's slug when only "
+            "a link is held); Steam on the steam_appid IGDB supplies or a typed "
+            "steam_link; HowLongToBeat on the game's Latin names. Replace runs "
+            "IGDB too, fill-only, for the appid it hands Steam. The cover comes "
+            "from IGDB, else Steam's library capsule, else Steam's header "
+            "image."
         ),
         sources=(
             SourceBlock(
@@ -975,8 +911,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "base_game_id",
                         "column",
                         "conditional",
-                        "fill-only, and only when IGDB's parent game is already in "
-                        "the database",
+                        "fill-only, only when IGDB's parent game is already in "
+                        "the database and the entry is not a Base Game",
                     ),
                     Write(
                         "studio",
@@ -992,8 +928,24 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "if-absent",
                         "as the studio: one existing publisher or a warning",
                     ),
-                    Write("game_genre", "tag", "alias-tag", "IGDB's genres"),
-                    Write("game_theme", "tag", "alias-tag", "IGDB's themes"),
+                    Write(
+                        "game_genre",
+                        "tag",
+                        "alias-tag",
+                        "IGDB's genres; an alias may send one to Game Theme or Label",
+                    ),
+                    Write(
+                        "game_theme",
+                        "tag",
+                        "alias-tag",
+                        "IGDB's themes; an alias may send one to Game Genre or Label",
+                    ),
+                    Write(
+                        "label",
+                        "tag",
+                        "alias-tag",
+                        "an IGDB genre or theme whose alias points at Label",
+                    ),
                     Write(
                         "game_mode",
                         "tag",
@@ -1027,11 +979,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "steam_appid",
                         "column",
                         "fill-only",
-                        "from IGDB's external_games; the appid and steam_link are "
-                        "adopted as a pair, and only when the entry carries "
-                        "neither - a hand-typed link with a still-blank appid is "
-                        "never paired with IGDB's appid, which can name a "
-                        "different app entirely",
+                        "from IGDB's external_games, adopted with steam_link as "
+                        "a pair and only when the entry carries neither",
                     ),
                     Write("steam_link", "column", "fill-only"),
                 ),
@@ -1043,16 +992,13 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "metacritic_score",
                         "column",
                         "overwrite",
-                        "the critic metascore; Steam does not publish the user "
-                        "score, so metacritic_user_score stays hand-typed; "
-                        "Fill writes it only when empty",
+                        "the critic metascore",
                     ),
                     Write(
                         "price_original_us",
                         "column",
                         "fill-only",
-                        "the undiscounted list price, not the launch price - a "
-                        "permanent price cut is not chased",
+                        "the undiscounted list price, not a sale price",
                     ),
                     Write("price_original_jp", "column", "fill-only"),
                     Write("price_original_tw", "column", "fill-only"),
@@ -1061,26 +1007,22 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "hours_played",
                         "column",
                         "overwrite",
-                        "from the Steam library, in hours; skipped entirely when "
-                        "steam_progress_sync is false, and a zero never "
-                        "overwrites a hand-typed figure; Fill writes it only "
-                        "when empty",
+                        "from the Steam library, in hours; skipped when "
+                        "steam_progress_sync is false, and a 0 is never written",
                     ),
                     Write(
                         "achievements_earned",
                         "column",
                         "overwrite",
-                        "same two guards as hours_played; an unknown count is "
-                        "not a zero; Fill writes it only when empty",
+                        "the same two guards; not asked for an app the Steam "
+                        "library does not list",
                     ),
                     Write(
                         "cover_image_file",
                         "image",
                         "if-empty",
-                        "the portrait library capsule, from Steam's image CDN, "
-                        "tried only after IGDB's cover; then the storefront's "
-                        "landscape header_image, the last resort for an app "
-                        "whose capsule is not at the unhashed path",
+                        "after IGDB's: the portrait library capsule from Steam's "
+                        "image CDN, then the storefront's landscape header image",
                     ),
                     Write(
                         "metacritic_user_score",
@@ -1109,10 +1051,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         requests_per_entry="1",
         note=(
             "The same Tenrai manga record as Manga, read for the columns an "
-            "h-comic has, all fill-only. Every run and the single-entry hook "
-            "end in the h-comic sync, which clears the region's unused "
-            "columns, and the gated label sync, which keeps the h-comic label "
-            "on."
+            "h-comic has, all fill-only. A gated type: MAL's genres and themes "
+            "are not recorded, and no AniList."
         ),
         sources=(
             SourceBlock(
@@ -1163,29 +1103,18 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "7 to 10 - one DLsite product, then as for a game: the IGDB game, "
-            "three Steam storefronts, one achievement call (skipped when "
-            "steam_progress_sync is false) and one HowLongToBeat search; "
-            "plus one IGDB slug lookup when the entry has an IGDB link and no "
-            "id, up to two Steam capsule checks, one more IGDB game request "
-            "and one more Steam storefront call for the header image while "
-            "the entry still has no cover"
+            "up to 7 (1 DLsite, then as for a game); more only for an IGDB "
+            "link with no id or a cover still missing after Steam's capsule"
         ),
         note=(
-            "Game's fill, generalised over the table, with DLsite in front. "
-            "DLsite is keyed on the product id in dlsite_link_jp, else "
-            "dlsite_link_tw, and writes the release date, the circle or brand "
-            "as the studio credit, and the cover; no genre. IGDB writes the "
-            "studio credit and no tag at all - not the genre or theme, which "
-            "are hand-entered gated vocabularies with no aliases, and not the "
-            "publisher, mode or platform; Steam writes prices and achievements, not hours or a "
-            "Metacritic score, which h_game has no column for. Every source "
-            "is fill-only for the cover, and they run in the order DLsite, "
-            "IGDB (cover held back), Steam, IGDB's cover, Steam's header - so "
-            "the cover comes from DLsite, then Steam's library capsule, then "
-            "IGDB, then Steam's landscape header image, and the "
-            "release date and studio from DLsite before IGDB. The DLC parent "
-            "is looked up among h-games only."
+            "Game's sources on the h-game table, with DLsite in front, keyed "
+            "on the product id in dlsite_link_jp, else dlsite_link_tw. Every "
+            "write is fill-only except Steam's achievements_earned and "
+            "HowLongToBeat's times, so the order is the priority: the release "
+            "date and studio come from DLsite before IGDB, and the cover from "
+            "DLsite, else Steam's library capsule, else IGDB, else Steam's "
+            "header image. A gated type: no source tags it. h_game has no "
+            "hours_played or Metacritic score column."
         ),
         sources=(
             SourceBlock(
@@ -1202,7 +1131,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "credit",
                         "if-absent",
                         "maker_name - the circle of a doujin work, the brand "
-                        "of a commercial one",
+                        "of a commercial one; created when new",
                     ),
                     Write(
                         "cover_image_file",
@@ -1255,8 +1184,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "cover_image_file",
                         "image",
                         "if-empty",
-                        "the last cover source, fetched only when neither DLsite "
-                        "nor Steam supplied one",
+                        "one more request, made only when neither DLsite nor "
+                        "Steam's capsule supplied a cover",
                     ),
                     Write("steam_appid", "column", "fill-only", "adopted as a pair, as for a game"),
                     Write("steam_link", "column", "fill-only"),
@@ -1281,18 +1210,16 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "achievements_earned",
                         "column",
                         "overwrite",
-                        "skipped when steam_progress_sync is false; an unknown "
-                        "count is not a zero; Fill writes it only when empty",
+                        "skipped when steam_progress_sync is false, and a 0 is "
+                        "never written; not asked for an app the Steam library "
+                        "does not list",
                     ),
                     Write(
                         "cover_image_file",
                         "image",
                         "if-empty",
-                        "the portrait library capsule (library_600x900_2x, then "
-                        "1x), tried after DLsite and before IGDB; the "
-                        "storefront's landscape header_image after IGDB, the "
-                        "last resort for an app whose capsule is not at the "
-                        "unhashed path",
+                        "the portrait library capsule after DLsite's cover; the "
+                        "landscape header image after IGDB's",
                     ),
                     _METACRITIC_LINK,
                 ),
@@ -1307,10 +1234,8 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         requests_per_entry="1",
         note=(
             "The same Tenrai anime record as Anime, read for four fields and "
-            "the two reference links, all fill-only. anidb_id is still "
-            "extracted from anidb_link, but nothing fetches from AniDB. Every "
-            "run and the single-entry hook end in the hentai sync, which "
-            "keeps the hentai label on."
+            "the two reference links, all fill-only. A gated type: MAL's genres "
+            "and themes are not recorded, and no AniList."
         ),
         sources=(
             SourceBlock(
@@ -1330,9 +1255,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "mal_rating",
                         "none",
                         "never",
-                        "hentai takes airing status, release date, episode "
-                        "count, cover and the two reference links from Tenrai "
-                        "and nothing else",
+                        "no score, rank or AniList on a hentai",
                     ),
                     Write(
                         "studio",
@@ -1350,12 +1273,11 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "MAL calls a studio a producer, and its URL is "
-            "/anime/producer/<id>/<slug>, which needs its own id pattern. Strictly "
-            "fill-only: a producer record carries no score or rank that drifts, so "
-            "there is no Replace at all. It also runs inside the studio write "
-            "request, so a failure never turns a save into a 500; the Autofill "
-            "button reports it in its answer's autofill_warnings."
+            "MAL's producer record, from the /anime/producer/<id> link. Runs on "
+            "a create, on a save while a column it fills is blank, from "
+            "Autofill & update and in Fill; no Replace - a producer carries "
+            "nothing that drifts. A failure never fails the save; Autofill & "
+            "update answers it as a warning."
         ),
         sources=(
             SourceBlock(
@@ -1395,16 +1317,12 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "Runs over every person with a MAL id, whatever role they hold - MAL "
-            "serves seiyuu, directors and authors from one people endpoint. "
-            "MAL's people URL is /people/<id>/<slug>, which needs its own id "
-            "pattern. Strictly fill-only, with no Replace, and it runs before "
+            "Every person with a MAL id, whatever role they hold. Runs on a "
+            "create, from Autofill & update (and Modify's Save & Replace) and "
+            "in Fill; a Modify save fetches nothing. No Replace. Runs before "
             "Person (TMDB), so MAL's values win. The names are written together "
-            "or not at all: if the filled names would equal another person's, "
-            "they are skipped and the photo and link still land. It runs on "
-            "a create and from the Autofill button (and Modify's Save & "
-            "Replace), never on a Modify save; a failure is reported in the "
-            "Autofill answer's autofill_warnings."
+            "or not at all: if they would equal another person's, they are "
+            "skipped with a warning and the photo and link still land."
         ),
         sources=(
             SourceBlock(
@@ -1450,12 +1368,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="2",
         note=(
-            "A person's IMDb name page is /name/nm<digits>/; TMDB's Find resolves "
-            "the nm id to a TMDB person, whose record is the second request. "
-            "Runs after Person (MAL) and fills only what it left blank. Strictly "
-            "fill-only, with no Replace. The English name obeys the same "
-            "together-or-not-at-all collision check as MAL's names. It runs "
-            "where Person (MAL) runs, after it."
+            "Keyed on the IMDb name id, which TMDB's Find resolves to a TMDB "
+            "person. Runs where Person (MAL) runs, after it, so it fills only "
+            "what MAL left blank. No Replace. The English name takes the same "
+            "collision check as MAL's names."
         ),
         sources=(
             SourceBlock(
@@ -1491,13 +1407,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "MAL's character URL is /character/<id>/<slug>, which needs its own id "
-            "pattern. Only the character row is filled: an identity has no MAL "
-            "record of its own. Strictly fill-only, with no Replace, and no "
-            "name-collision check - character names are not unique. It runs "
-            "on a create and from the Autofill button (and Modify's Save & "
-            "Replace), never on a Modify save; a failure is reported in the "
-            "Autofill answer's autofill_warnings."
+            "Runs on a create, from Autofill & update (and Modify's Save & "
+            "Replace) and in Fill; a Modify save fetches nothing. No Replace. "
+            "An identity has no MAL record and is never filled. No "
+            "name-collision check: character names are not unique."
         ),
         sources=(
             SourceBlock(
@@ -1576,6 +1489,7 @@ def catalog_payload() -> dict:
         "combinations": [
             {"key": k, "description": v} for k, v in COMBINATIONS.items()
         ],
+        "when_asked": [{"key": k, "description": v} for k, v in WHEN_ASKED],
         "key_missing_behaviour": KEY_MISSING_BEHAVIOUR,
         "media": [
             {

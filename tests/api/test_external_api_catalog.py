@@ -17,8 +17,11 @@ from sqlalchemy import inspect as sa_inspect
 from app.services.integrations.catalog import (
     COLUMN_TARGETS,
     EXTERNAL_APIS,
+    KEY_MISSING_BEHAVIOUR,
     SERVICES,
+    WHEN_ASKED,
     WRITE_RULES,
+    WRITE_TARGETS,
     catalog_payload,
 )
 from app.services.pipelines.specs import PIPELINES
@@ -149,16 +152,24 @@ def test_mal_ratings_are_the_overwritten_fields():
     assert _rule_for("anime", "tenrai", "runtime_min") == "fill-only"
 
 
+def test_the_overwrite_rule_says_fill_writes_only_when_empty():
+    """
+    Every overwrite field is Replace's to rewrite and Fill's to write only
+    when empty, so the rule says it once rather than each note repeating it.
+    """
+    description = WRITE_RULES["overwrite"]
+    assert "Replace rewrites" in description
+    assert "Fill writes it only when empty" in description
+
+
 def test_fill_writes_the_mal_and_anilist_scores_only_when_empty():
-    """Replace rewrites them; the note says Fill does not."""
     for key in ("anime", "anime-movie", "manga", "book"):
         coverage = next(c for c in EXTERNAL_APIS if c.key == key)
         for block in coverage.sources:
             for write in block.writes:
                 if write.field in {"mal_rating", "mal_rank", "anilist_rating", "anilist_rank",
                                    "anilist_popularity_rank"}:
-                    assert write.rule == "overwrite"
-                    assert "Fill writes it only when empty" in write.note, (key, write.field)
+                    assert write.rule == "overwrite", (key, write.field)
 
 
 def test_an_anime_movie_takes_its_length_and_release_type_from_mal():
@@ -230,18 +241,25 @@ def test_the_completion_times_are_howlongtobeats_alone(key):
     assert not times & {w.field for w in igdb.writes}
     for field in times:
         assert _rule_for(key, "hltb", field) == "overwrite"
-        note = next(
-            w.note for b, w in _writes(coverage) if b.source == "hltb" and w.field == field
-        )
-        assert "Fill writes it only when empty" in note
 
 
 @pytest.mark.parametrize("key", ["game", "h-game"])
-def test_fill_writes_steams_progress_only_when_empty(key):
-    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
-    for b, write in _writes(coverage):
-        if b.source == "steam" and write.rule == "overwrite":
-            assert "Fill writes it only when empty" in write.note, (key, write.field)
+def test_steams_progress_is_overwritten_and_its_prices_are_not(key):
+    assert _rule_for(key, "steam", "achievements_earned") == "overwrite"
+    assert _rule_for(key, "steam", "price_original_us") == "fill-only"
+    assert _rule_for(key, "steam", "achievements_total") == "fill-only"
+
+
+def test_an_h_game_has_no_hours_or_metacritic_score_to_write():
+    """The mirror of the game's Steam block: the h_game table has neither
+    column, so the h-game block declares neither."""
+    h_game = next(c for c in EXTERNAL_APIS if c.key == "h-game")
+    steam = {w.field for b, w in _writes(h_game) if b.source == "steam"}
+    assert not {"hours_played", "metacritic_score"} & steam
+    game = next(c for c in EXTERNAL_APIS if c.key == "game")
+    assert {"hours_played", "metacritic_score"} <= {
+        w.field for b, w in _writes(game) if b.source == "steam"
+    }
 
 
 def test_igdb_tags_an_h_game_with_nothing():
@@ -289,6 +307,63 @@ def test_a_gated_mal_type_takes_no_alias_tag(key):
     """The mirror: hentai and h-comic read Tenrai too, and record nothing."""
     coverage = next(c for c in EXTERNAL_APIS if c.key == key)
     assert not [w for _b, w in _writes(coverage) if w.rule == "alias-tag"]
+
+
+@pytest.mark.parametrize("key", ["tv-show", "cartoon"])
+def test_a_tv_show_and_a_cartoon_write_the_same_paths(key):
+    """A TV show's Special is routed like a cartoon's, so both carry the
+    movie, season and episode paths' writes."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    assert _rule_for(key, "tmdb", "ep_total") == "conditional"
+    assert _rule_for(key, "tmdb", "release_date") == "fill-only"
+    assert "Special" in coverage.note
+
+
+def test_igdb_tags_a_game_into_label_too():
+    """A genre or theme whose alias points at Label lands there."""
+    assert _rule_for("game", "igdb", "label") == "alias-tag"
+
+
+def test_images_land_on_local_disk():
+    assert "static/covers/" in WRITE_TARGETS["image"]
+    assert "Cloud Storage" not in WRITE_TARGETS["image"]
+
+
+def test_no_tag_write_is_if_absent():
+    """Tags follow alias-tag (or never); if-absent is a credit or source row."""
+    for coverage in EXTERNAL_APIS:
+        for _b, write in _writes(coverage):
+            if write.target == "tag":
+                assert write.rule in {"alias-tag", "never"}, (coverage.key, write.field)
+
+
+def test_a_missing_key_is_reported_not_silent():
+    """TMDB, OMDb, Comic Vine and IGDB report a missing key as unavailable,
+    and Steam names its missing Web API pair."""
+    assert "unavailable" in KEY_MISSING_BEHAVIOUR
+    assert "Web API credentials not set" in KEY_MISSING_BEHAVIOUR
+
+
+def test_when_asked_says_a_save_fetches_nothing():
+    asked = dict(WHEN_ASKED)
+    assert list(asked) == [
+        "Save",
+        "Autofill & update",
+        "Fill",
+        "Replace",
+        "Download missing covers",
+    ]
+    assert "fetch nothing" in asked["Save"]
+    assert "cover only" in asked["Download missing covers"]
+    assert catalog_payload()["when_asked"] == [
+        {"key": k, "description": v} for k, v in WHEN_ASKED
+    ]
+
+
+def test_the_quota_and_budget_limits_are_stated_on_the_services():
+    assert "database" in SERVICES["omdb"].rate_limit
+    assert "200 / hour" in SERVICES["comicvine"].rate_limit
+    assert "single Replace skips Steam" in SERVICES["steam"].rate_limit
 
 
 def test_studio_is_fill_only_everywhere():

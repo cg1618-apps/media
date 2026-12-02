@@ -1685,22 +1685,26 @@ Served from `EXTERNAL_APIS` in `app/services/integrations/catalog.py`. Body:
 
 | Key | What it holds |
 |---|---|
-| `services` | One row per API — `key`, `label`, `base_url`, `auth` (the env var), `rate_limit`, `docs_anchor`, and `feeds`, the media keys it supplies. Viewer-scoped like `media`: a gated type the session cannot see is dropped from every service's `feeds`, and a service that feeds hidden types only (DLsite) has no row. |
-| `media` | One row per `PIPELINES` key the viewer may see - a gated type the session cannot see has no row ([authorization.md](authorization.md#what-a-narrow-session-is-not-told)): `keyed_by` (the column the lookup runs on), `combination` (`single` / `merged` / `either-or`), `requests_per_entry`, `note`, and a `sources` list of `{source, label, writes}`. Each write is `{field, target, rule, note}`. |
+| `services` | One row per API — `key`, `label`, `base_url`, `auth` (the env var), `rate_limit` (with OMDb's daily quota, Comic Vine's hourly budget and Steam's storefront window, and what each does when spent), `docs_anchor`, and `feeds`, the media keys it supplies. Viewer-scoped like `media`: a gated type the session cannot see is dropped from every service's `feeds`, and a service that feeds hidden types only (DLsite) has no row. |
+| `media` | One row per `PIPELINES` key the viewer may see - a gated type the session cannot see has no row ([authorization.md](authorization.md#what-a-narrow-session-is-not-told)): `keyed_by` (the column the lookup runs on), `combination` (`single` / `merged` / `as-needed` / `either-or`), `requests_per_entry`, `note`, and a `sources` list of `{source, label, writes}`. Each write is `{field, target, rule, note}`. |
 | `rules`, `targets`, `combinations` | The vocabularies the three fields above draw on, each with a description, so the page needs no second copy. |
-| `key_missing_behaviour` | One sentence: a missing key is never fatal. |
+| `when_asked` | `{key, description}` rows, one per action that asks a source: a save, Autofill & update, Fill, Replace and Download missing covers. |
+| `key_missing_behaviour` | One sentence: a missing key is never fatal, and the source is reported as unavailable. |
 
 A write's `rule` is the answer to "filled or replaced": `fill-only` (written
-only into an empty column), `overwrite` (rewritten every run), `conditional`
-(fill-only behind a further gate), `if-absent` (a credit / tag / source row
-added only when none exists), `if-empty` (an image downloaded only when there
-is no file), `never` (mapped but deliberately not stored). Only `overwrite`
-can change something already there, and only ten fields carry it: the ratings
-and ranks `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`,
-`anilist_rating`, `anilist_rank` and `anilist_popularity_rank`; the game
-`metacritic_score`; and the two personal-progress columns `hours_played` and
-`achievements_earned` (the latter two carry extra guards on top — see
-[external-sources/README.md](external-sources/steam.md)).
+only into an empty column, by Fill and Replace alike), `overwrite` (rewritten
+by Replace, written only when empty by Fill), `conditional` (fill-only behind
+a further gate), `if-absent` (a credit or source row added only when none
+exists), `if-empty` (an image downloaded only when there is none),
+`alias-tag` (a tag resolved through the alias layer: Fill tags a blank field,
+Replace adds beside what is there) and `never` (mapped but deliberately not
+stored). Only `overwrite` can change something already there, and thirteen
+fields carry it: the ratings and ranks `mal_rating`, `mal_rank`,
+`imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank` and
+`anilist_popularity_rank`; the game `metacritic_score`; the two
+personal-progress columns `hours_played` and `achievements_earned` (which
+carry extra guards on top — see [external-sources/steam.md](external-sources/steam.md));
+and HowLongToBeat's `hltb_main`, `hltb_main_extra` and `hltb_completionist`.
 
 Each `media` row also carries `in_fill_all`, `has_bulk_replace`, `fill_only`
 and `budget_limited`. Those four are **read off `PIPELINES` at request time**,
