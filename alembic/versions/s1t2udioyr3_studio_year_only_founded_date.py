@@ -26,7 +26,7 @@ down_revision: Union[str, Sequence[str], None] = "e1h2entairm3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-YEAR_ONLY = """
+YEAR_ONLY = r"""
     UPDATE studio
     SET founded_date = substr(founded_date, 1, 4)
     WHERE founded_date ~ '^\d{4}-01-01$'

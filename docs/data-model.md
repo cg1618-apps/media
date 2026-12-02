@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -140,7 +140,11 @@ deleting a group leaves its members in place and simply ungrouped.
   names, each alt fragment a name of its own, and is what duplicate detection
   compares. **There is no database
   constraint requiring at least one name** - all name columns are nullable
-  and a nameless row is legal at the DB level.
+  and a nameless row is legal at the DB level. A media entry is still held
+  to one in code, at every way in: the write routes answer 422, Pull skips
+  the row, and the `media` sync's flush hook raises
+  ([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
+  A grouping tier has no such rule.
 - **No DB enums.** Vocabulary columns (`watching_status`, `relation_type`,
   `plan_next.kind`, `media_credit.role`, ...) are plain `String`s validated
   in the API layer against the registries in [`options.md`](options.md), so
@@ -3010,8 +3014,10 @@ what lets Pull restore the `Media` tab before the twelve entry tabs.
 
 **`display_name` is denormalized.** It is derived from the detail row's
 `*_name_*` columns, CN first, by the single producer
-`compute_display_name` in `app/services/domain/display_name.py`; an entry with
-no name at all gets `(unnamed <type> <public_id>)`.
+`compute_display_name` in `app/services/domain/display_name.py`. Every entry
+has at least one name, so there is no placeholder: an entry with none makes
+`sync_media_row` raise a `ValueError` and fails the flush
+([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
 `tests/api/test_display_name_drift.py` is what catches it going stale - the one
 new class of bug the supertable adds.
 
@@ -3126,7 +3132,7 @@ models - use this file instead:
 |---|---|
 | `users.role` is a column | Dropped. `users.role_id` (NOT NULL, FK role) plus a read-only `role` column_property. |
 | `created_at` / `updated_at` are NOT NULL | Nullable on every model; only a Python default. |
-| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. |
+| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. The rule is enforced in code instead (business-rules.md, "Every entry needs at least one name"). |
 | `manga` has no `series_id` | It does. Only `anime_movies` lacks one. |
 | Relation kinds: 11 | 14 stored kinds, 15 dropdown labels (`prequel` → swapped `sequel`). |
 | `plan_next.kind` has no default | `server_default="next"`, and it is load-bearing for Pull. |

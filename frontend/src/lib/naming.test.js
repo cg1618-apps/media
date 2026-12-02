@@ -4,6 +4,8 @@ import {
   displayPersonName,
   displayStudioName,
   entitySortName,
+  entryHasName,
+  entryNameRefusal,
   getDisplayName,
   getNamingFields,
   getSortName,
@@ -181,5 +183,34 @@ describe("entitySortName", () => {
     );
     expect(entitySortName({ name_cn: "花澤香菜", display_name: "花澤香菜" })).toBe("花澤香菜");
     expect(entitySortName(null)).toBe("");
+  });
+});
+
+describe("entryHasName", () => {
+  it("refuses a form whose every name is blank", () => {
+    expect(
+      entryHasName({ anime_name_en: "  ", anime_name_cn: "", anime_name_jp: null }, "anime"),
+    ).toBe(false);
+  });
+
+  // The mirror, on the names the old CN-or-EN check ignored: any one name
+  // passes, a KR-only h-comic and an Alt-only anime included.
+  it.each([
+    ["anime", { anime_name_alt: "Alt" }],
+    ["h-comic", { h_comic_name_kr: "KR" }],
+    ["tv-show", { tv_name_cn: "CN" }],
+  ])("passes a %s with one name", (type, form) => {
+    expect(entryHasName(form, type)).toBe(true);
+  });
+});
+
+describe("entryNameRefusal", () => {
+  it("words the refusal as the server does", () => {
+    expect(entryNameRefusal("movie")).toBe("A Movie entry needs at least one name.");
+    expect(entryNameRefusal("anime-movie")).toBe(
+      "An Anime Movie entry needs at least one name.",
+    );
+    expect(entryNameRefusal("h-comic")).toBe("An H-Comic entry needs at least one name.");
+    expect(entryNameRefusal("tv-show")).toBe("A TV Show entry needs at least one name.");
   });
 });

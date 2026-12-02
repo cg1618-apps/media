@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -868,8 +868,10 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `system_options`  | all options                            | `(category lower, value lower)`                                             | always — catches `Netflix` vs `netflix`, which the exact UNIQUE cannot                                  |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
-Entries with no franchise are ignored by every per-type finder except anime.
-Results are returned as `find_all_duplicates(db)` from `GET
+Entries with no franchise are ignored by every per-type finder except anime;
+they are listed by the Control Center's separate **Entries Without a
+Franchise** check instead (section 12, "Every entry belongs to a franchise"),
+which Find Duplicates neither runs nor replaces. Results are returned as `find_all_duplicates(db)` from `GET
 /api/data-control/check/duplicates`.
 
 ---
@@ -1028,6 +1030,75 @@ Two consequences worth knowing:
   Library autofills credit through `fill_credits_by_name` instead, which skips
   an ambiguous name with a warning and credits the rest; a person it finds who
   held the role in no scope is given it and named in a warning.
+
+---
+
+## 10b. Entry names (`display_name.py`, `routers/_factory.py`)
+
+### Every entry needs at least one name
+
+Every entry, of every one of the twelve types, has at least one name. A name
+is a string that is not blank once trimmed, in any one of the type's name
+columns - the model's `_name_fields`, which differ per type:
+
+| Types | Name columns |
+| --- | --- |
+| movie, TV show, cartoon, comic | EN, CN, Alt (`tv_name_*` for a TV show) |
+| anime, anime movie, manga, book, game, hentai, h-game | EN, CN, Romaji, JP, Alt |
+| h-comic | EN, CN, Alt, JP, KR |
+
+Which column holds the name does not matter: an anime known only by its Alt
+name, or a KR h-comic known only by its KR name, is named. The database has
+no CHECK for it - every name column stays nullable - so the rule is enforced
+at every way in:
+
+- **The write routes.** `POST`, `PUT` and `PATCH` on every media type refuse
+  a write whose *result* has no name with **422** and the detail
+  `"<A/An> <Label> entry needs at least one name."` (`nameless_message`: "A
+  Movie entry ...", "An Anime Movie entry ...", "An H-Comic entry ...") - the
+  same shape the character, person, studio and publisher routes answer
+  with. It is one check for all twelve types, `_check_names` in
+  `app/routers/_factory.py`, which every type's router is built from. It
+  judges the values the write would leave (`names_after_write` in
+  `app/services/domain/display_name.py`): the body's value where the body
+  carries a column, the stored one where it does not, nothing on a create.
+  So a `PATCH` that does not touch the names of a named entry passes, one
+  that clears one name while filling another passes, and one that blanks the
+  only name is refused. It runs first, before the franchise family check and
+  before anything is applied, so a refused write changes nothing - no column,
+  and no franchise resolved or created for an entry that is not stored.
+- **Pull.** An entry-tab row that would leave its entry with no name is
+  skipped and reported, never stored - judged like the routes, on the row's
+  cells and, for a name column the sheet does not carry, the stored entry's
+  value (`_row_is_nameless` in
+  `app/services/pipelines/pull.py`; see
+  [google-sheets.md](external-sources/google-sheets.md)).
+- **Every other write.** `sync_media_row` (`app/models/media_sync.py`), the
+  flush hook that keeps `media.display_name` in step with the entry, raises a
+  `ValueError` for an entry with no name, so a nameless entry fails the flush
+  instead of being stored. This is the backstop for the paths that build an
+  entry through the ORM directly - a pipeline, a script, a test - and it is
+  what makes the routes' and Pull's own checks matter: they refuse with a
+  message before the flush would fail with an error.
+- **The forms.** Modify checks this same rule before sending
+  (`entryHasName` in `frontend/src/lib/naming.js`, over the type's
+  `NAMING_CONFIGS` columns) with the server's wording. The Add page keeps
+  each tab's own, stricter required name (CN or EN on most types; EN, CN or
+  Romaji on anime and anime movie; EN, CN or Alt on movie and TV show), so
+  some names the server accepts cannot be added from the form. A 422 that
+  comes back anyway is shown as the server sent it. See
+  [frontend/admin-pages.md](frontend/admin-pages.md#every-entry-needs-a-name).
+
+A database that already holds a nameless entry is refused by the migration
+`n1a2meless3` before it upgrades: its pre-check lists every nameless entry by
+type and public id, and each must be named (or deleted) first.
+
+Because no entry is nameless, nothing supplies a placeholder name for one.
+`media.display_name` is always the entry's own first name in the CN-first
+order (`compute_display_name`), and the SPA's `getDisplayName` answers `""`
+for an entry type with no name - only an empty form draft can produce it -
+while a franchise or collection with no name still reads "Unknown Title" and
+a series "Unknown Series": the grouping tiers are not under this rule.
 
 ---
 
@@ -1210,6 +1281,46 @@ looked up the same way across `series_name_en/cn/alt`, each fragment of
 the two; `resolve_anime_movie_parent_hierarchy` is franchise-only (the table has
 no `series_id`); `resolve_series_parent_hierarchy` resolves a Series row's
 parent franchise from the series' own names.
+
+### Every entry belongs to a franchise
+
+Every entry belongs to a franchise. The resolver above is what guarantees it
+on the way in: every create and every `PUT` through the router factory
+resolves one, and so does Pull for every entry-tab row, and since every entry
+has a name (section 10b) step 4 always has a name to create a franchise
+with when none is found. A `PATCH` resolves the links only when its body
+names one, and leaves them as they are otherwise.
+
+The one way an entry ends up without a franchise is deleting its franchise
+with **Cascade Delete unticked** on the Delete page. The franchise route
+deletes only the franchise row (`DELETE /api/franchise/{id}`); the cascade
+is the page's, which deletes the listed entries and series first when it is
+ticked. Unticked, the entries are kept and `media.franchise_id`'s
+`ON DELETE SET NULL` clears their link; an entry keeps its series, and the
+series is left without a franchise the same way. That delete behaviour is
+deliberate and stays: an admin who wants the entries kept gets exactly that.
+
+What makes such an entry findable again:
+
+- the Delete page's franchise dialog, with Cascade Delete unticked, says how
+  many entries the delete will leave without a franchise and where they will
+  show;
+- the Control Center's **Entries Without a Franchise** check
+  (`GET /api/data-control/check/entries-without-franchise`,
+  `find_entries_without_franchise` in
+  `app/services/domain/entries_without_franchise.py`) lists every entry of
+  every type whose `franchise_id` is NULL, by type and then name, each linked
+  to its Modify page. Read-only, it writes no log row. A gated type's entries
+  are left out for a session whose access mode cannot see the type, so the
+  list never names an entry the session cannot see anywhere else. It is a
+  check of its own, separate from Find Duplicates (section 9), whose
+  per-type finders skip these entries;
+- Calculate All's report carries the same count, scoped the same way
+  (`entries_without_franchise`; see [data-actions.md](data-actions.md)).
+
+Saving such an entry on Modify gives it a franchise again: a franchise picked
+or typed in the form is used, and a blank one is found or created from the
+entry's own names (steps 3 and 4 above).
 
 ---
 

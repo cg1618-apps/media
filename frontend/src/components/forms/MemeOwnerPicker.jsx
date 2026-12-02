@@ -37,7 +37,7 @@ export default function MemeOwnerPicker({ ownerType, ownerId, onChange }) {
 
   const items = rows.map((r) => ({
     id: r.system_id,
-    label: getDisplayName(r, ownerType) || "(unnamed)",
+    label: getDisplayName(r, ownerType),
   }));
   const selectedLabel =
     items.find((i) => String(i.id) === String(ownerId))?.label || "";

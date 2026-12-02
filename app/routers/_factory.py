@@ -21,6 +21,7 @@ from app.routers._patching import apply_column_patch
 from app.schemas.image_focus import coerce_image_focus
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.credits import attach_link_fields
+from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
 from app.services.domain.entry_fields import attach_entry_list_fields
 from app.services.domain.game_copies import attach_own_copies
 from app.services.domain.h_comic import attach_animation_status
@@ -114,6 +115,21 @@ def make_media_router(spec) -> APIRouter:
             check_entry_franchise_family(db, franchise_id, spec.owner_type)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+
+    def _check_names(payload: dict, entry=None) -> None:
+        """
+        Every entry needs at least one name: 422 when the write would leave
+        each of the type's name columns (the model's `_name_fields`) blank
+        after trimming. Judged on the RESULT - the payload's value where it
+        carries a column, the stored one where it does not - so a PATCH that
+        does not touch the names of a named entry passes, and one that
+        clears one name while filling another passes too. Checked before
+        anything is applied, so a refusal leaves the entry and the hierarchy
+        untouched (no franchise is resolved or created for a refused write).
+        """
+        names = names_after_write(spec.model, payload, entry)
+        if not any(is_a_name(name) for name in names):
+            raise HTTPException(status_code=422, detail=nameless_message(spec.label))
 
     def _names(entry) -> dict:
         return {k: getattr(entry, col) for k, col in spec.hierarchy_names.items()}
@@ -352,6 +368,7 @@ def make_media_router(spec) -> APIRouter:
         payload, plan_flags = pop_plan_flag(spec.owner_type, data.model_dump())
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_names(payload)
         _check_family(db, payload.get("franchise_id"))
         entry = spec.model(**payload)
         entry.system_id = uuid.uuid4()
@@ -402,6 +419,7 @@ def make_media_router(spec) -> APIRouter:
         )
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_names(payload, entry)
         _check_family(db, payload.get("franchise_id"))
         for key, value in payload.items():
             setattr(entry, key, value)
@@ -439,6 +457,7 @@ def make_media_router(spec) -> APIRouter:
         payload, plan_flags = pop_plan_flag(spec.owner_type, payload)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_names(payload, entry)
         _check_family(db, payload.get("franchise_id"))
         _patch_cover_focus(entry, payload)
         _patch_parent_links(db, entry, payload)

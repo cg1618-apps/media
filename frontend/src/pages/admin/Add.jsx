@@ -782,7 +782,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1411,7 +1411,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1507,7 +1507,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1593,7 +1593,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1660,7 +1660,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1729,7 +1729,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1814,7 +1814,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1914,7 +1914,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1992,7 +1992,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2070,7 +2070,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2140,7 +2140,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2209,7 +2209,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }

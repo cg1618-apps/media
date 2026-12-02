@@ -1,6 +1,6 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -87,6 +87,8 @@ apart in both directions:
 
 Resolution rule (module docstring): a UUID passes through; a non-empty string is looked up case-insensitively across all five franchise name columns, a fragment of the comma-separated `franchise_name_alt` matching on its own; a blank cell falls back to the entry's own titles; nothing found creates a franchise with the type above and whatever names were available.
 
+**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Entries Without a Franchise** check lists every such entry across the twelve types, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
+
 ## The twelve media types
 
 Media-type keys are the hyphenated values in `MEDIA_TABLES` (`app/utils/media_resolver.py`); they are what `plan_next`, `media_relation`, `order_item`, `note`, `quote` and `meme` store as a discriminator. Router/registry names use underscores (`anime_movie`, `tv_show`).
@@ -107,6 +109,18 @@ Media-type keys are the hyphenated values in `MEDIA_TABLES` (`app/utils/media_re
 | `hentai` | `hentai` | Adult anime, seen in the `unrestricted` access mode only. Tracked like a cartoon - `ep_total` on the entry, `ep_fin` on the viewer's list row, no `ep_previous` or `ep_special` - and a `PATCH` that steps `ep_fin` up to `ep_total` finishes it; orders still treat an entry as whole. `source_material` is `"Original"`, `"Manga"`, `"Novel"` or `"Game"`; `originality` reuses h-comic's `原版` / `同人`; `airing_status` is anime's vocabulary. A **gated type** - every entry carries the `hentai` content label. Credits anime's studio and director and h-comic's author, so the writer of the h-comic a hentai adapts is one person on both. Cast like anime, seiyuu included. No notes section of its own. |
 
 All twelve have their own router under `app/routers/` and a detail page in `frontend/src/App.jsx`. H-Comic's, H-Game's and Hentai's library and detail routes are gated: they, their nav rows and every other surface of each type in the SPA are drawn only for a session that can see that type ([frontend/components.md](frontend/components.md#gated-media-types)).
+
+### Names
+
+Every entry of every type has **at least one name**: a non-blank value in any one of its type's name columns, the model's `_name_fields`.
+
+| Types | Name columns |
+|---|---|
+| `movie`, `tv-show` (`tv_name_*`), `cartoon`, `comic` | `_name_en`, `_name_cn`, `_name_alt` |
+| `anime`, `anime-movie`, `manga`, `book`, `game`, `hentai`, `h-game` | `_name_en`, `_name_cn`, `_name_roman`, `_name_jp`, `_name_alt` |
+| `h-comic` | `_name_en`, `_name_cn`, `_name_alt`, `_name_jp`, `_name_kr` - both region names, whichever the region shows |
+
+The columns stay nullable and the database has no CHECK; the rule is enforced in code. `POST`, `PUT` and `PATCH` on every type refuse a write whose result has no name with **422** ("A Movie entry needs at least one name.", "An H-Comic entry ..."), checked once for all twelve by the router factory (`_check_names`); Pull skips and reports an entry-tab row with no name; and the `media` sync's flush hook raises for a nameless entry written any other way. Modify checks the same columns before sending; the Add page keeps each tab's own, stricter required name (CN or EN on most types). A database holding a nameless entry is refused by migration `n1a2meless3` until each is named. Since no entry is nameless, nothing shows a placeholder for one: `media.display_name` is always a real name. The whole rule is in [business-rules.md](business-rules.md#every-entry-needs-at-least-one-name).
 
 ### H-Comic regions (`REGION_CLEARS`, `app/services/domain/h_comic.py`)
 
@@ -421,7 +435,7 @@ Every finder is the same rule: rows that agree exactly on the key **and** share 
 | `h-game` | `franchise_id`, `series_id`, `game_type`, `is_main`, `series_number` | — |
 | `hentai` | `franchise_id`, `series_id`, `series_number` | — |
 
-All entry finders except anime skip rows whose `franchise_id` is null. Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
+All entry finders except anime skip rows whose `franchise_id` is null; those entries are listed by the separate Entries Without a Franchise check instead (`GET /api/data-control/check/entries-without-franchise`). Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
 
 ### Notes sections (`app/utils/note_sections.py`)
 

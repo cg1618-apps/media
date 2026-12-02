@@ -174,6 +174,9 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");
     expect(endpoints.dataControl.checkDuplicates()).toBe("/api/data-control/check/duplicates");
     expect(endpoints.dataControl.checkRemarks()).toBe("/api/data-control/check/remarks");
+    expect(endpoints.dataControl.checkEntriesWithoutFranchise()).toBe(
+      "/api/data-control/check/entries-without-franchise",
+    );
     expect(endpoints.dataControl.checkMusic()).toBe("/api/data-control/check/music");
     expect(endpoints.dataControl.checkAloneGroups()).toBe("/api/data-control/check/alone-groups");
     expect(endpoints.dataControl.markAloneGroupReviewed("series", "X")).toBe(

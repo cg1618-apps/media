@@ -37,10 +37,7 @@ def test_no_stored_display_name_has_drifted(db):
             if m is None:
                 drifted.append(f"{key} {entry.system_id}: no media row")
                 continue
-            try:
-                expected = compute_display_name(entry)
-            except ValueError:
-                continue  # unnamed entries get the migration's placeholder
+            expected = compute_display_name(entry)
             if m.display_name != expected:
                 drifted.append(
                     f"{key} {entry.system_id}: stored {m.display_name!r} "

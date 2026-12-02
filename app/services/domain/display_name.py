@@ -12,6 +12,31 @@ carry a stored display_name_field derived the same way.
 """
 
 
+def is_a_name(value) -> bool:
+    """A name is a string that is not blank once trimmed."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def names_after_write(model, payload: dict, entry=None) -> list:
+    """
+    The values `model`'s name columns would hold once `payload` is written:
+    the payload's value where it carries the column, the stored one where it
+    does not (`entry`, on an update or a patch), nothing on a create.
+    """
+    return [
+        payload[field] if field in payload else getattr(entry, field, None)
+        for field in model._name_fields
+    ]
+
+
+def nameless_message(label: str) -> str:
+    """The refusal for an entry with no name: "A Movie entry needs at least
+    one name.", "An H-Comic entry ..." - the same shape the character,
+    person, studio and publisher routes answer with."""
+    article = "An" if label[:1] in "AEIOU" or label.startswith("H-") else "A"
+    return f"{article} {label} entry needs at least one name."
+
+
 def compute_display_name(entry) -> str:
     """
     CN-first fallback across `entry._name_fields`, in declaration order.

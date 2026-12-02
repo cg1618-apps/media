@@ -48,6 +48,9 @@ from app.services.domain import (
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
 from app.services.domain.covers import download_missing_cover, has_cover_source
+from app.services.domain.entries_without_franchise import (
+    find_entries_without_franchise,
+)
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
@@ -725,12 +728,18 @@ def run_seed_sequel_relations(db: Session) -> dict:
     return counts
 
 
-def run_calculate_all(db: Session) -> dict:
+def run_calculate_all(db: Session, viewer=None) -> dict:
     """
     Every derivation, in order, each a step with its own log row under the
     Calculate All run's row - the way Fill All's types are - so a failure
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
+
+    The report ends with how many entries are without a franchise
+    (`entries_without_franchise`), counted after the steps and scoped to
+    `viewer` the way the Control Center check of that name is, so the two
+    agree for the session that reads them; None counts every type. It is a
+    report, not a step: nothing is derived from it and it logs no row.
     """
     started_at = get_taipei_now()
     child_ids: list[int | None] = []
@@ -803,8 +812,16 @@ def run_calculate_all(db: Session) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
+    without_franchise = find_entries_without_franchise(db, viewer)["count"]
+    if without_franchise:
+        message += (
+            f" {without_franchise} "
+            f"entr{'y' if without_franchise == 1 else 'ies'} without a franchise"
+            " - see Entries Without a Franchise."
+        )
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
+        "entries_without_franchise": without_franchise,
     }

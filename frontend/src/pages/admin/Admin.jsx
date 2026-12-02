@@ -19,6 +19,7 @@ import { useApiQuery } from "../../hooks/useApiQuery";
 import { useAuth } from "../../contexts/AuthContext";
 import { canSeeGatedType, visibleByType } from "../../lib/gatedTypes";
 import { entityPath } from "../../lib/entityPath";
+import { ownerTypeLabel } from "../../config/mediaRegistry";
 import { formatLogTime } from "../../lib/formatters";
 import { nextSeason } from "../../lib/season";
 import RemarksView, {
@@ -816,6 +817,51 @@ function BoughtWithoutListPriceModal({ result, onClose }) {
   );
 }
 
+// Entries Without a Franchise: every entry whose franchise was deleted with
+// Cascade Delete unticked, each linked to its Modify page, where a franchise
+// is picked (or found by name and created) on save. Read only. The server
+// already leaves out a gated type the session cannot see; the page filters
+// the same way every other surface naming a gated type does.
+function EntriesWithoutFranchiseModal({ result, onClose }) {
+  const auth = useAuth();
+  const entries = visibleByType(auth, result.entries, (e) => e.media_type);
+
+  return (
+    <ListCheckModal title="Entries Without a Franchise" onClose={onClose}>
+      {entries.length === 0 ? (
+        <AllClear message="Every entry belongs to a franchise." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {entries.length} entr{entries.length !== 1 ? "ies" : "y"} without a
+            franchise
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-1.5">
+            {entries.map((e) => (
+              <div
+                key={e.system_id}
+                className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
+              >
+                <Link
+                  to={`/modify?id=${e.system_id}&type=${e.media_type}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="truncate hover:text-brand hover:underline"
+                >
+                  {e.name}
+                </Link>
+                <span className="text-text-faint font-mono shrink-0">
+                  {ownerTypeLabel(e.media_type)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
 // The Remarks and Duplicates checks, opened in place. The views are the
 // review queue's own (components/review), so the two screens cannot drift.
 function ReviewModal({ title, summary, onClose, children }) {
@@ -944,6 +990,7 @@ export default function Admin() {
   const [freeListPriceResult, setFreeListPriceResult] = useState(null);
   const [freeListPriceZeroing, setFreeListPriceZeroing] = useState(false);
   const [boughtNoListPriceResult, setBoughtNoListPriceResult] = useState(null);
+  const [noFranchiseResult, setNoFranchiseResult] = useState(null);
 
   const loadSeason = useCallback(async () => {
     try {
@@ -1308,6 +1355,12 @@ export default function Admin() {
         <BoughtWithoutListPriceModal
           result={boughtNoListPriceResult}
           onClose={() => setBoughtNoListPriceResult(null)}
+        />
+      )}
+      {noFranchiseResult && (
+        <EntriesWithoutFranchiseModal
+          result={noFranchiseResult}
+          onClose={() => setNoFranchiseResult(null)}
         />
       )}
       {coverCheckOpen && coverCheckResult && (
@@ -1680,6 +1733,24 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "With Remarks"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "nofranchise",
+                endpoints.dataControl.checkEntriesWithoutFranchise(),
+                setNoFranchiseResult,
+              )
+            }
+            disabled={!!calcLoading.nofranchise}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-unlink text-lg"></i>
+            {calcLoading.nofranchise ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Entries Without a Franchise"
             )}
           </button>
           <button
