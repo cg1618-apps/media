@@ -4,7 +4,7 @@
 
 - Media entry, all 12 types: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save
 - Character, identity, person, studio, publisher: at least one name required; a save sending only some fields (partial update) may not clear the last one
-- Franchise, series, collection: server accepts one with no name at all
+- Collection, franchise, series: at least one name required on every path — Add, Modify, Pull (row reported and skipped), any direct save (decided; today the server accepts one with no name)
 
 ## Which name a media entry shows
 
@@ -42,8 +42,7 @@
 
 ## Found while checking
 
-1. **Franchise, series, collection without any name**: allowed by the server — rec: at least one name, as people
-2. **Name order differs by where the name is shown**: detail page, search name, library sort, series on cards and pickers, library franchise column each try names in a different order; Alt 3rd on the page, last in search; series on cards and pickers skip Roman and JP — rec: one order per type (the detail page's), shared by server and browser, sort included
-3. **Comic shows EN first on the detail page only**: its search name leads with CN — rec: one order for Comic everywhere
+1. **Name order differs by where the name is shown**: detail page, search name, library sort, series on cards and pickers, library franchise column each try names in a different order; Alt 3rd on the page, last in search; series on cards and pickers skip Roman and JP — rec: one order per type (the detail page's), shared by server and browser, sort included
+2. **Comic shows EN first on the detail page only**: its search name leads with CN — rec: one order for Comic everywhere
 
 Corrected from the inventory: the statistics franchise-name order was not found on dev (the library franchise column is the outlier).

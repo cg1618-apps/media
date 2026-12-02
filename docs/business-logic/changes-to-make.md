@@ -2,6 +2,8 @@
 
 ## Code
 
+- [ ] **Group needs at least one name on the server** (R5): refuse a collection, franchise or series with every name blank on Add, Modify and any direct save (422), as media entries and people already are; Pull reports and skips such a row; check existing data first
+
 ## Docs
 
 - [ ] catalogue.md ← R1, R2, R4
