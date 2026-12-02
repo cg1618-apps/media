@@ -3,23 +3,23 @@
 ## Deleting an entry
 
 - Removes:
-    - Cover file
-    - The entry
-    - Credits
-    - Tags
-    - Sources
-    - Labels
-    - Relations: every relation it is on, from either side
-    - Every list row
-    - Copies
-    - Game choice data
-    - Notes
-    - Memes
-    - Needs Work mark
-    - Order steps
-    - Plan-next rows
-    - Highlight orders
-    - Book units and their ratings
+    - Cover file (on disk; its name in `media.cover_image_file`)
+    - The entry (`media` + the type's table, e.g. `anime`)
+    - Credits (`media_credit`)
+    - Tags (`media_tag`)
+    - Sources (`media_source`)
+    - Labels (`media_content_label`)
+    - Relations: every relation it is on, from either side (`media_relation`; no foreign key, removed by the delete code)
+    - Every list row (`user_media_list`)
+    - Copies (`game_copy`)
+    - Game choice data (`game_choice_node`, `game_choice_edge`, `game_choice_mark`)
+    - Notes (`note`, and their `note_mark`)
+    - Memes (`meme`)
+    - Needs Work mark (`needs_work`)
+    - Order steps (`order_item`)
+    - Plan-next rows (`plan_next`; no foreign key, removed by the delete code)
+    - Highlight orders (`user_highlight_group_order`)
+    - Book units and their ratings (`book_unit`, `user_book_unit_rating`)
 - Kept: quotes (unlinked), characters, people, studios, user requests ("(deleted)")
 - Kept pointing at nothing: cast rows and voices, image attachments
 - DLC of a deleted game: base game cleared
