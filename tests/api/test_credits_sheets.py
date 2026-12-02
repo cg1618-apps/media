@@ -322,8 +322,8 @@ def test_repull_of_an_existing_system_option_updates_it_in_place(db_session, mon
     the 'id' column was later dropped outright (Task 10). pull.py's pk_field
     for the "System Options" tab must follow that move, or clean_header_dict
     never carries a usable pk_value, every re-Pull takes the INSERT branch,
-    and - now that uq_system_option_value (category, value) exists - the
-    second INSERT of the same option raises IntegrityError instead of merely
+    and - uq_system_option_value_normalised being on the table - the second
+    INSERT of the same option raises IntegrityError instead of merely
     duplicating.
     """
     option = models.SystemOption(category="Genre Main", value="Action")

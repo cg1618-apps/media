@@ -136,10 +136,11 @@ class OrderItem(Base):
     """
     One step in an OrderList.
 
-    `entry_id` is deliberately FK-less: it points at whichever of the seven
-    media tables `media_type` names, and no single foreign key can span them.
-    A deleted entry therefore leaves a dangling item, which the read-time
-    resolver flags as missing rather than silently dropping.
+    `media_id` is a foreign key to the `media` supertable, ON DELETE CASCADE,
+    so deleting a media entry deletes its steps (see the column's comment).
+    The API reads it as the (media_type, entry_id) pair, both derived from
+    `media_id` in app/models/__init__.py. A step with no entry, or one the
+    resolver cannot find, is flagged as missing rather than silently dropped.
 
     The same entry may appear in several items of one list - that is how a
     split run (A ep 1-10 -> B -> A ep 11-12) is expressed.

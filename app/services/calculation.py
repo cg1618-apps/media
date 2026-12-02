@@ -73,9 +73,9 @@ from app.utils.data_control_utils import log_data_control, log_run
 # The four entity tables belong here as much as the media ones: their portraits
 # and logos share the same storage, and leaving them out of the orphan scan
 # reported every one of them as unreferenced.
-# The nine media types collapse into one row: their covers live on `media`, and
-# `media.media_type` IS the folder name, so one query answers for all nine
-# where there used to be nine. owner_type None means "read it from the row".
+# The twelve media types collapse into one row: their covers live on `media`,
+# and `media.media_type` IS the folder name, so one query answers for all
+# twelve where there used to be one per type. owner_type None means "read it from the row".
 COVER_OWNER_TABLES: tuple[tuple[str | None, type, str], ...] = (
     (None, Media, "cover_image_file"),
     ("staff", Person, "photo_file"),

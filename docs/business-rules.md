@@ -338,7 +338,8 @@ Every completion helper comes in halves, because "this finished airing" and
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
 | Book | `mark_book_catalog` - serialisation, and the volume totals agree on the largest **published** figure | `mark_book_list` - `status`, `vol_fin`, and the arc cursor closed |
 | Comic | `mark_comic_catalog` - serialisation | `mark_comic_list` - `status`, `issue_fin` |
-| Game | `mark_game_catalog` | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
+| H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
+| Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
 
 Two of those halves are narrower than the single helper they replace, on
 purpose:
@@ -508,7 +509,7 @@ other and none derived from `playing_status`:
 | Achievements, counted | `achievements_earned` / `achievements_total` | A number the platform keeps, not a judgement about content. |
 
 Consequences worth stating plainly, because they are what makes games unlike
-the other eight types:
+every other type:
 
 - `playing_status = "Completed"` does **not** imply any particular
   `completion_level`, and no `completion_level` implies `Completed`.
@@ -524,10 +525,11 @@ the other eight types:
   roguelike titles, because what differs between Minecraft, Valorant and Slay
   the Spire is the game's design, not the state the user is in — the
   live-service half of that is already visible on `release_status = "Ongoing"`.
-- There is no check function (`check_is_game_completed` does not exist) and no
-  post-processing pass that infers completion from the numbers. Only the user
-  knows, so `mark_game_completed` sets the status and leaves the three axes
-  exactly as they were.
+- No check function and no post-processing pass infers completion from the
+  numbers. Only the user knows, so `POST /{id}/complete` on a game or H-Game
+  runs `mark_game_catalog`, which sets nothing, and `mark_game_list`, which
+  sets the list row's `status` to `Completed` and leaves `completion_level`,
+  the three `all_*` flags and the achievement counts exactly as they were.
 - `hours_played` is not progress either: nothing compares it to
   `hltb_main` / `hltb_main_extra` / `hltb_completionist`, which are reference
   times, not totals to fill.
@@ -869,18 +871,24 @@ Replace:
 
 | Type        | Steps                                                                                                                                              |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anime       | extract MAL id → `autofill_anime_from_mal` → anime post-processing → **if not bulk**, `derive_ep_previous_all_anime` (bulk callers do it once after the loop) |
-| Anime Movie | extract MAL id → autofill → anime-movie post-processing                                                                                             |
+| Anime       | extract MAL id → `autofill_anime_from_mal` (ratings forced) → `autofill_from_anilist` (as `ANIME`) → anime post-processing → **if not bulk**, `derive_ep_previous_all_anime` (bulk callers do it once after the loop) |
+| Anime Movie | extract MAL id → `autofill_anime_movie_from_mal` (ratings forced; `release_type` written only when not bulk) → `autofill_from_anilist` (as `ANIME`) → anime-movie post-processing |
 | Movie       | extract IMDb id → `autofill_movie_from_imdb` (no post-processing)                                                                                    |
 | TV Show     | extract IMDb id → autofill → tv-show post-processing                                                                                                 |
 | Cartoon     | extract IMDb id → autofill → cartoon post-processing                                                                                                 |
-| Manga       | extract MAL id → autofill (ratings forced) → manga post-processing                                                                                    |
-| Book        | extract MAL and Open Library ids → with a `mal_link`, `autofill_book_from_mal` (ratings forced) → `autofill_from_anilist`; with no `mal_link` and an `openlibrary_id`, `autofill_book_from_openlibrary` (fill-only). Bulk Replace selects books linked to either source |
+| Manga       | extract MAL id → `autofill_manga_from_mal` (ratings forced) → `autofill_from_anilist` (as `MANGA`) → manga post-processing |
+| Book        | extract MAL and Open Library ids → with a `mal_link`, `autofill_book_from_mal` (ratings forced) → `autofill_from_anilist` (as `MANGA`); with no `mal_link` and an `openlibrary_id`, `autofill_book_from_openlibrary` (fill-only). Bulk Replace selects books linked to either source |
 | Comic       | single-entry only (no bulk Replace): `autofill_comic_from_comicvine` (fill-only); when the hourly Comic Vine budget is spent nothing is sent, the entry is left as saved and the route answers a warning |
-| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
+| Game        | extract IGDB and Steam ids → `autofill_igdb_id_from_link` → `autofill_game_from_igdb` (fill-only) → `derive_steamdb_source` → `autofill_game_from_steam` (skipped with a warning on a single Replace when the storefront window is spent) → `autofill_hltb_source` → the Steam capsule, then header image, while the cover is empty |
+| H-Comic     | extract MAL id → `autofill_h_comic_from_mal` (fill-only; no AniList) |
+| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only; no AniList) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
+| H-Game      | Game's steps with `autofill_h_game_from_dlsite` first and IGDB's cover held back; cover order DLsite, Steam capsule, IGDB, Steam header image |
 
-The `bulk` parameter is accepted by movie/tv/cartoon/manga/book/hentai for
-signature parity and ignored. Fill-only vs overwrite semantics of the autofill functions
+The `bulk` parameter decides `derive_ep_previous_all_anime` on anime, the
+`release_type` write on anime movie, `always_fetch` (TMDB and OMDb asked every
+time rather than only while a column is empty) on movie, TV show and cartoon,
+and the Steam storefront check on game and H-Game. Manga, book, H-Comic and
+hentai accept it for signature parity and ignore it. Fill-only vs overwrite semantics of the autofill functions
 are in `external-sources/README.md`.
 
 ---
@@ -919,7 +927,7 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `h_comic`         | all                                    | `(franchise_id, series_id, region, series_number)` | shared name |
 | `h_game`          | all                                    | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
 | `hentai`          | all                                    | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
-| `system_options`  | all options                            | `(category lower, value lower)`                                             | always — catches `Netflix` vs `netflix`, which the exact UNIQUE cannot                                  |
+| `system_options`  | all options                            | `(category lower, value lower)`                                             | always — `uq_system_option_value_normalised` already refuses `Netflix` beside ` netflix`, so a group here differs only in whitespace `btrim` keeps (a tab, a full-width space) |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
 The Control Center's **Entries Without a Franchise** check (section 12,
@@ -1510,32 +1518,52 @@ of the derived or stored value changes nothing and any other value is 422
 
 ## 14. Plan flags (`plan_next.py`, `plan_next_kinds.py`)
 
-`watch_next` / `read_next` / `to_rewatch` / `to_reread` are still fields on the
-entry schemas, but they are **virtual**: each is backed by a `plan_next` row
-`(scope="entry", media_type, target_id, kind)`.
+A `plan_next` row is one thing one user has queued (`kind = "next"`) or marked
+to revisit (`kind = "rewatch"`): a media entry, a series or a franchise. The
+row's existence is the flag; un-planning deletes it.
 
-| Field        | Kind      | Types carrying it                                |
-| ------------ | --------- | ------------------------------------------------ |
-| `watch_next` | `next`    | anime, anime-movie, movie, tv-show, cartoon      |
-| `read_next`  | `next`    | manga, book, comic                              |
-| `to_rewatch` | `rewatch` | anime-movie, movie, tv-show                      |
-| `to_reread`  | `rewatch` | manga, book, comic                              |
+**The owner is three foreign keys, exactly one set** (`ck_plan_next_one_owner`):
+
+| Column | Points at | On delete |
+| --- | --- | --- |
+| `media_id` | `media(system_id, media_type)` with `media_type`, through `fk_plan_next_media_type` - so an entry filed under `anime` cannot point at a manga | `CASCADE` |
+| `franchise_id` | `franchise.system_id` | `CASCADE` |
+| `series_id` | `series.system_id` | `CASCADE` |
+
+`user_id` is a foreign key to `users.id`, also `CASCADE`. So a delete path needs
+no cleanup call: the plan rows go with the media entry, franchise, series or
+user ([systems/plan-next.md](systems/plan-next.md)). `scope` (`entry`,
+`series`, `franchise`) and `target_id` are read-only properties derived from
+whichever owner column is set; they are the API's wire format. `media_type` is
+stored on every row, tier rows included, as the Plan page's tab: one franchise
+can be queued under `anime` and again under `tv-show`. One row per user, owner,
+media type and kind.
+
+The entry schemas carry the entry-scope rows as **virtual** boolean fields
+(`PLAN_FLAG_FIELDS`):
+
+| Types | `next` field | `rewatch` field |
+| --- | --- | --- |
+| anime, cartoon | `watch_next` | — |
+| anime-movie, movie, tv-show, hentai | `watch_next` | `to_rewatch` |
+| manga, book, comic, h-comic | `read_next` | `to_reread` |
+| game, h-game | `play_next` | `to_replay` |
 
 Anime and cartoon have no entry-level rewatch flag: their rewatch scope is
-franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix
-(`GET /api/plan-next/kinds` exposes it; `frontend/src/config/planNextGroups.js`
-is a hand-kept copy).
+franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
+scopes each type may use per kind (`GET /api/plan-next/kinds` exposes it;
+`frontend/src/config/planNextGroups.js` is a hand-kept copy). A game's or an
+H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,
+`Handheld Console`, `Switch`); any other row with one is refused.
 
 - `pop_plan_flag` splits the flags out of a write payload; only flags actually
   present are acted on, so a PATCH that omits a flag leaves the row alone and
-  one that sends `false` deletes it (`set_entry_flag`).
-- `attach_plan_flag` puts the values back on the ORM instance before
-  serialisation.
+  one that sends `false` deletes it (`set_entry_flag`, for the acting user).
+- `attach_plan_flag` puts the acting user's values back on the ORM instance
+  before serialisation.
 - `validate_plan_target` rejects a plan whose scope is not allowed for the
-  type or whose target row does not exist.
-- `delete_plans_for(scope, target_id)` must be called by every delete path —
-  the target is FK-less, so nothing cascades. Same obligation as media
-  relations.
+  type and kind, or whose target does not exist or is hidden from the viewer
+  (one message for both).
 
 ---
 

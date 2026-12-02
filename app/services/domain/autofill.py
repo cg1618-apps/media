@@ -1248,55 +1248,15 @@ def autofill_studio_from_mal(studio: Studio) -> None:
 _PERSON_NAME_COLUMNS = ("name_en", "name_cn", "name_jp", "name_alt")
 
 
-def _person_name_taken(db: Session, person: Person, names: dict) -> bool:
+def _fill_person_names(person: Person, incoming: dict) -> None:
     """
-    Whether another person already holds exactly this name tuple.
-
-    uq_person_name is NULLS NOT DISTINCT over the four columns, so the check
-    compares with IS NOT DISTINCT FROM - a plain `=` would never match the
-    NULLs a typical row carries. no_autoflush so asking the question does not
-    write the person's own pending changes first.
+    Fills the person's blank name columns from `incoming`. Names are not
+    unique, so a filled set equal to another person's is written all the
+    same; Find Duplicates lists the pair.
     """
-    with db.no_autoflush:
-        query = db.query(Person.system_id).filter(
-            *(
-                getattr(Person, column).is_not_distinct_from(names[column])
-                for column in _PERSON_NAME_COLUMNS
-            )
-        )
-        if person.system_id is not None:
-            query = query.filter(Person.system_id != person.system_id)
-        return query.first() is not None
-
-
-def _fill_person_names(
-    db: Session, person: Person, incoming: dict, source: str, external_id
-) -> None:
-    """
-    Fills the person's blank name columns from `incoming`, together or not at
-    all: if the filled tuple would equal another person's (uq_person_name),
-    none is written and a warning names the source. Checked with a query
-    first, because an IntegrityError at commit would cost the whole save.
-    """
-    current = {column: getattr(person, column) for column in _PERSON_NAME_COLUMNS}
-    filled = {
-        column: current[column] or incoming.get(column)
-        for column in _PERSON_NAME_COLUMNS
-    }
-    if filled == current:
-        return
-    if _person_name_taken(db, person, filled):
-        logger.warning(
-            "%s Autofill skipped the names of Person ID %s (%s %s): "
-            "they would collide with another person's.",
-            source,
-            person.system_id,
-            source,
-            external_id,
-        )
-        return
-    for column, value in filled.items():
-        setattr(person, column, value)
+    for column in _PERSON_NAME_COLUMNS:
+        if not getattr(person, column) and incoming.get(column):
+            setattr(person, column, incoming[column])
 
 
 def _fill_person_photo(person: Person, photo_url: Optional[str]) -> None:
@@ -1314,10 +1274,8 @@ def autofill_person_from_mal(person: Person, db: Session) -> None:
     from MAL's people record, via Tenrai.
 
     Strictly fill-only, like the studio autofill: a column is written only
-    when it is empty, so a curated person is a no-op. The names are written
-    together or not at all (_fill_person_names): if the filled tuple would
-    equal another person's, they are skipped with a warning and the photo and
-    link still land.
+    when it is empty, so a curated person is a no-op (_fill_person_names for
+    the names).
 
     Who is filled is the caller's decision (the person-mal spec's
     fill_eligible, the person router); this only needs a mal_id. Failures are
@@ -1337,7 +1295,7 @@ def autofill_person_from_mal(person: Person, db: Session) -> None:
         if not person.mal_link and j_data.get("mal_link"):
             person.mal_link = j_data["mal_link"]
 
-        _fill_person_names(db, person, j_data, "MAL", mal_id)
+        _fill_person_names(person, j_data)
         _fill_person_photo(person, j_data.get("photo_url"))
 
     except Exception as e:
@@ -1356,8 +1314,8 @@ def autofill_person_from_tmdb(person: Person, db: Session) -> None:
     person's IMDb name id (fetch_tmdb_person_data: /find, then /person).
 
     Fill-only, like the MAL fill, and meant to run after it: it writes the
-    English name (under the same together-or-not-at-all collision rule,
-    _fill_person_names), the profile photo, and the gender - the last only
+    English name (fill-only, _fill_person_names), the profile photo, and the
+    gender - the last only
     when TMDB says male or female (map_tmdb_to_person_data); an unknown or
     non-binary gender leaves the column NULL.
 
@@ -1379,7 +1337,7 @@ def autofill_person_from_tmdb(person: Person, db: Session) -> None:
         if not person.gender and t_data.get("gender"):
             person.gender = t_data["gender"]
 
-        _fill_person_names(db, person, {"name_en": t_data.get("name_en")}, "TMDB", imdb_id)
+        _fill_person_names(person, {"name_en": t_data.get("name_en")})
         _fill_person_photo(person, t_data.get("photo_url"))
 
     except Exception as e:

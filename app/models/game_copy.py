@@ -12,7 +12,6 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -27,24 +26,20 @@ class GameCopy(Base):
     storefront do I own this on" look alike at one field, but this carries six
     - ownership, format, acquisition, price paid, currency, date - and at that
     size it is a purchase record, not a source. Putting it on media_source
-    would mean six columns meaning nothing for the other eight media types.
+    would mean six columns meaning nothing for the other eleven media types.
 
     game_id is a real foreign key rather than the (media_type, entry_id) pair
     the polymorphic tables use. It points at `media.system_id`, which every
     entry shares with its detail row, so one FK covers game and h-game
     purchases - and their DLCs, which are rows of the same tables - alike.
     The column keeps its name because the Game Copy sheet tab is headed by it.
+
+    Nothing makes a copy unique beyond its id: one account may hold several
+    copies of a game on one storefront and format (a gift copy beside its own).
     """
 
     __tablename__ = "game_copy"
     __table_args__ = (
-        # One game can be Digital-on-Steam and Physical-on-Switch without
-        # colliding; buying the same edition on the same store twice cannot.
-        # user_id leads: we can both own Hollow Knight, Digital, on Steam.
-        UniqueConstraint(
-            "user_id", "game_id", "storefront", "copy_format",
-            name="uq_game_copy_row",
-        ),
         CheckConstraint(
             r"acquired_date ~ '^\d{4}(-\d{2}(-\d{2})?)?$'",
             name="ck_game_copy_acquired_date_iso",

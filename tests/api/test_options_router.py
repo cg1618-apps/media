@@ -17,6 +17,51 @@ def test_create_rejects_an_exact_duplicate(owner_client):
     assert owner_client.post("/api/options/", json=body).status_code == 400
 
 
+def test_create_rejects_a_value_differing_only_in_case_or_spaces(owner_client):
+    owner_client.post("/api/options/", json={"category": "Genre Main", "value": "Action"})
+    r = owner_client.post(
+        "/api/options/", json={"category": "Genre Main", "value": " action "}
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"] == "This option already exists."
+
+
+def test_the_same_spelling_in_another_category_is_created(owner_client):
+    """The mirror: the spelling the test above refuses, one category over."""
+    owner_client.post("/api/options/", json={"category": "Genre Main", "value": "Action"})
+    r = owner_client.post(
+        "/api/options/", json={"category": "Genre Sub", "value": " action "}
+    )
+    assert r.status_code == 200
+
+
+def test_update_rejects_another_values_spelling(owner_client):
+    owner_client.post("/api/options/", json={"category": "Genre Main", "value": "Action"})
+    drama = owner_client.post(
+        "/api/options/", json={"category": "Genre Main", "value": "Drama"}
+    ).json()
+    r = owner_client.put(
+        f"/api/options/{drama['system_id']}",
+        json={"category": "Genre Main", "value": "ACTION"},
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"] == "This exact option already exists."
+
+
+def test_update_may_respell_its_own_value(owner_client):
+    """The mirror: the only row holding the spelling is the one being saved."""
+    owner_client.post("/api/options/", json={"category": "Genre Main", "value": "Drama"})
+    action = owner_client.post(
+        "/api/options/", json={"category": "Genre Main", "value": "Action"}
+    ).json()
+    r = owner_client.put(
+        f"/api/options/{action['system_id']}",
+        json={"category": "Genre Main", "value": "ACTION"},
+    )
+    assert r.status_code == 200
+    assert r.json()["value"] == "ACTION"
+
+
 def test_create_records_scopes(owner_client):
     r = owner_client.post(
         "/api/options/",
