@@ -25,6 +25,9 @@
 - [ ] **Fill picks entries below Complete** (R3, P3): missing-values test = the type's Complete fields, a Does not exist field counting as filled
 - [ ] **Cover file kept while used** (R4): every path that deletes a cover file (entry, publisher, studio delete; Remove Uncast; Clean Orphans; image delete) first checks nothing else names it (another record's cover column, an image attachment, a cast photo); used → file kept
 - [ ] **Data History records only groups, media entries and entities** (R4): `deleted_record` rows written for collection, franchise, series, media entry, person, character, character identity, studio, publisher deletes (merge loser, Remove Uncast, Clean Orphans included); no longer for order, note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block and link (`order.py`, `note.py`, `meme.py`, `quote.py`, `plan_next.py`, `options.py`, `resources.py`, `media_relation.py`, `game_choice.py`)
+- [ ] **Media entry delete removes its cast rows and image attachments** (R4): cast rows and voices deleted with the media entry; attachments deleted, and the image (row and file, uploaded or downloaded) too when nothing else uses it
+- [ ] **Studio delete removes its logo file** (R4), kept while anything else uses it
+- [ ] **Cover download never overwrites a shared file** (R4, R10): when another record uses the current `covers/<type>/<id>.jpg`, the download writes a new file and repoints only this record
 
 ## Docs
 

@@ -1,6 +1,12 @@
 # R4. Deleting
 
-## Deleting an entry
+## Deleting a collection, franchise or series
+
+- Collection: never deletes its franchises; they are kept, with no collection
+- Franchise, series, Cascade Delete [P1] unticked: entries and series kept, with no franchise / series; entries and series left with no franchise are listed by the check "Entries and series without a franchise" (P3)
+- Deleted with the collection, franchise or series itself: memes, notes, orders, Needs Work mark, plan-next rows, labels, everyone's ratings and expectations, related records
+
+## Deleting a media entry
 
 - Removes:
     - The entry (`media` + the type's table, e.g. `anime`)
@@ -20,16 +26,11 @@
     - Plan-next rows (`plan_next`; no foreign key, removed by the delete code)
     - Highlight orders (`user_highlight_group_order`)
     - Book units and their ratings (`book_unit`, `user_book_unit_rating`)
+    - Cast rows and voices (`character_casting`, `character_casting_voice`) (decided; kept today, pointing at nothing)
+    - Image attachments (`image_attachment`); the image itself too (`image` row and file, uploaded or downloaded) when nothing else uses it, kept when anything does (decided; today attachments are kept pointing at nothing and a downloaded cover's library row stays with its file deleted)
 - Kept: quotes (unlinked), characters, people, studios, user requests ("(deleted)")
-- Kept pointing at nothing: cast rows and voices, image attachments
 - DLC of a deleted game: base game cleared
-- Not recalculated afterwards: other entries' previous-episode counts, seasonal rows
-
-## Deleting a collection, franchise or series
-
-- Collection: never deletes its franchises; they are kept, with no collection
-- Franchise, series, Cascade Delete [P1] unticked: entries and series kept, with no franchise / series; entries and series left with no franchise are listed by the check "Entries and series without a franchise" (P3)
-- Deleted with the collection, franchise or series itself: memes, notes, orders, Needs Work mark, plan-next rows, labels, everyone's ratings and expectations, related records
+- Not recalculated afterwards: other media entries' previous-episode counts, seasonal rows; stale until Calculate (decided: stays)
 
 ## Deleting other records
 
@@ -38,7 +39,7 @@
 | Character | Castings; identities |
 | Identity | Its cast rows fold into the main identity |
 | Person | Credits, voices, works gallery and its files; cast rows stay |
-| Studio | Credits; logo file stays |
+| Studio | Credits; logo file, kept while anything else uses it (decided; today it stays) |
 | Publisher | Credits; cover file |
 | Quote | Image kept |
 | Meme | Quote kept |
@@ -57,11 +58,4 @@
 - Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
 - Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
 
-## Found while checking
-
-1. **Cast rows and image attachments survive their entry**, pointing at nothing; a downloaded cover's library row also stays, its file deleted — rec: deleted with the entry; a downloaded cover's library row goes too, as Detach does; an uploaded image stays
-2. **Nothing re-derived after a delete**: siblings' previous-episode counts, seasonal rows stale until Calculate — rec: re-derive the franchise's counts and the season's rows, as a save does
-3. **Studio delete leaves its logo file** — rec: delete it, as publisher
-4. **A shared downloaded cover changes under its other users**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; A's next download overwrites it and B's cover changes (deleting A no longer removes it: decided, the file stays while used) — rec: a download writes a new file when another record uses the current one
-
-Corrected from the inventory: order steps are deleted with their entry (not left missing or shown as missing); roles have no delete
+Corrected from the inventory: order steps are deleted with their media entry (not left missing or shown as missing); roles have no delete
