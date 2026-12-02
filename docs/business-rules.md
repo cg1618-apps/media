@@ -667,9 +667,12 @@ Fill queues an entry only if `has_missing_values_<type>` says something is
 blank. "Blank" means `None` or an empty/whitespace string. The field lists live
 in `app/utils/utils.py`.
 
-These lists are not the data completeness tables of section 5a: Fill reads
-neither the tier nor the Does not exist marks, so a marked field that is also
-in a list below still queues the media entry.
+**Fill and the data completeness tier are separate.** Fill decides what is
+incomplete by its own per-type lists below, not by the tables of section 5a:
+it reads neither the tier nor the Does not exist marks, so a marked field that
+is also in a list below still queues the media entry, and a media entry below
+Complete is not queued for that. The one point where they meet is a write:
+a field Fill or Replace fills loses its mark.
 
 | Type        | `*_FIELDS_TO_FILL`                                                                                                        | Extra rules                                                                                                                                                                                                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -778,9 +781,10 @@ by hand.
   on-going series cannot have yet (End Date, the totals) and asks for what
   Sufficient does not (the AniList values, Cast, Reference Sources). A media
   entry meeting both shows Temporarily complete, so it ranks above Sufficient.
-- **On-going** is a Serialization Status of `連載中`, `連載中 (不穩定)` or
-  `連載中 (有生之年)` (`ONGOING_STATUSES`). On any other status - including a
-  blank one - Temporarily complete does not apply and is never shown.
+- **On-going** is a Serialization Status of `連載中`, `連載中 (不穩定)`,
+  `連載中 (有生之年)`, `停更`, `可能更多` or `未出` (`ONGOING_STATUSES`): a
+  series that has not ended. On any other status - `完結`, `腰斬`, or a blank
+  one - Temporarily complete does not apply and is never shown.
 - **Filled** means the field holds a value or carries the Does not exist mark.
   A number counts as a value even when it is `0`; a blank or whitespace
   string, `None` and an empty list do not. Credits and tags are filled when the

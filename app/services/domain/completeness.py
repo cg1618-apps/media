@@ -61,8 +61,10 @@ DOES_NOT_EXIST = "does_not_exist"
 
 # The Serialization Status values that mean on-going. Temporarily complete
 # applies only while a Manga, Book or Comic holds one of them.
+# A series that has not ended: still running, paused (停更), possibly
+# continuing (可能更多) or not started yet (未出). 完結 and 腰斬 have ended.
 ONGOING_STATUSES: frozenset[str] = frozenset(
-    {"連載中", "連載中 (不穩定)", "連載中 (有生之年)"}
+    {"連載中", "連載中 (不穩定)", "連載中 (有生之年)", "停更", "可能更多", "未出"}
 )
 TEMPORARY_TYPES: frozenset[str] = frozenset({"manga", "book", "comic"})
 

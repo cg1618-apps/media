@@ -147,6 +147,31 @@ def test_a_finished_manga_is_never_temporarily_complete():
     assert result.tier == c.SUFFICIENT
 
 
+ONGOING = ["連載中", "連載中 (不穩定)", "連載中 (有生之年)", "停更", "可能更多", "未出"]
+FINISHED = ["完結", "腰斬", None, ""]
+
+
+@pytest.mark.parametrize("media_type", ["manga", "book", "comic"])
+@pytest.mark.parametrize("status", ONGOING)
+def test_every_ongoing_status_opens_temporarily_complete(media_type, status):
+    values = _full(media_type, serialization_status=status)
+    assert c.temporarily_complete_applies(media_type, values)
+    assert c.TEMPORARILY_COMPLETE in c.compute(media_type, values).missing
+
+
+@pytest.mark.parametrize("media_type", ["manga", "book", "comic"])
+@pytest.mark.parametrize("status", FINISHED)
+def test_a_finished_or_blank_status_does_not(media_type, status):
+    """The mirror: the same media entry on a finished status skips the tier."""
+    values = _full(media_type, serialization_status=status)
+    assert not c.temporarily_complete_applies(media_type, values)
+    assert c.TEMPORARILY_COMPLETE not in c.compute(media_type, values).missing
+
+
+def test_an_ongoing_status_on_another_type_does_not():
+    assert not c.temporarily_complete_applies("anime", {"serialization_status": "停更"})
+
+
 def test_temporarily_complete_is_short_of_complete_but_not_of_sufficient():
     assert c.short_of(c.COMPLETE, c.TEMPORARILY_COMPLETE)
     assert not c.short_of(c.SUFFICIENT, c.TEMPORARILY_COMPLETE)

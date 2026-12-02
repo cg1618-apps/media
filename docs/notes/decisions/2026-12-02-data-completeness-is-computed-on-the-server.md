@@ -1,4 +1,4 @@
-# Data completeness is computed on the server, and the marks sit on each type's table
+# Data completeness is computed on the server, apart from Fill, and the marks sit on each type's table
 
 A media entry's data completeness tier and its Does not exist marks are
 described in [business-rules.md](../../business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy).
@@ -42,6 +42,23 @@ This file holds why the tier is computed and where the marks are stored.
 - **Rejected: a row per mark in a table of its own.** It would add a tab, a
   restore-order dependency and a join, for a value that is never queried by
   field - only read whole with its media entry.
+
+## Why Fill does not pick by the tier
+
+- **Fill's question is a different one.** Fill asks what a source can still
+  give a media entry; the tier asks what the media entry holds. The Complete
+  tables include fields no source writes - Name CN, Distributor TW,
+  Season / Part, Franchise, Producer, Main Sources - so selecting by the tier
+  would queue nearly every linked media entry on every run, fetching nothing
+  new, until each such field was filled or marked by hand.
+- **So the two stay separate.** Fill keeps its own per-type missing-value
+  checks (`has_missing_values_<type>`, `fill_eligible`), reads neither the
+  tier nor the marks, and meets the tier only where it writes: a field it
+  fills loses its mark.
+- **Rejected: the Complete fields a type's sources can write, with marks
+  counting as filled.** It would tie Fill's selection to a table kept for a
+  different purpose, so a change to what Complete means would silently change
+  what Fill fetches.
 
 ## Why a value clears a mark
 
