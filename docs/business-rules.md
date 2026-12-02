@@ -1492,33 +1492,52 @@ of the derived or stored value changes nothing and any other value is 422
 
 ## 14. Plan flags (`plan_next.py`, `plan_next_kinds.py`)
 
-`watch_next` / `read_next` / `to_rewatch` / `to_reread` are still fields on the
-entry schemas, but they are **virtual**: each is backed by a `plan_next` row
-`(scope="entry", media_type, target_id, kind)`.
+A `plan_next` row is one thing one user has queued (`kind = "next"`) or marked
+to revisit (`kind = "rewatch"`): a media entry, a series or a franchise. The
+row's existence is the flag; un-planning deletes it.
 
-| Field        | Kind      | Types carrying it                                |
-| ------------ | --------- | ------------------------------------------------ |
-| `watch_next` | `next`    | anime, anime-movie, movie, tv-show, cartoon      |
-| `read_next`  | `next`    | manga, book, comic                              |
-| `to_rewatch` | `rewatch` | anime-movie, movie, tv-show                      |
-| `to_reread`  | `rewatch` | manga, book, comic                              |
+**The owner is three foreign keys, exactly one set** (`ck_plan_next_one_owner`):
+
+| Column | Points at | On delete |
+| --- | --- | --- |
+| `media_id` | `media(system_id, media_type)` with `media_type`, through `fk_plan_next_media_type` - so an entry filed under `anime` cannot point at a manga | `CASCADE` |
+| `franchise_id` | `franchise.system_id` | `CASCADE` |
+| `series_id` | `series.system_id` | `CASCADE` |
+
+`user_id` is a foreign key to `users.id`, also `CASCADE`. So a delete path needs
+no cleanup call: the plan rows go with the media entry, franchise, series or
+user ([systems/plan-next.md](systems/plan-next.md)). `scope` (`entry`,
+`series`, `franchise`) and `target_id` are read-only properties derived from
+whichever owner column is set; they are the API's wire format. `media_type` is
+stored on every row, tier rows included, as the Plan page's tab: one franchise
+can be queued under `anime` and again under `tv-show`. One row per user, owner,
+media type and kind.
+
+The entry schemas carry the entry-scope rows as **virtual** boolean fields
+(`PLAN_FLAG_FIELDS`):
+
+| Types | `next` field | `rewatch` field |
+| --- | --- | --- |
+| anime, cartoon | `watch_next` | — |
+| anime-movie, movie, tv-show, hentai | `watch_next` | `to_rewatch` |
+| manga, book, comic, h-comic | `read_next` | `to_reread` |
+| game, h-game | `play_next` | `to_replay` |
 
 Anime and cartoon have no entry-level rewatch flag: their rewatch scope is
-franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix
-(`GET /api/plan-next/kinds` exposes it; `frontend/src/config/planNextGroups.js`
-is a hand-kept copy).
+franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
+scopes each type may use per kind (`GET /api/plan-next/kinds` exposes it;
+`frontend/src/config/planNextGroups.js` is a hand-kept copy). A game's or an
+H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,
+`Handheld Console`, `Switch`); any other row with one is refused.
 
 - `pop_plan_flag` splits the flags out of a write payload; only flags actually
   present are acted on, so a PATCH that omits a flag leaves the row alone and
-  one that sends `false` deletes it (`set_entry_flag`).
-- `attach_plan_flag` puts the values back on the ORM instance before
-  serialisation.
+  one that sends `false` deletes it (`set_entry_flag`, for the acting user).
+- `attach_plan_flag` puts the acting user's values back on the ORM instance
+  before serialisation.
 - `validate_plan_target` rejects a plan whose scope is not allowed for the
-  type or whose target row does not exist.
-- A delete path needs no cleanup call: a plan's owner is a foreign key
-  (`media_id`, `franchise_id` or `series_id`) with `ON DELETE CASCADE`, so the
-  plan rows go with the media entry, franchise or series
-  ([systems/plan-next.md](systems/plan-next.md)).
+  type and kind, or whose target does not exist or is hidden from the viewer
+  (one message for both).
 
 ---
 
