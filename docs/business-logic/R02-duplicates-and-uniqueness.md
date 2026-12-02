@@ -51,3 +51,12 @@
 | Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai | None |
 
 Corrected from the inventory: merged ratings move per account (R10)
+
+## Found while checking
+
+1. **Duplicate warning runs on Add only**, not Modify (`frontend/src/pages/admin/Add.jsx`; Modify has none); and it is page behaviour, not a rule — rec: move it to P1, heading "Duplicate warning on Add"
+2. **Warning and Find Duplicates disagree**: warning covers 4 of 12 types (Anime, Anime Movie, Movie, TV Show), compares one name against existing EN/CN only (no Alt, no franchise, series, season) — rec: one duplicate key; Add and Modify warn on every type with the Find Duplicates key (table above)
+3. **Find Duplicates skips entries and series with no franchise** (`_with_franchise` in `app/services/domain/duplicates.py`) — rec: compare them too, a blank franchise counting as equal
+4. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R10) — rec: collections by any name; characters by any name + same franchise
+5. **Same-named series allowed in one franchise**, but a typed series name is now matched within the franchise (R1), so two such series make it ambiguous — rec: refuse a series sharing any name (ignoring case, each Alt piece) with another series in its franchise, on every path (Pull: row skipped, reported); franchise names stay unrefused (Find Duplicates flags them)
+6. **"Merged ratings move per account" line** belongs to R10, not R2 — rec: move it there
