@@ -10,7 +10,487 @@
 
 ## Fields each tier needs
 
-- Per type: to be drafted
+- ✓ = the field must be filled (or marked, finding 1) for the entry to reach that tier; blank = not needed
+- Not completed: Minimum not met
+- Complete what we currently could: the Fully completed fields, a field marked "Not out yet" counting as filled
+- A field shown only on some entries (JP / KR region, DLC, a book type): needed only where shown
+- Draft for review: every field is listed; personal data, notes, Restricted Sources left out
+
+### Anime
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| Original / Remake | ✓ | ✓ | ✓ | ✓ |
+| Season / Part | ✓ | ✓ | ✓ | ✓ |
+| Airing Type | ✓ | ✓ | ✓ | ✓ |
+| Airing Status | ✓ | ✓ | ✓ | ✓ |
+| EP Special |  |  |  |  |
+| Runtime | ✓ | ✓ |  |  |
+| Broadcast Day | ✓ | ✓ |  |  |
+| Broadcast Time | ✓ | ✓ |  |  |
+| MAL Rating | ✓ | ✓ |  |  |
+| MAL Rank | ✓ | ✓ |  |  |
+| AniList Rating | ✓ | ✓ |  |  |
+| AniList Rank | ✓ | ✓ |  |  |
+| AniList Popularity Rank | ✓ | ✓ |  |  |
+| Release Season | ✓ | ✓ | ✓ |  |
+| Release Date JP | ✓ | ✓ | ✓ |  |
+| Release Date TW | ✓ | ✓ |  |  |
+| EP Total | ✓ | ✓ | ✓ |  |
+| EP Previous (computed) |  |  |  |  |
+| Studio | ✓ | ✓ | ✓ |  |
+| Distributor TW | ✓ | ✓ |  |  |
+| Director | ✓ | ✓ |  |  |
+| Producer | ✓ | ✓ |  |  |
+| Music / Composer | ✓ | ✓ |  |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Exclusive Source |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL ID (from the link) |  |  |  |  |
+| MAL Link | ✓ | ✓ | ✓ |  |
+
+### Anime Movie
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Collection (from the franchise) |  |  |  |  |
+| Release Status | ✓ | ✓ | ✓ | ✓ |
+| Release Type | ✓ | ✓ | ✓ | ✓ |
+| Runtime | ✓ | ✓ |  |  |
+| MAL Rating | ✓ | ✓ |  |  |
+| MAL Rank | ✓ | ✓ |  |  |
+| AniList Rating | ✓ | ✓ |  |  |
+| AniList Rank | ✓ | ✓ |  |  |
+| AniList Popularity Rank | ✓ | ✓ |  |  |
+| Release Date JP | ✓ | ✓ | ✓ |  |
+| Release Date TW | ✓ | ✓ |  |  |
+| Studio | ✓ | ✓ | ✓ |  |
+| Distributor TW | ✓ | ✓ |  |  |
+| Director | ✓ | ✓ |  |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Exclusive Source |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL ID (from the link) |  |  |  |  |
+| MAL Link | ✓ | ✓ | ✓ |  |
+
+### Movie
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| Movie Type | ✓ | ✓ | ✓ | ✓ |
+| Release Status | ✓ | ✓ | ✓ | ✓ |
+| Runtime | ✓ | ✓ |  |  |
+| IMDb Rating | ✓ | ✓ |  |  |
+| Release Date TW | ✓ | ✓ | ✓ |  |
+| Release Date USA | ✓ | ✓ |  |  |
+| Director | ✓ | ✓ | ✓ |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Exclusive Source |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| IMDb ID (from the link) |  |  |  |  |
+| IMDb Link | ✓ | ✓ | ✓ |  |
+
+### TV Show
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| Season | ✓ | ✓ | ✓ | ✓ |
+| Region | ✓ | ✓ | ✓ | ✓ |
+| Airing Type | ✓ | ✓ | ✓ | ✓ |
+| Airing Status | ✓ | ✓ | ✓ | ✓ |
+| Runtime | ✓ | ✓ |  |  |
+| IMDb Rating | ✓ | ✓ |  |  |
+| IMDb Show Rating | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| Total Episodes | ✓ | ✓ | ✓ |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Original Source |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| IMDb ID (from the link) |  |  |  |  |
+| IMDb Link | ✓ | ✓ | ✓ |  |
+
+### Cartoon
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| Season | ✓ | ✓ | ✓ | ✓ |
+| Airing Type | ✓ | ✓ | ✓ | ✓ |
+| Airing Status | ✓ | ✓ | ✓ | ✓ |
+| Runtime | ✓ | ✓ |  |  |
+| IMDb Rating | ✓ | ✓ |  |  |
+| IMDb Show Rating | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| Total Episodes | ✓ | ✓ | ✓ |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Original Source |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| IMDb ID (from the link) |  |  |  |  |
+| IMDb Link | ✓ | ✓ | ✓ |  |
+
+### Manga
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Serialization Status | ✓ | ✓ | ✓ | ✓ |
+| Region | ✓ | ✓ | ✓ | ✓ |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| MAL Rating | ✓ | ✓ |  |  |
+| MAL Rank | ✓ | ✓ |  |  |
+| AniList Rating | ✓ | ✓ |  |  |
+| AniList Rank | ✓ | ✓ |  |  |
+| AniList Popularity Rank | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| End Date | ✓ | ✓ |  |  |
+| Next Volume JP |  |  |  |  |
+| Next Volume TW |  |  |  |  |
+| Ch Total | ✓ | ✓ | ✓ |  |
+| Vol Total | ✓ | ✓ | ✓ |  |
+| Author (Plot) | ✓ | ✓ | ✓ |  |
+| Author (Art) | ✓ | ✓ |  |  |
+| Publisher TW | ✓ | ✓ |  |  |
+| Anime Studio |  |  |  |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Serialization Platform | ✓ | ✓ |  |  |
+| Content Labels |  |  |  |  |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL ID (from the link) |  |  |  |  |
+| MAL Link | ✓ | ✓ | ✓ |  |
+
+### Book
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Region | ✓ | ✓ | ✓ | ✓ |
+| Type | ✓ | ✓ | ✓ | ✓ |
+| Main / Spinoff | ✓ | ✓ | ✓ | ✓ |
+| Version | ✓ | ✓ | ✓ |  |
+| Serialization Status | ✓ | ✓ | ✓ | ✓ |
+| MAL Rating | ✓ | ✓ |  |  |
+| MAL Rank | ✓ | ✓ |  |  |
+| AniList Rating | ✓ | ✓ |  |  |
+| AniList Rank | ✓ | ✓ |  |  |
+| AniList Popularity Rank | ✓ | ✓ |  |  |
+| Release Date JP | ✓ | ✓ | ✓ |  |
+| Release Date TW | ✓ | ✓ |  |  |
+| End Date | ✓ | ✓ |  |  |
+| Ch Total (where the type has it) | ✓ | ✓ |  |  |
+| Arc Total (where the type has it) | ✓ | ✓ |  |  |
+| Total Volumes JP / KR (where the type has it) | ✓ | ✓ | ✓ |  |
+| Vol Total TW (where the type has it) | ✓ | ✓ |  |  |
+| Author | ✓ | ✓ | ✓ |  |
+| Illustrator | ✓ | ✓ |  |  |
+| Publisher TW | ✓ | ✓ |  |  |
+| Anime Studio |  |  |  |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Serialization Platform | ✓ | ✓ |  |  |
+| Content Labels |  |  |  |  |
+| Cast | ✓ | ✓ |  |  |
+| Units (volumes, arcs) | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL ID (from the link) |  |  |  |  |
+| MAL Link | ✓ | ✓ | ✓ |  |
+| Open Library ID (from the link) |  |  |  |  |
+| Open Library Link | ✓ | ✓ |  |  |
+
+### Comic
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Comic Type | ✓ | ✓ | ✓ | ✓ |
+| Volume Label | ✓ | ✓ |  |  |
+| Serialization Status | ✓ | ✓ | ✓ | ✓ |
+| Read Order | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| End Date | ✓ | ✓ |  |  |
+| Total Issues | ✓ | ✓ | ✓ |  |
+| Writer | ✓ | ✓ | ✓ |  |
+| Artist | ✓ | ✓ |  |  |
+| Publisher | ✓ | ✓ | ✓ |  |
+| Imprint | ✓ | ✓ |  |  |
+| Continuity | ✓ | ✓ |  |  |
+| Era | ✓ | ✓ |  |  |
+| Events |  |  |  |  |
+| Genre Main | ✓ | ✓ | ✓ |  |
+| Genre Sub | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| Comic Vine ID (from the link) |  |  |  |  |
+| Comic Vine Link | ✓ | ✓ | ✓ |  |
+
+### Game
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Remake | ✓ | ✓ | ✓ | ✓ |
+| Game Type | ✓ | ✓ | ✓ | ✓ |
+| Base Game (DLC, expansion, bundle) | ✓ | ✓ | ✓ | ✓ |
+| Release Status | ✓ | ✓ | ✓ | ✓ |
+| Metacritic | ✓ | ✓ |  |  |
+| Metacritic User | ✓ | ✓ |  |  |
+| HLTB Main | ✓ | ✓ |  |  |
+| HLTB Main + Extra | ✓ | ✓ |  |  |
+| HLTB Completionist | ✓ | ✓ |  |  |
+| MSRP US | ✓ | ✓ |  |  |
+| MSRP JP | ✓ | ✓ |  |  |
+| MSRP TW | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| Achievements Total | ✓ | ✓ |  |  |
+| Developer | ✓ | ✓ | ✓ |  |
+| Publisher | ✓ | ✓ | ✓ |  |
+| Director | ✓ | ✓ |  |  |
+| Composer | ✓ | ✓ |  |  |
+| Platform | ✓ | ✓ | ✓ |  |
+| Mode | ✓ | ✓ |  |  |
+| Combat Mode | ✓ | ✓ |  |  |
+| Exclusive Source |  |  |  |  |
+| Genre | ✓ | ✓ | ✓ |  |
+| Theme | ✓ | ✓ |  |  |
+| Label |  |  |  |  |
+| Content Labels |  |  |  |  |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| IGDB ID | ✓ | ✓ | ✓ |  |
+| IGDB Link | ✓ | ✓ |  |  |
+| Steam AppID (from IGDB or the link) |  |  |  |  |
+| Steam Link | ✓ | ✓ |  |  |
+
+### H-Comic
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ |  |  |
+| Name JP (JP) | ✓ | ✓ | ✓ |  |
+| Name KR (KR) | ✓ | ✓ | ✓ |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Region | ✓ | ✓ | ✓ | ✓ |
+| Serialization Status | ✓ | ✓ | ✓ | ✓ |
+| Originality (JP) | ✓ | ✓ | ✓ |  |
+| Animation Status (JP) | ✓ | ✓ |  |  |
+| Series Number (JP) | ✓ | ✓ | ✓ |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| End Date | ✓ | ✓ |  |  |
+| Page Total (JP) | ✓ | ✓ | ✓ |  |
+| Chapter Total (KR) | ✓ | ✓ | ✓ |  |
+| Chapters Behind Official (KR) |  |  |  |  |
+| Club | ✓ | ✓ |  |  |
+| 繪師 | ✓ | ✓ | ✓ |  |
+| Author (KR) | ✓ | ✓ | ✓ |  |
+| Genre Plot | ✓ | ✓ | ✓ |  |
+| Genre Appearance | ✓ | ✓ |  |  |
+| Genre Relation | ✓ | ✓ |  |  |
+| Official Source (KR) | ✓ | ✓ |  |  |
+| Content Labels (locked on) | ✓ | ✓ | ✓ | ✓ |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL Link |  |  |  |  |
+| MAL ID (from the link) |  |  |  |  |
+
+### H-Game
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Main / Remake | ✓ | ✓ | ✓ | ✓ |
+| Game Type | ✓ | ✓ | ✓ | ✓ |
+| Base Game (DLC, expansion, bundle) | ✓ | ✓ | ✓ | ✓ |
+| Release Status | ✓ | ✓ | ✓ | ✓ |
+| Play Style | ✓ | ✓ |  |  |
+| Series Number | ✓ | ✓ | ✓ |  |
+| Language | ✓ | ✓ | ✓ |  |
+| Platform | ✓ | ✓ | ✓ |  |
+| HLTB Main | ✓ | ✓ |  |  |
+| HLTB Main + Extra | ✓ | ✓ |  |  |
+| HLTB Completionist | ✓ | ✓ |  |  |
+| Art Style | ✓ | ✓ |  |  |
+| H 演出 Art Style | ✓ | ✓ |  |  |
+| H 演出形式 | ✓ | ✓ |  |  |
+| Dialogue Audio | ✓ | ✓ |  |  |
+| Sound Effect | ✓ | ✓ |  |  |
+| MSRP US | ✓ | ✓ |  |  |
+| MSRP JP | ✓ | ✓ |  |  |
+| MSRP TW | ✓ | ✓ |  |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| Achievements Total | ✓ | ✓ |  |  |
+| Developer | ✓ | ✓ | ✓ |  |
+| Genre | ✓ | ✓ | ✓ |  |
+| Theme | ✓ | ✓ |  |  |
+| Genre Plot | ✓ | ✓ | ✓ |  |
+| Genre Appearance | ✓ | ✓ |  |  |
+| Genre Relation | ✓ | ✓ |  |  |
+| Content Labels (locked on) | ✓ | ✓ | ✓ | ✓ |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| IGDB ID | ✓ | ✓ |  |  |
+| IGDB Link | ✓ | ✓ |  |  |
+| Steam AppID (from IGDB or the link) |  |  |  |  |
+| Steam Link | ✓ | ✓ |  |  |
+| DLsite Link JP | ✓ | ✓ | ✓ |  |
+| DLsite Link TW | ✓ | ✓ |  |  |
+
+### Hentai
+
+| Field | Fully completed | Complete what we currently could | Enough completed | Minimum completed |
+| --- | --- | --- | --- | --- |
+| Name CN | ✓ | ✓ | ✓ | ✓ |
+| Name EN | ✓ | ✓ | ✓ |  |
+| Name Romaji | ✓ | ✓ |  |  |
+| Name JP | ✓ | ✓ |  |  |
+| Name Alt |  |  |  |  |
+| Franchise | ✓ | ✓ | ✓ | ✓ |
+| Series |  |  |  |  |
+| Collection (from the franchise) |  |  |  |  |
+| Airing Status | ✓ | ✓ | ✓ | ✓ |
+| Source Material | ✓ | ✓ | ✓ |  |
+| Originality | ✓ | ✓ | ✓ |  |
+| Series Number | ✓ | ✓ | ✓ |  |
+| Release Date | ✓ | ✓ | ✓ |  |
+| Total Episodes | ✓ | ✓ | ✓ |  |
+| Studio | ✓ | ✓ | ✓ |  |
+| Director | ✓ | ✓ |  |  |
+| Author | ✓ | ✓ |  |  |
+| Genre Plot | ✓ | ✓ | ✓ |  |
+| Genre Appearance | ✓ | ✓ |  |  |
+| Genre Relation | ✓ | ✓ |  |  |
+| Content Labels (locked on) | ✓ | ✓ | ✓ | ✓ |
+| Cast | ✓ | ✓ |  |  |
+| Cover Image | ✓ | ✓ | ✓ |  |
+| Main Sources | ✓ | ✓ | ✓ |  |
+| Reference Sources | ✓ | ✓ |  |  |
+| Other Sources |  |  |  |  |
+| MAL Link | ✓ | ✓ |  |  |
+| AniDB Link | ✓ | ✓ |  |  |
+| MAL ID (from the link) |  |  |  |  |
+| AniDB ID (from the link) |  |  |  |  |
 
 ## Found while checking
 
