@@ -11,6 +11,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from tenacity import RetryError
 
+from app.config import settings
 from app.database import get_taipei_now
 from app.models import (
     Anime,
@@ -40,9 +41,11 @@ from app.services.fetch_report import fetch_failed, fetch_warning
 from app.services.integrations.anilist import AniListUnavailable, anilist_record
 from app.services.integrations.comicvine import RecordNotFound as ComicVineNotFound
 from app.services.integrations.comicvine import fetch_comicvine_volume
+from app.services.integrations.dlsite import RecordNotFound as DLsiteNotFound
 from app.services.integrations.dlsite import fetch_dlsite_product
-from app.services.integrations.hltb import find_hltb_game_id
-from app.services.integrations.igdb import fetch_igdb_game, fetch_igdb_time_to_beat
+from app.services.integrations.hltb import HLTBUnavailable, find_hltb_game
+from app.services.integrations.igdb import RecordNotFound as IGDBNotFound
+from app.services.integrations.igdb import fetch_igdb_game, fetch_igdb_id_by_slug
 from app.services.integrations.image_manager import (
     cover_needs_download,
     download_cover_image,
@@ -55,11 +58,13 @@ from app.services.integrations.imdb import (
 )
 from app.services.integrations.openlibrary import RecordNotFound as OpenLibraryNotFound
 from app.services.integrations.openlibrary import fetch_openlibrary_work
+from app.services.integrations.steam import RecordNotFound as SteamNotFound
 from app.services.integrations.steam import (
     fetch_owned_games,
     fetch_player_achievements,
     fetch_steam_appdetails,
     fetch_steam_library_capsule_url,
+    web_api_configured,
 )
 from app.services.integrations.tenrai import RecordNotFound as MalNotFound
 from app.services.integrations.tenrai import (
@@ -75,8 +80,8 @@ from app.utils.comicvine_utils import map_comicvine_to_comic_data
 from app.utils.constants import ANIME_MOVIE_RELEASE_TYPE_DEFAULT, H_COMIC_REGION_KR
 from app.utils.credit_roles import CREDIT_ROLES
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
-from app.utils.hltb_utils import hltb_link_for
-from app.utils.igdb_utils import map_igdb_to_game_data
+from app.utils.hltb_utils import hltb_game_id_from_link, hltb_link_for, hltb_times
+from app.utils.igdb_utils import igdb_slug, map_igdb_to_game_data
 from app.utils.imdb_utils import (
     _derive_tv_season_airing_status,
     _parse_season_number,
@@ -1419,7 +1424,13 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
 
     Fill-only throughout: nothing already set by the admin is replaced. That
     includes game_name_en, which is the entry's identity and often a deliberate
-    shorthand, so it is never touched at all.
+    shorthand, so it is never touched at all. IGDB writes no completion time:
+    the three `hltb_*` columns are HowLongToBeat's (autofill_hltb_source).
+
+    A fetch that fails is reported (fetch_failed): "no such record" when IGDB
+    answers that no game has the id, "unavailable" when IGDB could not be
+    asked. A studio or publisher IGDB names that matches no company, or
+    several, is skipped with a warning (fetch_warning).
 
     IGDB's `summary` is mapped but not stored: the games table has no summary
     column by design — a synopsis lives in the entry's notes, written by hand.
@@ -1443,6 +1454,7 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
     try:
         raw_data = fetch_igdb_game(igdb_id)
         if not raw_data:
+            fetch_failed("IGDB", "unavailable")
             return
 
         g_data = map_igdb_to_game_data(raw_data)
@@ -1460,18 +1472,11 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
             game.steam_appid = g_data["steam_appid"]
             game.steam_link = g_data["steam_link"]
 
-        # A separate resource, and most games have none — a missing record is
-        # ordinary, not a failure.
-        times = fetch_igdb_time_to_beat(igdb_id) or {}
-        for column in ("hltb_main", "hltb_main_extra", "hltb_completionist"):
-            if getattr(game, column, None) is None and times.get(column) is not None:
-                setattr(game, column, times[column])
-
         # A game's developer IS its studio; the publisher is the third entity
         # target, which is why the publisher credit role exists. Both are
         # credited only when the company already exists - IGDB never creates
-        # one - and an unmatched or ambiguous name is LOGGED, the way an
-        # unmatched genre is below, so it surfaces as a company to add.
+        # one - and an unmatched or ambiguous name is skipped with a warning
+        # on the result, so it surfaces as a company to add or to tell apart.
         for role, values in (
             ("studio", g_data.get("developers")),
             ("publisher", g_data.get("publishers")),
@@ -1481,15 +1486,17 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
             if credit_names(db, game.system_id, role):
                 continue
             match = match_existing_credits(db, role, values or [])
+            target = CREDIT_ROLES[role].target
             for name in match.unknown:
                 logger.warning(
                     "IGDB %s '%s' matches no existing %s; skipped for %s %s",
                     role,
                     name,
-                    CREDIT_ROLES[role].target,
+                    target,
                     owner_type,
                     game.system_id,
                 )
+                fetch_warning("IGDB", f"'{name}' matches no {target}; not credited")
             for error in match.ambiguous:
                 logger.warning(
                     "IGDB %s skipped for %s %s: %s",
@@ -1497,6 +1504,9 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
                     owner_type,
                     game.system_id,
                     error,
+                )
+                fetch_warning(
+                    "IGDB", f"'{error.name}' matches several {target}s; not credited"
                 )
             if match.found:
                 credit_existing(db, owner_type, game.system_id, role, match)
@@ -1564,6 +1574,20 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
         if cover:
             _fill_game_cover(game, g_data.get("cover_image_url"))
 
+    except IGDBNotFound:
+        logger.warning(
+            "IGDB has no game %s for %s ID %s", igdb_id, owner_type, game.system_id
+        )
+        fetch_failed("IGDB", "no such record")
+    except RetryError as e:
+        logger.error(
+            "IGDB Autofill failed for %s ID %s (IGDB %s): %s",
+            owner_type,
+            game.system_id,
+            igdb_id,
+            e,
+        )
+        fetch_failed("IGDB", "unavailable")
     except Exception as e:
         logger.error(
             "IGDB Autofill failed for %s ID %s (IGDB %s): %s",
@@ -1575,11 +1599,49 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
         fetch_failed("IGDB", str(e))
 
 
+def autofill_igdb_id_from_link(game) -> None:
+    """
+    The igdb_id of a Game or HGame that has an IGDB link and no id, looked up
+    by the link's slug (`www.igdb.com/games/<slug>`) in one IGDB request.
+    Does not commit.
+
+    The public link carries only a slug, so apply_extract_igdb_id - which
+    stays pure and reads an id only out of an API URL - cannot supply one;
+    without this an entry whose link was pasted by hand would never be
+    fetched. Runs before autofill_game_from_igdb wherever that runs: the
+    single Replace (the Add page's save, Save & Replace, the Autofill button)
+    and Fill. An entry with an id, or a link with no slug, costs nothing. A
+    slug IGDB does not know is reported as "no such record", an IGDB that
+    could not be asked as "unavailable"; either way the id stays empty.
+    """
+    if game.igdb_id is not None:
+        return
+    slug = igdb_slug(game.igdb_link)
+    if not slug:
+        return
+    try:
+        igdb_id = fetch_igdb_id_by_slug(slug)
+    except IGDBNotFound:
+        logger.warning("IGDB has no game with the slug %r (%s)", slug, game.system_id)
+        fetch_failed("IGDB", "no such record")
+        return
+    except Exception as e:
+        logger.error("IGDB slug lookup failed for %r (%s): %s", slug, game.system_id, e)
+        fetch_failed("IGDB", "unavailable")
+        return
+    if igdb_id is None:
+        fetch_failed("IGDB", "unavailable")
+        return
+    game.igdb_id = igdb_id
+
+
 def autofill_game_cover_from_igdb(game) -> None:
     """
     IGDB's cover alone, for an entry that still has none - the h-game fill's
     last cover source. Costs one IGDB request, and none at all when the entry
-    already has a cover or no igdb_id. Does not commit.
+    already has a cover or no igdb_id. Does not commit. An unknown id or an
+    unavailable IGDB is not reported again here: autofill_game_from_igdb ran
+    on the same id first and reported it.
     """
     igdb_id = game.igdb_id
     if not igdb_id:
@@ -1593,6 +1655,10 @@ def autofill_game_cover_from_igdb(game) -> None:
         if not raw_data:
             return
         _fill_game_cover(game, map_igdb_to_game_data(raw_data).get("cover_image_url"))
+    except (IGDBNotFound, RetryError):
+        # autofill_game_from_igdb, which runs first on the same id, has
+        # already reported this; a second line for one fault adds nothing.
+        return
     except Exception as e:
         logger.error(
             "IGDB cover fill failed for %s ID %s (IGDB %s): %s",
@@ -1638,7 +1704,9 @@ def autofill_cover_from_steam_header(game) -> None:
     hashed path, so it is the one Steam artwork every app has. It is
     landscape, which is why it comes after every portrait source, IGDB's
     included. Costs one storefront request, and none at all when the entry
-    already has a cover or no appid.
+    already has a cover or no appid. An app the storefront has no record of,
+    or a storefront that could not be asked, is not reported again here:
+    autofill_game_from_steam ran first and reported it.
     """
     appid = game.steam_appid
     if not appid:
@@ -1649,6 +1717,10 @@ def autofill_cover_from_steam_header(game) -> None:
 
     try:
         _fill_game_cover(game, steam_header_image_url(fetch_steam_appdetails(appid, cc="us")))
+    except (SteamNotFound, RetryError):
+        # autofill_game_from_steam asked the storefront for the same app
+        # first and has already reported what it answered.
+        return
     except Exception as e:
         logger.error("Steam header cover fill failed for app %s: %s", appid, e)
         fetch_failed("Steam", str(e))
@@ -1668,6 +1740,9 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
     own media type, which resolves the name to its company record or creates
     one - unlike IGDB's, which credits existing companies only - and only
     when the entry has no studio credit yet.
+
+    A failed fetch is reported (fetch_failed): "no such record" when DLsite
+    has no product under the id, "unavailable" when it could not be asked.
     """
     product_id = dlsite_product_id_for(h_game)
     if not product_id:
@@ -1677,6 +1752,7 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
     try:
         raw_data = fetch_dlsite_product(product_id)
         if not raw_data:
+            fetch_failed("DLsite", "unavailable")
             return
 
         d_data = map_dlsite_to_h_game_data(raw_data)
@@ -1691,6 +1767,20 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
         # Last, so a download failure cannot cost us the cheap columns above.
         _fill_game_cover(h_game, d_data.get("cover_image_url"))
 
+    except DLsiteNotFound:
+        logger.warning(
+            "DLsite has no product %s for %s ID %s", product_id, owner_type, h_game.system_id
+        )
+        fetch_failed("DLsite", "no such record")
+    except RetryError as e:
+        logger.error(
+            "DLsite Autofill failed for %s ID %s (DLsite %s): %s",
+            owner_type,
+            h_game.system_id,
+            product_id,
+            e,
+        )
+        fetch_failed("DLsite", "unavailable")
     except Exception as e:
         logger.error(
             "DLsite Autofill failed for %s ID %s (DLsite %s): %s",
@@ -1711,12 +1801,21 @@ STEAM_FILL_ONLY_COLUMNS = (
     "achievements_total",
 )
 
-# Rewritten on every run. With the two progress columns below, this is what
-# the game Replace exists for.
+# Overwritten by Replace, written only when empty by Fill. With the two
+# progress columns below, this is what the game Replace exists for.
 STEAM_OVERWRITE_COLUMNS = ("metacritic_score",)
 
 
-def autofill_game_from_steam(game, db: Session) -> None:
+def _steam_write(game, column: str, value, overwrite: bool) -> None:
+    """One Steam value: overwrites when `overwrite` (Replace), else only into
+    an empty column (Fill). A value of None never writes."""
+    if value is None or not _has_column(game, column):
+        return
+    if overwrite or getattr(game, column, None) is None:
+        setattr(game, column, value)
+
+
+def autofill_game_from_steam(game, db: Session, *, overwrite: bool = True) -> None:
     """
     Enriches a single Game or HGame entry with Steam data. Does not commit —
     the caller is responsible. A column the entry's table lacks is never
@@ -1728,43 +1827,59 @@ def autofill_game_from_steam(game, db: Session) -> None:
     Steam cover separately, through autofill_cover_from_steam. `metacritic_user_score` is
     deliberately absent — Steam does not publish it.
 
-    Unlike the IGDB half this is not fill-only. The Metacritic score and the
-    two progress columns are rewritten on every run, which is what makes a
-    bulk Replace worth having for games. The Metacritic page link that rides on
-    the same answer is the exception: it is a reference row, written only
-    when the entry has none (_write_metacritic_source).
+    The prices and the achievement total are written only where empty, by
+    every caller. The Metacritic score and the two progress columns follow
+    `overwrite`: Replace (bulk, the Autofill button, Save & Replace) passes
+    True and rewrites them, which is what makes a bulk Replace worth having
+    for games; Fill passes False and writes them only where empty. The
+    Metacritic page link that rides on the same answer is a reference row,
+    written only when the entry has none (_write_metacritic_source).
 
     The two progress columns pass two guards first. `steam_progress_sync` is
     False for a game owned here but played elsewhere, and stops them outright.
     A zero or unknown value is then skipped even when the lock is open: a game
     owned but never launched on Steam reports 0 minutes, and writing that over
     a hand-typed figure would destroy the only record of it.
+
+    STEAM_ENABLED=false is Steam switched off: nothing is asked and nothing
+    is reported. Otherwise a failure is reported (fetch_failed): "no such
+    record" when no region has a storefront record of the app, "unavailable"
+    when the storefront could not be asked; "Web API credentials not set"
+    when the progress would be read (the lock is open and Replace overwrites,
+    or a progress column is empty) but STEAM_API_KEY / STEAM_ID are missing;
+    "library unavailable" when they are set and the owned-games list cannot
+    be read. A region without a record while another has one is ordinary,
+    and so is an app the library does not list.
     """
     appid = game.steam_appid
-    if not appid:
+    if not appid or not settings.steam_enabled:
         return
 
     try:
         payloads = {}
+        not_found = 0
         for cc in REGIONS:
-            data = fetch_steam_appdetails(appid, cc=cc)
+            try:
+                data = fetch_steam_appdetails(appid, cc=cc)
+            except SteamNotFound:
+                not_found += 1
+                continue
             if data:
                 payloads[cc] = data
 
         if not payloads:
+            fetch_failed(
+                "Steam", "no such record" if not_found == len(REGIONS) else "unavailable"
+            )
             return
 
         s_data = map_steam_to_game_data(payloads)
 
         for column in STEAM_FILL_ONLY_COLUMNS:
-            if not _has_column(game, column):
-                continue
-            if getattr(game, column, None) is None and s_data.get(column) is not None:
-                setattr(game, column, s_data[column])
+            _steam_write(game, column, s_data.get(column), overwrite=False)
 
         for column in STEAM_OVERWRITE_COLUMNS:
-            if _has_column(game, column) and s_data.get(column) is not None:
-                setattr(game, column, s_data[column])
+            _steam_write(game, column, s_data.get(column), overwrite)
 
         _write_metacritic_source(game, db, s_data.get("metacritic_url"))
 
@@ -1786,17 +1901,33 @@ def autofill_game_from_steam(game, db: Session) -> None:
         if game.steam_progress_sync is False:
             return
 
+        progress_columns = [
+            c for c in ("hours_played", "achievements_earned") if _has_column(game, c)
+        ]
+        if not overwrite and all(getattr(game, c) is not None for c in progress_columns):
+            return
+        if not web_api_configured():
+            fetch_failed("Steam", "Web API credentials not set")
+            return
+
         # Guard two: even with the lock open, a zero or unknown value must
-        # not overwrite a real one already on the entry.
+        # not overwrite a real one already on the entry. The library is one
+        # cached request per run; fetch_player_achievements reads it too.
+        owned = fetch_owned_games()
+        if owned is None:
+            fetch_failed("Steam", "library unavailable")
         if _has_column(game, "hours_played"):
-            minutes = (fetch_owned_games() or {}).get(appid)
+            minutes = (owned or {}).get(appid)
             if minutes:
-                game.hours_played = round(minutes / 60, 1)
+                _steam_write(game, "hours_played", round(minutes / 60, 1), overwrite)
 
         earned = fetch_player_achievements(appid)
         if earned:
-            game.achievements_earned = earned
+            _steam_write(game, "achievements_earned", earned, overwrite)
 
+    except RetryError as e:
+        logger.error("Steam autofill failed for app %s: %s", appid, e)
+        fetch_failed("Steam", "unavailable")
     except Exception as e:
         logger.error("Steam autofill failed for app %s: %s", appid, e)
         fetch_failed("Steam", str(e))
@@ -1816,16 +1947,8 @@ def _write_metacritic_source(game, db: Session, url: Optional[str]) -> None:
     upsert_main_source(db, game.system_id, "reference", METACRITIC_VALUE, url)
 
 
-# system_ids whose HowLongToBeat lookup found no confident match, for the
-# life of the process. Fill reads it and does not ask
-# again; a bulk Replace and the Autofill button ignore it and retry. A restart
-# forgets it.
-_hltb_misses: set = set()
-
-
-def reset_hltb_misses() -> None:
-    """Forget every remembered miss. Used by the tests."""
-    _hltb_misses.clear()
+# The three completion-time columns HowLongToBeat fills, on games and h_game.
+HLTB_TIME_COLUMNS = ("hltb_main", "hltb_main_extra", "hltb_completionist")
 
 
 def _release_year(entry) -> Optional[int]:
@@ -1834,45 +1957,95 @@ def _release_year(entry) -> Optional[int]:
     return int(value[:4]) if value[:4].isdigit() else None
 
 
-def autofill_hltb_source(game, db: Session, *, retry_misses: bool = True) -> bool:
+def hltb_search_names(entry) -> tuple[list[str], list[str]]:
     """
-    The game's HowLongToBeat reference row: the game page of the one search
-    result that confidently is this game (hltb_utils.pick_hltb_game_id), or
-    nothing. Works on a Game or an HGame - both carry en / roman / alt / jp
-    names and a release_date.
+    (Latin names, every name) a game is searched and matched by: the search
+    term is the first Latin name - English, then romanised, then each alt
+    fragment - because the site's search is English; the Japanese name joins
+    the match only. An entry with no Latin name is never searched.
+    """
+    names = entry.names_dict
+    latin = names_of(names, ("en", "roman", "alt"))
+    return latin, latin + names_of(names, ("jp",))
 
-    The search term is the first Latin name - English, then romanised, then
-    the first alt fragment - since the site's search is English; every name,
-    Japanese included, takes part in the match. A game with no Latin name is
-    not looked up.
 
-    A game that already has the row - fetched, or typed by hand - costs no
-    request at all, which is also what makes the row fill-only. A miss is
-    remembered (`_hltb_misses`) and, with `retry_misses=False`, not asked
-    again; Fill passes False, a bulk Replace and the
-    Autofill button leave it True. A failed or ambiguous
-    search writes nothing. Returns True when a row was added. Does not
-    commit, and never raises: the client answers every failure as None.
+def autofill_hltb_source(game, db: Session, *, overwrite: bool = True) -> bool:
+    """
+    HowLongToBeat for one Game or HGame: the game page reference row and the
+    three completion times, all off the one search result that is this
+    game. Works on either table - both carry en / roman / alt / jp names, a
+    release_date and the hltb_* columns. Does not commit, and never raises.
+
+    Which result is this game:
+
+    - An entry with no HowLongToBeat row is searched by name and matched by
+      hltb_utils.pick_hltb_game - exactly one confident candidate or none.
+    - An entry that already has the row - fetched, or typed by hand - is
+      searched by name too, and the result whose game id is the stored
+      link's is taken. No such result keeps everything stored: not a
+      failure, and not a miss. A row whose url carries no game id is not
+      searched at all.
+
+    What is written: the row only when the entry has none (fill-only, so a
+    hand-entered row wins); the three times from comp_main, comp_plus and
+    comp_100 (hltb_utils.hltb_times), seconds to hours, a 0 never written.
+    `overwrite` is True for Replace (bulk, the Autofill button, Save &
+    Replace), which rewrites the times, and False for Fill, which writes
+    them only where empty.
+
+    Misses are stored on the entry: `hltb_missed_at` is stamped when the
+    search finds no match and cleared when one is found. Fill
+    (overwrite=False) skips a stamped entry, and an entry whose row and three
+    times are all present; Replace always asks and so retries a miss.
+
+    A search that could not be made (the endpoint, the token, a 429, an
+    unreadable answer) is reported - fetch_failed("HowLongToBeat", reason) -
+    and is not a miss. HLTB_ENABLED=false asks nothing and stamps nothing.
+    Returns True when the row was added.
     """
     from app.services.domain.sources import find_main_source, upsert_main_source
     from app.utils.source_fields import HOWLONGTOBEAT_VALUE
 
-    if find_main_source(db, game.system_id, "reference", HOWLONGTOBEAT_VALUE) is not None:
+    if not settings.hltb_enabled:
         return False
-    if not retry_misses and game.system_id in _hltb_misses:
+    if not overwrite and game.hltb_missed_at is not None:
         return False
 
-    names = game.names_dict
-    latin = names_of(names, ("en", "roman", "alt"))
+    latin, every_name = hltb_search_names(game)
     if not latin:
         return False
 
-    game_id = find_hltb_game_id(latin[0], latin + names_of(names, ("jp",)), _release_year(game))
-    if game_id is None:
-        _hltb_misses.add(game.system_id)
+    row = find_main_source(db, game.system_id, "reference", HOWLONGTOBEAT_VALUE)
+    stored_id = None
+    if row is not None:
+        stored_id = hltb_game_id_from_link(row.url)
+        if stored_id is None:
+            return False
+        if not overwrite and all(getattr(game, c) is not None for c in HLTB_TIME_COLUMNS):
+            return False
+
+    try:
+        record = find_hltb_game(latin[0], every_name, _release_year(game), game_id=stored_id)
+    except HLTBUnavailable as e:
+        fetch_failed("HowLongToBeat", str(e))
         return False
 
-    _hltb_misses.discard(game.system_id)
+    if record is None:
+        if row is None:
+            game.hltb_missed_at = get_taipei_now()
+        return False
+
+    game.hltb_missed_at = None
+    for column, hours in hltb_times(record).items():
+        if hours is not None and (overwrite or getattr(game, column) is None):
+            setattr(game, column, hours)
+
+    if row is not None:
+        return False
     return upsert_main_source(
-        db, game.system_id, "reference", HOWLONGTOBEAT_VALUE, hltb_link_for(game_id)
+        db,
+        game.system_id,
+        "reference",
+        HOWLONGTOBEAT_VALUE,
+        hltb_link_for(int(record["game_id"])),
     )

@@ -531,9 +531,11 @@ export const endpoints = {
       `/api/comic/search-comicvine?q=${encodeURIComponent(q)}&limit=${limit}`,
   },
 
+  // igdbNames(id) answers the CN and JP names IGDB holds for a picked game.
   game: {
     searchIgdb: (q, limit = 10) =>
       `/api/game/search-igdb?q=${encodeURIComponent(q)}&limit=${limit}`,
+    igdbNames: (id) => `/api/game/igdb-names/${encodeURIComponent(id)}`,
   },
 
   // The gated h-game type's copy of the same picker endpoint. Its CRUD is
@@ -541,6 +543,7 @@ export const endpoints = {
   hGame: {
     searchIgdb: (q, limit = 10) =>
       `/api/h-game/search-igdb?q=${encodeURIComponent(q)}&limit=${limit}`,
+    igdbNames: (id) => `/api/h-game/igdb-names/${encodeURIComponent(id)}`,
   },
 
   dataControl: {

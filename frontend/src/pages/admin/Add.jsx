@@ -116,6 +116,7 @@ import { buildAutofillPatch } from "../../lib/autofill";
 import {
   makeEntityMalPick,
   makeExternalPick,
+  makeIgdbPick,
   makeMalPick,
   makeTmdbPick,
   personNamesTaken,
@@ -575,6 +576,8 @@ export default function Add() {
   //     is skipped, with a yellow toast, when the four names would then be
   //     another person's.
   //   - TMDB, Open Library, Comic Vine and IGDB titles are the English ones.
+  //     An IGDB pick then asks for the CN and JP names IGDB holds and fills
+  //     each where blank (makeIgdbPick).
   const applyAnimeMalPick = makeMalPick(setAf, showToast, {
     nameField: "anime_name_roman",
     prefillUrl: endpoints.anime.malPrefill,
@@ -636,17 +639,20 @@ export default function Add() {
     linkField: "comicvine_link",
     nameField: "comic_name_en",
   });
-  // IGDB's public link carries a slug, so the id travels on its own.
-  const igdbPick = (setter, nameField) =>
-    makeExternalPick(setter, showToast, {
-      source: "IGDB",
-      idField: "igdb_id",
-      cast: toIntId,
-      linkField: "igdb_link",
-      nameField,
-    });
-  const applyGameIgdbPick = igdbPick(setGmf, "game_name_en");
-  const applyHGameIgdbPick = igdbPick(setHgf, "h_game_name_en");
+  // IGDB's public link carries a slug, so the id travels on its own. The
+  // pick then asks for the CN and JP names IGDB holds (makeIgdbPick).
+  const applyGameIgdbPick = makeIgdbPick(setGmf, showToast, {
+    namesUrl: endpoints.game.igdbNames,
+    nameField: "game_name_en",
+    cnField: "game_name_cn",
+    jpField: "game_name_jp",
+  });
+  const applyHGameIgdbPick = makeIgdbPick(setHgf, showToast, {
+    namesUrl: endpoints.hGame.igdbNames,
+    nameField: "h_game_name_en",
+    cnField: "h_game_name_cn",
+    jpField: "h_game_name_jp",
+  });
 
   async function handleSubmit(e) {
     e.preventDefault();

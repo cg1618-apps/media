@@ -15,7 +15,11 @@ import pytest
 
 from app import models
 from app.services.domain import autofill as autofill_module
-from app.services.domain.post_processing import apply_single_replace_game
+from app.services.domain.post_processing import (
+    apply_single_replace_game,
+    apply_single_replace_h_game,
+)
+from app.services.fetch_report import collecting
 from app.services.pipelines.specs import PIPELINES
 from app.utils.game_vocabulary import seed_game_vocabulary
 
@@ -45,6 +49,15 @@ STEAM = {
 
 
 @pytest.fixture(autouse=True)
+def steam_on(monkeypatch):
+    """An enabled Steam with Web API credentials, pinned so STEAM_ENABLED=false
+    in a machine's .env does not turn these tests green by doing nothing."""
+    monkeypatch.setattr(autofill_module.settings, "steam_enabled", True)
+    monkeypatch.setattr(autofill_module, "web_api_configured", lambda: True)
+
+
+
+@pytest.fixture(autouse=True)
 def vocabulary(db_session):
     seed_game_vocabulary(db_session)
     db_session.flush()
@@ -60,9 +73,6 @@ def calls(monkeypatch):
         lambda igdb_id: seen.append(("igdb", igdb_id)) or {"id": igdb_id},
     )
     monkeypatch.setattr(autofill_module, "map_igdb_to_game_data", lambda raw: dict(IGDB))
-    monkeypatch.setattr(
-        autofill_module, "fetch_igdb_time_to_beat", lambda igdb_id: {"hltb_main": 5.0}
-    )
     monkeypatch.setattr(
         autofill_module,
         "fetch_steam_appdetails",
@@ -91,6 +101,7 @@ def _h_game(db_session, **kwargs):
 
 
 MAKERS = {"game": _game, "h-game": _h_game}
+REPLACE = {"game": apply_single_replace_game, "h-game": apply_single_replace_h_game}
 
 
 @pytest.mark.parametrize("key", ["game", "h-game"])
@@ -102,7 +113,6 @@ class TestSingleReplaceRunsBothSources:
         apply_single_replace_game(db_session, entry)
 
         assert entry.release_date == "2022-02-25"
-        assert entry.hltb_main == 5.0
         assert entry.steam_appid == 1245620
         assert entry.price_original_us == Decimal("59.99")
         # Three storefront regions, then one more storefront call: the entry
@@ -121,14 +131,61 @@ class TestSingleReplaceRunsBothSources:
     def test_igdb_stays_fill_only(self, key, db_session, calls):
         """Nothing IGDB supplies drifts, so Replace keeps a value already set -
         the same bargain the MAL Replace makes with everything but its scores."""
-        entry = MAKERS[key](db_session, igdb_id=1029, release_date="2020-01-01", hltb_main=40.0)
+        entry = MAKERS[key](db_session, igdb_id=1029, release_date="2020-01-01")
 
         apply_single_replace_game(db_session, entry)
 
         assert entry.release_date == "2020-01-01"
-        assert entry.hltb_main == 40.0
         # The mirror: IGDB did run, so the kept values were a choice.
         assert ("igdb", 1029) in calls
+
+    def test_the_igdb_id_is_looked_up_by_a_public_links_slug(
+        self, key, db_session, calls, monkeypatch
+    ):
+        """A www link carries a slug, not an id: one IGDB request finds it,
+        and the game is then fetched on it in the same Replace."""
+        monkeypatch.setattr(
+            autofill_module,
+            "fetch_igdb_id_by_slug",
+            lambda slug: calls.append(("slug", slug)) or 1029,
+        )
+        entry = MAKERS[key](db_session, igdb_link="https://www.igdb.com/games/elden-ring")
+
+        REPLACE[key](db_session, entry)
+
+        assert entry.igdb_id == 1029
+        assert calls[:2] == [("slug", "elden-ring"), ("igdb", 1029)]
+
+    def test_a_spent_storefront_window_skips_steam_with_a_warning(
+        self, key, db_session, calls, monkeypatch
+    ):
+        """A single action does not sleep on the window: the entry is saved,
+        Steam is not asked, and the result says why."""
+        from app.services.integrations.steam import steam_store_rate_limiter
+
+        monkeypatch.setattr(steam_store_rate_limiter, "has_capacity", lambda requests=1: False)
+        entry = MAKERS[key](db_session, steam_appid=1245620)
+
+        with collecting() as report:
+            REPLACE[key](db_session, entry, bulk=False)
+
+        assert [s for s, _ in calls if s == "steam"] == []
+        assert report.warnings == ["Steam: storefront limit reached; try again later"]
+        assert entry.price_original_us is None
+
+    def test_a_bulk_run_is_not_stopped_per_entry(self, key, db_session, calls, monkeypatch):
+        """The mirror: a bulk Replace keeps its budget stop in the runner, so
+        the entry it reached is fetched."""
+        from app.services.integrations.steam import steam_store_rate_limiter
+
+        monkeypatch.setattr(steam_store_rate_limiter, "has_capacity", lambda requests=1: False)
+        entry = MAKERS[key](db_session, steam_appid=1245620)
+
+        with collecting() as report:
+            REPLACE[key](db_session, entry, bulk=True)
+
+        assert ("steam", 1245620) in calls
+        assert report.warnings == []
 
     def test_a_steam_only_entry_makes_no_igdb_call(self, key, db_session, calls):
         entry = MAKERS[key](db_session, steam_appid=1245620)

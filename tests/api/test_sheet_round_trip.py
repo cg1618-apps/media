@@ -136,6 +136,10 @@ def every_tab(db_session):
     # entry for never refreshed and put them all first in the next Replace.
     for media_type in ("movie", "tv-show", "cartoon"):
         entries[media_type].ratings_refreshed_at = datetime(2026, 11, 30, 21, 5, 7)
+    # So does a HowLongToBeat miss: Fill on the pulling machine must not
+    # search again for a game this one already found nothing for.
+    for media_type in ("game", "h-game"):
+        entries[media_type].hltb_missed_at = datetime(2026, 12, 1, 8, 30, 0)
     anime = entries["anime"]
     db.query(models.Media).filter_by(system_id=anime.system_id).update(
         {"franchise_id": franchise.system_id, "series_id": series.system_id}

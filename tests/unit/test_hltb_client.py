@@ -1,6 +1,7 @@
 """
 The HowLongToBeat transport: how it finds the search endpoint, how it
-authenticates, and that every failure is a None rather than an exception.
+authenticates, and that a failed search raises HLTBUnavailable while a
+search that finds nothing is an empty answer.
 requests is patched out - no test touches the network.
 """
 
@@ -142,10 +143,11 @@ class TestSearch:
         assert hltb.search_hltb("The Witcher 3: Wild Hunt") == [WITCHER]
         assert [p[1]["x-auth-token"] for p in site["posts"]] == ["token-1", "token-2"]
 
-    def test_a_token_refused_twice_is_none(self, site):
+    def test_a_token_refused_twice_is_a_failure(self, site):
         site["search_answers"] = [FakeResponse(403, payload={"message": "no"})]
 
-        assert hltb.search_hltb("Celeste") is None
+        with pytest.raises(hltb.HLTBUnavailable):
+            hltb.search_hltb("Celeste")
         assert len(site["posts"]) == 2
 
     def test_a_moved_endpoint_is_rediscovered_once(self, site):
@@ -157,20 +159,35 @@ class TestSearch:
         assert hltb.search_hltb("The Witcher 3: Wild Hunt") == [WITCHER]
         assert site["gets"].count("https://howlongtobeat.com/") == 2
 
-    def test_rate_limited_is_none(self, site):
+    def test_rate_limited_is_a_failure(self, site):
         site["search_answers"] = [FakeResponse(429, payload={"message": "slow down"})]
 
-        assert hltb.search_hltb("Celeste") is None
+        with pytest.raises(hltb.HLTBUnavailable, match="429"):
+            hltb.search_hltb("Celeste")
 
-    def test_a_network_error_is_none_not_an_exception(self, site):
+    def test_a_network_error_is_a_failure(self, site):
         site["raise"] = requests.exceptions.ConnectionError("down")
 
-        assert hltb.search_hltb("Celeste") is None
+        with pytest.raises(hltb.HLTBUnavailable):
+            hltb.search_hltb("Celeste")
 
-    def test_a_body_that_is_not_json_is_none(self, site):
+    def test_a_body_that_is_not_json_is_a_failure(self, site):
         site["search_answers"] = [FakeResponse(200, text="<html>captcha</html>")]
 
-        assert hltb.search_hltb("Celeste") is None
+        with pytest.raises(hltb.HLTBUnavailable):
+            hltb.search_hltb("Celeste")
+
+    def test_no_token_is_a_failure(self, site, monkeypatch):
+        site["tokens"] = iter([None])
+
+        with pytest.raises(hltb.HLTBUnavailable, match="token"):
+            hltb.search_hltb("Celeste")
+
+    def test_a_search_with_no_results_is_an_empty_list(self, site):
+        """The mirror: nothing found is an answer, not a failure."""
+        site["search_answers"] = [FakeResponse(payload={"count": 0, "data": []})]
+
+        assert hltb.search_hltb("Nothing Like It") == []
 
     def test_disabled_sends_nothing(self, site, monkeypatch):
         monkeypatch.setattr(hltb.settings, "hltb_enabled", False)
@@ -183,22 +200,33 @@ class TestSearch:
         assert site["gets"] == []
 
 
-class TestFindGameId:
-    def test_an_exact_match_is_its_id(self, site):
-        assert hltb.find_hltb_game_id("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015) == 10270
+class TestFindGame:
+    def test_an_exact_match_is_its_record(self, site):
+        assert hltb.find_hltb_game("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015) == WITCHER
 
     def test_an_ambiguous_result_is_none(self, site):
         twin = dict(WITCHER, game_id=99999)
         site["search_answers"] = [FakeResponse(payload={"count": 2, "data": [WITCHER, twin]})]
 
-        assert hltb.find_hltb_game_id("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015) is None
+        assert hltb.find_hltb_game("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015) is None
 
     def test_no_results_is_none(self, site):
         site["search_answers"] = [FakeResponse(payload={"count": 0, "data": []})]
 
-        assert hltb.find_hltb_game_id("Nothing Like It", ["Nothing Like It"], None) is None
+        assert hltb.find_hltb_game("Nothing Like It", ["Nothing Like It"], None) is None
 
-    def test_a_network_error_is_none(self, site):
+    def test_a_network_error_raises(self, site):
         site["raise"] = requests.exceptions.Timeout("slow")
 
-        assert hltb.find_hltb_game_id("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015) is None
+        with pytest.raises(hltb.HLTBUnavailable):
+            hltb.find_hltb_game("The Witcher 3: Wild Hunt", ["The Witcher 3: Wild Hunt"], 2015)
+
+    def test_a_stored_id_takes_the_result_with_that_id(self, site):
+        """Not the name rule: the stored link already says which game it is."""
+        other = dict(WITCHER, game_id=40171, game_name="Something Else")
+        site["search_answers"] = [FakeResponse(payload={"count": 2, "data": [WITCHER, other]})]
+
+        assert hltb.find_hltb_game("The Witcher 3", ["The Witcher 3"], None, game_id=40171) == other
+
+    def test_a_stored_id_absent_from_the_results_is_none(self, site):
+        assert hltb.find_hltb_game("The Witcher 3", ["The Witcher 3: Wild Hunt"], 2015, game_id=1) is None

@@ -411,7 +411,11 @@ tab, so Backup and Pull never touch it: it counts this database's own OMDb
 requests per Taipei day, and a Pull would otherwise hand one machine another's
 count ([tmdb-omdb.md](tmdb-omdb.md#omdbs-daily-quota)). The `ratings_refreshed_at`
 column on the Movies, TV Shows and Cartoons tabs does travel, so the bulk
-Replace's oldest-first order survives a machine switch.
+Replace's oldest-first order survives a machine switch. So does
+`hltb_missed_at` on the Game and H-Game tabs, read back by
+`parse_game_from_sheet` / `parse_h_game_from_sheet`: a machine that pulled
+does not search HowLongToBeat again, on Fill, for a game the other machine
+already found nothing for ([howlongtobeat.md](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
 
 **The image library is not on the sheet, and neither is a person's gallery of
 works.** `image` and `image_attachment` have no tab. An owner's single picture

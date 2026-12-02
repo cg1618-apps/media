@@ -1,6 +1,6 @@
 # Steam
 
-Last verified: 2026-11-26
+Last verified: 2026-12-02
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
@@ -38,6 +38,12 @@ over rather than built, so it names the hashed path a newer app uses: every
 app has one. It is the 460x215 landscape capsule, which is why every portrait
 source comes first. The lookup is one more storefront request, spent only on
 an entry still coverless at that point, and it is throttled like any other.
+An app the storefront has no record of, or a storefront that could not be
+asked, is not reported again by the header lookup: `autofill_game_from_steam`
+asked the storefront for the same app first and already reported it. A single
+action that found the storefront window spent skips the header lookup
+altogether (see [Throttling](#throttling)); the capsule, on the image CDN, is
+still tried.
 
 ## Two hosts, two auth stories
 
@@ -49,13 +55,16 @@ an entry still coverless at that point, and it is throttled like any other.
 This split is deliberate and gives graceful degradation: **the storefront
 half needs no configuration whatsoever.** A missing key, a missing steamid, or
 a private profile skips only the progress half (`hours_played`,
-`achievements_earned`) and logs one warning; an app the account does not own
-skips `achievements_earned` silently (see
+`achievements_earned`); an app the account does not own skips
+`achievements_earned` silently (see
 [An app the account does not own](#an-app-the-account-does-not-own)); prices,
-the Metacritic score and the achievement total keep filling normally. The progress columns stay `null`
-until both variables are set, which is a per-machine `.env` matter and not a
-property of the code — do not read a `null` `hours_played` as a bug before
-checking them.
+the Metacritic score and the achievement total keep filling normally. The
+skip is not silent: when the progress would be read and either credential is
+missing, the entry is reported as `Steam: fetch failed (Web API credentials
+not set)` (see [Failures](#failures)), and no Web API request is made.
+The progress columns stay `null` until both variables are set, which is a
+per-machine `.env` matter and not a property of the code — do not read a
+`null` `hours_played` as a bug before checking them.
 
 **`STEAM_ID` must be the 64-bit form**: 17 digits beginning `7656119`, the
 number in a `/profiles/` URL. The vanity name from an `/id/` URL and the
@@ -92,14 +101,16 @@ the key alone and says so.
 
 `STEAM_ENABLED=false` (`settings.steam_enabled`, default `true`) makes both
 halves a no-op: `_store_request` and `_web_request` return `None` before
-`requests.get`, so no connection is attempted at all. Callers see the same
-`None` they already handle for a game Steam has no data for, so a Fill or
-Replace still completes and simply leaves the Steam columns alone.
+`requests.get`, so no connection is attempted at all. `autofill_game_from_steam`
+also returns at once when the switch is off, before asking anything, so a
+machine with Steam switched off is not reported as failing: a Fill or Replace
+completes, leaves the Steam columns alone and says nothing about Steam. The
+header-image cover lookup gets the storefront's `None` and writes nothing.
 
-The guard sits in the two request helpers rather than in the autofill caller
-so that no future call site can route around it. Note that this is the only
-switch that stops the storefront half — `STEAM_API_KEY` / `STEAM_ID` gate the
-Web API alone, and `store.steampowered.com` needs neither.
+The guard sits in the two request helpers as well as in the autofill so that
+no future call site can route around it. Note that this is the only switch
+that stops the storefront half — `STEAM_API_KEY` / `STEAM_ID` gate the Web
+API alone, and `store.steampowered.com` needs neither.
 
 Why it exists: Steam is the one integration whose hosts sit behind TLS
 interception on some corporate networks. There, the `key=` and `steamid=`
@@ -122,9 +133,11 @@ for. `_appdetails_entry` takes, in order: the record under `str(appid)` when
 there is one; the record whose `data.steam_appid` equals the appid; and the
 answer's only record, but only when it says `success: true` - a failed record
 has no data to identify it by. An answer with several records and none naming
-the app yields nothing rather than a guess, which would file one game's
-prices on another. A `success: false` record, wherever it is filed, is `None`:
-delisted or region-locked.
+the app yields `None` rather than a guess, which would file one game's
+prices on another, and logs a warning. A `success: false` record, wherever it
+is filed, raises `RecordNotFound` - the app is delisted or region-locked in
+that region - as a 404 from the storefront does, so the autofill can tell "no
+record here" from "the storefront could not be asked" (`None`).
 
 ## Requests per game
 
@@ -158,6 +171,20 @@ limiter, not the guard itself; the guard is the `budget` hook
 (`steam_store_rate_limiter.has_capacity`), which stops a run cleanly and
 reports the remainder once the window is spent — the same bargain Comic Vine
 makes with its hourly quota.
+
+`has_capacity(requests=1)` answers whether that many more storefront requests
+fit in every window without waiting. The bulk run calls it with the default
+of one, between entries. **A single action** - the detail page's Autofill
+button, the Add page's save, Modify's Save & Replace - asks
+`_steam_store_open` (`app/services/domain/post_processing.py`) before the
+Steam step, which calls `has_capacity(len(REGIONS) + 1)`: room for a whole
+game's storefront requests - one per region, plus the header-image fallback. When there is none, the single action does
+not wait on the window, which could take minutes inside an admin's request:
+it skips `autofill_game_from_steam` and the header-image lookup, saves the
+entry with whatever IGDB and HowLongToBeat wrote, and records the warning
+`Steam: storefront limit reached; try again later`, which the answer carries
+as a yellow toast. The library capsule is on the image CDN, not the
+storefront, so it is still tried. An entry with no appid skips the check.
 
 ## The SteamDB link is derived, not fetched
 
@@ -194,14 +221,14 @@ it never touches the alias layer. `header_image` is not mapped here: it is a cov
 
 | Steam field | Column | Rule | Note |
 |---|---|---|---|
-| `metacritic.score` | `metacritic_score` | overwrite | 0-100 int |
+| `metacritic.score` | `metacritic_score` | overwrite by Replace; Fill writes it only when empty | 0-100 int |
 | `metacritic.url` (as `metacritic_url`, via `metacritic_link_for`) | the `Metacritic` reference `media_source` row | fill-only (`upsert_main_source`) | canonical `/game/<slug>/`; also written on an h-game |
 | — | `metacritic_user_score` | never | not published by Steam; stays hand-typed |
 | `price_overview.initial` | `price_original_{us,jp,tw}` | fill-only | list price, not the launch price |
 | `price_overview.final` | nothing | never | the number a sale moves; stale as soon as the sale ends, so it is not kept |
 | `achievements.total` | `achievements_total` | fill-only | absent for many games |
-| `playtime_forever` (from `GetOwnedGames`, minutes ÷ 60) | `hours_played` | overwrite, guarded | see below |
-| unlocked count (from `GetPlayerAchievements`) | `achievements_earned` | overwrite, guarded | see below; not requested at all for an app the library does not list |
+| `playtime_forever` (from `GetOwnedGames`, minutes ÷ 60) | `hours_played` | overwrite by Replace, only when empty by Fill; guarded | see below |
+| unlocked count (from `GetPlayerAchievements`) | `achievements_earned` | overwrite by Replace, only when empty by Fill; guarded | see below; not requested at all for an app the library does not list |
 | `name`, `short_description` | nothing | never | name is identity; no summary column, as with IGDB |
 | `genres`, `categories` | nothing | never | IGDB already owns the game vocabulary |
 
@@ -214,6 +241,16 @@ NT$1,790. `map_steam_to_game_data` also asserts the returned `currency`
 matches what the requested `cc` should answer in (USD / JPY / TWD) and drops
 that region's prices with a warning on a mismatch, so a silent region
 redirect can never write a US price into `price_original_jp`.
+
+**Replace overwrites, Fill fills.** `autofill_game_from_steam(game, db, *,
+overwrite=True)` writes the Metacritic score and the two progress columns
+over what is stored when `overwrite` is `True` - every Replace: the bulk
+Replace, the Autofill button, the Add page's save and Save & Replace - and
+only into an empty column when it is `False`, which Fill passes. The list
+prices and the achievement total are written only where empty by every
+caller (`STEAM_FILL_ONLY_COLUMNS`), and a `None` from Steam never writes
+(`_steam_write`). With `overwrite=False` and every progress column the
+table has already filled, the Web API is not asked at all.
 
 **Absent prices are normal.** A free or unreleased game has no
 `price_overview` at all; the price columns stay `null` and `is_free` is
@@ -238,6 +275,32 @@ inside `autofill_game_from_steam`:
 elsewhere — 200 hours on PS5, 2 on Steam — where without the lock a Replace
 run would overwrite 200 with 2.
 
+## Failures
+
+Each is reported on the entry with `fetch_failed` (the message is
+`Steam: fetch failed (<reason>)`) - a single action answers it as a yellow
+toast, a run counts the entry failed - see
+[A failed fetch](README.md#a-failed-fetch). Steam switched off
+(`STEAM_ENABLED=false`) reports nothing, and neither does an entry with no
+appid.
+
+| What happened | Reason reported |
+|---|---|
+| No region has a storefront record of the app: every one of `us`, `jp`, `tw` answered 404 or `success: false` (`RecordNotFound`) | `no such record` |
+| No region answered with a record, and at least one could not be asked (`None`) | `unavailable` |
+| The storefront retries were spent (`RetryError`) | `unavailable` |
+| The progress would be read - `steam_progress_sync` is not `False`, and the run is a Replace or a progress column the table has is empty - but `STEAM_API_KEY` or `STEAM_ID` is not set (`web_api_configured()`) | `Web API credentials not set` |
+| Both credentials are set, but the owned-games library could not be read (`fetch_owned_games()` answered `None`: a refused key, a private profile, a failed call) | `library unavailable` |
+| Anything else that raised | the exception's message |
+
+One region without a record while another answers is ordinary - an app
+region-locked out of one store - and is not reported; the prices of the
+regions that answered are written. An app the library does not list is
+ordinary too: `achievements_earned` is skipped without a request, as
+[above](#an-app-the-account-does-not-own). After `library unavailable` the
+playtime is not written, and the achievement request is still made, because
+ownership is unknown.
+
 ## Eligibility and Replace
 
 `has_missing_values_game_steam` (`app/services/domain/checking.py`) is
@@ -248,16 +311,19 @@ forever. It instead asks whether the entry has an appid and Steam has written
 **nothing at all** yet — `steam_appid is not None and metacritic_score is
 None and price_original_us is None and achievements_total is None` — which
 bounds the retry to the genuinely empty case. Game's `fill_eligible` is an OR
-of this and IGDB's own missing-values check, but the two sources are not
-independent in practice: `_fill_game` always calls both autofills, and
-`autofill_game_from_igdb` only skips on a missing `igdb_id`, not on
-already-complete columns. So an entry admitted *solely* by the Steam clause
-(IGDB columns already full) still spends `autofill_game_from_igdb`'s two IGDB
-requests before Steam's three run.
+of this, IGDB's own missing-values check, the IGDB slug lookup
+(`needs_igdb_id_lookup`) and HowLongToBeat's (`has_missing_values_hltb`), but
+the sources are not independent in practice: `_fill_game` always calls every
+autofill, and `autofill_game_from_igdb` only skips on a missing `igdb_id`, not
+on already-complete columns. So an entry admitted *solely* by the Steam clause
+(IGDB columns already full) still spends `autofill_game_from_igdb`'s one IGDB
+request before Steam's three run. Fill calls `autofill_game_from_steam` with
+`overwrite=False`, so it never rewrites a score or progress figure already
+stored.
 
 Refreshing what is already there is Replace's job: **game's Replace**,
 `replace_select = _linked(Game, Game.steam_appid, Game.steam_link,
 Game.igdb_id, Game.igdb_link)`, runs `autofill_game_from_igdb` (fill-only,
-so it only fills gaps) and then `autofill_game_from_steam`, which overwrites
-the Metacritic score and the two progress columns; the list prices stay
-fill-only.
+so it only fills gaps) and then `autofill_game_from_steam` with
+`overwrite=True`, which overwrites the Metacritic score and the two progress
+columns; the list prices and the achievement total stay fill-only.

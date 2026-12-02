@@ -17,11 +17,14 @@ does not simply copy comicvine.py:
    Vine's hourly quota — so the limiter is a sliding window and the pipeline
    spec gets no `budget`: there is no quota to exhaust mid-run.
 
-Time to beat, verified against the live IGDB API reference on 2026-09-06:
-the resource is `game_time_to_beats` (plural; the older singular
-`time_to_beat` endpoint is gone), it is filtered on `game_id` rather than
-`id`, and `hastily` / `normally` / `completely` are **integers in SECONDS**.
-They are converted to hours here because the `hltb_*` columns are hours.
+An unknown id is not an error status: IGDB answers `200 []`. That is what
+`RecordNotFound` means here, and it is told apart from an IGDB that could
+not be asked (no token, a 5xx, retries exhausted), which is None or a
+tenacity RetryError - the autofill reports the two as "no such record" and
+"unavailable".
+
+IGDB supplies no completion times: the three `hltb_*` columns come from
+HowLongToBeat (app/services/integrations/hltb.py), one source per figure.
 """
 
 import logging
@@ -74,9 +77,12 @@ SEARCH_FIELDS = (
 # How many platforms the picker's detail line names before it stops.
 SEARCH_DETAIL_PLATFORMS = 3
 
-TIME_TO_BEAT_FIELDS = "game_id,hastily,normally,completely,count"
-
-SECONDS_PER_HOUR = 3600.0
+# The two places IGDB keeps a game's other names, asked for by the Add
+# page's pick in one request (igdb_utils.igdb_localized_names reads them).
+NAMES_FIELDS = (
+    "alternative_names.name,alternative_names.comment,"
+    "game_localizations.name,game_localizations.region.identifier"
+)
 
 
 class IGDBRateLimiter:
@@ -133,6 +139,10 @@ _TOKEN_CACHE: Dict[str, Any] = {}
 
 class RateLimitExceeded(Exception):
     pass
+
+
+class RecordNotFound(Exception):
+    """IGDB has no game under this id or slug: it answered an empty list."""
 
 
 def _get_token(timeout: float = 15) -> Optional[str]:
@@ -248,7 +258,8 @@ def _request(endpoint: str, body: str, context: str) -> Optional[Any]:
 def fetch_igdb_game(igdb_id: int) -> Optional[Dict[str, Any]]:
     """
     Fetches a single game by its IGDB ID.
-    Returns the first result object, or None if unavailable.
+    Returns the first result object, or None if IGDB could not be asked;
+    raises RecordNotFound when IGDB answers that no game has this id.
     """
     if not igdb_id:
         return None
@@ -259,8 +270,10 @@ def fetch_igdb_game(igdb_id: int) -> Optional[Dict[str, Any]]:
         context=f"game {igdb_id}",
     )
 
-    if not results:
+    if results is None:
         return None
+    if not results:
+        raise RecordNotFound(f"game {igdb_id}")
 
     return results[0]
 
@@ -274,47 +287,26 @@ def fetch_igdb_game(igdb_id: int) -> Optional[Dict[str, Any]]:
     ),
     reraise=False,
 )
-def fetch_igdb_time_to_beat(igdb_id: int) -> Optional[Dict[str, Any]]:
+def fetch_igdb_id_by_slug(slug: str) -> Optional[int]:
     """
-    Average completion times for one game, keyed by the `hltb_*` columns and
-    converted to HOURS.
-
-    Verified against the live IGDB API reference on 2026-09-06: the resource is
-    `game_time_to_beats` (the singular `time_to_beat` endpoint of earlier API
-    versions no longer exists), it is filtered on `game_id`, and `hastily` /
-    `normally` / `completely` are integers in SECONDS. Storing them unconverted
-    would silently put 162000 in `hltb_main`.
-
-    Returns None when IGDB has no submissions for the game — most games have
-    none, and that is not an error.
+    The id of the game whose IGDB `slug` this is - the last path segment of
+    its public page - in one request. None when IGDB could not be asked;
+    RecordNotFound when no game has the slug.
     """
-    if not igdb_id:
+    if not slug:
         return None
+    term = str(slug).replace('"', "")
 
     results = _request(
-        "game_time_to_beats",
-        f"fields {TIME_TO_BEAT_FIELDS}; where game_id = {int(igdb_id)}; limit 1;",
-        context=f"time to beat for game {igdb_id}",
+        "games", f'fields id; where slug = "{term}"; limit 1;', context=f"slug {term}"
     )
 
-    if not results:
+    if results is None:
         return None
+    if not results or results[0].get("id") is None:
+        raise RecordNotFound(f"slug {term}")
 
-    record = results[0] or {}
-
-    def hours(seconds: Any) -> Optional[float]:
-        if seconds in (None, 0):
-            return None
-        try:
-            return round(float(seconds) / SECONDS_PER_HOUR, 1)
-        except (TypeError, ValueError):
-            return None
-
-    return {
-        "hltb_main": hours(record.get("hastily")),
-        "hltb_main_extra": hours(record.get("normally")),
-        "hltb_completionist": hours(record.get("completely")),
-    }
+    return int(results[0]["id"])
 
 
 def _search_request(body: str) -> List[Dict[str, Any]]:
@@ -431,3 +423,18 @@ def search_igdb_games(query: str, limit: int = 10) -> List[Dict[str, Any]]:
         for game in results
         if isinstance(game, dict) and game.get("id") is not None and game.get("name")
     ]
+
+
+def fetch_igdb_names(igdb_id: int) -> Optional[Dict[str, Optional[str]]]:
+    """
+    The CN and JP names IGDB holds for one game ({"name_cn", "name_jp"},
+    either None), for the Add page's IGDB pick; None when no game has the id.
+    One attempt through the picker's search path, so a failure raises
+    ``ExternalSearchError`` rather than retrying behind a click.
+    """
+    from app.utils.igdb_utils import igdb_localized_names
+
+    results = _search_request(f"fields {NAMES_FIELDS}; where id = {int(igdb_id)}; limit 1;")
+    if not results or not isinstance(results[0], dict):
+        return None
+    return igdb_localized_names(results[0])

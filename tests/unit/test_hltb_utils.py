@@ -6,10 +6,19 @@ anything short of exactly one confident candidate is None.
 """
 
 from app.utils.hltb_utils import (
+    hltb_game_id_from_link,
     hltb_link_for,
     hltb_match_key,
-    pick_hltb_game_id,
+    hltb_result_for_id,
+    hltb_times,
+    pick_hltb_game,
 )
+
+
+def pick_hltb_game_id(candidates, names, year):
+    """The picked record's id, for the rule tests below."""
+    record = pick_hltb_game(candidates, names, year)
+    return int(record["game_id"]) if record else None
 
 
 def candidate(game_id, name, alias="", year=0):
@@ -132,3 +141,50 @@ class TestAmbiguity:
         """
         results = [candidate(7, "Persona 5", "", 2016)]
         assert pick_hltb_game_id(results, ["Persona 5"], 2017) == 7
+
+
+class TestTheRecord:
+    def test_the_matched_record_itself_is_returned(self):
+        record = pick_hltb_game(WITCHER_RESULTS, ["The Witcher 3: Wild Hunt"], None)
+        assert record is WITCHER_RESULTS[0]
+
+    def test_no_match_is_none(self):
+        assert pick_hltb_game(WITCHER_RESULTS, ["Nothing Like It"], None) is None
+
+
+class TestTheStoredLink:
+    def test_the_id_is_read_from_a_game_page(self):
+        assert hltb_game_id_from_link("https://howlongtobeat.com/game/10270") == 10270
+        assert hltb_game_id_from_link("howlongtobeat.com/game/10270/reviews") == 10270
+
+    def test_another_page_has_no_id(self):
+        assert hltb_game_id_from_link("https://howlongtobeat.com/") is None
+        assert hltb_game_id_from_link("https://example.com/game/10270") is None
+        assert hltb_game_id_from_link(None) is None
+
+    def test_the_result_with_the_stored_id_is_taken(self):
+        assert hltb_result_for_id(WITCHER_RESULTS, 40171) is WITCHER_RESULTS[1]
+
+    def test_no_result_with_the_stored_id_is_none(self):
+        assert hltb_result_for_id(WITCHER_RESULTS, 1) is None
+
+
+class TestTheTimes:
+    def test_seconds_become_hours_on_the_three_columns(self):
+        record = {"comp_main": 186120, "comp_plus": 370800, "comp_100": 621000}
+        assert hltb_times(record) == {
+            "hltb_main": 51.7,
+            "hltb_main_extra": 103.0,
+            "hltb_completionist": 172.5,
+        }
+
+    def test_zero_is_no_data_not_zero_hours(self):
+        record = {"comp_main": 36000, "comp_plus": 0, "comp_100": None}
+        assert hltb_times(record) == {
+            "hltb_main": 10.0,
+            "hltb_main_extra": None,
+            "hltb_completionist": None,
+        }
+
+    def test_an_unreadable_value_is_none(self):
+        assert hltb_times({"comp_main": "soon"})["hltb_main"] is None

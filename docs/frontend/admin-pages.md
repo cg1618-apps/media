@@ -58,8 +58,9 @@ label reference and the RBAC pages — never the catalogue editors.
   a session that can see the type; both fetch Tenrai's manga record over the
   h-comic table, fill-only, and end in the region clears and the label. The
   **H-Game** buttons (`/fill/h-game` in the Fill box, `/replace/h-game` in the
-  Replace box) are gated the same way; they run Game's IGDB and Steam fill and
-  Game's Replace (IGDB fill-only, then Steam) over the h-game table. The
+  Replace box) are gated the same way; they run DLsite and then Game's IGDB,
+  Steam and HowLongToBeat fill and Game's Replace (IGDB fill-only, then Steam
+  and HowLongToBeat) over the h-game table. The
   **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
   way too; both fetch Tenrai's airing status, release date and cover over the
   hentai table, and both are fill-only - Replace completes what is blank and
@@ -674,7 +675,7 @@ searches, and what a pick writes:
 | Book | MAL (light novels and novels) **and** Open Library, two boxes | `book.searchMal`, `book.searchOpenLibrary` | MAL: `mal_id`, `mal_link`, blank `book_name_roman`, then the MAL prefill; Open Library: `openlibrary_id` (a string), `openlibrary_link`, blank `book_name_en` |
 | Movie / TV Show / Cartoon | TMDB | `movie` / `tvShow` / `cartoon` `.searchTmdb` | `imdb_id`, `imdb_link`, blank `*_name_en`, after a resolve (below) |
 | Comic | Comic Vine, **on Enter** | `comic.searchComicVine` | `comicvine_id`, `comicvine_link`, blank `comic_name_en` |
-| Game / H-Game | IGDB | `game.searchIgdb` / `hGame.searchIgdb` | `igdb_id`, `igdb_link`, blank `game_name_en` / `h_game_name_en` |
+| Game / H-Game | IGDB | `game.searchIgdb` / `hGame.searchIgdb` | `igdb_id`, `igdb_link`, blank `game_name_en` / `h_game_name_en`, then a blank CN and JP name from IGDB (below) |
 | Person / Character | MAL | `person.searchMal` / `character.searchMal` | `mal_link`, blank `name_jp` from the native name, blank `name_en` from the name in western order |
 
 Every search answers the same rows (`external_id`, `link`, `title`,
@@ -737,7 +738,32 @@ toast says how many fields were filled; when the prefill fails, the id and
 link stay and an error toast says the details could not be loaded. Every other
 source's pick copies nothing beyond its id, link and name: the rest is the
 enrichment that runs after the create (see **Submit**), or, for a person or
-character, the create's own MAL autofill.
+character, the create's own MAL autofill. The IGDB pick is the one other
+exception (below).
+
+**An IGDB pick on game and h-game fills the CN and JP names.**
+`makeIgdbPick` (`lib/externalPick.js`) writes the id, the link and the
+English name at once, exactly as `makeExternalPick` does - only where blank,
+and nothing at all, with the "Already linked to IGDB …" toast, on a form
+already linked to a different IGDB game, in which case nothing is fetched
+either. It then calls `GET /api/game/igdb-names/{igdb_id}` or
+`/api/h-game/igdb-names/{igdb_id}` (`endpoints.game.igdbNames` /
+`endpoints.hGame.igdbNames`), which answers `{name_cn, name_jp}` - the
+Traditional Chinese and Japanese names IGDB holds, either `null`
+([api.md](../api.md#igdb-names); the rule is in
+[external-sources/igdb.md](../external-sources/igdb.md#cn-and-jp-names-for-a-pick)).
+Each goes into the form's CN field (`game_name_cn` / `h_game_name_cn`) or JP
+field (`game_name_jp` / `h_game_name_jp`) **only while that field is blank**;
+a name the admin typed is kept. The green toast says what was filled:
+"Linked to IGDB: <title> (CN and JP names filled)", "(CN name filled)",
+"(JP name filled)", or "(no CN or JP name filled)" when IGDB held neither or
+both fields were already filled. An answer that arrives after the admin
+picked another game - the form's `igdb_id` has moved on - is dropped with no
+toast. When the request fails (a 404 or 502, or the network), the id, link
+and English name stay and an error toast says "Linked to IGDB: <title>, but
+its CN and JP names could not be loaded." followed by the server's `detail`
+when there is one. The picker search itself asks IGDB for no names, so the
+extra request is spent only on the picked result.
 
 **TMDB picks resolve before they write.** Movie, TV show and cartoon rows are
 keyed by IMDb, and a TMDB result's `external_id` is a TMDB ref (`movie/603`,
@@ -861,18 +887,22 @@ copies), and under it the IGDB `ExternalSearchBox`
 (`GET /api/game/search-igdb?q=&limit=10`). IGDB is Fill's only handle on a
 game, so the admin links the right entry here before saving.
 
-An IGDB pick (`applyGameIgdbPick` in `Add.jsx`) sets `igdb_id`, `igdb_link`
-and `game_name_en`, each **only where the form holds none**, and writes
-nothing on a form already linked to another IGDB record (the external search
-box's rule above). Nothing else is copied — the rest is the IGDB and Steam
-fetch that runs after the create.
+An IGDB pick (`applyGameIgdbPick` in `Add.jsx`, built by `makeIgdbPick`) sets
+`igdb_id`, `igdb_link` and `game_name_en`, each **only where the form holds
+none**, and writes nothing on a form already linked to another IGDB record
+(the external search box's rule above). It then fetches the CN and JP names
+IGDB holds and fills `game_name_cn` and `game_name_jp` where blank (above).
+Nothing else is copied — the rest is the IGDB, Steam and HowLongToBeat fetch
+that runs after the create.
 
 **`igdb_id` has its own input, beside `igdb_link`**, and both ids are typed
 rather than derived. The picker stores IGDB's public `www.igdb.com/games/<slug>`
 URL, while the backend's `extract_igdb_id` only parses the API shape
-`api.igdb.com/v4/games/<id>` — so a link pasted by hand identifies nothing, and
-without a separately carried id the entry saves with `igdb_id` null and Fill has
-no handle on it. `steam_appid` sits beside `steam_link` for the same
+`api.igdb.com/v4/games/<id>` — so the picker carries the id itself. A public
+link pasted by hand with the id left blank saves with `igdb_id` null; the
+enrichment after the save (and Fill) then looks the id up from IGDB by the
+link's slug, one request, before the IGDB fetch
+([external-sources/igdb.md](../external-sources/igdb.md#the-id-from-a-public-link)). `steam_appid` sits beside `steam_link` for the same
 reason — there is no Steam picker at all, so a hand-typed `steam_link` still
 needs its own id extracted before Fill can use it — but unlike `igdb_id` it
 rarely stays null in practice: `steam_appid` is also written automatically,
@@ -952,7 +982,8 @@ carries it, and the save adds it back. The form never sends
 **H-Game tab.** `HGameAddTab.jsx`, gated like the H-Comic tab. It is the Game
 tab reshaped for `h_game`: the same two boxes at the top (`EntryAutofillSearch`
 over the loaded h-games, then the IGDB `ExternalSearchBox` pointed at
-`/api/h-game/search-igdb`, filling the id, the link and a blank EN name), then `HGameLineageFields` and `HGameFormBody`, which the Modify tab
+`/api/h-game/search-igdb`, filling the id, the link and a blank EN name, then
+a blank CN and JP name from `/api/h-game/igdb-names/{igdb_id}`), then `HGameLineageFields` and `HGameFormBody`, which the Modify tab
 renders too. `HGameLineageFields` is `FamilyLineageFields` over the restricted
 family, so the franchise picker offers **H-Game, H-Comic and Hentai**
 franchises - an h-game can join a doujin franchise holding h-comics and

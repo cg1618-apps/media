@@ -128,10 +128,12 @@ class HGame(Base, NameFallbackMixin):
     achievements_earned = Column(Integer, nullable=True)
     achievements_total = Column(Integer, nullable=True)
 
-    # The three public time-to-beat tiers, from IGDB.
+    # The three public time-to-beat tiers, in hours, from HowLongToBeat;
+    # hltb_missed_at as on games.
     hltb_main = Column(Float, nullable=True)
     hltb_main_extra = Column(Float, nullable=True)
     hltb_completionist = Column(Float, nullable=True)
+    hltb_missed_at = Column(DateTime, nullable=True)
 
     price_original_us = Column(Numeric(10, 2), nullable=True)
     price_original_jp = Column(Numeric(10, 2), nullable=True)

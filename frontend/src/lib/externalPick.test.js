@@ -7,6 +7,7 @@ import {
   pickConflict,
   makeEntityMalPick,
   makeExternalPick,
+  makeIgdbPick,
   makeMalPick,
   personNamesTaken,
   westernName,
@@ -561,5 +562,142 @@ describe("personNamesTaken", () => {
     await expect(
       personNamesTaken({ name_en: "Kana Hanazawa", name_cn: "花澤香菜", name_jp: "花澤香菜" }),
     ).resolves.toBe(false);
+  });
+});
+
+describe("makeIgdbPick", () => {
+  const namesUrl = (id) => `/api/game/igdb-names/${id}`;
+  const WITCHER = {
+    external_id: "1942",
+    link: "https://www.igdb.com/games/the-witcher-3-wild-hunt",
+    title: "The Witcher 3: Wild Hunt",
+  };
+  const spec = {
+    namesUrl,
+    nameField: "game_name_en",
+    cnField: "game_name_cn",
+    jpField: "game_name_jp",
+  };
+  const blank = () => ({
+    igdb_id: "",
+    igdb_link: "",
+    game_name_en: "",
+    game_name_cn: "",
+    game_name_jp: "",
+  });
+
+  function answer(body, { ok = true, status = 200 } = {}) {
+    global.fetch.mockResolvedValue({ ok, status, json: () => Promise.resolve(body) });
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("links, then fills the blank CN and JP names and says which", async () => {
+    answer({ name_cn: "巫師3：狂獵", name_jp: "ウィッチャー3 ワイルドハント" });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/game/igdb-names/1942",
+      expect.objectContaining({ credentials: "include" }),
+    );
+    expect(read()).toEqual({
+      igdb_id: 1942,
+      igdb_link: WITCHER.link,
+      game_name_en: "The Witcher 3: Wild Hunt",
+      game_name_cn: "巫師3：狂獵",
+      game_name_jp: "ウィッチャー3 ワイルドハント",
+    });
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (CN and JP names filled)",
+    );
+  });
+
+  it("keeps a name the admin typed and fills only the other", async () => {
+    answer({ name_cn: "巫師3：狂獵", name_jp: "ウィッチャー3" });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo({ ...blank(), game_name_cn: "巫師3" });
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().game_name_cn).toBe("巫師3");
+    expect(read().game_name_jp).toBe("ウィッチャー3");
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (JP name filled)",
+    );
+  });
+
+  it("says so when IGDB has neither name", async () => {
+    answer({ name_cn: null, name_jp: null });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().game_name_cn).toBe("");
+    expect(read().game_name_jp).toBe("");
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (no CN or JP name filled)",
+    );
+  });
+
+  it("keeps the link when the names fail to load", async () => {
+    answer({ detail: "IGDB could not be reached." }, { ok: false, status: 502 });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().igdb_id).toBe(1942);
+    expect(read().game_name_cn).toBe("");
+    expect(showToast).toHaveBeenCalledWith(
+      "error",
+      "Linked to IGDB: The Witcher 3: Wild Hunt, but its CN and JP names could not be loaded. IGDB could not be reached.",
+    );
+  });
+
+  it("drops names that arrive after the admin picked another game", async () => {
+    let resolveFetch;
+    global.fetch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    const pending = makeIgdbPick(setter, showToast, spec)(WITCHER);
+    setter((form) => ({ ...form, igdb_id: 7, igdb_link: "https://www.igdb.com/games/other" }));
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ name_cn: "巫師3：狂獵", name_jp: "x" }),
+    });
+    await pending;
+
+    expect(read().game_name_cn).toBe("");
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing when the form is linked to another IGDB game", async () => {
+    const showToast = vi.fn();
+    const form = { ...blank(), igdb_id: 7, igdb_link: "https://www.igdb.com/games/other" };
+    const { setter, read } = applyTo(form);
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(read()).toEqual(form);
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      "Already linked to IGDB 7 - clear it first to link another.",
+    );
   });
 });
