@@ -53,7 +53,7 @@
 
 ## What Data History records
 
-- Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), an entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these (decided)
+- Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), a media entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these (decided)
 - Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
 - Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
 
