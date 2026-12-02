@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -89,9 +89,11 @@ label reference and the RBAC pages — never the catalogue editors.
   Backup did not complete). Calculate All and the cover-image maintenance
   endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
-  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Check & Download
-  Covers, Remove Uncast Characters, Free Games With a List Price and Bought
-  Copies Without a List Price. **Sync
+  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Entries Without a
+  Franchise, Check & Download Covers, Remove Uncast Characters, Free Games
+  With a List Price and Bought Copies Without a List Price. Calculate All's
+  toast is the server's `message`, which ends "N entries without a franchise -
+  see Entries Without a Franchise." whenever the run counted any. **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -134,6 +136,22 @@ label reference and the RBAC pages — never the catalogue editors.
   Both modals share `ListCheckModal`, run their fetch through `runCheck`,
   and leave out an h-game row for a session that may not see the type
   (`visibleByType`), so a hidden row is never ticked or posted.
+  **Entries Without a Franchise**, beside With Remarks, fetches
+  `endpoints.dataControl.checkEntriesWithoutFranchise`
+  (`GET /api/data-control/check/entries-without-franchise`) through the same
+  `runCheck` and opens `EntriesWithoutFranchiseModal`, a list-only
+  `ListCheckModal`: a count line ("2 entries without a franchise"), then one
+  row per entry of any of the twelve types whose franchise was deleted with
+  Cascade Delete unticked, its name linking to the entry's Modify page in a
+  new tab (`/modify?id=<system_id>&type=<media_type>`, the deep link Modify
+  opens straight into the editor) and its type label beside it. Saving the
+  entry there gives it a franchise again - the one picked, or one found or
+  created from the entry's names. With none, the modal says "Every entry
+  belongs to a franchise." Nothing in it writes, and the check writes no log
+  row. A gated type's rows are left out for a session that cannot see the
+  type twice over: the server does not list them, and the modal filters with
+  `visibleByType` like the two game checks. It is not part of Find
+  Duplicates, whose per-type finders skip entries with no franchise.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -408,6 +426,45 @@ from…**.
 **Data loaded on mount.** Collections, franchises and series (read by every
 tab's pickers and by `buildAutofillPatch`), the form defaults and the
 suggestion sources — all started together, in one wave.
+
+### Every entry needs a name
+
+The server refuses any write that would leave an entry with no name at all
+(422, "<A/An> <Label> entry needs at least one name.";
+[business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)).
+The forms check before sending, but the Add page and Modify do not ask the
+same thing.
+
+**Add** keeps each tab's own required name, which is stricter than the
+server's rule for most types, checked first and shown as a toast before
+anything is written:
+
+| Tab | Submit needs | Toast |
+|---|---|---|
+| Anime | EN, CN or Romaji | yellow "At least one Anime Name must be provided." |
+| Anime Movie | EN, CN or Romaji | yellow "At least one Anime Movie Name must be provided." |
+| Movie | EN, CN or Alt | yellow "At least one Movie Name must be provided." |
+| TV Show | EN, CN or Alt | yellow "At least one TV Show Name must be provided." |
+| Cartoon, Manga, Book, Game, H-Comic, H-Game, Hentai | CN or EN | red "Please provide at least a CN or EN title." |
+| Comic | EN or CN | red "Please provide at least an EN or CN title." |
+
+So an anime known only by its JP or Alt name, or a KR h-comic known only by
+its KR name, cannot be added from the form, though the server would accept
+it. Every tab has a check of its own, so none falls back to the generic one.
+
+**Modify** checks the server's rule itself: Save and Save & Replace refuse a
+form whose name fields are all blank, before anything is sent - before a
+franchise or series is quick-created for it, too - with the yellow toast
+"<A/An> <Label> entry needs at least one name." ("A Movie entry ...", "An
+H-Comic entry ..."), the server's wording (`entryNameRefusal`,
+`lib/naming.js`). Any one name counts, in any of the type's name fields:
+`entryHasName` checks every column `NAMING_CONFIGS` lists for the type -
+EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, JP, Romaji and
+Alt on the other AniManga and game types; and JP and KR both on h-comic,
+whichever its region shows - and a value of only spaces is blank.
+
+On either page, a 422 that comes back anyway is shown as the server's
+message as text (`errorMessage`, `api/client.js`), not the raw JSON detail.
 
 ### Entry form layout
 
@@ -748,7 +805,7 @@ refused before either is asked ("That series belongs to another franchise"):
   on that franchise, and saving again asks only about the series rather than
   creating the franchise twice.
 
-**Submit.** Validation (at least one name) → `POST` the entry
+**Submit.** Validation (the tab's required name, below) → `POST` the entry
 (`api/endpoints.js resource(type).create()`), which fetches nothing → the
 cover → `PUT /api/credits/<type>/<id>`
 with the credit/tag fields (`saveCredits`) → `PUT /api/content-labels/entry/…`
@@ -1295,7 +1352,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   chip badge per type, from the open form, so re-picking the franchise
   updates the ribbon at once. A movie in a catch-all franchise
   (`isCatchAllMovieFranchise`) gets none: its "siblings" are unrelated films.
-- **Save.** `PATCH` the entry (`PUT` for movie, TV show and game; the save
+- **Save.** A form whose name fields are all blank is refused first, with
+  the server's wording and nothing sent ([Every entry needs a
+  name](#every-entry-needs-a-name)). Then `PATCH` the entry (`PUT` for movie, TV show and game; the save
   itself fetches nothing) → `saveCredits` → cast, for the types that have one
   → with **Save & Replace**, enrichment via `lib/enrich.js` (`enrichEntry`,
   the single-entry Replace, then a re-read), after which the page shows the
@@ -1534,7 +1593,7 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. |
+| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any entry, the dialog says "N entries will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center." - N being the entries listed under it, of every type the session sees; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way an entry ends up without a franchise ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
 | Series | **Cascade** over every entry listed under it, of every type; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no entry outside a series. |
 | Any media entry | **Orphan series** offer when it is the last entry of any type in its series; **orphan franchise** offer when it is the last entry of any type in the franchise and the franchise has no (remaining) series. |
 

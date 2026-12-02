@@ -97,8 +97,10 @@ describe("getResultName", () => {
     );
   });
 
+  // A grouping tier may have no name; an entry always has one, so no entry
+  // type is asked here.
   it("shows a dash, not a placeholder sentence, when nothing is named", () => {
-    expect(getResultName({ type: "game" })).toBe("—");
+    expect(getResultName({ type: "franchise" })).toBe("—");
     expect(getResultName({ type: "series" })).toBe("—");
     expect(getResultName({ type: "person" })).toBe("—");
   });

@@ -31,7 +31,7 @@ export default function ComicDashboardCard({
 }) {
   const { showToast } = useToast();
 
-  const title = getDisplayName(comic, "comic") || "Unknown Title";
+  const title = getDisplayName(comic, "comic");
   const subTitle = franchise
     ? getDisplayName(franchise, "franchise") || "Independent"
     : "Independent Run";

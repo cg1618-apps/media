@@ -167,6 +167,38 @@ describe("Modify save keeps what the entry holds", () => {
     expect(body.comicvine_id).toBe(4050);
   });
 
+  // Every entry needs at least one name. A form whose names are all blank is
+  // refused before anything is sent; the named saves above are the mirror.
+  it.each([
+    ["movie", "/api/movies", "A Movie entry needs at least one name."],
+    ["anime", "/api/anime", "An Anime entry needs at least one name."],
+  ])("%s refuses a save with no name", async (type, listPath, refusal) => {
+    const entry = { system_id: `${type}-1` };
+    const entryPath = `${listPath}/${entry.system_id}`;
+    const fetchMock = mockFetch(listPath, entryPath, entry);
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/modify?type=${type}&id=${entry.system_id}`]}>
+          <Modify />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const save = await screen.findByRole("button", { name: /save changes|save & replace/i });
+    await user.click(save);
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", refusal));
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, opts]) => String(url) === entryPath && opts?.method,
+      ),
+    ).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   // Every other genre-carrying type quick-creates a typed genre or label the
   // vocabulary does not hold yet; anime has to as well, scoped to anime.
   it("anime creates a genre it does not know yet", async () => {

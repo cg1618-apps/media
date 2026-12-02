@@ -23,6 +23,13 @@ function namePrefix(type) {
   return NAME_PREFIX[type] || type;
 }
 
+// The grouping tiers above an entry. A franchise or collection may have no
+// name, so it reads as "Unknown Title" (series: "Unknown Series"). An entry
+// has no placeholder: every entry has at least one name - the server refuses
+// a write without one - so a nameless entry type reads as "", which only a
+// form's empty draft can produce.
+const GROUP_TYPES = new Set(["franchise", "collection"]);
+
 export function getDisplayName(item, type) {
   if (!item) return "";
   const prefix = namePrefix(type);
@@ -42,7 +49,7 @@ export function getDisplayName(item, type) {
       item.comic_name_en ||
       item.comic_name_cn ||
       item.comic_name_alt ||
-      "Unknown Title"
+      ""
     );
   }
   // HComicResponse.display_name's chain: CN, EN, Alt, then the region's own
@@ -54,7 +61,7 @@ export function getDisplayName(item, type) {
       item.h_comic_name_alt ||
       item.h_comic_name_jp ||
       item.h_comic_name_kr ||
-      "Unknown Title"
+      ""
     );
   }
   return (
@@ -63,8 +70,44 @@ export function getDisplayName(item, type) {
     item[`${prefix}_name_alt`] ||
     item[`${prefix}_name_roman`] ||
     item[`${prefix}_name_jp`] ||
-    "Unknown Title"
+    (GROUP_TYPES.has(type) ? "Unknown Title" : "")
   );
+}
+
+// Each entry type's label as the server's refusal spells it (spec.label in
+// app/registry.py).
+const ENTRY_LABELS = {
+  anime: "Anime",
+  "anime-movie": "Anime Movie",
+  movie: "Movie",
+  "tv-show": "TV Show",
+  cartoon: "Cartoon",
+  manga: "Manga",
+  book: "Book",
+  comic: "Comic",
+  game: "Game",
+  "h-comic": "H-Comic",
+  hentai: "Hentai",
+  "h-game": "H-Game",
+};
+
+/**
+ * Whether an entry form holds at least one name: any of the type's name
+ * columns (NAMING_CONFIGS) not blank once trimmed. The server refuses a
+ * write without one (the router factory's _check_names); this is the same
+ * rule, checked before sending so the form never makes the round trip.
+ */
+export function entryHasName(form, type) {
+  return (NAMING_CONFIGS[type] || []).some(
+    (field) => typeof form?.[field] === "string" && form[field].trim(),
+  );
+}
+
+/** The refusal for an entry without a name, worded as the server's 422. */
+export function entryNameRefusal(type) {
+  const label = ENTRY_LABELS[type] || type;
+  const article = /^[AEIOU]/.test(label) || label.startsWith("H-") ? "An" : "A";
+  return `${article} ${label} entry needs at least one name.`;
 }
 
 const NAMING_LABELS = {

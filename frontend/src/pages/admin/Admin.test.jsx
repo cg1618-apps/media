@@ -365,6 +365,54 @@ describe("Control Center Bought Copies Without a List Price", () => {
   });
 });
 
+describe("Control Center Entries Without a Franchise", () => {
+  // The server already leaves out a gated type the session cannot see; the
+  // h-comic row is load-bearing for the page's own filter behind it.
+  const ORPHANS = [
+    { system_id: "a1", public_id: 31, media_type: "anime", name: "Orphan Anime" },
+    { system_id: "t1", public_id: 32, media_type: "tv-show", name: "Orphan Show" },
+    { system_id: "h1", public_id: 33, media_type: "h-comic", name: "Hidden Orphan H" },
+  ];
+
+  function withOrphans(entries) {
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url) =>
+      url === "/api/data-control/check/entries-without-franchise"
+        ? { ok: true, json: async () => ({ count: entries.length, entries }) }
+        : base(url),
+    );
+  }
+
+  it("lists each visible entry, linked to its Modify page", async () => {
+    withOrphans(ORPHANS);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+
+    const anime = await screen.findByRole("link", { name: "Orphan Anime" });
+    expect(anime).toHaveAttribute("href", "/modify?id=a1&type=anime");
+    expect(screen.getByRole("link", { name: "Orphan Show" })).toHaveAttribute(
+      "href",
+      "/modify?id=t1&type=tv-show",
+    );
+    expect(screen.getByText("2 entries without a franchise")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden Orphan H")).not.toBeInTheDocument();
+    // Read only: nothing in the modal writes.
+    expect(screen.queryByRole("button", { name: /Selected/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when every entry has a franchise", async () => {
+    withOrphans([]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+
+    expect(
+      await screen.findByText("Every entry belongs to a franchise."),
+    ).toBeInTheDocument();
+  });
+});
+
 function renderPage() {
   return render(
     <MemoryRouter>

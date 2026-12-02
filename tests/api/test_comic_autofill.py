@@ -34,9 +34,11 @@ VOLUME_RESULT = {
 
 
 def make_comic(db_session, **kwargs):
-    """A real Comic row with every fillable field blank."""
+    """A real Comic row with every fillable field blank. Named, because
+    every entry needs at least one name."""
     defaults = dict(
         system_id=uuid.uuid4(),
+        comic_name_en="The Amazing Spider-Man",
         comicvine_id=2127,
         volume_label=None,
         release_date=None,

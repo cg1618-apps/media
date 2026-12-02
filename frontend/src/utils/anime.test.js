@@ -126,9 +126,22 @@ describe("getDisplayName", () => {
     expect(getDisplayName(item, "anime")).toBe("日本語");
   });
 
-  it("returns 'Unknown Title' when all name fields are absent", () => {
-    expect(getDisplayName({}, "anime")).toBe("Unknown Title");
-  });
+  // Every entry has a name (the server refuses one without), so an entry
+  // type has no placeholder: a nameless draft reads as "".
+  it.each(["anime", "comic", "h-comic", "tv-show"])(
+    "returns no placeholder for a %s with no name",
+    (type) => {
+      expect(getDisplayName({}, type)).toBe("");
+    },
+  );
+
+  // A franchise or collection may be nameless, so they keep theirs.
+  it.each(["franchise", "collection"])(
+    "returns 'Unknown Title' for a %s with no name",
+    (type) => {
+      expect(getDisplayName({}, type)).toBe("Unknown Title");
+    },
+  );
 
   it("returns empty string for null item", () => {
     expect(getDisplayName(null, "anime")).toBe("");

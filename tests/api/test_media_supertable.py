@@ -96,18 +96,27 @@ def test_renaming_an_anime_updates_its_media_row(db):
     assert m.display_name == "新名"
 
 
-def test_an_unnamed_entry_gets_the_placeholder_display_name(db):
+def test_an_entry_with_no_name_cannot_be_flushed(db):
     """
-    media.display_name is NOT NULL and compute_display_name refuses to name an
-    entry with no name at all, so the write path falls back to the same
-    placeholder the backfill migration uses.
+    Every entry needs at least one name, and media.display_name is NOT NULL:
+    a write that reaches the ORM without one fails at the flush rather than
+    storing a placeholder. The routes and Pull refuse it before it gets here;
+    this is the backstop for every other write path.
     """
-    a = models.Anime()
+    db.add(models.Anime(anime_name_en="   "))
+    with pytest.raises(ValueError, match="needs at least one name"):
+        db.flush()
+    db.rollback()
+
+
+def test_an_entry_with_one_blank_and_one_real_name_is_flushed(db):
+    """The mirror: the same entry with one name besides the blank one."""
+    a = models.Anime(anime_name_en="   ", anime_name_alt="Zvornik")
     db.add(a)
-    db.commit()
+    db.flush()
 
     m = db.query(models.Media).filter_by(system_id=a.system_id).one()
-    assert m.display_name == f"(unnamed anime {a.public_id})"
+    assert m.display_name == "Zvornik"
 
 
 # The other eight types. Name columns re-confirmed against each model's

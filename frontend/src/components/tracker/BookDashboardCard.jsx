@@ -41,7 +41,7 @@ export default function BookDashboardCard({
 }) {
   const { showToast } = useToast();
 
-  const title = getDisplayName(book, "book") || "Unknown Title";
+  const title = getDisplayName(book, "book");
 
   const subTitle = franchise
     ? getDisplayName(franchise, "franchise") || "Independent"

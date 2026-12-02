@@ -62,6 +62,7 @@ from app.services.domain.credits import (
     replace_credits,
     replace_tags,
 )
+from app.services.domain.display_name import is_a_name, names_after_write
 from app.services.domain.entity_remarks import (
     ENTITY_TABS as ENTITY_REMARK_TABS,
 )
@@ -943,6 +944,30 @@ def _fold_one_row_ost(payload: dict) -> None:
     )
 
 
+def _row_is_nameless(db: Session, model, payload: dict) -> bool:
+    """
+    True when restoring the row would leave the entry with no name
+    (display_name.is_a_name: a string, not blank once trimmed), judged as the
+    write routes judge it (names_after_write): the row's cell for each name
+    column the sheet carries, and the stored entry's value under the row's
+    system_id for one it does not. Backup carries every name column, so on a
+    full tab the cells decide alone; a narrow tab with no name column updates
+    a stored entry, whose names stay, and is nameless only for an id stored
+    nowhere.
+    """
+    stored = None
+    if any(field not in payload for field in model._name_fields):
+        try:
+            system_id = uuid.UUID(str(payload.get("system_id")))
+        except ValueError:
+            system_id = None
+        if system_id is not None:
+            stored = db.query(model).filter(model.system_id == system_id).first()
+    return not any(
+        is_a_name(name) for name in names_after_write(model, payload, stored)
+    )
+
+
 def _missing_relation_endpoint(db: Session, payload: dict):
     """
     A Media Relation row whose end names no entry of that type here.
@@ -1706,6 +1731,23 @@ def execute_pull_specific(
         # an absent one leaves the links as they are, a present but empty
         # cell clears them.
         media_type = MEDIA_TYPE_FOR_TAB.get(tab_name)
+
+        # Every entry needs at least one name, and Pull is not lenient about
+        # it: an entry-tab row that would leave its entry with no name
+        # (_row_is_nameless) is skipped and reported - never inserted (the flush would
+        # refuse it and roll back the whole tab) and never allowed to blank
+        # the names of an entry stored under its id. Checked here, before the
+        # parent hierarchy below resolves - and may create - a franchise for
+        # a row that is not going to be stored.
+        if media_type and _row_is_nameless(db, Model, clean_header_dict):
+            unresolved_refs.append(
+                f"{tab_name}: row {row_index + 2} "
+                f"({clean_header_dict.get('system_id') or 'no system_id'}) "
+                "has no name; row skipped"
+            )
+            rows_skipped += 1
+            continue
+
         pending_credits: list[tuple[str, object]] = []
         pending_tags: list[tuple[str, object]] = []
         if media_type:

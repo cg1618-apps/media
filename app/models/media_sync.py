@@ -24,9 +24,9 @@ Four facts about this codebase decide the shape of what follows.
    inserted FIRST, the value is minted explicitly at flush time and written to
    both rows, which is what the sequence default would have done anyway.
 
-`display_name` is computed by the single producer, `compute_display_name`. An
-entry with no name at all makes it raise, so that one case falls through to the
-same `(unnamed <type> <public_id>)` placeholder the backfill migrations use.
+`display_name` is computed by the single producer, `compute_display_name`.
+Every entry needs at least one name, so an entry with none fails the flush
+with a ValueError: there is no placeholder name.
 """
 
 import uuid
@@ -214,9 +214,16 @@ def sync_media_row(session: Session, entry) -> None:
             setattr(media, column, getattr(entry, column))
 
     name = _display_name_or_none(entry)
-    media.display_name = (
-        name if name is not None else f"(unnamed {media.media_type} {media.public_id})"
-    )
+    if name is None:
+        # Every entry needs at least one name. The write routes and Pull
+        # refuse a nameless one before it gets here; this is the backstop for
+        # every other path, and it fails the flush rather than store a
+        # placeholder no search would ever match.
+        raise ValueError(
+            "Every entry needs at least one name; this "
+            f"{media.media_type} entry (system_id {entry.system_id}) has none."
+        )
+    media.display_name = name
 
 
 @event.listens_for(Session, "before_flush")

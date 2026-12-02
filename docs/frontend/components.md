@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 **What this is for.** The building blocks under `frontend/src/` that pages are
 assembled from: how data is fetched and cached, how auth and theme reach
@@ -1404,7 +1404,7 @@ functions `tagsForLabels`, `labelsForTags`, `applyLabelEdit` and
 
 | File | Purpose |
 |---|---|
-| `naming.js` | `getDisplayName`, `getSortName`, `entitySortName`, `compareTitles` (every library's title comparator, collating as `en`), `cleanString`, name-field lists |
+| `naming.js` | `getDisplayName` (an entry type with no name reads `""` - every entry has one, so only an empty form draft gets there; a franchise or collection with none reads "Unknown Title", a series "Unknown Series"), `getSortName`, `entitySortName`, `compareTitles` (every library's title comparator, collating as `en`), `cleanString`, `entryHasName` / `entryNameRefusal` (Modify's at-least-one-name check over the type's `NAMING_CONFIGS` columns, worded as the server's 422), name-field lists |
 | `gamePlatforms.js` | `platformFamilies(options)`: `{console: family}` read off the loaded `Game Platform` options' `family`; `withPlatformFamilies(raw, families)`: the tags string with each console's family added and the main platforms put first, in their fixed order, ahead of every specific one - the browser half of `with_platform_families` in `app/utils/game_vocabulary.py`. The Game form's Platform field runs every change through it. `MAIN_PLATFORMS` (the six families, in order, kept equal to `GAME_PLATFORMS` by a unit test) and `mainPlatformsFirst(values)`: the main platforms among `values` in `MAIN_PLATFORMS` order, then every other value in the order it had - what both of the above and the library's Platform filter order with |
 | `requests.js` | The words the request pages print: `requestKindLabel` / `requestStatusLabel` (a code with no label prints as itself), `DELETED_ACCOUNT` ("deleted account", for a null username) and `formatRequestDate` |
 | `recordSummary.js` | What `RecordSummaryCard` shows per type, read off the list row: `summarySpec(type)` (`kind` entity / entry / group, the picture, the count, the `/entries` endpoint and the link list), `summaryNames`, `summaryFacts(type, record, {franchise, series})` (an entity's gender, roles with their media types, affiliations, countries, active span, scopes or identities; an entry's type columns, primary release date, status columns, franchise and series; a group's type and franchise), `summaryLinks`, `flattenEntryGroups(groups)` (an `/entries` answer as distinct entries, newest first, each carrying every group label it sits under) and `summaryOptionLine` (a picker row's second line). |

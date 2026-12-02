@@ -43,6 +43,9 @@ from app.services.domain.alone_groups import (
     find_alone_groups,
     mark_alone_group_reviewed,
 )
+from app.services.domain.entries_without_franchise import (
+    find_entries_without_franchise,
+)
 from app.services.domain.game_price_checks import (
     find_bought_copies_without_list_price,
     find_free_games_with_list_price,
@@ -371,8 +374,14 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
 
 
 @router.post("/calculate/all")
-def trigger_calculate_all(db: Session = Depends(get_db)):
-    return JSONResponse(content=run_calculate_all(db))
+def trigger_calculate_all(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # The viewer only scopes the entries-without-a-franchise count in the
+    # report, so it matches what the check of that name lists for this
+    # session; every derivation still runs over the whole database.
+    return JSONResponse(content=run_calculate_all(db, viewer))
 
 
 @router.post("/calculate/sync-cast")
@@ -516,6 +525,17 @@ def check_bought_copies_without_list_price(
 @router.get("/check/duplicates")
 def check_duplicates(db: Session = Depends(get_db)):
     return JSONResponse(content=find_all_duplicates(db))
+
+
+@router.get("/check/entries-without-franchise")
+def check_entries_without_franchise(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # Read-only and logs nothing, like check/duplicates. Every entry whose
+    # franchise was deleted without cascade; a gated type's entries are left
+    # out for a session that cannot see the type.
+    return JSONResponse(content=find_entries_without_franchise(db, viewer))
 
 
 @router.get("/check/remarks")

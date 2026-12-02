@@ -60,7 +60,9 @@ describe("ConnectPopup", () => {
     const fetchStub = vi.fn();
     fetchStub.mockResolvedValue({
       ok: true,
-      json: async () => ({ results: { anime: [{ system_id: "xyz" }] } }),
+      json: async () => ({
+        results: { anime: [{ system_id: "xyz", anime_name_en: "Stub Result" }] },
+      }),
     });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = fetchStub;
@@ -72,7 +74,7 @@ describe("ConnectPopup", () => {
       await userEvent.type(input, "query");
 
       // Wait for the search results to appear (debounce 250ms, findBy waits up to 1000ms)
-      const buttons = await screen.findAllByRole("button", { name: /unknown title/i });
+      const buttons = await screen.findAllByRole("button", { name: /stub result/i });
       expect(buttons.length).toBeGreaterThan(0);
       await userEvent.click(buttons[0]);
 

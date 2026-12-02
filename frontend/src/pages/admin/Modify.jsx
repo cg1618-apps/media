@@ -24,6 +24,7 @@ import {
   bookFieldsPayload,
   tvShowFieldsPayload,
 } from "../../utils/media";
+import { entryHasName, entryNameRefusal } from "../../lib/naming";
 import { clearedForRegion } from "../../lib/hComicRegion";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
@@ -1350,6 +1351,21 @@ export default function Modify() {
   async function handleSave(e, { replace = true } = {}) {
     e.preventDefault();
     if (submitting || !editingItem) return;
+    // Every entry needs at least one name; the server refuses the save
+    // without one (422), so the form says so before sending anything -
+    // before a franchise or series is created for it, too.
+    const nameForm = {
+      ...Object.fromEntries(
+        Object.entries(labelForms).map(([type, [form]]) => [type, form]),
+      ),
+      "h-comic": chcf,
+      "h-game": chgf,
+      hentai: chtf,
+    }[editingType];
+    if (nameForm && !entryHasName(nameForm, editingType)) {
+      showToast("warning", entryNameRefusal(editingType));
+      return;
+    }
     // Checked before the entry is saved: an identity row with no identity
     // would otherwise save as a second main row of its character, and the
     // cast is only sent once the entry has been updated.
@@ -1458,7 +1474,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1693,7 +1709,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1745,7 +1761,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1797,7 +1813,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1848,7 +1864,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1898,7 +1914,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -1966,7 +1982,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -2050,7 +2066,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -2113,7 +2129,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -2171,7 +2187,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -2226,7 +2242,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }
@@ -2276,7 +2292,7 @@ export default function Modify() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Update failed",
+        errorMessage(err, "Update failed"),
       );
       return;
     }

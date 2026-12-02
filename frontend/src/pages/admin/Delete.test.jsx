@@ -374,6 +374,27 @@ describe("Delete page - franchise members", () => {
     ]);
   });
 
+  // Unticked, the franchise's entries are kept with no franchise; the dialog
+  // says how many and where to find them. Ticking Cascade Delete is the
+  // mirror: nothing is left behind, so the sentence goes.
+  it("says how many entries a delete without cascade leaves without a franchise", async () => {
+    installMemberFetch();
+    const user = userEvent.setup();
+    renderDelete();
+
+    await pickGroup(user, "franchise", "Chro", "Chrono");
+    await screen.findByText("Chrono Cross");
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    const cascade = await screen.findByRole("checkbox", { name: /cascade/i });
+
+    const sentence =
+      "3 entries will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center.";
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+
+    await user.click(cascade);
+    expect(screen.queryByText(sentence)).not.toBeInTheDocument();
+  });
+
   it("stops at the first child delete that fails and says so", async () => {
     const fetchMock = installMemberFetch({ failDelete: "/api/game/12" });
     const user = userEvent.setup();

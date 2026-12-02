@@ -110,9 +110,10 @@ const DETAIL_TYPES = new Set([
 // display_name_field, so there is nothing to choose here.
 const SELF_NAMED = new Set(["person", "studio", "publisher"]);
 
-// What lib/naming.js returns when every name column is empty. The dropdown
-// shows a dash instead: the rows are one line tall and a placeholder sentence
-// reads as a title.
+// What lib/naming.js returns for a franchise, collection or series whose every
+// name column is empty (an entry always has a name, so it has no
+// placeholder). The dropdown shows a dash instead: the rows are one line tall
+// and a placeholder sentence reads as a title.
 const PLACEHOLDERS = new Set(["Unknown Title", "Unknown Series"]);
 
 /**

@@ -58,7 +58,7 @@ export default function DashboardCard({
             : isMovie
               ? "movie"
               : "anime";
-  const title = getDisplayName(anime, titleType) || "Unknown Title";
+  const title = getDisplayName(anime, titleType);
   const subTitle = franchise
     ? getDisplayName(franchise, "franchise") || "Independent"
     : "Independent Series";

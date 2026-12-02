@@ -17,7 +17,7 @@ const UNIT = eyebrowCls;
 
 export default function GameDashboardCard({ game, franchise, view = "card" }) {
 
-  const title = getDisplayName(game, "game") || "Unknown Title";
+  const title = getDisplayName(game, "game");
   const subTitle = franchise
     ? getDisplayName(franchise, "franchise") || "Independent"
     : "Independent Title";

@@ -37,7 +37,7 @@ export default function QuoteEntryPicker({
 
   const items = entries.map((e) => ({
     id: e.system_id,
-    label: getDisplayName(e, configKey) || "(unnamed)",
+    label: getDisplayName(e, configKey),
   }));
 
   const selectedLabel =
