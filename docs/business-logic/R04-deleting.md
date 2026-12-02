@@ -4,7 +4,7 @@
 
 - Removes:
     - The entry (`media` + the type's table, e.g. `anime`)
-    - Cover file (on disk; its name in `media.cover_image_file`)
+    - Cover file (on disk; its name in `media.cover_image_file`); kept while anything else uses it (another record's cover, an attachment, a cast photo); the same guard on every path that deletes a cover file (decided)
     - Credits (`media_credit`)
     - Tags (`media_tag`)
     - Sources (`media_source`)
@@ -64,6 +64,6 @@
 2. **Nothing re-derived after a delete**: siblings' previous-episode counts, seasonal rows stale until Calculate — rec: re-derive the franchise's counts and the season's rows, as a save does
 3. **Studio delete leaves its logo file** — rec: delete it, as publisher
 4. **Deleting people and characters leaves no Data History record**: deleting a character, identity, person, studio or publisher, a merge's loser, and Remove Uncast write nothing to Data History — rec: log them as entry and group deletes are
-5. **A downloaded cover can be shared, then lost**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; deleting A deletes B's cover, A's next download replaces it — rec: Attach copies a downloaded image of another owner into the library first, as "Copy from entry" does
+5. **A shared downloaded cover changes under its other users**: the picker lists downloaded covers (`covers/<type>/<entry id>.jpg`) and Attach takes them for another entry, so B points at A's file; A's next download overwrites it and B's cover changes (deleting A no longer removes it: decided, the file stays while used) — rec: a download writes a new file when another record uses the current one
 
 Corrected from the inventory: order steps are deleted with their entry (not left missing or shown as missing); roles have no delete

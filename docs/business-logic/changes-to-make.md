@@ -23,6 +23,7 @@
 - [ ] **Data completeness tier per entry** (R3): computed from the type's field table (Complete, Sufficient, Temporarily complete — Manga, Book, Comic while the Serialization Status is on-going —, Minimum, Incomplete); never set by hand; meeting both Temporarily complete and Sufficient shows Temporarily complete
 - [ ] **Does not exist mark** (R3): per-field mark on an entry, counted as filled; mark button beside each field of the type's table in the edit form (hidden behind a toggle if too busy); edit form shows the tier on Save; Control Center list of entries short of a tier with their missing fields and the same buttons; one field-marks value per entry, carried by Backup / Pull as one column per type tab; typing or Fill writing a value clears it
 - [ ] **Fill picks entries below Complete** (R3, P3): missing-values test = the type's Complete fields, a Does not exist field counting as filled
+- [ ] **Cover file kept while used** (R4): every path that deletes a cover file (entry, publisher, studio delete; Remove Uncast; Clean Orphans; image delete) first checks nothing else names it (another record's cover column, an image attachment, a cast photo); used → file kept
 
 ## Docs
 
