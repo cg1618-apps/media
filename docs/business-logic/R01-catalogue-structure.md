@@ -21,7 +21,7 @@
     - Every name field (EN, CN, Roman, JP) and each comma piece of Alt; exact, ignoring case
 - Nothing found → new franchise created from the entry's names, its type set by the media type (table)
 - Every entry belongs to a franchise
-    - Only exception: its franchise deleted with Cascade Delete unticked (R3) → entry kept with no franchise until fixed
+    - Exceptions, until fixed: its franchise deleted with Cascade Delete unticked (R3); a Pull whose franchise name matched more than one franchise
     - Such entries listed by the check "Entries and series without a franchise" (P3)
     - Fixed by a save that sends the franchise (Modify): picked, or blank → the name search above
 - Franchise or series an entry leaves: not re-checked or cleaned up
@@ -54,7 +54,7 @@
 
 - Every series belongs to a franchise
     - Add, Modify (Series tab, or an entry's series): franchise required; a series saved without one refused
-    - Pull: Series row whose franchise cell is blank or not found → series kept without a franchise until fixed; no franchise created
+    - Pull: Series row whose franchise cell is blank, not found or matches more than one franchise → series kept without a franchise until fixed; no franchise created
     - Also left without one: its franchise deleted with Cascade Delete unticked (R3)
     - Listed by the check "Entries and series without a franchise" (P3)
 - Franchise → collection: optional; an entry belongs to a collection only through its franchise
@@ -67,15 +67,17 @@
 | Franchise | Mixed families refused; gated type's label attached |
 | Series | Created under it |
 
-## Pulling a single sheet tab: franchise, series and collection found by name
+## Pull: franchise, series and collection found by name
 
-| Sheet tab or cell | Local record found by | When not found |
+| Sheet cell | Found by | When not found |
 | --- | --- | --- |
-| Entry's franchise cell (not Anime) | Name in the entry's family; blank → entry's own names | Franchise created, typed for the type |
-| Anime's franchise cell, any other franchise name | Name | Skipped, not reported |
-| Franchise's collection | Name | Kept uncollected |
-| Entry's series cell | Name, within the entry's franchise | Series created under that franchise |
-| Series tab's franchise cell | Name | Series kept without a franchise (P3 check) |
+| Entry's franchise (all 12 types) | Name in the entry's family; blank → the entry's own names | Franchise created, typed for the media type |
+| Entry's series | Name, within the entry's franchise | Series created under that franchise |
+| Series tab's franchise | Name | Series kept without a franchise (P3 check) |
+| Franchise's collection | Name | Kept with no collection |
+
+- Two or more records match a name → no guess: link left empty and reported; an entry or series left without a franchise this way shows in the P3 check
+- Every created franchise or series, every empty link and every ambiguous name reported in the Pull result, with counts and names; nothing skipped silently
 
 ## Found while checking
 
