@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
 
@@ -195,3 +195,28 @@ Any other exception inside an autofill is caught by its own handler and reported
 ## Cover download
 
 The Control Center's **Download missing covers** (`app/services/domain/covers.py`) fetches a movie's, TV show's or cartoon's cover from **TMDB alone**: OMDb carries no image, so it is never asked there and its quota is spent only on ratings. The poster is chosen as the autofill would choose it - a movie's poster, a TV-path season's poster (the show's when the season has none), and a Special routed by Find, an episode taking its show's poster. Every cartoon and TV show with an `imdb_id` has this source, whatever its airing type.
+
+## Genres — `map_tmdb_source_values`
+
+TMDB's genres are the one thing a movie, TV show or cartoon takes from it
+through the alias layer ([systems/aliases.md](../systems/aliases.md)).
+`_record_tmdb_values` reads `genres[].name` from whatever record TMDB
+answered - the movie, the show, or for an episode its show (`_show.genres`),
+since an episode carries none - and records each as a `source_value` of
+source `tmdb`, kind `genre`, against the entry. TMDB has no themes, and OMDb
+contributes nothing here.
+
+Each value is resolved through the aliases for the entry's type and tagged -
+into Genre Main, Genre Sub or Label, wherever its alias points - only into a
+blank field under Fill (`additive_tags=False`), beside what the field holds
+under Replace (the bulk Replace, the Autofill button, the Add page's save,
+Save & Replace). A value no alias resolves is pending on the Alias Review
+page; none is stored raw.
+
+**TMDB is asked when its genres were never recorded.** Outside the bulk
+Replace, TMDB is asked only while it has an empty field to fill; an entry
+with no `tmdb` source value counts as having one (`_movie_needs_tmdb`, and
+the `has_source_values` clause in `_autofill_season_entry`). Fill also selects
+such an entry (`fill_eligible`), so the first Fill records the genres of
+every movie, TV show and cartoon with an IMDb id once, and later Fills fall
+back to the column checks.

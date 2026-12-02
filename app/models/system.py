@@ -126,38 +126,55 @@ class SystemOptionUsage(Base):
 
 class SystemOptionAlias(Base):
     """
-    What an external source calls this vocabulary value.
+    What an external source calls a vocabulary value - or that it calls
+    something this vocabulary deliberately does not take.
 
     The third sibling of SystemOptionScope ("in which media types") and
     SystemOptionUsage ("for what"): this answers "what does IGDB call it".
     Values are stored in Chinese; an external API's English is a wire format,
-    resolved through here on the way in.
+    resolved through here on the way in (app/services/domain/aliases.py).
 
-    Unlike its two siblings, absence is NOT permissive. A value with no scope
-    rows is offered everywhere; a value with no alias rows simply cannot be
-    resolved from an external string, which is why this is read by an explicit
-    lookup rather than by _filter_by_child.
+    A row with an option is a MAPPED alias: the source's value resolves to
+    that option. A row with NO option is a BLOCK: the value resolves to
+    nothing, on purpose, and is not pending review. Either kind may be
+    limited to some media types through its `types` rows; a row with none
+    covers every type. A value may be blocked on one type and mapped on
+    another, never both on one type (validated where aliases are written).
+
+    Unlike scopes and usages, absence is NOT permissive. A value with no scope
+    rows is offered everywhere; a source value with no alias row simply cannot
+    be resolved and waits as pending on the Alias Review page.
 
     Values are compared ignoring case and surrounding spaces: IGDB's
-    "  Action " and a stored "action" are one alias. The unique index and the
-    lookup index are both on lower(btrim(value)), and every lookup goes
-    through value_matches() so that it can use them.
+    "  Action " and a stored "action" are one alias. The unique indexes and
+    the lookup index are all on lower(btrim(value)), and every lookup goes
+    through value_matches() so that it can use them. One mapped row per
+    (option, source, value); one block per (source, value), whose types are
+    its `types` rows.
     """
 
     __tablename__ = "system_option_alias"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    # NULL is a block: the value maps to nothing for the row's types.
     option_id = Column(
         UUID(as_uuid=True),
         ForeignKey("system_option.system_id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
-    # "igdb" now; "steam" when the Steam sync lands.
+    # One of app.utils.source_fields.ALIAS_SOURCES.
     source = Column(String, nullable=False)
     value = Column(String, nullable=False)
 
     option = relationship("SystemOption", back_populates="aliases")
+    types = relationship(
+        "SystemOptionAliasType",
+        back_populates="alias",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="SystemOptionAliasType.media_type",
+    )
 
     __table_args__ = (
         Index(
@@ -167,8 +184,118 @@ class SystemOptionAlias(Base):
             func.lower(func.btrim(value)),
             unique=True,
         ),
+        # option_id NULL never collides in the index above (NULLs are
+        # distinct), so the one-block-per-value rule needs its own.
+        Index(
+            "uq_system_option_alias_blocked",
+            source,
+            func.lower(func.btrim(value)),
+            unique=True,
+            postgresql_where=text("option_id IS NULL"),
+        ),
         Index(
             "ix_system_option_alias_lookup",
+            source,
+            func.lower(func.btrim(value)),
+        ),
+    )
+
+    @property
+    def media_types(self) -> list[str]:
+        """The types this row covers; empty means every type."""
+        return [t.media_type for t in self.types]
+
+    @property
+    def blocked(self) -> bool:
+        return self.option_id is None
+
+    def covers(self, media_type: str) -> bool:
+        """Whether this row applies to an entry of `media_type`."""
+        types = self.media_types
+        return not types or media_type in types
+
+    @classmethod
+    def value_matches(cls, value: str):
+        """The filter clause for "this row's value names `value`"."""
+        return func.lower(func.btrim(cls.value)) == func.lower(func.btrim(value))
+
+
+class SystemOptionAliasType(Base):
+    """
+    One media type an alias row is limited to.
+
+    Mirrors SystemOptionScope: an alias with no rows here covers every type.
+    Limiting is how one source value lands in different categories on
+    different types - 奇幻 in Genre Main on most types, in Genre Sub on one -
+    without any per-type routing of fields: two options, two aliases, each
+    limited to its types.
+    """
+
+    __tablename__ = "system_option_alias_type"
+    __table_args__ = (
+        UniqueConstraint(
+            "alias_id", "media_type", name="uq_system_option_alias_type"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    alias_id = Column(
+        Integer,
+        ForeignKey("system_option_alias.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # One of MEDIA_TYPE_KEYS (hyphenated).
+    media_type = Column(String, nullable=False)
+
+    alias = relationship("SystemOptionAlias", back_populates="types")
+
+
+class SourceValue(Base):
+    """
+    One genre, theme, mode or platform an external source returned for one
+    entry.
+
+    Written by every fetch of a non-gated entry (record_source_values in
+    app/services/domain/aliases.py), whether or not the value resolves: a
+    value no alias resolves is what "pending" means, and the Alias Review
+    page is a view over these rows. A later fetch bumps last_seen_at; a value
+    the source stops returning is kept as the record of what it once said.
+
+    `value` is stored trimmed, as the source spelled it; the unique index
+    compares it ignoring case, as the alias table does.
+    """
+
+    __tablename__ = "source_value"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    media_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("media.system_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # Hyphenated, the entry's own type.
+    media_type = Column(String, nullable=False)
+    # One of app.utils.source_fields.ALIAS_SOURCES.
+    source = Column(String, nullable=False)
+    # One of app.utils.source_fields.SOURCE_VALUE_KINDS.
+    kind = Column(String, nullable=False)
+    value = Column(String, nullable=False)
+    first_seen_at = Column(DateTime, nullable=False, default=get_taipei_now)
+    last_seen_at = Column(DateTime, nullable=False, default=get_taipei_now)
+
+    __table_args__ = (
+        Index(
+            "uq_source_value_normalised",
+            media_id,
+            source,
+            kind,
+            func.lower(func.btrim(value)),
+            unique=True,
+        ),
+        Index(
+            "ix_source_value_lookup",
             source,
             func.lower(func.btrim(value)),
         ),

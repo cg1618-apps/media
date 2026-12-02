@@ -55,6 +55,7 @@ vi.mock("./pages/public/Memes", () => stub("memes"));
 vi.mock("./pages/public/Resources", () => stub("resources"));
 vi.mock("./pages/admin/SystemOptions", () => stub("system options"));
 vi.mock("./pages/admin/Aliases", () => stub("aliases"));
+vi.mock("./pages/admin/AliasReview", () => stub("alias review"));
 vi.mock("./pages/admin/ExternalApis", () => stub("external apis"));
 vi.mock("./pages/admin/Images", () => stub("images"));
 vi.mock("./pages/admin/NeedsWork", () => stub("needs work"));
@@ -230,6 +231,7 @@ describe("the admin's own pages", () => {
     "/resources": "resources",
     "/options": "system options",
     "/aliases": "aliases",
+    "/alias-review": "alias review",
     "/external-apis": "external apis",
     "/images": "images",
   };

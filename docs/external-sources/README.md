@@ -150,6 +150,24 @@ fills the blank half.
 
 A missing key is never fatal: each client logs `"<NAME> environment variable is not set."` and returns `None` (or `[]`), so a Fill run simply fills nothing from that source. TMDB and OMDb report that `None` as `unavailable`, so a machine without their keys sees its movie, TV show and cartoon entries counted as failed rather than silently unfilled. A picker search is the exception: it answers 502 naming the missing key — see [Add-tab picker searches](#add-tab-picker-searches). Open Library is the exception in a different direction: it has no key at all, so this failure mode does not apply to it — see [Open Library](open-library.md).
 
+## Genres, themes, modes and platforms
+
+Three sources return classification values in their own words, and all
+three go through one alias layer ([systems/aliases.md](../systems/aliases.md)):
+MAL's `genres`, `explicit_genres` and `themes` on anime, anime movie, manga
+and book ([Tenrai](tenrai.md#genres-and-themes--map_tenrai_source_values)),
+TMDB's `genres` on movie, TV show and cartoon
+([TMDB](tmdb-omdb.md#genres--map_tmdb_source_values)), and IGDB's genres,
+themes, game modes and platforms on a game ([IGDB](igdb.md)). Each value is
+recorded against the entry (`source_value`) and resolved through
+`system_option_alias` for the entry's own type; what it resolves to is
+tagged - only into a blank field in Fill, beside what is there in Replace -
+and a value nothing resolves is pending on the Alias Review page. The gated
+types record and tag nothing. No other source is read for these: Comic
+Vine's volume has no genre field, Open Library's subjects are free-form
+headings rather than genres, Steam's genres are left to IGDB, AniList's are
+not read, and DLsite serves only h-game.
+
 ## Shared behaviour
 
 The metadata clients (Tenrai, TMDB, OMDb, Comic Vine, Open Library, IGDB) are built the same way. IGDB is the one that departs from the shape in two places, both called out in its own section: it POSTs an APIcalypse body instead of GETting query params, and it carries a refreshed OAuth bearer token instead of a static key.

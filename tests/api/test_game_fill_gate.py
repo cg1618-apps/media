@@ -11,6 +11,22 @@ def eligible(db, game):
     return PIPELINES["game"].fill_eligible(db, game)
 
 
+def recorded(db, game):
+    """The game stored, with IGDB's values already recorded - so the
+    source-value clause admits nothing and a test sees the clause it is
+    about."""
+    db.add(game)
+    db.flush()
+    db.add(
+        models.SourceValue(
+            media_id=game.system_id, media_type="game", source="igdb",
+            kind="genre", value="Adventure",
+        )
+    )
+    db.flush()
+    return game
+
+
 # HowLongToBeat already missed, so the HowLongToBeat clause admits nothing
 # and a test sees the clause it is about.
 MISSED = datetime(2026, 12, 1)
@@ -53,7 +69,7 @@ def test_empty_times_no_longer_make_igdb_eligible(db_session):
         cover_image_file="x.jpg",
         hltb_missed_at=MISSED,
     )
-    assert eligible(db_session, game) is False
+    assert eligible(db_session, recorded(db_session, game)) is False
 
 
 def test_a_fully_filled_game_is_skipped(db_session):
@@ -69,7 +85,27 @@ def test_a_fully_filled_game_is_skipped(db_session):
         hltb_completionist=133.0,
         hltb_missed_at=MISSED,
     )
-    assert eligible(db_session, game) is False
+    assert eligible(db_session, recorded(db_session, game)) is False
+
+
+def test_a_full_game_whose_igdb_values_were_never_recorded_is_eligible(db_session):
+    """The mirror of the two above: the same complete columns, nothing
+    recorded - the first Fill after the alias rework fetches it once."""
+    game = models.Game(
+        system_id=uuid.uuid4(),
+        game_name_en="Done",
+        igdb_id=1,
+        igdb_link="https://igdb/1",
+        release_date="2022-02-25",
+        cover_image_file="x.jpg",
+        hltb_main=55.0,
+        hltb_main_extra=100.0,
+        hltb_completionist=133.0,
+        hltb_missed_at=MISSED,
+    )
+    db_session.add(game)
+    db_session.flush()
+    assert eligible(db_session, game) is True
 
 
 def test_a_linked_game_missing_a_column_is_eligible(db_session):

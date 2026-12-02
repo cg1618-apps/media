@@ -134,7 +134,9 @@ def test_aliases_round_trip_through_the_options_api(owner_client, db_session):
             "aliases": [{"source": "igdb", "value": "Single player"}],
         },
     ).json()
-    assert created["aliases"] == [{"source": "igdb", "value": "Single player"}]
+    assert created["aliases"] == [
+        {"source": "igdb", "value": "Single player", "media_types": []}
+    ]
 
     updated = owner_client.put(
         f"/api/options/{created['system_id']}",
@@ -145,7 +147,9 @@ def test_aliases_round_trip_through_the_options_api(owner_client, db_session):
             "aliases": [{"source": "igdb", "value": "Singleplayer"}],
         },
     ).json()
-    assert updated["aliases"] == [{"source": "igdb", "value": "Singleplayer"}]
+    assert updated["aliases"] == [
+        {"source": "igdb", "value": "Singleplayer", "media_types": []}
+    ]
 
 
 def test_an_unknown_alias_source_is_rejected(owner_client):
@@ -185,7 +189,9 @@ def test_duplicate_alias_rows_in_one_payload_are_dropped(owner_client):
             ],
         },
     ).json()
-    assert created["aliases"] == [{"source": "igdb", "value": "Fantasy"}]
+    assert created["aliases"] == [
+        {"source": "igdb", "value": "Fantasy", "media_types": []}
+    ]
 
 
 def test_aliases_differing_only_in_case_or_spaces_are_refused(owner_client):
@@ -219,7 +225,9 @@ def test_saved_alias_values_are_trimmed(owner_client):
             "aliases": [{"source": "igdb", "value": "  Shooter "}],
         },
     ).json()
-    assert created["aliases"] == [{"source": "igdb", "value": "Shooter"}]
+    assert created["aliases"] == [
+        {"source": "igdb", "value": "Shooter", "media_types": []}
+    ]
 
 
 def test_one_alias_may_name_two_options(owner_client):
@@ -241,28 +249,48 @@ def test_an_alias_on_an_unlisted_category_is_rejected(owner_client):
     """
     Only the categories a pipeline actually reads may carry aliases.
 
-    Nothing asks what Genre Main is called in English, so a row here would sit
-    in the table doing nothing forever with no way to tell. Opening a category
-    means teaching a pipeline to read it, which is a code change - hence
-    ALIAS_CATEGORIES rather than an admin setting.
+    Nothing asks what a Comic Imprint is called by a source, so a row here
+    would sit in the table doing nothing forever with no way to tell. Opening
+    a category means teaching a pipeline to read it, which is a code change -
+    hence ALIAS_CATEGORIES rather than an admin setting.
     """
+    response = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Comic Imprint",
+            "value": "Vertigo",
+            "aliases": [{"source": "igdb", "value": "Vertigo"}],
+        },
+    )
+    assert response.status_code == 422
+    assert "Comic Imprint" in response.text
+
+
+def test_genre_main_takes_mal_and_tmdb_aliases(owner_client):
+    """The mirror: Genre Main is an alias category now, fed by MAL and TMDB."""
     response = owner_client.post(
         "/api/options/",
         json={
             "category": "Genre Main",
             "value": "動作",
-            "aliases": [{"source": "igdb", "value": "Action"}],
+            "aliases": [
+                {"source": "mal", "value": "Action"},
+                {"source": "tmdb", "value": "Action", "media_types": ["movie"]},
+            ],
         },
     )
-    assert response.status_code == 422
-    assert "Genre Main" in response.text
+    assert response.status_code == 200, response.text
+    assert response.json()["aliases"] == [
+        {"source": "mal", "value": "Action", "media_types": []},
+        {"source": "tmdb", "value": "Action", "media_types": ["movie"]},
+    ]
 
 
 def test_an_unlisted_category_may_still_be_saved_without_aliases(owner_client):
     """The restriction is on the alias rows, not on the category itself."""
     response = owner_client.post(
         "/api/options/",
-        json={"category": "Genre Main", "value": "懸疑", "aliases": []},
+        json={"category": "Comic Imprint", "value": "Image", "aliases": []},
     )
     assert response.status_code == 200
     assert response.json()["aliases"] == []
@@ -304,3 +332,95 @@ def test_combat_mode_carries_no_aliases(owner_client):
         },
     )
     assert response.status_code == 422
+
+
+def _blocked(db_session, source, value, types):
+    block = models.SystemOptionAlias(option_id=None, source=source, value=value)
+    db_session.add(block)
+    db_session.flush()
+    for media_type in types:
+        db_session.add(models.SystemOptionAliasType(alias_id=block.id, media_type=media_type))
+    db_session.flush()
+    return block
+
+
+def test_an_alias_on_a_type_its_value_is_blocked_on_is_refused(owner_client, db_session):
+    _blocked(db_session, "mal", "Fantasy", ["anime"])
+    response = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Genre Main",
+            "value": "奇幻",
+            "aliases": [{"source": "mal", "value": "fantasy"}],
+        },
+    )
+    assert response.status_code == 422
+    assert "blocked on anime" in response.text
+
+
+def test_an_alias_limited_to_other_types_saves_beside_a_block(owner_client, db_session):
+    """The mirror, against the same block."""
+    _blocked(db_session, "mal", "Fantasy", ["anime"])
+    response = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Genre Main",
+            "value": "奇幻",
+            "aliases": [{"source": "mal", "value": "Fantasy", "media_types": ["manga"]}],
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_a_second_block_of_one_value_is_rejected(db_session):
+    """uq_system_option_alias_blocked: one block per (source, value)."""
+    _blocked(db_session, "mal", "Fantasy", ["anime"])
+    db_session.add(models.SystemOptionAlias(option_id=None, source="mal", value=" fantasy"))
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
+def test_saving_an_option_keeps_its_aliases_and_their_tags(owner_client, db_session):
+    """The PUT diffs the alias rows, so a tag an alias gave keeps pointing at
+    it - a delete-and-reinsert would turn it into a hand-set tag."""
+    created = owner_client.post(
+        "/api/options/",
+        json={
+            "category": "Genre Main",
+            "value": "奇幻",
+            "aliases": [{"source": "mal", "value": "Fantasy"}],
+        },
+    ).json()
+    alias = db_session.query(models.SystemOptionAlias).filter_by(source="mal").one()
+    entry = models.Anime(anime_name_en="A")
+    db_session.add(entry)
+    db_session.flush()
+    db_session.add(
+        models.MediaTag(
+            media_id=entry.system_id,
+            field="genre_main",
+            option_id=alias.option_id,
+            alias_id=alias.id,
+        )
+    )
+    db_session.flush()
+
+    response = owner_client.put(
+        f"/api/options/{created['system_id']}",
+        json={
+            "category": "Genre Main",
+            "value": "奇幻",
+            "aliases": [
+                {"source": "mal", "value": "fantasy", "media_types": ["anime"]},
+                {"source": "tmdb", "value": "Fantasy"},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    tag = db_session.query(models.MediaTag).filter_by(media_id=entry.system_id).one()
+    db_session.refresh(tag)
+    assert tag.alias_id == alias.id
+    assert response.json()["aliases"][0] == {
+        "source": "mal", "value": "fantasy", "media_types": ["anime"]
+    }

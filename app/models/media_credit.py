@@ -130,3 +130,13 @@ class MediaTag(Base):
     )
     position = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=get_taipei_now)
+    # The alias that put this tag here, when an external source's value did
+    # (app/services/domain/aliases.py). NULL means it was set by hand - or
+    # arrived by Pull, which does not carry it. Blocking a value removes only
+    # the tags its aliases gave, so a hand-set tag is never removed by a block.
+    alias_id = Column(
+        Integer,
+        ForeignKey("system_option_alias.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )

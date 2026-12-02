@@ -32,7 +32,8 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/orders` | `pages/admin/Orders.jsx` | Order lists editor | `manage.catalog` |
 | `/relations` | `pages/admin/Relations.jsx` | Relations canvas | `manage.catalog` |
 | `/options` | `pages/admin/SystemOptions.jsx` | Read-only view of the three option tiers | `manage.options` |
-| `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source | `manage.options` |
+| `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
+| `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
 | `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
@@ -1170,9 +1171,14 @@ with no heading; the Shared group always keeps its headings, since they are
 the only place a value's types are shown.
 
 Below the scope and usage pickers sits `forms/AliasPicker.jsx`, repeating
-`source` + external-value rows. Its hint says the opposite of theirs on
-purpose: no scopes means *offered everywhere* and no usages means *every
-usage*, but no aliases means *nothing maps to this*.
+`source` + external-value rows, each with a row of media type chips
+(`AliasTypePicker`) for the types the alias is limited to - none chosen reads
+*every type*. The sources are `ALIAS_SOURCES` (`igdb`, `mal`, `tmdb`) and the
+chips `ALIAS_MEDIA_TYPES`, the nine ungated types. Its hint says the opposite
+of the scope and usage pickers' on purpose: no scopes means *offered
+everywhere* and no usages means *every usage*, but no aliases means *nothing
+maps to this*. `cleanAliases` sends a row's types as `media_types` only when it
+is limited.
 
 The usage picker (`forms/UsagePicker.jsx`) appears **only for `Platform`**
 (`USAGE_CATEGORIES`, mirroring `app/utils/source_fields.py`), hidden for the
@@ -1182,9 +1188,9 @@ only, `origin` is Official Source only, none is both. Both pages send an empty
 category away from Platform is dropped rather than refused.
 
 The alias picker appears **only for the categories in `ALIAS_CATEGORIES`** — Game
-Genre, Game Theme, Game Mode, Game Platform (`forms/AliasPicker.jsx`, mirroring
-`app/utils/source_fields.py`; see [../options.md](../options.md) for why the
-list is code). `H Game Genre` and `H Game Theme` are not among them: a gated
+Genre, Game Theme, Game Mode, Game Platform, Genre Main, Genre Sub and Label
+(`forms/AliasPicker.jsx`, mirroring `app/utils/source_fields.py`; see
+[../options.md](../options.md) for why the list is code). `H Game Genre` and `H Game Theme` are not among them: a gated
 vocabulary is hand-entered and carries no aliases. Hidden rather than disabled: unlike the multi-value case below,
 nothing the admin does to this form would make it apply. It **is** disabled,
 and explained, while more than one option value is being added — the form
@@ -1200,7 +1206,18 @@ them that have values, in that constant's order rather than alphabetically. The 
 aliases-only body would silently unscope the value. Choosing a different value
 re-seeds the picker rather than carrying the previous option's rows over. The
 page-level **Append Entry** button is hidden on this tab; the tab saves through
-its own.
+its own. A save mapping a value on a type it is blocked on is refused with
+the server's message, which the toast shows.
+
+Below the form, **Blocked values** (`forms/BlockedAliases.jsx`) folds open on
+demand and only then reads `GET /api/aliases/blocked`. Each block reads its
+source, its value and one chip per type it is blocked on; a chip unblocks that
+type (`POST /api/aliases/unblock`). **Block a value** takes a source, the
+source's spelling and at least one type; **Block…** asks for a preview
+(`POST /api/aliases/block` with `preview: true`) and a confirm dialog lists
+what the cleanup does - the tags an alias gave that are removed, and each
+alias of the value that is narrowed or deleted - before the block is sent.
+Every block or unblock asks the nav badge to read its count again.
 
 **Alias tab (Delete).** Not the shared component — the Delete page keeps its
 own list/confirm shape. A category filter over `ALIAS_CATEGORIES`, then one
@@ -1209,8 +1226,8 @@ the row is what gets deleted), each opening the page's usual confirmation
 modal. Confirming calls `optionWithoutAlias(option, source, value)` from
 `AliasPicker.jsx` and `PUT`s the result: the row goes, the option and its
 scopes and usages stay. Deleting a conversion never deletes the value it points
-at — only the external name, after which a Fill run meeting that name logs it
-as unmatched and skips it. The match is on the `(source, value)` **pair**, not
+at — only the external name, after which a fetch meeting that name records it
+as pending review. The match is on the `(source, value)` **pair**, not
 the external value alone, so a second API knowing a value by the same string
 keeps its own row.
 
@@ -1954,7 +1971,7 @@ Read-only, and the inverse of `/options`: that page answers "what values does
 this category offer?", this one answers the question Fill actually asks -
 "IGDB just said *Role-playing (RPG)*; what does that become?". Both read the
 same `GET /api/options/?limit=5000`; `lib/aliasGroups.js` turns the rows inside
-out into source -> category -> rows of `{external, value, family}`.
+out into source -> category -> rows of `{external, value, family, types}`.
 
 A category appears under a source only if at least one of its values carries a
 row for it - otherwise every category would list under `igdb` with all its
@@ -1962,8 +1979,46 @@ values unconverted, which says nothing. Within a listed category **every value
 is a row**, in the vocabulary's own order (so Game Platform's main platforms
 come first): one row per alias, and a value with none reads **No conversion -
 set by hand**. Those are the gap the page exists for, invisible from the
-options side. There is no scopes column: IGDB's game fields are the only
-aliased categories.
+options side. There is no scopes column. An **On** column names the media
+types a conversion is limited to, or *every type*. Last, a **Blocked** table
+lists every block from `GET /api/aliases/blocked` - source, the source's
+value and the types it is blocked on - drawn only when there is one.
+
+## /alias-review (`AliasReview.jsx`)
+
+The source values no alias resolves yet, and the three actions that settle
+one. `manage.options`, the key `/api/aliases` and the route ask; listed under
+the **System** tab with a count badge. The rules behind every action are
+[../systems/aliases.md](../systems/aliases.md).
+
+- **Reads** `GET /api/aliases/pending` (`useAliasPending`,
+  `api/mutations/useAliasReview.js`) and, for the Map form's option list,
+  `GET /api/options/?limit=5000`.
+- **Layout**: a header with the pending count, then one table per source and
+  kind (`pendingSections`, `lib/aliasReview.js`: `MAL genre`, `MAL theme`,
+  `TMDB genre`, `IGDB genre`, ...), in the API's order. A row is the value,
+  **Seen on** (the entry count, a button that opens a row of links to the
+  entries, each labelled with its type), the types as chips, when it was last
+  seen, and **Map**, **New option** and **Block**. Nothing pending reads
+  *Nothing is pending*.
+- **The action form** opens in a dialog whose confirm reads **Preview**.
+  Map offers a category - the ones the value's kind may land in
+  (`categoriesForKind`), starting at `defaultCategory`: Game Genre or Game
+  Theme for a value seen on games alone, Game Mode or Game Platform for a mode
+  or a platform, Genre Main otherwise - and a checkbox per value of that
+  category. New option offers the category and the new value, starting at the
+  source's spelling. Every form has the media type chips: Map and New option
+  start at none (*every type*) unless the value is blocked somewhere, when
+  they start at the types it is pending on; Block starts at those types and
+  needs at least one. A value blocked somewhere says on which types.
+- **The preview** - the same request with `preview: true` - opens a second
+  dialog listing what would change (`previewLines`): a new option and its
+  scope, each option's scope additions, the tags added and to how many
+  entries, or for a block the tags removed and each alias narrowed or
+  deleted. Its confirm carries the action out; cancelling it returns to
+  nothing written. A refusal (a 422) is shown as a toast.
+- **After an action** the pending list and every options list are refetched,
+  and the nav badge reads its count again (`announceAliasReviewChanged`).
 
 **Game Platform stores two values.** A console arrives with its main platform,
 main platform first (`with_platform_families`, see

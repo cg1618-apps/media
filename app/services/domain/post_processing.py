@@ -241,10 +241,11 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     Both sources, in the Fill's order, so the detail page's Autofill button
     finishes an entry in one press - IGDB can supply the appid Steam then keys
     off. An entry with an IGDB link and no id has the id looked up by the
-    link's slug first (autofill_igdb_id_from_link). IGDB stays fill-only here
-    as it is in Fill: nothing it carries drifts, so Replace keeps what is
-    already set, the same bargain the MAL Replace makes with everything but
-    its scores. Steam's Metacritic score and the two progress columns, and
+    link's slug first (autofill_igdb_id_from_link). IGDB's columns stay
+    fill-only here as they are in Fill: nothing it carries drifts, so Replace
+    keeps what is already set, the same bargain the MAL Replace makes with
+    everything but its scores. Its alias-resolved tags are added beside what
+    each field holds, the alias layer's Replace rule. Steam's Metacritic score and the two progress columns, and
     HowLongToBeat's three times, are what Replace overwrites.
 
     `bulk` is False for a single action and True inside a bulk Replace; it

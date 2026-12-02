@@ -33,10 +33,17 @@ const OPTIONS = [
   },
 ];
 
+const BLOCKED = [{ id: 9, source: "mal", value: "Award Winning", media_types: ["anime", "manga"] }];
+
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(OPTIONS) })),
+    vi.fn((url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(String(url).includes("/api/aliases/blocked") ? BLOCKED : OPTIONS),
+      }),
+    ),
   );
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -83,5 +90,21 @@ describe("Aliases", () => {
     await waitFor(() => expect(screen.getByText("PlayStation 4")).toBeInTheDocument());
     expect(screen.queryByText("Scopes")).toBeNull();
     expect(screen.queryByText("game")).toBeNull();
+  });
+});
+
+describe("Aliases: types and blocks", () => {
+  it("names the types a conversion covers", async () => {
+    renderPage();
+    await waitFor(() => expect(rowOf("PlayStation 4")).toBeTruthy());
+    const cells = rowOf("PlayStation 4").querySelectorAll("td");
+    expect(cells[cells.length - 1].textContent).toBe("every type");
+  });
+
+  it("lists every blocked value with the types it is blocked on", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Award Winning")).toBeInTheDocument());
+    const row = screen.getByText("Award Winning").closest("tr");
+    expect(row.textContent).toContain("anime, manga");
   });
 });

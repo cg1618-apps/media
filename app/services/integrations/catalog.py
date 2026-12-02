@@ -19,9 +19,9 @@ behind that, and they are the reason the catalog exists:
     see autofill_game_from_steam.
   * Per MEDIA TYPE - which pipelines exist at all. Comic, Studio, both Person
     pipelines and Character have no bulk Replace; Comic is out of Fill All
-    to protect its hourly quota. Game's Replace runs every source, IGDB
-    fill-only - nothing in an IGDB record drifts, but it can supply the appid
-    Steam keys off.
+    to protect its hourly quota. Game's Replace runs every source, IGDB's
+    columns fill-only - nothing in an IGDB record drifts, but it can supply
+    the appid Steam keys off.
 
 Note what Replace is NOT: a different set of writes. `apply_single_replace_*`
 in post_processing.py calls the same `autofill_*` function Fill calls. Fill and
@@ -31,7 +31,9 @@ two arguments: Fill writes MAL's, AniList's and IMDb's ratings and ranks,
 Steam's Metacritic score and progress, and HowLongToBeat's times only where
 the entry has none, and the bulk Replace never rewrites an anime movie's
 release_type. Those exceptions are in each write's note, so this module still
-records one rule per field. Movie, TV Show and Cartoon also differ in when
+records one rule per field. The alias-resolved tags are the one rule that is
+itself two (alias-tag): Fill adds them only to a blank field, Replace beside
+what is there. Movie, TV Show and Cartoon also differ in when
 each source is asked at all: outside the bulk Replace, TMDB and OMDb are asked
 only while they have an empty field to fill ("as-needed").
 
@@ -69,6 +71,13 @@ WRITE_RULES: dict[str, str] = {
     "if-empty": (
         "An image downloaded only when the entry has no file yet. Done last, so "
         "a failed download cannot cost the cheap columns."
+    ),
+    "alias-tag": (
+        "A tag resolved through the alias layer, for the entry's own media "
+        "type, from the source value recorded against the entry. Fill adds it "
+        "only to a field holding no tag; Replace adds it beside what is there "
+        "and never removes one. A value no alias resolves is pending on Alias "
+        "Review and tags nothing."
     ),
     "never": "Fetched and mapped, but deliberately not stored. The note says why.",
 }
@@ -276,6 +285,32 @@ _TENRAI_TWITTER = Write(
 
 # Tenrai returns an anime's links in one list; the two the app keeps become
 # media_source reference rows rather than columns.
+# MAL's genres, explicit genres and themes, recorded per entry and resolved
+# through the alias layer. They land in Genre Main on first review; an alias
+# may send a value to Genre Sub or Label instead.
+_MAL_GENRE_TAGS = tuple(
+    Write(
+        field,
+        "tag",
+        "alias-tag",
+        "from MAL's genres, explicit_genres and themes (not demographics), "
+        "through the alias layer",
+    )
+    for field in ("genre_main", "genre_sub", "label")
+)
+
+# TMDB's genres - the movie's or the show's - the same way.
+_TMDB_GENRE_TAGS = tuple(
+    Write(
+        field,
+        "tag",
+        "alias-tag",
+        "from TMDB's genres (the show's, for a season or an episode), through "
+        "the alias layer; TMDB is also asked when they were never recorded",
+    )
+    for field in ("genre_main", "genre_sub", "label")
+)
+
 _TENRAI_LINKS = (
     Write(
         "Official site",
@@ -376,6 +411,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tenrai",
                 writes=(
+                    *_MAL_GENRE_TAGS,
                     Write(
                         "airing_type",
                         "column",
@@ -434,6 +470,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tenrai",
                 writes=(
+                    *_MAL_GENRE_TAGS,
                     Write(
                         "release_status",
                         "column",
@@ -497,6 +534,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tmdb",
                 writes=(
+                    *_TMDB_GENRE_TAGS,
                     Write("length_min", "column", "fill-only"),
                     Write("release_date_usa", "column", "fill-only"),
                     Write(
@@ -546,6 +584,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tmdb",
                 writes=(
+                    *_TMDB_GENRE_TAGS,
                     Write(
                         "release_date",
                         "column",
@@ -617,6 +656,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tmdb",
                 writes=(
+                    *_TMDB_GENRE_TAGS,
                     Write(
                         "release_date",
                         "column",
@@ -683,6 +723,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tenrai",
                 writes=(
+                    *_MAL_GENRE_TAGS,
                     Write(
                         "serialization_status",
                         "column",
@@ -749,6 +790,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             SourceBlock(
                 source="tenrai",
                 writes=(
+                    *_MAL_GENRE_TAGS,
                     Write(
                         "serialization_status",
                         "column",
@@ -898,9 +940,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "on steam_appid - supplied by IGDB's external_games, or read "
             "from a hand-typed steam_link, both written by IGDB rather than "
             "Steam itself. The tag writes go through the alias layer: IGDB "
-            "speaks English and the vocabulary is Chinese, and a term with "
-            "no alias row is logged and skipped, never stored raw - see the "
-            "Alias Conversion page. Steam never touches that layer: it writes "
+            "speaks English and the vocabulary is Chinese, so every genre, "
+            "theme, mode and platform is recorded against the game, and one "
+            "no alias resolves waits on the Alias Review page, never stored "
+            "raw. Steam never touches that layer: it writes "
             "columns and the Metacritic link, plus its library capsule as the "
             "cover when IGDB had none, and its landscape header image when the "
             "capsule is missing too. HowLongToBeat is searched by the game's "
@@ -949,15 +992,21 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "if-absent",
                         "as the studio: one existing publisher or a warning",
                     ),
-                    Write("game_genre", "tag", "if-absent", "alias-resolved"),
-                    Write("game_theme", "tag", "if-absent", "alias-resolved"),
-                    Write("game_mode", "tag", "if-absent", "alias-resolved"),
+                    Write("game_genre", "tag", "alias-tag", "IGDB's genres"),
+                    Write("game_theme", "tag", "alias-tag", "IGDB's themes"),
+                    Write(
+                        "game_mode",
+                        "tag",
+                        "alias-tag",
+                        "IGDB's game modes, which land in Game Mode alone",
+                    ),
                     Write(
                         "game_platform",
                         "tag",
-                        "if-absent",
-                        "alias-resolved; each IGDB platform tags its console and "
-                        "its family, and a family two consoles share is kept once",
+                        "alias-tag",
+                        "IGDB's platforms, which land in Game Platform alone; "
+                        "each tags its console and its family, and a family two "
+                        "consoles share is kept once",
                     ),
                     Write("cover_image_file", "image", "if-empty"),
                     Write(

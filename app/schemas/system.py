@@ -36,15 +36,30 @@ def _check_field_key(key: str) -> None:
 
 
 class SystemOptionAliasIO(BaseModel):
-    """What one external source calls a vocabulary value."""
+    """
+    What one external source calls a vocabulary value, and the media types
+    the alias is limited to - none means every type.
+    """
 
     source: str
     value: str
+    media_types: list[str] = []
 
     @field_validator("value")
     @classmethod
     def _trimmed(cls, v: str) -> str:
         return v.strip()
+
+    @field_validator("media_types")
+    @classmethod
+    def _known_types(cls, v: list[str]) -> list[str]:
+        """Media type keys only, each once, in key order."""
+        from app.utils.media_resolver import MEDIA_TYPE_KEYS
+
+        unknown = [t for t in v if t not in MEDIA_TYPE_KEYS]
+        if unknown:
+            raise ValueError("Not media type keys: " + ", ".join(unknown))
+        return [t for t in MEDIA_TYPE_KEYS if t in set(v)]
 
 
 class SystemOptionBase(BaseModel):
@@ -208,9 +223,13 @@ class SystemOptionResponse(SystemOptionBase):
     @field_validator("aliases", mode="before")
     @classmethod
     def _flatten_aliases(cls, v):
-        # ORM gives SystemOptionAlias rows; the contract is source/value pairs.
+        # ORM gives SystemOptionAlias rows; the contract is source/value
+        # pairs with the types each is limited to.
         if v and not isinstance(v[0], (dict, SystemOptionAliasIO)):
-            return [{"source": a.source, "value": a.value} for a in v]
+            return [
+                {"source": a.source, "value": a.value, "media_types": a.media_types}
+                for a in v
+            ]
         return v
 
     @computed_field

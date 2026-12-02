@@ -102,7 +102,9 @@ MANAGE_PERMISSION_LABELS: dict[str, tuple[str, str]] = {
     ),
     "options": (
         "Manage Options",
-        "The Note pages: System Options, Alias Conversion and External APIs.",
+        "The Note pages: System Options, Alias Conversion and External APIs; "
+        "and Alias Review, which maps, creates and blocks the values the "
+        "external sources return.",
     ),
     "images": (
         "Manage Images",

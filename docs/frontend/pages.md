@@ -156,14 +156,16 @@ about styling.
 | `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
 | `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
 | `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
-| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask. Review Queue and Clean Orphans are not listed: the Control Center links to both |
+| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"`. Review Queue and Clean Orphans are not listed: the Control Center links to both |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
 
 Each item has `label`, `icon` (Font Awesome class), `to`, optional `matches`
 (extra path prefixes that light the tab up — `/anime/123` highlights the Anime
 library item; Franchise also owns `/series` and `/order`), `dev` (routes
-to `/under-development`), `divider` (a rule between item groups) and
+to `/under-development`), `divider` (a rule between item groups), `badge` (the
+name of a count drawn beside the row and summed onto its tab - see
+[Nav badges](#nav-badges)) and
 `requires` (a per-row permission, or a list meaning any of them — `meets(has,
 needed)` answers both) or `feature` (a per-row account feature switch, asked
 through `hasFeature` in place of `requires`). Helpers:
@@ -245,6 +247,27 @@ Library's columns render as labelled two-up grids. Rows are taller than in the
 desktop panels so they are easier to tap. Below the sections it repeats the
 session controls, indicator first. On a phone that footer is the only place
 log out, the mode switcher and the theme toggle appear.
+
+#### Nav badges
+
+A row carrying `badge` draws a count beside its label (`NavBadge`, a brand
+pill named `<n> pending` for a screen reader), and its section's tab - on the
+desktop strip and the drawer's fold - draws the sum of its rows' counts. A
+count of 0 draws nothing. The counts come from `hooks/useNavBadges.js`, read
+in `Nav`:
+
+- **`aliasPending`** - the number of pending source values,
+  `GET /api/aliases/pending/count`, on the Alias Review row under System. It
+  is read only for a viewer holding `manage.options`, the key that route
+  asks; for anyone else nothing is fetched and the count is 0. It is read
+  again on every route change and whenever something announces a change -
+  the review page's actions and the alias editor's block and unblock call
+  `announceAliasReviewChanged`, which dispatches the window event
+  `alias-review-changed`.
+
+Plain `fetch` in an effect rather than a query hook, as the rest of the nav
+reads: the nav takes no query client, and a count read once per page is
+fresh enough.
 
 The **search button** opens `<NavSearch variant="sheet"/>` as a full-width
 overlay under the bar. It is an overlay rather than a nav row so `--nav-h`

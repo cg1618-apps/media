@@ -30,7 +30,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Planning](#planning): plan_next
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
-- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_configs, seasonal, external_api_usage
+- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage
 - [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, person_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
@@ -1805,6 +1805,7 @@ rather than category because one category can back several fields.
 | `option_id` | UUID | no | | FK `system_option.system_id` ON DELETE CASCADE, indexed |
 | `position` | Integer | no | `0` | |
 | `created_at` | DateTime | yes | now | |
+| `alias_id` | Integer | yes | | FK `system_option_alias.id` ON DELETE SET NULL, indexed. The alias that added the tag when a source value resolved to it; NULL is a tag no alias gave - set by hand, or written by Pull. `replace_tags` keeps it on every option a rewrite of the field keeps. Blocking a value removes only the tags its aliases gave ([systems/aliases.md](systems/aliases.md#provenance)) |
 
 Constraints: `uq_media_tag_row` UNIQUE (`media_id`, `field`, `option_id`);
 index `ix_media_tag_entry` (`media_id`).
@@ -2473,20 +2474,25 @@ See [google-sheets.md](external-sources/google-sheets.md).
 
 ### `system_option_alias`
 
-What an external source calls a vocabulary value. The third sibling of
+What an external source calls a vocabulary value - or that it calls
+something the vocabulary deliberately does not take. The third sibling of
 `system_option_scope` ("in which media types") and `system_option_usage`
-("for what"): this one answers "what does IGDB call it". Model:
-`SystemOptionAlias` (`app/models/system.py`).
+("for what"): this one answers "what does MAL call it". Model:
+`SystemOptionAlias` (`app/models/system.py`). The rules are
+[systems/aliases.md](systems/aliases.md).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
-| `option_id` | UUID | no | | FK `system_option` ON DELETE CASCADE, indexed |
-| `source` | String | no | | `igdb` today. Steam writes columns only - no tag, no credit - so it never touches this table |
-| `value` | String | no | | The external string, e.g. `Role-playing (RPG)`; stored trimmed |
+| `option_id` | UUID | yes | | FK `system_option` ON DELETE CASCADE, indexed. Set: a **mapped** alias, the source's value resolves to this option. NULL: a **block**, the value resolves to nothing on the row's types |
+| `source` | String | no | | One of `ALIAS_SOURCES`: `igdb`, `mal`, `tmdb` |
+| `value` | String | no | | The source's string, e.g. `Role-playing (RPG)` or `Fantasy`; stored trimmed |
 
 Indexes: `uq_system_option_alias_normalised` UNIQUE (`option_id`, `source`,
-`lower(btrim(value))`); `ix_system_option_alias_lookup` (`source`,
+`lower(btrim(value))`) - one mapped row per option, source and value;
+`uq_system_option_alias_blocked` UNIQUE (`source`, `lower(btrim(value))`)
+WHERE `option_id IS NULL` - one block per source and value, since NULLs never
+collide in the first index; `ix_system_option_alias_lookup` (`source`,
 `lower(btrim(value))`). So one option cannot carry `RPG` and `rpg ` for one
 source, and every lookup compares the same expression - through
 `SystemOptionAlias.value_matches(value)` - so IGDB's `  Action ` finds a
@@ -2506,20 +2512,63 @@ and delete all but one of each group before upgrading.
 Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire
 format, resolved through this table on the way in by
-`resolve_option_aliases(db, category, source, value)`
-(`app/routers/options.py`), which returns every match in `sort_order` - two
-in `Game Platform`, where a console and its family share the console's IGDB
-name - and matches within one `category` on purpose:
-the same English word can name a genre in one vocabulary and a theme in
-another, and an unscoped match would import it into the wrong one.
+`resolve_source_value(db, source, kind, value, media_type)`
+(`app/services/domain/aliases.py`): a block covering the entry's type wins,
+otherwise every mapped row covering the type whose option's category the
+value's kind may land in and the type has a field for. A value may be blocked
+on one type and mapped on another, never both on one type - every write that
+could make it so is a 422. `resolve_option_aliases(db, category, source,
+value)` (`app/routers/options.py`) is the older category-scoped lookup over
+mapped rows, kept for its tests.
 
 **Unlike its two siblings, absence is not permissive.** A value with no scope
-rows is offered everywhere; a value with no alias rows simply cannot be
-resolved from an external string - which is why aliases are read by an
-explicit lookup rather than by `_filter_by_child`. Aliases ride on
-`SystemOptionCreate` / `SystemOptionResponse` as `{source, value}` pairs (the
-update path deletes and re-inserts them, like scopes and usages), and are
-backed up through the `System Option Alias` tab.
+rows is offered everywhere; a source value with no alias row simply cannot be
+resolved - it is pending review. Aliases ride on `SystemOptionCreate` /
+`SystemOptionResponse` as `{source, value, media_types}` (the update path
+diffs them by source and value, so a kept row keeps its id), blocks are
+listed by `GET /api/aliases/blocked`, and both are backed up through the
+`System Option Alias` tab, a block with a blank `option_id`.
+
+### `system_option_alias_type`
+
+The media types one alias row is limited to. Mirrors `system_option_scope`:
+a row with none covers every type. Model: `SystemOptionAliasType`
+(`app/models/system.py`).
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `id` | Integer | no | autoincrement | PK |
+| `alias_id` | Integer | no | | FK `system_option_alias.id` ON DELETE CASCADE, indexed |
+| `media_type` | String | no | | One of `MEDIA_TYPE_KEYS` (hyphenated) |
+
+Constraint: `uq_system_option_alias_type` UNIQUE (`alias_id`, `media_type`).
+Travels as the `media_types` JSON-list cell of the `System Option Alias` tab,
+not as a tab of its own: `alias_id` is minted per database.
+
+### `source_value`
+
+One genre, theme, mode or platform an external source returned for one
+non-gated entry, recorded whether or not it resolves. A value no alias
+resolves for the entry's type is **pending**, and the Alias Review page is a
+view over these rows. Model: `SourceValue` (`app/models/system.py`); written
+by `record_source_values` (`app/services/domain/aliases.py`).
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `id` | Integer | no | autoincrement | PK |
+| `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE, indexed |
+| `media_type` | String | no | | The entry's own type, hyphenated; never a gated type |
+| `source` | String | no | | One of `ALIAS_SOURCES`: `mal`, `tmdb`, `igdb` |
+| `kind` | String | no | | One of `SOURCE_VALUE_KINDS`: `genre`, `theme`, `mode`, `platform` |
+| `value` | String | no | | As the source spelled it the first time, trimmed |
+| `first_seen_at` | DateTime | no | now (Taipei) | The fetch that first returned it |
+| `last_seen_at` | DateTime | no | now (Taipei) | The latest fetch that returned it |
+
+Indexes: `uq_source_value_normalised` UNIQUE (`media_id`, `source`, `kind`,
+`lower(btrim(value))`); `ix_source_value_lookup` (`source`,
+`lower(btrim(value))`). A later fetch bumps `last_seen_at`; a value it no
+longer returns is kept. Backed up and restored through the `Source Value`
+tab, matched by its natural key.
 
 ### `system_configs`
 
@@ -3104,6 +3153,7 @@ delete and no service call is involved. The rules differ on purpose:
 | `media_source` | CASCADE | A source describes one entry and means nothing without it |
 | `media_credit` | CASCADE | Same: the credit is about that entry |
 | `media_tag` | CASCADE | Same |
+| `source_value` | CASCADE | What a source said about a deleted entry is nothing to review |
 | `media_content_label` | CASCADE | A label on a deleted entry means nothing |
 | `franchise_content_label` | CASCADE | A label on a deleted franchise means nothing |
 | `collection_content_label` | CASCADE | Same, for a deleted collection |

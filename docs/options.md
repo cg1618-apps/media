@@ -819,8 +819,8 @@ tiers `series`, `franchise`, `collection` for note and meme owners.
 ## Tier 2: system options
 
 An open vocabulary: values only humans read. Tables `system_option`,
-`system_option_scope`, `system_option_usage` and `system_option_alias` are
-described in
+`system_option_scope`, `system_option_usage`, `system_option_alias` and
+`system_option_alias_type` are described in
 [data-model.md](data-model.md#vocabulary-and-configuration); models are in
 `app/models/system.py`; the router is `app/routers/options.py`.
 
@@ -830,9 +830,9 @@ ones in `OPTION_CATEGORIES`:
 
 | Category | Offered in (scopes) | Read by |
 |---|---|---|
-| `Genre Main` | per value, among the eight mainstream types (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic) | tag field `genre_main`. One vocabulary for all eight: a value with no scope rows is offered on every type, and one scoped to several (`奇幻` on anime and manga, say) is offered on exactly those. Game is not among them - its genres are `Game Genre` |
-| `Genre Sub` | per value, among the eight mainstream types | tag field `genre_sub`; shared across the eight the same way as `Genre Main` |
-| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP; seeded with three values by migration `l1a2b3e4l5o6`) |
+| `Genre Main` | per value, among the eight mainstream types (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic) | tag field `genre_main`. One vocabulary for all eight: a value with no scope rows is offered on every type, and one scoped to several (`奇幻` on anime and manga, say) is offered on exactly those. Game is not among them - its genres are `Game Genre`. An alias category: MAL's genres and themes (anime, anime movie, manga, book) and TMDB's genres (movie, TV show, cartoon) land here once reviewed ([systems/aliases.md](systems/aliases.md)) |
+| `Genre Sub` | per value, among the eight mainstream types | tag field `genre_sub`; shared across the eight the same way as `Genre Main`. An alias category, like `Genre Main` |
+| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP; seeded with three values by migration `l1a2b3e4l5o6`). An alias category, like `Genre Main` |
 | `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Renamed from `Official Source` (merged the old `TV Show Official Source` / `Cartoon Official Source`); serves two different questions, split by the `usage` axis below |
 | `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. Gained `SteamDB`, `HowLongToBeat` and `Metacritic` for games, and `Official site` gained a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so already reach games |
 | `Serialization Platform` | manga, book | tag field `serialization_platform`; seeded from the old free-text `manga.serialization_platform` column values. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
@@ -950,45 +950,77 @@ the category is Platform. `resolve_option`/the options router read it exactly li
 **The `alias` axis (`system_option_alias`, model `SystemOptionAlias`)** is the
 third sibling: scope says *which media types*, usage says *for what*, alias
 says *what an external source calls it*. Values are stored in Chinese because
-that is what the pickers show, so IGDB's English is a wire format resolved on
-the way in by `resolve_option_aliases(db, category, source, value)` — matched
-within one category, since the same English word can name a genre in one
-vocabulary and a theme in another, and **ignoring case and surrounding
-spaces**, so IGDB's `  Action ` finds a stored `action`. **Absence is not permissive here**: a value
-with no alias rows is not "matched by everything", it simply cannot be
-resolved from an external string. `source` must be one of `ALIAS_SOURCES` in
-`app/utils/source_fields.py` — `igdb` only. The Steam sync that landed
-alongside IGDB writes columns only (prices, Metacritic score, playtime,
-achievements) with no tags or credits, so it never resolves a vocabulary
-value and `ALIAS_SOURCES` gained no `steam` entry for it; validated for the
-same reason scopes are, since a typo'd source saves happily and then never
-matches. Values are stored trimmed. Of one option's aliases, no two of one
-source may differ only in case or surrounding spaces —
-`uq_system_option_alias_normalised` is UNIQUE on (`option_id`, `source`,
-`lower(btrim(value))`). The validator drops an exact repeat, since either
-copy is the same row, and refuses two spellings with a 422 naming both,
-since which one to keep is the admin's call. The same value under another
-source or on another option is allowed. Round-tripped through the `System Option Alias`
-tab, where a sheet row matches a local alias by the same normalised value;
-carried on `SystemOptionCreate`/`SystemOptionResponse` as `{source,
-value}` pairs, which `PUT` replaces wholesale like scopes and usages.
+that is what the pickers show, so a source's English - MAL's and TMDB's
+genres and themes, IGDB's genres, themes, modes and platforms - is a wire
+format resolved on the way in. Every such value is recorded against its entry
+(`source_value`) and resolved for the entry's own media type by
+`resolve_source_value` (`app/services/domain/aliases.py`), **ignoring case
+and surrounding spaces**, so IGDB's `  Action ` finds a stored `action`. The
+whole rule set - recording, resolution, pending, the review page, blocking
+and its cleanup, Fill and Replace, provenance and Backup / Pull - is
+[systems/aliases.md](systems/aliases.md). What belongs to the vocabulary:
 
-**Only four categories may carry aliases**: `Game Genre`, `Game Theme`,
-`Game Mode` and `Game Platform` — exactly the four IGDB fields
-`autofill_game_from_igdb` resolves, all four game's alone — listed in `ALIAS_CATEGORIES`
-(`app/utils/source_fields.py`). An alias on any other category is a 422,
+- **Absence is not permissive here**: a source value with no alias row is not
+  "matched by everything", it simply cannot be resolved, and it waits as
+  **pending** on the Alias Review page (`/alias-review`) until it is mapped to
+  an option, given a new one, or blocked. No option is ever created from a
+  source value by a fetch.
+- **A row may be limited to media types** (`system_option_alias_type`; none
+  means every type), and **a row with no option is a block**: the value
+  becomes nothing on the row's types. A value may be blocked on one type and
+  mapped on another, never both on one type - the option form and the review
+  actions refuse it with a 422.
+- **One value in another field for one type is two options.** There is no
+  per-type field routing: `奇幻` in Genre Main on most types and in Genre Sub
+  on one is a Genre Main option and a Genre Sub option, each with an alias
+  limited to its types.
+- **A mode or a platform lands only in its own category** - `Game Mode`,
+  `Game Platform` - and a genre or theme in any other alias category
+  (`alias_categories_for_kind`, `app/utils/source_fields.py`).
+
+`source` must be one of `ALIAS_SOURCES` in `app/utils/source_fields.py` -
+`igdb`, `mal` and `tmdb`. The Steam sync writes columns only (prices,
+Metacritic score, playtime, achievements) with no tags or credits, so it
+never resolves a vocabulary value and `ALIAS_SOURCES` has no `steam` entry;
+validated for the same reason scopes are, since a typo'd source saves happily
+and then never matches. Values are stored trimmed. Of one option's aliases,
+no two of one source may differ only in case or surrounding spaces —
+`uq_system_option_alias_normalised` is UNIQUE on (`option_id`, `source`,
+`lower(btrim(value))`), and `uq_system_option_alias_blocked` keeps one block
+per (`source`, `lower(btrim(value))`). The validator drops an exact repeat,
+since either copy is the same row, and refuses two spellings with a 422
+naming both, since which one to keep is the admin's call. The same value
+under another source or on another option is allowed. Carried on
+`SystemOptionCreate`/`SystemOptionResponse` as `{source, value, media_types}`;
+the `PUT` replaces the list, but diffs the rows by source and value so a row
+that stays keeps its id and the provenance of the tags it gave. Round-tripped
+through the `System Option Alias` tab, where a sheet row matches a local
+alias by the same normalised value, a block carries a blank `option_id`, and
+the types travel as a `media_types` JSON-list cell.
+
+**Seven categories may carry aliases**, listed in `ALIAS_CATEGORIES`
+(`app/utils/source_fields.py`): `Game Genre`, `Game Theme`, `Game Mode` and
+`Game Platform` - the four game fields IGDB fills, game's alone - and
+`Genre Main`, `Genre Sub` and `Label`, which MAL's and TMDB's genres and
+themes land in (Genre Main on first review; an alias may send a value to
+Genre Sub or Label instead). An alias on any other category is a 422,
 `H Game Genre` and `H Game Theme` included: a gated type's vocabulary is
-hand-entered, so the IGDB fill on an h-game resolves nothing. The
-list is code rather than an admin setting because an alias is only useful where
-a pipeline asks for one; opening a category means teaching a pipeline to read
-it. Left open, an admin could attach `Shooter` to a `Genre Main` row and watch
-it do nothing forever, with nothing to say why.
+hand-entered, and no source value is recorded for a gated entry. The list is
+code rather than an admin setting because an alias is only useful where a
+pipeline asks for one; opening a category means teaching a pipeline to read
+it. Left open, an admin could alias a value into `Comic Imprint` and watch it
+do nothing forever, with nothing to say why.
+
+No seed aliases exist for MAL or TMDB: their values arrive as pending once
+Fill has recorded them, and are reviewed in one pass. The IGDB aliases
+`game_vocabulary.py` seeds cover every type, as every alias with no type rows
+does.
 
 `Game Platform` is the many-to-many one: every console's IGDB name is an alias
 of the console **and** of its family, so `PlayStation 4` resolves to both
-`PlayStation` and `PS4`. `resolve_option_aliases` returns every match, in
-`sort_order`, for exactly that reason; in the other three categories it
-returns one value or none. `game_vocabulary.py` seeds the rows, and their
+`PlayStation` and `PS4`. Resolution returns every match for exactly that
+reason, and tagging adds each option once; in the other categories a value
+usually resolves to one option or none. `game_vocabulary.py` seeds the rows, and their
 values and aliases are editable by hand — a new console is exactly the case
 where waiting for a code change would be silly. Which family a console
 belongs to is **not** editable: see below. `Combat Mode` is the game category
@@ -1055,12 +1087,15 @@ guessed for them.
 **Deleting a conversion** removes only the external name, never the value it
 points at. There is no alias endpoint, so it is a `PUT` of the option without
 that row (`optionWithoutAlias` in `frontend/src/components/forms/AliasPicker.jsx`),
-matched on the `(source, value)` pair. Once gone, a Fill run meeting that name
-logs it as unmatched and skips it.
+matched on the `(source, value)` pair. The tags the alias gave read as set by
+hand from then on (`media_tag.alias_id` is set to NULL). Once gone, a fetch
+meeting that name records it as pending review.
 
-Aliases are read on **`/aliases`** (Alias Conversion) and edited under
-**System → Alias** on Add / Modify. See
-[frontend/admin-pages.md](frontend/admin-pages.md).
+Aliases are read on **`/aliases`** (Alias Conversion), edited under
+**System → Alias** on Add / Modify, where the blocked values are too, and
+settled for the values no alias resolves yet on **`/alias-review`** (Alias
+Review). See [frontend/admin-pages.md](frontend/admin-pages.md) and
+[systems/aliases.md](systems/aliases.md).
 
 **How scopes work.** One vocabulary per category; each value carries the
 media types it is offered in as `system_option_scope` rows. A value with

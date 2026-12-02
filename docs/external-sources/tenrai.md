@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -48,6 +48,29 @@ Read by the MAL prefill and, for the credits, by the four MAL autofills.
 
 How a MAL studio or author is matched to a row, and when it is credited, is in
 [business-rules.md](../business-rules.md#mal-credits).
+
+## Genres and themes — `map_tenrai_source_values`
+
+Read by the anime, anime movie, manga and book autofills (`_record_mal_values`)
+and handed to the alias layer ([systems/aliases.md](../systems/aliases.md)).
+Hentai and h-comic read none of them: they are gated types, whose vocabularies
+are hand-entered.
+
+| Tenrai field | Recorded as | Rule |
+|---|---|---|
+| `genres[].name` | `source_value` kind `genre`, source `mal` | each trimmed; a blank or nameless item is dropped |
+| `explicit_genres[].name` | `source_value` kind `genre`, source `mal` | as `genres`: MAL lists Ecchi and its kin apart, but they are genres to the vocabulary |
+| `themes[].name` | `source_value` kind `theme`, source `mal` | as `genres` |
+| `demographics[]` | nothing | who a work is marketed to (Shounen, Seinen), not what it is |
+
+Each value is recorded against the entry and resolved through the aliases for
+the entry's type; what it resolves to is tagged - into Genre Main, Genre Sub
+or Label, wherever its alias points - only into a blank field under Fill
+(`additive_tags=False`), beside what the field holds under Replace (the bulk
+Replace, the Autofill button, the Add page's save, Save & Replace). A value
+no alias resolves is pending on the Alias Review page; none is stored raw.
+Fill also selects a MAL-linked anime, anime movie, manga or book whose MAL
+values were never recorded, so the first Fill records every one of them.
 
 ## Mapping for `anime` — `map_tenrai_to_anime_data`
 

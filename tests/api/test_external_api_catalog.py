@@ -264,7 +264,31 @@ def test_igdb_tags_an_h_game_with_nothing():
     assert not [w for w in igdb["h-game"].writes if w.target == "tag" and w.rule != "never"]
     game = {w.field: w for w in igdb["game"].writes}
     for field in ("game_genre", "game_theme"):
-        assert (game[field].target, game[field].rule) == ("tag", "if-absent")
+        assert (game[field].target, game[field].rule) == ("tag", "alias-tag")
+
+
+@pytest.mark.parametrize(
+    "key,source",
+    [
+        ("anime", "tenrai"),
+        ("anime-movie", "tenrai"),
+        ("manga", "tenrai"),
+        ("book", "tenrai"),
+        ("movie", "tmdb"),
+        ("tv-show", "tmdb"),
+        ("cartoon", "tmdb"),
+    ],
+)
+def test_mal_and_tmdb_genres_tag_through_the_alias_layer(key, source):
+    for field in ("genre_main", "genre_sub", "label"):
+        assert _rule_for(key, source, field) == "alias-tag", (key, field)
+
+
+@pytest.mark.parametrize("key", ["h-comic", "hentai"])
+def test_a_gated_mal_type_takes_no_alias_tag(key):
+    """The mirror: hentai and h-comic read Tenrai too, and record nothing."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    assert not [w for _b, w in _writes(coverage) if w.rule == "alias-tag"]
 
 
 def test_studio_is_fill_only_everywhere():

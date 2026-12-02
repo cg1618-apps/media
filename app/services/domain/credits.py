@@ -693,7 +693,11 @@ def fill_credits_by_name(
 
 
 def replace_tags(
-    db: Session, media_id: UUID, field: str, values: list[str]
+    db: Session,
+    media_id: UUID,
+    field: str,
+    values: list[str],
+    alias_ids: Optional[dict[UUID, int]] = None,
 ) -> None:
     """
     Make the entry's tags for one field exactly `values`, in that order.
@@ -705,10 +709,26 @@ def replace_tags(
     The one write path for tags, so the one place a Game Platform console
     brings its family along (with_platform_families): the API, Fill and Pull
     all store Nintendo beside Switch, whatever they were handed.
+
+    A tag's provenance survives the rewrite. A value the field already held
+    keeps the alias_id it had - so saving the form, or a Pull, does not turn
+    a tag an alias gave into one that reads as set by hand, which a block's
+    cleanup would then never remove. `alias_ids` ({option id: alias id})
+    gives a newly added value its alias; the alias tagger
+    (app/services/domain/aliases.py) is the only caller that passes it.
     """
     spec = TAG_FIELDS[field]
     if field == GAME_PLATFORM_FIELD:
         values = with_platform_families(list(values))
+
+    kept_alias_ids = {
+        option_id: alias_id
+        for option_id, alias_id in db.query(
+            models.MediaTag.option_id, models.MediaTag.alias_id
+        ).filter_by(media_id=media_id, field=field)
+        if alias_id is not None
+    }
+    given_alias_ids = alias_ids or {}
 
     db.query(models.MediaTag).filter_by(
         media_id=media_id, field=field
@@ -731,6 +751,9 @@ def replace_tags(
                 field=field,
                 option_id=option.system_id,
                 position=position,
+                alias_id=kept_alias_ids.get(
+                    option.system_id, given_alias_ids.get(option.system_id)
+                ),
             )
         )
     db.flush()

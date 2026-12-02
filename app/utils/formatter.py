@@ -2133,13 +2133,34 @@ def parse_system_option_alias_from_sheet(raw: dict) -> dict:
     Parses a raw dictionary from the System Option Alias sheet into typed data
     ready for the Database. The System Options tab restores before this one, so
     option_id round-trips as a plain UUID with no name-resolution step - the
-    same treatment its two sibling tabs get.
+    same treatment its two sibling tabs get. A blank option_id is a block.
+    The media_types cell is read by pull.py from the raw row, since it backs
+    a table of its own rather than a column.
     """
     return {
         "id": parse_from_sheet(raw.get("id"), int),
         "option_id": _uuid_or_none(raw.get("option_id")),
         "source": parse_from_sheet(raw.get("source"), str),
         "value": parse_from_sheet(raw.get("value"), str),
+    }
+
+
+def parse_source_value_from_sheet(raw: dict) -> dict:
+    """
+    Parses a raw dictionary from the Source Value sheet into typed data ready
+    for the Database. media_id is an entry id, the same in every database;
+    `id` is minted per database and is dropped by pull.py, which matches the
+    row by (media_id, source, kind, value ignoring case) instead.
+    """
+    return {
+        "id": parse_from_sheet(raw.get("id"), int),
+        "media_id": _uuid_or_none(raw.get("media_id")),
+        "media_type": parse_from_sheet(raw.get("media_type"), str),
+        "source": parse_from_sheet(raw.get("source"), str),
+        "kind": parse_from_sheet(raw.get("kind"), str),
+        "value": parse_from_sheet(raw.get("value"), str),
+        "first_seen_at": parse_from_sheet(raw.get("first_seen_at"), datetime),
+        "last_seen_at": parse_from_sheet(raw.get("last_seen_at"), datetime),
     }
 
 

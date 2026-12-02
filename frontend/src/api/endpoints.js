@@ -57,6 +57,17 @@ export const endpoints = {
     remove: (id) => `/api/options/${id}`,
   },
 
+  // The Alias Review page and the nav badge (manage.options).
+  aliases: {
+    pending: () => "/api/aliases/pending",
+    pendingCount: () => "/api/aliases/pending/count",
+    blocked: () => "/api/aliases/blocked",
+    map: () => "/api/aliases/map",
+    newOption: () => "/api/aliases/new-option",
+    block: () => "/api/aliases/block",
+    unblock: () => "/api/aliases/unblock",
+  },
+
   roles: {
     list: () => "/api/roles/",
     catalog: () => "/api/roles/catalog",
