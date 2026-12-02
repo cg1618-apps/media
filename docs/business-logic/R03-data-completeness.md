@@ -395,6 +395,10 @@
     - **Does not exist**: counts as filled for every tier; set by hand only
     - **Not out yet**: counts as filled for Temporarily completed only, and only on a field not needed for Enough; set by hand, or by Fill when every source returns nothing; Fill keeps retrying it
     - Filling the field clears its mark; the tier itself is always computed, never stored by hand
+    - **Edit form** (owner agreed): a mark button ("⋯": Does not exist / Not out yet) beside each field listed in the type's table; fields not in the table get no button. A marked field shows its mark, greyed, in place of the input (e.g. "MAL Link — does not exist"). Typing a value, Fill writing one, or clicking the mark clears it. "Not out yet" is offered only on fields outside the Enough column. The form shows the tier the entry would reach on Save.
+    - If the buttons make the form too busy once built: hide them by default behind a toggle that shows every mark button, or another layout; decided after implementation
+    - **Control Center**: a list of entries short of a tier, each row showing its missing fields with the same mark buttons, to mark without opening each edit page
+    - **Storage**: one field-marks value per entry holding only the marked fields (e.g. `{"mal_link": "does_not_exist"}`); Backup and Pull carry it as one extra column in each type's tab
 2. **Three existing notions overlap**: Fill's "missing values" test (what Fill fetches), Needs Work marks (by hand, R17), request kind "incomplete data" (R17) — rec: Fill targets records below tier 1; Needs Work and the request kind stay manual, shown beside the tier
 3. **Tier names** — suggested: Complete, Sufficient, Best available, Minimum, Incomplete
 4. **Temporarily completed is listed below Enough**, but needs every Enough field plus the rest (or "Not out yet"), so it ranks above — rec: order Fully, Temporarily, Enough, Minimum, Not completed (the tables' column order already)
