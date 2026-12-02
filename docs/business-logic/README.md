@@ -24,7 +24,7 @@ Base: `dev` at 61b70201 (2026-12-01), plus the decisions recorded since.
 
 ## Files
 
-- `R01` … `R17`: rules — true whichever path saves (Add, Modify, Pull,
+- `R01` … `R18`: rules — true whichever path saves (Add, Modify, Pull,
   Fill / Replace, Calculate)
 - `P0` … `P4`: pages — what a screen shows or does
 - `access.md`: sign-in, roles, modes, who sees what

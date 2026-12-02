@@ -1,4 +1,4 @@
-# R8. Labels and gated types
+# R9. Labels and gated types
 
 ## Which records carry labels and a content rating
 

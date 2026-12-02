@@ -13,9 +13,9 @@
 1. Entry not found → 404 (not found)
 2. Read each source's id out of the entry's links (MAL id from the MAL link, …)
 3. Fetch from the type's sources in order (table below; what each source writes: tab A)
-4. Derive the type's fields locally, no fetch (R17)
+4. Derive the type's fields locally, no fetch (R18)
 5. Save (commit)
-6. Run the type's after-syncs (R17): Sync: Anime rebuilds seasonal rows; most others add new values to the system options [rule → R17]
+6. Run the type's after-syncs (R18): Sync: Anime rebuilds seasonal rows; most others add new values to the system options [rule → R18]
 7. Result shown: green success; yellow "\<name\> saved, but: \<reasons\>" when a source failed or warned, with what the other sources wrote kept
 
 - Crash before the commit → this Autofill's writes rolled back; the saved entry stands
@@ -44,8 +44,8 @@
 2. Read every entry's source ids out of its links; save
 3. Pick the entries to fetch by the type's rule (table: Fill selects, under Replace); none → "No entries need filling."
 4. Per picked entry: page closed → stop; source's rate limit used up → stop; fetch; save
-5. Local derivations (post-processing) over every entry of the type, not just those fetched; a failure is logged and skipped (R17)
-6. The type's after-steps (R17)
+5. Local derivations (post-processing) over every entry of the type, not just those fetched; a failure is logged and skipped (R18)
+6. The type's after-steps (R18)
 7. One row written to the Data Control log
 
 - Entry crash → that entry rolled back, counted failed, run goes on
@@ -60,7 +60,7 @@
 1. Run the type's start step (as Fill)
 2. Pick every entry with the type's source id or link (table: Replace selects); none → Success row with 0 rows and "No … entries found to replace"
 3. Per entry: page closed → stop; rate limit used up → stop; the type's Autofill minus its after-syncs (Anime: also minus the franchise-wide previous-episode pass); save
-4. The type's after-steps, once for the run (R17)
+4. The type's after-steps, once for the run (R18)
 5. One Data Control log row, same statuses as Fill
 
 - Entry crash, source failure, warning: handled as in Fill
@@ -126,7 +126,7 @@
 2. Pull every tab, in order (67 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the five label link tabs, Seasonal
 3. A tab Google will not return → noted, the run goes on
 4. Any other tab error → the run stops; tabs pulled before it stay restored; that tab's rows rolled back
-5. After all tabs: franchises still typed ACG (a retired type) retyped by the entries they hold; old remarks stashed during the Pull turned into Remark notes [rule → R1, R16]
+5. After all tabs: franchises still typed ACG (a retired type) retyped by the entries they hold; old remarks stashed during the Pull turned into Remark notes [rule → R1, R17]
 6. Log row status, first rule that matches: crash → Failed; unread tabs → Failed; rows not restored → Failed; ambiguous credit names → Failed; otherwise Success
 
 - Updates and inserts only (upsert): local rows the sheet lacks are never deleted (Clean Orphans does that)
@@ -141,7 +141,7 @@
 5. Game, H-Game, Note rows sorted parent first (a DLC after its base game, a note after its parent note)
 6. Per row: old (legacy) values translated; only the sheet's columns written (a blank cell clears the field); renamed headers read into their new columns; links to other records found by name or natural key, i.e. identifying fields other than the id (table); local row found by id, else natural key, else (row has no id) by EN or CN name → updated, or inserted when none found; credits and tags read from their columns, names found or created
 7. Save the tab in one go; any failure rolls back every row of the tab, log row Failed
-8. After-steps for the tab pulled: H-Comic: fields its region does not use cleared; gated types: content labels re-synced; Franchise pulled alone: retired ACG type split; label tags reconciled; stashed remarks turned into Remark notes [rule → R8, R1, R16]
+8. After-steps for the tab pulled: H-Comic: fields its region does not use cleared; gated types: content labels re-synced; Franchise pulled alone: retired ACG type split; label tags reconciled; stashed remarks turned into Remark notes [rule → R9, R1, R17]
 9. Log row: Success with rows added and updated, also when rows were skipped
 
 - An empty tab under its new name falls back to its old name (Novel, Novel Unit, Studio Relation, Watch Order …)
@@ -166,8 +166,8 @@
 
 ## Calculate All: steps, in order
 
-1. Post-processing: Anime, Anime Movie, TV Show, Cartoon, Manga, every entry; then previous-episode counts for every anime franchise [rule → R17]
-2. Seed Sequel Relations (R14)
+1. Post-processing: Anime, Anime Movie, TV Show, Cartoon, Manga, every entry; then previous-episode counts for every anime franchise [rule → R18]
+2. Seed Sequel Relations (R15)
 3. Sync: Anime, Anime Movie, TV Show, Cartoon, Manga, Book, Comic, H-Comic, Hentai, Gated labels, Size groups
 4. Sync Cast
 5. Sync Display Names
@@ -223,7 +223,7 @@
     2. Local entry offered for deletion when no sheet row matches its id, its type + public id, or its display name (an empty name never matches)
     3. Per candidate: what deleting it removes (credits, tags, sources, labels, notes, memes, Needs Work, every person's list rows) and what it unlinks (quotes)
     4. Entry-type row (e.g. an anime row) with no shared Media row → reported as an anomaly, never offered
-    5. Collection, franchise, series offered when no sheet row matches its id, public id, EN name or CN name; member count shown (members kept, unlinked) [rule → R3]
+    5. Collection, franchise, series offered when no sheet row matches its id, public id, EN name or CN name; member count shown (members kept, unlinked) [rule → R4]
     6. Last successful Backup's time shown
 - Page: nothing pre-ticked; "Select all older than the last Backup" skips rows created after it ("Created after the last Backup - probably yours, not garbage."); no Backup ever → selects nothing; none → "Nothing to clean. Every local row is still named in the sheet."
 - Delete N selected
@@ -245,8 +245,8 @@
 
 1. Lists every character on no entry's cast: name, identity count, whether it has a portrait; all ticked; none → "Every character is cast on something."
 2. Remove Selected: each re-checked; cast on something since, or already gone → skipped
-3. Detach every image of the characters and their identities; delete downloaded files nobody else uses [rule → R9]
-4. Delete the characters; identities go with them [rule → R3]
+3. Detach every image of the characters and their identities; delete downloaded files nobody else uses [rule → R10]
+4. Delete the characters; identities go with them [rule → R4]
 5. Toast "Removed N uncast characters." (+ "Skipped M no longer uncast or already gone."); log entry with the count
 
 ## Review Queue
@@ -265,7 +265,7 @@
 - Pickers start at the season after today (Winter / Spring / Summer / Fall + year)
 - Pressing Set
     1. Season and year both needed, else yellow toast "Please select a season and type a year."
-    2. Saves the value (R5)
+    2. Saves the value (R6)
     3. Green toast "Current Season successfully updated!"
 - Not logged
 
@@ -419,7 +419,7 @@
 18. **Book cover download needs a MAL link**: an Open Library book is skipped though Fill fetches it there — rec: Open Library when there is no MAL link, as Fill
 19. **Cover actions not logged** — rec: a log row each, as Calculate's steps
 20. **Clean aborts on an empty entry tab**: a type with no entries blocks the whole scan — rec: abort only when the sheet tab is empty and the local table is not
-21. **Clean preview leaves out what also goes**: relations, order steps, plan rows, copies, ratings, book units; the cover file stays on disk — rec: count every cascade; delete the cover file, as entry delete (R3)
+21. **Clean preview leaves out what also goes**: relations, order steps, plan rows, copies, ratings, book units; the cover file stays on disk — rec: count every cascade; delete the cover file, as entry delete (R4)
 22. **Clean delete: no confirm; spared rows not shown** — rec: confirm with the count; list rows the re-scan spared and why
 23. **Remove Uncast deletes the character's uncast identities without listing them**: list shows only the identity count — rec: list identity names in the dialog
 24. **Price checks need manage.pipelines but read the caller's copies**: the admin account always sees nothing; a member with copies cannot run them — rec: move both to the member's own Statistics game spend page

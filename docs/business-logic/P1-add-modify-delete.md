@@ -158,24 +158,24 @@
 
 | Type | Required on Add | Built-in defaults | External search | Modify sends (PUT whole / PATCH partial) | Extra server steps |
 |---|---|---|---|---|---|
-| Anime | EN, CN or Romaji; franchise; EP Finished ≤ EP Total | Not Yet Aired; Might Watch; 本傳; Original | MAL + prefill | PATCH | Exclusive-source check; Add: local derivations, previous-episode counts, seasonal buckets, music-status notes [rule → R17] |
-| Anime Movie | EN, CN or Romaji; franchise | Not Released; Cinema; Might Watch | MAL + prefill | PATCH | Exclusive-source check; ONA keeps JP and TW dates equal [rule → R5] |
+| Anime | EN, CN or Romaji; franchise; EP Finished ≤ EP Total | Not Yet Aired; Might Watch; 本傳; Original | MAL + prefill | PATCH | Exclusive-source check; Add: local derivations, previous-episode counts, seasonal buckets, music-status notes [rule → R18] |
+| Anime Movie | EN, CN or Romaji; franchise | Not Released; Cinema; Might Watch | MAL + prefill | PATCH | Exclusive-source check; ONA keeps JP and TW dates equal [rule → R6] |
 | Movie | EN, CN or Alt | Not Released; Might Watch; Reality; 本傳 | TMDB → IMDb | PUT | — |
 | TV Show | EN, CN or Alt | Season 1; TV; 歐美劇; Not Yet Aired; Might Watch | TMDB → IMDb | PUT | — |
 | Cartoon | CN or EN; franchise | TV; Not Yet Aired; Might Watch; 本傳 | TMDB → IMDb | PATCH | — |
 | Manga | CN or EN; franchise | Might Read; 本傳 | MAL + prefill | PATCH | — |
-| Book | CN or EN; franchise | Might Read; 本傳 | MAL + prefill; Open Library | PATCH | Units written, progress derived [rule → R11] |
+| Book | CN or EN; franchise | Might Read; 本傳 | MAL + prefill; Open Library | PATCH | Units written, progress derived [rule → R12] |
 | Comic | EN or CN; franchise | Might Read | Comic Vine | PATCH | — |
-| Game | CN or EN; franchise; developer, publisher already known | Main; Might Play | IGDB | PUT | Copies written [rule → R13] |
-| H-Comic | Region; CN or EN; franchise | Might Read; region swaps untouched restricted sources | None | PATCH | Animation status; vocabularies checked; region's unused columns cleared; label kept [rule → R8, R7] |
-| H-Game | CN or EN; franchise | Main; Might Play | IGDB | PATCH | Copies; vocabularies checked; label kept [rule → R13, R7, R8] |
-| Hentai | CN or EN; franchise | Not Yet Aired; Might Watch | None | PATCH | Vocabularies checked; label kept [rule → R7, R8] |
+| Game | CN or EN; franchise; developer, publisher already known | Main; Might Play | IGDB | PUT | Copies written [rule → R14] |
+| H-Comic | Region; CN or EN; franchise | Might Read; region swaps untouched restricted sources | None | PATCH | Animation status; vocabularies checked; region's unused columns cleared; label kept [rule → R9, R8] |
+| H-Game | CN or EN; franchise | Main; Might Play | IGDB | PATCH | Copies; vocabularies checked; label kept [rule → R14, R8, R9] |
+| Hentai | CN or EN; franchise | Not Yet Aired; Might Watch | None | PATCH | Vocabularies checked; label kept [rule → R8, R9] |
 
 - Add's toast: "Entry appended and enriched successfully." (Anime), "Anime movie appended and enriched successfully.", else "\<Type\> appended successfully."
 - Anime Modify: season and part read back from the stored "Season N Part M"; broadcast time as HH:MM
 - H-Comic: each region shows its own name field only (JP or KR)
 - H-Comic: Modify shows animation status read-only, left out of the save, while a hentai adapts it
-- Forms' minimum of 0: browser hint only, server does not enforce it [rule → R6]
+- Forms' minimum of 0: browser hint only, server does not enforce it [rule → R7]
 
 ## Add and Modify for records that are not entries
 
@@ -191,7 +191,7 @@
 | Character | One name | PUT; fills from MAL when a fill column is blank; "Sync from cast" only with no unsaved changes | Rating; photo |
 | Identity | Character picked; one name | PUT; character read-only | Photo; rating |
 | Option | Category; one value | PUT value, scopes, usages, aliases (whole list); sort order, remark unchanged | Count appended / failed; form cleared only when none failed |
-| Alias | — | Same | Case or space variants of one source refused [rule → R7] |
+| Alias | — | Same | Case or space variants of one source refused [rule → R8] |
 | Fav 3x3 | — | Drag into slots; each changed entry's slot map patched (stamps it modified) | — |
 
 ## Related companies, franchises and series on their forms
@@ -213,7 +213,7 @@
 ## Deleting a collection, franchise or series
 
 - Confirm dialog lists every member with a count per type; Confirm disabled until the list has loaded
-- Franchise, series: Cascade Delete tickbox; ticked → each listed entry deleted in turn (as in Deleting an entry; R3), then the franchise's series; stops at the first failure, deletes already done stay
+- Franchise, series: Cascade Delete tickbox; ticked → each listed entry deleted in turn (as in Deleting an entry; R4), then the franchise's series; stops at the first failure, deletes already done stay
 - Franchise, Cascade Delete unticked → dialog says how many entries and series will be left with no franchise, and that they show in "Entries and series without a franchise" (P3)
 - Deleting a series also offers to delete its franchise when it is the franchise's only series and every entry of the franchise is in a series; a failure is reported
 
@@ -247,7 +247,7 @@
 11. **Franchise Modify cover and plan pickers cover 8 types**: Game, H-Comic, H-Game, Hentai entries cannot be a cover or count as held — rec: all 12; restricted ones only to a session that can see them
 12. **Person and Character Modify Save fetches** MAL / TMDB whenever a fill column is blank, unlike entries — rec: Save fetches nothing, Save & Replace fetches (decided in A)
 13. **Add on an existing studio, publisher or person name**: "appended" toast; rating, logo / photo written onto the existing record; a person's labels replaced — rec: say it already exists and ask before writing onto it; never replace labels from Add
-14. **Character has no content-label picker**, unlike Person — rec: add it, as Person (touches R8)
+14. **Character has no content-label picker**, unlike Person — rec: add it, as Person (touches R9)
 15. **Franchise Add: collection typed, not picked** → saved with no collection, silently — rec: refuse, or offer to create, as the franchise dialog
 16. **Offers to delete the emptied series / franchise differ by type**; Game shows none — rec: one rule for all 12: series offered when last entry of it; franchise when last entry of it
 17. **Deleting the emptied series / franchise after an entry delete: failure not reported** (group delete reports it) — rec: report, as group delete

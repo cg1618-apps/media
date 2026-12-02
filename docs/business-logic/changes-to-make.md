@@ -3,7 +3,7 @@
 ## Code
 
 - [ ] **Unused code still in the app**: unused airing-type order, H-Comic franchise check, entry-franchise lookup (docs already list two as dead) — rec: delete, with their doc rows
-- [ ] **Entry needs at least one name on the server** (R4): refuse an entry with every name blank on Add, Modify and any direct save, as people / companies already are; Pull reports and skips such a row; drop the "(unnamed …)" search-name fallback and the "Unknown Title" display once no such entry can exist (check existing data first)
+- [ ] **Entry needs at least one name on the server** (R5): refuse an entry with every name blank on Add, Modify and any direct save, as people / companies already are; Pull reports and skips such a row; drop the "(unnamed …)" search-name fallback and the "Unknown Title" display once no such entry can exist (check existing data first)
 - [ ] **Check "Entries and series without a franchise"** (R1, P3): Control Center check listing entries and series with no franchise, linking to Modify; counts in Calculate All's report; franchise delete with Cascade Delete unticked says how many entries and series it leaves without one (P1)
 - [ ] **Series within the entry's franchise, created when new** (R1): entry's franchise resolved first; series picked from another franchise refused (422); typed series name matched within the entry's franchise only (EN, CN, Alt pieces, ignoring case); no match → series created under that franchise, typed text as its name — every type with a series, on Add, Modify and Pull (Pull no longer skips the row); blank → no series
 - [ ] **Series must have a franchise** (R1): Add, Modify (Series tab) and direct saves refuse a series with no franchise (422); Modify's Series tab requires it; the server fallback (franchise found by the series' own names in either family, else a new Anime-typed franchise) removed; Pull: a Series row whose franchise cell is blank or not found keeps the series without a franchise, creates none, and it shows in the check above
@@ -16,23 +16,25 @@
 - [ ] **Option value unique per category ignoring case and spaces** (R2): constraint on category + lower(trim(value)), as `uq_system_option_alias_normalised`; replaces `uq_system_option_value`; check existing data first
 - [ ] **Drop the person, studio, publisher name constraints** (R2): `uq_person_name`, `uq_studio_name`, `uq_publisher_name` (four names together) removed; Find Duplicates and Merge remain
 - [ ] **Drop the game copy constraint** (R2): `uq_game_copy_row` removed; one person may hold several copies of a game on one storefront and format; Pull matches a Game Copy row by its id only (the user + game + storefront + format fallback in `app/services/pipelines/pull.py` removed)
-- [ ] **Merge for entries, collections, franchises, series** (R2, R10): fixes their duplicates as people's are; what moves per R10 once decided
+- [ ] **Merge for entries, collections, franchises, series** (R2, R11): fixes their duplicates as people's are; what moves per R11 once decided
 - [ ] **Duplicate key: more fields must be equal** (R2, `app/services/domain/duplicates.py`): Anime Movie + release type; Movie + main flag (`is_main`), movie type; TV Show + airing type, region; Cartoon + airing type; Manga + region; Book + region, type, version
+- [ ] **Duplicate warning: every type, Add and Modify** (R2): today Add only, Anime / Anime Movie / Movie / TV Show, one name; becomes every name of the record (EN, CN, each Alt piece) against every name of other entries of its type, ignoring case, spaces, punctuation; popup lists the matches with franchise and season; Proceed Anyway or Cancel
 
 ## Docs
 
-- [ ] catalogue.md ← R1, R2, R3
-- [ ] entry-types.md ← R4, R5, R6
-- [ ] options.md ← R7
-- [ ] systems/labels.md (new) ← R8
-- [ ] systems/images.md (new) ← R9
-- [ ] systems/credits-and-tags.md, systems/people-and-characters.md (new) ← R10
-- [ ] systems/tracking.md (new) ← R11, R12
-- [ ] systems/game-copies.md (new) ← R13
-- [ ] systems/relations.md ← R14
-- [ ] systems/orders.md, systems/plan-next.md ← R15
-- [ ] systems/notes.md, systems/quotes-memes.md, systems/requests.md ← R16
-- [ ] systems/derived-data.md (new) ← R17
+- [ ] catalogue.md ← R1, R2, R4
+- [ ] data-completeness.md (new) ← R3
+- [ ] entry-types.md ← R5, R6, R7
+- [ ] options.md ← R8
+- [ ] systems/labels.md (new) ← R9
+- [ ] systems/images.md (new) ← R10
+- [ ] systems/credits-and-tags.md, systems/people-and-characters.md (new) ← R11
+- [ ] systems/tracking.md (new) ← R12, R13
+- [ ] systems/game-copies.md (new) ← R14
+- [ ] systems/relations.md ← R15
+- [ ] systems/orders.md, systems/plan-next.md ← R16
+- [ ] systems/notes.md, systems/quotes-memes.md, systems/requests.md ← R17
+- [ ] systems/derived-data.md (new) ← R18
 - [ ] frontend/pages.md ← P0, P4
 - [ ] frontend/admin-pages.md ← P1, P2
 - [ ] data-actions.md ← P3

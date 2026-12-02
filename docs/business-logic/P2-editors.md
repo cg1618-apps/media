@@ -66,7 +66,7 @@
 ## Image library (/images)
 
 - Editor, admin account
-- Filters: Unused (no attachment, no cast photo), Not on this machine (uploads never travel through Backup / Pull) [rule → R9], Duplicates
+- Filters: Unused (no attachment, no cast photo), Not on this machine (uploads never travel through Backup / Pull) [rule → R10], Duplicates
 - Attach to an entry's cover: from the library or another entry's cover ("N/A" = no cover)
 
 ## System Options page

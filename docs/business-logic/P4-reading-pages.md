@@ -32,7 +32,7 @@
     1. − / + to the next whole number, stopping at the total; typed value saves on blur or Enter; Escape reverts
     2. Above the total → refused on the card ("Cannot exceed total …")
     3. Saved to the viewer's own list row (episodes, chapters, volumes / arcs, issues)
-    4. Count reaches the total → server finishes the row [rule → R11]
+    4. Count reaches the total → server finishes the row [rule → R12]
     5. Failure → old value restored ("Network error. Progress reverted.")
     - Anime: cumulative count (previous episodes + watched) recomputed on screen
     - Film card: no stepper; Paused at and runtime in hours and minutes
@@ -92,11 +92,11 @@
 ## Entry detail page: header and cards
 
 - Hidden or unknown entry → not found
-- Header: title (CN → EN → Roman), subtitle, the entry's own content labels (never its franchise's), franchise / series links, scores (MAL, AniList on Anime, Anime Movie, Manga, Book; IMDb on Movie, TV Show, Cartoon) [rule → R4]
+- Header: title (CN → EN → Roman), subtitle, the entry's own content labels (never its franchise's), franchise / series links, scores (MAL, AniList on Anime, Anime Movie, Manga, Book; IMDb on Movie, TV Show, Cartoon) [rule → R5]
 - Followed order panel (members, all twelve types): each followed order through this entry; Next, Coming up, Skip per step; an unreleased next step flagged, with the next released one shown; skipped steps hidden (following an order → below, Orders)
 - Information, Genres, Production cards per type; studio / publisher links only with the permission to view that kind of page, else plain text
     - Publisher heading follows the type's credit label (台灣代理商, 台灣出版社, 發行商, 出版商)
-- H-Comic JP: Animation Status shown with Derived from links (derivation → R8)
+- H-Comic JP: Animation Status shown with Derived from links (derivation → R9)
 - System Info card with the system id (editors)
 
 ## Entry detail page: personal tracker card
@@ -141,7 +141,7 @@
 ## Entry detail page: Mark completed button
 
 - Editors only; hidden while the viewer's status is Completed / Completed (解說)
-- Paused at cleared; completed date set [rule → R11]; editor with no personal list → only the work changes
+- Paused at cleared; completed date set [rule → R12]; editor with no personal list → only the work changes
 - A member finishes by choosing Completed in the status select
 
 | Type | Work's release status set to | Pressing editor's own list row set to |
@@ -180,16 +180,16 @@
 
 - Page header: names, type, my rating and expectation (members), the group's own content labels (noted as hiding what is inside), plan marks, entry count, completed / total
     - Completed / total: every listed tab's entries with viewer status Completed / Completed (解說)
-- Rating and Expectation (members; franchise, series, collection) (what is saved → R12)
+- Rating and Expectation (members; franchise, series, collection) (what is saved → R13)
 - Plan next on a franchise (editors)
     1. One tick per media type that the franchise's type lists, the franchise holds entries of, and plan-next allows at franchise level: tick adds the mark, untick removes it
-    - (size groups → R15)
+    - (size groups → R16)
 - To Redo / To Rewatch / To Reread marks on franchise and series (editors)
 - Related franchises / Related series (Related companies on studio and publisher pages)
     1. Reading: each related record the viewer may see, with this record's remark
     2. Editors edit in place: add, remove, write this side's remark
     3. Each record offers an Also related to tick for every other record on the list; ticking relates the pair, unticking unrelates it
-    4. Save sends the whole list (what the server refuses and writes → R14)
+    4. Save sends the whole list (what the server refuses and writes → R15)
 - Media tabs: one per type held (Anime, Anime Movies, Manga, Book, Comic, Movies, TV Shows, Cartoons, Game; then H-Comic, H-Game, Hentai when visible); own sort, filters, Completed filter All / Yes / No (Game, H-Game: by completion level); kept while switching tabs
 - Characters tab (viewers who may see characters): every character cast on the group's visible entries once, by role, with dashed identity cards; filter by kind, gender; sort by name or my rating
 - Order, Relations (read-only graph; Edit relations for editors), Notes tabs; collection: Franchises tab
@@ -216,7 +216,7 @@
 - Seasonal Rating (members)
     1. Finds the viewer's row for that season
     2. Saves the rating
-    - (where the row comes from → R5)
+    - (where the row comes from → R6)
 - Episode stepper on a card: same rules as the dashboard's progress stepper
 - Editors on a season page
     - Autofill & update (fetches from external sources): after a confirm, «Single replace: Anime» for each anime with a MAL link, one at a time; then reload; toast counts clean, with warnings (named), failed (named)
@@ -266,8 +266,8 @@
 - Accounts with the quotes-and-memes switch only
 - Browse: grouped under a card for the record each belongs to ("Unlinked / deleted owner" when gone); quotes by media type (gated types only when visible), general, favourites, needs review (editors), search; memes by owner type, favourites, search
 - Copy text / image: everyone with the switch
-- Favourite star (favourites switch): starring twice is harmless; item must be visible [rule → R16]
-- Add, edit, delete (editors; on the pages and in an entry's Quotes / Memes sections) (what is stored → R16; what a delete keeps → R3)
+- Favourite star (favourites switch): starring twice is harmless; item must be visible [rule → R17]
+- Add, edit, delete (editors; on the pages and in an entry's Quotes / Memes sections) (what is stored → R17; what a delete keeps → R4)
 
 ## Notes: where each owner's notes are shown
 
@@ -276,21 +276,21 @@
 
 ## Reporting a problem, and handling requests
 
-- Report a problem (members, editors, shared account; at the end of every entry, hub and entity breadcrumb) or New request on My requests (what is checked and stored → R16; limits → Access)
+- Report a problem (members, editors, shared account; at the end of every entry, hub and entity breadcrumb) or New request on My requests (what is checked and stored → R17; limits → Access)
 - My requests: own, newest first, with the handler's response
 - Inbox (editor, admin account)
     - Filter: Open (default), Done, Declined, All
     - Done / Decline: confirm, optional response; records who and when
-    - Reopen: back to open; handler cleared; author can edit again [rule → R16]
-    - Delete: confirm; hard delete; only a log line remains [rule → R3]
+    - Reopen: back to open; handler cleared; author can edit again [rule → R17]
+    - Delete: confirm; hard delete; only a log line remains [rule → R4]
 - Target shown by its current name, or the copied name + "(deleted)" once gone [FB]
 
 ## Needs Work (待補充) marks
 
 - Editor, admin account
 - Badge on any entry or hub page (red with its note when marked; dashed + 待補充 when not)
-    1. Popover: a common note chip or a typed note (stored as typed; never added to the common list) [rule → R16]
-    2. Save → R16
+    1. Popover: a common note chip or a typed note (stored as typed; never added to the common list) [rule → R17]
+    2. Save → R17
 - Needs Work page: one section per common note (option order), then Other (custom notes), then No note
     - Edit note moves the row between sections; Clear removes the mark after a confirm (twice is harmless)
 
@@ -299,7 +299,7 @@
 - Announcement managers (editor, admin account); same board and editor as the dashboard
 - Add, or Save while editing
     1. Title and note both filled, else yellow toast "Fill in both the title and the note."
-    2. (server checks → R16)
+    2. (server checks → R17)
     3. Green toast "Announcement added" / "Announcement saved"; every page showing announcements refreshes
 - Delete: button turns into "Confirm delete"; second press deletes; moving away disarms it
 
@@ -357,9 +357,9 @@
 4. **Game release step moves no Play When Released** while airing and film steps move their waiting status — rec: Play When Released → Active Playing, as the Future Releases bolt
 5. **Mark completed on a volume-only book with arc rows**: writes arc and chapter totals and progress the next save clears — rec: skip arcs for volume-only types, as derivation does
 6. **Comic, Book: 腰斬 becomes 完結**: Manga, H-Comic keep 腰斬 — rec: keep 腰斬 on every type
-7. **Franchise / series plan marks are editors-only, though each is the viewer's own**: a member can set no franchise- or series-level plan mark anywhere — rec: draw them for every list holder, as entry-level plan flags (R15)
+7. **Franchise / series plan marks are editors-only, though each is the viewer's own**: a member can set no franchise- or series-level plan mark anywhere — rec: draw them for every list holder, as entry-level plan flags (R16)
 8. **Release bolt never asks for missing release dates**: the detail page's release step does — rec: one flow for both
-9. **Release bolt writes Airing on an anime whose airing type is Movie**: the detail page writes Finished Airing — rec: Finished Airing, as the detail page (R5)
+9. **Release bolt writes Airing on an anime whose airing type is Movie**: the detail page writes Finished Airing — rec: Finished Airing, as the detail page (R6)
 10. **Quote pages come back short**: hidden quotes dropped after the page is cut — rec: filter in the query, before paging
 11. **A meme shows its linked quote unchecked**: speaker and translation shown even when the quote's entry is hidden — rec: leave out the quote's fields when its entry is hidden
 12. **Needs Work page lists hidden records**: not narrowed by the viewer's mode — rec: drop rows the session cannot see, as every catalogue list

@@ -1,4 +1,4 @@
-# R12. Ratings
+# R13. Ratings
 
 ## What a rating is stored on
 
@@ -11,7 +11,7 @@
 - Saved as the viewer's own; save writes only the fields sent; rating and expectation both empty → row deleted
 - Rating outside S..F or expectation outside the vocabulary → refused
 - Refused (as not found) when the rated record is hidden from the viewer; collections excepted
-- Merging two records: ratings move per account (R10)
+- Merging two records: ratings move per account (R11)
 
 ## Book unit ratings
 

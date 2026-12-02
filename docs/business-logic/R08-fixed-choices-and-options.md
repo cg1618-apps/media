@@ -1,4 +1,4 @@
-# R7. Fixed choices and options
+# R8. Fixed choices and options
 
 ## Fixed-choice fields checked against their list
 

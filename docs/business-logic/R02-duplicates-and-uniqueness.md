@@ -16,7 +16,7 @@
   - Voice per person in a cast row
   - Image by checksum
   - Public id per kind
-- Person, studio, publisher names: no database rule; Find Duplicates and Merge (R10) only
+- Person, studio, publisher names: no database rule; Find Duplicates and Merge (R11) only
 
 ## What counts as a duplicate
 
@@ -41,22 +41,20 @@
 | Option | Category + value, ignoring case |
 | Person, studio, publisher | Any name equal after folding width, case, spaces |
 
-- Duplicates fixed by Merge (R10): entries (same type), collections, franchises, series, characters, people, studios, publishers
+- Duplicates fixed by Merge (R11): entries (same type), collections, franchises, series, characters, people, studios, publishers
 
-## Duplicate warning on Add and Modify: which name is compared
+## Duplicate warning on Add and Modify: a quick name check
 
-| Type | Duplicate warning compares |
-| --- | --- |
-| Anime, Anime Movie, Movie | EN, else CN |
-| TV Show | CN, else EN |
-| Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai | None |
+- Every type, on Add and Modify
+- Every name of the record (EN, CN, each Alt piece) against every name of the other entries of its type; ignoring case, spaces, punctuation
+- Nothing else compared (franchise, season…): the full duplicate key stays with Find Duplicates
+- Match → "Potential Duplicate" popup listing the matching entries with franchise and season; Proceed Anyway or Cancel; nothing refused
 
-Corrected from the inventory: merged ratings move per account (R10)
+Corrected from the inventory: merged ratings move per account (R11)
 
 ## Found while checking
 
-1. **Duplicate warning runs on Add only**, not Modify (`frontend/src/pages/admin/Add.jsx`; Modify has none); and it is page behaviour, not a rule — rec: move it to P1, heading "Duplicate warning on Add"
-2. **Warning and Find Duplicates disagree**: warning covers 4 of 12 types (Anime, Anime Movie, Movie, TV Show), compares one name against existing EN/CN only (no Alt, no franchise, series, season) — rec: one duplicate key; Add and Modify warn on every type with the Find Duplicates key (table above)
-3. **Find Duplicates skips entries and series with no franchise** (`_with_franchise` in `app/services/domain/duplicates.py`) — rec: compare them too, a blank franchise counting as equal
-4. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R10) — rec: collections by any name; characters by any name + same franchise
-5. **"Merged ratings move per account" line** belongs to R10, not R2 — rec: move it there
+1. **Duplicate warning is page behaviour, not a rule** (today on Add only, `frontend/src/pages/admin/Add.jsx`) — rec: move it to P1
+2. **Find Duplicates skips entries and series with no franchise** (`_with_franchise` in `app/services/domain/duplicates.py`) — rec: compare them too, a blank franchise counting as equal
+3. **Collections and characters never checked for duplicates** (`find_duplicate_entities` covers person, studio, publisher only; characters are merged, R11) — rec: collections by any name; characters by any name + same franchise
+4. **"Merged ratings move per account" line** belongs to R11, not R2 — rec: move it there

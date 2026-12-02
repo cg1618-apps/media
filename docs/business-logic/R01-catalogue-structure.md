@@ -26,7 +26,7 @@
     - Every name field (EN, CN, Roman, JP) and each comma piece of Alt; exact, ignoring case
 - Nothing found → new franchise created from the entry's names, its type set by the media type (table)
 - Every entry belongs to a franchise
-    - Exceptions, until fixed: its franchise deleted with Cascade Delete unticked (R3); a Pull whose franchise name matched more than one franchise
+    - Exceptions, until fixed: its franchise deleted with Cascade Delete unticked (R4); a Pull whose franchise name matched more than one franchise
     - Such entries listed by the check "Entries and series without a franchise" (P3)
     - Fixed by a save that sends the franchise (Modify): picked, or blank → the name search above
 - Franchise or series an entry leaves: kept, even when left empty; empty ones listed by the check "Empty franchises and series" (P3)
@@ -60,7 +60,7 @@
 - Every series belongs to a franchise
     - Add, Modify (Series tab, or an entry's series): franchise required; a series saved without one refused
     - Pull: Series row whose franchise cell is blank, not found or matches more than one franchise → series kept without a franchise until fixed; no franchise created
-    - Also left without one: its franchise deleted with Cascade Delete unticked (R3)
+    - Also left without one: its franchise deleted with Cascade Delete unticked (R4)
     - Listed by the check "Entries and series without a franchise" (P3)
 - Franchise → collection: optional; an entry belongs to a collection only through its franchise
 

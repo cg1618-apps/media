@@ -1,4 +1,4 @@
-# R5. Dates and seasons
+# R6. Dates and seasons
 
 ## How release dates are stored, checked and sorted
 

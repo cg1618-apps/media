@@ -1,4 +1,4 @@
-# R3. Deleting
+# R4. Deleting
 
 ## Deleting an entry
 

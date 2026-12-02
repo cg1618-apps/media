@@ -1,4 +1,4 @@
-# R15. Orders and plan next
+# R16. Orders and plan next
 
 ## Who owns an order; Default and Most recommended
 
@@ -41,7 +41,7 @@
 
 - Next step: first Pending, unskipped step at or above the followed importance
 - Coming up: Normal / Optional next → next Recommended-or-Essential after it, then the next Essential if that one was Recommended; Recommended next → next Essential; Essential next → none
-- Next step not released yet: stays next ("not released" per type: R5)
+- Next step not released yet: stays next ("not released" per type: R6)
 
 ## Plan marks (Next / Redo)
 

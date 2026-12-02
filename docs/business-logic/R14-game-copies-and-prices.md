@@ -1,4 +1,4 @@
-# R13. Game copies and prices
+# R14. Game copies and prices
 
 ## Game copies: who owns them, how a save writes them
 

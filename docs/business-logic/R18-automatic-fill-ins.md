@@ -1,4 +1,4 @@
-# R17. Automatic fill-ins
+# R18. Automatic fill-ins
 
 ## What a save fetches and derives
 
@@ -31,13 +31,13 @@
 | Hentai | no | no | count cleanup only | no |
 | H-Game | no | yes | yes | no |
 
-- Count cleanup: R6; season from Japanese release month and season part: R5
+- Count cleanup: R7; season from Japanese release month and season part: R6
 - Season / part derivations (season from month, season / part from title, "Season 1"): Anime on Add, Replace, Calculate; TV Show, Cartoon on Replace and Calculate only
 - Bahamut: a Bahamut access link with no availability set → marked available; a set value never changed
 - SteamDB link: added only when the entry has none; a hand-entered one wins
 - Only blank fields filled: nothing holding a value overwritten; never marks anything completed (completion lives on each person's list row)
 
-## Episodes before this season (Anime previous-episode count, R6)
+## Episodes before this season (Anime previous-episode count, R7)
 
 - Runs on: an anime Add (that entry's franchise + series group); anime Fill and Replace, Calculate (every franchise)
 
@@ -95,9 +95,9 @@
 | Hentai | yes | — (its label set by Gated labels) |
 | H-Game | through Game's Sync | — |
 
-- Tag scopes: R7; seasonal rows: R5; Book: R6 / R11; H-Comic region: R8; gated labels: R8; size groups: R15; cast: R10; display names: R4
+- Tag scopes: R8; seasonal rows: R6; Book: R7 / R12; H-Comic region: R9; gated labels: R9; size groups: R16; cast: R11; display names: R5
 - Seasonal rows run on: Calculate; anime Fill, Replace, Autofill; an anime Add only creates missing rows
-- Sync Cast (R10) and Sync Display Names (R4): both also run as part of Calculate All
+- Sync Cast (R11) and Sync Display Names (R5): both also run as part of Calculate All
 
 ## Pull All: nothing derived afterwards
 
@@ -106,7 +106,7 @@
 ## Found while checking
 
 1. **Calculate skips Game and H-Game post-processing** (SteamDB link) **and Hentai's count cleanup** (episode clamp): they run on Replace only — rec: Calculate runs every type's post-processing
-2. **Only Anime post-processes on Add**: Anime Movie, TV Show, Cartoon, Manga wait for Fill, Replace or Calculate — rec: every save runs its type's post-processing, as Anime (touches R5)
+2. **Only Anime post-processes on Add**: Anime Movie, TV Show, Cartoon, Manga wait for Fill, Replace or Calculate — rec: every save runs its type's post-processing, as Anime (touches R6)
 3. **Plain Save skips the local derivations and syncs Add runs**: Anime episode clamp, season, previous-episode counts, seasonal rows; option sync; h-* label sync — stale until Save & Replace or Calculate — rec: local derivations and syncs on every save; only the fetch belongs to Save & Replace
 4. **TV Show Autofill skips Sync: TV Show**: bulk Fill and Replace run it — rec: add it to Autofill, as Cartoon
 5. **Hentai Fill does not clamp episodes**: Replace and Autofill do — rec: clamp in Fill's post-processing

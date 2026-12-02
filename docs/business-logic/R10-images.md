@@ -1,4 +1,4 @@
-# R9. Images
+# R10. Images
 
 ## Where cover files are stored
 
