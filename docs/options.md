@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -83,11 +83,12 @@ types the viewer cannot see is left out
 any session outside `unrestricted` that means no `h_comic_*`, `h_game_*` or
 `hentai_*` keys at all, no `H-Comic`, `H-Game` or `Hentai` in
 `franchise_type`, no `h-comic`, `h-game` or `hentai` in `media_type`, no
-`club` in `person_role`, and none of the three H Genre categories in
-`option_categories`. A vocabulary shared by several gated types
+`club` in `person_role`, and none of the three H Genre categories or the two
+H Game categories in `option_categories` or `tag_categories`. A vocabulary shared by several gated types
 (`h_comic_originality` and `h_comic_usefulness`, which hentai and - for
 usefulness - h-game read too, and the H Genre categories) is served while any
-type it serves is seeable.
+type it serves is seeable; one that serves a single gated type (`H Game
+Genre` and `H Game Theme`, h-game's alone) goes with that type.
 
 | Name | Values (in order) | Used by | `/api/constants` key |
 |---|---|---|---|
@@ -576,12 +577,14 @@ Tier 2 category:
 | `comic_continuity` | Continuity | `Comic Continuity` | comic |
 | `comic_era` | Era | `Comic Era` | comic |
 | `comic_event` | Events | `Comic Event` | comic |
-| `game_genre` | Genre | `Game Genre` | game, h-game |
-| `game_theme` | Theme | `Game Theme` | game, h-game |
+| `game_genre` | Genre | `Game Genre` | game |
+| `game_theme` | Theme | `Game Theme` | game |
 | `game_mode` | Mode | `Game Mode` | game |
 | `combat_mode` | Combat Mode | `Combat Mode` | game |
 | `exclusive_platform` | Exclusive Source | `Exclusive Platform` | game |
 | `game_platform` | Platform | `Game Platform` | game |
+| `h_game_genre` | Genre | `H Game Genre` | h-game |
+| `h_game_theme` | Theme | `H Game Theme` | h-game |
 | `h_genre_plot` | Genre Plot | `H Genre Plot` | h-comic, h-game, hentai |
 | `h_genre_appearance` | Genre Appearance | `H Genre Appearance` | h-comic, h-game, hentai |
 | `h_genre_relation` | Genre Relation | `H Genre Relation` | h-comic, h-game, hentai |
@@ -597,17 +600,43 @@ axis, not one per type - and serve gated types alone, so their **category
 itself is a connection**: every value in `H Genre Plot`, `H Genre Appearance`
 or `H Genre Relation` is hidden from a session that can see none of those
 types, whatever scope rows it has - an unscoped, unused value
-included ([authorization.md](authorization.md#shared-records)). A category
-shared with an ungated type, such as Official Source, keeps the ordinary
-rule: its values are hidden only through their uses and gated scopes - which
-is true of `Game Genre` and `Game Theme` too, since they serve game as well as
-h-game. They have no legacy sheet header; h-comic, h-game and hentai credits
-and tags all surface under their own keys.
+included ([authorization.md](authorization.md#shared-records)). They have no
+legacy sheet header; h-comic and hentai credits and tags all surface under
+their own keys.
+
+**Gated and ungated vocabularies are separate.** No tag field's category
+serves a gated type and an ungated one at once, with the one deliberate
+exception of `Platform` (below), so a gated entry never shares a genre or
+theme value, its usage count or its picker with an ungated one. h-game's genre and theme are therefore their own
+fields, `h_game_genre` and `h_game_theme`, reading the gated categories
+`H Game Genre` and `H Game Theme`, while `game_genre` and `game_theme` read
+`Game Genre` and `Game Theme` and serve game alone. The two H Game categories
+serve h-game alone, so they too are a connection of every value in them: a
+value is hidden from a session that cannot see h-game whatever its scopes or
+uses, and both categories are left out of `/api/constants` for such a session
+(`gated_tag_categories` and `hidden_option_categories` in
+`app/services/rbac/gated_types.py`, both derived from `TAG_FIELDS`, so
+nothing else declares the two as gated). They carry **no aliases**: a gated
+type's vocabulary is hand-entered, so IGDB fills neither field on an h-game
+and no source value ever creates or tags one of their values (the alias axis
+under [Tier 2](#tier-2-system-options); neither is in `ALIAS_CATEGORIES`).
+DLsite, the h-game's other source, writes no genre either. A fresh database starts both empty - nothing seeds
+them, as nothing seeds the three H Genre categories. Their sheet header and
+API attribute are their keys, `h_game_genre` and `h_game_theme`; Pull also
+reads an older H-Game tab's `game_genre` and `game_theme` columns into them
+(`OLDER_SHEET_HEADERS`), so a sheet backed up while h-game still used game's
+vocabularies restores its genres into the H categories
+([google-sheets.md](external-sources/google-sheets.md)).
+
+`Platform` is the exception that keeps the ordinary rule. It serves h-comic's
+`original_source` beside ungated types' fields and access rows, so its
+category is not a connection: a value is hidden only through its uses and its
+gated scopes.
 
 The five game fields mirror IGDB's own four fields plus one that is not an
 IGDB field: genre, theme, mode and platform carry `system_option_alias` rows
 against source `igdb`, while combat mode (PvE / PvP) is hand-entered and
-alias-free. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
+alias-free. All five serve game alone. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
 has no `game` rows at all**, by design: games never had legacy comma-joined
 columns, so every game credit and tag surfaces under its own key, in the API
 and in the sheet alike.
@@ -642,9 +671,9 @@ legacy sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
 [data-model.md](data-model.md#virtual-fields-on-media-entries).
 
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
-`Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Genre Plot`,
-`H Genre Appearance`, `H Genre Relation`, `Character Appearance` and
-`Character Trait` — the subset of the categories below that the admin Add /
+`Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Game Genre`,
+`H Game Theme`, `H Genre Plot`, `H Genre Appearance`, `H Genre Relation`,
+`Character Appearance` and `Character Trait` — the subset of the categories below that the admin Add /
 Modify / Delete pages offer under their **Tags** sub-tab instead of
 **Options**. The split is navigation only: every sub-tab is the same form
 over the same `system_option` rows, and nothing in the data or the API marks
@@ -653,11 +682,12 @@ category here is that its values read as tags *on* the work or the character
 they are attached to, while `Platform` and the Comic vocabularies name an
 outside party and `Game Mode`, `Combat Mode`, `Game Platform` and `Exclusive
 Platform` say how or where a game is played. A new category is therefore not
-automatically a tag. The three H Genre categories are withheld from
-`tag_categories` as from `option_categories` for a session that can see none
-of the types they serve. The Tags sub-tab's picker reads its categories under
-four headings - **Tags**, **Game**, **H Genre** and **Character** - the
-`TIER2_GROUPS` they belong to.
+automatically a tag. The two H Game and the three H Genre categories are
+withheld from `tag_categories` as from `option_categories` for a session that
+can see none of the types they serve - h-game alone for the H Game two. The
+Tags sub-tab's picker reads its categories under five headings - **Tags**,
+**Game**, **H Game**, **H Genre** and **Character** - the `TIER2_GROUPS` they
+belong to.
 
 `COMMON_OPTION_CATEGORIES` (`app/utils/credit_roles.py`, served as
 `/api/constants` `common_option_categories`): the **common options**, which
@@ -810,12 +840,14 @@ ones in `OPTION_CATEGORIES`:
 | `Comic Continuity` | comic | tag field `comic_continuity` |
 | `Comic Era` | comic | tag field `comic_era` |
 | `Comic Event` | comic | tag field `comic_event` |
-| `Game Genre` | game, h-game | tag field `game_genre`; 23 Chinese values seeded by `g1a2m3e4s5`, each with an IGDB alias |
-| `Game Theme` | game, h-game | tag field `game_theme`; 20 seeded values, each with an IGDB alias |
+| `Game Genre` | game | tag field `game_genre`; 23 Chinese values seeded by `g1a2m3e4s5`, each with an IGDB alias. Serves game alone - no value carries an `h-game` scope (`h1g2genrthm3` moves an existing database's h-game values to `H Game Genre`) |
+| `Game Theme` | game | tag field `game_theme`; 20 seeded values, each with an IGDB alias. Serves game alone, as `Game Genre` |
 | `Game Mode` | game | tag field `game_mode`; 5 seeded values, each with an IGDB alias |
 | `Combat Mode` | game | tag field `combat_mode`; `PvE` and `PvP`, seeded **without** aliases - it is not an IGDB field |
 | `Exclusive Platform` | game | tag field `exclusive_platform`, a game's Exclusive Source: `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, the main-platform order of `Game Platform` without `Browser` (`EXCLUSIVE_PLATFORMS`, seeded by `seed_exclusive_platforms`; `g1m2ainplat3` gives an existing database the same order). The Game form's single choice offers them in that order. Single-valued - the form offers one or none. Not anime's `exclusive_source`, which draws from Platform and must match a main access row |
 | `Game Platform` | game | tag field `game_platform`; six **main platforms** (families) - `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, `Browser` - offered first, then every **specific platform** (console) under its short name (`PS5`, `Switch`, …), grouped by family in the same order; the list is under [Game Platform: families and consoles](#game-platform-families-and-consoles). A console brings its family on every write, and a game stores its main platforms first. Brand names, so English rather than Chinese |
+| `H Game Genre` | h-game | tag field `h_game_genre`; gated, so hidden whole from a session that cannot see h-game. Hand-entered and alias-free: no source fills it, and a value typed into the H-Game form creates itself. A fresh database ships it empty; `h1g2genrthm3` fills an existing one with every `Game Genre` value h-game was offered or tagged with |
+| `H Game Theme` | h-game | tag field `h_game_theme`; as `H Game Genre`, from `Game Theme` |
 | `H Genre Plot` | h-comic, h-game, hentai | tag field `h_genre_plot`; admin-managed, ships empty |
 | `H Genre Appearance` | h-comic, h-game, hentai | tag field `h_genre_appearance`; admin-managed, ships empty |
 | `H Genre Relation` | h-comic, h-game, hentai | tag field `h_genre_relation`; admin-managed, ships empty |
@@ -943,8 +975,10 @@ value}` pairs, which `PUT` replaces wholesale like scopes and usages.
 
 **Only four categories may carry aliases**: `Game Genre`, `Game Theme`,
 `Game Mode` and `Game Platform` — exactly the four IGDB fields
-`autofill_game_from_igdb` resolves — listed in `ALIAS_CATEGORIES`
-(`app/utils/source_fields.py`). An alias on any other category is a 422. The
+`autofill_game_from_igdb` resolves, all four game's alone — listed in `ALIAS_CATEGORIES`
+(`app/utils/source_fields.py`). An alias on any other category is a 422,
+`H Game Genre` and `H Game Theme` included: a gated type's vocabulary is
+hand-entered, so the IGDB fill on an h-game resolves nothing. The
 list is code rather than an admin setting because an alias is only useful where
 a pipeline asks for one; opening a category means teaching a pipeline to read
 it. Left open, an admin could attach `Shooter` to a `Genre Main` row and watch

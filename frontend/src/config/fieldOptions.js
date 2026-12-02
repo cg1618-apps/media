@@ -489,6 +489,9 @@ export const OPTION_CATEGORIES = [
   "Game Mode",
   "Combat Mode",
   "Game Platform",
+  // h-game's genre and theme: gated, separate from game's two.
+  "H Game Genre",
+  "H Game Theme",
   "H Genre Plot",
   "H Genre Appearance",
   "H Genre Relation",
@@ -524,6 +527,9 @@ export const TAG_CATEGORIES = [
   "Label",
   "Game Genre",
   "Game Theme",
+  // Gated: withheld by /api/constants from a session that cannot see h-game.
+  "H Game Genre",
+  "H Game Theme",
   // Gated: withheld by /api/constants from a session that sees none of
   // h-comic, h-game and hentai.
   "H Genre Plot",

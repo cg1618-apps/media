@@ -688,8 +688,10 @@ of the highlight groups, as on h-comic; every h-game takes one.
 `display_name` (CN → EN → Alt → Roman → JP), `public_id`, `base_game`
 (`GameRef`), `copies` (the acting user's own) and the derived `ownership`,
 `content_labels`, `sources`, `credit_refs`, `studio_refs` and the link fields
-`studio`, `game_genre`, `game_theme`, `h_genre_plot`, `h_genre_appearance`,
-`h_genre_relation`.
+`studio`, `h_game_genre`, `h_game_theme`, `h_genre_plot`, `h_genre_appearance`,
+`h_genre_relation`. `h_game_genre` and `h_game_theme` are h-game's own gated
+vocabularies (`H Game Genre`, `H Game Theme`), written through the credits
+endpoint under the same keys and never filled by a pipeline.
 
 ---
 
@@ -1639,7 +1641,9 @@ hentai alone, the five `h_game_*` keys h-game alone, the other two
 `H-Game` or `Hentai` and `media_type` includes `h-comic`, `h-game` or
 `hentai` only for a session that can see that type; for anyone else the
 type's person roles (`club`) and the categories serving gated types only (the
-H Genre categories, once no type they serve is seeable) are left out too
+H Genre categories, once no type they serve is seeable, and `H Game Genre`
+and `H Game Theme` with h-game) are left out of `option_categories` and
+`tag_categories` too
 ([authorization.md](authorization.md#what-a-narrow-session-is-not-told)). The last five are for
 the admin forms:
 `person_role` is derived from `CREDIT_ROLES` in `app/utils/credit_roles.py`
@@ -1733,7 +1737,9 @@ editor cannot see.
 `OPTION_USAGES`, and each alias `source` must be `ALIAS_SOURCES`
 (`app/utils/source_fields.py` — `igdb` today). A non-empty `aliases` list is
 rejected unless `category` is in `ALIAS_CATEGORIES` (`Game Genre`, `Game
-Theme`, `Game Mode`, `Game Platform` — the four IGDB fields Fill resolves) —
+Theme`, `Game Mode`, `Game Platform` — the four IGDB fields Fill resolves,
+all four game's alone; `H Game Genre` and `H Game Theme` are refused like
+any other) —
 the category itself saves fine, only its alias rows are refused. A non-empty
 `usages` list is refused the same way unless `category` is in
 `USAGE_CATEGORIES` (`Platform` alone). There is no
@@ -2618,7 +2624,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/fill/book`        | Fill missing metadata for all books from Tenrai, or from Open Library for a book with no MAL link. Streams SSE progress. |
 | `POST` | `/fill/comic`       | Fill missing volume label, release year, issue total, credits and cover for every comic with a `comicvine_id` and a blank column, from Comic Vine; stops when the hourly budget is spent and reports how many were left. Then options extraction. Not part of Fill All. Streams SSE progress. |
 | `POST` | `/fill/h-comic`     | Fill `serialization_status`, `release_date`, `end_date`, the cover and - on a finished (`完結`) KR entry - `ch_total` from Tenrai's manga record, for every h-comic with a MAL id that is missing one of them. All fill-only, 1 s between entries; then `run_sync_h_comic` (region clears over the whole table) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
-| `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns, the `studio` credit, `game_genre` / `game_theme`), Steam (prices, achievements; the earned count only where empty) and HowLongToBeat (the link, and the three times only where empty; an entry whose search missed is skipped), then `run_sync_game` and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
+| `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns and the `studio` credit; no tag - the genre and theme are hand-entered), Steam (prices, achievements; the earned count only where empty) and HowLongToBeat (the link, and the three times only where empty; an entry whose search missed is skipped), then `run_sync_game` and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/hentai`      | Fill `airing_status`, `release_date`, `ep_total` and the cover (plus the Official site / Twitter reference rows) from Tenrai for every hentai with a MAL id that is missing one of the four, fill-only, 1 s between entries; then `run_sync_hentai` (system options) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/studio`      | Fill missing logo, MAL link, founding date, Japanese name and website for every studio that has a MAL id, from Tenrai's producers endpoint. Fill-only; there is no `/replace/studio`. Streams SSE progress. |
 | `POST` | `/fill/person-mal`  | Fill missing photo, MAL link, English, Japanese and alternate names for every person that has a MAL id, whatever their role, from Tenrai's people endpoint. Fill-only; there is no `/replace/person-mal`. Part of Fill All, before `person-tmdb`. Streams SSE progress. |

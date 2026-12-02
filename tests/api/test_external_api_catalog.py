@@ -244,6 +244,29 @@ def test_fill_writes_steams_progress_only_when_empty(key):
             assert "Fill writes it only when empty" in write.note, (key, write.field)
 
 
+def test_igdb_tags_an_h_game_with_nothing():
+    """An h-game's genre and theme are hand-entered gated vocabularies with no
+    aliases: the h-game IGDB block declares them never written, and declares
+    no tag write at all. Game's block is the mirror, still alias-resolving
+    both."""
+    igdb = {
+        key: next(
+            b
+            for b in next(c for c in EXTERNAL_APIS if c.key == key).sources
+            if b.source == "igdb"
+        )
+        for key in ("game", "h-game")
+    }
+    h_game = {w.field: w for w in igdb["h-game"].writes}
+    for field in ("h_game_genre", "h_game_theme"):
+        assert h_game[field].rule == "never", field
+    assert "game_genre" not in h_game and "game_theme" not in h_game
+    assert not [w for w in igdb["h-game"].writes if w.target == "tag" and w.rule != "never"]
+    game = {w.field: w for w in igdb["game"].writes}
+    for field in ("game_genre", "game_theme"):
+        assert (game[field].target, game[field].rule) == ("tag", "if-absent")
+
+
 def test_studio_is_fill_only_everywhere():
     studio = next(c for c in EXTERNAL_APIS if c.key == "studio")
     assert all(w.rule != "overwrite" for _b, w in _writes(studio))

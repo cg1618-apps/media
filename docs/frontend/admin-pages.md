@@ -589,7 +589,7 @@ counts.
 | Studio (anime, anime-movie, game, h-game, hentai), manga's Anime Studio | `/api/studio/`, every studio | studio credits on entries of the type — anime for manga's Anime Studio, since it names the adaptation's studio |
 | Distributor / Publisher | `/api/publisher/?scope=<type>` (only publishers whose scope names the type) | publisher credits on the type |
 | Director, Producer, Music / Composer, and every other person field | `/api/person/?role=&scope=<type>` | credits **in that role** on the type |
-| Genre Main, Genre Sub, Label, Game Genre, the three H genres | `/api/options/`, by category | `media_tag` rows on the type, any field |
+| Genre Main, Genre Sub, Label, Game Genre, H Game Genre, the three H genres | `/api/options/`, by category | `media_tag` rows on the type, any field |
 | Every other vocabulary (platforms, imprints, themes …) | `/api/options/`, by category | unchanged: the vocabulary's own `sort_order`, which an admin curates |
 
 **A studio field scopes its empty box.** Before anything is typed it offers
@@ -997,7 +997,12 @@ Endings** and **All CG**, the flags; Information - Main / Remake, game type,
 base game, release status, release date, current patch, the three HLTB tiers,
 **play style**, series number, **Language** (one choice) and **Platform**
 (`ChoiceChips`: where it is sold; not Game's hardware Platform tag, and never
-filled from IGDB); **Genres** - Genre and Theme scoped to `h-game` and the
+filled from IGDB); **Genres** - **Genre** (`h_game_genre`) and **Theme**
+(`h_game_theme`), drawn from the gated `H Game Genre` and `H Game Theme`
+vocabularies - h-game's own, not game's `Game Genre` / `Game Theme`, and
+hand-entered: no source fills them, and a value typed that the vocabulary
+lacks is created on save - and the three H Genre fields, all five tags
+scoped to `h-game`; the Genres section's tag replace covers Genre and the
 three H Genre fields; **Presentation** - art style, H 演出 art style, H
 演出形式, dialogue audio and sound effect, each a `ChoiceChips` list with None
 (`[]`) and Unknown (`null`) as separate answers; one credit, the
@@ -1179,7 +1184,8 @@ category away from Platform is dropped rather than refused.
 The alias picker appears **only for the categories in `ALIAS_CATEGORIES`** — Game
 Genre, Game Theme, Game Mode, Game Platform (`forms/AliasPicker.jsx`, mirroring
 `app/utils/source_fields.py`; see [../options.md](../options.md) for why the
-list is code). Hidden rather than disabled: unlike the multi-value case below,
+list is code). `H Game Genre` and `H Game Theme` are not among them: a gated
+vocabulary is hand-entered and carries no aliases. Hidden rather than disabled: unlike the multi-value case below,
 nothing the admin does to this form would make it apply. It **is** disabled,
 and explained, while more than one option value is being added — the form
 creates N values at once and an alias belongs to one value, not to the
@@ -1218,10 +1224,12 @@ arranges its categories with `groupTier2Categories` (`lib/optionsPageGroups.js`,
 see [/options](#options-systemoptionsjsx)) into `<optgroup>`s, with unclaimed
 categories under **Other**; a list that yields a single section renders flat
 rather than under one heading over every option. The Tags sub-tab's picker
-reads as four groups: **Tags** (`Genre Main`, `Genre Sub`, `Label`), **Game**
-(`Game Genre`, `Game Theme`), **H Genre** (the three gated H Genre
-categories, offered only to a session that can see a type they serve) and
-**Character** (`Character Appearance`, `Character Trait`). The Common Options sub-tab's picker
+reads as five groups: **Tags** (`Genre Main`, `Genre Sub`, `Label`), **Game**
+(`Game Genre`, `Game Theme`, game's alone), **H Game** (`H Game Genre`,
+`H Game Theme`, h-game's gated genre and theme, offered only to a session
+that can see h-game), **H Genre** (the three gated H Genre categories,
+offered only to a session that can see a type they serve) and **Character**
+(`Character Appearance`, `Character Trait`). The Common Options sub-tab's picker
 reads as four groups: **Note Suggestion** (the seven game guide
 categories), **Music** (`Song Type`, `Song Source`), **Needs Work**
 (`Needs Work Note`) and **Studio & Publisher** (`Country`). The sub-tab's
@@ -1917,7 +1925,7 @@ vocabularies in Game. The three category lists (`option_categories`,
 `tag_categories`, `common_option_categories`, `TIER1_HIDDEN_KEYS`) are not
 shown: the split of tiers 2-4 already is what they say. Entities is drawn
 whatever `/api/constants` serves. Tiers 2-4 (`TIER2_GROUPS`, keyed by
-`system_option.category`) read as Tags, Game, **H Genre**, Comic, Source &
+`system_option.category`) read as Tags, Game, **H Game**, **H Genre**, Comic, Source &
 Platform, **Character**, then the common options' **Note Suggestion**,
 **Music**, **Needs Work** and **Studio & Publisher** - each tier showing the
 groups whose categories it holds. Publishers and distributors are not among

@@ -107,10 +107,11 @@ def test_serves_the_tag_categories_as_a_subset_of_option_categories(client):
     assert set(TAG_CATEGORIES) <= set(OPTION_CATEGORIES)
 
     body = client.get("/api/constants").json()
-    # The anonymous session sees no gated type, so the three H Genre tag
-    # categories are withheld; the unrestricted test below gets all of them.
+    # The anonymous session sees no gated type, so the three H Genre and two
+    # H Game tag categories are withheld; the unrestricted test below gets
+    # all of them.
     assert body["tag_categories"] == [
-        c for c in TAG_CATEGORIES if not c.startswith("H Genre")
+        c for c in TAG_CATEGORIES if not c.startswith(("H Genre", "H Game"))
     ]
     assert set(body["tag_categories"]) <= set(body["option_categories"])
     assert "Label" in body["tag_categories"]
@@ -156,6 +157,8 @@ def test_serves_the_h_comic_vocabularies_to_unrestricted(owner_client):
     assert "h-comic" in body["media_type"]
     assert "club" in body["person_role"]
     assert "H Genre Plot" in body["option_categories"]
+    assert "H Game Genre" in body["option_categories"]
+    assert "H Game Theme" in body["option_categories"]
     from app.utils.credit_roles import TAG_CATEGORIES
 
     assert body["tag_categories"] == list(TAG_CATEGORIES)
@@ -182,10 +185,17 @@ def test_a_session_that_cannot_see_h_comic_is_not_told_it_exists(client, db_sess
     assert "H-Comic" not in body["franchise_type"]
     assert "h-comic" not in body["media_type"]
     assert "club" not in body["person_role"]
-    for category in ("H Genre Plot", "H Genre Appearance", "H Genre Relation"):
+    for category in (
+        "H Genre Plot",
+        "H Genre Appearance",
+        "H Genre Relation",
+        "H Game Genre",
+        "H Game Theme",
+    ):
         assert category not in body["option_categories"]
         assert category not in body["tag_categories"]
     assert "Game Genre" in body["tag_categories"]
+    assert "Game Theme" in body["tag_categories"]
     # Everything else is untouched.
     assert "Game" in body["franchise_type"]
     assert "illustrator" in body["person_role"]

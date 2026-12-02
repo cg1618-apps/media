@@ -1418,9 +1418,11 @@ def autofill_game_from_igdb(game, db: Session, *, cover: bool = True) -> None:
 
     One function for both tables: the credits, tags and cover are written
     under the entry's own media type, a tag or credit whose scope does not
-    include that type is skipped (an h-game takes studio, genre and theme -
-    no publisher, mode or platform), and the DLC parent is looked up in the
-    entry's own table.
+    include that type is skipped (an h-game takes the studio and no tag - no
+    publisher, and no genre, theme, mode or platform: game_genre and
+    game_theme serve game alone, and h-game's own h_game_genre and
+    h_game_theme are gated vocabularies with no aliases, hand-entered), and
+    the DLC parent is looked up in the entry's own table.
 
     Fill-only throughout: nothing already set by the admin is replaced. That
     includes game_name_en, which is the entry's identity and often a deliberate

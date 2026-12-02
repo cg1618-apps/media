@@ -16,6 +16,7 @@ export const APPEARANCE_ORDERED_CATEGORIES = new Set([
   "Genre Sub",
   "Label",
   "Game Genre",
+  "H Game Genre",
   "H Genre Plot",
   "H Genre Appearance",
   "H Genre Relation",

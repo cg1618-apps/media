@@ -220,6 +220,22 @@ def test_the_h_genre_categories_are_gated_by_both_types():
     assert "H Genre Plot" in hidden_option_categories(frozenset({"hentai", "h-comic", "h-game"}))
 
 
+def test_the_h_game_genre_and_theme_categories_are_gated_by_h_game_alone():
+    from app.services.rbac.gated_types import gated_tag_categories, hidden_option_categories
+
+    served = gated_tag_categories()
+    for category in ("H Game Genre", "H Game Theme"):
+        assert served[category] == frozenset({"h-game"})
+        assert category in hidden_option_categories(frozenset({"h-game"}))
+        assert category not in hidden_option_categories(frozenset({"hentai", "h-comic"}))
+    # The mirror: game's own genre and theme serve an ungated type.
+    for category in ("Game Genre", "Game Theme"):
+        assert category not in served
+        assert category not in hidden_option_categories(
+            frozenset({"hentai", "h-comic", "h-game"})
+        )
+
+
 # ---------------------------------------------------------------------------
 # /api/constants
 # ---------------------------------------------------------------------------

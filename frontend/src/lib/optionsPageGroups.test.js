@@ -199,6 +199,8 @@ const CATEGORIES = [
   "Genre Main",
   "Genre Sub",
   "Geography Group",
+  "H Game Genre",
+  "H Game Theme",
   "H Genre Appearance",
   "H Genre Plot",
   "H Genre Relation",
@@ -227,6 +229,15 @@ describe("groupTier2Categories", () => {
   it("claims every category the server declares, so none falls into Other", () => {
     const titles = groupTier2Categories(CATEGORIES).map((s) => s.title);
     expect(titles).not.toContain(UNGROUPED_TITLE);
+  });
+
+  it("reads h-game's two gated vocabularies together, apart from game's", () => {
+    const groups = groupTier2Categories(CATEGORIES);
+    const hGame = groups.find((s) => s.title === "H Game");
+    expect(hGame.categories).toEqual(["H Game Genre", "H Game Theme"]);
+    const game = groups.find((s) => s.title === "Game");
+    expect(game.categories).not.toContain("H Game Genre");
+    expect(game.categories).toContain("Game Genre");
   });
 
   it("reads the three gated H Genre vocabularies together", () => {

@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-01
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -1148,11 +1148,15 @@ A connection is one of three kinds:
   it, so no row is needed: every value of `H Genre Plot`, `H Genre
   Appearance` and `H Genre Relation` - shared by h-comic, h-game and hentai -
   is hidden from a session that can see none of them, even with no scope row
-  and no use. A session that sees one of them keeps the categories. A category
-  shared with an ungated type (Official Source; Game Genre and Game Theme,
-  which serve game as well as h-game) is not a connection, and its values
-  follow the two rules above: a game genre used only by an h-game is hidden
-  through that appearance, an unused one stays visible.
+  and no use. A session that sees one of them keeps the categories. The same
+  holds of `H Game Genre` and `H Game Theme`, h-game's genre and theme, which
+  serve h-game alone: every value is hidden from a session that cannot see
+  h-game. A category shared with an ungated type (Platform, through h-comic's
+  `original_source`) is not a connection, and its values follow the two rules
+  above: a value used only by a gated entry is hidden through that
+  appearance, an unused one stays visible. `Game Genre` and `Game Theme`
+  serve game alone, so no gated entry is ever tagged with one of their
+  values.
 
 **Club membership is not a connection.** `person_membership` never makes a
 hidden club or artist visible. A visible club's `/members` omits the members
@@ -1285,7 +1289,7 @@ a second gated type needs no edit to them:
 
 | Surface | Left out |
 |---|---|
-| `GET /api/constants` | a vocabulary serving only hidden gated types (`TYPE_ONLY_VOCABULARIES`: `h_comic_region` and `h_comic_animation_status` with h-comic, the `h_game_*` keys with h-game, `hentai_source_material` with hentai, `h_comic_originality` only when h-comic and hentai are both hidden, `h_comic_usefulness` only when h-comic, h-game and hentai all are), its key from `media_type`, a franchise type stamped only for it from `franchise_type` (`H-Comic`, `H-Game`, `Hentai`), a person role scoped only to hidden types from `person_role` (`club`), a category serving only hidden types from `option_categories` / `tag_categories` (the H Genre categories, when every type they serve is hidden) |
+| `GET /api/constants` | a vocabulary serving only hidden gated types (`TYPE_ONLY_VOCABULARIES`: `h_comic_region` and `h_comic_animation_status` with h-comic, the `h_game_*` keys with h-game, `hentai_source_material` with hentai, `h_comic_originality` only when h-comic and hentai are both hidden, `h_comic_usefulness` only when h-comic, h-game and hentai all are), its key from `media_type`, a franchise type stamped only for it from `franchise_type` (`H-Comic`, `H-Game`, `Hentai`), a person role scoped only to hidden types from `person_role` (`club`), a category serving only hidden types from `option_categories` / `tag_categories` (the H Genre categories, when every type they serve is hidden; `H Game Genre` and `H Game Theme` with h-game) |
 | `GET /api/person/role-scopes`, `/role-counts` | the gated type from every role's scopes, and a role scoped only to it (`club`) entirely |
 | `GET /api/notes/sections?owner_type=h-comic` (or `h-game`, `hentai`) | the whole answer: 400, as for an unknown owner type. No other owner type lists `h_comic_highlights` / `h_game_highlights` |
 | `GET /api/auth/me` | the type from `visible_gated_types` |
@@ -2153,7 +2157,7 @@ matters is enforced server-side.
 | `tests/api/test_franchise_families.py` | the restricted family: `"Anime, Hentai"` and `"Anime, H-Game"` refused on every write path and `"H-Comic, Hentai"` and `"H-Comic, Hentai, H-Game"` accepted, a franchise holding a hentai not retyped mainstream, both gated labels on an `H-Comic, Hentai` franchise and neither removable, all three on an `H-Comic, Hentai, H-Game` one, an h-comic and its hentai resolving to one franchise, a mainstream entry matching no restricted franchise |
 | `tests/unit/test_search_gated_buckets.py` | every gated type's `SearchBuckets` field defaults to absent, so a new gated type cannot put its key back |
 | `tests/api/test_h_game_entries.py` | h-game: CRUD and the vocabularies (422 on create, update and the tracker PATCH), the DLC chain, purchase records on h-game and still on game, the `h-game` label stamped on every write path and refused removal (422) and deletion (no route), guest / `normal` / `borderline` 404 while `unrestricted` sees it, the restricted family: an h-game refused from a `Game` or `Anime` franchise both ways, by name and by id, and `"Anime, H-Game"` refused, each mirrored by an h-game accepted into an `H-Game`, `H-Comic` or `Hentai` franchise, by name and by id, and by `"H-Comic, Hentai, H-Game"` accepted with all three labels |
-| `tests/api/test_h_game_shared_records.py` | a studio, a game genre and an H Genre value connected only to h-game are hidden; an unused game genre stays visible; the notes registry, `/api/constants` and the external-API catalogue leave h-game out for a narrow session, with the `unrestricted` mirror |
+| `tests/api/test_h_game_shared_records.py` | a studio, an H Game Genre or H Game Theme value and an H Genre value connected only to h-game are hidden, and an unused H Game value is hidden too; an unused game genre stays visible; the notes registry, `/api/constants` and the external-API catalogue leave h-game out for a narrow session, with the `unrestricted` mirror |
 | `tests/api/test_h_comic_shared_records.py` | people in every h-comic role, a club with no credit, characters and vocabulary values connected only to h-comic are hidden; club membership filters hidden members and reveals nobody |
 | `tests/api/test_visibility.py` | label hiding on lists/detail — asserts on `response.text` so an id cannot leak through any field |
 | `tests/api/test_visibility_aggregates.py` | quotes, memes, credits, notes, plan, relations, orders, person counts |

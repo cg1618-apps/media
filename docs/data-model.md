@@ -932,8 +932,12 @@ Constraints and wiring, as for every entry table: composite FK `fk_h_game_media`
 `ck_h_game_not_self_parent`.
 
 Virtual: `play_next`, `to_replay`, `display_name`, `base_game`,
-`copies`, `ownership`, and the `studio` / `game_genre` / `game_theme` /
-`h_genre_plot` / `h_genre_appearance` / `h_genre_relation` link fields.
+`copies`, `ownership`, and the `studio` / `h_game_genre` / `h_game_theme` /
+`h_genre_plot` / `h_genre_appearance` / `h_genre_relation` link fields. The
+genre and theme are h-game's own gated vocabularies, `H Game Genre` and
+`H Game Theme` - not game's `game_genre` / `game_theme`, which serve game
+alone - hand-entered and never filled from IGDB
+([options.md](options.md#credit-roles-and-tag-fields-apputilscredit_rolespy)).
 Personal columns: `playing_status`, `my_rating`, `usefulness`, `completed_at`
 on [`user_media_list`](#user_media_list).
 
@@ -1797,7 +1801,7 @@ rather than category because one category can back several fields.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `field` | String | no | | One of TAG_FIELD_KEYS, indexed |
+| `field` | String | no | | One of TAG_FIELD_KEYS, indexed. The field fixes the category the option comes from (`TagField.category`) and so the vocabulary: an h-game's genre is `h_game_genre` on an `H Game Genre` value, a game's is `game_genre` on a `Game Genre` one, and no field serves both |
 | `option_id` | UUID | no | | FK `system_option.system_id` ON DELETE CASCADE, indexed |
 | `position` | Integer | no | `0` | |
 | `created_at` | DateTime | yes | now | |

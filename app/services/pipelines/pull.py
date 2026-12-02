@@ -129,6 +129,7 @@ from app.utils.constants import MUSIC_STATUSES
 from app.utils.credit_roles import (
     CREDIT_ROLES,
     credit_roles_for,
+    older_sheet_headers,
     sheet_column_for,
     tag_fields_for,
 )
@@ -662,6 +663,31 @@ RETIRED_HEADERS: dict[str, frozenset[str]] = {
 }
 
 
+# (option category, scope) pairs a System Option Scope row of an older sheet
+# may carry and that no longer mean anything. Game Genre and Game Theme served
+# h-game as well as game until h-game's genres and themes became the gated H
+# Game Genre and H Game Theme vocabularies, so a sheet backed up before the
+# split scopes the values h-game used to h-game. Restoring those rows would
+# offer game's genres on h-game again, beside its own; the row is skipped
+# instead. The value itself, its game scope and its aliases restore as usual,
+# and the H-Game tab's older genre and theme columns land in the H categories
+# (OLDER_SHEET_HEADERS in app/utils/credit_roles.py).
+RETIRED_OPTION_SCOPES: frozenset[tuple[str, str]] = frozenset(
+    {("Game Genre", "h-game"), ("Game Theme", "h-game")}
+)
+
+
+def _is_retired_option_scope(db: Session, row: dict) -> bool:
+    """Whether a System Option Scope row, its option_id already local, is one
+    RETIRED_OPTION_SCOPES names."""
+    option_id = row.get("option_id")
+    scope = row.get("scope")
+    if option_id is None or scope is None:
+        return False
+    option = db.get(SystemOption, option_id)
+    return option is not None and (option.category, scope) in RETIRED_OPTION_SCOPES
+
+
 def unexpected_headers(tab_name: str, headers: list) -> list[str]:
     """
     The sheet headers this tab can neither store nor explain, in sheet order.
@@ -699,6 +725,7 @@ def unexpected_headers(tab_name: str, headers: list) -> list[str]:
             known.add(sheet_column_for(media_type, role.key))
         for field in tag_fields_for(media_type):
             known.add(sheet_column_for(media_type, field.key))
+            known.update(older_sheet_headers(media_type, field.key))
     if TAB_BY_NAME[tab_name].character_tags:
         known.update(character_tag_sheet_headers())
 
@@ -1758,9 +1785,17 @@ def execute_pull_specific(
                     pending_credits.append((role.key, raw_header_dict[header]))
             for field in tag_fields_for(media_type):
                 header = sheet_column_for(media_type, field.key)
-                clean_header_dict.pop(header, None)
-                if header in raw_header_dict:
-                    pending_tags.append((field.key, raw_header_dict[header]))
+                older = older_sheet_headers(media_type, field.key)
+                for name in (header, *older):
+                    clean_header_dict.pop(name, None)
+                # The current header wins; an older sheet's header is read
+                # only when the current one is absent (OLDER_SHEET_HEADERS).
+                present = next(
+                    (name for name in (header, *older) if name in raw_header_dict),
+                    None,
+                )
+                if present is not None:
+                    pending_tags.append((field.key, raw_header_dict[present]))
 
         # The Character tab's appearance and trait cells, the same idea. The
         # parser does not carry them, so they are read from the raw row - and
@@ -1807,6 +1842,15 @@ def execute_pull_specific(
                 break
             clean_header_dict[fk_column] = local_ref
         if unresolved_parent:
+            rows_skipped += 1
+            continue
+
+        # An h-game scope on a Game Genre or Game Theme value, from a sheet
+        # older than the split (RETIRED_OPTION_SCOPES). Skipped quietly: it is
+        # the sheet being older than the code, not a fault to report.
+        if tab_name == "System Option Scope" and _is_retired_option_scope(
+            db, clean_header_dict
+        ):
             rows_skipped += 1
             continue
 

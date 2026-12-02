@@ -1126,9 +1126,10 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "Game's fill, generalised over the table, with DLsite in front. "
             "DLsite is keyed on the product id in dlsite_link_jp, else "
             "dlsite_link_tw, and writes the release date, the circle or brand "
-            "as the studio credit, and the cover. IGDB writes the studio "
-            "credit and the genre and theme tags, not the publisher, mode or "
-            "platform; Steam writes prices and achievements, not hours or a "
+            "as the studio credit, and the cover; no genre. IGDB writes the "
+            "studio credit and no tag at all - not the genre or theme, which "
+            "are hand-entered gated vocabularies with no aliases, and not the "
+            "publisher, mode or platform; Steam writes prices and achievements, not hours or a "
             "Metacritic score, which h_game has no column for. Every source "
             "is fill-only for the cover, and they run in the order DLsite, "
             "IGDB (cover held back), Steam, IGDB's cover, Steam's header - so "
@@ -1186,8 +1187,21 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "if-absent",
                         "IGDB's developer; one existing studio or a warning",
                     ),
-                    Write("game_genre", "tag", "if-absent", "alias-resolved"),
-                    Write("game_theme", "tag", "if-absent", "alias-resolved"),
+                    Write(
+                        "h_game_genre",
+                        "tag",
+                        "never",
+                        "hand-entered: H Game Genre is a gated vocabulary with "
+                        "no aliases, so IGDB's genres tag nothing and create "
+                        "no value",
+                    ),
+                    Write(
+                        "h_game_theme",
+                        "tag",
+                        "never",
+                        "hand-entered, as the genre: H Game Theme carries no "
+                        "aliases",
+                    ),
                     Write(
                         "cover_image_file",
                         "image",

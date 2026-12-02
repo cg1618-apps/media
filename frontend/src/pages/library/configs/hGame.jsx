@@ -10,7 +10,7 @@ import { PLAYING_STATUS_GROUP } from "../../../config/statusGroups";
 import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import { releaseScore } from "../../../lib/releaseDate";
 import {
-  gameGenreFilters,
+  hGameGenreFilters,
   hGenreFilters,
   myRatingFilter,
 } from "../../../lib/libraryFilterDefs";
@@ -111,7 +111,7 @@ const H_GAME_LIBRARY_CONFIG = {
     { ...setFilter("usefulness", "Usefulness", "usefulness"), personal: true },
     // Advanced section (FilterPanel draws it collapsed).
     myRatingFilter({ advanced: true }),
-    ...gameGenreFilters(),
+    ...hGameGenreFilters(),
     ...hGenreFilters(),
   ],
 

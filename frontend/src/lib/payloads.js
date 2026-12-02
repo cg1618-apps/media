@@ -162,15 +162,15 @@ const CREDITS_FIELD_MAP = {
       h_genre_relation: "h_genre_relation",
     },
   },
-  // Also new: the developer is its one credit, and it shares game's genre and
-  // theme vocabularies and h-comic's three adult genre ones.
+  // Also new: the developer is its one credit; its genre and theme are its
+  // own gated vocabularies, and it shares h-comic's three adult genre ones.
   "h-game": {
     credits: {
       studio: "studio",
     },
     tags: {
-      game_genre: "game_genre",
-      game_theme: "game_theme",
+      h_game_genre: "h_game_genre",
+      h_game_theme: "h_game_theme",
       h_genre_plot: "h_genre_plot",
       h_genre_appearance: "h_genre_appearance",
       h_genre_relation: "h_genre_relation",
