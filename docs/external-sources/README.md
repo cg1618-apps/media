@@ -80,11 +80,57 @@ a warning.
 
 ## A pick on the Add page
 
-A pick from an Add tab's external search writes the source's id and link only
-where they are blank. A form already linked to another record of that source
-keeps its link and the pick writes nothing, with a warning to clear the link
-first; a form holding one half of the pair (the id or the link) for the
-picked record gets the other half.
+Every Add tab with an external search box links the form to one record of a
+source when the admin picks a result. The rules live in
+`frontend/src/lib/externalPick.js` and are the same for every source - MAL,
+TMDB (which links by IMDb), Open Library, Comic Vine and IGDB, on entries and
+on a person or character.
+
+**A pick fills, it never replaces.** It writes the source's id, its link and
+the result's title into the form's name field, each only where that field is
+blank (`externalPickPatch`). An id, link or name the admin typed, or an
+earlier pick wrote, stays as it is.
+
+**A form already linked to another record refuses the pick.** Before writing
+anything, `pickConflict` compares the form's id and link for that source with
+the picked record:
+
+- A held id that differs from the picked one is a conflict.
+- Otherwise a held link that names a different page is a conflict. Two links
+  name the same page when they are equal after dropping the scheme, `www.`,
+  any query or fragment and trailing slashes, and lower-casing; one may also
+  extend the other by a path segment, so MAL's `.../anime/52991` and
+  `.../anime/52991/Sousou_no_Frieren` are one page.
+
+On a conflict nothing is written - not the id, not the link, not even a blank
+name - and a yellow toast says `Already linked to <source> <held id or link> -
+clear it first to link another.` The admin clears the field and picks again.
+A form holding only one half of the pair for the picked record (the id
+without the link, or the link without the id) is not a conflict: the pick
+fills the blank half.
+
+**Per source, on top of that rule:**
+
+- **MAL** (anime, anime movie, manga, book, `makeMalPick`): after linking it
+  fetches the MAL prefill and fills every field the admin has not filled - a
+  blank field, or one still holding the form's default. A pick refused for a
+  conflict fetches nothing. A prefill answer that arrives after the admin
+  picked something else is dropped.
+- **TMDB** (movie, TV show, cartoon, the person's IMDb picker,
+  `makeTmdbPick`): the picked TMDB result is first resolved to its IMDb id,
+  since these rows are keyed by IMDb, and only then is the conflict check
+  made, against the IMDb id and link (its toast names "IMDb"). A result TMDB
+  has no IMDb id for writes nothing and asks for the IMDb link by hand.
+- **IGDB** (game, h-game, `makeIgdbPick`): after linking it asks
+  `GET /api/<type>/igdb-names/{id}` for the game's Chinese and Japanese names
+  and fills the CN and JP name fields only where blank - see
+  [IGDB](igdb.md). The toast says which of the two it filled.
+- **Person and character MAL picks** (`makeEntityMalPick`): the form holds
+  only the link (the server derives the id). The pick also fills a blank EN
+  name from the search result, turned into western order ("Hanazawa, Kana"
+  becomes "Kana Hanazawa"). For a person it skips the EN name, with a yellow
+  warning, when that would make the person's four names equal another
+  person's, which the database refuses.
 
 ## At a glance
 
