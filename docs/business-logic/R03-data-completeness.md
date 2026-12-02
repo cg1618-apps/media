@@ -1,24 +1,36 @@
 # R3. Data completeness
 
-## Tiers (names may change)
+## Tiers
 
-1. Fully completed
-2. Enough completed
-3. Temporarily completed
-4. Minimum completed
-5. Not completed
+1. Complete
+2. Sufficient
+3. Temporarily complete
+4. Minimum
+5. Incomplete
+
+- Temporarily complete: Manga, Book and Comic only, while the Serialization Status is on-going; the other types have no such tier (it would equal Complete), so their tables leave the column out
+- Temporarily complete and Sufficient are not steps of one another: each needs fields the other doesn't; an entry meeting both shows Temporarily complete; a finished series goes from Sufficient to Complete
+- The tier is always computed, never set by hand
 
 ## Fields each tier needs
 
-- ✓ = the field must be filled (or marked, finding 1) for the entry to reach that tier
-- Temporarily completed: Manga, Book and Comic only, for an on-going series; the other types have no such tier (it would equal Fully), so their tables leave the column out
-- Temporarily and Enough are not steps of one another: each needs fields the other doesn't (finding 4)
+- ✓ = the field must be filled (or marked Does not exist) for the entry to reach that tier
 - A field shown only on some entries (JP / KR region, DLC, a book type): needed only where shown
 - A field no tier needs is not listed; personal data, notes, Restricted Sources left out
 
+## Does not exist mark
+
+- Marks a blank field that has no value and never will (e.g. no MAL page); counts as filled for every tier
+- Set by hand only; typing a value, Fill writing one, or clicking the mark clears it
+- Edit form: a mark button beside each field in the type's table; fields not in the table get none. A marked field shows its mark, greyed, in place of the input (e.g. "MAL Link — does not exist"). The form shows the tier the entry would reach on Save.
+- If the buttons make the form too busy once built: hidden by default behind a toggle that shows them all, or another layout; decided after implementation
+- Control Center: a list of entries short of a tier, each row showing its missing fields with the same mark buttons, to mark without opening each edit page
+- Storage: one field-marks value per entry holding only the marked fields (e.g. `{"mal_link": "does_not_exist"}`); Backup and Pull carry it as one extra column in each type's tab
+- No "Not out yet" mark: Temporarily complete's own column already leaves out what is not out yet (End Date, chapter / volume / issue totals)
+
 ## Fields for Anime
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -55,7 +67,7 @@
 
 ## Fields for Anime Movie
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -84,7 +96,7 @@
 
 ## Fields for Movie
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -107,7 +119,7 @@
 
 ## Fields for TV Show
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -132,7 +144,7 @@
 
 ## Fields for Cartoon
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -156,7 +168,7 @@
 
 ## Fields for Manga
 
-| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
+| Field | Complete | Temporarily complete | Sufficient | Minimum |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -188,7 +200,7 @@
 
 ## Fields for Book
 
-| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
+| Field | Complete | Temporarily complete | Sufficient | Minimum |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -221,7 +233,7 @@
 
 ## Fields for Comic
 
-| Field | Fully completed | Temporarily completed | Enough completed | Minimum completed |
+| Field | Complete | Temporarily complete | Sufficient | Minimum |
 | --- | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ | ✓ |  |
@@ -248,7 +260,7 @@
 
 ## Fields for Game
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -284,7 +296,7 @@
 
 ## Fields for H-Comic
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ |  |  |
@@ -314,7 +326,7 @@
 
 ## Fields for H-Game
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -356,7 +368,7 @@
 
 ## Fields for Hentai
 
-| Field | Fully completed | Enough completed | Minimum completed |
+| Field | Complete | Sufficient | Minimum |
 | --- | --- | --- | --- |
 | Name CN | ✓ | ✓ | ✓ |
 | Name EN | ✓ | ✓ |  |
@@ -380,17 +392,3 @@
 | Main Sources | ✓ | ✓ |  |
 | Reference Sources | ✓ |  |  |
 | MAL Link | ✓ | ✓ | ✓ |
-
-## Found while checking
-
-1. **A blank field cannot say why it is blank**: "not filled yet", "not out yet" and "does not exist" (e.g. no MAL page, never will be) all look the same, so a finished entry is flagged and an on-going entry cannot be told from an unfinished one — rec: a per-field mark on the entry, not a tier field set by hand:
-    - **Does not exist**: counts as filled for every tier; set by hand only
-    - **Not out yet**: rec: drop it. Temporarily completed now has its own column, which already leaves out what is not out yet (End Date, chapter / volume / issue totals), and the other types have no Temporarily tier. Earlier draft: counted as filled for Temporarily only; set by hand or by Fill
-    - Filling the field clears its mark; the tier itself is always computed, never stored by hand
-    - **Edit form** (owner agreed): a mark button ("Does not exist") beside each field listed in the type's table; fields not in the table get no button. A marked field shows its mark, greyed, in place of the input (e.g. "MAL Link — does not exist"). Typing a value, Fill writing one, or clicking the mark clears it. The form shows the tier the entry would reach on Save.
-    - If the buttons make the form too busy once built: hide them by default behind a toggle that shows every mark button, or another layout; decided after implementation
-    - **Control Center**: a list of entries short of a tier, each row showing its missing fields with the same mark buttons, to mark without opening each edit page
-    - **Storage**: one field-marks value per entry holding only the marked fields (e.g. `{"mal_link": "does_not_exist"}`); Backup and Pull carry it as one extra column in each type's tab
-2. **Three existing notions overlap**: Fill's "missing values" test (what Fill fetches), Needs Work marks (by hand, R17), request kind "incomplete data" (R17) — rec: Fill targets records below tier 1; Needs Work and the request kind stay manual, shown beside the tier
-3. **Tier names** — suggested: Complete, Sufficient, Best available, Minimum, Incomplete
-4. **Temporarily and Enough are not ranked**: each needs fields the other doesn't, so a Manga, Book or Comic can meet either or both, and which tier it shows is open — rec: Temporarily applies only while the Serialization Status is on-going; an entry meeting both shows Temporarily; a finished series goes from Enough to Fully

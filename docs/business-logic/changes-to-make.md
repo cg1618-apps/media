@@ -20,6 +20,9 @@
 - [ ] **Duplicate key: more fields must be equal** (R2, `app/services/domain/duplicates.py`): Anime Movie + release type; Movie + main flag (`is_main`), movie type; TV Show + airing type, region; Cartoon + airing type; Manga + region; Book + region, type, version
 - [ ] **Duplicate warning: every type, Add and Modify** (R2): today Add only, Anime / Anime Movie / Movie / TV Show, one name; becomes every name of the record (EN, CN, each Alt piece) against every name of other entries of its type, ignoring case, spaces, punctuation; popup lists the matches with franchise and season; Proceed Anyway or Cancel
 - [ ] **Find Duplicates: more records** (R2, P3): entries and series with no franchise compared (a blank franchise / series counts as equal); collections by any name; characters by any name + a franchise in common through their casts
+- [ ] **Data completeness tier per entry** (R3): computed from the type's field table (Complete, Sufficient, Temporarily complete — Manga, Book, Comic while the Serialization Status is on-going —, Minimum, Incomplete); never set by hand; meeting both Temporarily complete and Sufficient shows Temporarily complete
+- [ ] **Does not exist mark** (R3): per-field mark on an entry, counted as filled; mark button beside each field of the type's table in the edit form (hidden behind a toggle if too busy); edit form shows the tier on Save; Control Center list of entries short of a tier with their missing fields and the same buttons; one field-marks value per entry, carried by Backup / Pull as one column per type tab; typing or Fill writing a value clears it
+- [ ] **Fill picks entries below Complete** (R3, P3): missing-values test = the type's Complete fields, a Does not exist field counting as filled
 
 ## Docs
 

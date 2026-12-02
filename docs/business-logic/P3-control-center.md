@@ -54,6 +54,7 @@
 - Log row status: Success; Partial (some failed); Failed (every tried entry failed, or a crash); Aborted (page left or Force Stop)
 - Fill writes only into blank fields, except MAL rating / rank and AniList scores: overwritten whenever the source has a value (tab A decided: blank only)
 - Pause between entries: 1 s for MAL types and Comic; 0.5 s for Game, H-Game; none for TMDB types
+- Decided (R3): Fill picks an entry only while it is below Complete; its "missing values" test is the type's Complete fields, a field marked Does not exist counting as filled
 
 ## Replace: bulk re-fetch of every linked entry, one type
 
