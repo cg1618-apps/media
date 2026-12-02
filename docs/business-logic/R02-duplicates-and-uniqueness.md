@@ -3,7 +3,21 @@
 ## What the server refuses
 
 - Server: never refuses a duplicate entry, franchise or series name
-- Duplicates the database refuses (unique constraints): same four names on a person, studio or publisher; option value per category; username (ignoring case); role name; option alias per option + source + value (ignoring case, spaces); list row per person and entry; rating row per person and record; game copy per person, game, storefront, format; media relation per pair and kind; related-record pair; cast row per character + identity; voice per person in a cast row; image by checksum; public id per kind
+- Duplicates the database refuses (unique constraints):
+  - Same four names on a person, studio or publisher
+  - Option value per category
+  - Username (ignoring case)
+  - Role name
+  - Option alias per option + source + value (ignoring case, spaces)
+  - List row per person and entry
+  - Rating row per person and record
+  - Game copy per person, game, storefront, format
+  - Media relation per pair and kind
+  - Related-record pair
+  - Cast row per character + identity
+  - Voice per person in a cast row
+  - Image by checksum
+  - Public id per kind
 
 ## What counts as a duplicate
 
