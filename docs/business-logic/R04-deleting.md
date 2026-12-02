@@ -3,8 +3,8 @@
 ## Deleting an entry
 
 - Removes:
-    - Cover file (on disk; its name in `media.cover_image_file`)
     - The entry (`media` + the type's table, e.g. `anime`)
+    - Cover file (on disk; its name in `media.cover_image_file`)
     - Credits (`media_credit`)
     - Tags (`media_tag`)
     - Sources (`media_source`)
