@@ -6,8 +6,8 @@ whole series, franchise or collection. Includes public reads for the Meme page
 and secure administrative CRUD lifecycle.
 
 A meme names its owner with one of four foreign keys - `media_id` for any of
-the nine media types, plus one each for collection, franchise and series -
-because no single FK spans the twelve owner tables. The API still speaks the
+the twelve media types, plus one each for collection, franchise and series -
+because no single FK spans the fifteen owner tables. The API still speaks the
 (owner_type, owner_id) pair, which `_owner_filters` and `_owner_columns`
 translate in one place.
 
@@ -181,7 +181,7 @@ def _get_or_404(db: Session, meme_id: str) -> models.Meme:
 
 
 def _validate_owner_type(owner_type: Optional[str]) -> None:
-    """Ten valid owners: the seven media entries plus the three grouping tiers."""
+    """Fifteen valid owners: the twelve media types plus the three grouping tiers."""
     if owner_type and owner_type not in OWNER_TABLES:
         raise HTTPException(
             status_code=400, detail=f"Unknown owner_type '{owner_type}'."

@@ -42,24 +42,13 @@ class Person(Base, NameFallbackMixin):
     specific one would force a made-up value. Which column a name lands in when
     a writer other than the admin form creates the row is decided by
     name_slot_for in app/utils/name_normalize.py.
+
+    Names are not unique: two people may share all four. Find Duplicates
+    lists such a pair and Merge joins it, as for studios and publishers.
     """
 
     __tablename__ = "person"
     __table_args__ = (
-        # NULLS NOT DISTINCT: three of the four name columns are NULL on a
-        # typical row, and Postgres treats two NULLs as distinct by default -
-        # without this the constraint is INERT and duplicates commit cleanly.
-        # Same lesson as uq_studio_name and uq_media_credit_row, and see
-        # alembic/versions/n1u2l3l4s5n6d_* for the migration that collapsed the
-        # duplicates the inert version already allowed.
-        UniqueConstraint(
-            "name_en",
-            "name_cn",
-            "name_jp",
-            "name_alt",
-            name="uq_person_name",
-            postgresql_nulls_not_distinct=True,
-        ),
         CheckConstraint(
             "num_nonnulls(name_en, name_cn, name_jp, name_alt) >= 1",
             name="ck_person_has_a_name",
@@ -239,8 +228,8 @@ class PersonRole(Base):
     __tablename__ = "person_role"
     __table_args__ = (
         # NULLS NOT DISTINCT: scope is NULL on an unscoped role, and without
-        # it two (person, role, NULL) rows would commit cleanly - the same
-        # lesson as uq_person_name.
+        # it two (person, role, NULL) rows would commit cleanly, because
+        # Postgres treats two NULLs as distinct by default.
         UniqueConstraint(
             "person_id",
             "role",
@@ -366,23 +355,12 @@ class Studio(Base, NameFallbackMixin):
     All four names are nullable and at least one must be set: a studio is
     known by whichever names it is known by, and requiring a specific one
     would force a made-up value. display_name_field picks the one to show;
-    see the display_name property for the fallback when it is NULL.
+    see the display_name property for the fallback when it is NULL. Names are
+    not unique: Find Duplicates and Merge handle two studios sharing them.
     """
 
     __tablename__ = "studio"
     __table_args__ = (
-        # NULLS NOT DISTINCT: three of the four name columns are NULL on a
-        # typical row, and Postgres treats two NULLs as distinct by default -
-        # without this the constraint is INERT and duplicates commit cleanly.
-        # Same lesson as uq_person_name and uq_media_credit_row.
-        UniqueConstraint(
-            "name_en",
-            "name_cn",
-            "name_jp",
-            "name_alt",
-            name="uq_studio_name",
-            postgresql_nulls_not_distinct=True,
-        ),
         CheckConstraint(
             "num_nonnulls(name_en, name_cn, name_jp, name_alt) >= 1",
             name="ck_studio_has_a_name",
@@ -614,22 +592,13 @@ class Publisher(Base, NameFallbackMixin):
 
     Carries no MAL columns: MAL has no record of a games publisher or a
     Taiwanese distributor, so there is nothing to autofill from.
+
+    Names are not unique: Find Duplicates and Merge handle two publishers
+    sharing them.
     """
 
     __tablename__ = "publisher"
     __table_args__ = (
-        # NULLS NOT DISTINCT: three of the four name columns are NULL on a
-        # typical row, and Postgres treats two NULLs as distinct by default -
-        # without this the constraint is INERT and duplicates commit cleanly.
-        # Same lesson as uq_studio_name and uq_person_name.
-        UniqueConstraint(
-            "name_en",
-            "name_cn",
-            "name_jp",
-            "name_alt",
-            name="uq_publisher_name",
-            postgresql_nulls_not_distinct=True,
-        ),
         CheckConstraint(
             "num_nonnulls(name_en, name_cn, name_jp, name_alt) >= 1",
             name="ck_publisher_has_a_name",

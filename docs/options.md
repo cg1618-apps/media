@@ -1045,7 +1045,7 @@ full name IGDB uses. A family is a **main platform** and a console a
 | `Browser` | none - a family alone, aliased `Web browser` |
 
 The first Xbox is `Original Xbox` because `Xbox` is the family's value and
-`uq_system_option_value` allows one per category.
+`uq_system_option_value_normalised` allows one per category.
 
 **Main platforms come first, everywhere a list of platforms is shown.** The
 `sort_order` the seed and `g1m2ainplat3` give the category is the six families
@@ -1117,8 +1117,9 @@ viewer cannot see is dropped from a visible value's `scopes`, and a
 `DELETE /api/options/{id}` need `manage.catalog` (`require_manage_catalog`),
 the key of the Add and Modify forms where an option is written, which `super`
 holds and the admin does not. `manage.options`, the Note pages' key, opens
-only reads. Add and update reject an exact
-`(category, value)` duplicate (`uq_system_option_value`); update replaces the
+only reads. Add and update reject a value the category already holds,
+ignoring case and surrounding spaces (`uq_system_option_value_normalised`),
+with a 400; update replaces the
 scope, usage and alias lists wholesale with the ones in the payload (a common
 option keeps its scope rows, see [Common option scopes](#common-option-scopes)); delete cascades to the scope rows and is not recorded in Data History.
 Scopes are edited under System → System Option on Add / Modify

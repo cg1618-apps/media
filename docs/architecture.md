@@ -163,7 +163,8 @@ see `authorization.md`.
 ### Adding a media type
 
 1. Model in `app/models`, schemas in `app/schemas`, Alembic migration.
-2. Hierarchy resolver and `mark_*_completed` in `app/services/domain`.
+2. Hierarchy resolver and the two completion halves, `mark_*_catalog` and
+   `mark_*_list`, in `app/services/domain` (or reuse existing ones).
 3. A `MediaTypeSpec` in `MEDIA_REGISTRY`; a two-line `app/routers/<type>.py`
    calling `make_media_router`; `include_router` in `main.py`.
 4. Register the type in `app/utils/media_resolver.MEDIA_TABLES` (and

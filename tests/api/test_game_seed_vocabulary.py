@@ -123,7 +123,8 @@ def test_one_igdb_platform_resolves_to_the_family_and_the_console(db_session):
 def test_seeding_twice_is_a_no_op(db_session):
     """
     The migration seeds once, but a Pull or a re-run must not double the rows -
-    a second 角色扮演 would trip uq_system_option_value and fail the whole tab.
+    a second 角色扮演 would trip uq_system_option_value_normalised and fail the
+    whole tab.
     """
     before = db_session.query(models.SystemOption).count()
     seed_game_vocabulary(db_session)

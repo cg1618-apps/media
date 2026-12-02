@@ -19,8 +19,6 @@ key, content-addressed and owned by nobody) is simply shared.
 
 from typing import Optional
 
-from fastapi import HTTPException
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
@@ -176,15 +174,10 @@ def finish_merge(db: Session, owner_type: str, keep, drop) -> None:
     the same reason), delete the loser, fill the
     survivor's blanks from it, commit, and rename a carried picture.
 
-    The loser is deleted and FLUSHED before the fill. Person, studio and
-    publisher are unique on their four names together, and filling the
-    survivor can give it exactly the loser's names - keep "A", drop "A" and
-    "B" - which collides while the loser still exists, because the unit of
-    work runs updates before deletes. Its columns stay readable on the
-    deleted instance until the commit.
-
-    A fill that gives the survivor the names of some THIRD record is a real
-    clash, and a 409 naming it, with nothing changed.
+    The loser is deleted and flushed before the fill; its columns stay
+    readable on the deleted instance until the commit. Names are not unique,
+    so a fill that gives the survivor the names of another record is no
+    clash: Find Duplicates lists the pair.
     """
     merge_user_ratings(db, owner_type, keep.system_id, drop.system_id)
     # Its notes too - the remark list, resources and personal notes - which
@@ -195,15 +188,5 @@ def finish_merge(db: Session, owner_type: str, keep, drop) -> None:
     db.delete(drop)
     db.flush()
     rename = merge_fill(db, owner_type, keep, drop)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Merging would give this record the same names as another "
-                "one. Merge that one too, or change a name first."
-            ),
-        )
+    db.commit()
     rename_cover_file(rename)

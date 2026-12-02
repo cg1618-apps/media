@@ -108,7 +108,9 @@ def test_one_game_may_hold_two_copies_on_different_formats(db_session, owner_use
     db_session.commit()
 
 
-def test_a_duplicate_copy_row_is_rejected(db_session, owner_user):
+def test_one_account_may_hold_two_copies_on_one_storefront_and_format(
+    db_session, owner_user
+):
     game = models.Game(game_name_en="Dup")
     db_session.add(game)
     db_session.flush()
@@ -128,9 +130,8 @@ def test_a_duplicate_copy_row_is_rejected(db_session, owner_user):
             ),
         ]
     )
-    with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+    db_session.commit()
+    assert db_session.query(models.GameCopy).filter_by(game_id=game.system_id).count() == 2
 
 
 def test_deleting_a_game_deletes_its_copies(db_session, owner_user):

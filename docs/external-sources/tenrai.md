@@ -191,7 +191,7 @@ MAL's "people" record, which MAL serves for every kind of person it lists — se
 
 Deliberately dropped: `birthday`, `website_url` and `about` — the person table has no columns for them.
 
-`autofill_person_from_mal(person, db)` is **fill-only for every column**: each name, the link and the photo are written only when empty. The four names are written **together or not at all**: `uq_person_name` is unique over the four name columns (NULLS NOT DISTINCT), so before assigning them the autofill asks, with `IS NOT DISTINCT FROM`, whether another person already holds the filled tuple. If one does, the names are skipped with a warning and the photo and link still land — a query first rather than a caught `IntegrityError`, which would cost the whole save. Like the studio autofill it swallows every failure and records it for the fetch report, which the autofill route answers in `autofill_warnings`.
+`autofill_person_from_mal(person, db)` is **fill-only for every column**: each name, the link and the photo are written only when empty (`_fill_person_names` for the names). Names are not unique, so a name is written even when it leaves the person's four names equal to another person's; Find Duplicates lists the pair. Like the studio autofill it swallows every failure and records it for the fetch report, which the autofill route answers in `autofill_warnings`.
 
 ## Mapping for `character` — `map_tenrai_to_character_data`
 

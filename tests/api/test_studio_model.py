@@ -20,13 +20,12 @@ def test_studio_with_no_name_at_all_is_rejected(db_session):
     db_session.rollback()
 
 
-def test_studio_names_are_unique_together(db_session):
+def test_two_studios_may_hold_the_same_names(db_session):
     db_session.add(models.Studio(name_en="MAPPA"))
     db_session.commit()
     db_session.add(models.Studio(name_en="MAPPA"))
-    with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+    db_session.commit()
+    assert db_session.query(models.Studio).filter_by(name_en="MAPPA").count() == 2
 
 
 def test_studio_carries_the_profile_columns(db_session):

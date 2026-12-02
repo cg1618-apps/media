@@ -4,15 +4,18 @@ Pull across two databases that each minted their own UUIDs.
 `system_option`, `person` and `studio` have no identity in the spreadsheet's
 source data - they are DERIVED, minted row by row by the credit backfill and
 by `extract_system_options`. Two databases that run that migration produce the
-same natural keys under completely different `system_id`s. Pull resolved a row
-by `system_id` alone, so every one of the sheet's rows missed and became an
-INSERT, which then collided with the natural-key UNIQUE constraint the same
-logical row already occupied (`uq_system_option_value`, `uq_person_name`,
-`uq_studio_name`) and rolled back the whole tab.
+same natural keys under completely different `system_id`s. Resolved by
+`system_id` alone, every one of the sheet's rows would miss and become an
+INSERT: a second copy of the same option, which the unique index
+`uq_system_option_value_normalised` refuses, rolling back the whole tab - or a
+second copy of the same person or studio, which nothing refuses.
 
-The parent tabs must therefore fall back to the natural key and keep the LOCAL
+The parent tabs therefore fall back to the natural key and keep the LOCAL
 uuid, and the tabs that point at them by raw uuid (`System Option Scope`,
-`Person Role`) must be remapped through the parent's own sheet tab.
+`Person Role`) are remapped through the parent's own sheet tab. Person, studio
+and publisher names are not unique, so their fallback pairs one sheet row with
+one local row: never a local row the sheet carries under its own uuid, and
+never one an earlier sheet row already took.
 
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
@@ -110,6 +113,93 @@ def test_person_with_a_foreign_uuid_updates_the_local_row(db_session, sheets):
     assert rows[0].gender == "男"
 
 
+def test_option_spelled_in_another_case_updates_the_local_row(db_session, sheets):
+    """The option's natural key ignores case and surrounding spaces, as
+    uq_system_option_value_normalised does: an exact match would miss and
+    the INSERT would roll the tab back."""
+    local = models.SystemOption(
+        system_id=uuid.uuid4(), category="Studio", value="MAPPA", sort_order=0
+    )
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.system_id
+
+    sheets(
+        {
+            "System Options": [
+                OPTION_HEADERS,
+                [str(uuid.uuid4()), "Studio", " mappa", "7", "note"],
+            ]
+        }
+    )
+
+    result = pull.execute_pull_specific(db_session, "System Options", log_action=False)
+
+    assert result["status"] == "success"
+    rows = db_session.query(models.SystemOption).filter_by(category="Studio").all()
+    assert [r.system_id for r in rows] == [local_id]
+    assert rows[0].sort_order == 7
+
+
+def test_two_sheet_people_of_one_name_take_one_local_row_each(db_session, sheets):
+    """Names are not unique: the sheet may carry two people of one name. The
+    first takes the local row, the second is a person of its own - never a
+    second update of the same row, which would fold two people into one."""
+    local = models.Person(system_id=uuid.uuid4(), name_cn="同名")
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.system_id
+    second = uuid.uuid4()
+
+    sheets(
+        {
+            "Person": [
+                PERSON_HEADERS,
+                [str(uuid.uuid4()), "", "同名", "", "", "Male"],
+                [str(second), "", "同名", "", "", "Female"],
+            ]
+        }
+    )
+
+    result = pull.execute_pull_specific(db_session, "Person", log_action=False)
+
+    assert result["status"] == "success"
+    rows = {p.system_id: p for p in db_session.query(models.Person).filter_by(name_cn="同名")}
+    assert set(rows) == {local_id, second}
+    assert rows[local_id].gender == "男"
+    assert rows[second].gender == "女"
+
+
+def test_a_local_person_the_sheet_carries_is_not_taken_by_a_namesake(
+    db_session, sheets
+):
+    """The local row has its own copy in the sheet, so a namesake under an
+    unknown uuid is another person - inserted, not folded onto it."""
+    local = models.Person(system_id=uuid.uuid4(), name_cn="同名")
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.system_id
+    namesake = uuid.uuid4()
+
+    sheets(
+        {
+            "Person": [
+                PERSON_HEADERS,
+                [str(namesake), "", "同名", "", "", "Female"],
+                [str(local_id), "", "同名", "", "", "Male"],
+            ]
+        }
+    )
+
+    result = pull.execute_pull_specific(db_session, "Person", log_action=False)
+
+    assert result["status"] == "success"
+    rows = {p.system_id: p for p in db_session.query(models.Person).filter_by(name_cn="同名")}
+    assert set(rows) == {local_id, namesake}
+    assert rows[local_id].gender == "男"
+    assert rows[namesake].gender == "女"
+
+
 def test_studio_with_a_foreign_uuid_updates_the_local_row(db_session, sheets):
     # The sheet's my_rating is filed under the installation owner, so one has
     # to exist: without it the rating is reported unresolved and the
@@ -152,9 +242,9 @@ def test_a_different_name_cn_is_a_different_studio(db_session, sheets):
     """
     The boundary of the natural key, stated on purpose.
 
-    uq_studio_name is (name_en, name_cn, name_jp, name_alt), so a sheet row
-    that fills in a name_cn the local row does not have is a DIFFERENT key and
-    inserts rather than merging. Matching on name_en alone instead would
+    A studio's natural key is (name_en, name_cn, name_jp, name_alt), so a sheet
+    row that fills in a name_cn the local row does not have is a DIFFERENT key
+    and inserts rather than merging. Matching on name_en alone instead would
     silently fuse two studios that merely share an English name.
     """
     db_session.add(models.Studio(system_id=uuid.uuid4(), name_en="シャフト"))
@@ -258,6 +348,40 @@ def test_person_role_row_is_remapped_onto_the_local_person(db_session, sheets):
     assert len(roles) == 1
     assert roles[0].person_id == local_id
     assert roles[0].role == "director"
+
+
+def test_only_one_of_two_namesakes_is_remapped_onto_the_local_person(
+    db_session, sheets
+):
+    """The parent translation pairs rows as restoring the Person tab does:
+    the first sheet person maps to the local one, the second to nothing (its
+    role row is skipped and reported) rather than onto the same person."""
+    local = models.Person(system_id=uuid.uuid4(), name_cn="同名")
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.system_id
+
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    sheets(
+        {
+            "Person": [
+                PERSON_HEADERS,
+                [first, "", "同名", "", "", ""],
+                [second, "", "同名", "", "", ""],
+            ],
+            "Person Role": [
+                ROLE_HEADERS,
+                ["", first, "director", "anime"],
+                ["", second, "composer", "anime"],
+            ],
+        }
+    )
+
+    result = pull.execute_pull_specific(db_session, "Person Role", log_action=False)
+
+    roles = db_session.query(models.PersonRole).all()
+    assert [(r.person_id, r.role) for r in roles] == [(local_id, "director")]
+    assert any(second in ref for ref in result["unresolved_refs"])
 
 
 def test_scope_row_ignores_the_sheets_integer_id(db_session, sheets):
@@ -625,17 +749,13 @@ GAME_COPY_HEADERS = [
 ]
 
 
-def test_game_copy_with_a_foreign_uuid_updates_the_local_row(
+def test_game_copy_with_a_foreign_uuid_is_another_copy(
     db_session, sheets, owner_user
 ):
-    """`game_copy` mints its uuid per database, exactly like the tabs above.
-
-    The Steam import creates these rows locally, so the same purchase carries a
-    different `system_id` on each machine while `(game_id, storefront,
-    copy_format)` is identical. Resolving by uuid alone made the sheet's row an
-    INSERT, which hit `uq_game_copy_row` and rolled the whole tab back -- Pull
-    All died here on the home machine on 2026-09-09.
-    """
+    """A Game Copy row is matched by its id only. One account may hold
+    several copies of a game on one storefront and format, so the same
+    (game, storefront, format) under an unknown uuid is a copy of its own,
+    inserted under the sheet's uuid beside the local one."""
     game = models.Game(system_id=uuid.uuid4(), game_name_en="Test Game")
     db_session.add(game)
     db_session.flush()
@@ -653,14 +773,15 @@ def test_game_copy_with_a_foreign_uuid_updates_the_local_row(
     db_session.add(local)
     db_session.flush()
     local_id = local.system_id
+    sheet_id = uuid.uuid4()
 
-    # The same purchase, under a uuid this database has never seen.
+    # The same storefront and format, under a uuid this database has never seen.
     sheets(
         {
             "Game Copy": [
                 GAME_COPY_HEADERS,
                 [
-                    str(uuid.uuid4()),
+                    str(sheet_id),
                     str(game.system_id),
                     "Steam",
                     "Owned",
@@ -679,9 +800,51 @@ def test_game_copy_with_a_foreign_uuid_updates_the_local_row(
     result = pull.execute_pull_specific(db_session, "Game Copy", log_action=False)
 
     assert result["status"] == "success"
+    rows = {
+        c.system_id: c
+        for c in db_session.query(models.GameCopy).filter_by(game_id=game.system_id)
+    }
+    assert set(rows) == {local_id, sheet_id}
+    assert rows[local_id].acquisition is None
+    assert rows[sheet_id].acquisition == "Bought"
+
+
+def test_game_copy_with_a_known_uuid_updates_that_copy(
+    db_session, sheets, owner_user
+):
+    """The mirror: the same row under the local copy's own id updates it."""
+    game = models.Game(system_id=uuid.uuid4(), game_name_en="Test Game")
+    db_session.add(game)
+    db_session.flush()
+    local = models.GameCopy(
+        system_id=uuid.uuid4(),
+        user_id=owner_user.id,
+        game_id=game.system_id,
+        storefront="Steam",
+        copy_format="Digital",
+        ownership="Owned",
+    )
+    db_session.add(local)
+    db_session.flush()
+    local_id = local.system_id
+
+    sheets(
+        {
+            "Game Copy": [
+                GAME_COPY_HEADERS,
+                [
+                    str(local_id), str(game.system_id), "Steam", "Owned",
+                    "Digital", "Bought", "25.49", "USD", "2024-06-12", "", "1",
+                ],
+            ]
+        }
+    )
+
+    result = pull.execute_pull_specific(db_session, "Game Copy", log_action=False)
+
+    assert result["status"] == "success"
     rows = db_session.query(models.GameCopy).filter_by(game_id=game.system_id).all()
-    assert len(rows) == 1, "the sheet's row must update the local one, not insert"
-    assert rows[0].system_id == local_id, "the LOCAL uuid must survive"
+    assert [c.system_id for c in rows] == [local_id]
     assert rows[0].acquisition == "Bought"
 
 

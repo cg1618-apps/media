@@ -6,7 +6,7 @@ a source, a quote - can use a real foreign key instead of a
 (media_type, entry_id) pair, and so that the fields every type shares can be
 queried across types in one place.
 
-PROMOTION RULE. A field belongs here only when all nine types have it AND
+PROMOTION RULE. A field belongs here only when all twelve types have it AND
 something queries across types by it. Both halves are required. Without the
 rule this becomes a junk drawer and the detail tables hollow out; any addition
 must name the cross-type query that justifies it in its commit message.

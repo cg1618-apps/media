@@ -2,8 +2,8 @@
 
 A game_copy row records which storefront I own a game on, what I paid and when
 I bought it. That is a purchase record, not a fact about the game, so two
-people own two rows for the same edition - and uq_game_copy_row has to admit
-that, or the second buyer collides with the first.
+people own two rows for the same edition, and one person may own two copies
+of it.
 """
 
 import uuid
@@ -40,9 +40,24 @@ def test_a_copy_written_through_the_router_belongs_to_the_acting_user(
     assert copy.user_id == super_user.id
 
 
+def test_one_person_can_hold_two_copies_of_the_same_edition(
+    db, super_client, a_game, super_user,
+):
+    """A gift copy beside the one bought for yourself: one account, one game,
+    one storefront, one format, two rows."""
+    copy = {"storefront": "Steam", "ownership": "Owned", "copy_format": "Digital"}
+    response = super_client.patch(
+        f"/api/game/{a_game}",
+        json={"copies": [copy, {**copy, "acquisition": "Gift"}]},
+    )
+    assert response.status_code == 200, response.text
+    rows = db.query(models.GameCopy).filter(models.GameCopy.game_id == a_game).all()
+    assert len(rows) == 2
+    assert {r.user_id for r in rows} == {super_user.id}
+
+
 def test_two_people_can_own_the_same_edition(db, owner_client, a_game, owner_user):
-    """The old uq_game_copy_row was UNIQUE (game_id, storefront, copy_format),
-    which is exactly the row two owners both need."""
+    """Copies are per account: the same edition is a row for each owner."""
     other = models.User(
         id=uuid.uuid4(),
         username="copy_owner_other",

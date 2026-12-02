@@ -692,7 +692,7 @@ Deliberately **not** a `media_source` row. "Where can I watch this" and "which
 storefront do I own this on" look alike at one field, but a copy carries six
 more (ownership, format, acquisition, price paid, currency, date) and at that
 size it is a purchase record, not a source. Putting it on `media_source` would
-mean six columns meaning nothing for the other eight media types. And
+mean six columns meaning nothing for the other eleven media types. And
 `game_id` is a real foreign key rather than the polymorphic `(media_type,
 entry_id)` pair the other child tables use. It points at `media.system_id`,
 which every entry shares with its detail row, so one FK covers game and h-game
@@ -705,7 +705,7 @@ joined on its own table's `system_id`.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE (`game_copy_game_id_fkey`), indexed (`ix_game_copy_game`). A game's or an h-game's id |
-| `user_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed (`ix_game_copy_user`). Whose purchase this is. A copy is a purchase record, not a fact about the game, so two people own two rows for the same edition - and `uq_game_copy_row` leads with this column. |
+| `user_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed (`ix_game_copy_user`). Whose purchase this is. A copy is a purchase record, not a fact about the game, so two people own two rows for the same edition. |
 | `storefront` | String | yes | | GAME_STOREFRONTS (Steam / Nintendo eShop / PlayStation Store / Xbox Store / GOG / Epic Games Store / Physical Store / Other) |
 | `ownership` | String | yes | | GAME_OWNERSHIP_KINDS (Owned / Wishlist / Subscription / Not Owned). Whether I have it, not how I got it: a copy claimed for nothing is `Owned` with `acquisition` `Free` |
 | `copy_format` | String | yes | | GAME_COPY_FORMATS (Digital / Physical / Key Card). A key card is a boxed copy holding only a download code |
@@ -720,11 +720,10 @@ joined on its own table's `system_id`.
 | `position` | Integer | **no** | `0` (server default too) | Order within the game |
 | `created_at` | DateTime | yes | now | No `updated_at` |
 
-Constraint: `uq_game_copy_row` UNIQUE (`user_id`, `game_id`, `storefront`,
-`copy_format`) - one game can be Digital-on-Steam and Physical-on-Switch
-without colliding, but the same edition cannot be bought twice on the same
-store by the same person. `user_id` leads: two accounts can each own Hollow
-Knight, Digital, on Steam.
+Nothing makes a copy unique beyond its `system_id`: one account may hold
+several copies of a game on one storefront and format - a gift copy beside its
+own, two Digital-on-Steam rows - and two accounts each hold their own rows for
+the same edition. Pull matches a Game Copy row by its `system_id` only.
 
 On the read side, `attach_own_copies` narrows a game's or an h-game's
 `copies` (`COPY_OWNER_TYPES`) to the acting user's rows before the response is
@@ -1026,9 +1025,9 @@ once already (`TV.jsx`/`Cartoon.jsx` read `original_source`, which is
 
 Two tables, and the reason there are two.
 
-`user_media_list` is **one wide, null-heavy table** rather than ten per-type
-ones. That was the accepted trade and it is not worth relitigating: ten
-tables would mean ten models, ten migrations, ten joins in every list
+`user_media_list` is **one wide, null-heavy table** rather than twelve per-type
+ones. That was the accepted trade and it is not worth relitigating: twelve
+tables would mean twelve models, twelve migrations, twelve joins in every list
 query, and a `media_type` switch at every call site - to buy column-level
 tidiness on a table nobody queries by column. One table means one join, one
 service (`app/services/domain/user_list.py`), and `LIST_FIELDS` as the single
@@ -1241,10 +1240,10 @@ One human credited on a media entry (Tier 3 entity - see
 | `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`, `app/utils/content_rating.py`). Hides the person from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank or unknown cell as `normal`. A person's content labels, which hide them the same way, are rows of [`person_content_label`](#person_content_label) |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraints: `uq_person_name` UNIQUE (`name_en`, `name_cn`, `name_jp`,
-`name_alt`) **NULLS NOT DISTINCT** - three of the four are NULL on a typical
-row and Postgres treats NULLs as distinct by default, so without this the
-constraint is inert; `ck_person_has_a_name` requires at least one name.
+Constraint: `ck_person_has_a_name` requires at least one name. The names are
+**not unique**: two people may share all four, as two studios or two
+publishers may. Find Duplicates lists such a pair ([business-rules.md
+section 9](business-rules.md#9-duplicate-detection-duplicatespy-apputilsclusteringpy)) and Merge joins it.
 Relationship: `roles` (cascade delete-orphan).
 
 A person's 備註 remarks are not a column: they are `note` rows of the
@@ -1410,14 +1409,9 @@ is known by whichever names it is known by, and requiring a specific one would
 force a made-up value. Which one is shown is data, not a hard-coded chain -
 see [business-rules.md section 10a](business-rules.md#10a-studio-display-names-modelsstaffpy-libnamingjs).
 
-Constraints:
+Constraints (the names are not unique: Find Duplicates and Merge handle two
+studios sharing them):
 
-- `uq_studio_name` UNIQUE (`name_en`, `name_cn`, `name_jp`, `name_alt`)
-  **NULLS NOT DISTINCT**. Load-bearing: three of the four columns are NULL on
-  a typical row, and Postgres treats two NULLs as distinct by default, so
-  without it the constraint is inert and two studios with the same
-  `name_en` commit cleanly. Same lesson as `uq_person_name` and
-  `uq_media_credit_row`.
 - `ck_studio_has_a_name` CHECK `num_nonnulls(name_en, name_cn, name_jp,
   name_alt) >= 1`. Mirrored in `StudioBase` (`app/schemas/staff.py`) so a
   nameless studio is a 422 from the API rather than a 500 surfacing the
@@ -1474,12 +1468,9 @@ Relationship: `scopes` -> [`publisher_scope`](#publisher_scope) (cascade
 `all, delete-orphan`, `passive_deletes=True`), the one place the shape departs
 from `studio`.
 
-Constraints:
+Constraints (the names are not unique: Find Duplicates and Merge handle two
+publishers sharing them):
 
-- `uq_publisher_name` UNIQUE (`name_en`, `name_cn`, `name_jp`, `name_alt`)
-  **NULLS NOT DISTINCT** - load-bearing for the same reason as
-  `uq_studio_name`: three of the four columns are NULL on a typical row, and
-  without it the constraint is inert.
 - `ck_publisher_has_a_name` CHECK `num_nonnulls(name_en, name_cn, name_jp,
   name_alt) >= 1`. Mirrored in `PublisherBase` (`app/schemas/publisher.py`) so
   a nameless publisher is a 422, not a 500.
@@ -1564,11 +1555,10 @@ with one intentional deviation - see the constraints note below.
 
 Constraint: `ck_character_has_a_name` CHECK `num_nonnulls(name_en, name_cn,
 name_jp, name_alt) >= 1`. **Deliberately no unique constraint on the name
-columns**, unlike `uq_person_name` and `uq_studio_name` (Decision G of the
-design spec). `uq_person_name` works because a human's full name is nearly
-unique; character names are not - "Yuki" and "Ichika" recur across unrelated
-works - and under Decision C a character has no owning franchise to scope a
-uniqueness rule to, so any such constraint here would refuse legitimate rows.
+columns**, as on `person`, `studio` and `publisher`: character names recur
+across unrelated works - "Yuki" and "Ichika" - and a character has no owning
+franchise to scope a uniqueness rule to, so any such constraint here would
+refuse legitimate rows.
 Duplicates are instead caught by the name-match search the cast editor's
 character combobox runs (listing existing matches together with the entries
 they already appear in) and fixed afterwards by `POST
@@ -2441,9 +2431,14 @@ live here. Model: `SystemOption` (`app/models/system.py`).
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraint: `uq_system_option_value` UNIQUE (`category`, `value`) - exact
-match only; the case-insensitive duplicate check lives in
-`find_duplicate_system_options`.
+Index: `uq_system_option_value_normalised` UNIQUE (`category`,
+`lower(btrim(value))`) - one value per category, ignoring case and surrounding
+spaces, so `Netflix` and ` netflix` cannot both be values of one category. The
+options routes check it first and answer a clash with a 400 (`This option
+already exists.`); `SystemOption.value_matches` is the comparison every lookup
+uses. A database holding two values of one category that differ only in case
+or surrounding spaces cannot take the index: revision `u1q2relaxed3` aborts
+before building it and names each group, to be merged or renamed first.
 
 ### `system_option_scope`
 
@@ -3113,7 +3108,7 @@ type added without them.
 
 ## Cross-table references without foreign keys
 
-Ten entry tables each have their own `system_id` space, so a bare UUID would
+Twelve entry tables each have their own `system_id` space, so a bare UUID would
 be ambiguous — except that the `media` supertable makes a media entry's id
 unique across all twelve, and six tables hold a real `media_id` FK instead of a
 pair. `media_relation` keeps its two pairs, but each is a composite FK onto

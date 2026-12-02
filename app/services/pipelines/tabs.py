@@ -197,7 +197,7 @@ def _media_display_name(row: Any, db: Session) -> str:
     """
     The entry's name as `media` stores it, for the human reading the sheet.
 
-    The nine entry tabs lose their cover, parents and public_id to `media` in
+    The entry tabs lose their cover, parents and public_id to `media` in
     Phase C, which makes their rows hard to identify by eye. This appends the
     one derived column that names the row. It is written on Backup and dropped
     on Pull (drop_non_columns in pull.py) - display_name is not a column of any
