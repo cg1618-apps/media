@@ -153,7 +153,8 @@ label reference and the RBAC pages — never the catalogue editors.
   row. A gated type's rows are left out for a session that cannot see the
   type twice over: the server does not list them, and the modal filters with
   `visibleByType` like the two game checks. It is not part of Find
-  Duplicates, whose per-type finders skip entries with no franchise.
+  Duplicates, which compares media entries with no franchise with each other
+  but does not list them.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -223,10 +224,15 @@ mode (the data-control router is gated on `manage.pipelines` alone).
   [../systems/notes.md](../systems/notes.md)).
 - **Potential duplicates** — `GET /check/duplicates` (`DuplicatesView`):
   clusters per tab (see `find_all_duplicates` in
-  [../business-rules.md](../business-rules.md)) — franchise, series, every
-  media type, system options (`[id] option_value` per member) and people &
-  companies (the `entities` clusters: `kind` and each member's name). Read
-  only; a cluster is resolved on `/modify`, `/delete` or a person's merge.
+  [../business-rules.md](../business-rules.md)) — franchise, series,
+  collection, character, every media type, system options (`[id]
+  option_value` per member) and people & companies (the `entities` clusters:
+  `kind` and each member's name). Above each cluster, the key columns its
+  members share; a blank franchise or series shows as `—`, since media
+  entries and series with no franchise are compared with each other. A gated
+  type the session cannot see has no tab, and the server leaves it out of
+  the answer too. Read only; a cluster is resolved on `/modify`, `/delete` or
+  a merge (people, studios, publishers, characters).
 - **Music to track** — `GET /check/music` (`MusicView`): every anime whose
   music is waiting, with only its flagged song lists and songs (name, episode,
   status). Three chips — Need, Pending, No Full Version, all on at first —
@@ -521,8 +527,8 @@ The pages differ otherwise only in their wrappers and in `ownerId`:
   offered as its own source. Game and h-game also pass the entry to leave out
   of their Base Game picker. There is no mode flag.
 
-What stays in the pages, never in a body: Add's name requirement and its
-duplicate check (anime, anime movie, movie, TV show); the type a new franchise
+What stays in the pages, never in a body: Add's name requirement and the
+duplicate warning; the type a new franchise
 is created as; enrichment; content labels; the starting state (`freshForm`
 plus `/defaults` on Add, `<type>ToForm` on Modify); and h-comic's Add-only
 region updater, which re-suggests restricted sources.
@@ -619,8 +625,7 @@ visible tab's list goes out first, and another tab's list is fetched the first
 time that tab is opened and never again. Which lists a tab reads is
 `config/adminEntryLists.js`. Every list, the three eager ones included, still
 carries `limit=2000` — the API
-default of 500 would silently truncate the auto-fill search and the duplicate
-check.
+default of 500 would silently truncate the auto-fill search.
 
 **The page paints once the sources are in**, not once every list is. While a
 tab's own list is still arriving its auto-fill box is disabled and says so,
@@ -791,6 +796,21 @@ one series list with `seriesPickerItems` and hand it to every tab;
 `ComboBox.onSelect` receives `(id, label)`. Text typed that matches no
 existing group is kept, and the save creates the group before it writes the
 entry.
+
+**The duplicate warning.** Every media type's Add save and Modify save asks
+`useDuplicateWarning` (`hooks/useDuplicateWarning.jsx`) once the form's own
+checks pass and before any franchise or series is created. It posts the
+form's name columns (`config/namingConfigs.js`) to `POST
+/api/<type>/name-matches`, which answers the other media entries of the type
+sharing any name with them - each Alt piece a name of its own, case, width,
+spaces and punctuation ignored, nothing else compared; Modify sends the
+media entry's own `system_id` so it never matches itself. No match saves
+straight on. A match shows `DuplicateWarningModal` ("Potential Duplicate"):
+each matching media entry with its franchise and season, and **Proceed
+Anyway** or **Cancel**. Cancel stops the save with nothing written; Proceed
+Anyway carries on as though nothing had matched. A check that fails lets the
+save go on: the warning only asks. The rule is
+[business-rules.md](../business-rules.md), section 9.
 
 **Creating the missing franchise and series.** Every media type's Add save
 and Modify save (and Modify's Series save, for its franchise) goes through
