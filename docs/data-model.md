@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -30,7 +30,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Planning](#planning): plan_next
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
-- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_configs, seasonal
+- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage
 - [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, person_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
@@ -140,7 +140,11 @@ deleting a group leaves its members in place and simply ungrouped.
   names, each alt fragment a name of its own, and is what duplicate detection
   compares. **There is no database
   constraint requiring at least one name** - all name columns are nullable
-  and a nameless row is legal at the DB level.
+  and a nameless row is legal at the DB level. A media entry is still held
+  to one in code, at every way in: the write routes answer 422, Pull skips
+  the row, and the `media` sync's flush hook raises
+  ([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
+  A grouping tier has no such rule.
 - **No DB enums.** Vocabulary columns (`watching_status`, `relation_type`,
   `plan_next.kind`, `media_credit.role`, ...) are plain `String`s validated
   in the API layer against the registries in [`options.md`](options.md), so
@@ -348,7 +352,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes MAL's duration, 22 to 26 stored as 24 except on a `Movie` |
 | `mal_rating` | Float | yes | | From Tenrai |
 | `mal_rank` | String | yes | | From Tenrai |
-| `anilist_rating` | Integer | yes | | AniList `averageScore`, keyed on `mal_id`. From AniList - see [external-apis.md](external-apis.md#anilist) |
+| `anilist_rating` | Integer | yes | | AniList `averageScore`, keyed on `mal_id`. From AniList - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank. Null is common - not every scored title has one |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
 | `release_season` | String | yes | | e.g. `WIN 2024` (RELEASE_SEASONS) - drives `seasonal`, with the year of `release_date_jp` |
@@ -373,13 +377,13 @@ Model: `AnimeMovies`. CHECKs: `ck_anime_movies_release_date_jp_iso`,
 |---|---|:-:|---|---|
 | `anime_movie_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA`). The Add form's MAL prefill takes it from MAL's type; Fill never writes it. An ONA has one release date, held in both `release_date_jp` and `release_date_tw`: every create, update and patch keeps the two equal (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date the write changed wins, otherwise JP) |
+| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA` / `Other`; no CHECK - the write schemas hold the vocabulary). From MAL's type - `Movie` is `Cinema`, `ONA` is `ONA`, any other type `Other` - written by the Add form's MAL prefill, by Fill and by the single Replace, each only over a `Cinema`, since `Cinema` is the default; the bulk Replace never writes it ([external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). An ONA has one release date, held in both `release_date_jp` and `release_date_tw`: every create, update and patch keeps the two equal (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date the write changed wins, otherwise JP) |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
-| `anilist_rating` | Integer | yes | | From AniList, keyed on `mal_id` - see [external-apis.md](external-apis.md#anilist) |
+| `anilist_rating` | Integer | yes | | From AniList, keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
-| `length_min` | Integer | yes | | Runtime in minutes |
+| `length_min` | Integer | yes | | Runtime in minutes. Fill takes MAL's duration in whole minutes when blank |
 | `release_date_jp` | String | yes | | Preferred release date (RELEASE_PRIORITY). An ONA's one date |
 | `release_date_tw` | String | yes | | Equal to `release_date_jp` on an ONA |
 | `mal_id` | Integer | yes | | |
@@ -401,6 +405,7 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 | `movie_name_en` / `_cn` / `_alt` | String | yes | | Three names only |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
 | `imdb_rating` | String | yes | | From OMDb |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this movie (see below) |
 | `movie_type` | String | yes | | MOVIE_TYPES (`Reality` / `Animation`) |
 | `is_main` | String | yes | | IS_MAIN |
 | `length_min` | Integer | yes | | |
@@ -432,9 +437,10 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `airing_status` | String | yes | | |
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
-| `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's season runtime |
-| `imdb_rating` | String | yes | | This season's own: the mean of its episodes' ratings (see `business-rules.md` §10c) |
-| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike |
+| `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
+| `imdb_rating` | String | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
 
@@ -452,13 +458,14 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 |---|---|:-:|---|---|
 | `cartoon_name_en` / `_cn` / `_alt` | String | yes | | |
 | `season_part` | String | yes | | |
-| `airing_type` | String | yes | | CARTOON_AIRING_TYPES. Fill/Replace only touch `TV` and `Movie`. |
+| `airing_type` | String | yes | | CARTOON_AIRING_TYPES (`TV`, `Movie`, `Special`). Fill and Replace touch every airing type; a Special is routed by TMDB's Find |
 | `airing_status` | String | yes | | |
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
-| `runtime_min` | Integer | yes | | Minutes per episode |
-| `imdb_rating` | String | yes | | A `TV` cartoon's is this season's own (see `business-rules.md` §10c); any other's is the title's |
-| `imdb_series_rating` | String | yes | | The whole show's on a `TV` cartoon; empty on any other |
+| `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
+| `imdb_rating` | String | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_series_rating` | String | yes | | The whole show's on the TV path; empty on any other |
+| `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
 
@@ -466,6 +473,21 @@ Virtual: `watch_next`, `display_name`, `genre_main` / `genre_sub` / `label` (tag
 fields under their own keys), `source_official` (the response attribute for
 the `original_source` tag field - `cartoon` also kept its pre-rename sheet
 header).
+
+**`ratings_refreshed_at`** (on `movies`, `tv_shows` and `cartoons`) is the
+time OMDb last answered for the entry, a naive Taipei timestamp like the
+tables' `created_at` and `updated_at`. The movie, TV show and cartoon autofills
+set it to `get_taipei_now()` whenever OMDb returned the entry's record - in
+Fill and in Replace, and with `N/A` too, since the rating was asked for and
+IMDb has none yet. On the TV path it is set only when the title and the
+season listing both answered. NULL means never refreshed. It orders the
+bulk Replace of the three types - oldest first, NULL before all - so a run
+that the OMDb daily quota cuts short is resumed from the stalest ratings by
+the next ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#bulk-replace-order)).
+It is not shown in the UI and not accepted from a form. It travels in Backup
+and Pull as a column of the Movies, TV Shows and Cartoons tabs, so a machine
+that pulled keeps the same order instead of taking every entry for never
+refreshed.
 
 ### `manga`
 
@@ -478,12 +500,12 @@ Manga, manhwa, manhua. Model: `Manga`. CHECKs: `ck_manga_release_date_iso`,
 | `manga_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
 | `region` | String | yes | | MANGA_REGIONS |
 | `is_main` | String | yes | | |
-| `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES, shared with book (comic and h-comic keep MANGA_SERIALIZATION_STATUSES) |
+| `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES, shared with book (comic keeps MANGA_SERIALIZATION_STATUSES, h-comic has H_COMIC_SERIALIZATION_STATUSES) |
 | `vol_total` | Float | yes | | |
 | `ch_total` | Float | yes | | |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
-| `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-apis.md](external-apis.md#anilist) |
+| `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
 | `release_date` / `end_date` | String | yes | | |
@@ -525,11 +547,11 @@ names live in `book_unit` rows, one per unit.
 | `ch_total` | Float | yes | | **Derived**: sum of `ch_count` over the book's arc rows; null on every volume-only type |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
-| `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-apis.md](external-apis.md#anilist) |
+| `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
 | `release_date_jp` | String | yes | | The original's first publication; MAL and Open Library fill it |
-| `release_date_tw` | String | yes | | The Taiwanese edition's first publication; entered by hand |
+| `release_date_tw` | String | yes | | The Taiwanese edition's first publication; when blank, Open Library's fill copies the JP date into it |
 | `end_date` | String | yes | | |
 | `mal_id` | Integer | yes | | |
 | `mal_link` | String | yes | | |
@@ -638,16 +660,17 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 | `all_achievements` | String | yes | | GAME_ACHIEVEMENT_FLAGS (Fully / Yes / No / Inapplicable): `Fully` is every achievement including the hidden ones, `Yes` every one except them, `NULL` "not recorded yet". Its own vocabulary, not GAME_COMPLETION_FLAGS, because the hidden ones are a question the other axes do not have. **Stored, never derived** from the counts below - a game often publishes no achievement list to count against, which is what `Inapplicable` records |
 | `all_collected` | String | yes | | GAME_COMPLETION_FLAGS: every in-game collectible found, or `Inapplicable` for a game that hides none |
 | `steam_progress_sync` | Boolean | yes | | A tristate boolean, and the one flag here that is NOT a completion axis - it is about the source, not the game, so it kept its type when the three above became a vocabulary. `NULL`/`true` = Steam is the authority for `hours_played` and `achievements_earned`; `false` blocks Steam from writing either, for a game owned on Steam but played elsewhere. Governs those two columns only - prices and the Metacritic score ignore it entirely. |
-| `achievements_earned` / `achievements_total` | Integer | yes | | A count, independent of `all_achievements`. `achievements_earned` is Steam-fillable and overwrite, guarded by `steam_progress_sync` and a zero/unknown check - see [external-apis.md](external-apis.md#steam); `achievements_total` is fill-only. |
+| `achievements_earned` / `achievements_total` | Integer | yes | | A count, independent of `all_achievements`. `achievements_earned` is Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check - see [external-sources/README.md](external-sources/steam.md); `achievements_total` is fill-only. |
 | `release_status` | String | yes | | GAME_RELEASE_STATUSES (Unreleased / Early Access / Released / Ongoing / Discontinued / Cancelled) |
 | `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_games_release_date_iso` |
 | `current_patch` | String | yes | | What is installed, not what changed in it: "1.6.1", "Update 7" |
-| `hours_played` | Float | yes | | Steam-fillable, overwrite, guarded by `steam_progress_sync` and a zero/unknown check (minutes ÷ 60 from `GetOwnedGames`) - see [external-apis.md](external-apis.md#steam) |
-| `hltb_main` / `hltb_main_extra` / `hltb_completionist` | Float | yes | | The three public time-to-beat tiers, sourced from IGDB (HowLongToBeat publishes no official API) |
+| `hours_played` | Float | yes | | Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check (minutes ÷ 60 from `GetOwnedGames`) - see [external-sources/README.md](external-sources/steam.md) |
+| `hltb_main` / `hltb_main_extra` / `hltb_completionist` | Float | yes | | The three public time-to-beat tiers, in hours, from the HowLongToBeat search result the game is matched to (`comp_main`, `comp_plus`, `comp_100`, seconds ÷ 3600 to one decimal). Overwritten by Replace, written only when empty by Fill; HowLongToBeat's 0 ("no data") is never written - see [external-sources/howlongtobeat.md](external-sources/howlongtobeat.md) |
+| `hltb_missed_at` | DateTime | yes | | When the HowLongToBeat search last found no result that is this game, a naive Taipei timestamp like `created_at`; `NULL` before any search and once one matched. Fill skips an entry that has it; Replace (bulk, the Autofill button, Save & Replace) searches anyway and clears it on a match. Travels in Backup and Pull; not in the API schemas |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | The game's **list price** (MSRP) per region - Steam's undiscounted `initial` price, Steam-fillable and fill-only. What I paid is per-copy, on `game_copy`. No sale price is stored: it is stale as soon as the sale ends, and the list price alone serves every statistic. |
-| `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam-fillable, overwrite |
+| `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam-fillable - overwritten by Replace, written only when empty by Fill |
 | `metacritic_user_score` | Float | yes | | Metacritic's user score, out of 10. A second column rather than a second reading of the first: the two scales differ, and neither is `my_rating` |
-| `igdb_id` / `igdb_link` | Integer / String | yes | | The external pair Fill fetches on. `igdb_id` is what Fill runs on and is typed in or set by the IGDB picker; `apply_extract_igdb_id` recovers it only from an `api.igdb.com` link, never from the public slug URL - see [data-actions.md](data-actions.md). |
+| `igdb_id` / `igdb_link` | Integer / String | yes | | The external pair Fill fetches on. `igdb_id` is what Fill runs on and is typed in or set by the IGDB picker; `apply_extract_igdb_id` recovers it only from an `api.igdb.com` link, and an entry with only a public `www.igdb.com/games/<slug>` link has it looked up from IGDB by the slug inside Fill and Replace (`autofill_igdb_id_from_link`) - see [external-sources/igdb.md](external-sources/igdb.md#the-id-from-a-public-link). |
 | `steam_appid` / `steam_link` | Integer / String | yes | | Written by **IGDB**, not by Steam: `map_igdb_to_game_data` reads `external_games` and adopts the pair fill-only, only when the entry has neither, so a hand-typed `steam_link` is never paired with IGDB's appid for a different edition. `apply_extract_steam_appid` also recovers `steam_appid` from a hand-typed `steam_link` (`store.steampowered.com/app/<id>`), the same way `apply_extract_igdb_id` does for `igdb_link` - see [business-rules.md](business-rules.md) section 2. Steam itself only ever *reads* `steam_appid`; it never writes either column. |
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages.md](frontend/pages.md#statistics--statistics--completions--completions). One grid is keyed here, Game - the favourite *games*, distinct from the favourite game *franchises*. |
 
@@ -836,14 +859,13 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `originality` | String | yes | | **JP.** H_COMIC_ORIGINALITY (原版 / 同人) |
 | `animation_status` | String | yes | | **JP.** H_COMIC_ANIMATION_STATUSES (Not Animated / Announced / Animated), the hand-set value. While the entry has `adaptation` relations from hentai entries, the API serves a **derived** value instead and this column keeps the hand-set one ([entry-types.md](entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)) |
 | `series_number` | Integer | yes | | **JP.** The entry's position in its series, like a volume number |
-| `serialization_status` | String | yes | | Both. MANGA_SERIALIZATION_STATUSES |
+| `serialization_status` | String | yes | | Both. H_COMIC_SERIALIZATION_STATUSES - comic's list with `未出` in front |
 | `page_total` | Float | yes | | **JP.** |
 | `ch_total` | Float | yes | | **KR.** |
 | `ch_behind` | Integer | yes | | **KR.** Chapters behind the official source; hand-set, never derived |
 | `release_date` / `end_date` | String | yes | | Truncated ISO-8601, CHECKs `ck_h_comic_release_date_iso` / `ck_h_comic_end_date_iso` |
-| `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by the write hook and every pipeline (`apply_extract_mal_id_manga_book`); the key Tenrai is fetched on |
+| `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by the single-entry Replace and every pipeline (`apply_extract_mal_id_manga_book`), not by a save; the key Tenrai is fetched on |
 | `mal_link` | String | yes | | Both. The MyAnimeList manga URL, typed by hand |
-| `ehentai_link` | String | yes | | Both. The E-Hentai gallery URL (`https://e-hentai.org/g/<gid>/<token>/`, an `exhentai.org` one accepted), typed by hand. No id column: the E-Hentai fill reads the gallery id and token out of it, and fills the cover and the illustrator credit after Tenrai ([external-apis.md](external-apis.md#e-hentai)) |
 
 Constraints and wiring, as for every entry table: composite FK `fk_h_comic_media`
 (`system_id`, `media_type`) -> `media` (deferrable, ON DELETE CASCADE), CHECK
@@ -886,7 +908,8 @@ CHECK, matching `games`; they are checked on every write path
 | `all_endings` / `all_cg` | String | yes | | GAME_COMPLETION_FLAGS; null is the unrecorded fourth state |
 | `steam_progress_sync` | Boolean | yes | | As on `games`: `False` stops Steam writing `achievements_earned` |
 | `achievements_earned` / `achievements_total` | Integer | yes | | Steam-fillable |
-| `hltb_main` / `_main_extra` / `_completionist` | Float | yes | | IGDB time-to-beat, fill-only |
+| `hltb_main` / `_main_extra` / `_completionist` | Float | yes | | HowLongToBeat's time-to-beat in hours, as on `games`: overwritten by Replace, written only when empty by Fill, a 0 never written |
+| `hltb_missed_at` | DateTime | yes | | As on `games`: when the HowLongToBeat search last missed; Fill skips the entry while it is set |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | List prices (MSRP), Steam-fillable and fill-only as on `games` |
 | `language_availability` | String | yes | | H_GAME_LANGUAGE_AVAILABILITY (官方中文 / 非官方中文 / 中文補丁 / 無中文) |
 | `dialogue_audio` | JSONB | yes | | Which parts are voiced: a list over H_GAME_AUDIO_AVAILABILITY (一般對話 / H場景), in vocabulary order. `[]` is "none", null "unknown" |
@@ -909,8 +932,12 @@ Constraints and wiring, as for every entry table: composite FK `fk_h_game_media`
 `ck_h_game_not_self_parent`.
 
 Virtual: `play_next`, `to_replay`, `display_name`, `base_game`,
-`copies`, `ownership`, and the `studio` / `game_genre` / `game_theme` /
-`h_genre_plot` / `h_genre_appearance` / `h_genre_relation` link fields.
+`copies`, `ownership`, and the `studio` / `h_game_genre` / `h_game_theme` /
+`h_genre_plot` / `h_genre_appearance` / `h_genre_relation` link fields. The
+genre and theme are h-game's own gated vocabularies, `H Game Genre` and
+`H Game Theme` - not game's `game_genre` / `game_theme`, which serve game
+alone - hand-entered and never filled from IGDB
+([options.md](options.md#credit-roles-and-tag-fields-apputilscredit_rolespy)).
 Personal columns: `playing_status`, `my_rating`, `usefulness`, `completed_at`
 on [`user_media_list`](#user_media_list).
 
@@ -930,11 +957,11 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `source_material` | String | yes | | HENTAI_SOURCE_MATERIALS (Original / Manga / Novel / Game): what the entry adapts |
 | `originality` | String | yes | | H_COMIC_ORIGINALITY (原版 / 同人) |
 | `series_number` | Integer | yes | | The entry's position in its series |
-| `airing_status` | String | yes | | AiringStatus, anime's vocabulary. Filled by Tenrai when blank, then by AniDB (derived from its dates) |
-| `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_hentai_release_date_iso`. Filled by Tenrai when blank, then by AniDB's `startdate` |
-| `ep_total` | Float | yes | | The episode count. Filled by Tenrai (MAL's `episodes`) when blank, then by AniDB's `episodecount` (never its unknown `0`); clamped by `apply_validate_episode_math` on Replace |
+| `airing_status` | String | yes | | AiringStatus, anime's vocabulary. Filled by Tenrai when blank |
+| `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_hentai_release_date_iso`. Filled by Tenrai when blank |
+| `ep_total` | Float | yes | | The episode count. Filled by Tenrai (MAL's `episodes`) when blank; clamped by `apply_validate_episode_math` on Replace |
 | `mal_id` / `mal_link` | Integer / String | yes | | The MyAnimeList entry; `mal_id` is extracted from `mal_link` as for anime. Tenrai reads it for airing status, release date, episode count and cover only |
-| `anidb_id` / `anidb_link` | Integer / String | yes | | The AniDB anime; `anidb_id` is extracted from `anidb_link` (`https://anidb.net/anime/<aid>` or the old `animedb.pl?show=anime&aid=<aid>`), as `mal_id` is from `mal_link`. AniDB fills airing status, release date, episode count and cover after Tenrai, only where they are still blank, and only while `ANIDB_CLIENT` / `ANIDB_CLIENTVER` are set |
+| `anidb_id` / `anidb_link` | Integer / String | yes | | The AniDB anime; `anidb_id` is extracted from `anidb_link` (`https://anidb.net/anime/<aid>` or the old `animedb.pl?show=anime&aid=<aid>`), as `mal_id` is from `mal_link`. Typed by hand; nothing fetches from AniDB |
 
 The vocabulary columns are checked on every write, including the tracker
 PATCH (`hentai_progress_hook` in `app/services/domain/hentai.py`).
@@ -1097,8 +1124,8 @@ An empty or cleared order is **not stored**: `write_group_order`
 viewer's order back on each h-comic and h-game as `highlight_group_order`, a
 plain class attribute defaulted to `None` (`app/models/__init__.py`), one
 query per page. When an h-comic's region becomes JP every account's row for
-it is deleted (`drop_jp_group_orders`, in the write hook and in
-`enforce_h_comic_invariants`).
+it is deleted (`drop_jp_group_orders`, in the registry's `progress_hook`, which every
+write runs, and in `enforce_h_comic_invariants`).
 
 ### `user_book_unit_rating`
 
@@ -1198,8 +1225,8 @@ One human credited on a media entry (Tier 3 entity - see
 | `name_jp` | String | yes | | |
 | `name_alt` | String | yes | | The slot for names that are none of the other three: a comma-separated list, each fragment a name of its own when a name is matched. Never chosen automatically. |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
-| `gender` | String | yes | | PERSON_GENDERS (`男` / `女`), or NULL for not set — narrower than a character's GENDERS. On the base table, not a seiyuu extension: a fact about the person, not the role. Filled from TMDB only when TMDB says male or female — see [external-apis.md](external-apis.md#mapping-for-person-tmdb--map_tmdb_to_person_data) |
-| `photo_file` | String | yes | | Storage key under `static/covers/`, `staff/<system_id>.jpg`. Filled from MAL's people photo for any person with a `mal_id`, then from TMDB's profile photo for one with an `imdb_id` while it is still empty — see [external-apis.md](external-apis.md#mapping-for-person-mal--map_tenrai_to_person_data) |
+| `gender` | String | yes | | PERSON_GENDERS (`男` / `女`), or NULL for not set — narrower than a character's GENDERS. On the base table, not a seiyuu extension: a fact about the person, not the role. Filled from TMDB only when TMDB says male or female — see [external-sources/README.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data) |
+| `photo_file` | String | yes | | Storage key under `static/covers/`, `staff/<system_id>.jpg`. Filled from MAL's people photo for any person with a `mal_id`, then from TMDB's profile photo for one with an `imdb_id` while it is still empty — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data) |
 | `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the photo changes — see [image focal points](#image-focal-points) |
 | `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose cover stands in when `photo_file` is NULL; must be an entry the person is credited on or voices a character in. No FK, like `franchise.cover_entry_id`: a stale id falls through to the automatic choice ([systems/credits-and-tags.md](systems/credits-and-tags.md#photo-fallback)). |
 | `mal_id` | Integer | yes | | MAL people id. Derived from `mal_link` by `extract_mal_id_person` on every write and on the Person (MAL) Fill, or typed directly. Any person holding one is filled from MAL, whatever their role |
@@ -1366,9 +1393,9 @@ every type it applies to is not wrong in the way a distributor list offering
 | `name_en` | String | yes | | Indexed |
 | `name_cn` / `name_jp` / `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
-| `logo_file` | String | yes | | Storage key under `static/covers/`, `studio/<system_id>.jpg`. Filled from MAL's producer logo when `mal_id` is set — see [external-apis.md](external-apis.md#mapping-for-studio--map_tenrai_to_studio_data). When NULL, readers show a visible credited entry's cover instead (`display_logo_file`, resolved at read time - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
+| `logo_file` | String | yes | | Storage key under `static/covers/`, `studio/<system_id>.jpg`. Filled from MAL's producer logo when `mal_id` is set — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data). When NULL, readers show a visible credited entry's cover instead (`display_logo_file`, resolved at read time - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
 | `logo_focus` | String | yes | | `logo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the logo changes — see [image focal points](#image-focal-points) |
-| `founded_date` / `defunct_date` | String | yes | | Truncated ISO-8601, the format owned by `app/utils/release_date.py` |
+| `founded_date` / `defunct_date` | String | yes | | Truncated ISO-8601, the format owned by `app/utils/release_date.py`. MAL's founding date fills `founded_date`, a year MAL pads to January 1st as the year alone (`YYYY`) |
 | `countries` | JSONB | yes | | Every country the studio is from, a list of free-text names in the order given; NULL when none is known, never `[]`. Each name trimmed, blanks and repeats dropped (`app/utils/countries.py`). Suggested from the `Country` common options, never added to them. The Studio sheet tab carries it as a JSON list; a backup from before a studio could name several carries one value under the old `country` header, which Pull reads as a one-name list |
 | `website_url` | String | yes | | |
 | `mal_id` | Integer | yes | | MAL producer id. Derived from `mal_link` by `extract_mal_id_producer` on write and on Fill, or typed directly. Setting it is what makes a studio fillable |
@@ -1522,7 +1549,7 @@ with one intentional deviation - see the constraints note below.
 | `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain. NULL becomes `cn` on save and in Calculate All while `name_cn` is filled ([business-rules.md](business-rules.md) §10a) |
 | `gender` | String | yes | | GENDERS (`男` / `女` / `中性/無性` / `雙性混和` / `其他`), or NULL for not set - wider than `person.gender`, which is `男` / `女` only |
-| `photo_file` | String | yes | | Storage key under `static/covers/`, `character/<system_id>.jpg`; the canonical portrait. A casting may override it with its own `photo_file` for how the character looked in that entry. Filled from MAL's character picture for a character with a `mal_id` — see [external-apis.md](external-apis.md#mapping-for-character--map_tenrai_to_character_data) |
+| `photo_file` | String | yes | | Storage key under `static/covers/`, `character/<system_id>.jpg`; the canonical portrait. A casting may override it with its own `photo_file` for how the character looked in that entry. Filled from MAL's character picture for a character with a `mal_id` — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data) |
 | `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the photo changes — see [image focal points](#image-focal-points) |
 | `role` | String | yes | | Optional: one of `CHARACTER_ROLES`, or NULL - what the character is to their story overall. While NULL it is filled from the highest-ranked `character_casting.role` (`CHARACTER_ROLES` order) on each cast save and by Calculate All; a set value is never overwritten |
 | `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose picture stands in when `photo_file` is NULL; must be an entry the character is cast on. No FK, like `franchise.cover_entry_id`: a stale id falls through to the automatic choice ([systems/credits-and-tags.md](systems/credits-and-tags.md#photo-fallback)). |
@@ -1774,10 +1801,11 @@ rather than category because one category can back several fields.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `field` | String | no | | One of TAG_FIELD_KEYS, indexed |
+| `field` | String | no | | One of TAG_FIELD_KEYS, indexed. The field fixes the category the option comes from (`TagField.category`) and so the vocabulary: an h-game's genre is `h_game_genre` on an `H Game Genre` value, a game's is `game_genre` on a `Game Genre` one, and no field serves both |
 | `option_id` | UUID | no | | FK `system_option.system_id` ON DELETE CASCADE, indexed |
 | `position` | Integer | no | `0` | |
 | `created_at` | DateTime | yes | now | |
+| `alias_id` | Integer | yes | | FK `system_option_alias.id` ON DELETE SET NULL, indexed. The alias that added the tag when a source value resolved to it; NULL is a tag no alias gave - set by hand, or written by Pull. `replace_tags` keeps it on every option a rewrite of the field keeps. Blocking a value removes only the tags its aliases gave ([systems/aliases.md](systems/aliases.md#provenance)) |
 
 Constraints: `uq_media_tag_row` UNIQUE (`media_id`, `field`, `option_id`);
 index `ix_media_tag_entry` (`media_id`).
@@ -1843,7 +1871,7 @@ columns of `uq_media_source_row` (including `option_id`, resolved to the
 *local* id before the natural-key match runs) — without it, two `main` rows
 on one entry for different platforms would both have `name = NULL` and
 collide as duplicates on a second Pull. See
-[data-actions.md](data-actions.md) for the breaking-change note on this tab.
+[google-sheets.md](external-sources/google-sheets.md) for the breaking-change note on this tab.
 
 ---
 
@@ -2377,7 +2405,7 @@ group takes its mark with it. `owner_type` and `owner_id` are derived
 read-only properties, as on `note`.
 
 On the Sheets backup as the `Needs Work` tab, every column as it stands
-([data-actions.md](data-actions.md#22-the-tab-list)).
+([google-sheets.md](external-sources/google-sheets.md#the-tab-list)).
 
 ---
 
@@ -2442,42 +2470,105 @@ Nickelodeon, Adult Swim, Cartoon Network for cartoons). A value with `usage =
 `usage = "watch"` (or no rows at all) is offered normally. Backed up and
 restored through the `System Option Usage` tab, like its
 `system_option_scope` sibling, so a row set on one machine reaches the other.
-See [data-actions.md](data-actions.md).
+See [google-sheets.md](external-sources/google-sheets.md).
 
 ### `system_option_alias`
 
-What an external source calls a vocabulary value. The third sibling of
+What an external source calls a vocabulary value - or that it calls
+something the vocabulary deliberately does not take. The third sibling of
 `system_option_scope` ("in which media types") and `system_option_usage`
-("for what"): this one answers "what does IGDB call it". Model:
-`SystemOptionAlias` (`app/models/system.py`).
+("for what"): this one answers "what does MAL call it". Model:
+`SystemOptionAlias` (`app/models/system.py`). The rules are
+[systems/aliases.md](systems/aliases.md).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
-| `option_id` | UUID | no | | FK `system_option` ON DELETE CASCADE, indexed |
-| `source` | String | no | | `igdb` today. Steam writes columns only - no tag, no credit - so it never touches this table |
-| `value` | String | no | | The external string, e.g. `Role-playing (RPG)` |
+| `option_id` | UUID | yes | | FK `system_option` ON DELETE CASCADE, indexed. Set: a **mapped** alias, the source's value resolves to this option. NULL: a **block**, the value resolves to nothing on the row's types |
+| `source` | String | no | | One of `ALIAS_SOURCES`: `igdb`, `mal`, `tmdb` |
+| `value` | String | no | | The source's string, e.g. `Role-playing (RPG)` or `Fantasy`; stored trimmed |
 
-Constraint and index: `uq_system_option_alias` UNIQUE (`option_id`, `source`,
-`value`); `ix_system_option_alias_lookup` (`source`, `value`).
+Indexes: `uq_system_option_alias_normalised` UNIQUE (`option_id`, `source`,
+`lower(btrim(value))`) - one mapped row per option, source and value;
+`uq_system_option_alias_blocked` UNIQUE (`source`, `lower(btrim(value))`)
+WHERE `option_id IS NULL` - one block per source and value, since NULLs never
+collide in the first index; `ix_system_option_alias_lookup` (`source`,
+`lower(btrim(value))`). So one option cannot carry `RPG` and `rpg ` for one
+source, and every lookup compares the same expression - through
+`SystemOptionAlias.value_matches(value)` - so IGDB's `  Action ` finds a
+stored `action`.
+
+A database holding two aliases that differ only in case or surrounding spaces
+cannot take the index: revision `a1l2iascase3` aborts before building it and
+names each group. Find them with
+
+```sql
+SELECT option_id, source, lower(btrim(value)), count(*)
+FROM system_option_alias GROUP BY 1, 2, 3 HAVING count(*) > 1;
+```
+
+and delete all but one of each group before upgrading.
 
 Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire
 format, resolved through this table on the way in by
-`resolve_option_aliases(db, category, source, value)`
-(`app/routers/options.py`), which returns every match in `sort_order` - two
-in `Game Platform`, where a console and its family share the console's IGDB
-name - and matches within one `category` on purpose:
-the same English word can name a genre in one vocabulary and a theme in
-another, and an unscoped match would import it into the wrong one.
+`resolve_source_value(db, source, kind, value, media_type)`
+(`app/services/domain/aliases.py`): a block covering the entry's type wins,
+otherwise every mapped row covering the type whose option's category the
+value's kind may land in and the type has a field for. A value may be blocked
+on one type and mapped on another, never both on one type - every write that
+could make it so is a 422. `resolve_option_aliases(db, category, source,
+value)` (`app/routers/options.py`) is the older category-scoped lookup over
+mapped rows, kept for its tests.
 
 **Unlike its two siblings, absence is not permissive.** A value with no scope
-rows is offered everywhere; a value with no alias rows simply cannot be
-resolved from an external string - which is why aliases are read by an
-explicit lookup rather than by `_filter_by_child`. Aliases ride on
-`SystemOptionCreate` / `SystemOptionResponse` as `{source, value}` pairs (the
-update path deletes and re-inserts them, like scopes and usages), and are
-backed up through the `System Option Alias` tab.
+rows is offered everywhere; a source value with no alias row simply cannot be
+resolved - it is pending review. Aliases ride on `SystemOptionCreate` /
+`SystemOptionResponse` as `{source, value, media_types}` (the update path
+diffs them by source and value, so a kept row keeps its id), blocks are
+listed by `GET /api/aliases/blocked`, and both are backed up through the
+`System Option Alias` tab, a block with a blank `option_id`.
+
+### `system_option_alias_type`
+
+The media types one alias row is limited to. Mirrors `system_option_scope`:
+a row with none covers every type. Model: `SystemOptionAliasType`
+(`app/models/system.py`).
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `id` | Integer | no | autoincrement | PK |
+| `alias_id` | Integer | no | | FK `system_option_alias.id` ON DELETE CASCADE, indexed |
+| `media_type` | String | no | | One of `MEDIA_TYPE_KEYS` (hyphenated) |
+
+Constraint: `uq_system_option_alias_type` UNIQUE (`alias_id`, `media_type`).
+Travels as the `media_types` JSON-list cell of the `System Option Alias` tab,
+not as a tab of its own: `alias_id` is minted per database.
+
+### `source_value`
+
+One genre, theme, mode or platform an external source returned for one
+non-gated entry, recorded whether or not it resolves. A value no alias
+resolves for the entry's type is **pending**, and the Alias Review page is a
+view over these rows. Model: `SourceValue` (`app/models/system.py`); written
+by `record_source_values` (`app/services/domain/aliases.py`).
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `id` | Integer | no | autoincrement | PK |
+| `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE, indexed |
+| `media_type` | String | no | | The entry's own type, hyphenated; never a gated type |
+| `source` | String | no | | One of `ALIAS_SOURCES`: `mal`, `tmdb`, `igdb` |
+| `kind` | String | no | | One of `SOURCE_VALUE_KINDS`: `genre`, `theme`, `mode`, `platform` |
+| `value` | String | no | | As the source spelled it the first time, trimmed |
+| `first_seen_at` | DateTime | no | now (Taipei) | The fetch that first returned it |
+| `last_seen_at` | DateTime | no | now (Taipei) | The latest fetch that returned it |
+
+Indexes: `uq_source_value_normalised` UNIQUE (`media_id`, `source`, `kind`,
+`lower(btrim(value))`); `ix_source_value_lookup` (`source`,
+`lower(btrim(value))`). A later fetch bumps `last_seen_at`; a value it no
+longer returns is kept. Backed up and restored through the `Source Value`
+tab, matched by its natural key.
 
 ### `system_configs`
 
@@ -2519,6 +2610,34 @@ user's** `user_media_list` rows. Model: `Seasonal`. Per user
 
 Primary key `pk_seasonal` on `(user_id, seasonal)`: two users hold "WIN 2026"
 independently. No timestamps.
+
+### `external_api_usage`
+
+The requests this database has made, per Taipei day, to an external source
+with a daily quota. OMDb is the only source counted. Model: `ExternalApiUsage`
+(`app/models/external_api_usage.py`); written only by
+`app/services/integrations/api_usage.py`.
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `source` | String | no | | PK part 1 - the source's name, `OMDb` |
+| `day` | Date | no | | PK part 2 - the Taipei day (`get_taipei_now().date()`) |
+| `count` | Integer | no | `0` (server default) | Requests claimed that day, retries included |
+| `spent` | Boolean | no | `false` (server default) | The source itself said the day's quota is spent (OMDb's `401` with `Request limit reached!`) |
+
+Primary key `external_api_usage_pkey` on `(source, day)`. A request is claimed
+before it is made, by one `INSERT … ON CONFLICT … DO UPDATE` that adds one only
+while the day is neither `spent` nor at the limit (`OMDB_DAILY_LIMIT`, 1000),
+and the claim commits in a transaction of its own, so an entry the runner rolls
+back never un-counts a request OMDb already counted. A new day starts a new row;
+old rows are kept and nothing reads them. The full rule is
+[external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota).
+
+**Not backed up.** The table is per-machine state: it is not a sheet tab, so
+Backup never writes it and Pull never restores it, and each database counts
+only its own requests. The box and the development machines may share one OMDb
+key, so the count is a lower bound on what the key has spent; OMDb's own
+`Request limit reached!` answer is the real stop.
 
 ---
 
@@ -2950,8 +3069,10 @@ what lets Pull restore the `Media` tab before the twelve entry tabs.
 
 **`display_name` is denormalized.** It is derived from the detail row's
 `*_name_*` columns, CN first, by the single producer
-`compute_display_name` in `app/services/domain/display_name.py`; an entry with
-no name at all gets `(unnamed <type> <public_id>)`.
+`compute_display_name` in `app/services/domain/display_name.py`. Every entry
+has at least one name, so there is no placeholder: an entry with none makes
+`sync_media_row` raise a `ValueError` and fails the flush
+([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
 `tests/api/test_display_name_drift.py` is what catches it going stale - the one
 new class of bug the supertable adds.
 
@@ -3032,6 +3153,7 @@ delete and no service call is involved. The rules differ on purpose:
 | `media_source` | CASCADE | A source describes one entry and means nothing without it |
 | `media_credit` | CASCADE | Same: the credit is about that entry |
 | `media_tag` | CASCADE | Same |
+| `source_value` | CASCADE | What a source said about a deleted entry is nothing to review |
 | `media_content_label` | CASCADE | A label on a deleted entry means nothing |
 | `franchise_content_label` | CASCADE | A label on a deleted franchise means nothing |
 | `collection_content_label` | CASCADE | Same, for a deleted collection |
@@ -3066,7 +3188,7 @@ models - use this file instead:
 |---|---|
 | `users.role` is a column | Dropped. `users.role_id` (NOT NULL, FK role) plus a read-only `role` column_property. |
 | `created_at` / `updated_at` are NOT NULL | Nullable on every model; only a Python default. |
-| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. |
+| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. The rule is enforced in code instead (business-rules.md, "Every entry needs at least one name"). |
 | `manga` has no `series_id` | It does. Only `anime_movies` lacks one. |
 | Relation kinds: 11 | 14 stored kinds, 15 dropdown labels (`prequel` → swapped `sequel`). |
 | `plan_next.kind` has no default | `server_default="next"`, and it is load-bearing for Pull. |

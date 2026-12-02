@@ -2,7 +2,7 @@
 // separate an alias from a scope or a usage: rows are pairs rather than flags,
 // a blank external value is dropped on save, and an empty list means "nothing
 // maps to this", not "everything does".
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import AliasPicker, {
@@ -75,8 +75,8 @@ describe("AliasPicker", () => {
 });
 
 describe("categoryHasAliases", () => {
-  it("admits only the three categories a pipeline reads", () => {
-    // Opening a fourth means teaching a pipeline to read it, so this list is
+  it("admits only the categories a pipeline reads", () => {
+    // Opening another means teaching a pipeline to read it, so this list is
     // code. If it changes, ALIAS_CATEGORIES in app/utils/source_fields.py
     // must change with it — the API rejects anything else with a 422.
     expect(ALIAS_CATEGORIES).toEqual([
@@ -84,10 +84,13 @@ describe("categoryHasAliases", () => {
       "Game Theme",
       "Game Mode",
       "Game Platform",
+      "Genre Main",
+      "Genre Sub",
+      "Label",
     ]);
     expect(categoryHasAliases("Game Genre")).toBe(true);
-    expect(categoryHasAliases("Game Platform")).toBe(true);
-    expect(categoryHasAliases("Genre Main")).toBe(false);
+    expect(categoryHasAliases("Genre Main")).toBe(true);
+    expect(categoryHasAliases("Comic Imprint")).toBe(false);
   });
 
   it("excludes Combat Mode, which IGDB does not model", () => {
@@ -117,14 +120,57 @@ describe("cleanAliases", () => {
   });
 
   it("drops a repeated source and value pair", () => {
-    // uq_system_option_alias would reject the save. The backend validator
-    // dedupes too; doing it here keeps the row count the admin sees honest.
+    // uq_system_option_alias_normalised would reject the save. The backend
+    // validator dedupes too; doing it here keeps the row count the admin sees
+    // honest.
     expect(
       cleanAliases([
         { source: "igdb", value: "Shooter" },
-        { source: "igdb", value: "Shooter" },
+        { source: "igdb", value: "Shooter " },
       ]),
     ).toEqual([{ source: "igdb", value: "Shooter" }]);
+  });
+
+  it("sends two spellings differing in case, for the server to refuse", () => {
+    // Dropping one here would pick a spelling for the admin, silently.
+    expect(
+      cleanAliases([
+        { source: "igdb", value: "RPG" },
+        { source: "igdb", value: "rpg" },
+      ]),
+    ).toEqual([
+      { source: "igdb", value: "RPG" },
+      { source: "igdb", value: "rpg" },
+    ]);
+  });
+});
+
+describe("an alias's media types", () => {
+  it("sends the types a row is limited to, in key order", () => {
+    expect(
+      cleanAliases([{ source: "mal", value: "Fantasy", media_types: ["manga", "anime"] }]),
+    ).toEqual([{ source: "mal", value: "Fantasy", media_types: ["anime", "manga"] }]);
+  });
+
+  it("sends no types for a row covering every type", () => {
+    expect(cleanAliases([{ source: "mal", value: "Fantasy", media_types: [] }])).toEqual([
+      { source: "mal", value: "Fantasy" },
+    ]);
+  });
+
+  it("toggles a row's type with its chip", () => {
+    const prev = [{ source: "mal", value: "Fantasy", media_types: ["anime"] }];
+    const setAliases = renderPicker(prev);
+    const chips = screen.getByRole("group", { name: /alias 1 media types/i });
+    fireEvent.click(within(chips).getByRole("button", { name: "manga" }));
+    expect(nextValue(setAliases, prev)).toEqual([
+      { source: "mal", value: "Fantasy", media_types: ["anime", "manga"] },
+    ]);
+  });
+
+  it("reads every type when a row is limited to none", () => {
+    renderPicker([{ source: "mal", value: "Fantasy" }]);
+    expect(screen.getByText("every type")).toBeInTheDocument();
   });
 });
 

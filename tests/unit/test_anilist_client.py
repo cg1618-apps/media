@@ -8,6 +8,7 @@ makes it ~22 requests.
 """
 
 import time
+import types
 
 import pytest
 
@@ -17,6 +18,7 @@ from app.services.integrations.anilist import (
     BATCH_SIZE,
     MANGA,
     AniListRateLimiter,
+    AniListUnavailable,
     anilist_record,
     fetch_anilist_batch,
     prime_anilist_cache,
@@ -88,6 +90,17 @@ def test_an_empty_id_list_makes_no_request(monkeypatch):
     assert fetch_anilist_batch([], ANIME) == {}
 
 
+def test_a_network_error_is_a_failed_batch_not_an_empty_one(monkeypatch):
+    """None, not {}: an empty dict says AniList has none of these records."""
+    import requests
+
+    def boom(*a, **k):
+        raise requests.exceptions.ConnectionError("down")
+
+    monkeypatch.setattr(anilist_module.requests, "post", boom)
+    assert fetch_anilist_batch([5114], ANIME) is None
+
+
 def test_graphql_errors_are_not_data(monkeypatch):
     """A 200 can carry an errors array and a null data. That is a failure."""
     monkeypatch.setattr(
@@ -95,13 +108,14 @@ def test_graphql_errors_are_not_data(monkeypatch):
         "post",
         lambda *a, **k: FakeResponse({"errors": [{"message": "boom"}], "data": None}),
     )
-    assert fetch_anilist_batch([5114], ANIME) == {}
+    assert fetch_anilist_batch([5114], ANIME) is None
 
 
-def test_a_429_yields_an_empty_batch_rather_than_raising(monkeypatch):
+def test_a_429_is_a_failed_batch_rather_than_raising(monkeypatch):
     """
     AniList is additive - no entry is worse off for it being down - so a
-    throttled batch is skipped and the run carries on.
+    throttled batch is skipped and the run carries on; the None tells the
+    cache the block failed, so each entry in it is reported.
     """
     monkeypatch.setattr(
         anilist_module.requests,
@@ -109,7 +123,7 @@ def test_a_429_yields_an_empty_batch_rather_than_raising(monkeypatch):
         lambda *a, **k: FakeResponse({}, status_code=429, headers={"Retry-After": "1"}),
     )
     monkeypatch.setattr(anilist_module.time, "sleep", lambda s: None)
-    assert fetch_anilist_batch([5114], ANIME) == {}
+    assert fetch_anilist_batch([5114], ANIME) is None
 
 
 def test_the_limiter_adopts_the_limit_the_server_reports():
@@ -170,40 +184,9 @@ def test_the_limiter_sleeps_once_the_window_is_full(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-class FakeQuery:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def filter(self, *a, **k):
-        return self
-
-    def all(self):
-        return self._rows
-
-
-class FakeDb:
-    """Stands in for a Session: prime_anilist_cache only ever reads mal_ids."""
-
-    def __init__(self, mal_ids):
-        self._rows = [(i,) for i in mal_ids]
-
-    def query(self, *a, **k):
-        return FakeQuery(self._rows)
-
-
-class _Col:
-    """
-    Stands in for a SQLAlchemy Column. prime_anilist_cache only ever calls
-    .isnot() on it and hands the result to a filter this fake ignores, so one
-    method is the whole surface.
-    """
-
-    def isnot(self, _other):
-        return self
-
-
-class FakeModel:
-    mal_id = _Col()
+def entries(mal_ids):
+    """What a run hands prime_anilist_cache: the entries it picked."""
+    return [types.SimpleNamespace(mal_id=i) for i in mal_ids]
 
 
 @pytest.fixture(autouse=True)
@@ -222,7 +205,7 @@ def test_priming_batches_in_fifties(monkeypatch):
 
     monkeypatch.setattr(anilist_module, "fetch_anilist_batch", fake_batch)
 
-    prime_anilist_cache(FakeDb(range(1, 121)), FakeModel, ANIME)
+    prime_anilist_cache(entries(range(1, 121)), ANIME)
 
     assert [len(b) for b in batches] == [50, 50, 20]
     assert anilist_record(7, ANIME)["averageScore"] == 80
@@ -234,7 +217,7 @@ def test_a_primed_miss_makes_no_further_request(monkeypatch):
     would undo the whole point of batching.
     """
     monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: {})
-    prime_anilist_cache(FakeDb([5114]), FakeModel, ANIME)
+    prime_anilist_cache(entries([5114]), ANIME)
 
     def explode(*a, **k):
         raise AssertionError("a primed miss must not re-request")
@@ -245,7 +228,7 @@ def test_a_primed_miss_makes_no_further_request(monkeypatch):
 
 def test_an_unprimed_lookup_fetches_that_one_id(monkeypatch):
     """
-    The single-entry Replace hook never runs pre_run, so the cache is empty
+    The single-entry Replace hook never primes, so the cache is empty
     and a cache-only read would write nothing at all.
     """
     calls = []
@@ -297,11 +280,11 @@ def test_priming_clears_the_previous_run(monkeypatch):
         "fetch_anilist_batch",
         lambda ids, t: {5114: {"idMal": 5114, "averageScore": 90, "rankings": []}},
     )
-    prime_anilist_cache(FakeDb([5114]), FakeModel, ANIME)
+    prime_anilist_cache(entries([5114]), ANIME)
     assert anilist_record(5114, ANIME)["averageScore"] == 90
 
     monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: {})
-    prime_anilist_cache(FakeDb([5114]), FakeModel, ANIME)
+    prime_anilist_cache(entries([5114]), ANIME)
     assert anilist_record(5114, ANIME) is None
 
 
@@ -309,13 +292,11 @@ def test_a_lookup_after_the_run_ends_refetches_instead_of_serving_a_stale_record
     monkeypatch,
 ):
     """
-    Regression for the process-scoped cache: prime_anilist_cache() only ever
-    reset _primed at the START of the next bulk run. Nothing reset it at the
-    END of one, so `_primed` stayed set for the life of the uvicorn process
-    and a single-entry Replace run a week later would silently serve that
-    old batch's answer - or its absence - making zero requests.
+    The cache is process-scoped: without a reset at the END of a run, a
+    single-entry Replace a week later would silently serve that old batch's
+    answer - or its absence - making zero requests.
 
-    reset_anilist_cache() is now wired as `post_run` on the four AniList
+    reset_anilist_cache() is wired as `post_run` on the four AniList
     specs (runner.py's run_fill/run_replace call it in a finally), so it
     fires when the bulk run that primed the cache ends. This test plays
     that sequence directly against the cache module: prime, then the
@@ -327,10 +308,10 @@ def test_a_lookup_after_the_run_ends_refetches_instead_of_serving_a_stale_record
         "fetch_anilist_batch",
         lambda ids, t: {5114: {"idMal": 5114, "averageScore": 90, "rankings": []}},
     )
-    prime_anilist_cache(FakeDb([5114]), FakeModel, ANIME)
+    prime_anilist_cache(entries([5114]), ANIME)
     assert anilist_record(5114, ANIME)["averageScore"] == 90
 
-    # The mirror of pre_run, fired once the bulk run ends.
+    # post_run, fired once the bulk run ends.
     reset_anilist_cache()
 
     calls = []
@@ -359,6 +340,42 @@ def test_an_entry_with_no_mal_id_is_not_requested(monkeypatch):
 
     monkeypatch.setattr(anilist_module, "fetch_anilist_batch", fake_batch)
 
-    prime_anilist_cache(FakeDb([None, 5114]), FakeModel, ANIME)
+    prime_anilist_cache(entries([None, 5114]), ANIME)
 
     assert batches == [[5114]]
+
+
+def test_a_failed_block_is_reported_for_each_entry_in_it(monkeypatch):
+    """A block that failed is not "no record": reading it raises, so the
+    autofill reports it. The mirror below - a block that answered without
+    the id - reads as None."""
+    monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: None)
+    prime_anilist_cache(entries([1, 2]), ANIME)
+    for mal_id in (1, 2):
+        with pytest.raises(AniListUnavailable):
+            anilist_record(mal_id, ANIME)
+
+
+def test_a_block_with_no_record_reads_as_none(monkeypatch):
+    monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: {})
+    prime_anilist_cache(entries([1]), ANIME)
+    assert anilist_record(1, ANIME) is None
+
+
+def test_an_unprimed_failed_fetch_raises(monkeypatch):
+    monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: None)
+    with pytest.raises(AniListUnavailable):
+        anilist_record(5114, ANIME)
+
+
+def test_an_id_the_prime_did_not_cover_is_fetched(monkeypatch):
+    """An entry whose mal_id was first derived during the run - after the
+    prime - is fetched on its own rather than read as "no record"."""
+    monkeypatch.setattr(anilist_module, "fetch_anilist_batch", lambda ids, t: {})
+    prime_anilist_cache(entries([1]), ANIME)
+    monkeypatch.setattr(
+        anilist_module,
+        "fetch_anilist_batch",
+        lambda ids, t: {2: {"idMal": 2, "averageScore": 60, "rankings": []}},
+    )
+    assert anilist_record(2, ANIME)["averageScore"] == 60

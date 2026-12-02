@@ -4,7 +4,7 @@ Last verified: 2026-08-30 (commit 4339702)
 
 ## What this is for
 
-This note walks `autofill_tv_show_from_imdb` (`app/services/domain/autofill.py`) through two `tv_shows` rows that share one IMDb ID but represent different seasons. It shows why the show-level TMDB response is not enough and why a third TMDB call — the season endpoint — is made for every TV entry. The service reference (endpoints, keys, limits, mappings) is in [../external-apis.md](../external-apis.md); the columns are in [../data-model.md](../data-model.md).
+This note walks `autofill_tv_show_from_imdb` (`app/services/domain/autofill.py`) through two `tv_shows` rows that share one IMDb ID but represent different seasons. It shows why the show-level TMDB response is not enough and why a third TMDB call — the season endpoint — is made for every TV entry. The service reference (endpoints, keys, limits, mappings) is in [../external-sources/README.md](../external-sources/README.md); the columns are in [../data-model.md](../data-model.md).
 
 ## Setup: two rows, same show
 

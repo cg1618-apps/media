@@ -49,7 +49,6 @@ class HComicBase(BaseModel):
 
     mal_id: Optional[int] = None
     mal_link: Optional[str] = None
-    ehentai_link: Optional[str] = None
 
     # No highlight_group_order: the order of the highlight groups is the
     # viewer's own, written by PUT /api/me/highlight-group-order/{media_id}.

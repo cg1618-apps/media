@@ -2,8 +2,8 @@
 CRUD smoke tests for the six "regular" media routers (movie, tv_show, cartoon,
 manga, book, comic). These capture the behavior the router factory must preserve.
 
-Entries are created with only a name (no imdb/mal link), so the create/update
-write hook (execute_replace_single_*) is a no-op and no network call is made.
+A create or update fetches nothing (tests/api/test_save_fetches_nothing.py),
+so no network call is made.
 """
 import uuid
 

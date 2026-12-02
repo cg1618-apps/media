@@ -74,7 +74,7 @@ class AnimeMovies(Base, NameFallbackMixin):
     # FILM_RELEASE_STATUSES: Not Released / Released / Canceled. A film is
     # released, not aired, so it does not share AiringStatus.
     release_status = Column(String, nullable=True)
-    # ANIME_MOVIE_RELEASE_TYPES: Cinema or ONA. An ONA has one release date,
+    # ANIME_MOVIE_RELEASE_TYPES: Cinema, ONA or Other. An ONA has one release date,
     # held in both release_date_jp and release_date_tw - see
     # app/services/domain/anime_movie.py, which keeps the two in step.
     release_type = Column(

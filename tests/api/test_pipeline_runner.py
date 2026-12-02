@@ -310,3 +310,168 @@ async def test_single_replace_reports_a_failure_instead_of_raising(db_session, m
 
     result = await run_replace_single(movie_spec(replace=boom), db_session, str(movies[0].system_id))
     assert result["status"] == "error" and result["status_code"] == 500
+
+
+# ------------------------------------------------- reported source failures
+
+
+def _fill_reporting_mal_down(db, e):
+    """A fill whose MAL half failed and was swallowed, after the other half
+    wrote what it had."""
+    from app.services.fetch_report import fetch_failed
+
+    e.imdb_rating = "8.0"
+    if e.movie_name_en == "A":
+        fetch_failed("MAL", "timeout")
+
+
+@pytest.mark.anyio
+async def test_fill_counts_a_reported_failure_as_failed_but_keeps_its_writes(
+    db_session, movies
+):
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=_fill_reporting_mal_down)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 1 and out[-1]["failed"] == 1
+    assert "1 entries failed" in out[-1]["message"]
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "8.0"
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Partial" and row.rows_failed == 1
+    details = json.loads(row.details_json)
+    assert details["failed"] == ["A"]
+    assert details["reasons"] == {"A": ["MAL: fetch failed (timeout)"]}
+
+
+@pytest.mark.anyio
+async def test_bulk_replace_counts_a_reported_failure_as_failed(db_session, movies):
+    spec = movie_spec(replace=lambda db, e, bulk: _fill_reporting_mal_down(db, e))
+    out = await events(run_replace(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 1 and out[-1]["failed"] == 1
+    (row,) = logs(db_session, "Replace")
+    assert json.loads(row.details_json)["reasons"] == {"A": ["MAL: fetch failed (timeout)"]}
+
+
+@pytest.mark.anyio
+async def test_a_warning_alone_does_not_fail_the_entry(db_session, movies):
+    from app.services.fetch_report import fetch_warning
+
+    def fill(db, e):
+        e.imdb_rating = "8.0"
+        fetch_warning("Comic Vine", "hourly budget spent; try again later")
+
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=fill)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Success"
+    assert json.loads(row.details_json)["warnings"] == {
+        "A": ["Comic Vine: hourly budget spent; try again later"],
+        "B": ["Comic Vine: hourly budget spent; try again later"],
+    }
+
+
+@pytest.mark.anyio
+async def test_single_replace_with_a_reported_failure_is_a_saved_warning(db_session, movies):
+    from app.services.fetch_report import fetch_failed
+
+    def replace(db, e, bulk):
+        e.imdb_rating = "single"
+        fetch_failed("MAL", "timeout")
+        fetch_failed("AniList", "502")
+
+    result = await run_replace_single(
+        movie_spec(replace=replace), db_session, str(movies[0].system_id)
+    )
+
+    assert result == {
+        "status": "warning",
+        "message": "A saved, but: MAL: fetch failed (timeout); AniList: fetch failed (502)",
+        "warnings": ["MAL: fetch failed (timeout)", "AniList: fetch failed (502)"],
+    }
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "single"
+
+
+# ------------------------------------------------------------------- prime
+
+
+@pytest.mark.anyio
+async def test_fill_primes_only_the_queue_after_ids_are_read(db_session, movies):
+    """`prime` sees the entries Fill picked, after extract_id ran - so an id
+    first read from a link during the run is in it."""
+    seen = []
+    spec = movie_spec(
+        extract_id=lambda e: setattr(e, "imdb_id", f"tt-{e.movie_name_en}"),
+        prime=lambda db, queue: seen.append([(e.movie_name_en, e.imdb_id) for e in queue]),
+    )
+    await events(run_fill(spec, db_session, FakeRequest()))
+    assert seen == [[("A", "tt-A")]]
+
+
+@pytest.mark.anyio
+async def test_bulk_replace_primes_its_selected_entries(db_session, movies):
+    seen = []
+    spec = movie_spec(
+        replace_select=lambda db: [m for m in movies if m.movie_name_en == "B"],
+        prime=lambda db, entries: seen.append([e.movie_name_en for e in entries]),
+    )
+    await events(run_replace(spec, db_session, FakeRequest()))
+    assert seen == [["B"]]
+
+
+# ------------------------------------------------------------- OMDb quota
+
+
+def _fill_with_quota_spent(db, e):
+    from app.services.fetch_report import fetch_quota_spent
+
+    e.imdb_rating = "8.0"
+    fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_is_counted_not_failed_in_a_fill(db_session, movies):
+    spec = movie_spec(fill_eligible=lambda db, e: True, fill=_fill_with_quota_spent)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    assert "2 entries' ratings were not refreshed" in out[-1]["message"]
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Success" and row.rows_failed in (None, 0)
+    assert json.loads(row.details_json)["ratings_not_refreshed"] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_is_counted_not_failed_in_a_bulk_replace(db_session, movies):
+    spec = movie_spec(replace=lambda db, e, bulk: _fill_with_quota_spent(db, e))
+    out = await events(run_replace(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 2 and out[-1]["failed"] == 0
+    assert "2 entries' ratings were not refreshed" in out[-1]["message"]
+    (row,) = logs(db_session, "Replace")
+    assert json.loads(row.details_json)["ratings_not_refreshed"] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_run_with_the_quota_unspent_says_nothing_about_it(db_session, movies):
+    spec = movie_spec(fill_eligible=lambda db, e: True)
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+    assert "not refreshed" not in out[-1]["message"]
+
+
+@pytest.mark.anyio
+async def test_a_spent_quota_on_a_single_replace_is_a_saved_warning(db_session, movies):
+    result = await run_replace_single(
+        movie_spec(replace=lambda db, e, bulk: _fill_with_quota_spent(db, e)),
+        db_session, str(movies[0].system_id),
+    )
+    assert result == {
+        "status": "warning",
+        "message": "A saved, but: OMDb: daily quota spent; ratings not refreshed",
+        "warnings": ["OMDb: daily quota spent; ratings not refreshed"],
+    }
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == "8.0"

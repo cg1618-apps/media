@@ -25,7 +25,9 @@ from app.main import app
 from app.services import rate_limit
 from app.services.domain.gated_labels import ensure_label, ensure_labels
 from app.services.integrations import image_manager, sheets
+from app.services.pipelines import backup as backup_pipeline
 from app.services.pipelines import pull as pull_pipeline
+from app.services.pipelines.marker import marker_matrix
 from app.services.rbac import cache as rbac_cache
 from app.services.rbac.modes import set_mode_ceiling
 from app.services.rbac.permissions import (
@@ -258,11 +260,34 @@ def _no_real_google_sheets(monkeypatch):
         )
 
     monkeypatch.setattr(sheets, "get_google_sheet_tab", _blocked)
-    monkeypatch.setattr(sheets, "sheet_tab_titles", _blocked)
-    # Pull asks for the sheet's titles only when a renamed tab reads empty
-    # (pull.read_sheet_tab). A stubbed sheet holds no pre-rename tabs unless
-    # the test says so, by patching this itself.
-    monkeypatch.setattr(pull_pipeline, "sheet_tab_titles", lambda: frozenset())
+    # Every whole-sheet call (deleting tabs, reading the Backup Info marker)
+    # opens the spreadsheet through this, so blocking it covers them all.
+    monkeypatch.setattr(sheets, "_get_google_spreadsheet", _blocked)
+    # The whole-sheet calls the pipelines make besides reading and writing a
+    # tab, stubbed the way a test stubs bulk_overwrite_sheet: Backup deletes
+    # nothing, and Pull reads the marker of a Backup that completed. A test
+    # about either patches it itself.
+    monkeypatch.setattr(backup_pipeline, "delete_unlisted_tabs", lambda keep: [])
+    monkeypatch.setattr(
+        pull_pipeline,
+        "read_backup_info",
+        lambda: marker_matrix(
+            started_at="2026-01-01T00:00:00", completed_at="2026-01-01T00:01:00"
+        ),
+    )
+
+
+@pytest.fixture
+def backup_ready(db_session):
+    """
+    One entry in the catalogue. Backup refuses a database whose Media table is
+    empty (the wrong-database guard in pipelines/backup.py), so a test that
+    runs Backup over data with no entry of its own asks for this.
+    """
+    entry = models.Anime(anime_name_cn="備份守衛")
+    db_session.add(entry)
+    db_session.flush()
+    return entry
 
 
 @pytest.fixture(autouse=True)

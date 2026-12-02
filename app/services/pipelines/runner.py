@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.database import get_taipei_now
+from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
 
 logger = logging.getLogger(__name__)
@@ -46,14 +47,21 @@ class PipelineSpec:
     # queued or processed - for state that is scoped to a whole run rather
     # than to one entry (e.g. dropping a cache that must not outlive the run
     # that filled it). Never called per-entry and never called by the single
-    # write hooks (run_replace_single), which touch one entry in isolation.
+    # Replace (run_replace_single), which touches one entry in isolation.
     pre_run: Optional[Callable[[Session], None]] = None
     # Runs once at the very end of a Fill or a Replace, in a finally, whatever
     # the outcome - the mirror of pre_run. For state that must not outlive the
     # run that filled it: pre_run resetting at the START is not enough when
-    # something reads that state BETWEEN runs, which the single-entry write
-    # hooks do.
+    # something reads that state BETWEEN runs, which the single-entry
+    # Replace does.
     post_run: Optional[Callable[[Session], None]] = None
+    # Runs once a Fill or a bulk Replace knows which entries it will touch -
+    # Fill's queue, after extract_id has read ids from links and
+    # fill_eligible has picked; bulk Replace's selection - with that list.
+    # For fetches batched ahead of the per-entry loop (the AniList prime), so
+    # they cover exactly the run's entries. Never called by the single
+    # Replace.
+    prime: Optional[Callable[[Session, list], None]] = None
     fill_sleep: float = 0
     post_process: Optional[Callable[[Any, Session], None]] = None  # every entry, after the queue
     fill_after: tuple[Step, ...] = ()                   # (progress message, fn(db))
@@ -67,10 +75,6 @@ class PipelineSpec:
     # ---- Replace ----------------------------------------------------------
     replace_select: Optional[Callable[[Session], list]] = None   # None: no bulk Replace
     replace: Optional[Callable[[Session, Any, bool], None]] = None  # (db, entry, bulk)
-    # What the save write hook runs instead of `replace`, for a type whose
-    # Replace does something a save should not repeat. None: `replace`.
-    # Game's skips a HowLongToBeat search that already missed in this process.
-    save_replace: Optional[Callable[[Session, Any, bool], None]] = None
     replace_sleep: float = 0
     replace_after: tuple[Step, ...] = ()
     single_after: tuple[Callable[[Session], None], ...] = field(default_factory=tuple)
@@ -102,16 +106,73 @@ def _log(db, kind, action_specific, action_type, status, log_action, log_ids=Non
             log_ids.append(log_id)
 
 
-def _failures(failed: list[str]) -> dict:
-    """The log columns an operation's failed entries fill: the count, and
-    the names under "failed" in details_json."""
-    if not failed:
-        return {}
-    return {"rows_failed": len(failed), "details_json": json.dumps({"failed": failed})}
+class _Tally:
+    """What a Fill or a Replace run did to its entries.
+
+    An entry whose fetch raised, or whose sources reported a failure, is
+    failed. A reported failure does not undo the entry's writes: what the
+    other sources returned is committed and kept, and the entry is counted
+    failed so the run says it is not finished. Warnings alone do not fail an
+    entry, and neither does a source skipped for a spent daily quota: those
+    entries are counted apart (
+ot_refreshed) and the run says how many."""
+
+    def __init__(self) -> None:
+        self.processed = 0
+        self.failed: list[str] = []
+        self.reasons: dict[str, list[str]] = {}
+        self.warnings: dict[str, list[str]] = {}
+        self.not_refreshed: list[str] = []
+
+    def crashed(self, name: str, error: Exception) -> None:
+        self.failed.append(name)
+        self.reasons[name] = [str(error)]
+
+    def fetched(self, name: str, report: FetchReport) -> None:
+        if report.failures:
+            self.failed.append(name)
+            self.reasons[name] = report.failures
+        else:
+            self.processed += 1
+        if report.warnings:
+            self.warnings[name] = report.warnings
+        if report.quota_spent:
+            self.not_refreshed.append(name)
+
+    def log_columns(self) -> dict:
+        """The log columns the run fills: the failed count, and in
+        details_json the failed names under "failed", each one's reasons
+        under "reasons", any warnings under "warnings", and the entries a
+        spent quota left unrefreshed under "ratings_not_refreshed"."""
+        details: dict = {}
+        if self.failed:
+            details["failed"] = self.failed
+            details["reasons"] = self.reasons
+        if self.warnings:
+            details["warnings"] = self.warnings
+        if self.not_refreshed:
+            details["ratings_not_refreshed"] = self.not_refreshed
+        columns: dict = {}
+        if self.failed:
+            columns["rows_failed"] = len(self.failed)
+        if details:
+            columns["details_json"] = json.dumps(details)
+        return columns
 
 
 def _failure_note(failed: list[str]) -> str:
     return f" {len(failed)} entries failed; their names are in the log." if failed else ""
+
+
+def _quota_note(not_refreshed: list[str]) -> str:
+    """The run's word on a spent OMDb quota: how many entries kept their old
+    ratings. Their other sources were still fetched and written."""
+    if not not_refreshed:
+        return ""
+    return (
+        f" {len(not_refreshed)} entries' ratings were not refreshed - the OMDb daily"
+        " quota is spent; their names are in the log."
+    )
 
 
 async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
@@ -139,10 +200,9 @@ async def run_fill(
     action_specific = action_specific or f"Fill {spec.label}"
     logger.info("Starting %s pipeline", action_specific)
     started_at = get_taipei_now()
-    processed = 0
     total = 0
     left_for_next_run = 0
-    failed: list[str] = []
+    tally = _Tally()
 
     try:
         if spec.pre_run:
@@ -155,6 +215,8 @@ async def run_fill(
 
         queue = [e for e in entries if spec.fill_eligible(db, e)]
         total = len(queue)
+        if spec.prime and queue:
+            await run_in_threadpool(spec.prime, db, queue)
 
         if not queue:
             yield _progress("No entries need filling.", 0, 0)
@@ -171,12 +233,13 @@ async def run_fill(
             name = entry.display_name or f"Unknown {spec.label}"
             yield _progress(name, index, total)
             try:
-                await run_in_threadpool(spec.fill, db, entry)
+                with collecting() as report:
+                    await run_in_threadpool(spec.fill, db, entry)
                 db.commit()
-                processed += 1
+                tally.fetched(name, report)
             except Exception as e:  # one bad entry must not end the run
                 db.rollback()
-                failed.append(name)
+                tally.crashed(name, e)
                 logger.error("%s: autofill failed for %s: %s", action_specific, name, e)
             if spec.fill_sleep:
                 await asyncio.sleep(spec.fill_sleep)
@@ -194,31 +257,32 @@ async def run_fill(
         async for message in _run_steps(db, request, spec.fill_after, total, total):
             yield message
 
-        _log(db, "Fill", action_specific, action_type, outcome_status(processed, len(failed)),
-             log_action, log_ids, rows_updated=processed, started_at=started_at,
-             **_failures(failed))
+        _log(db, "Fill", action_specific, action_type, outcome_status(tally.processed, len(tally.failed)),
+             log_action, log_ids, rows_updated=tally.processed, started_at=started_at,
+             **tally.log_columns())
         message = f"{action_specific} complete."
         if left_for_next_run:
             message += (
                 f" {left_for_next_run} entries skipped - the external API's budget was"
                 " reached. Run again later to finish."
             )
-        message += _failure_note(failed)
-        yield _sse(status="success", message=message, total=total, processed=processed,
-                   failed=len(failed))
+        message += _failure_note(tally.failed)
+        message += _quota_note(tally.not_refreshed)
+        yield _sse(status="success", message=message, total=total, processed=tally.processed,
+                   failed=len(tally.failed))
 
     except asyncio.CancelledError:
         db.rollback()
         logger.info("Client disconnected. Aborting %s.", action_specific)
         _log(db, "Fill", action_specific, action_type, "Aborted", log_action, log_ids,
-             rows_updated=processed, started_at=started_at, **_failures(failed))
+             rows_updated=tally.processed, started_at=started_at, **tally.log_columns())
         return
     except Exception as e:
         db.rollback()
         logger.exception("%s crashed", action_specific)
         _log(db, "Fill", action_specific, action_type, "Failed", log_action, log_ids,
-             rows_updated=processed, error_message=str(e), started_at=started_at,
-             **_failures(failed))
+             rows_updated=tally.processed, error_message=str(e), started_at=started_at,
+             **tally.log_columns())
         yield _sse(status="error", message=str(e))
     finally:
         if spec.post_run:
@@ -251,10 +315,9 @@ async def run_replace(
         raise ValueError(f"{spec.label} has no bulk Replace pipeline")
     logger.info("Starting %s pipeline", action_specific)
     started_at = get_taipei_now()
-    processed = 0
     total = 0
     left_for_next_run = 0
-    failed: list[str] = []
+    tally = _Tally()
 
     try:
         if spec.pre_run:
@@ -267,6 +330,8 @@ async def run_replace(
             yield _sse(status="info", message=f"No {spec.label.lower()} entries found to replace",
                        total=0, processed=0)
             return
+        if spec.prime:
+            await run_in_threadpool(spec.prime, db, entries)
 
         for index, entry in enumerate(entries, start=1):
             await _check_alive(request)
@@ -286,12 +351,13 @@ async def run_replace(
             name = entry.display_name or f"Unknown {spec.label}"
             yield _progress(name, index, total)
             try:
-                await run_in_threadpool(spec.replace, db, entry, True)
+                with collecting() as report:
+                    await run_in_threadpool(spec.replace, db, entry, True)
                 db.commit()
-                processed += 1
+                tally.fetched(name, report)
             except Exception as e:
                 db.rollback()
-                failed.append(name)
+                tally.crashed(name, e)
                 logger.error("%s: failed to replace %s: %s", action_specific, name, e)
             if spec.replace_sleep:
                 await asyncio.sleep(spec.replace_sleep)
@@ -299,32 +365,32 @@ async def run_replace(
         async for message in _run_steps(db, request, spec.replace_after, total, total):
             yield message
 
-        _log(db, "Replace", action_specific, action_type, outcome_status(processed, len(failed)),
-             log_action, log_ids, rows_updated=processed, started_at=started_at,
-             **_failures(failed))
+        _log(db, "Replace", action_specific, action_type, outcome_status(tally.processed, len(tally.failed)),
+             log_action, log_ids, rows_updated=tally.processed, started_at=started_at,
+             **tally.log_columns())
         message = f"{action_specific} complete"
         if left_for_next_run:
             message += (
                 f". {left_for_next_run} entries skipped - the external API's budget was"
                 " reached. Run again later to finish."
             )
-        if failed:
-            message += "." + _failure_note(failed)
-        yield _sse(status="success", message=message, total=total, processed=processed,
-                   failed=len(failed))
+        if tally.failed or tally.not_refreshed:
+            message += "." + _failure_note(tally.failed) + _quota_note(tally.not_refreshed)
+        yield _sse(status="success", message=message, total=total, processed=tally.processed,
+                   failed=len(tally.failed))
 
     except asyncio.CancelledError:
         db.rollback()
         logger.info("Client disconnected. Aborting %s.", action_specific)
         _log(db, "Replace", action_specific, action_type, "Aborted", log_action, log_ids,
-             rows_updated=processed, started_at=started_at, **_failures(failed))
+             rows_updated=tally.processed, started_at=started_at, **tally.log_columns())
         return
     except Exception as e:
         db.rollback()
         logger.exception("%s crashed", action_specific)
         _log(db, "Replace", action_specific, action_type, "Failed", log_action, log_ids,
-             rows_updated=processed, error_message=str(e), started_at=started_at,
-             **_failures(failed))
+             rows_updated=tally.processed, error_message=str(e), started_at=started_at,
+             **tally.log_columns())
         yield _sse(status="error", message=str(e))
     finally:
         if spec.post_run:
@@ -340,16 +406,18 @@ async def run_replace_single(
     entry_id: str,
     action_type: str = "Manual",
     log_action: bool = True,
-    on_save: bool = False,
 ) -> dict:
-    """Re-fetch one entry: the write hook behind create/update (`on_save`),
-    and the single Replace route behind the Autofill button. Returns a
-    status dict rather than raising: the factory logs a failure, it never
-    500s a row that is already committed.
+    """Re-fetch one entry: the single Replace route behind the Autofill
+    button, which the Add and Modify pages also call after a save. Returns a
+    status dict rather than raising.
+
+    A source that failed or warned does not undo the others: the entry is
+    saved with what did come back, and the answer is a warning naming each
+    source's reason. An error is only a missing entry (404) or a replace
+    that crashed (500).
 
     The fetch runs in the threadpool, never on the event loop: every
-    `replace` is synchronous network I/O. `on_save` swaps in
-    `spec.save_replace` where the type has one."""
+    `replace` is synchronous network I/O."""
     action_specific = f"Replace for single {spec.label.lower()} entry"
     started_at = get_taipei_now()
     try:
@@ -359,23 +427,34 @@ async def run_replace_single(
                  error_message=f"{spec.label} not found 404", started_at=started_at)
             return {"status": "error", "message": f"{spec.label} entry not found", "status_code": 404}
 
-        replace = (on_save and spec.save_replace) or spec.replace
-        if replace:
-            await run_in_threadpool(replace, db, entry, False)
+        with collecting() as report:
+            if spec.replace:
+                await run_in_threadpool(spec.replace, db, entry, False)
         db.commit()
         for fn in spec.single_after:
             fn(db)
 
+        name = entry.display_name
+        if report.reasons:
+            _log(db, "Replace", action_specific, action_type,
+                 "Partial" if report.failures else "Success", log_action, rows_updated=1,
+                 details_json=json.dumps({"reasons": {name: report.reasons}}),
+                 started_at=started_at)
+            return {
+                "status": "warning",
+                "message": f"{name} saved, but: {'; '.join(report.reasons)}",
+                "warnings": report.reasons,
+            }
+
         _log(db, "Replace", action_specific, action_type, "Success", log_action, rows_updated=1,
              started_at=started_at)
-        return {"status": "success", "message": f"Successfully updated {entry.display_name}."}
+        return {"status": "success", "message": f"Successfully updated {name}."}
     except Exception as e:
         db.rollback()
         logger.exception("Single replace failed for %s %s", spec.label, entry_id)
         _log(db, "Replace", action_specific, action_type, "Failed", log_action, error_message=str(e),
              started_at=started_at)
-        # An exception may name its own answer (comicvine.HourlyBudgetSpent: 429).
-        return {"status": "error", "message": str(e), "status_code": getattr(e, "status_code", 500)}
+        return {"status": "error", "message": str(e), "status_code": 500}
 
 
 # ---------------------------------------------------------------------------

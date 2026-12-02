@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-11-24
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -45,6 +45,20 @@ sections marked **shared** in [Notes](#notes-yours-or-shared).
 
 Only accounts allowed to edit the catalogue can change it, and everyone
 sees the same version.
+
+Two things hold for every entry in the catalogue, of every type:
+
+- **It has at least one title.** Which language it is in does not matter -
+  an English, Chinese, Japanese, romanised, Korean (H-Comic) or alternative
+  title all count - but an entry with none cannot be saved. (The form for
+  adding an entry asks for more: a Chinese or English title on most types.) So every entry you see has a name
+  of its own; none is shown as "Unknown Title".
+- **It belongs to a franchise.** Adding or saving an entry always places it
+  in one, picking an existing franchise by name or creating it. The one way
+  an entry is left without a franchise is when its franchise is deleted and
+  the editor chooses to keep its entries; the editor then finds those
+  entries in one list on the Control Center ("Entries Without a Franchise")
+  and gives each a franchise again.
 
 ## Notes: yours or shared
 

@@ -48,6 +48,7 @@ import {
   GAME_RELEASE_STATUSES,
   GAME_TYPES,
   H_COMIC_ANIMATION_STATUSES,
+  H_COMIC_SERIALIZATION_STATUSES,
   H_COMIC_ORIGINALITY,
   H_COMIC_REGIONS,
   H_COMIC_USEFULNESS,
@@ -1184,7 +1185,7 @@ export const TYPE_FIELD_META = {
     serialization_status: {
       label: "Serialization Status",
       control: "select",
-      options: MANGA_SERIALIZATION_STATUSES,
+      options: H_COMIC_SERIALIZATION_STATUSES,
       group: "Status",
     },
     usefulness: {
@@ -1247,18 +1248,9 @@ export const TYPE_FIELD_META = {
       source: { kind: "option", category: "H Genre Relation", scope: "h-comic" },
       group: "Classification",
     },
-    // Derived from mal_link by the write hook; the form shows it read-only.
-    // Copying the link copies the id with it, since the hook derives one.
+    // Derived from mal_link by the Autofill route and Fill; the form shows it read-only.
+    // Copying the link copies the id with it, since the Autofill route derives one.
     mal_id: { hidden: true },
-    // No id column beside it: the E-Hentai fill reads the gallery id and
-    // token out of the link itself.
-    ehentai_link: {
-      label: "E-Hentai Link",
-      control: "url",
-      defaultable: false,
-      autofillable: false,
-      group: "Links",
-    },
   },
 
   // Game's presentation for the columns the two share, plus h-game's own.
@@ -1414,16 +1406,18 @@ export const TYPE_FIELD_META = {
       source: { kind: "studio" },
       group: "Credits",
     },
-    game_genre: {
+    // Gated vocabularies of h-game's own, hand-entered - not game's Game
+    // Genre and Game Theme, and never filled from IGDB.
+    h_game_genre: {
       label: "Genre",
       control: "tags",
-      source: { kind: "option", category: "Game Genre", scope: "h-game" },
+      source: { kind: "option", category: "H Game Genre", scope: "h-game" },
       group: "Classification",
     },
-    game_theme: {
+    h_game_theme: {
       label: "Theme",
       control: "tags",
-      source: { kind: "option", category: "Game Theme", scope: "h-game" },
+      source: { kind: "option", category: "H Game Theme", scope: "h-game" },
       group: "Classification",
     },
     h_genre_plot: {
@@ -1544,10 +1538,11 @@ export const TYPE_FIELD_META = {
       source: HENTAI_SOURCES.h_genre_relation,
       group: "Classification",
     },
-    // Derived from mal_link by the write hook; the form never shows it.
-    // Copying the link copies the id with it, since the hook derives one.
+    // Derived from mal_link by the Autofill route and Fill; the form never shows it.
+    // Copying the link copies the id with it, since the Autofill route derives one.
     mal_id: { hidden: true },
-    // Derived from anidb_link by the write hook, as mal_id is.
+    // Derived from anidb_link by the Autofill route and Fill, as mal_id is.
+    // Typed by hand: nothing fetches from AniDB.
     anidb_id: { hidden: true },
     anidb_link: { label: "AniDB Link", control: "url", group: "Links" },
   },

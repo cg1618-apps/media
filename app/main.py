@@ -21,6 +21,7 @@ from app.request_context import RequestIdMiddleware
 from app.routers import (
     access_modes,
     account,
+    aliases,
     anime,
     anime_movie,
     announcements,
@@ -305,6 +306,7 @@ app.include_router(auth.router)
 app.include_router(health.router)
 
 app.include_router(options.router)
+app.include_router(aliases.router)
 app.include_router(constants.router)
 app.include_router(fx_rates.router)
 app.include_router(collection.router)

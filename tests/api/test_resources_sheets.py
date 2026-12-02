@@ -20,6 +20,9 @@ from app import models
 from app.services.pipelines import backup, pull
 from app.services.pipelines.tabs import TAB_BY_NAME, TAB_NAMES
 
+# Backup refuses an empty Media table; see conftest.backup_ready.
+pytestmark = pytest.mark.usefixtures("backup_ready")
+
 
 @pytest.fixture
 def db(db_session):

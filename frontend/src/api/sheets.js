@@ -1,10 +1,11 @@
 // Frontend: run a sheet pipeline - Backup or Pull - and report how it ended.
 //
 // Both stream one `processing` event per sheet tab and end with one final
-// event: `success` or `error` (a single-tab Pull may also end `skipped`). They
-// run on the server independently of this request, so a stream that ends
-// without a final event (the page's connection dropped) does NOT mean the run
-// failed - only that this page stopped hearing about it.
+// event: `success`, `warning` (completed, with skipped tabs or rows the event's
+// message counts) or `error`. They run on the server independently of this
+// request, so a stream that ends without a final event (the page's connection
+// dropped) does NOT mean the run failed - only that this page stopped hearing
+// about it.
 import { postEventStream } from "./client";
 import { endpoints } from "./endpoints";
 
@@ -14,7 +15,7 @@ export const PULL_LOST_MESSAGE =
   "Lost contact with the pull. It keeps running on the server; its result will appear in the Data Control log.";
 
 // Resolves to { status, message, result } where status is the final event's
-// ("success", "error", "skipped"), "busy" (another run holds the sheet - 409)
+// ("success", "warning", "error"), "busy" (another run holds the sheet - 409)
 // or "lost" (see above). `result` is the final event itself, so a Pull's
 // counts and lists stay available to the caller.
 async function runSheetStream(url, lostMessage, onProgress) {
@@ -39,19 +40,21 @@ export function runBackup({ onProgress } = {}) {
   return runSheetStream(endpoints.dataControl.backup(), BACKUP_LOST_MESSAGE, onProgress);
 }
 
-// Pull All, or the one sheet tab named by `tab`.
-export function runPull({ tab, onProgress } = {}) {
-  const url = tab ? endpoints.dataControl.pull(tab) : endpoints.dataControl.pullAll();
+// Pull All, or the one area named by `area` (GET pull/areas lists them).
+export function runPull({ area, onProgress } = {}) {
+  const url = area ? endpoints.dataControl.pullArea(area) : endpoints.dataControl.pullAll();
   return runSheetStream(url, PULL_LOST_MESSAGE, onProgress);
 }
 
-// The toast each outcome shows: "busy", "lost" and "skipped" are not failures.
+// The toast each outcome shows: "warning", "busy" and "lost" are not
+// failures. A warning's message is the server's ("Pull completed with
+// warnings: ...").
 const TOAST_TYPE = {
   success: "success",
   error: "error",
+  warning: "warning",
   busy: "warning",
   lost: "warning",
-  skipped: "warning",
 };
 
 function sheetToast(failed, succeeded, { status, message }) {

@@ -35,6 +35,10 @@ const PAYLOAD = {
   ],
   targets: [{ key: "column", description: "a column" }],
   combinations: [{ key: "single", description: "One source." }],
+  when_asked: [
+    { key: "Save", description: "Add's create and Modify's Save fetch nothing." },
+    { key: "Fill", description: "Entries with something missing." },
+  ],
   key_missing_behaviour: "A missing key is never fatal.",
   media: [
     {
@@ -121,16 +125,18 @@ describe("ExternalApis", () => {
 
   it("says which entries a Replace run would rewrite", async () => {
     renderPage();
-    // The page's whole point: the overwrite list, called out up front.
-    //
-    // findByText inside, not getByText. ExternalApis has no loading guard, so
-    // the <ul> renders immediately and empty while `data` is undefined and
-    // `overwritten` is []. Awaiting the CONTAINER therefore resolves at once
-    // against an empty list, and a synchronous query inside it then fails
-    // whenever the mocked fetch has not resolved yet - green on a fast machine,
-    // red on a loaded CI runner.
+    // The overwrite list, called out up front. findByText inside as well as
+    // on the container, so the assertion waits for the list to fill.
     const summary = await screen.findByTestId("overwrite-summary");
     expect(await within(summary).findByText(/mal_rating/)).toBeInTheDocument();
+  });
+
+  it("says when each action asks a source", async () => {
+    renderPage();
+    const asked = await screen.findByTestId("when-asked");
+    expect(within(asked).getByText("Save")).toBeInTheDocument();
+    expect(within(asked).getByText(/fetch nothing/)).toBeInTheDocument();
+    expect(within(asked).getByText("Fill")).toBeInTheDocument();
   });
 
   it("shows the pipeline flags a media type actually has", async () => {

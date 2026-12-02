@@ -60,10 +60,16 @@ class MalCastUnavailable(RuntimeError):
     """MAL, through Tenrai, answered with no cast for the entry."""
 
 
+# Cast types MAL has no record for: a game is voiced, but MAL lists no games.
+_NO_MAL_CAST = ("game",)
+
+
 def _mal_resource(media_type: str, mal_link: str) -> tuple[str, int]:
     """("anime" | "manga", mal_id) for this media type's MAL link."""
     if media_type not in CASTING_MEDIA_TYPES:
         raise MalCastError(f"Unknown casting media type: {media_type}")
+    if media_type in _NO_MAL_CAST:
+        raise MalCastError(f"A {media_type} cast cannot be imported from MyAnimeList.")
     if media_type in VOICED_MEDIA_TYPES:
         resource, mal_id = "anime", extract_mal_id_anime(mal_link)
     else:

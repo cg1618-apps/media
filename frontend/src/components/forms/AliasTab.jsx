@@ -12,11 +12,13 @@
 // drop it out of every dropdown.
 import { useMemo, useState } from "react";
 
+import { errorMessage } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import AliasPicker, {
   ALIAS_CATEGORIES,
   cleanAliases,
 } from "./AliasPicker";
+import BlockedAliases from "./BlockedAliases";
 import { Field, SectionHeader, inputCls } from "./FormField";
 
 // A module-level constant, not a fresh [] per render: `rows` feeds two
@@ -73,12 +75,15 @@ export default function AliasTab({ options, onSaved, showToast }) {
         credentials: "include",
       });
       if (!res.ok) {
-        showToast?.("error", "Failed to save aliases.");
+        // A refusal names its reason - two spellings of one alias, an unknown
+        // source - and the admin needs it to fix the row.
+        const data = await res.json().catch(() => null);
+        showToast?.("error", errorMessage(data, "Failed to save aliases."));
         return;
       }
       const updated = await res.json();
-      // Show what was actually stored: the server drops blank rows and
-      // duplicate pairs, and rejects an unknown source outright.
+      // Show what was actually stored: the server trims values and drops
+      // exact duplicate pairs.
       setAliases(updated.aliases ?? []);
       showToast?.("success", `Aliases saved for "${updated.value}".`);
       onSaved?.(updated);
@@ -91,9 +96,10 @@ export default function AliasTab({ options, onSaved, showToast }) {
     <div className="bg-surface rounded-2xl border border-border shadow-sm p-6">
       <SectionHeader icon="fa-right-left" title="Alias" />
       <p className="text-xs text-text-muted mb-4">
-        What an external API calls a vocabulary value. Fill resolves the API&rsquo;s
-        English through these rows on the way in; a term with no row is logged
-        and skipped, never stored raw.
+        What an external API calls a vocabulary value, limited to some media
+        types or covering every type. Fill and Replace resolve the API&rsquo;s
+        values through these rows; a value with no row waits on Alias Review,
+        never stored raw.
       </p>
       <p className="text-xs text-text-faint mb-4">
         Only {ALIAS_CATEGORIES.join(", ")} carry aliases. Opening another
@@ -150,6 +156,8 @@ export default function AliasTab({ options, onSaved, showToast }) {
           {saving ? "Saving…" : "Save Aliases"}
         </button>
       </div>
+
+      <BlockedAliases showToast={showToast} />
     </div>
   );
 }

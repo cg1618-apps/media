@@ -458,7 +458,6 @@ export const defaultHComic = () => ({
   end_date: "",
   mal_id: "",
   mal_link: "",
-  ehentai_link: "",
   reading_status: "Might Read",
   my_rating: "",
   usefulness: "",
@@ -530,8 +529,8 @@ export const defaultHGame = () => ({
   my_rating: "",
   usefulness: "",
   studio: "",
-  game_genre: "",
-  game_theme: "",
+  h_game_genre: "",
+  h_game_theme: "",
   h_genre_plot: "",
   h_genre_appearance: "",
   h_genre_relation: "",
@@ -553,7 +552,7 @@ export const defaultHGame = () => ({
 // The gated hentai type. Tracked like a cartoon: ep_total and ep_fin, no
 // ep_previous or ep_special. The credit and tag keys are the role and tag-field keys themselves,
 // as h-comic's are (payloads.js CREDITS_FIELD_MAP). `mal_id` and `anidb_id`
-// are not typed in: the write hook derives each from its link.
+// are not typed in: the Autofill route and Fill derive each from its link.
 export const defaultHentai = () => ({
   hentai_name_cn: "",
   hentai_name_en: "",

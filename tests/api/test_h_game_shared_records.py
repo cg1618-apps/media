@@ -42,20 +42,41 @@ def test_a_studio_credited_only_on_h_game_is_hidden(guest_reader, owner_client, 
     assert owner_client.get(f"/api/studio/{studio.system_id}").status_code == 200
 
 
-def test_a_game_genre_used_only_by_h_game_is_hidden(client, owner_client, db_session, h_game_id):
-    credits_service.replace_tags(db_session, h_game_id, "game_genre", ["Zvornik Genre"])
+@pytest.mark.parametrize(
+    "field,category", [("h_game_genre", "H Game Genre"), ("h_game_theme", "H Game Theme")]
+)
+def test_an_h_game_genre_or_theme_is_hidden(
+    client, owner_client, db_session, h_game_id, field, category
+):
+    credits_service.replace_tags(db_session, h_game_id, field, ["Zvornik Genre"])
     db_session.flush()
 
     def values(c):
-        return {row["value"] for row in c.get("/api/options/Game Genre").json()}
+        return {row["value"] for row in c.get(f"/api/options/{category}").json()}
 
     assert "Zvornik Genre" not in values(client)
     assert "Zvornik Genre" in values(owner_client)
 
 
+@pytest.mark.parametrize("category", ["H Game Genre", "H Game Theme"])
+def test_an_unused_h_game_value_is_hidden_too(client, owner_client, db_session, category):
+    """The category serves h-game alone, so it is itself a connection of every
+    value in it: a value nothing is tagged with and no scope names is still
+    hidden with the type."""
+    db_session.add(models.SystemOption(category=category, value="Zvornik Unused H"))
+    db_session.flush()
+
+    def values(c):
+        return {row["value"] for row in c.get(f"/api/options/{category}").json()}
+
+    assert "Zvornik Unused H" not in values(client)
+    assert "Zvornik Unused H" in values(owner_client)
+
+
 def test_an_unused_game_genre_stays_visible(client, db_session):
-    """game_genre serves an ungated type too, so its category is not a
-    connection: an unused value keeps the ordinary rule and stays visible."""
+    """The mirror: game_genre serves an ungated type, so its category is not
+    a connection, and an unused value keeps the ordinary rule and stays
+    visible."""
     db_session.add(models.SystemOption(category="Game Genre", value="Zvornik Open Genre"))
     db_session.flush()
     values = {row["value"] for row in client.get("/api/options/Game Genre").json()}

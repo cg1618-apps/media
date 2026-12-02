@@ -8,9 +8,10 @@ so this reads the JSON the storefront's own pages load:
     GET https://www.dlsite.com/maniax/api/=/product.json?workno=<id>
 
 It answers a list holding one product record, or an empty list for an id it
-does not know. The `maniax` path serves every catalogue - a doujin RJ work, a
-commercial VJ work and a BJ book alike - so there is no routing on the id's
-prefix. No key, no cookie: adult works are served without the age-check
+does not know - which, like a 404, raises RecordNotFound, so the autofill can
+tell "no such product" from "DLsite could not be asked" (None). The `maniax`
+path serves every catalogue - a doujin RJ work, a commercial VJ work and a BJ
+book alike - so there is no routing on the id's prefix. No key, no cookie: adult works are served without the age-check
 cookie the HTML pages want.
 
 Being undocumented, it has no published rate limit either. Requests are spaced
@@ -48,6 +49,10 @@ class RateLimitExceeded(Exception):
     pass
 
 
+class RecordNotFound(Exception):
+    """DLsite has no product under this id: an empty list, or a 404."""
+
+
 def _pause() -> None:
     """Sleeps until MIN_INTERVAL has passed since the previous request."""
     global _last_request_at
@@ -60,7 +65,8 @@ def _pause() -> None:
 def _request(product_id: str) -> Optional[Any]:
     """
     Issues one paced DLsite request and returns the parsed JSON.
-    Returns None on any non-retryable failure; raises for retryable ones.
+    Returns None on any other non-retryable failure; raises RecordNotFound on
+    a 404, and raises for retryable failures.
     """
     _pause()
 
@@ -74,7 +80,7 @@ def _request(product_id: str) -> Optional[Any]:
 
         if response.status_code == 404:
             logger.warning("DLsite has no such resource (404) for %s.", product_id)
-            return None
+            raise RecordNotFound(product_id)
 
         if response.status_code == 429:
             logger.warning("DLsite rate limit (429) for %s.", product_id)
@@ -110,16 +116,19 @@ def fetch_dlsite_product(product_id: str) -> Optional[Dict[str, Any]]:
     """
     Fetches one DLsite product record by its id (`RJ173356`, `VJ013799`).
 
-    Returns None for an unknown or withdrawn id, which DLsite answers with an
-    empty list - an ordinary outcome, not an error.
+    Raises RecordNotFound for an unknown or withdrawn id, which DLsite
+    answers with an empty list; returns None when DLsite could not be asked
+    or answered something that is not a list.
     """
     if not product_id:
         return None
 
     results = _request(product_id)
-    if not isinstance(results, list) or not results:
-        logger.info("DLsite has no product record for %s.", product_id)
+    if not isinstance(results, list):
         return None
+    if not results:
+        logger.info("DLsite has no product record for %s.", product_id)
+        raise RecordNotFound(product_id)
 
     record = results[0]
     return record if isinstance(record, dict) else None

@@ -40,9 +40,9 @@ from app.services.domain.character_tags import (
     pop_patch_tags,
     write_character_tags,
 )
-from app.services.domain.checking import has_missing_values_character
 from app.services.domain.derivation import apply_extract_mal_id_character
 from app.services.domain.merge_fill import absorb_casting, finish_merge
+from app.services.fetch_report import collecting
 from app.services.integrations.tenrai import search_mal_characters
 from app.services.rbac.enforcement import entry_visible, filter_visible_pairs
 from app.services.rbac.resolver import (
@@ -65,24 +65,18 @@ router = APIRouter(prefix="/api/character", tags=["Character Management"])
 NOT_FOUND = "Character not found."
 
 
-def _derive_and_fill_from_mal(
-    db: Session, character: models.Character, *, only_if_missing: bool = False
-) -> None:
+def _derive_and_fill_from_mal(db: Session, character: models.Character) -> None:
     """
     Derive mal_id from mal_link, then fill the empty columns from MAL's
     character record. Runs after the payload is copied, so the payload's own
     values win and only blank columns are filled. Flushed first: a new
     character's portrait is stored under its system_id.
 
-    `only_if_missing` is the Modify save's: MAL is asked only while a column
-    the fill writes is blank (has_missing_values_character, the Character
-    Fill's own check). The explicit /autofill button and the create leave it
-    off.
+    Called by the create and by the /autofill route (Autofill & update, and
+    Modify's Save & Replace). Modify's Save - PUT - fetches nothing.
     """
     apply_extract_mal_id_character(character)
     if character.mal_id is None:
-        return
-    if only_if_missing and not has_missing_values_character(character):
         return
     db.flush()
     autofill_character_from_mal(character)
@@ -341,7 +335,7 @@ def update_character(
     for key, value in data.items():
         setattr(character, key, value)
     write_character_tags(db, system_id, tags)
-    _derive_and_fill_from_mal(db, character, only_if_missing=True)
+    apply_extract_mal_id_character(character)
     prefer_cn_display_name(character)
 
     db.commit()
@@ -351,7 +345,7 @@ def update_character(
 
 @router.post(
     "/{system_id}/autofill",
-    response_model=schemas.CharacterResponse,
+    response_model=schemas.CharacterAutofillResponse,
     summary="Autofill Character from MAL",
 )
 def autofill_character(
@@ -360,14 +354,13 @@ def autofill_character(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    The detail page's Autofill & update: the MAL fill a save runs
-    (_derive_and_fill_from_mal), without a save. Blank columns only, and the
-    display name then prefers a filled name_cn as on save.
+    The detail page's Autofill & update, and the second half of Modify's
+    Save & Replace: the MAL fill (_derive_and_fill_from_mal). Blank columns
+    only, and the display name then prefers a filled name_cn as on save.
 
     A character with no MAL link (no mal_id once it is derived) is a 422 -
-    there is nothing to fetch. A failed fetch is not an error:
-    autofill_character_from_mal logs and swallows it, and the unchanged
-    character comes back.
+    there is nothing to fetch. A failed fetch is not an error: the unchanged
+    character comes back, with MAL's failure in `autofill_warnings`.
     """
     character = db.get(models.Character, system_id)
     if character is None:
@@ -379,12 +372,16 @@ def autofill_character(
         raise HTTPException(
             status_code=422, detail="This character has no MAL link to autofill from."
         )
-    _derive_and_fill_from_mal(db, character)
+    with collecting() as report:
+        _derive_and_fill_from_mal(db, character)
     prefer_cn_display_name(character)
 
     db.commit()
     db.refresh(character)
-    return character_response(db, character, admin)
+    return schemas.CharacterAutofillResponse(
+        **character_response(db, character, admin).model_dump(),
+        autofill_warnings=report.reasons,
+    )
 
 
 @router.patch(

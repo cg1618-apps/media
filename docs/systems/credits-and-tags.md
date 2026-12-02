@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-11-26
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -20,7 +20,7 @@ matched to an existing row, or why the sheet header is `music` but the role is
 
 Related: [options.md](../options.md) (the Tier 2 `system_option` vocabulary
 `media_tag` points at), [data-model.md](../data-model.md),
-[data-actions.md](../data-actions.md) (Backup/Pull carry the links),
+[google-sheets.md](../external-sources/google-sheets.md) (Backup/Pull carry the links),
 [authorization.md](../authorization.md) (credit counts are viewer-filtered).
 
 ## Tables
@@ -155,8 +155,9 @@ that names a credit which does not exist.
 | `comic_continuity` | Continuity | Comic Continuity | comic |
 | `comic_era` | Era | Comic Era | comic |
 | `comic_event` | Events | Comic Event | comic |
-| `game_genre` / `game_theme` | Genre / Theme | Game Genre / Game Theme | game, h-game |
+| `game_genre` / `game_theme` | Genre / Theme | Game Genre / Game Theme | game |
 | `game_mode` / `combat_mode` / `game_platform` | Mode / Combat Mode / Platform | Game Mode / Combat Mode / Game Platform | game |
+| `h_game_genre` / `h_game_theme` | Genre / Theme | H Game Genre / H Game Theme | h-game |
 | `h_genre_plot` | Genre Plot | H Genre Plot | h-comic, h-game, hentai |
 | `h_genre_appearance` | Genre Appearance | H Genre Appearance | h-comic, h-game, hentai |
 | `h_genre_relation` | Genre Relation | H Genre Relation | h-comic, h-game, hentai |
@@ -177,12 +178,32 @@ main-platform order; a family stays while any of its consoles does. See
 The three H genre vocabularies are admin-managed and shared by the gated
 types - one vocabulary per axis, not one per type; they serve gated types
 alone, so a value is hidden from a session that can see none of them.
-`game_genre` and `game_theme` reach h-game as well as game, filled from IGDB
-the same way; because game is ungated, a value of theirs is hidden only
-through its uses, like any ordinary vocabulary. No h-comic, h-game or hentai
-credit or tag has a legacy sheet header, so each travels under its own key
+
+**Gated and ungated genre vocabularies are separate.** h-game's genre and
+theme are its own fields, `h_game_genre` and `h_game_theme`, reading the
+gated `H Game Genre` and `H Game Theme`; `game_genre` and `game_theme` serve
+game alone. So no h-game ever shares a genre value, its usage count or its
+picker with a game, and the two H Game categories, serving h-game alone, are
+a connection of every value in them: a value is hidden from a session that
+cannot see h-game whatever its scopes or uses (`gated_tag_categories`,
+derived from `TAG_FIELDS`). `Game Genre` and `Game Theme`, serving only the
+ungated game, keep the ordinary rule - a value is hidden only through its
+uses and gated scopes. The H Game two carry **no aliases** and are
+hand-entered: h-game is a gated type, and the alias layer records and tags
+nothing for a gated entry ([aliases.md](aliases.md)), so IGDB tags an h-game
+with nothing and never creates a value from an IGDB name; DLsite writes no
+genre. A value typed into the H-Game form is
+created by `resolve_option` on save, like any tag value.
+
+No h-comic, h-game or hentai credit or tag has a legacy sheet header, so
+each travels under its own key, in the sheet and the API alike
 (`illustrator`, `author`, `club`, `original_source`, `studio`, `director`,
-`game_genre`, `game_theme`, `h_genre_*`).
+`h_game_genre`, `h_game_theme`, `h_genre_*`). Pull alone also reads an older
+H-Game tab's `game_genre` and `game_theme` columns - written while h-game
+still used game's vocabularies - into `h_game_genre` and `h_game_theme`,
+when the sheet carries no column under the current key
+(`OLDER_SHEET_HEADERS` and `older_sheet_headers` in
+`app/utils/credit_roles.py`). Backup never writes them.
 
 **Hentai shares anime's studio and director.** Both roles gain the `hentai`
 scope rather than a hentai-only role, so a studio credited on a mainstream
@@ -266,7 +287,7 @@ Sheets restore — so a Tenrai name and a hand-typed name land on the same row.
 | `resolve_publisher(db, name, *, scope=None)` | Find-or-create, under `name_en` when new, and — when a scope is given — make sure the publisher holds a `publisher_scope` row for that media type. Additive, never subtractive, exactly like `resolve_person`: crediting a publisher on a manga can only widen where it is offered. Safe precisely because zero scope rows means "offered nowhere". `replace_credits` dispatches to it by name rather than through `_RESOLVERS`, since it takes a scope and `resolve_studio` does not. |
 | `resolve_option(db, category, value, scope=None)` | Find-or-create the `system_option`; adds a scope row only when `scope` is passed explicitly (backfill seeding, admin edits) — never derived from the caller's media type. |
 | `replace_credits(db, media_type, entry_id, role, names)` | Whole-set replace for one role, preserving order in `position`. The person role is scoped to the entry's own media type. Dispatches on `spec.target` through `_RESOLVERS` / `_TARGET_COLUMNS` — three explicit entries, no `else` meaning person. |
-| `replace_tags(...)` | Whole-set replace for one field. Deliberately does **not** auto-scope the option to the media type: doing so once silently narrowed an unscoped "Disney+" to TV-only after one TV use. On `game_platform` alone it first adds each console's family and moves the families ahead of the consoles (`with_platform_families`), so `Switch` is stored as `Nintendo, Switch` - see [options.md](../options.md#game-platform-families-and-consoles). |
+| `replace_tags(...)` | Whole-set replace for one field. Deliberately does **not** auto-scope the option to the media type: doing so once silently narrowed an unscoped "Disney+" to TV-only after one TV use. On `game_platform` alone it first adds each console's family and moves the families ahead of the consoles (`with_platform_families`), so `Switch` is stored as `Nintendo, Switch` - see [options.md](../options.md#game-platform-families-and-consoles). Keeps `media_tag.alias_id` on every option the field already held, and takes an `alias_ids` map for the options it adds - the alias tagger's provenance ([aliases.md](aliases.md#provenance)). |
 | `delete_links_for` | Removes all credit + tag rows of a deleted entry; returns the count. |
 | `credit_names` / `tag_values` | One entry, one role/field, stored order. |
 | `credits_to_sheet_value` / `tags_to_sheet_value` | `", ".join(...)` of the above. |
@@ -301,7 +322,7 @@ All.
 | `GET /api/person/{id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)` with the derived label, filtered through the same `filter_visible_pairs` as `credit_count`. 404 when the person is hidden — every connection hidden, or rated above the viewer's access mode, see [authorization.md](../authorization.md#shared-records); a visible person's credits on label-hidden entries are omitted, group and all. |
 | `GET /api/person/{id}` | `view.person` | 404 if absent or hidden. |
 | `POST /api/person/` | admin | **Find-or-create** on normalized name (matches `resolve_person`), then adds any missing roles; metadata of an existing person is untouched. Find-or-create because `ensureSourceValues.js` POSTs whenever a typed name is absent from a *role-filtered* list. The body carries either the four labelled name columns (the admin form) or one unslotted `name` (every other writer), which the endpoint places through `name_slot_for` — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. |
-| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links, and the person - whatever role they hold - is then filled from MAL, then from TMDB, empty columns only (as `POST /` does on its create branch), each source only while one of its columns is blank (`has_missing_values_person`, `has_missing_values_person_tmdb`) - see [external-apis.md](../external-apis.md#mapping-for-person-mal--map_tenrai_to_person_data). |
+| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` on its create branch, and `POST /{id}/autofill` (the detail page's Autofill & update, the Modify tab's Save & Replace), fill the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
 | `PATCH /api/person/{id}` | admin | Partial update of the person's own columns (not roles), for the detail page's inline edits; the viewer's rating goes through `PUT /api/me/ratings/person/{id}`. The `PUT` rules - vocabularies, at least one name, the fallback check - are checked first; server columns are a 422. A `mal_link` or `imdb_link` re-derives its id; no MAL or TMDB fetch. |
 | `DELETE /api/person/{id}?credits=N` | admin | Credits and voice rows cascade away — wrong fix for a duplicate; the castings those voices sat on stay (Decision H). `credits` is **required** and is the count the confirmation dialog showed — `media_credit` rows plus `character_casting_voice` rows; a mismatch is a 409, because an admin who agreed to destroy three credits did not agree to destroy the five that exist now. |
 | `POST /api/person/{id}/merge` `{source_id}` | admin | Repoints every credit from source onto target (drops ones that would collide on `(media_type, entry_id, role)`), repoints every voice row (drops one on a casting the target already voices), unions `person_role` rows, moves both ends of every club membership (dropping a duplicate or a self-membership), deletes the source, then fills every column the target leaves blank from the source's (see **Merging fills blanks** below). 400 on self-merge. Returns `credits_moved`, which counts moved voices too. |
@@ -349,8 +370,9 @@ The fix it points at is the merge endpoint, never delete.
 | Writer | Path |
 |---|---|
 | Add / Modify forms | `ensureSourceValues.js` first POSTs any typed-but-unknown value (dispatched on `source.kind`: person → `/api/person/` with the field's role **and** scope, studio → `/api/studio/`, publisher → `/api/publisher/` as `{name_en}`, option → `/api/options/`), then the form saves the entry and `PUT /api/credits/...`. A game's **developer and publisher are pick-only**: the Game form offers no add row for them (`MultiSelect allowNew={false}`), never hands them to `ensureSourceValues` (`lib/gameForm.js`), and refuses the save before anything is written when one names no existing row (`pickOnlyRefusal`); `PUT /api/credits/game/...` refuses the same with a 422 (`match_existing_credits`, `credit_existing`). |
-| Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist from Comic Vine — only when the role has no credits yet (`credit_names` empty). Anime studio/director/producer/composer via the Tenrai fill path. A game's and an h-game's developer and publisher from IGDB, **existing companies only**: an unmatched or ambiguous name is logged and skipped, never created. |
+| Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist/publisher from Comic Vine, book author from Open Library — only when the role has no credits yet (`credit_names` empty). Comic Vine and Open Library go through `fill_credits_by_name`: a name several rows answer to is skipped with a warning and the others are credited, and a person found who held the role in no scope is given it and named in a warning. Anime studio/director/producer/composer via the Tenrai fill path. A game's and an h-game's developer and publisher from IGDB, **existing companies only**: an unmatched or ambiguous name is logged and skipped, never created. |
 | Pull (`app/services/pipelines/pull.py`) | Legacy headers are popped from the parsed row into `pending_credits` / `pending_tags` and applied via `replace_credits` / `replace_tags` after the entry row is upserted. |
+| Alias tagging (`app/services/domain/aliases.py`) | The genres, themes, modes and platforms MAL, TMDB and IGDB return, resolved through `system_option_alias` for the entry's type and added by `add_alias_tags` with the alias recorded in `media_tag.alias_id` - only into a blank field in Fill, beside what is there in Replace; the Alias Review page's Map and New option tag the recorded entries the same way, and Block removes the tags its aliases gave. See [aliases.md](aliases.md). |
 | Backup (`app/services/pipelines/backup.py`) | Appends `sheet_link_headers` + `sheet_link_rows` to every entry tab. |
 | Sheets tabs (`app/services/pipelines/tabs.py`) | Dedicated `Person`, `Person Role`, `Studio`, `Publisher` and `Publisher Scope` tabs restored **before** any media tab so credits can resolve against them. The two scope tabs matter beyond ordering: `replace_credits` re-adds a scope additively for every credited entity, so only an entity credited **nowhere** — `bilibili`, `Crunchyroll` — and a scope set ahead of its first credit depend on the tab surviving the round trip. Zero rows means offered nowhere, so losing them hides the entity in every picker. |
 
@@ -602,15 +624,16 @@ types.
 **A character's MAL link.** `character.mal_link` is the character's
 `myanimelist.net/character/<id>` page, and `character.mal_id` is derived from
 it (`extract_mal_id_character`) on every `POST`, `PUT` and `PATCH` that
-carries one. On `POST` and `PUT /api/character` a character with a `mal_id`
-is then filled from Tenrai's `GET /characters/{id}/full`
+carries one. On `POST /api/character` and `POST /api/character/{id}/autofill`
+(Autofill & update, and the Modify tab's Save & Replace) a character with a
+`mal_id` is filled from Tenrai's `GET /characters/{id}/full`
 (`autofill_character_from_mal`), **fill-only**: a blank `name_en` (MAL's name
 in western order, "Elric, Edward" → "Edward Elric"), a blank `name_jp`
 (`name_kanji`, spaces removed: `安曇 美姫` → `安曇美姫`), a blank `name_alt` (the nicknames, comma-joined), and the
 portrait under `character/<system_id>.jpg` when `cover_needs_download` says
-so. `about` is dropped. `PUT` fetches only while one of those columns is
-blank (`has_missing_values_character`). `PATCH` re-derives `mal_id` but never fetches. A
-failure is logged and swallowed. There is no name-collision check, unlike the
+so. `about` is dropped. `PUT` and `PATCH` re-derive `mal_id` but never
+fetch. A failure is swallowed, and the autofill route answers it in
+`autofill_warnings`. There is no name-collision check, unlike the
 person autofill: character names are not unique (Decision G).
 
 **Merging fills blanks.** Every merge - character, person, studio,
@@ -651,7 +674,8 @@ chose to keep - and the ids and timestamps are never copied.
 `app/services/domain/mal_cast.py`) takes `{media_type, mal_link,
 character_ids, main_only}`. `mal_link` is the entry's own MAL page: `/anime/<id>` for anime, anime-movie and hentai, read
 through Tenrai's `GET /anime/{id}/characters`; `/manga/<id>` for manga, book
-and h-comic, through `GET /manga/{id}/characters`. It returns `{cast, created_characters, created_people, warnings}`, where `cast` rows have
+and h-comic, through `GET /manga/{id}/characters`. A game is a 422: it is
+voiced, but MAL has no game records, and the editor offers no import on it. It returns `{cast, created_characters, created_people, warnings}`, where `cast` rows have
 the shape `GET /api/casting/{media_type}/{entry_id}` returns, in MAL's order.
 `character_ids` (optional, default empty) is every character the editor's
 form holds, saved or not. `main_only` (optional, default false) keeps only
@@ -702,7 +726,7 @@ editor's **Import main cast from MAL**.
   needing one, so the character's next MAL fill repairs it.
 - Errors: 422 for an unknown media type or a link of the wrong kind, 502 when
   Tenrai answers with no cast. The calls share the one Tenrai rate-limit
-  budget ([external-apis.md](../external-apis.md#tenrai-myanimelist)).
+  budget ([../external-sources/README.md](../external-sources/tenrai.md)).
 
 **Removing what an import left behind.** An import creates a character for
 every name on MAL's cast list. The ones not worth keeping are unlinked in the

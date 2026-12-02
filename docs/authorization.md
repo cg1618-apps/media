@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-11-27
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -324,7 +324,7 @@ The matrix above is the grants; this is what holding one means.
 | mark an entry or a group 待補充 Needs Work, and read the Needs Work page, names included (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | write the catalogue — entries, groups, people, credits, relations, orders, a game's choice graph, quotes, memes, catalogue notes - the 備註 remark among them - form and picker defaults (`manage.catalog`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **never** |
 | write, edit and remove announcements (`manage.announcements`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
-| read the Note pages' inventories — System Options, Alias Conversion, External APIs (`manage.options`); an option itself is written under `manage.catalog` | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
+| read the Note pages' inventories — System Options, Alias Conversion, External APIs — and review the pending source values on Alias Review (`manage.options`); an option itself is written on the forms under `manage.catalog` | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | manage the image library, `/images` (`manage.images`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | run a pipeline — Backup, Pull, Fill, Replace, Calculate | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | restore accounts, content labels and label assignments on a Pull | — | — | — | **no** — those seven tabs are skipped | yes |
@@ -355,8 +355,8 @@ The matrix above is the grants; this is what holding one means.
   them would.
 - **`user` holds none of this block.** Writing the catalogue is what makes an
   account `super`; handling requests reads every account's requests; and
-  running a pipeline is refused because one Pull All overwrites every table,
-  accounts and role assignments included.
+  running a pipeline is refused because one Pull All rewrites every row the
+  sheet carries, accounts and role assignments included.
 
 ### What each mode lets a session SEE
 
@@ -423,7 +423,7 @@ not name is skipped and reported, and a known label's name and description are
 the code's whatever the sheet says. `role` and
 `role_permission` have no tab: `ensure_rbac_seed` recreates the five roles
 anywhere, but a grant removed by hand is per-machine. See
-[data-actions.md](data-actions.md#2-sheet-tab-registry-tabspy).
+[google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy).
 
 ## Permission catalog (code)
 
@@ -440,7 +440,7 @@ handed the catalogue, or vice versa:
 | `manage.pipelines` | may **run a pipeline** — Backup, Pull, Fill, Replace, Calculate | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.requests` | may **handle requests** — the request inbox: read every account's requests, set their status, delete them — and **the 待補充 Needs Work marks**: mark an entry or a group as not complete yet, change or clear the mark, and read the Needs Work page (every route on `/api/needs-work`) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.announcements` | may **write, edit and remove the announcements** (`/api/announcements` writes; the list is public) | `MANAGE_PERMISSION_KEYS` in the same module |
-| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/record-counts` and `GET /api/constants/external-apis`. Read-only: every `/api/options` write is `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
+| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/record-counts` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.images` | may use **the image library** — every route on `/api/images` — and **edit a person's gallery of works**: upload, caption, reorder and remove on `/api/person/{id}/work-images` (reading it is `view.person`'s) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.resources` | may **read and edit the site-wide Resources page** — every route on `/api/resources`, reads included | `MANAGE_PERMISSION_KEYS` in the same module |
 
@@ -482,7 +482,7 @@ closed, say.
 
 `manage.pipelines` is separate from `manage.catalog` because the two carry
 very different blast radii: an account can fix a typo on an entry without being
-able to overwrite the entire database with a Pull All. `/api/auth/me`'s
+able to rewrite every row the sheet carries with a Pull All. `/api/auth/me`'s
 `is_admin` flag, which 394 call sites across the SPA read as "may this person
 edit the catalogue", means `manage.catalog` — so it is true for `super` and
 **false for the admin account**, which holds no `manage.catalog`. A control
@@ -650,7 +650,7 @@ by default.
   rows in `navigation.js`; `NotesContext.jsx` drops the two external sections
   without it, so neither renders nor fetches.
 - **They travel on the Users tab** with the rest of the account's settings
-  ([data-actions.md](data-actions.md)). A sheet without a feature's header
+  ([google-sheets.md](external-sources/google-sheets.md)). A sheet without a feature's header
   leaves the local value alone.
 
 ### Field groups
@@ -1148,11 +1148,15 @@ A connection is one of three kinds:
   it, so no row is needed: every value of `H Genre Plot`, `H Genre
   Appearance` and `H Genre Relation` - shared by h-comic, h-game and hentai -
   is hidden from a session that can see none of them, even with no scope row
-  and no use. A session that sees one of them keeps the categories. A category
-  shared with an ungated type (Official Source; Game Genre and Game Theme,
-  which serve game as well as h-game) is not a connection, and its values
-  follow the two rules above: a game genre used only by an h-game is hidden
-  through that appearance, an unused one stays visible.
+  and no use. A session that sees one of them keeps the categories. The same
+  holds of `H Game Genre` and `H Game Theme`, h-game's genre and theme, which
+  serve h-game alone: every value is hidden from a session that cannot see
+  h-game. A category shared with an ungated type (Platform, through h-comic's
+  `original_source`) is not a connection, and its values follow the two rules
+  above: a value used only by a gated entry is hidden through that
+  appearance, an unused one stays visible. `Game Genre` and `Game Theme`
+  serve game alone, so no gated entry is ever tagged with one of their
+  values.
 
 **Club membership is not a connection.** `person_membership` never makes a
 hidden club or artist visible. A visible club's `/members` omits the members
@@ -1285,11 +1289,11 @@ a second gated type needs no edit to them:
 
 | Surface | Left out |
 |---|---|
-| `GET /api/constants` | a vocabulary serving only hidden gated types (`TYPE_ONLY_VOCABULARIES`: `h_comic_region` and `h_comic_animation_status` with h-comic, the `h_game_*` keys with h-game, `hentai_source_material` with hentai, `h_comic_originality` only when h-comic and hentai are both hidden, `h_comic_usefulness` only when h-comic, h-game and hentai all are), its key from `media_type`, a franchise type stamped only for it from `franchise_type` (`H-Comic`, `H-Game`, `Hentai`), a person role scoped only to hidden types from `person_role` (`club`), a category serving only hidden types from `option_categories` / `tag_categories` (the H Genre categories, when every type they serve is hidden) |
+| `GET /api/constants` | a vocabulary serving only hidden gated types (`TYPE_ONLY_VOCABULARIES`: `h_comic_region` and `h_comic_animation_status` with h-comic, the `h_game_*` keys with h-game, `hentai_source_material` with hentai, `h_comic_originality` only when h-comic and hentai are both hidden, `h_comic_usefulness` only when h-comic, h-game and hentai all are), its key from `media_type`, a franchise type stamped only for it from `franchise_type` (`H-Comic`, `H-Game`, `Hentai`), a person role scoped only to hidden types from `person_role` (`club`), a category serving only hidden types from `option_categories` / `tag_categories` (the H Genre categories, when every type they serve is hidden; `H Game Genre` and `H Game Theme` with h-game) |
 | `GET /api/person/role-scopes`, `/role-counts` | the gated type from every role's scopes, and a role scoped only to it (`club`) entirely |
 | `GET /api/notes/sections?owner_type=h-comic` (or `h-game`, `hentai`) | the whole answer: 400, as for an unknown owner type. No other owner type lists `h_comic_highlights` / `h_game_highlights` |
 | `GET /api/auth/me` | the type from `visible_gated_types` |
-| `GET /api/constants/external-apis` | the type's row in `media`, the type from every service's `feeds`, and a service feeding only hidden types (DLsite with h-game, E-Hentai with h-comic) entirely |
+| `GET /api/constants/external-apis` | the type's row in `media`, the type from every service's `feeds`, and a service feeding only hidden types (DLsite with h-game) entirely |
 | `GET /api/search` | the type's bucket key from `results` - absent, not empty |
 
 The mirror is `unrestricted`, which is told everything. The SPA adds nothing
@@ -1656,7 +1660,7 @@ Two rules that are **not** this one:
   **Otherwise the answer is None, never the admin.** Every caller skips on
   None: Pull counts the rows it could not file and names them in its report
   (`no installation owner: N row(s) skipped` — see
-  [data-actions.md](data-actions.md)), and Calculate derives no reader's half.
+  [google-sheets.md](external-sources/google-sheets.md#the-installation-owner)), and Calculate derives no reader's half.
 - **`viewer_user_id`** — the non-raising companion for the two public paths
   that must show nothing per-user. It has no fallback either.
 
@@ -2153,7 +2157,7 @@ matters is enforced server-side.
 | `tests/api/test_franchise_families.py` | the restricted family: `"Anime, Hentai"` and `"Anime, H-Game"` refused on every write path and `"H-Comic, Hentai"` and `"H-Comic, Hentai, H-Game"` accepted, a franchise holding a hentai not retyped mainstream, both gated labels on an `H-Comic, Hentai` franchise and neither removable, all three on an `H-Comic, Hentai, H-Game` one, an h-comic and its hentai resolving to one franchise, a mainstream entry matching no restricted franchise |
 | `tests/unit/test_search_gated_buckets.py` | every gated type's `SearchBuckets` field defaults to absent, so a new gated type cannot put its key back |
 | `tests/api/test_h_game_entries.py` | h-game: CRUD and the vocabularies (422 on create, update and the tracker PATCH), the DLC chain, purchase records on h-game and still on game, the `h-game` label stamped on every write path and refused removal (422) and deletion (no route), guest / `normal` / `borderline` 404 while `unrestricted` sees it, the restricted family: an h-game refused from a `Game` or `Anime` franchise both ways, by name and by id, and `"Anime, H-Game"` refused, each mirrored by an h-game accepted into an `H-Game`, `H-Comic` or `Hentai` franchise, by name and by id, and by `"H-Comic, Hentai, H-Game"` accepted with all three labels |
-| `tests/api/test_h_game_shared_records.py` | a studio, a game genre and an H Genre value connected only to h-game are hidden; an unused game genre stays visible; the notes registry, `/api/constants` and the external-API catalogue leave h-game out for a narrow session, with the `unrestricted` mirror |
+| `tests/api/test_h_game_shared_records.py` | a studio, an H Game Genre or H Game Theme value and an H Genre value connected only to h-game are hidden, and an unused H Game value is hidden too; an unused game genre stays visible; the notes registry, `/api/constants` and the external-API catalogue leave h-game out for a narrow session, with the `unrestricted` mirror |
 | `tests/api/test_h_comic_shared_records.py` | people in every h-comic role, a club with no credit, characters and vocabulary values connected only to h-comic are hidden; club membership filters hidden members and reveals nobody |
 | `tests/api/test_visibility.py` | label hiding on lists/detail — asserts on `response.text` so an id cannot leak through any field |
 | `tests/api/test_visibility_aggregates.py` | quotes, memes, credits, notes, plan, relations, orders, person counts |

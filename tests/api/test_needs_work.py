@@ -53,6 +53,10 @@ def _owner_of(db, owner_type):
     """One fresh row of any OWNER_TABLES type, named so it can be found."""
     ref = OWNER_TABLES[owner_type]
     row = ref.model(system_id=uuid.uuid4())
+    # Every entry needs at least one name; a group takes one too.
+    names = getattr(ref.model, "_name_fields", None)
+    if names:
+        setattr(row, names[0], f"Needs Work {owner_type}")
     if owner_type == "series":
         franchise = models.Franchise(system_id=uuid.uuid4(), franchise_type="Anime")
         db.add(franchise)

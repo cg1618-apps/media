@@ -18,6 +18,7 @@ import pytest
 
 import app.routers.data_control as dc
 from app import models
+from app.services.integrations.sheets import BACKUP_INFO_TAB
 from app.services.pipelines import backup
 from app.services.pipelines.tabs import SHEET_TABS
 
@@ -58,7 +59,7 @@ def worker_uses_test_session(db_session, monkeypatch):
 
 
 def test_backup_streams_one_progress_event_per_tab_then_success(
-    owner_client, db_session, written, worker_uses_test_session
+    owner_client, db_session, written, worker_uses_test_session, sample_anime
 ):
     res = owner_client.post("/api/data-control/backup")
 
@@ -69,12 +70,12 @@ def test_backup_streams_one_progress_event_per_tab_then_success(
     assert [e["current_entry"] for e in progress] == [t.name for t in SHEET_TABS]
     assert progress[-1]["processed"] == progress[-1]["total"] == len(SHEET_TABS)
     assert events[-1]["status"] == "success"
-    assert written == [t.name for t in SHEET_TABS]
+    assert written == [BACKUP_INFO_TAB, *(t.name for t in SHEET_TABS), BACKUP_INFO_TAB]
     assert [r.status for r in _backup_rows(db_session)] == ["Success"]
 
 
 def test_backup_streams_an_error_event_when_a_tab_fails(
-    owner_client, db_session, monkeypatch, worker_uses_test_session
+    owner_client, db_session, monkeypatch, worker_uses_test_session, sample_anime
 ):
     def fail_on_anime(name, matrix):
         if name == "Anime":
@@ -147,7 +148,7 @@ def test_execute_backup_refuses_while_another_backup_runs(db_session, written):
     assert _backup_rows(db_session) == []
 
 
-def test_a_started_backup_finishes_with_nobody_listening(db_session, written):
+def test_a_started_backup_finishes_with_nobody_listening(db_session, written, sample_anime):
     """The page reloading, or the tunnel dropping the connection, must not stop
     a Backup halfway: a sheet with some tabs new and some old is a worse
     restore point than either. The worker never depends on its listener."""
@@ -155,7 +156,7 @@ def test_a_started_backup_finishes_with_nobody_listening(db_session, written):
     worker.join(timeout=30)
 
     assert not worker.is_alive()
-    assert written == [t.name for t in SHEET_TABS]
+    assert written == [BACKUP_INFO_TAB, *(t.name for t in SHEET_TABS), BACKUP_INFO_TAB]
     assert [r.status for r in _backup_rows(db_session)] == ["Success"]
 
 

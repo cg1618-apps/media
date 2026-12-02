@@ -363,7 +363,7 @@ def test_the_guest_role_can_never_be_granted_manage_catalog(admin_client):
 def test_the_guest_role_can_never_be_granted_manage_pipelines(admin_client):
     """manage.pipelines on guest would let any anonymous visitor run Backup,
     Pull, Fill, Replace or Calculate - the worst possible grant for an
-    unauthenticated caller, since Pull All overwrites every table."""
+    unauthenticated caller, since Pull All rewrites every row the sheet carries."""
     guest_id = _role_id(admin_client, "guest")
     response = admin_client.put(
         f"{ROLES}{guest_id}/permissions", json={"permissions": [PERM_MANAGE_PIPELINES]}

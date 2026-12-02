@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-11-26
+Last verified: 2026-12-02
 
 **What this is for.** A map of the backend: how a request travels through the
 `app/` package, where each kind of code lives, and the two generator patterns
@@ -85,9 +85,9 @@ for the catch-all, which is last).
 | `note` | `/api/notes` | |
 | `book` | `/api/book` | factory; adds `GET /api/book/search-mal`, `/mal-prefill/{mal_id}` and `/search-openlibrary` |
 | `comic` | `/api/comic` | factory router nested in a prefix-less router that adds `GET /api/comic/search-comicvine` |
-| `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` |
+| `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` and `GET /api/game/igdb-names/{igdb_id}` |
 | `h_comic` | `/api/h-comic` | factory; a gated type |
-| `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb`; a gated type |
+| `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb` and `GET /api/h-game/igdb-names/{igdb_id}`; a gated type |
 | `order` | `/api/order` | |
 | `media_relation` | `/api/media-relation` | |
 | `game_choice` | `/api/game-choice` | a game's choice graph and each viewer's marks on it |
@@ -140,8 +140,7 @@ that differ only in the hooks they declare.
 | `search_fields` | columns matched by `?search_query=`; empty tuple disables search |
 | `resolve_hierarchy` | `(db, franchise_id, series_id, names) -> (franchise_id, series_id)`; creates or finds parents |
 | `mark_completed` | `(entry) -> None`, sets status/timestamps on `POST /{id}/complete` |
-| `write_hook` | optional `async (db, id_str, action_type, log_action)` run **after commit** (the six regular types run their single-entry Replace pipeline here) |
-| `pre_commit_hook` | optional `(db, entry)` run **inside** the create/update transaction (anime: synchronous Tenrai autofill + `ep_previous` derivation, `app/services/domain/anime_write.py`) |
+| `pre_commit_hook` | optional `(db, entry)` run **inside** the create/update transaction (anime only: the MAL id from its link, post-processing, `ep_previous` and seasonal rows, nothing fetched, `app/services/domain/anime_write.py`). No save fetches from an external source: the Add and Modify pages call the single-entry Replace route after it |
 | `has_series` | `False` for anime movie, whose table has no `series_id` |
 | `extra_filters` | optional `(query, query_params) -> query` for non-equality filters (anime: `?airing_season=SPR 2024`) |
 
@@ -151,7 +150,7 @@ that differ only in the hooks they declare.
 | --- | --- | --- | --- |
 | GET | `/api/<route>/` | viewer | list; `list_filters`, `extra_filters`, `search_query`; visibility applied via `apply_entry_visibility`; link fields and plan flags attached |
 | GET | `/api/<route>/{id}` | viewer | 404 for missing **and** for hidden entries (indistinguishable by design) |
-| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, `pre_commit_hook`, commit, `write_hook` |
+| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, `pre_commit_hook`, commit |
 | PUT | `/api/<route>/{id}` | admin | full update, same hook sequence |
 | PATCH | `/api/<route>/{id}` | admin | column patch through `_patching.apply_column_patch` (whitelisted columns) |
 | POST | `/api/<route>/{id}/complete` | admin | `mark_completed` on the entry + `finish_list_row` on the caller's list row, which stamps `completed_at`; POST / PUT / PATCH write the personal half without that stamp |
@@ -187,7 +186,7 @@ replaced ~20 hand-copied SSE loops that had drifted. Per-type facts live in
 | `fill_sleep` | pause between fetches (`MAL_PAUSE = 1`, `COMICVINE_PAUSE = 1`) |
 | `post_process(entry, db)` | every entry after the queue (derivations) |
 | `fill_after`, `replace_after` | `(progress message, fn(db))` steps run after the loop |
-| `budget()` | `False` stops early and reports the rest (OMDb daily quota) |
+| `budget()` | `False` stops early and reports the rest - Comic Vine's hourly budget (comic) and the Steam storefront's window (game, h-game). OMDb's daily quota is not a budget: a spent day skips only the ratings, inside the autofill, and the run carries on with TMDB |
 | `in_fill_all`, `in_replace_all` | whether "Fill All"/"Replace All" include this type |
 | `replace_select(db)` / `replace(db, entry, bulk)` | bulk Replace; `None` means no bulk Replace |
 | `single_after` | steps after a single-entry Replace |
@@ -198,7 +197,14 @@ generators yielding `data: {json}\n\n` SSE frames
 External fetches are synchronous `requests` calls, so each one runs in
 `run_in_threadpool`; the `await` keeps the SSE stream and every other request
 alive. `request.is_disconnected()` is checked between entries and raises
-`CancelledError` so a closed tab stops the run. One row is written to the
+`CancelledError` so a closed tab stops the run. Each entry's fetch runs
+inside a fetch report (`collecting`, `app/services/fetch_report.py`): an
+autofill that catches its source's failure records it there, so the entry
+counts as failed in a Fill or Replace and the single-entry Replace answers a
+warning, while what the other sources wrote is kept. A source skipped because
+its daily quota is spent (OMDb, `fetch_quota_spent`) is neither: a run counts
+the entry as not refreshed and says how many, and the single-entry Replace
+answers a warning. One row is written to the
 data-control log per run the user actually started (`log_action=False` for
 sub-pipelines under Fill All / Replace All).
 
@@ -209,16 +215,17 @@ Pull restores from that list.
 ### How `/api/data-control` routes are generated
 
 `app/routers/data_control.py` declares literal routes first (`/fill/all`,
-`/replace/all`, `/backup`, `/pull`, the Calculate and Check endpoints), then
-loops:
+`/replace/all`, `/backup`, `/pull`, `/pull/areas`, the Calculate and Check
+endpoints), then loops:
 
 - `for spec in PIPELINES.values()`: `POST /fill/<key>`, `POST /replace/<key>`
   (only if `replace_select` is set), `POST /replace/<key>/{entry_id}`.
-- `for tab, media in MEDIA_TYPE_FOR_TAB.items()`: `POST /pull/<key>` per
-  entry tab, then a generic `POST /pull/{tab_name}` for the remaining tabs.
 
-Fill/Replace return `StreamingResponse` (SSE); Backup/Pull/Calculate return
-JSON, with a 404/400 mapped from the result dict. Adding a type to
+`POST /pull/areas/{area}` takes its area from `AREAS`
+(`app/services/pipelines/areas.py`), which holds one per entry tab in
+`MEDIA_TYPE_FOR_TAB` plus five more. Fill/Replace/Backup/Pull return
+`StreamingResponse` (SSE); Calculate returns JSON, with a 404/400 mapped from
+the result dict. Adding a type to
 `PIPELINES` therefore adds its routes with no router edit.
 
 ## Boot sequence (`app/main.py`)
@@ -242,7 +249,7 @@ At import time:
 In the lifespan (before the first request), after `settings.validate_secrets()`
 and `copy_legacy_cover_folders(COVER_DIR)` (the old `novel/` cover folders
 copied to `book/`, see
-[external-apis.md](external-apis.md#cover-images-local-disk);
+[external-sources/README.md](external-sources/cover-images.md);
 an `OSError` there is logged and does not stop the start):
 
 1. `ensure_rbac_seed(db)` -- idempotent role/permission seed

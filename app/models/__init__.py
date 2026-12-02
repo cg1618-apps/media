@@ -31,6 +31,7 @@ from app.models.content_label import (
     PersonContentLabel,
     SeriesContentLabel,
 )
+from app.models.external_api_usage import ExternalApiUsage
 from app.models.franchise import Franchise, FranchiseRelation, Series, SeriesRelation
 from app.models.game import Game
 from app.models.game_choice import GameChoiceEdge, GameChoiceMark, GameChoiceNode
@@ -75,9 +76,11 @@ from app.models.system import (
     Role,
     RolePermission,
     Seasonal,
+    SourceValue,
     SystemConfigs,
     SystemOption,
     SystemOptionAlias,
+    SystemOptionAliasType,
     SystemOptionScope,
     SystemOptionUsage,
     User,
@@ -95,6 +98,7 @@ __all__ = [
     "get_taipei_now",
     "NameFallbackMixin",
     "Collection",
+    "ExternalApiUsage",
     "Franchise",
     "FranchiseRelation",
     "Series",
@@ -155,8 +159,10 @@ __all__ = [
     "ResourceNode",
     "SystemOption",
     "SystemOptionAlias",
+    "SystemOptionAliasType",
     "SystemOptionScope",
     "SystemOptionUsage",
+    "SourceValue",
     "SystemConfigs",
     "Seasonal",
     "ContentLabel",

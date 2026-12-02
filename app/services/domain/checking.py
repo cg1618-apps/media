@@ -32,8 +32,6 @@ from app.utils.utils import (
     COMIC_FIELDS_TO_FILL,
     COMIC_LINK_FIELDS_TO_FILL,
     GAME_FIELDS_TO_FILL,
-    H_COMIC_EHENTAI_FIELDS_TO_FILL,
-    H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL,
     H_COMIC_FIELDS_TO_FILL,
     H_GAME_DLSITE_FIELDS_TO_FILL,
     H_GAME_DLSITE_LINK_FIELDS_TO_FILL,
@@ -43,6 +41,7 @@ from app.utils.utils import (
     MOVIE_LINK_FIELDS_TO_FILL,
     PERSON_FIELDS_TO_FILL,
     PERSON_TMDB_FIELDS_TO_FILL,
+    SPECIAL_FIELDS_TO_FILL,
     STUDIO_FIELDS_TO_FILL,
     TV_SHOW_FIELDS_TO_FILL,
     validate_ch_math,
@@ -137,28 +136,11 @@ def has_missing_values_anime(anime: Anime) -> bool:
 
 
 def has_missing_values_hentai(hentai) -> bool:
-    """True if any of the columns Tenrai (and AniDB) fills is blank."""
+    """True if any of the columns Tenrai fills is blank."""
     return any(
         getattr(hentai, field, None) is None or str(getattr(hentai, field)).strip() == ""
         for field in HENTAI_FIELDS_TO_FILL
     )
-
-
-def has_missing_values_hentai_anidb(hentai) -> bool:
-    """
-    True when AniDB could fill something on this hentai: AniDB is enabled,
-    the entry has an anidb_id, and one of the columns it fills is blank.
-
-    Its own gate rather than a clause of has_missing_values_hentai, so an
-    entry with only an AniDB link - no mal_id - is picked up by Fill. False
-    while AniDB is disabled, so an unconfigured machine never queues an entry
-    that nothing would fill.
-    """
-    from app.config import settings
-
-    if not settings.anidb_enabled or hentai.anidb_id is None:
-        return False
-    return has_missing_values_hentai(hentai)
 
 
 def has_missing_values_h_comic(h_comic) -> bool:
@@ -175,27 +157,6 @@ def has_missing_values_h_comic(h_comic) -> bool:
         h_comic.region == H_COMIC_REGION_KR
         and h_comic.serialization_status == "完結"
         and h_comic.ch_total is None
-    )
-
-
-def has_missing_values_h_comic_ehentai(db, entry) -> bool:
-    """
-    True when an h-comic's ehentai_link names a gallery and something E-Hentai
-    supplies is still blank: the cover, or the illustrator credit.
-
-    Its own gate rather than a clause of has_missing_values_h_comic, so an
-    entry with only an E-Hentai link - no MAL id - is picked up by Fill.
-    """
-    from app.utils.ehentai_utils import ehentai_gallery_key_for
-
-    if not ehentai_gallery_key_for(entry):
-        return False
-    for field in H_COMIC_EHENTAI_FIELDS_TO_FILL:
-        val = getattr(entry, field, None)
-        if val is None or str(val).strip() == "":
-            return True
-    return _link_missing(
-        db, "h-comic", entry.system_id, H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL
     )
 
 
@@ -241,8 +202,17 @@ def has_missing_values_movie(db, movie) -> bool:
 
 
 def has_missing_values_tv_show(tv_show: TVShows) -> bool:
-    """Returns True if any required TVShows field is missing."""
-    for field in TV_SHOW_FIELDS_TO_FILL:
+    """
+    Returns True if any required TVShows field is missing: TV_SHOW_FIELDS_TO_FILL
+    for an entry on TV (or with no airing type), SPECIAL_FIELDS_TO_FILL for a
+    Special, which the autofill routes by TMDB's Find.
+    """
+    fields = (
+        TV_SHOW_FIELDS_TO_FILL
+        if tv_show.airing_type in (None, "TV")
+        else SPECIAL_FIELDS_TO_FILL
+    )
+    for field in fields:
         val = getattr(tv_show, field, None)
         if val is None or str(val).strip() == "":
             return True
@@ -250,12 +220,15 @@ def has_missing_values_tv_show(tv_show: TVShows) -> bool:
 
 
 def has_missing_values_cartoon(cartoon: Cartoon) -> bool:
-    """Returns True if any required Cartoon field is missing."""
-    fields = (
-        CARTOON_MOVIE_FIELDS_TO_FILL
-        if cartoon.airing_type == "Movie"
-        else CARTOON_TV_FIELDS_TO_FILL
-    )
+    """
+    Returns True if any required Cartoon field is missing: the Movie list,
+    the TV list, or - for a Special and any other airing type, routed by
+    TMDB's Find - SPECIAL_FIELDS_TO_FILL.
+    """
+    fields = {
+        "Movie": CARTOON_MOVIE_FIELDS_TO_FILL,
+        "TV": CARTOON_TV_FIELDS_TO_FILL,
+    }.get(cartoon.airing_type, SPECIAL_FIELDS_TO_FILL)
     for field in fields:
         val = getattr(cartoon, field, None)
         if val is None or str(val).strip() == "":
@@ -263,48 +236,97 @@ def has_missing_values_cartoon(cartoon: Cartoon) -> bool:
     return False
 
 
-def has_missing_values_manga(manga: Manga) -> bool:
+# A serialization that has not started has no MAL score or rank yet, as an
+# anime that has not aired has none.
+UNRELEASED_SERIALIZATION = "未出"
+
+
+def _missing_serialized(entry, fields, vol_column: str) -> bool:
     """
-    Returns True if any required fill field is blank.
-    Special case: vol_total and ch_total are only required when serialization_status == "完結".
+    Manga's and book's shared rule: any fill field blank, except the MAL
+    rating and rank on an unreleased (未出) entry; and on a finished (完結)
+    one, either total - volumes or chapters - blank.
     """
-    for field in MANGA_FIELDS_TO_FILL:
-        val = getattr(manga, field, None)
+    skip = (
+        ("mal_rating", "mal_rank")
+        if entry.serialization_status == UNRELEASED_SERIALIZATION
+        else ()
+    )
+    for field in fields:
+        if field in skip:
+            continue
+        val = getattr(entry, field, None)
         if val is None or str(val).strip() == "":
             return True
 
-    if manga.serialization_status == "完結":
-        if manga.vol_total is None and manga.ch_total is None:
+    if entry.serialization_status == "完結":
+        if getattr(entry, vol_column) is None or entry.ch_total is None:
             return True
 
     return False
+
+
+def has_missing_values_manga(manga: Manga) -> bool:
+    """
+    Returns True if any required fill field is blank (_missing_serialized):
+    vol_total and ch_total are required only once the serialization is 完結,
+    and the MAL rating and rank not while it is 未出.
+    """
+    return _missing_serialized(manga, MANGA_FIELDS_TO_FILL, "vol_total")
 
 
 def has_missing_values_book(book: Book) -> bool:
     """
-    Returns True if any required fill field is blank.
-    Special case: vol_total_original and ch_total are only required when serialization_status == "完結".
+    Returns True if any required fill field is blank (_missing_serialized):
+    vol_total_original and ch_total are required only once the serialization
+    is 完結, and the MAL rating and rank not while it is 未出.
     Gate: if mal_link is null, returns False (skip entirely — no MAL data source available).
     """
     if book.mal_link is None:
         return False
+    return _missing_serialized(book, BOOK_FIELDS_TO_FILL, "vol_total_original")
 
-    for field in BOOK_FIELDS_TO_FILL:
-        val = getattr(book, field, None)
-        if val is None or str(val).strip() == "":
+
+# The AniList values Fill asks for, on anime, anime movie, manga and book.
+ANILIST_FIELDS_TO_FILL = ("anilist_rating", "anilist_rank", "anilist_popularity_rank")
+
+
+def _is_unreleased(entry) -> bool:
+    """Not Yet Aired (anime), Not Released (anime movie) or 未出 (manga,
+    book): an entry with no score or rank anywhere yet."""
+    return (
+        getattr(entry, "airing_status", None) == "Not Yet Aired"
+        or getattr(entry, "release_status", None) == "Not Released"
+        or getattr(entry, "serialization_status", None) == UNRELEASED_SERIALIZATION
+    )
+
+
+def has_missing_values_anilist(db, entry) -> bool:
+    """
+    True when something AniList supplies is blank: the rating, the two
+    ranks, or the AniList reference link. An unreleased entry is exempt
+    from all four, as from the MAL rating and rank: a title not out yet
+    often has no AniList record, and would be picked by every Fill.
+
+    Paired by the four specs' fill_eligible with the entry's own column
+    check and a mal_id, which is what AniList keys on.
+    """
+    if _is_unreleased(entry):
+        return False
+    for field in ANILIST_FIELDS_TO_FILL:
+        if getattr(entry, field, None) is None:
             return True
 
-    if book.serialization_status == "完結":
-        if book.vol_total_original is None and book.ch_total is None:
-            return True
+    from app.services.domain.sources import find_main_source
+    from app.utils.source_fields import ANILIST_VALUE
 
-    return False
+    return find_main_source(db, entry.system_id, "reference", ANILIST_VALUE) is None
 
 
 def has_missing_values_book_openlibrary(db, book: Book) -> bool:
     """
     Returns True if anything Open Library can supply is still blank: the
-    release date, the cover, or the author credit.
+    release dates (JP and TW), the cover, or the author credit.
 
     Narrower than has_missing_values_book on purpose — see
     BOOK_OPENLIBRARY_FIELDS_TO_FILL. There is no mal_link gate here: the
@@ -371,6 +393,43 @@ def has_missing_values_game_steam(entry) -> bool:
         and entry.price_original_us is None
         and entry.achievements_total is None
     )
+
+
+def needs_igdb_id_lookup(entry) -> bool:
+    """
+    True when a game or h-game has an IGDB link carrying a slug and no
+    igdb_id: Fill selects it so autofill_igdb_id_from_link can look the id
+    up. Its own gate rather than a clause of has_missing_values_game, which
+    reads the columns IGDB fills and so needs the id first.
+    """
+    from app.utils.igdb_utils import igdb_slug
+
+    return entry.igdb_id is None and igdb_slug(entry.igdb_link) is not None
+
+
+def has_missing_values_hltb(db, entry) -> bool:
+    """
+    True when Fill should search HowLongToBeat for a game or h-game: its
+    HowLongToBeat reference row or any of the three times is empty, it has
+    a Latin name to search by, and no search has missed for it
+    (hltb_missed_at). The same conditions autofill_hltb_source checks with
+    overwrite=False, so an entry this admits is one the search is asked for.
+    A zero HowLongToBeat time is never written, so a game HowLongToBeat
+    holds no completionist time for stays admitted and is searched on every
+    Fill.
+    """
+    from app.services.domain.autofill import HLTB_TIME_COLUMNS, hltb_search_names
+    from app.services.domain.sources import find_main_source
+    from app.utils.source_fields import HOWLONGTOBEAT_VALUE
+
+    if entry.hltb_missed_at is not None:
+        return False
+    latin, _ = hltb_search_names(entry)
+    if not latin:
+        return False
+    if any(getattr(entry, c, None) is None for c in HLTB_TIME_COLUMNS):
+        return True
+    return find_main_source(db, entry.system_id, "reference", HOWLONGTOBEAT_VALUE) is None
 
 
 def has_missing_values_h_game_dlsite(db, entry) -> bool:

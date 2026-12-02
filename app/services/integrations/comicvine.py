@@ -91,19 +91,6 @@ class RateLimitExceeded(Exception):
     pass
 
 
-class HourlyBudgetSpent(Exception):
-    """
-    Raised before a one-entry fetch when the hourly cap is used up, so the
-    request is refused at once rather than parked in wait_if_needed for up
-    to an hour. status_code is the HTTP answer run_replace_single gives it.
-    """
-
-    status_code = 429
-
-    def __init__(self):
-        super().__init__("Comic Vine's hourly request limit is used up; try again later.")
-
-
 def _get_api_key() -> Optional[str]:
     api_key = settings.comicvine_api_key
     if not api_key:
@@ -111,10 +98,21 @@ def _get_api_key() -> Optional[str]:
     return api_key
 
 
+class RecordNotFound(Exception):
+    """Comic Vine has no record under this id: an HTTP 404, or its own
+    "Object Not Found" (status_code 101) in a 200 envelope. Not retried -
+    asking again cannot change the answer."""
+
+
+# Comic Vine's body status_code for "Object Not Found".
+OBJECT_NOT_FOUND = 101
+
+
 def _request(path: str, params: Dict[str, Any], context: str) -> Optional[Dict[str, Any]]:
     """
     Issues one throttled Comic Vine request and returns the parsed envelope.
-    Returns None on any non-retryable failure; raises for retryable ones.
+    Returns None on any other non-retryable failure; raises RecordNotFound
+    when the object does not exist, and raises for retryable failures.
     """
     comicvine_rate_limiter.wait_if_needed()
 
@@ -137,6 +135,10 @@ def _request(path: str, params: Dict[str, Any], context: str) -> Optional[Dict[s
             logger.warning("Comic Vine rate limit (429) for %s.", context)
             raise RateLimitExceeded("429 Too Many Requests")
 
+        if response.status_code == 404:
+            logger.warning("Comic Vine has no record for %s.", context)
+            raise RecordNotFound(context)
+
         if response.status_code >= 500:
             logger.warning(
                 "Comic Vine server error (%s) for %s — skipping retries.",
@@ -151,6 +153,9 @@ def _request(path: str, params: Dict[str, Any], context: str) -> Optional[Dict[s
 
         # Comic Vine reports application errors in the body with HTTP 200.
         # status_code 1 is OK; anything else is a failure.
+        if payload.get("status_code") == OBJECT_NOT_FOUND:
+            logger.warning("Comic Vine has no record for %s.", context)
+            raise RecordNotFound(context)
         if payload.get("status_code") != 1:
             logger.warning(
                 "Comic Vine error for %s: %s (status_code %s)",
@@ -179,7 +184,8 @@ def _request(path: str, params: Dict[str, Any], context: str) -> Optional[Dict[s
 def fetch_comicvine_volume(volume_id: int) -> Optional[Dict[str, Any]]:
     """
     Fetches a single volume (one comic run) by its Comic Vine ID.
-    Returns the `results` object, or None if unavailable.
+    Returns the `results` object, or None if unavailable; raises
+    RecordNotFound when Comic Vine has no such volume.
     """
     if not volume_id:
         return None

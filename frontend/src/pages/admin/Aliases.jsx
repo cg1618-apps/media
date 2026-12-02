@@ -11,12 +11,14 @@
 // Add / Modify pages under System → Alias, and every section says so. The one
 // thing this page has that no form does is the gap: every value of an aliased
 // category is listed, so the ones no external string can reach show as rows
-// with no conversion.
+// with no conversion. Each conversion names the media types it is limited to,
+// and the blocked values (GET /api/aliases/blocked) close the page.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { buildUrl } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
+import { typesLabel } from "../../components/forms/AliasPicker";
 import { groupAliasesBySource, storedValues } from "../../lib/aliasGroups";
 
 import { eyebrowCls } from "../../components/ui/primitives";
@@ -80,6 +82,9 @@ function CategoryTable({ category, rows, aliased }) {
               <th className="text-left px-3 py-2 text-[10px] font-black text-text-faint">
                 What it becomes
               </th>
+              <th className="text-left px-3 py-2 text-[10px] font-black text-text-faint">
+                On
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -102,6 +107,9 @@ function CategoryTable({ category, rows, aliased }) {
                 >
                   {storedValues(row).join(", ")}
                 </td>
+                <td className="px-3 py-2 text-xs text-text-muted">
+                  {row.external == null ? "" : typesLabel(row.types)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -111,19 +119,70 @@ function CategoryTable({ category, rows, aliased }) {
   );
 }
 
+// The blocked values: a source's value that becomes nothing on the types
+// listed, so it is neither tagged nor pending review there.
+function BlockedTable({ rows }) {
+  return (
+    <section id="alias-blocked" className="mb-10 scroll-mt-28">
+      <div className="flex flex-wrap items-baseline gap-3 mb-4 pb-2 border-b-2 border-border">
+        <h2 className="text-lg font-black text-text">Blocked</h2>
+        <span className={eyebrowCls}>
+          {rows.length} {rows.length === 1 ? "value" : "values"}
+        </span>
+      </div>
+      <div className="overflow-x-auto border border-border rounded-xl bg-surface">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-surface-2">
+              <th className="text-left px-3 py-2 text-[10px] font-black text-text-faint">
+                Source
+              </th>
+              <th className="text-left px-3 py-2 text-[10px] font-black text-text-faint">
+                What the API says
+              </th>
+              <th className="text-left px-3 py-2 text-[10px] font-black text-text-faint">
+                Blocked on
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b border-border last:border-0">
+                <td className="px-3 py-2 font-mono text-xs text-text-faint">{row.source}</td>
+                <td className="px-3 py-2 font-mono text-xs text-text-muted">{row.value}</td>
+                <td className="px-3 py-2 text-xs text-text-muted">
+                  {typesLabel(row.media_types)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function Aliases() {
   const [options, setOptions] = useState([]);
+  const [blocked, setBlocked] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // limit=5000 is the endpoint's ceiling. The default 1000 would silently
     // truncate an inventory page, which is the one place that must be whole.
-    fetch(buildUrl(endpoints.options.list(), { limit: 5000 }), {
-      credentials: "include",
-    })
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setOptions)
-      .catch(() => setOptions([]))
+    const list = (url) =>
+      fetch(url, { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((data) => (Array.isArray(data) ? data : []))
+        .catch(() => []);
+    Promise.all([
+      list(buildUrl(endpoints.options.list(), { limit: 5000 })),
+      list(endpoints.aliases.blocked()),
+    ])
+      .then(([optionRows, blockedRows]) => {
+        setOptions(optionRows);
+        setBlocked(blockedRows);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -143,12 +202,15 @@ export default function Aliases() {
 
       <div className="bg-surface border border-border rounded-2xl shadow-sm p-5 mb-8 space-y-2 text-sm text-text-muted">
         <p>
-          External APIs speak English; the vocabulary is Chinese. A Fill run
-          resolves the API&rsquo;s string through the rows below before storing
-          anything — and a term with{" "}
-          <span className="font-bold text-text">no row is logged and
-          skipped</span>, never stored raw and never guessed at. That is the
-          gap this page is for.
+          External APIs speak English; the vocabulary is Chinese. Fill and
+          Replace resolve the API&rsquo;s value through the rows below, for
+          the entry&rsquo;s media type, before tagging anything — and a value
+          with{" "}
+          <span className="font-bold text-text">no row waits on{" "}
+          <Link to="/alias-review" className="text-brand hover:text-brand-hover">
+            Alias Review
+          </Link></span>, never stored raw and never guessed at. A blocked
+          value becomes nothing on the types it is blocked on.
         </p>
         <p>
           Read-only. Aliases are edited on{" "}
@@ -208,6 +270,8 @@ export default function Aliases() {
             ))}
           </section>
         ))}
+
+      {!loading && blocked.length > 0 && <BlockedTable rows={blocked} />}
     </div>
   );
 }

@@ -124,6 +124,8 @@ describe("named endpoint groups", () => {
     expect(endpoints.game.searchIgdb("elden ring", 5)).toBe(
       "/api/game/search-igdb?q=elden%20ring&limit=5",
     );
+    expect(endpoints.game.igdbNames(1942)).toBe("/api/game/igdb-names/1942");
+    expect(endpoints.hGame.igdbNames("12")).toBe("/api/h-game/igdb-names/12");
   });
 
   it("external pickers", () => {
@@ -167,12 +169,16 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.replace("manga")).toBe("/api/data-control/replace/manga");
     expect(endpoints.dataControl.replaceSingle("anime", "X")).toBe("/api/data-control/replace/anime/X");
     expect(endpoints.dataControl.replaceAll()).toBe("/api/data-control/replace/all");
-    expect(endpoints.dataControl.pull("Anime")).toBe("/api/data-control/pull/Anime");
+    expect(endpoints.dataControl.pullAreas()).toBe("/api/data-control/pull/areas");
+    expect(endpoints.dataControl.pullArea("anime")).toBe("/api/data-control/pull/areas/anime");
     expect(endpoints.dataControl.pullAll()).toBe("/api/data-control/pull");
     expect(endpoints.dataControl.backup()).toBe("/api/data-control/backup");
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");
     expect(endpoints.dataControl.checkDuplicates()).toBe("/api/data-control/check/duplicates");
     expect(endpoints.dataControl.checkRemarks()).toBe("/api/data-control/check/remarks");
+    expect(endpoints.dataControl.checkEntriesWithoutFranchise()).toBe(
+      "/api/data-control/check/entries-without-franchise",
+    );
     expect(endpoints.dataControl.checkMusic()).toBe("/api/data-control/check/music");
     expect(endpoints.dataControl.checkAloneGroups()).toBe("/api/data-control/check/alone-groups");
     expect(endpoints.dataControl.markAloneGroupReviewed("series", "X")).toBe(

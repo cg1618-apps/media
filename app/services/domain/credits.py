@@ -39,8 +39,11 @@ from app.utils.game_vocabulary import (
 )
 from app.utils.name_normalize import (
     name_slot_for,
+    named_items_from_cell,
+    names_from_cell,
     names_of,
     normalize_name,
+    sheet_list_cell,
     split_names,
 )
 from app.utils.tenrai_utils import _western_order
@@ -392,9 +395,14 @@ def replace_credits(
     role: str,
     names: list[str],
     keep: OwnHiding = OwnHiding(),
+    remarks: Optional[Sequence[Optional[str]]] = None,
 ) -> None:
     """
     Make the entry's credits for one role exactly `names`, in that order.
+
+    `remarks`, when given, is each name's credit remark, aligned with `names`
+    (Pull restores them from the sheet); otherwise every credit is written
+    without one.
 
     media_type is still a parameter after the move to media_id, and is not
     redundant: it is the SCOPE a resolved person or publisher is registered
@@ -418,7 +426,12 @@ def replace_credits(
             targets.append(resolve_publisher(db, name, scope=media_type))
         else:
             targets.append(_RESOLVERS[spec.target](db, name))
-    replace_credit_targets(db, media_id, role, targets, keep)
+    remark_of = (
+        {target.system_id: remark for target, remark in zip(targets, remarks)}
+        if remarks is not None
+        else None
+    )
+    replace_credit_targets(db, media_id, role, targets, keep, remark_of=remark_of)
 
 
 def _with_kept(db: Session, media_id: UUID, role: str, targets: list, keep: OwnHiding) -> list:
@@ -444,6 +457,7 @@ def replace_credit_targets(
     role: str,
     targets: Sequence,
     keep: OwnHiding = OwnHiding(),
+    remark_of: Optional[dict] = None,
 ) -> None:
     """
     Make the entry's credits for one role exactly `targets`, in that order -
@@ -453,6 +467,9 @@ def replace_credit_targets(
 
     Credits naming an entity `keep` hides are kept in place (_with_kept);
     empty, the default, keeps nothing.
+
+    `remark_of` maps an entity's system_id to the remark its credit carries;
+    without it every credit is written without one.
     """
     column = _TARGET_COLUMNS[CREDIT_ROLES[role].target]
     if keep:
@@ -468,6 +485,7 @@ def replace_credit_targets(
                 media_id=media_id,
                 role=role,
                 position=position,
+                remark=(remark_of or {}).get(target.system_id),
                 **{column: target.system_id},
             )
         )
@@ -621,8 +639,65 @@ def fill_mal_credits(
             _link_mal(db, matches[0], item.get("mal_id"), item.get("url"))
 
 
+@dataclass
+class NameCredits:
+    """What a source's names did when credited: the names skipped because
+    several rows answer to them, and the people a name found who were given
+    the role for the first time."""
+
+    ambiguous: list[str] = dataclass_field(default_factory=list)
+    given_role: list[str] = dataclass_field(default_factory=list)
+
+
+def _holds_role(person: models.Person, role: str) -> bool:
+    return any(r.role == role for r in person.roles)
+
+
+def fill_credits_by_name(
+    db: Session, media_type: str, media_id: UUID, role: str, names: list[str]
+) -> NameCredits:
+    """
+    Credit a source's names on an entry, for one role - replace_credits for
+    an autofill, which must not lose the rest of the entry to one name.
+
+    Each name is found or created as replace_credits does it. A name several
+    people (or publishers) answer to is skipped rather than raised, and the
+    other names still land; a person found who held the role in no scope is
+    given it, as resolve_person does, and named in the result so the caller
+    can say so. The form's credit save keeps replace_credits, which refuses
+    an ambiguous name outright.
+    """
+    target = CREDIT_ROLES[role].target
+    result = NameCredits()
+    resolved = {}
+    for name in names:
+        if not (name or "").strip():
+            continue
+        try:
+            if target == "person":
+                person = _find_by_name(db, models.Person, name)
+                if person is not None and not _holds_role(person, role):
+                    result.given_role.append(name)
+                row = resolve_person(db, name, role=role, scope=media_type)
+            elif target == "publisher":
+                row = resolve_publisher(db, name, scope=media_type)
+            else:
+                row = _RESOLVERS[target](db, name)
+        except AmbiguousNameError:
+            result.ambiguous.append(name)
+            continue
+        resolved.setdefault(row.system_id, row)
+    if resolved:
+        replace_credit_targets(db, media_id, role, list(resolved.values()))
+    return result
+
+
 def replace_tags(
-    db: Session, media_id: UUID, field: str, values: list[str]
+    db: Session,
+    media_id: UUID,
+    field: str,
+    values: list[str],
+    alias_ids: Optional[dict[UUID, int]] = None,
 ) -> None:
     """
     Make the entry's tags for one field exactly `values`, in that order.
@@ -634,10 +709,26 @@ def replace_tags(
     The one write path for tags, so the one place a Game Platform console
     brings its family along (with_platform_families): the API, Fill and Pull
     all store Nintendo beside Switch, whatever they were handed.
+
+    A tag's provenance survives the rewrite. A value the field already held
+    keeps the alias_id it had - so saving the form, or a Pull, does not turn
+    a tag an alias gave into one that reads as set by hand, which a block's
+    cleanup would then never remove. `alias_ids` ({option id: alias id})
+    gives a newly added value its alias; the alias tagger
+    (app/services/domain/aliases.py) is the only caller that passes it.
     """
     spec = TAG_FIELDS[field]
     if field == GAME_PLATFORM_FIELD:
         values = with_platform_families(list(values))
+
+    kept_alias_ids = {
+        option_id: alias_id
+        for option_id, alias_id in db.query(
+            models.MediaTag.option_id, models.MediaTag.alias_id
+        ).filter_by(media_id=media_id, field=field)
+        if alias_id is not None
+    }
+    given_alias_ids = alias_ids or {}
 
     db.query(models.MediaTag).filter_by(
         media_id=media_id, field=field
@@ -660,6 +751,9 @@ def replace_tags(
                 field=field,
                 option_id=option.system_id,
                 position=position,
+                alias_id=kept_alias_ids.get(
+                    option.system_id, given_alias_ids.get(option.system_id)
+                ),
             )
         )
     db.flush()
@@ -701,37 +795,55 @@ def tag_values(db: Session, media_id: UUID, field: str) -> list[str]:
     return out
 
 
-def credits_to_sheet_value(db: Session, media_id: UUID, role: str) -> str:
-    """Comma-joined names, the shape the entry sheet columns keep."""
-    return ", ".join(credit_names(db, media_id, role))
-
-
-def tags_to_sheet_value(db: Session, media_id: UUID, field: str) -> str:
-    """Comma-joined values, the shape the entry sheet columns keep."""
-    return ", ".join(tag_values(db, media_id, field))
-
-
 def sheet_link_rows(db: Session, media_type: str, entries) -> list[list[str]]:
     """
-    `sheet_link_values` for many entries at once, aligned with
-    `sheet_link_headers`, in the fixed number of queries
-    `link_values_for_entries` needs. Backup used the per-row form, which was
-    one query per role/field per row - thousands of round trips on Anime.
+    Every credit and tag cell for many entries, aligned with
+    `sheet_link_headers`, in a fixed number of queries.
+
+    Each cell is a JSON list (name_normalize.sheet_list_cell): a credit as
+    {"name", "remark"}, so the remark travels and a name holding a comma
+    stays one name, and a tag as its value.
     """
     entries = list(entries)
-    links = link_values_for_entries(db, media_type, [e.system_id for e in entries])
+    entry_ids = [e.system_id for e in entries]
+    (
+        credit_rows, tag_rows, people, studios, publishers, options,
+    ) = _link_rows_and_lookups(db, media_type, entry_ids)
+    cells: dict[UUID, dict[str, list]] = {eid: {} for eid in entry_ids}
+    for row in credit_rows:
+        entity = (
+            people.get(row.person_id) if row.person_id
+            else studios.get(row.studio_id) if row.studio_id
+            else publishers.get(row.publisher_id)
+        )
+        if entity is None or row.media_id not in cells:
+            continue
+        cells[row.media_id].setdefault(row.role, []).append(
+            {"name": entity.display_name, "remark": row.remark}
+        )
+    for row in tag_rows:
+        value = options.get(row.option_id)
+        if value is None or row.media_id not in cells:
+            continue
+        cells[row.media_id].setdefault(row.field, []).append(value)
+
     keys = [role.key for role in credit_roles_for(media_type)] + [
         field.key for field in tag_fields_for(media_type)
     ]
     return [
-        [", ".join(links.get(e.system_id, {}).get(key, [])) for key in keys]
+        [sheet_list_cell(cells[e.system_id].get(key, [])) for key in keys]
         for e in entries
     ]
 
 
+def credits_from_sheet_value(raw: Optional[str]) -> list[tuple[str, Optional[str]]]:
+    """(name, remark) pairs from one credit cell, JSON list or comma-joined."""
+    return named_items_from_cell(raw)
+
+
 def names_from_sheet_value(raw: Optional[str]) -> list[str]:
-    """Split one comma-joined sheet cell back into names."""
-    return split_names(raw)
+    """The names in one credit or tag cell, JSON list or comma-joined."""
+    return names_from_cell(raw)
 
 
 def sheet_link_headers(media_type: str) -> list[str]:
@@ -749,17 +861,8 @@ def sheet_link_headers(media_type: str) -> list[str]:
 
 
 def sheet_link_values(db: Session, media_type: str, entry) -> list[str]:
-    """Comma-joined values for every credit role and tag field, aligned with
-    `sheet_link_headers`."""
-    values = [
-        credits_to_sheet_value(db, entry.system_id, role.key)
-        for role in credit_roles_for(media_type)
-    ]
-    values += [
-        tags_to_sheet_value(db, entry.system_id, field.key)
-        for field in tag_fields_for(media_type)
-    ]
-    return values
+    """One entry's credit and tag cells, aligned with `sheet_link_headers`."""
+    return sheet_link_rows(db, media_type, [entry])[0]
 
 
 # ---------------------------------------------------------------------------

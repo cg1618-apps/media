@@ -24,6 +24,12 @@ IMDB_ID_PATTERN = re.compile(r"imdb\.com/title/tt(\d+)")
 # A person is a name page, /name/nm<digits>/, never a /title/ - the two never
 # poach each other.
 IMDB_PERSON_ID_PATTERN = re.compile(r"imdb\.com/name/nm(\d+)")
+# AniDB anime URLs: `https://anidb.net/anime/<aid>`, the short
+# `anidb.net/a<aid>`, and the old `perl-bin/animedb.pl?...aid=<aid>` form.
+ANIDB_ANIME_PATH_PATTERN = re.compile(r"anidb\.net/(?:anime/|a)(\d+)(?![\d])", re.IGNORECASE)
+ANIDB_PERL_PATTERN = re.compile(
+    r"anidb\.net/perl-bin/animedb\.pl\?(?:[^#]*&)?aid=(\d+)(?![\d])", re.IGNORECASE
+)
 SEASON_PART_PATTERN = re.compile(r"(?i)(season\s*\d+|part\s*\d+|cour\s*\d+)")
 SEASON_PATTERN = re.compile(r"season\s*(\d+)", re.IGNORECASE)
 PART_PATTERN = re.compile(r"part\s*(\d+)", re.IGNORECASE)
@@ -106,7 +112,7 @@ CHARACTER_FIELDS_TO_FILL = [
     "photo_file",
 ]
 
-# What Tenrai (and then AniDB) fills on a hentai, and nothing else.
+# What Tenrai fills on a hentai, and nothing else.
 HENTAI_FIELDS_TO_FILL = [
     "airing_status",
     "release_date",
@@ -124,14 +130,10 @@ H_COMIC_FIELDS_TO_FILL = [
     "cover_image_file",
 ]
 
-# What E-Hentai fills on an h-comic, after MAL: the cover, and the
-# illustrator credit from the gallery's artist tags.
-H_COMIC_EHENTAI_FIELDS_TO_FILL = ["cover_image_file"]
-H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL = [("credit", "illustrator")]
-
 ANIME_MOVIE_FIELDS_TO_FILL = [
     "release_status",
     "release_date_jp",
+    "length_min",
     "mal_rating",
     "mal_rank",
     "cover_image_file",
@@ -164,11 +166,23 @@ CARTOON_TV_FIELDS_TO_FILL = [
     "imdb_rating",
     "imdb_series_rating",
     "ep_total",
+    "runtime_min",
     "cover_image_file",
 ]
 
 CARTOON_MOVIE_FIELDS_TO_FILL = [
     "airing_status",
+    "release_date",
+    "imdb_rating",
+    "runtime_min",
+    "cover_image_file",
+]
+
+# A Special - a cartoon's, a TV show's, or a cartoon of any airing type other
+# than TV and Movie - is routed by what TMDB's Find returns, to the movie, TV
+# or episode path. Only these three are filled on all three paths (an
+# episode's runtime is not always given), so they are what makes it eligible.
+SPECIAL_FIELDS_TO_FILL = [
     "release_date",
     "imdb_rating",
     "cover_image_file",
@@ -198,6 +212,7 @@ BOOK_FIELDS_TO_FILL = [
 # permanently "needs filling" and re-request it on every run.
 BOOK_OPENLIBRARY_FIELDS_TO_FILL = [
     "release_date_jp",
+    "release_date_tw",
     "cover_image_file",
 ]
 
@@ -227,13 +242,11 @@ COMIC_FIELDS_TO_FILL = [
 # table already knows it - so a game whose genre has no alias yet would be
 # re-requested on every run forever. No summary column exists to fill, and the
 # price, patch and achievement columns are personal data IGDB does not model.
+# The three hltb_* times are HowLongToBeat's, gated by has_missing_values_hltb.
 GAME_FIELDS_TO_FILL = [
     "igdb_link",
     "release_date",
     "cover_image_file",
-    "hltb_main",
-    "hltb_main_extra",
-    "hltb_completionist",
 ]
 
 # What an h-game's DLsite product record supplies: the release date, the
@@ -406,6 +419,21 @@ def extract_mal_id_anime(url: str) -> Optional[int]:
         return int(match.group(1))
 
     return None
+
+
+def extract_anidb_aid(url: Optional[str]) -> Optional[int]:
+    """
+    The anime id in an AniDB anime URL, or None for an empty value or a URL
+    that names no anime (an episode, a creator, a search).
+    """
+    if not url:
+        return None
+    text = str(url).strip()
+    match = ANIDB_ANIME_PATH_PATTERN.search(text) or ANIDB_PERL_PATTERN.search(text)
+    if not match:
+        return None
+    aid = int(match.group(1))
+    return aid if aid > 0 else None
 
 
 def extract_season_from_title(title: str) -> Optional[str]:

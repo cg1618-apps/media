@@ -21,9 +21,11 @@ takes:
 3. **Search.** POST the search body. The answer's `data` is the result list.
 
 Every failure - a network error, a refused token, a 429, a body that is not
-JSON, an endpoint that cannot be found - is logged and answered as None.
-Nothing here raises into a pipeline: a missing HowLongToBeat link is
-ordinary, and the run goes on.
+JSON, an endpoint that cannot be found - is logged and raised as
+HLTBUnavailable, carrying a short reason the autofill reports. A search that
+answers but finds nothing is not a failure: it is an empty list, and a game
+no result confidently is, is a miss (autofill_hltb_source remembers it on
+the entry). HLTB_ENABLED=false answers None without asking.
 
 Requests are spaced by MIN_INTERVAL, at most one a second; HowLongToBeat
 publishes no limit, and its own script answers 429 with "please wait a
@@ -39,7 +41,7 @@ from typing import Any, Dict, Iterable, List, Optional
 import requests
 
 from app.config import settings
-from app.utils.hltb_utils import pick_hltb_game_id
+from app.utils.hltb_utils import hltb_result_for_id, pick_hltb_game
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,11 @@ _SEARCH_CALL = re.compile(
     r'method:\s*["\']POST["\']',
     re.IGNORECASE | re.DOTALL,
 )
+
+class HLTBUnavailable(Exception):
+    """The search could not be made; the message is the reason, short enough
+    for a fetch report ("rate limited (429)", "no token")."""
+
 
 _last_request_at = 0.0
 _search_path: Optional[str] = None
@@ -115,16 +122,16 @@ def _discover_search_path() -> str:
     return FALLBACK_SEARCH_PATH
 
 
-def _fetch_token(path: str) -> Optional[str]:
-    """Step 2: a fresh token from `<path>/init`, or None."""
+def _fetch_token(path: str) -> str:
+    """Step 2: a fresh token from `<path>/init`; HLTBUnavailable without one."""
     response = _get(f"{BASE_URL}{path}/init", params={"t": int(time.time() * 1000)})
     if response.status_code != 200:
         logger.warning("HowLongToBeat: token request answered %s.", response.status_code)
-        return None
+        raise HLTBUnavailable(f"no token ({response.status_code})")
     token = response.json().get("token")
     if not token:
         logger.warning("HowLongToBeat: token request answered no token.")
-        return None
+        raise HLTBUnavailable("no token")
     return str(token)
 
 
@@ -167,7 +174,7 @@ def _post_search(path: str, token: str, term: str) -> requests.Response:
     )
 
 
-def _search(term: str) -> Optional[List[Dict[str, Any]]]:
+def _search(term: str) -> List[Dict[str, Any]]:
     global _search_path, _token
 
     rediscovered = refreshed = False
@@ -176,8 +183,6 @@ def _search(term: str) -> Optional[List[Dict[str, Any]]]:
             _search_path = _discover_search_path()
         if _token is None:
             _token = _fetch_token(_search_path)
-            if _token is None:
-                return None
 
         response = _post_search(_search_path, _token, term)
 
@@ -189,53 +194,67 @@ def _search(term: str) -> Optional[List[Dict[str, Any]]]:
             continue
         if response.status_code == 429:
             logger.warning("HowLongToBeat rate limit (429) searching for %r.", term)
-            return None
+            raise HLTBUnavailable("rate limited (429)")
         if response.status_code != 200:
             logger.warning(
                 "HowLongToBeat search answered %s for %r.", response.status_code, term
             )
             if response.status_code in (403, 404):
                 _search_path = _token = None
-            return None
+            raise HLTBUnavailable(f"search answered {response.status_code}")
 
         data = response.json().get("data")
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            raise HLTBUnavailable("unreadable answer")
+        return data
 
 
 def search_hltb(term: str) -> Optional[List[Dict[str, Any]]]:
     """
     HowLongToBeat's search results for `term` - the `data` list, possibly
-    empty - or None when the search could not be made.
+    empty. None, without asking, for a blank term or HLTB_ENABLED=false.
+    Raises HLTBUnavailable when the search could not be made.
     """
     term = (term or "").strip()
     if not term or not settings.hltb_enabled:
         return None
     try:
         return _search(term)
-    except (requests.exceptions.RequestException, ValueError, AttributeError) as e:
-        # RequestException: the network. ValueError: a body that is not JSON
-        # (a challenge page, a maintenance page). AttributeError: JSON of the
-        # wrong shape.
+    except requests.exceptions.RequestException as e:
         logger.warning("HowLongToBeat search failed for %r: %s", term, e)
-        return None
+        raise HLTBUnavailable("unreachable") from e
+    except (ValueError, AttributeError) as e:
+        # ValueError: a body that is not JSON (a challenge page, a
+        # maintenance page). AttributeError: JSON of the wrong shape.
+        logger.warning("HowLongToBeat search failed for %r: %s", term, e)
+        raise HLTBUnavailable("unreadable answer") from e
 
 
-def find_hltb_game_id(
-    term: str, names: Iterable[Optional[str]], year: Optional[int]
-) -> Optional[int]:
+def find_hltb_game(
+    term: str,
+    names: Iterable[Optional[str]],
+    year: Optional[int],
+    game_id: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
     """
-    The HowLongToBeat game_id for a game, searched by `term` and matched
-    against all of `names` (see hltb_utils.pick_hltb_game_id), or None when
-    the search failed or found no single confident match.
+    The HowLongToBeat search result for a game, searched by `term`, or None
+    when none matches. With `game_id` - an entry that already has a link -
+    the result with that id is taken (hltb_utils.hltb_result_for_id);
+    without, the one result `names` confidently name
+    (hltb_utils.pick_hltb_game). Raises HLTBUnavailable when the search
+    could not be made; returns None for a disabled client too, so the
+    caller checks settings.hltb_enabled before treating None as a miss.
     """
     results = search_hltb(term)
     if results is None:
         return None
-    game_id = pick_hltb_game_id(results, names, year)
-    if game_id is None:
+    if game_id is not None:
+        return hltb_result_for_id(results, game_id)
+    record = pick_hltb_game(results, names, year)
+    if record is None:
         logger.info(
             "HowLongToBeat: no single confident match for %r among %d results.",
             term,
             len(results),
         )
-    return game_id
+    return record

@@ -543,6 +543,30 @@ describe("Character Autofill & update", () => {
     );
   });
 
+  it("shows a failed source in yellow, and still takes what came back", async () => {
+    auth = ADMIN;
+    mockFetch({ character: LINKED });
+    const user = userEvent.setup();
+    renderPage();
+    const button = await screen.findByRole("button", { name: "Autofill & update" });
+    mockFetch({
+      character: {
+        ...LINKED,
+        display_name: "Nagato Yuki",
+        autofill_warnings: ["MAL: fetch failed (unavailable)"],
+      },
+    });
+    await user.click(button);
+
+    expect(await screen.findByRole("heading", { name: "Nagato Yuki" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toast.showToast).toHaveBeenCalledWith(
+        "warning",
+        "Autofill ran, but: MAL: fetch failed (unavailable)",
+      ),
+    );
+  });
+
   it("toasts the reason when there is nothing to fetch", async () => {
     auth = ADMIN;
     mockFetch({ character: LINKED });

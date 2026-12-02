@@ -46,6 +46,11 @@ def test_a_new_anime_movie_is_a_cinema_release_not_yet_released(owner_client):
     assert data["release_type"] == "Cinema"
 
 
+def test_other_is_a_release_type(owner_client):
+    data = _create(owner_client, ANIME_MOVIE, anime_movie_name_en="Short", release_type="Other")
+    assert data["release_type"] == "Other"
+
+
 def test_release_type_is_closed(owner_client):
     response = owner_client.post(
         ANIME_MOVIE, json={"anime_movie_name_en": "Bad", "release_type": "OVA"}
@@ -238,7 +243,7 @@ def test_pull_retires_rumored_on_an_airing_type(db_session, monkeypatch):
 def test_constants_serve_the_film_vocabularies(client):
     data = client.get("/api/constants").json()
     assert data["film_release_status"] == ["Not Released", "Released", "Canceled"]
-    assert data["anime_movie_release_type"] == ["Cinema", "ONA"]
+    assert data["anime_movie_release_type"] == ["Cinema", "ONA", "Other"]
     assert "Rumored" not in data["airing_status"]
     statuses = data["watching_status"]
     assert statuses.index("Watch When Released") == statuses.index("Watch When Airs") + 1
@@ -299,26 +304,73 @@ _MAL_ONA = {
 }
 
 
-def _fill(db_session, monkeypatch, entry):
+def _fill(db_session, monkeypatch, entry, mal=None, **kwargs):
     from app.services.domain import autofill as autofill_module
 
-    monkeypatch.setattr(autofill_module, "fetch_tenrai_anime_data", lambda mal_id: _MAL_ONA)
-    autofill_module.autofill_anime_movie_from_mal(entry, db=db_session)
+    monkeypatch.setattr(
+        autofill_module, "fetch_tenrai_anime_data", lambda mal_id: mal or _MAL_ONA
+    )
+    autofill_module.autofill_anime_movie_from_mal(entry, db=db_session, **kwargs)
 
 
-def test_mal_fill_leaves_a_stored_release_type_alone(db_session, monkeypatch):
-    """
-    A stored Cinema may be the creation default or a choice, and nothing says
-    which, so the MAL fill of an existing entry never touches release_type;
-    only the Add form's prefill, on an entry not yet saved, takes MAL's type.
-    """
-    entry = models.AnimeMovies(anime_movie_name_en="Stored", mal_id=7)
+def _stored(db_session, **kwargs):
+    entry = models.AnimeMovies(anime_movie_name_en="Stored", mal_id=7, **kwargs)
     db_session.add(entry)
     db_session.flush()
+    return entry
+
+
+def test_mal_turns_a_cinema_default_into_ona_and_syncs_the_date(db_session, monkeypatch):
+    """Cinema is the default, so it counts as empty: MAL's ONA replaces it,
+    and the ONA's one date fills both columns."""
+    entry = _stored(db_session)
     _fill(db_session, monkeypatch, entry)
+    assert entry.release_type == "ONA"
+    assert (entry.release_date_jp, entry.release_date_tw) == ("2024-07-01", "2024-07-01")
+
+
+def test_any_other_mal_type_is_other(db_session, monkeypatch):
+    entry = _stored(db_session)
+    _fill(db_session, monkeypatch, entry, mal={**_MAL_ONA, "type": "Special"})
+    assert entry.release_type == "Other"
+
+
+def test_a_stored_ona_or_other_is_kept(db_session, monkeypatch):
+    """The mirror: only Cinema counts as empty."""
+    entry = _stored(db_session, release_type="Other")
+    _fill(db_session, monkeypatch, entry)
+    assert entry.release_type == "Other"
+
+
+def test_bulk_replace_never_rewrites_release_type(db_session, monkeypatch):
+    """A Cinema chosen on purpose survives a bulk Replace."""
+    entry = _stored(db_session)
+    _fill(db_session, monkeypatch, entry, write_release_type=False)
     assert entry.release_type == "Cinema"
-    assert entry.release_date_jp == "2024-07-01"
     assert entry.release_date_tw is None
+
+
+def test_mal_fills_length_min_only_when_blank(db_session, monkeypatch):
+    mal = {**_MAL_ONA, "duration": "1 hr 46 min"}
+    entry = _stored(db_session)
+    _fill(db_session, monkeypatch, entry, mal=mal)
+    assert entry.length_min == 106
+
+    kept = _stored(db_session, length_min=90)
+    _fill(db_session, monkeypatch, kept, mal=mal)
+    assert kept.length_min == 90
+
+
+def test_the_bulk_replace_spec_passes_bulk_through(monkeypatch):
+    from app.services.pipelines.specs import PIPELINES
+
+    seen = {}
+    monkeypatch.setattr(
+        "app.services.pipelines.specs.apply_single_replace_anime_movie",
+        lambda db, e, bulk=False: seen.update(bulk=bulk),
+    )
+    PIPELINES["anime-movie"].replace(None, object(), True)
+    assert seen == {"bulk": True}
 
 
 def test_mal_fill_of_an_ona_carries_its_date_to_tw(db_session, monkeypatch):
@@ -327,3 +379,11 @@ def test_mal_fill_of_an_ona_carries_its_date_to_tw(db_session, monkeypatch):
     db_session.flush()
     _fill(db_session, monkeypatch, entry)
     assert (entry.release_date_jp, entry.release_date_tw) == ("2024-07-01", "2024-07-01")
+
+
+def test_constants_serve_h_comics_own_serialization_statuses(client):
+    """H-comic has 未出, as MAL's Not yet published maps to it; comic,
+    which shares the old list, does not."""
+    data = client.get("/api/constants").json()
+    assert data["h_comic_serialization_status"] == ["未出", "連載中", "停更", "腰斬", "完結"]
+    assert "未出" not in data["manga_serialization_status"]

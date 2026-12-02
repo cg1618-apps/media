@@ -8,11 +8,14 @@ down behaviour, not the network layer.
 import uuid
 
 import pytest
+from tenacity import RetryError
 
 from app import models
 from app.services.domain import autofill as autofill_module
-from app.services.domain.autofill import autofill_game_from_igdb
+from app.services.domain.autofill import autofill_game_from_igdb, autofill_igdb_id_from_link
 from app.services.domain.credits import credit_names, tag_values
+from app.services.fetch_report import collecting
+from app.services.integrations.igdb import RecordNotFound
 from app.utils.game_vocabulary import seed_game_vocabulary
 
 MAPPED = {
@@ -46,15 +49,6 @@ def patched(monkeypatch):
     )
     monkeypatch.setattr(
         autofill_module,
-        "fetch_igdb_time_to_beat",
-        lambda igdb_id: {
-            "hltb_main": 55.0,
-            "hltb_main_extra": 100.0,
-            "hltb_completionist": 133.0,
-        },
-    )
-    monkeypatch.setattr(
-        autofill_module,
         "download_cover_image",
         lambda url, owner_type, sid: calls["download"].append(url) or "stored.jpg",
     )
@@ -74,15 +68,24 @@ def test_fills_every_blank_column(db_session, patched):
     game = make_game(db_session)
     autofill_game_from_igdb(game, db_session)
     assert game.release_date == "2022-02-25"
-    assert game.hltb_main == 55.0
     assert game.cover_image_file == "stored.jpg"
 
 
+def test_igdb_writes_no_completion_time(db_session, patched):
+    """The three times are HowLongToBeat's; IGDB leaves them blank."""
+    game = make_game(db_session)
+    autofill_game_from_igdb(game, db_session)
+    assert (game.hltb_main, game.hltb_main_extra, game.hltb_completionist) == (
+        None,
+        None,
+        None,
+    )
+
+
 def test_does_not_overwrite_what_the_user_typed(db_session, patched):
-    game = make_game(db_session, release_date="2022", hltb_main=40.0)
+    game = make_game(db_session, release_date="2022")
     autofill_game_from_igdb(game, db_session)
     assert game.release_date == "2022"
-    assert game.hltb_main == 40.0
 
 
 def test_never_touches_the_english_name(db_session, patched):
@@ -360,3 +363,150 @@ def test_extracting_ids_reads_both_links(db_session):
 
     assert game.igdb_id == 119133
     assert game.steam_appid == 1245620
+
+
+class TestCompanyWarnings:
+    """A studio or publisher IGDB names that matches no company, or several,
+    is skipped with a warning on the result, not only a log line."""
+
+    def test_an_unknown_company_is_a_warning(self, db_session, patched, monkeypatch):
+        _companies(db_session)
+        monkeypatch.setattr(
+            autofill_module,
+            "map_igdb_to_game_data",
+            lambda raw: dict(
+                MAPPED,
+                developers=["FromSoftware", "Zvornik Unknown Dev"],
+                publishers=["Zvornik Unknown Pub", "Bandai Namco"],
+            ),
+        )
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.failures == []
+        assert report.warnings == [
+            "IGDB: 'Zvornik Unknown Dev' matches no studio; not credited",
+            "IGDB: 'Zvornik Unknown Pub' matches no publisher; not credited",
+        ]
+
+    def test_an_ambiguous_company_is_a_warning(self, db_session, patched, monkeypatch):
+        _companies(db_session)
+        db_session.add_all(
+            [models.Studio(name_en="Zvornik Twin"), models.Studio(name_jp="Zvornik Twin")]
+        )
+        db_session.flush()
+        monkeypatch.setattr(
+            autofill_module,
+            "map_igdb_to_game_data",
+            lambda raw: dict(MAPPED, developers=["Zvornik Twin", "FromSoftware"]),
+        )
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.warnings == [
+            "IGDB: 'Zvornik Twin' matches several studios; not credited"
+        ]
+
+    def test_companies_that_all_match_warn_nothing(self, db_session, patched):
+        """The mirror: the same fixture credited cleanly is silent."""
+        _companies(db_session)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.reasons == []
+
+
+class TestFailureReporting:
+    def test_an_unknown_id_is_no_such_record(self, db_session, patched, monkeypatch):
+        def missing(igdb_id):
+            raise RecordNotFound(f"game {igdb_id}")
+
+        monkeypatch.setattr(autofill_module, "fetch_igdb_game", missing)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.failures == ["IGDB: fetch failed (no such record)"]
+
+    def test_igdb_answering_nothing_is_unavailable(self, db_session, patched, monkeypatch):
+        monkeypatch.setattr(autofill_module, "fetch_igdb_game", lambda igdb_id: None)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.failures == ["IGDB: fetch failed (unavailable)"]
+
+    def test_exhausted_retries_are_unavailable(self, db_session, patched, monkeypatch):
+        def exhausted(igdb_id):
+            raise RetryError(None)
+
+        monkeypatch.setattr(autofill_module, "fetch_igdb_game", exhausted)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.failures == ["IGDB: fetch failed (unavailable)"]
+
+    def test_a_game_with_no_igdb_id_reports_nothing(self, db_session, patched, monkeypatch):
+        """The mirror: no id, nothing asked, nothing to report - even with a
+        fetch that would have failed."""
+        monkeypatch.setattr(autofill_module, "fetch_igdb_game", lambda igdb_id: None)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session, igdb_id=None), db_session)
+        assert report.reasons == []
+
+    def test_a_good_fetch_reports_nothing(self, db_session, patched):
+        _companies(db_session)
+        with collecting() as report:
+            autofill_game_from_igdb(make_game(db_session), db_session)
+        assert report.failures == []
+
+
+class TestIdFromLink:
+    """An entry with an IGDB link and no id gets the id by the link's slug."""
+
+    @pytest.fixture
+    def slugs(self, monkeypatch):
+        state = {"calls": [], "answer": 119133}
+
+        def fake(slug):
+            state["calls"].append(slug)
+            answer = state["answer"]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        monkeypatch.setattr(autofill_module, "fetch_igdb_id_by_slug", fake)
+        return state
+
+    def test_the_id_is_looked_up_by_the_slug(self, db_session, slugs):
+        game = make_game(
+            db_session, igdb_id=None, igdb_link="https://www.igdb.com/games/elden-ring"
+        )
+        autofill_igdb_id_from_link(game)
+        assert game.igdb_id == 119133
+        assert slugs["calls"] == ["elden-ring"]
+
+    def test_an_entry_with_an_id_asks_nothing(self, db_session, slugs):
+        game = make_game(
+            db_session, igdb_id=1029, igdb_link="https://www.igdb.com/games/elden-ring"
+        )
+        autofill_igdb_id_from_link(game)
+        assert game.igdb_id == 1029
+        assert slugs["calls"] == []
+
+    def test_a_link_with_no_slug_asks_nothing(self, db_session, slugs):
+        game = make_game(db_session, igdb_id=None, igdb_link="https://example.com/x")
+        autofill_igdb_id_from_link(game)
+        assert game.igdb_id is None
+        assert slugs["calls"] == []
+
+    def test_an_unknown_slug_is_reported(self, db_session, slugs):
+        slugs["answer"] = RecordNotFound("slug")
+        game = make_game(
+            db_session, igdb_id=None, igdb_link="https://www.igdb.com/games/nope"
+        )
+        with collecting() as report:
+            autofill_igdb_id_from_link(game)
+        assert game.igdb_id is None
+        assert report.failures == ["IGDB: fetch failed (no such record)"]
+
+    def test_an_unreachable_igdb_is_reported(self, db_session, slugs):
+        slugs["answer"] = None
+        game = make_game(
+            db_session, igdb_id=None, igdb_link="https://www.igdb.com/games/elden-ring"
+        )
+        with collecting() as report:
+            autofill_igdb_id_from_link(game)
+        assert report.failures == ["IGDB: fetch failed (unavailable)"]

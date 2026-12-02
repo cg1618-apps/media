@@ -73,6 +73,7 @@ export const TIER1_GROUPS = [
       "film_release_status",
       "manga_serialization_status",
       "book_serialization_status",
+      "h_comic_serialization_status",
       "game_release_status",
     ],
   },
@@ -108,9 +109,9 @@ export const TIER1_GROUPS = [
 //
 // Listed rather than derived. The "Tags" group here is not TAG_CATEGORIES:
 // that list answers a different question (which sub-tab of Add/Modify edits a
-// category, see optionCategoryGroups.js) and spans the Tags, Game, H Genre and
-// Character groups below, so the Tags sub-tab's picker reads under those four
-// headings.
+// category, see optionCategoryGroups.js) and spans the Tags, Game, H Game, H
+// Genre and Character groups below, so the Tags sub-tab's picker reads under
+// those five headings.
 //
 // Two categories left this list on 2026-09-07: "Publisher / Distributor TW"
 // (which sat under Source & Platform) and "Comic Publisher" (which sat with
@@ -131,6 +132,12 @@ export const TIER2_GROUPS = [
       "Combat Mode",
       "Game Platform",
     ],
+  },
+  // h-game's genre and theme: gated vocabularies of their own, apart from
+  // game's Game Genre and Game Theme.
+  {
+    title: "H Game",
+    categories: ["H Game Genre", "H Game Theme"],
   },
   // The three adult genre vocabularies the gated types share.
   {

@@ -13,6 +13,9 @@ import pytest
 from app import models
 from app.services.pipelines import backup, pull
 
+# Backup refuses an empty Media table; see conftest.backup_ready.
+pytestmark = pytest.mark.usefixtures("backup_ready")
+
 
 @pytest.fixture
 def sheet(monkeypatch):

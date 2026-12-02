@@ -1,6 +1,6 @@
 # Local Development Setup
 
-Last verified: 2026-11-18
+Last verified: 2026-12-01
 
 **What this is for.** This page takes a machine with nothing on it to a working
 copy of the CG1618 Media Tracker: backend on :8000, Vite dev server on :5173,
@@ -121,8 +121,6 @@ list. Variable names are case-insensitive.
 | `COMICVINE_API_KEY` | unset | Comic Vine: comic run metadata and covers |
 | `IGDB_CLIENT_ID` | unset | IGDB (games): Twitch application client id |
 | `IGDB_CLIENT_SECRET` | unset | IGDB (games): Twitch application client secret. Both must be set or IGDB calls are skipped. |
-| `ANIDB_CLIENT` | unset | AniDB (hentai covers): the name of a client registered at anidb.net |
-| `ANIDB_CLIENTVER` | unset | AniDB: that client's registered version. Both must be set, or AniDB is off: nothing is requested and no hentai is queued for it. |
 | `GOOGLE_CREDENTIALS_JSON` | unset | Service-account JSON as one line (alternative to `credentials.json`) |
 | `GOOGLE_SHEET_ID` | unset | Spreadsheet used by Backup / Pull |
 | `GOOGLE_PULL_SHEET_ID` | unset | Development only: the spreadsheet Pull and Clean read instead of `GOOGLE_SHEET_ID` - the production sheet, to refresh this database from production. Backup never writes it. The app refuses to start with it set outside `APP_ENV=development`. See [switching-environments.md](switching-environments.md#refreshing-a-development-database-from-production) |
@@ -136,6 +134,10 @@ for the integrations you have not configured.
 
 - **TMDB**: free key from themoviedb.org (Settings > API).
 - **OMDb**: free key from omdbapi.com (1,000 requests/day on the free tier).
+  Each database counts its own requests per Taipei day; a machine sharing the
+  box's key also shares its daily limit, and OMDb's own "Request limit
+  reached!" answer is what stops both - see
+  [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota).
 - **Comic Vine**: sign in to a GameSpot account, then the key is shown at
   comicvine.gamespot.com/api/.
 - **IGDB**: there is no IGDB key. IGDB authenticates through **Twitch**:
@@ -144,12 +146,6 @@ for the integrations you have not configured.
   a bearer token and refreshes it on its own — nothing to rotate by hand. Set
   **both** or the client logs `"IGDB_CLIENT_ID / IGDB_CLIENT_SECRET are not
   both set."` and skips every call.
-- **AniDB**: there is no key, but the HTTP API answers only a **registered
-  client**. Register one on anidb.net (your profile, then "Add client", for
-  the HTTP API) and put its name and version in `ANIDB_CLIENT` and
-  `ANIDB_CLIENTVER`. Never borrow another program's client name: AniDB bans
-  by client, and it bans a client that floods it or re-fetches an anime
-  within a day. Unset, AniDB is simply off.
 - **Tenrai** (MAL metadata) and **Open Library** need no key.
 
 ### Google service account (`credentials.json`)

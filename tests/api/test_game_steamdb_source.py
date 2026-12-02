@@ -7,6 +7,8 @@ pipeline fetches on them). The row needs no fetch of its own: the appid the
 store URL already carries is the whole of a SteamDB URL.
 """
 
+from datetime import datetime
+
 import pytest
 
 from app import models
@@ -143,12 +145,12 @@ class TestTheRow:
 
 class TestWiring:
     """
-    The derivation is only worth anything where it actually runs: the write
-    hook behind every create and update (and the bulk Replace behind it), and
-    the Fill pipeline.
+    The derivation is only worth anything where it actually runs: the
+    single-entry Replace (the Autofill button), the bulk Replace, and the
+    Fill pipeline.
     """
 
-    def test_the_write_hook_derives_the_row(self, db_session, game, monkeypatch):
+    def test_the_single_replace_derives_the_row(self, db_session, game, monkeypatch):
         from app.services.domain import post_processing
 
         # Replace's Steam half is a network call; the SteamDB row must not
@@ -178,11 +180,12 @@ class TestWiring:
         from app.services.pipelines import specs
 
         monkeypatch.setattr(
-            specs, "autofill_game_from_igdb", lambda entry, db: None
+            specs, "autofill_game_from_igdb", lambda entry, db, **k: None
         )
         monkeypatch.setattr(
-            specs, "autofill_game_from_steam", lambda entry, db: None
+            specs, "autofill_game_from_steam", lambda entry, db, **k: None
         )
+        monkeypatch.setattr(specs, "autofill_hltb_source", lambda entry, db, **k: False)
         spec = specs.PIPELINES["game"]
         game.steam_appid = 814380
 
@@ -219,6 +222,8 @@ class TestWiring:
         spec = specs.PIPELINES["game"]
         game.steam_appid = 814380
         game.metacritic_score = 90
+        # HowLongToBeat already missed for it, so its clause admits nothing.
+        game.hltb_missed_at = datetime(2026, 12, 1)
 
         assert spec.fill_eligible(db_session, game) is False
         assert spec.post_process is not None, "game spec has no post_process"

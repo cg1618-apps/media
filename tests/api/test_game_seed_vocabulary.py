@@ -129,3 +129,29 @@ def test_seeding_twice_is_a_no_op(db_session):
     seed_game_vocabulary(db_session)
     db_session.commit()
     assert db_session.query(models.SystemOption).count() == before
+
+
+def test_the_h_game_vocabularies_are_seeded_empty(db_session):
+    """
+    H Game Genre and H Game Theme are hand-entered gated vocabularies: the
+    seed creates no value in either, and no seeded Game Genre or Game Theme
+    value is offered on h-game. The game vocabulary is seeded (asserted), so
+    the empty result is the seed's choice and not a seed that never ran.
+    """
+    assert db_session.query(models.SystemOption).filter_by(category="Game Genre").count()
+    assert (
+        db_session.query(models.SystemOption)
+        .filter(models.SystemOption.category.in_(("H Game Genre", "H Game Theme")))
+        .count()
+        == 0
+    )
+    assert (
+        db_session.query(models.SystemOptionScope)
+        .join(models.SystemOption)
+        .filter(
+            models.SystemOption.category.in_(("Game Genre", "Game Theme")),
+            models.SystemOptionScope.scope == "h-game",
+        )
+        .count()
+        == 0
+    )

@@ -299,8 +299,7 @@ machines pin the same value for the same reason.
 Plus the third-party API keys, which are account credentials rather than
 per-environment secrets and are reused from a dev machine: `TMDB_API_KEY`,
 `OMDB_API_KEY`, `COMICVINE_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`,
-`STEAM_API_KEY`, `STEAM_ID`, `ANIDB_CLIENT`, `ANIDB_CLIENTVER` (the last two
-name a client registered at anidb.net; AniDB is off while either is unset).
+`STEAM_API_KEY`, `STEAM_ID`.
 
 Generate a secret with:
 
@@ -314,7 +313,8 @@ restored dump. The password in use was set by hand; `ADMIN_PASSWORD` is what
 would apply to a rebuilt-empty database.
 
 **`GOOGLE_SHEET_ID` decides which spreadsheet Backup overwrites, and Backup
-overwrites every tab.** Production's sheet is named **App Database**. The
+overwrites every tab and deletes every tab it does not write.** Production's
+sheet is named **App Database**. The
 development sheet's id must never appear in this file, and production never runs
 Pull All.
 

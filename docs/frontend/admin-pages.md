@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -32,7 +32,8 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/orders` | `pages/admin/Orders.jsx` | Order lists editor | `manage.catalog` |
 | `/relations` | `pages/admin/Relations.jsx` | Relations canvas | `manage.catalog` |
 | `/options` | `pages/admin/SystemOptions.jsx` | Read-only view of the three option tiers | `manage.options` |
-| `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source | `manage.options` |
+| `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
+| `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
 | `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
@@ -55,15 +56,15 @@ label reference and the RBAC pages — never the catalogue editors.
   aborts the fetch via an `AbortController`, and the page aborts any running
   stream on unmount. Only one stream runs at a time. The Fill box's
   **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
-  a session that can see the type; both fetch Tenrai's manga record and then
-  the E-Hentai gallery (the cover and the illustrator) over the h-comic
-  table, fill-only, and end in the region clears and the label. The
+  a session that can see the type; both fetch Tenrai's manga record over the
+  h-comic table, fill-only, and end in the region clears and the label. The
   **H-Game** buttons (`/fill/h-game` in the Fill box, `/replace/h-game` in the
-  Replace box) are gated the same way; they run Game's IGDB and Steam fill and
-  Game's Replace (IGDB fill-only, then Steam) over the h-game table. The
+  Replace box) are gated the same way; they run DLsite and then Game's IGDB,
+  Steam and HowLongToBeat fill and Game's Replace (IGDB fill-only, then Steam
+  and HowLongToBeat) over the h-game table. The
   **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
   way too; both fetch Tenrai's airing status, release date and cover over the
-  hentai table, then AniDB's for whatever MAL left blank, and both are fill-only - Replace completes what is blank and
+  hentai table, and both are fill-only - Replace completes what is blank and
   overwrites nothing. The Fill box ends on the four entity buttons, which have
   no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
   facts from MAL's producer record), **Person (MAL)** (`/fill/person-mal`,
@@ -73,20 +74,28 @@ label reference and the RBAC pages — never the catalogue editors.
   **Character** (`/fill/character`, characters with a MAL link, from MAL's
   character record). Fill All runs all four, Person (MAL) before Person
   (TMDB).
-- **Sync actions.** **Pull All**, Pull `<tab>` and **Push All Data**
+- **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/60`), and the
-  toast is success, an error naming the server's message (a failing tab, an
-  unknown tab), or a **warning** - never a failure - when the other run or
-  a second one already holds the sheet (409), when a tab was skipped for
-  want of `admin.authz`, or when the stream drops before the run ends, since
-  the run keeps going on the server and its result lands in the log table,
-  which reloads either way. Calculate All and the cover-image maintenance
+  endpoint's event stream: the busy button counts tabs (`12/60`). The area
+  dropdown is the server's list (`GET /api/data-control/pull/areas`): the
+  twelve entry types - a gated one only for a session that may see it -
+  then Groups, Order lists, Options, System Configs and Seasonal. The toast
+  is green on success; a yellow **warning** - never a failure - carrying the
+  server's message when the run completed with warnings ("Pull completed
+  with warnings: …": rows or tabs skipped, no Backup Info marker; "Backup
+  completed with warnings: …": a tab skipped), when the other run or a
+  second one already holds the sheet (409), or when the stream drops before
+  the run ends, since the run keeps going on the server and its result lands
+  in the log table, which reloads either way; and red naming the server's
+  message on an error (a failing tab, an unknown area, a sheet whose last
+  Backup did not complete). Calculate All and the cover-image maintenance
   endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
-  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Check & Download
-  Covers, Remove Uncast Characters, Free Games With a List Price and Bought
-  Copies Without a List Price. **Sync
+  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Entries Without a
+  Franchise, Check & Download Covers, Remove Uncast Characters, Free Games
+  With a List Price and Bought Copies Without a List Price. Calculate All's
+  toast is the server's `message`, which ends "N entries without a franchise -
+  see Entries Without a Franchise." whenever the run counted any. **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -129,6 +138,22 @@ label reference and the RBAC pages — never the catalogue editors.
   Both modals share `ListCheckModal`, run their fetch through `runCheck`,
   and leave out an h-game row for a session that may not see the type
   (`visibleByType`), so a hidden row is never ticked or posted.
+  **Entries Without a Franchise**, beside With Remarks, fetches
+  `endpoints.dataControl.checkEntriesWithoutFranchise`
+  (`GET /api/data-control/check/entries-without-franchise`) through the same
+  `runCheck` and opens `EntriesWithoutFranchiseModal`, a list-only
+  `ListCheckModal`: a count line ("2 entries without a franchise"), then one
+  row per entry of any of the twelve types whose franchise was deleted with
+  Cascade Delete unticked, its name linking to the entry's Modify page in a
+  new tab (`/modify?id=<system_id>&type=<media_type>`, the deep link Modify
+  opens straight into the editor) and its type label beside it. Saving the
+  entry there gives it a franchise again - the one picked, or one found or
+  created from the entry's names. With none, the modal says "Every entry
+  belongs to a franchise." Nothing in it writes, and the check writes no log
+  row. A gated type's rows are left out for a session that cannot see the
+  type twice over: the server does not list them, and the modal filters with
+  `visibleByType` like the two game checks. It is not part of Find
+  Duplicates, whose per-type finders skip entries with no franchise.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -404,6 +429,45 @@ from…**.
 tab's pickers and by `buildAutofillPatch`), the form defaults and the
 suggestion sources — all started together, in one wave.
 
+### Every entry needs a name
+
+The server refuses any write that would leave an entry with no name at all
+(422, "<A/An> <Label> entry needs at least one name.";
+[business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)).
+The forms check before sending, but the Add page and Modify do not ask the
+same thing.
+
+**Add** keeps each tab's own required name, which is stricter than the
+server's rule for most types, checked first and shown as a toast before
+anything is written:
+
+| Tab | Submit needs | Toast |
+|---|---|---|
+| Anime | EN, CN or Romaji | yellow "At least one Anime Name must be provided." |
+| Anime Movie | EN, CN or Romaji | yellow "At least one Anime Movie Name must be provided." |
+| Movie | EN, CN or Alt | yellow "At least one Movie Name must be provided." |
+| TV Show | EN, CN or Alt | yellow "At least one TV Show Name must be provided." |
+| Cartoon, Manga, Book, Game, H-Comic, H-Game, Hentai | CN or EN | red "Please provide at least a CN or EN title." |
+| Comic | EN or CN | red "Please provide at least an EN or CN title." |
+
+So an anime known only by its JP or Alt name, or a KR h-comic known only by
+its KR name, cannot be added from the form, though the server would accept
+it. Every tab has a check of its own, so none falls back to the generic one.
+
+**Modify** checks the server's rule itself: Save and Save & Replace refuse a
+form whose name fields are all blank, before anything is sent - before a
+franchise or series is quick-created for it, too - with the yellow toast
+"<A/An> <Label> entry needs at least one name." ("A Movie entry ...", "An
+H-Comic entry ..."), the server's wording (`entryNameRefusal`,
+`lib/naming.js`). Any one name counts, in any of the type's name fields:
+`entryHasName` checks every column `NAMING_CONFIGS` lists for the type -
+EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, JP, Romaji and
+Alt on the other AniManga and game types; and JP and KR both on h-comic,
+whichever its region shows - and a value of only spaces is blank.
+
+On either page, a 422 that comes back anyway is shown as the server's
+message as text (`errorMessage`, `api/client.js`), not the raw JSON detail.
+
 ### Entry form layout
 
 Each of the twelve media types has **one form body**, shared by its Add and
@@ -526,7 +590,7 @@ counts.
 | Studio (anime, anime-movie, game, h-game, hentai), manga's Anime Studio | `/api/studio/`, every studio | studio credits on entries of the type — anime for manga's Anime Studio, since it names the adaptation's studio |
 | Distributor / Publisher | `/api/publisher/?scope=<type>` (only publishers whose scope names the type) | publisher credits on the type |
 | Director, Producer, Music / Composer, and every other person field | `/api/person/?role=&scope=<type>` | credits **in that role** on the type |
-| Genre Main, Genre Sub, Label, Game Genre, the three H genres | `/api/options/`, by category | `media_tag` rows on the type, any field |
+| Genre Main, Genre Sub, Label, Game Genre, H Game Genre, the three H genres | `/api/options/`, by category | `media_tag` rows on the type, any field |
 | Every other vocabulary (platforms, imprints, themes …) | `/api/options/`, by category | unchanged: the vocabulary's own `sort_order`, which an admin curates |
 
 **A studio field scopes its empty box.** Before anything is typed it offers
@@ -607,13 +671,13 @@ searches, and what a pick writes:
 | Tab | Source | Endpoint (`api/endpoints.js`) | Writes |
 | --- | --- | --- | --- |
 | Anime | MAL | `anime.searchMal` | `mal_id`, `mal_link`, blank `anime_name_roman`, then the MAL prefill (below) |
-| Anime Movie | MAL (movies) | `animeMovie.searchMal` | `mal_id`, `mal_link`, blank `anime_movie_name_roman`, then the MAL prefill |
+| Anime Movie | MAL (Movie and ONA) | `animeMovie.searchMal` | `mal_id`, `mal_link`, blank `anime_movie_name_roman`, then the MAL prefill |
 | Manga | MAL (no novels) | `manga.searchMal` | `mal_id`, `mal_link`, blank `manga_name_roman`, then the MAL prefill |
 | Book | MAL (light novels and novels) **and** Open Library, two boxes | `book.searchMal`, `book.searchOpenLibrary` | MAL: `mal_id`, `mal_link`, blank `book_name_roman`, then the MAL prefill; Open Library: `openlibrary_id` (a string), `openlibrary_link`, blank `book_name_en` |
 | Movie / TV Show / Cartoon | TMDB | `movie` / `tvShow` / `cartoon` `.searchTmdb` | `imdb_id`, `imdb_link`, blank `*_name_en`, after a resolve (below) |
 | Comic | Comic Vine, **on Enter** | `comic.searchComicVine` | `comicvine_id`, `comicvine_link`, blank `comic_name_en` |
-| Game / H-Game | IGDB | `game.searchIgdb` / `hGame.searchIgdb` | `igdb_id`, `igdb_link`, blank `game_name_en` / `h_game_name_en` |
-| Person / Character | MAL | `person.searchMal` / `character.searchMal` | `mal_link`, blank `name_jp` from the native name |
+| Game / H-Game | IGDB | `game.searchIgdb` / `hGame.searchIgdb` | `igdb_id`, `igdb_link`, blank `game_name_en` / `h_game_name_en`, then a blank CN and JP name from IGDB (below) |
+| Person / Character | MAL | `person.searchMal` / `character.searchMal` | `mal_link`, blank `name_jp` from the native name, blank `name_en` from the name in western order |
 
 Every search answers the same rows (`external_id`, `link`, `title`,
 `title_alt`, `year`, `detail`, `cover_url`), so one component draws them all:
@@ -627,45 +691,88 @@ only for a genuine empty answer. **Comic Vine searches on Enter only**
 (`submitOnEnter`, with a hint under the box): it allows 200 requests an hour.
 
 The box never touches form state; a pick goes to a handler built in `Add.jsx`
-from `lib/externalPick.js`. `makeExternalPick` always overwrites the id (an
-integer for MAL, IGDB and Comic Vine, a string for Open Library and IMDb) and
-the link, writes the one name column the table names **only when it is
-blank**, and toasts "Linked to <source>: <title>". The name column is the
+from `lib/externalPick.js`. `makeExternalPick` writes the id (an integer for
+MAL, IGDB and Comic Vine, a string for Open Library and IMDb), the link and
+the one name column the table names, each **only where the form holds
+none**, and toasts "Linked to <source>: <title>". A form already linked to a
+different record of that source - an id that is not the picked one, or a link
+to another page (`pickConflict`; scheme, `www.`, query, fragment, a trailing
+slash and a trailing slug are ignored when comparing links) - is left as it
+is, and a yellow toast says "Already linked to <source> <held> - clear it
+first to link another." A form holding one half of the picked record (its id
+or its link) gets the other half. The name column is the
 column the source's title actually is: MAL's `title` is the romaji one.
-Person and character get MAL's native name in `name_jp`, which is exactly
-what their create-time MAL autofill writes; MAL's `title` for them is
-family-name-first ("Hanazawa, Kana"), not the western-order `name_en` that
-autofill derives, so it is not written. Person and character forms carry
-only `mal_link`; the server derives `mal_id` from it on save and fills names
-and photo from MAL then, whatever role a person holds. The person form also
+Person and character take their pick through `makeEntityMalPick`: MAL's
+native name into a blank `name_jp`, and MAL's `title`, family-name-first
+("Hanazawa, Kana"), turned to western order ("Kana Hanazawa"; a name with no
+comma or with several stays as MAL wrote it) into a blank `name_en` - no
+further request. On the person form the English name is skipped when the
+four names would then be another person's (the person table is unique on the
+four together, `personNamesTaken` over `GET /api/person/`), with a yellow
+toast saying so; the link and the Japanese name still land. Person and
+character forms carry only `mal_link`; the server derives `mal_id` from it on
+save and, on the create, fills names and photo from MAL then, whatever role a
+person holds. The person form also
 carries an **IMDb Link** field under **MAL Link** (`imdb_link`, placeholder
 `https://www.imdb.com/name/...`, no picker): the server derives `imdb_id`
 from it and, after MAL, fills what is still blank — the English name, the
 photo, and the gender when TMDB says male or female — from TMDB.
 
 **A MAL pick on anime, anime movie, manga and book prefills the form.**
+On a form already linked to a different MAL record it writes nothing, fetches
+nothing and shows the "Already linked" toast. Otherwise
 `makeMalPick` writes the id, link and romaji name at once, as above, then
 fetches `GET /api/<type>/mal-prefill/{mal_id}` (`endpoints.<type>.malPrefill`)
 and merges the answer into **only the fields the admin has not filled**: a
 field that is `null`, empty or whitespace, or that still holds the type's
 starting value (`freshForm`, so a `/defaults` value or anime's `airing_status`
 "Not Yet Aired"). A value the admin typed or changed is never replaced. The answer carries what
-the save's MAL autofill would write (dates, status, totals, ratings, airing
-type and season), MAL's English and Japanese titles, its synonyms as the
+the type's MAL autofill would write (dates, status, totals, ratings, airing
+type and season; an anime movie's length and release type, which replaces only
+the form's untouched `Cinema` - MAL's ONA is `ONA`, any type but Movie
+`Other`), MAL's English and Japanese titles, its synonyms as the
 alternative name, and the studio or author
 credits as comma-joined names; the field list per type is in
 [api.md](../api.md#mal-prefill). An answer that arrives after the admin picked
 another result - the form's `mal_id` has moved on - is dropped. On success the
 toast says how many fields were filled; when the prefill fails, the id and
 link stay and an error toast says the details could not be loaded. Every other
-source's pick copies nothing beyond its id, link and name: the rest is Fill's
-job, or the create path's.
+source's pick copies nothing beyond its id, link and name: the rest is the
+enrichment that runs after the create (see **Submit**), or, for a person or
+character, the create's own MAL autofill. The IGDB pick is the one other
+exception (below).
+
+**An IGDB pick on game and h-game fills the CN and JP names.**
+`makeIgdbPick` (`lib/externalPick.js`) writes the id, the link and the
+English name at once, exactly as `makeExternalPick` does - only where blank,
+and nothing at all, with the "Already linked to IGDB …" toast, on a form
+already linked to a different IGDB game, in which case nothing is fetched
+either. It then calls `GET /api/game/igdb-names/{igdb_id}` or
+`/api/h-game/igdb-names/{igdb_id}` (`endpoints.game.igdbNames` /
+`endpoints.hGame.igdbNames`), which answers `{name_cn, name_jp}` - the
+Traditional Chinese and Japanese names IGDB holds, either `null`
+([api.md](../api.md#igdb-names); the rule is in
+[external-sources/igdb.md](../external-sources/igdb.md#cn-and-jp-names-for-a-pick)).
+Each goes into the form's CN field (`game_name_cn` / `h_game_name_cn`) or JP
+field (`game_name_jp` / `h_game_name_jp`) **only while that field is blank**;
+a name the admin typed is kept. The green toast says what was filled:
+"Linked to IGDB: <title> (CN and JP names filled)", "(CN name filled)",
+"(JP name filled)", or "(no CN or JP name filled)" when IGDB held neither or
+both fields were already filled. An answer that arrives after the admin
+picked another game - the form's `igdb_id` has moved on - is dropped with no
+toast. When the request fails (a 404 or 502, or the network), the id, link
+and English name stay and an error toast says "Linked to IGDB: <title>, but
+its CN and JP names could not be loaded." followed by the server's `detail`
+when there is one. The picker search itself asks IGDB for no names, so the
+extra request is spent only on the picked result.
 
 **TMDB picks resolve before they write.** Movie, TV show and cartoon rows are
 keyed by IMDb, and a TMDB result's `external_id` is a TMDB ref (`movie/603`,
 `tv/1399`; a person's is `person/6384`). `makeTmdbPick` first calls
 `GET /api/<prefix>/tmdb-imdb-id?ref=<ref>` (`endpoints.<type>.tmdbImdbId`)
-and only on `{imdb_id, imdb_link}` writes the two fields. A 404 (TMDB holds no
+and only on `{imdb_id, imdb_link}` writes the two fields, under the same
+rules: only where blank, and nothing on a form already holding a different
+IMDb id or link ("Already linked to IMDb ..."). A 404 (TMDB holds no
 IMDb id) or a 502 writes nothing and shows an error toast telling the admin to
 enter the IMDb link by hand.
 
@@ -725,15 +832,21 @@ refused before either is asked ("That series belongs to another franchise"):
   on that franchise, and saving again asks only about the series rather than
   creating the franchise twice.
 
-**Submit.** Validation (at least one name) → `POST` the entry
-(`api/endpoints.js resource(type).create()`) → `PUT /api/credits/<type>/<id>`
+**Submit.** Validation (the tab's required name, below) → `POST` the entry
+(`api/endpoints.js resource(type).create()`), which fetches nothing → the
+cover → `PUT /api/credits/<type>/<id>`
 with the credit/tag fields (`saveCredits`) → `PUT /api/content-labels/entry/…`
 if labels were picked (and `PUT /api/content-labels/franchise/…` on the
-Franchise tab, whose labels hide the franchise and every entry in it) → for **anime and anime movie only**, enrichment via
-`lib/enrich.js` (`POST /api/data-control/replace/<type>/<id>` then re-read the
-entry). The toast says "appended and enriched" only when enrichment
-succeeded; otherwise "Saved. Enrichment failed - run Replace later." Movie
-and TV Show toasts never claim enrichment (they are not enriched on Add).
+Franchise tab, whose labels hide the franchise and every entry in it) → the
+cast → for **every media entry type**, enrichment via
+`lib/enrich.js` (`enrichEntry`: `POST /api/data-control/replace/<type>/<id>`,
+the detail page's Autofill route, then re-read the entry). The sources run
+after the form's credits are saved, so a blank credit field cannot erase what
+a source writes. The entry stays saved whatever the enrichment answers: a
+success shows the tab's green toast; a warning shows the server's "<name>
+saved, but: <reasons>" in yellow; an error shows "Saved, but autofill failed:
+<message> - run Autofill later." in yellow (`showEnrichToast`). The re-read
+row, when there is one, is what the page keeps as the last-added entry.
 Content labels reset only after a successful submit; a validation
 early-return or a failed POST keeps the selection. Network failures surface
 as an error toast.
@@ -775,16 +888,22 @@ copies), and under it the IGDB `ExternalSearchBox`
 (`GET /api/game/search-igdb?q=&limit=10`). IGDB is Fill's only handle on a
 game, so the admin links the right entry here before saving.
 
-An IGDB pick (`applyGameIgdbPick` in `Add.jsx`) always sets `igdb_id` and
-`igdb_link`, and fills `game_name_en` **only when the admin left it blank**.
-Nothing else is copied — the rest is Fill Game's job.
+An IGDB pick (`applyGameIgdbPick` in `Add.jsx`, built by `makeIgdbPick`) sets
+`igdb_id`, `igdb_link` and `game_name_en`, each **only where the form holds
+none**, and writes nothing on a form already linked to another IGDB record
+(the external search box's rule above). It then fetches the CN and JP names
+IGDB holds and fills `game_name_cn` and `game_name_jp` where blank (above).
+Nothing else is copied — the rest is the IGDB, Steam and HowLongToBeat fetch
+that runs after the create.
 
 **`igdb_id` has its own input, beside `igdb_link`**, and both ids are typed
 rather than derived. The picker stores IGDB's public `www.igdb.com/games/<slug>`
 URL, while the backend's `extract_igdb_id` only parses the API shape
-`api.igdb.com/v4/games/<id>` — so a link pasted by hand identifies nothing, and
-without a separately carried id the entry saves with `igdb_id` null and Fill has
-no handle on it. `steam_appid` sits beside `steam_link` for the same
+`api.igdb.com/v4/games/<id>` — so the picker carries the id itself. A public
+link pasted by hand with the id left blank saves with `igdb_id` null; the
+enrichment after the save (and Fill) then looks the id up from IGDB by the
+link's slug, one request, before the IGDB fetch
+([external-sources/igdb.md](../external-sources/igdb.md#the-id-from-a-public-link)). `steam_appid` sits beside `steam_link` for the same
 reason — there is no Steam picker at all, so a hand-typed `steam_link` still
 needs its own id extracted before Fill can use it — but unlike `igdb_id` it
 rarely stays null in practice: `steam_appid` is also written automatically,
@@ -821,8 +940,9 @@ Developer or Publisher names a value that is not an existing row
 (`pickOnlyRefusal` over `gamePickOnlyFields`, `lib/gameForm.js`; the toast
 names each value and the tab to add it on); it then quick-creates the other
 credit and tag values (`gameSourceFields`), `POST /api/game/` then
-`saveCredits` and the cast (`PUT /api/casting/game/<id>`); **games are never enriched on Add** — the toast is a plain "Game
-appended successfully."
+`saveCredits` and the cast (`PUT /api/casting/game/<id>`), then the
+enrichment every Add tab runs (IGDB, Steam, HowLongToBeat) - see **Submit**
+above.
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
@@ -843,8 +963,8 @@ franchise holding all three - and a new franchise typed there is created as
 needs a region and a CN or EN name, blanks what the region does not use
 (`clearedForRegion` - names are kept), quick-creates the typed people and genre
 values through `hComicSourceFields`, then `POST /api/h-comic/`, the credits,
-the cast and the labels; the write hook then fills from Tenrai when a MAL
-link was given, and from E-Hentai when a gallery link was. The restricted
+the cast and the labels; the enrichment then fills from Tenrai when a MAL
+link was given. The restricted
 sources h-comic prefills are picked per region, and the form starts with what
 both regions prefill - built-in, `禁漫天堂` on JP, and that plus the six KR
 names (`污汙漫畫`, `漫小肆ikanhm`, `ToonGod`, `Anime Planet`, `MANGA18`,
@@ -853,10 +973,8 @@ region's while they are still untouched (a prefilled name with no url);
 anything typed stays (`lib/restrictedSources.js`). A `region` default starts
 the form on that region's prefill. Modify offers the same names through the
 editor's **Prefill suggested** button instead. The Links section holds the
-MAL Link, the MAL ID beside it - read-only: the write hook derives it from the
-link - and the **E-Hentai Link**, the gallery URL the second fill source reads
-(no id field: the gallery id and token are read out of the link). A blank
-E-Hentai Link is sent as `null` (`hComicFieldsPayload`). The
+MAL Link, the MAL ID beside it - read-only: the single-entry Replace, Fill
+and Replace derive it from the link. The
 content-label picker shows the `h-comic` label checked and locked: every entry
 carries it, and the save adds it back. The form never sends
 `highlight_group_order` - it is each viewer's own, written through
@@ -865,7 +983,8 @@ carries it, and the save adds it back. The form never sends
 **H-Game tab.** `HGameAddTab.jsx`, gated like the H-Comic tab. It is the Game
 tab reshaped for `h_game`: the same two boxes at the top (`EntryAutofillSearch`
 over the loaded h-games, then the IGDB `ExternalSearchBox` pointed at
-`/api/h-game/search-igdb`, filling the id, the link and a blank EN name), then `HGameLineageFields` and `HGameFormBody`, which the Modify tab
+`/api/h-game/search-igdb`, filling the id, the link and a blank EN name, then
+a blank CN and JP name from `/api/h-game/igdb-names/{igdb_id}`), then `HGameLineageFields` and `HGameFormBody`, which the Modify tab
 renders too. `HGameLineageFields` is `FamilyLineageFields` over the restricted
 family, so the franchise picker offers **H-Game, H-Comic and Hentai**
 franchises - an h-game can join a doujin franchise holding h-comics and
@@ -879,7 +998,12 @@ Endings** and **All CG**, the flags; Information - Main / Remake, game type,
 base game, release status, release date, current patch, the three HLTB tiers,
 **play style**, series number, **Language** (one choice) and **Platform**
 (`ChoiceChips`: where it is sold; not Game's hardware Platform tag, and never
-filled from IGDB); **Genres** - Genre and Theme scoped to `h-game` and the
+filled from IGDB); **Genres** - **Genre** (`h_game_genre`) and **Theme**
+(`h_game_theme`), drawn from the gated `H Game Genre` and `H Game Theme`
+vocabularies - h-game's own, not game's `Game Genre` / `Game Theme`, and
+hand-entered: no source fills them, and a value typed that the vocabulary
+lacks is created on save - and the three H Genre fields, all five tags
+scoped to `h-game`; the Genres section's tag replace covers Genre and the
 three H Genre fields; **Presentation** - art style, H 演出 art style, H
 演出形式, dialogue audio and sound effect, each a `ChoiceChips` list with None
 (`[]`) and Unknown (`null`) as separate answers; one credit, the
@@ -890,7 +1014,7 @@ No hours played,
 Metacritic, All Achievements or All Collected - `h_game` has none of them.
 Submit needs a CN or EN name, quick-creates the developer and tag values
 through `hGameSourceFields`, then `POST /api/h-game/`, the credits and the
-labels, without enrichment; the `h-game` label is checked and locked in the
+labels, then the enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
 picker.
 
 **Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
@@ -909,12 +1033,14 @@ classification (source material, originality, series number and the three H
 Genre fields); credits (**Studio**, **Director** and **Author**); airing status and
 release date; watching status, rating and **usefulness**; total and
 finished episodes and **Paused at**; the **MAL link** -
-there is no MAL id input, since the write hook derives `mal_id` from the link
-and `hentaiFieldsPayload` sends an id only beside one; sources, Watch Next /
+there is no MAL id input, since the single-entry Replace, Fill and Replace
+derive `mal_id` from the link and `hentaiFieldsPayload` sends an id only
+beside one; sources, Watch Next /
 To Rewatch and cover. Submit needs a CN or EN name and a franchise,
 quick-creates the studio, director, author and genre values through `hentaiSourceFields`, then
-`POST /api/hentai/`, the credits and the labels, without enrichment (Fill and
-Replace fetch from Tenrai and AniDB later); the `hentai` label is checked and locked in
+`POST /api/hentai/`, the credits, the labels and the cast, then the
+enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
+it); the `hentai` label is checked and locked in
 the picker.
 
 **Copies editor.** `components/forms/GameCopiesEditor.jsx`, one row per copy
@@ -1045,9 +1171,14 @@ with no heading; the Shared group always keeps its headings, since they are
 the only place a value's types are shown.
 
 Below the scope and usage pickers sits `forms/AliasPicker.jsx`, repeating
-`source` + external-value rows. Its hint says the opposite of theirs on
-purpose: no scopes means *offered everywhere* and no usages means *every
-usage*, but no aliases means *nothing maps to this*.
+`source` + external-value rows, each with a row of media type chips
+(`AliasTypePicker`) for the types the alias is limited to - none chosen reads
+*every type*. The sources are `ALIAS_SOURCES` (`igdb`, `mal`, `tmdb`) and the
+chips `ALIAS_MEDIA_TYPES`, the nine ungated types. Its hint says the opposite
+of the scope and usage pickers' on purpose: no scopes means *offered
+everywhere* and no usages means *every usage*, but no aliases means *nothing
+maps to this*. `cleanAliases` sends a row's types as `media_types` only when it
+is limited.
 
 The usage picker (`forms/UsagePicker.jsx`) appears **only for `Platform`**
 (`USAGE_CATEGORIES`, mirroring `app/utils/source_fields.py`), hidden for the
@@ -1057,9 +1188,10 @@ only, `origin` is Official Source only, none is both. Both pages send an empty
 category away from Platform is dropped rather than refused.
 
 The alias picker appears **only for the categories in `ALIAS_CATEGORIES`** — Game
-Genre, Game Theme, Game Mode, Game Platform (`forms/AliasPicker.jsx`, mirroring
-`app/utils/source_fields.py`; see [../options.md](../options.md) for why the
-list is code). Hidden rather than disabled: unlike the multi-value case below,
+Genre, Game Theme, Game Mode, Game Platform, Genre Main, Genre Sub and Label
+(`forms/AliasPicker.jsx`, mirroring `app/utils/source_fields.py`; see
+[../options.md](../options.md) for why the list is code). `H Game Genre` and `H Game Theme` are not among them: a gated
+vocabulary is hand-entered and carries no aliases. Hidden rather than disabled: unlike the multi-value case below,
 nothing the admin does to this form would make it apply. It **is** disabled,
 and explained, while more than one option value is being added — the form
 creates N values at once and an alias belongs to one value, not to the
@@ -1074,7 +1206,18 @@ them that have values, in that constant's order rather than alphabetically. The 
 aliases-only body would silently unscope the value. Choosing a different value
 re-seeds the picker rather than carrying the previous option's rows over. The
 page-level **Append Entry** button is hidden on this tab; the tab saves through
-its own.
+its own. A save mapping a value on a type it is blocked on is refused with
+the server's message, which the toast shows.
+
+Below the form, **Blocked values** (`forms/BlockedAliases.jsx`) folds open on
+demand and only then reads `GET /api/aliases/blocked`. Each block reads its
+source, its value and one chip per type it is blocked on; a chip unblocks that
+type (`POST /api/aliases/unblock`). **Block a value** takes a source, the
+source's spelling and at least one type; **Block…** asks for a preview
+(`POST /api/aliases/block` with `preview: true`) and a confirm dialog lists
+what the cleanup does - the tags an alias gave that are removed, and each
+alias of the value that is narrowed or deleted - before the block is sent.
+Every block or unblock asks the nav badge to read its count again.
 
 **Alias tab (Delete).** Not the shared component — the Delete page keeps its
 own list/confirm shape. A category filter over `ALIAS_CATEGORIES`, then one
@@ -1083,8 +1226,8 @@ the row is what gets deleted), each opening the page's usual confirmation
 modal. Confirming calls `optionWithoutAlias(option, source, value)` from
 `AliasPicker.jsx` and `PUT`s the result: the row goes, the option and its
 scopes and usages stay. Deleting a conversion never deletes the value it points
-at — only the external name, after which a Fill run meeting that name logs it
-as unmatched and skips it. The match is on the `(source, value)` **pair**, not
+at — only the external name, after which a fetch meeting that name records it
+as pending review. The match is on the `(source, value)` **pair**, not
 the external value alone, so a second API knowing a value by the same string
 keeps its own row.
 
@@ -1098,10 +1241,12 @@ arranges its categories with `groupTier2Categories` (`lib/optionsPageGroups.js`,
 see [/options](#options-systemoptionsjsx)) into `<optgroup>`s, with unclaimed
 categories under **Other**; a list that yields a single section renders flat
 rather than under one heading over every option. The Tags sub-tab's picker
-reads as four groups: **Tags** (`Genre Main`, `Genre Sub`, `Label`), **Game**
-(`Game Genre`, `Game Theme`), **H Genre** (the three gated H Genre
-categories, offered only to a session that can see a type they serve) and
-**Character** (`Character Appearance`, `Character Trait`). The Common Options sub-tab's picker
+reads as five groups: **Tags** (`Genre Main`, `Genre Sub`, `Label`), **Game**
+(`Game Genre`, `Game Theme`, game's alone), **H Game** (`H Game Genre`,
+`H Game Theme`, h-game's gated genre and theme, offered only to a session
+that can see h-game), **H Genre** (the three gated H Genre categories,
+offered only to a session that can see a type they serve) and **Character**
+(`Character Appearance`, `Character Trait`). The Common Options sub-tab's picker
 reads as four groups: **Note Suggestion** (the seven game guide
 categories), **Music** (`Song Type`, `Song Source`), **Needs Work**
 (`Needs Work Note`) and **Studio & Publisher** (`Country`). The sub-tab's
@@ -1263,19 +1408,28 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   chip badge per type, from the open form, so re-picking the franchise
   updates the ribbon at once. A movie in a catch-all franchise
   (`isCatchAllMovieFranchise`) gets none: its "siblings" are unrelated films.
-- **Save.** `PATCH` the entry (`PUT` for movie, TV show and game) → `saveCredits`
-  → cast, for the types that have one → for **anime, anime movie, cartoon
-  and manga**, enrichment via `lib/enrich.js`, after which the page shows the
-  *enriched* row (not the pre-enrichment one) and warns if enrichment failed
-  → **content labels, last**. Movie, TV show and game are enriched by their
-  `PUT` itself, on the server - for game its save-time Replace, IGDB then
-  Steam. Other types save without enrichment.
-- **Save, or Save & Replace.** Those seven types (`REPLACE_ON_SAVE`) show two
-  buttons. **Save & Replace** is the form's submit button, so it is also what
-  Enter in a field does: the save above, Replace included. **Save** runs the
-  same save without Replace - no `lib/enrich.js` call, and the `PUT` sent as
-  `?replace=false` - so the edit stands as typed and the toast says "Update
-  successful." Every other type has one **Save Changes** button. A collection, franchise or
+- **Save.** A form whose name fields are all blank is refused first, with
+  the server's wording and nothing sent ([Every entry needs a
+  name](#every-entry-needs-a-name)). Then `PATCH` the entry (`PUT` for movie, TV show and game; the save
+  itself fetches nothing) → `saveCredits` → cast, for the types that have one
+  → with **Save & Replace**, enrichment via `lib/enrich.js` (`enrichEntry`,
+  the single-entry Replace, then a re-read), after which the page shows the
+  *enriched* row (not the pre-enrichment one) → **content labels, last**
+  (`finishEntrySave`).
+- **Save, or Save & Replace.** Every media entry type (`REPLACE_ON_SAVE`, all
+  twelve) shows two buttons. **Save & Replace** is the form's submit button,
+  so it is also what Enter in a field does: the save above, Replace included.
+  Its toast is green "Update and enrichment successful." on success, the
+  server's "<name> saved, but: <reasons>" in yellow on a warning, and
+  "Saved, but autofill failed: <message> - run Autofill later." in yellow on
+  an error; the edit is saved in every case. **Save** runs the same save
+  without Replace - no `lib/enrich.js` call - so nothing external touches the
+  edit, and the toast says "Update successful." (or the type's own success
+  line). A plain Save therefore derives no id from a link and runs no
+  post-processing or system-option sync; Save & Replace, Fill and Replace do.
+  Collections, franchises, series, studios and publishers have one **Save
+  Changes** button; the person and character tabs have **Save** and **Save &
+  Replace** (below). A collection, franchise or
   series saves its own label set after its update, through
   `saveCollectionLabels`, `saveFranchiseLabels` or `saveSeriesLabels`; a save
   that adds a label confirms first, naming what that tier hides ("this
@@ -1315,12 +1469,13 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   form layout" under /add); besides the entry's id it passes `excludeGameId`,
   which drops the row being edited from its own Base Game picker. The Modify
   tab has **no IGDB search box** — identification happens once, on Add — and
-  it saves with `PATCH /api/game/{id}`, without enrichment, under the Add
+  it saves with `PUT /api/game/{id}`, as above, under the Add
   tab's pick-only rule for Developer and Publisher.
 - **H-Comic tab.** `HComicModifyTab.jsx` renders `HComicAddTab`'s exported
   `HComicRegionField`, `HComicLineageFields` and `HComicFormBody`, the game
   pattern. It loads the cast like the other cast-carrying tabs, and saves with
-  `PATCH /api/h-comic/{id}`, then credits, cast and labels, without enrichment.
+  `PATCH /api/h-comic/{id}`, then credits and cast, the enrichment on Save &
+  Replace, and labels.
   `hComicToForm` carries the row's `animation_status_source`: while it is
   `"derived"` (a hentai adapts the entry) the form shows the animation status
   as a disabled, read-only input with the hint "Derived from a linked hentai
@@ -1331,12 +1486,13 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   `HGameLineageFields` and `HGameFormBody`, the game pattern, with the row
   being edited left out of its own Base Game picker. `hGameToForm` keeps an
   unrecorded list `null` rather than `[]`. No IGDB box, as on Game; it saves
-  with `PATCH /api/h-game/{id}`, then credits and labels, without enrichment.
+  with `PATCH /api/h-game/{id}`, then credits, the enrichment on Save &
+  Replace, and labels.
 - **Hentai tab.** `HentaiModifyTab.jsx` renders `HentaiAddTab`'s exported
   `HentaiLineageFields` and `HentaiFormBody`, the game pattern. `hentaiToForm` seeds the columns and the credit and genre fields
   arrive through `loadCreditsIntoForm`; a new franchise typed there is created
-  as `Hentai`. It saves with `PATCH /api/hentai/{id}`, then credits and
-  labels, without enrichment.
+  as `Hentai`. It saves with `PATCH /api/hentai/{id}`, then credits and cast,
+  the enrichment on Save & Replace, and labels.
 - **Structured Notes.** Every media type's tab ends with the entry's notes
   page (`<Type>Notes`) under a **Structured Notes** header, below the form
   body, with the whole open row as the owner, so the KR-only 亮點 Highlights
@@ -1431,6 +1587,15 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   edited rather than with the form, as the photo does - each picture has its
   caption and its own **Content rating** select, PATCHed on change - see
   [components.md](components.md#entity-components-person-studio-and-character).
+  The form ends in **Save** and **Save & Replace** (`SaveAndReplaceButtons`):
+  **Save** is the `PUT`, the rating and the labels, and fetches nothing -
+  green "Person updated."; **Save & Replace**, the form's submit, then calls
+  `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
+  `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
+  "Person updated and autofilled.", or yellow "Person saved, but: <reasons>"
+  when a source failed (`autofill_warnings`) and "Person saved, but autofill
+  failed: <message>" when the call did (a person with no MAL or IMDb link is
+  a 422).
 - **Identity tab (Entity).** `IdentityModifyTab.jsx`, self-contained over `GET /api/character-identity/` (query key `["identities-admin"]`): `IdentityPicker`, a search box over every name of the identity and its character plus a grid of every identity showing "identity of <character>", then the `IdentityFields` form with the owning character shown read-only. At the very top of the editor, **Other identities of the character** (`IdentityRibbon`, drawn like the media editors' "Other entries in this franchise") lists the character's other identities from the same admin list, each a chip that opens that identity's editor; an identity with no sibling has none. Save is `PUT /api/character-identity/{id}`, then the viewer's changed rating through `useFormRatingSaver` (the listed row carries the stored one). A deep link `type=identity` hands the id to it as `initialId`.
 - **Character tab (Entity).** `CharacterModifyTab.jsx`, self-contained the
   same way over `/api/character/` (query key `["characters-admin"]`) and
@@ -1450,7 +1615,10 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   response's arrays (`characterTagsToForm`) and its pickers suggest from the
   `sources` bag `Modify.jsx` already holds. Save is `PUT /api/character/{id}`,
   carrying both lists (an emptied one as `[]`, which clears it); it then calls
-  `refreshSources` so a value the save created is offered at once.
+  `refreshSources` so a value the save created is offered at once. The
+  buttons are the person tab's: **Save** fetches nothing, **Save & Replace**
+  then calls `POST /api/character/{id}/autofill` (MAL, blank columns only)
+  and toasts as the person tab does, with "Character".
   Below the form, **Sync from cast** lists the character's cast rows from the
   same `/entries` query (query key `["character-entries", id]`), each as
   entry, year, "as <identity>" when the row names one, and type. Picking one
@@ -1481,7 +1649,7 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. |
+| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any entry, the dialog says "N entries will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center." - N being the entries listed under it, of every type the session sees; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way an entry ends up without a franchise ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
 | Series | **Cascade** over every entry listed under it, of every type; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no entry outside a series. |
 | Any media entry | **Orphan series** offer when it is the last entry of any type in its series; **orphan franchise** offer when it is the last entry of any type in the franchise and the franchise has no (remaining) series. |
 
@@ -1657,12 +1825,12 @@ them, and their auto-fill ticks drive each Add form's copy-an-existing-entry
 box. `h-game`'s four multi-choice lists offer no default, since their unset
 state is `null`, "not recorded"; auto-fill copies them as they are, `null`
 included (`buildAutofillPatch` keeps any field whose blank form value is
-`null`). `hentai`'s `mal_id` and `anidb_id` are hidden (the write hook derives
-each from its link), and `mal_link` and `anidb_link` are auto-filled by
-default - copying a link copies its id, which the hook derives again on save.
+`null`). `hentai`'s `mal_id` and `anidb_id` are hidden (the single-entry Replace
+the Add page runs after a create derives each from its link), and `mal_link`
+and `anidb_link` are auto-filled by default - copying a link copies its id,
+which that Replace derives again.
 `h-comic`'s `mal_id` is hidden the same way and its `mal_link` is auto-filled by
-default; its `ehentai_link` (group Links) is neither defaultable nor
-auto-fillable. A stored auto-fill list for either type carries the links too,
+default. A stored auto-fill list for either type carries the links too,
 since a list saved before they could be ticked was given them; switching one
 off here stops it being copied.
 
@@ -1774,7 +1942,7 @@ vocabularies in Game. The three category lists (`option_categories`,
 `tag_categories`, `common_option_categories`, `TIER1_HIDDEN_KEYS`) are not
 shown: the split of tiers 2-4 already is what they say. Entities is drawn
 whatever `/api/constants` serves. Tiers 2-4 (`TIER2_GROUPS`, keyed by
-`system_option.category`) read as Tags, Game, **H Genre**, Comic, Source &
+`system_option.category`) read as Tags, Game, **H Game**, **H Genre**, Comic, Source &
 Platform, **Character**, then the common options' **Note Suggestion**,
 **Music**, **Needs Work** and **Studio & Publisher** - each tier showing the
 groups whose categories it holds. Publishers and distributors are not among
@@ -1803,7 +1971,7 @@ Read-only, and the inverse of `/options`: that page answers "what values does
 this category offer?", this one answers the question Fill actually asks -
 "IGDB just said *Role-playing (RPG)*; what does that become?". Both read the
 same `GET /api/options/?limit=5000`; `lib/aliasGroups.js` turns the rows inside
-out into source -> category -> rows of `{external, value, family}`.
+out into source -> category -> rows of `{external, value, family, types}`.
 
 A category appears under a source only if at least one of its values carries a
 row for it - otherwise every category would list under `igdb` with all its
@@ -1811,8 +1979,46 @@ values unconverted, which says nothing. Within a listed category **every value
 is a row**, in the vocabulary's own order (so Game Platform's main platforms
 come first): one row per alias, and a value with none reads **No conversion -
 set by hand**. Those are the gap the page exists for, invisible from the
-options side. There is no scopes column: IGDB's game fields are the only
-aliased categories.
+options side. There is no scopes column. An **On** column names the media
+types a conversion is limited to, or *every type*. Last, a **Blocked** table
+lists every block from `GET /api/aliases/blocked` - source, the source's
+value and the types it is blocked on - drawn only when there is one.
+
+## /alias-review (`AliasReview.jsx`)
+
+The source values no alias resolves yet, and the three actions that settle
+one. `manage.options`, the key `/api/aliases` and the route ask; listed under
+the **System** tab with a count badge. The rules behind every action are
+[../systems/aliases.md](../systems/aliases.md).
+
+- **Reads** `GET /api/aliases/pending` (`useAliasPending`,
+  `api/mutations/useAliasReview.js`) and, for the Map form's option list,
+  `GET /api/options/?limit=5000`.
+- **Layout**: a header with the pending count, then one table per source and
+  kind (`pendingSections`, `lib/aliasReview.js`: `MAL genre`, `MAL theme`,
+  `TMDB genre`, `IGDB genre`, ...), in the API's order. A row is the value,
+  **Seen on** (the entry count, a button that opens a row of links to the
+  entries, each labelled with its type), the types as chips, when it was last
+  seen, and **Map**, **New option** and **Block**. Nothing pending reads
+  *Nothing is pending*.
+- **The action form** opens in a dialog whose confirm reads **Preview**.
+  Map offers a category - the ones the value's kind may land in
+  (`categoriesForKind`), starting at `defaultCategory`: Game Genre or Game
+  Theme for a value seen on games alone, Game Mode or Game Platform for a mode
+  or a platform, Genre Main otherwise - and a checkbox per value of that
+  category. New option offers the category and the new value, starting at the
+  source's spelling. Every form has the media type chips: Map and New option
+  start at none (*every type*) unless the value is blocked somewhere, when
+  they start at the types it is pending on; Block starts at those types and
+  needs at least one. A value blocked somewhere says on which types.
+- **The preview** - the same request with `preview: true` - opens a second
+  dialog listing what would change (`previewLines`): a new option and its
+  scope, each option's scope additions, the tags added and to how many
+  entries, or for a block the tags removed and each alias narrowed or
+  deleted. Its confirm carries the action out; cancelling it returns to
+  nothing written. A refusal (a 422) is shown as a toast.
+- **After an action** the pending list and every options list are refetched,
+  and the nav badge reads its count again (`announceAliasReviewChanged`).
 
 **Game Platform stores two values.** A console arrives with its main platform,
 main platform first (`with_platform_families`, see
@@ -1830,26 +2036,37 @@ vocabulary offers, `/aliases` says what an API's English becomes, and this one
 says which **columns** an external API writes at all — and whether it fills
 each or replaces it. Served by `GET /api/constants/external-apis` from
 `app/services/integrations/catalog.py`; the prose version, with the mapping
-rules the catalog omits, is [../external-apis.md](../external-apis.md).
+rules the catalog omits, is [../external-sources/README.md](../external-sources/README.md).
 
-The distinction the page is built around, and the reason it is not laid out as
-a Fill column beside a Replace column: **Replace does not write a different set
-of fields from Fill**. `apply_single_replace_*` calls the same `autofill_*`
-function with the same `force_replace_ratings=True`; the two pipelines differ
-only in which entries they select. A two-column table would print every value
-twice and teach the wrong model, so the page states one rule per field and
-calls out the overwrite list once, up front. That list is computed from the
-catalog rather than written into the page — a stale summary here would be worse
-than none.
+The page has no subtitle; under the title, links to System Options, Alias
+Conversion, Alias Review and the Control Center. Then two lists up front:
+
+- **When a source is asked** — the catalog's `when_asked` rows: a save
+  fetches nothing (bar a studio's, and a person's or character's create);
+  Autofill & update is the single Replace the Add page and Save & Replace
+  also call; Fill takes entries with something missing; Replace takes every
+  linked entry; Download missing covers writes covers only.
+- **Overwritten by Replace** — every field whose rule is `overwrite`, with
+  the sources that write it, computed from the catalog rather than written
+  into the page.
+
+The page is not laid out as a Fill column beside a Replace column:
+`apply_single_replace_*` calls the same `autofill_*` function Fill calls, so
+nearly every value would print twice. It states one rule per field; the
+`overwrite` rule says that Replace rewrites the field and Fill writes it only
+when empty.
 
 One section per media type, in `PIPELINES` order, each holding the id it is
 keyed on, the requests it costs per entry, chips for the pipelines it actually
-has, and one table per source. A type with several sources says how they
-combine: Movie / TV Show / Cartoon are `merged` (TMDB and OMDb both fetched,
-OMDb winning on `imdb_rating`, the only key they share), Book is `either-or`
-(a `mal_link` routes to Tenrai, otherwise Open Library). Below the sections, a
-service table with the env var and rate limit behind each API, and a legend for
-the six rules.
+has, a note on when its sources run, and one table per source. A type with
+several sources says how they combine: Anime / Anime Movie / Manga / Game /
+H-Game are `merged` (every source the entry has an id for is asked), Movie /
+TV Show / Cartoon are `as-needed` (TMDB asked only while a column it fills is
+empty or its genres were never recorded, and OMDb only while an IMDb rating
+is, except under the bulk Replace, which asks both), Book is `either-or` (a
+`mal_link` routes to Tenrai and AniList, otherwise Open Library). Below the
+sections, a service table with the env var and rate limit behind each API and
+what a missing key does, and a legend for the seven rules.
 
 Colour carries one thing only: `overwrite` takes the brand chip, everything
 else is muted — design rule 1, and the whole point of the page in one glance.

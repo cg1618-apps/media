@@ -71,7 +71,7 @@ import ContentLabelPicker, {
   savePersonLabels,
   saveSeriesLabels,
 } from "../../components/forms/ContentLabelPicker";
-import { fetchJson, jsonBody } from "../../api/client";
+import { errorMessage, fetchJson, jsonBody } from "../../api/client";
 import {
   ensureSourceValues as ensureSourceValuesLib,
   pickOnlyRefusal,
@@ -114,9 +114,12 @@ import {
 } from "../../hooks/useFormDefaults";
 import { buildAutofillPatch } from "../../lib/autofill";
 import {
+  makeEntityMalPick,
   makeExternalPick,
+  makeIgdbPick,
   makeMalPick,
   makeTmdbPick,
+  personNamesTaken,
   toIntId,
   toStringId,
 } from "../../lib/externalPick";
@@ -129,7 +132,7 @@ import AdminTabBar from "../../components/layout/AdminTabBar";
 import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
 import { characterTagsPayload, firstsPayload } from "../../lib/characterForm";
-import { enrichEntry } from "../../lib/enrich";
+import { enrichEntry, showEnrichToast } from "../../lib/enrich";
 import useLabelTagSync from "../../hooks/useLabelTagSync";
 import NeedsWorkAddField, {
   EMPTY_NEEDS_WORK,
@@ -453,6 +456,17 @@ export default function Add() {
     }
   }
 
+  // Runs the single-entry Replace on an entry just created - once its cover,
+  // credits, labels and cast are saved, so the sources see the whole entry -
+  // and says how it went. The save stands whatever the Replace answers.
+  // Answers the re-read row, or the created one when there is none.
+  async function enrichCreated(mediaType, created, successMessage) {
+    const result = await enrichEntry(mediaType, created.system_id);
+    window.scrollTo(0, 0);
+    showEnrichToast(showToast, result, successMessage);
+    return result.entry ?? created;
+  }
+
   // The active tab's own list goes out FIRST, before the twenty-odd source
   // requests, so it wins the browser's connection limit and is almost always
   // there by the time the page paints.
@@ -546,9 +560,9 @@ export default function Add() {
   const applyGameEntryAutofill = applyEntryAutofill(setGmf, "game");
 
   // The external search under each tab's auto-fill box (ExternalSearchBox).
-  // A pick always writes the id and link (lib/externalPick.js) and writes a
-  // name only where the admin left it blank, and only into the column that
-  // name actually is:
+  // A pick writes the id, the link and a name only where the form holds none,
+  // and refuses a form already linked to another record of that source
+  // (lib/externalPick.js). A name goes only into the column it actually is:
   //   - MAL's title is the romaji one, so anime, anime movie, manga and book
   //     get it in their Romaji column. Their pick then fetches the type's
   //     mal-prefill (makeMalPick) and fills every field still blank with what
@@ -556,11 +570,14 @@ export default function Add() {
   //     titles, the synonyms as the alternative name, and the studio or
   //     author credits, which the autofill never puts on the form - so the
   //     admin sees MAL's values before saving.
-  //   - Person and character get MAL's native name in name_jp, which is
-  //     exactly what their create-time MAL autofill writes. MAL's `title` is
-  //     family-name-first ("Hanazawa, Kana"), not the western-order name_en
-  //     that autofill derives, so it is not written.
+  //   - Person and character get MAL's native name in name_jp, and MAL's
+  //     `title` turned to western order ("Hanazawa, Kana" -> "Kana
+  //     Hanazawa") in a blank name_en (makeEntityMalPick). A person's EN name
+  //     is skipped, with a yellow toast, when the four names would then be
+  //     another person's.
   //   - TMDB, Open Library, Comic Vine and IGDB titles are the English ones.
+  //     An IGDB pick then asks for the CN and JP names IGDB holds and fills
+  //     each where blank (makeIgdbPick).
   const applyAnimeMalPick = makeMalPick(setAf, showToast, {
     nameField: "anime_name_roman",
     prefillUrl: endpoints.anime.malPrefill,
@@ -590,15 +607,10 @@ export default function Add() {
   });
   // Person and character forms carry only mal_link; the server derives
   // mal_id from it on save.
-  const entityMalPick = (setter) =>
-    makeExternalPick(setter, showToast, {
-      source: "MAL",
-      linkField: "mal_link",
-      nameField: "name_jp",
-      nameOf: (result) => result.title_alt,
-    });
-  const applyPersonMalPick = entityMalPick(setPersonForm);
-  const applyCharacterMalPick = entityMalPick(setCharacterForm);
+  const applyPersonMalPick = makeEntityMalPick(setPersonForm, showToast, {
+    takenBy: personNamesTaken,
+  });
+  const applyCharacterMalPick = makeEntityMalPick(setCharacterForm, showToast);
   // A person keeps only imdb_link; the server reads the nm id from it. The
   // English name is filled when blank, as MAL fills the Japanese one.
   const applyPersonImdbPick = makeTmdbPick(setPersonForm, showToast, {
@@ -627,17 +639,20 @@ export default function Add() {
     linkField: "comicvine_link",
     nameField: "comic_name_en",
   });
-  // IGDB's public link carries a slug, so the id travels on its own.
-  const igdbPick = (setter, nameField) =>
-    makeExternalPick(setter, showToast, {
-      source: "IGDB",
-      idField: "igdb_id",
-      cast: toIntId,
-      linkField: "igdb_link",
-      nameField,
-    });
-  const applyGameIgdbPick = igdbPick(setGmf, "game_name_en");
-  const applyHGameIgdbPick = igdbPick(setHgf, "h_game_name_en");
+  // IGDB's public link carries a slug, so the id travels on its own. The
+  // pick then asks for the CN and JP names IGDB holds (makeIgdbPick).
+  const applyGameIgdbPick = makeIgdbPick(setGmf, showToast, {
+    namesUrl: endpoints.game.igdbNames,
+    nameField: "game_name_en",
+    cnField: "game_name_cn",
+    jpField: "game_name_jp",
+  });
+  const applyHGameIgdbPick = makeIgdbPick(setHgf, showToast, {
+    namesUrl: endpoints.hGame.igdbNames,
+    nameField: "h_game_name_en",
+    cnField: "h_game_name_cn",
+    jpField: "h_game_name_jp",
+  });
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -773,7 +788,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -789,20 +804,17 @@ export default function Add() {
     await saveCredits("anime", created.system_id, af);
     await saveCast("anime", created.system_id, af);
 
-    // Replace (enrich from MAL)
-    const enriched = await enrichEntry("anime", created.system_id);
-
-    window.scrollTo(0, 0);
-
-    if (enriched) showToast("success", "Entry appended and enriched successfully.");
-
-    else showToast("warning", "Entry appended successfully. Enrichment failed - run Replace later.");
+    const entry = await enrichCreated(
+      "anime",
+      created,
+      "Entry appended and enriched successfully.",
+    );
     setLastAdded(created.anime_name_en || created.anime_name_cn || "New Entry");
     setAf(freshForm("anime"));
-    setLastCreated({ ownerType: "anime", entry: created });
+    setLastCreated({ ownerType: "anime", entry });
     await saveNeedsWork("anime", created.system_id);
     setContentLabels([]);
-    setAllAnime((prev) => [...prev, created]);
+    setAllAnime((prev) => [...prev, entry]);
   }
 
   async function submitCollection() {
@@ -1122,7 +1134,15 @@ export default function Add() {
       }
       setSources(await fetchAllSources());
     }
-    if (failed > 0) showToast("warning", `${failed} option(s) failed to save.`);
+    if (failed > 0 && vals.length === 1) {
+      // One value is the only case that sends aliases, and a refusal names
+      // its reason (two spellings of one alias, a duplicate value).
+      const res = results[0].status === "fulfilled" ? results[0].value : null;
+      const data = res ? await res.json().catch(() => null) : null;
+      showToast("error", errorMessage(data, "1 option(s) failed to save."));
+    } else if (failed > 0) {
+      showToast("warning", `${failed} option(s) failed to save.`);
+    }
   }
 
   async function submitPerson() {
@@ -1397,7 +1417,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1413,23 +1433,21 @@ export default function Add() {
     await saveCredits("anime-movie", created.system_id, amf);
     await saveCast("anime-movie", created.system_id, amf);
 
-    const enriched = await enrichEntry("anime-movie", created.system_id);
-
-    window.scrollTo(0, 0);
-
-    if (enriched) showToast("success", "Anime movie appended and enriched successfully.");
-
-    else showToast("warning", "Anime movie appended successfully. Enrichment failed - run Replace later.");
+    const entry = await enrichCreated(
+      "anime-movie",
+      created,
+      "Anime movie appended and enriched successfully.",
+    );
     setLastAdded(
       created.anime_movie_name_en ||
         created.anime_movie_name_cn ||
         "New Anime Movie",
     );
     setAmf(freshForm("anime-movie"));
-    setLastCreated({ ownerType: "anime-movie", entry: created });
+    setLastCreated({ ownerType: "anime-movie", entry });
     await saveNeedsWork("anime-movie", created.system_id);
     setContentLabels([]);
-    setAllAnimeMovies((prev) => [...prev, created]);
+    setAllAnimeMovies((prev) => [...prev, entry]);
   }
 
   async function submitMovie() {
@@ -1495,7 +1513,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1509,14 +1527,13 @@ export default function Add() {
     );
     await ensureSourceValues(genreLabelSourceFields("movie", mf, splitTags));
     await saveCredits("movie", created.system_id, mf);
-    window.scrollTo(0, 0);
-    showToast("success", "Movie appended successfully.");
+    const entry = await enrichCreated("movie", created, "Movie appended successfully.");
     setLastAdded(created.movie_name_en || created.movie_name_cn || "New Movie");
     setMf(freshForm("movie"));
-    setLastCreated({ ownerType: "movie", entry: created });
+    setLastCreated({ ownerType: "movie", entry });
     await saveNeedsWork("movie", created.system_id);
     setContentLabels([]);
-    setAllMovies((prev) => [...prev, created]);
+    setAllMovies((prev) => [...prev, entry]);
   }
 
   async function submitTvShow() {
@@ -1582,7 +1599,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1596,14 +1613,13 @@ export default function Add() {
     );
     await ensureSourceValues(genreLabelSourceFields("tv-show", tvf, splitTags));
     await saveCredits("tv-show", created.system_id, tvf);
-    window.scrollTo(0, 0);
-    showToast("success", "TV Show appended successfully.");
+    const entry = await enrichCreated("tv-show", created, "TV Show appended successfully.");
     setLastAdded(created.tv_name_cn || created.tv_name_en || "New TV Show");
     setTvf(freshForm("tv-show"));
-    setLastCreated({ ownerType: "tv-show", entry: created });
+    setLastCreated({ ownerType: "tv-show", entry });
     await saveNeedsWork("tv-show", created.system_id);
     setContentLabels([]);
-    setAllTvShows((prev) => [...prev, created]);
+    setAllTvShows((prev) => [...prev, entry]);
   }
 
   async function submitCartoon() {
@@ -1650,7 +1666,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1664,16 +1680,15 @@ export default function Add() {
     );
     await ensureSourceValues(genreLabelSourceFields("cartoon", cf, splitTags));
     await saveCredits("cartoon", created.system_id, cf);
-    window.scrollTo(0, 0);
-    showToast("success", "Cartoon appended successfully.");
+    const entry = await enrichCreated("cartoon", created, "Cartoon appended successfully.");
     setLastAdded(
       created.cartoon_name_cn || created.cartoon_name_en || "New Cartoon",
     );
     setCf(freshForm("cartoon"));
-    setLastCreated({ ownerType: "cartoon", entry: created });
+    setLastCreated({ ownerType: "cartoon", entry });
     await saveNeedsWork("cartoon", created.system_id);
     setContentLabels([]);
-    setAllCartoons((prev) => [...prev, created]);
+    setAllCartoons((prev) => [...prev, entry]);
   }
 
   async function submitManga() {
@@ -1720,7 +1735,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1735,14 +1750,13 @@ export default function Add() {
     await ensureSourceValues(genreLabelSourceFields("manga", mgf, splitTags));
     await saveCredits("manga", created.system_id, mgf);
     await saveCast("manga", created.system_id, mgf);
-    window.scrollTo(0, 0);
-    showToast("success", "Manga appended successfully.");
+    const entry = await enrichCreated("manga", created, "Manga appended successfully.");
     setLastAdded(created.manga_name_cn || created.manga_name_en || "New Manga");
     setMgf(freshForm("manga"));
-    setLastCreated({ ownerType: "manga", entry: created });
+    setLastCreated({ ownerType: "manga", entry });
     await saveNeedsWork("manga", created.system_id);
     setContentLabels([]);
-    setAllMangas((prev) => [...prev, created]);
+    setAllMangas((prev) => [...prev, entry]);
   }
 
   async function submitBook() {
@@ -1806,7 +1820,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1820,14 +1834,13 @@ export default function Add() {
     );
     await saveCredits("book", created.system_id, nvf);
     await saveCast("book", created.system_id, nvf);
-    window.scrollTo(0, 0);
-    showToast("success", "Book appended successfully.");
+    const entry = await enrichCreated("book", created, "Book appended successfully.");
     setLastAdded(created.book_name_cn || created.book_name_en || "New Book");
     setNvf(freshForm("book"));
-    setLastCreated({ ownerType: "book", entry: created });
+    setLastCreated({ ownerType: "book", entry });
     await saveNeedsWork("book", created.system_id);
     setContentLabels([]);
-    setAllBooks((prev) => [...prev, created]);
+    setAllBooks((prev) => [...prev, entry]);
   }
 
   async function submitComic() {
@@ -1907,7 +1920,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -1920,14 +1933,13 @@ export default function Add() {
       "Entry",
     );
     await saveCredits("comic", created.system_id, cmf);
-    window.scrollTo(0, 0);
-    showToast("success", "Comic appended successfully.");
+    const entry = await enrichCreated("comic", created, "Comic appended successfully.");
     setLastAdded(created.comic_name_en || created.comic_name_cn || "New Comic");
     setCmf(freshForm("comic"));
-    setLastCreated({ ownerType: "comic", entry: created });
+    setLastCreated({ ownerType: "comic", entry });
     await saveNeedsWork("comic", created.system_id);
     setContentLabels([]);
-    setAllComics((prev) => [...prev, created]);
+    setAllComics((prev) => [...prev, entry]);
   }
 
   async function submitGame() {
@@ -1986,7 +1998,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2000,14 +2012,13 @@ export default function Add() {
     );
     await saveCredits("game", created.system_id, gmf);
     await saveCast("game", created.system_id, gmf);
-    window.scrollTo(0, 0);
-    showToast("success", "Game appended successfully.");
+    const entry = await enrichCreated("game", created, "Game appended successfully.");
     setLastAdded(created.game_name_cn || created.game_name_en || "New Game");
     setGmf(freshForm("game"));
-    setLastCreated({ ownerType: "game", entry: created });
+    setLastCreated({ ownerType: "game", entry });
     await saveNeedsWork("game", created.system_id);
     setContentLabels([]);
-    setAllGames((prev) => [...prev, created]);
+    setAllGames((prev) => [...prev, entry]);
   }
 
   async function submitHComic() {
@@ -2065,7 +2076,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2079,14 +2090,13 @@ export default function Add() {
     );
     await saveCredits("h-comic", created.system_id, form);
     await saveCast("h-comic", created.system_id, hcf);
-    window.scrollTo(0, 0);
-    showToast("success", "H-Comic appended successfully.");
+    const entry = await enrichCreated("h-comic", created, "H-Comic appended successfully.");
     setLastAdded(getDisplayName(created, "h-comic"));
     setHcf(freshForm("h-comic"));
-    setLastCreated({ ownerType: "h-comic", entry: created });
+    setLastCreated({ ownerType: "h-comic", entry });
     await saveNeedsWork("h-comic", created.system_id);
     setContentLabels([]);
-    setAllHComics((prev) => [...prev, created]);
+    setAllHComics((prev) => [...prev, entry]);
   }
 
   async function submitHGame() {
@@ -2136,7 +2146,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2149,14 +2159,13 @@ export default function Add() {
       "Entry",
     );
     await saveCredits("h-game", created.system_id, hgf);
-    window.scrollTo(0, 0);
-    showToast("success", "H-Game appended successfully.");
+    const entry = await enrichCreated("h-game", created, "H-Game appended successfully.");
     setLastAdded(getDisplayName(created, "h-game"));
     setHgf(freshForm("h-game"));
-    setLastCreated({ ownerType: "h-game", entry: created });
+    setLastCreated({ ownerType: "h-game", entry });
     await saveNeedsWork("h-game", created.system_id);
     setContentLabels([]);
-    setAllHGames((prev) => [...prev, created]);
+    setAllHGames((prev) => [...prev, entry]);
   }
 
   async function submitHentai() {
@@ -2206,7 +2215,7 @@ export default function Add() {
       const err = await res.json().catch(() => ({}));
       showToast(
         "error",
-        err.detail ? JSON.stringify(err.detail) : "Failed to create entry",
+        errorMessage(err, "Failed to create entry"),
       );
       return;
     }
@@ -2220,14 +2229,13 @@ export default function Add() {
     );
     await saveCredits("hentai", created.system_id, htf);
     await saveCast("hentai", created.system_id, htf);
-    window.scrollTo(0, 0);
-    showToast("success", "Hentai appended successfully.");
+    const entry = await enrichCreated("hentai", created, "Hentai appended successfully.");
     setLastAdded(getDisplayName(created, "hentai"));
     setHtf(freshForm("hentai"));
-    setLastCreated({ ownerType: "hentai", entry: created });
+    setLastCreated({ ownerType: "hentai", entry });
     await saveNeedsWork("hentai", created.system_id);
     setContentLabels([]);
-    setAllHentai((prev) => [...prev, created]);
+    setAllHentai((prev) => [...prev, entry]);
   }
 
   // franchise system_id -> the name of the collection it belongs to, so every

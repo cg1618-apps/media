@@ -286,7 +286,7 @@ export const malRatingSort = {
 // A rank is better when it is SMALLER, and an unranked entry sorts last
 // rather than first - which is why this is not numericDesc with a sign flip.
 // Roughly a third of AniList-scored entries carry no all-time rank at all
-// (see docs/external-apis.md), so the null arm is the common case, not an
+// (see docs/external-sources/anilist.md), so the null arm is the common case, not an
 // edge one.
 function rankAsc(read) {
   return (a, b) => {

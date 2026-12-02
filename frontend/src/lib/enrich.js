@@ -1,27 +1,101 @@
-// Frontend: run the single-entry Replace pipeline after a save and hand back
-// the enriched row.
+// Frontend: the single-entry Replace - the "Autofill" route - and what a page
+// says about it.
 //
-// Add/Modify used to fire the POST and ignore the response, then toast
-// "enriched successfully" and show the pre-enrichment row until a reload.
+// POST /api/data-control/replace/<type>/<id> answers 200 with
+// {status: "success"} when every source answered, or {status: "warning",
+// message} when the entry saved but a source failed or warned. Anything
+// non-2xx is an error, with the server's `detail` when it sent one.
+import { fetchJson } from "../api/client";
 import { endpoints } from "../api/endpoints";
 
+/** The message for a non-2xx answer: the server's detail when it is text. */
+function errorMessage(res, body) {
+  return typeof body?.detail === "string" && body.detail
+    ? body.detail
+    : `HTTP ${res.status}`;
+}
+
 /**
- * POSTs /api/data-control/replace/<type>/<id> and re-reads the entry.
- * Resolves to the fresh entry, or null when enrichment (or the re-read)
- * failed so the caller can keep what it already has and warn.
+ * POSTs the single-entry Replace and reads its answer.
+ * Resolves to { status: "success" | "warning" | "error", message }, plus the
+ * server's `warnings` (one reason per source) on a warning; never rejects.
  */
-export async function enrichEntry(type, id) {
+export async function runAutofill(type, id) {
   try {
-    const res = await fetch(`/api/data-control/replace/${type}/${id}`, {
+    const res = await fetch(endpoints.dataControl.replaceSingle(type, id), {
       method: "POST",
       credentials: "include",
     });
-    if (!res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { status: "error", message: errorMessage(res, body) };
+    if (body?.status === "warning")
+      return { status: "warning", message: body.message, warnings: body.warnings ?? [] };
+    return { status: "success", message: body?.message };
+  } catch {
+    return { status: "error", message: "network error" };
+  }
+}
+
+/**
+ * Runs the single-entry Replace after a save and re-reads the entry.
+ * Resolves to { entry, status, message }: `entry` is the re-read row, or null
+ * when the Replace or the re-read failed, so the caller keeps what it has.
+ */
+export async function enrichEntry(type, id) {
+  const result = await runAutofill(type, id);
+  if (result.status === "error") return { entry: null, ...result };
+  try {
     const fresh = await fetch(endpoints.resource(type).detail(id), {
       credentials: "include",
     });
-    return fresh.ok ? await fresh.json() : null;
+    if (fresh.ok) return { entry: await fresh.json(), ...result };
   } catch {
-    return null;
+    // Falls through to the error below.
   }
+  return { entry: null, status: "error", message: "the entry could not be re-read" };
+}
+
+/**
+ * The toast for an enrichEntry result: green `successMessage` on success, the
+ * server's message in yellow on a warning, and a yellow "saved, but" on an
+ * error - the save itself stands either way.
+ */
+export function showEnrichToast(showToast, result, successMessage) {
+  if (result.status === "success") showToast("success", successMessage);
+  else if (result.status === "warning") showToast("warning", result.message);
+  else
+    showToast(
+      "warning",
+      `Saved, but autofill failed: ${result.message} - run Autofill later.`,
+    );
+}
+
+/**
+ * An entity's Autofill (character, person, studio): POST
+ * /api/<kind>/<id>/autofill, whose 200 body is the entity plus
+ * `autofill_warnings` - one reason per source that failed. Resolves to
+ * { entity, status: "success" | "warning" | "error", message }; never
+ * rejects. `entity` is null on an error, so the caller keeps what it has.
+ */
+export async function runEntityAutofill(kind, id) {
+  try {
+    const entity = await fetchJson(endpoints[kind].autofill(id), { method: "POST" });
+    const warnings = entity?.autofill_warnings ?? [];
+    if (warnings.length) return { entity, status: "warning", message: warnings.join("; ") };
+    return { entity, status: "success" };
+  } catch (err) {
+    return { entity: null, status: "error", message: err.message || "network error" };
+  }
+}
+
+/**
+ * The toast for an entity save, with or without its autofill (`result` from
+ * runEntityAutofill above, null for a plain Save): green when
+ * everything went through, yellow when the save stood and a source did not.
+ */
+export function showEntitySaveToast(showToast, label, result) {
+  if (!result) showToast("success", `${label} updated.`);
+  else if (result.status === "success") showToast("success", `${label} updated and autofilled.`);
+  else if (result.status === "warning") showToast("warning", `${label} saved, but: ${result.message}`);
+  else showToast("warning", `${label} saved, but autofill failed: ${result.message}`);
 }

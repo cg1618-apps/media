@@ -1,10 +1,11 @@
 """
 routers/data_control.py - the admin Data Control actions.
 
-Fill / Replace / Pull routes are generated from the pipeline registry
+Fill / Replace routes are generated from the pipeline registry
 (app/services/pipelines/specs.py), one literal route per media type, so a new
-type gets its endpoints by being added there. Backup, Calculate and Check are
-single actions and stay hand-written below.
+type gets its endpoints by being added there. Pull takes an area from
+app/services/pipelines/areas.py. Backup, Calculate and Check are single
+actions and stay hand-written below.
 """
 
 import asyncio
@@ -42,6 +43,9 @@ from app.services.domain.alone_groups import (
     find_alone_groups,
     mark_alone_group_reviewed,
 )
+from app.services.domain.entries_without_franchise import (
+    find_entries_without_franchise,
+)
 from app.services.domain.game_price_checks import (
     find_bought_copies_without_list_price,
     find_free_games_with_list_price,
@@ -53,12 +57,13 @@ from app.services.domain.uncast_characters import (
     remove_uncast_characters,
 )
 from app.services.pipelines import fill, replace
+from app.services.pipelines.areas import AREAS, UnknownArea, area_tabs, is_gated
 from app.services.pipelines.backup import start_backup
 from app.services.pipelines.clean import CleanAborted, apply_clean, scan_orphans
-from app.services.pipelines.pull import UnknownTab, start_pull
+from app.services.pipelines.pull import start_pull
 from app.services.pipelines.specs import PIPELINES
-from app.services.pipelines.tabs import MEDIA_TYPE_FOR_TAB
 from app.services.pipelines.worker import AlreadyRunning, Emit
+from app.services.rbac.gated_types import visible_gated_types
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ
 from app.services.rbac.resolver import Viewer, require_manage_pipelines
 from app.utils.data_control_utils import log_data_control
@@ -194,7 +199,7 @@ def _relay(start: Callable[[Emit], object]) -> StreamingResponse:
     whose status is not `processing`.
 
     `start(emit)` claims and starts the run; a refusal (AlreadyRunning) is a
-    409 and an UnknownTab a 400, both before the stream begins. Once started,
+    409 and an UnknownArea a 400, both before the stream begins. Once started,
     the run finishes whether or not anyone is still listening.
     """
     loop = asyncio.get_running_loop()
@@ -212,7 +217,7 @@ def _relay(start: Callable[[Emit], object]) -> StreamingResponse:
         start(emit)
     except AlreadyRunning as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except UnknownTab as exc:
+    except UnknownArea as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     async def relay():
@@ -241,7 +246,7 @@ async def trigger_backup_all():
     return _relay(lambda emit: start_backup(SessionLocal, emit, action_type="Manual"))
 
 
-def _pull(viewer: Viewer, tab_name: Optional[str] = None) -> StreamingResponse:
+def _pull(viewer: Viewer, area: Optional[str] = None) -> StreamingResponse:
     # The router-level gate already established manage.pipelines; this reads
     # the same viewer to decide whether the authorization tabs restore
     # too. See AUTHZ_TABS in tabs.py for why they are separate.
@@ -249,7 +254,7 @@ def _pull(viewer: Viewer, tab_name: Optional[str] = None) -> StreamingResponse:
         lambda emit: start_pull(
             SessionLocal,
             emit,
-            tab_name=tab_name,
+            area=area,
             action_type="Manual",
             may_restore_authz=viewer.has(PERM_ADMIN_AUTHZ),
         )
@@ -265,26 +270,42 @@ async def trigger_pull_all(viewer: Viewer = Depends(require_manage_pipelines)):
     return _pull(viewer)
 
 
-def _register_pull_route(key: str, tab_name: str) -> None:
-    @router.post(
-        f"/pull/{key}", summary=f"Restore the {tab_name} tab (SSE)", name=f"pull_{key}"
-    )
-    async def trigger_pull(viewer: Viewer = Depends(require_manage_pipelines)):
-        return _pull(viewer, tab_name)
+def _offered_areas(db: Session, viewer: Viewer) -> list:
+    """The areas this session may pull: a gated type's only when the session
+    may see that type, so a session that cannot is not told it exists."""
+    visible = set(visible_gated_types(db, viewer))
+    return [
+        area for area in AREAS.values()
+        if not is_gated(area) or area.media_type in visible
+    ]
 
 
-# Per-type shortcuts the admin page links to; every other tab goes through
-# /pull/{tab_name}.
-for _tab, _media in MEDIA_TYPE_FOR_TAB.items():
-    if _media in ("manga", "book", "comic", "cartoon"):
-        _register_pull_route(_media, _tab)
-
-
-@router.post("/pull/{tab_name}", summary="Restore one sheet tab by name (SSE)")
-async def trigger_pull_specific(
-    tab_name: str, viewer: Viewer = Depends(require_manage_pipelines)
+@router.get("/pull/areas", summary="The areas a Pull can restore on its own")
+def list_pull_areas(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    return _pull(viewer, tab_name)
+    """[{key, label, tabs}], in the order the admin page offers them."""
+    return [
+        {"key": area.key, "label": area.label, "tabs": area_tabs(area)}
+        for area in _offered_areas(db, viewer)
+    ]
+
+
+@router.post("/pull/areas/{area}", summary="Restore one area of the sheet (SSE)")
+async def trigger_pull_area(
+    area: str,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    Starts an area Pull (pipelines/areas.py) and relays it as SSE, the way
+    Pull All is. 400 for an area that does not exist - a gated type's area
+    included, for a session that may not see that type.
+    """
+    if area not in {offered.key for offered in _offered_areas(db, viewer)}:
+        raise HTTPException(status_code=400, detail=f"Unknown pull area: {area}")
+    return _pull(viewer, area)
 
 
 # ---------------------------------------------------------------------------
@@ -353,8 +374,14 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
 
 
 @router.post("/calculate/all")
-def trigger_calculate_all(db: Session = Depends(get_db)):
-    return JSONResponse(content=run_calculate_all(db))
+def trigger_calculate_all(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # The viewer only scopes the entries-without-a-franchise count in the
+    # report, so it matches what the check of that name lists for this
+    # session; every derivation still runs over the whole database.
+    return JSONResponse(content=run_calculate_all(db, viewer))
 
 
 @router.post("/calculate/sync-cast")
@@ -498,6 +525,17 @@ def check_bought_copies_without_list_price(
 @router.get("/check/duplicates")
 def check_duplicates(db: Session = Depends(get_db)):
     return JSONResponse(content=find_all_duplicates(db))
+
+
+@router.get("/check/entries-without-franchise")
+def check_entries_without_franchise(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # Read-only and logs nothing, like check/duplicates. Every entry whose
+    # franchise was deleted without cascade; a gated type's entries are left
+    # out for a session that cannot see the type.
+    return JSONResponse(content=find_entries_without_franchise(db, viewer))
 
 
 @router.get("/check/remarks")

@@ -9,6 +9,7 @@ Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -49,6 +50,15 @@ STEAM = {
 
 
 @pytest.fixture(autouse=True)
+def steam_on(monkeypatch):
+    """An enabled Steam with Web API credentials, pinned so STEAM_ENABLED=false
+    in a machine's .env does not turn these tests green by doing nothing."""
+    monkeypatch.setattr(autofill_module.settings, "steam_enabled", True)
+    monkeypatch.setattr(autofill_module, "web_api_configured", lambda: True)
+
+
+
+@pytest.fixture(autouse=True)
 def vocabulary(db_session):
     seed_game_vocabulary(db_session)
     db_session.flush()
@@ -59,11 +69,6 @@ def patched(monkeypatch):
     calls = {"download": []}
     monkeypatch.setattr(autofill_module, "fetch_igdb_game", lambda igdb_id: {"id": igdb_id})
     monkeypatch.setattr(autofill_module, "map_igdb_to_game_data", lambda raw: dict(IGDB))
-    monkeypatch.setattr(
-        autofill_module,
-        "fetch_igdb_time_to_beat",
-        lambda igdb_id: {"hltb_main": 5.0, "hltb_main_extra": 8.0, "hltb_completionist": 12.0},
-    )
     monkeypatch.setattr(
         autofill_module,
         "download_cover_image",
@@ -91,7 +96,11 @@ def test_igdb_fills_the_h_game_columns(db_session, patched):
     assert entry.release_date == "2022-02-25"
     assert entry.igdb_link == IGDB["igdb_link"]
     assert (entry.steam_appid, entry.steam_link) == (IGDB["steam_appid"], IGDB["steam_link"])
-    assert (entry.hltb_main, entry.hltb_main_extra, entry.hltb_completionist) == (5.0, 8.0, 12.0)
+    assert (entry.hltb_main, entry.hltb_main_extra, entry.hltb_completionist) == (
+        None,
+        None,
+        None,
+    ), "the times are HowLongToBeat's, not IGDB's"
     assert entry.cover_image_file == "stored.jpg"
     # The cover is stored under the entry's own owner type.
     assert patched["download"] == ["h-game"]
@@ -116,12 +125,29 @@ def test_igdb_never_creates_an_h_game_developer(db_session, patched):
     assert db_session.query(models.Studio).filter_by(name_en="Zvornik Dev").count() == 0
 
 
-def test_igdb_writes_studio_genre_and_theme_only(db_session, patched, companies):
+def test_igdb_writes_the_studio_and_no_tag(db_session, patched, companies):
+    """
+    An h-game's genre and theme are hand-entered: the gated H Game Genre and H
+    Game Theme vocabularies carry no aliases, so IGDB's genres and themes tag
+    nothing on an h-game and create no option. The seeded Game Genre alias
+    for the same IGDB name exists (asserted), so the refusal is not an empty
+    alias table - the game test below is the mirror, resolving the same names
+    to 角色扮演 and 奇幻.
+    """
+    assert (
+        db_session.query(models.SystemOptionAlias)
+        .filter_by(source="igdb", value="Role-playing (RPG)")
+        .count()
+        == 1
+    )
+    options_before = db_session.query(models.SystemOption).count()
     entry = _h_game(db_session)
     autofill_game_from_igdb(entry, db_session)
     assert credit_names(db_session, entry.system_id, "studio") == ["Zvornik Dev"]
-    assert tag_values(db_session, entry.system_id, "game_genre") == ["角色扮演"]
-    assert tag_values(db_session, entry.system_id, "game_theme") == ["奇幻"]
+    for field in ("h_game_genre", "h_game_theme", "game_genre", "game_theme"):
+        assert tag_values(db_session, entry.system_id, field) == [], field
+    assert db_session.query(models.MediaTag).filter_by(media_id=entry.system_id).count() == 0
+    assert db_session.query(models.SystemOption).count() == options_before
     # Not h-game's: no publisher credit, no mode or platform tag, and the
     # hand-set platform column is never filled.
     assert credit_names(db_session, entry.system_id, "publisher") == []
@@ -138,6 +164,8 @@ def test_igdb_on_a_game_still_writes_everything(db_session, patched, companies):
     autofill_game_from_igdb(game, db_session)
     assert credit_names(db_session, game.system_id, "publisher") == ["Zvornik Pub"]
     assert tag_values(db_session, game.system_id, "game_mode") != []
+    assert tag_values(db_session, game.system_id, "game_genre") == ["角色扮演"]
+    assert tag_values(db_session, game.system_id, "game_theme") == ["奇幻"]
     assert patched["download"] == ["game"]
 
 
@@ -189,12 +217,23 @@ def test_the_pipeline_spec_mirrors_game(db_session):
     assert spec.model is models.HGame
     assert spec in FILL_ALL
     assert spec in REPLACE_ALL
-    entry = _h_game(db_session, igdb_id=None, igdb_link="https://www.igdb.com/games/x/123")
+    entry = _h_game(db_session, igdb_id=None)
+    # HowLongToBeat already missed, so only the Steam clause can admit it.
+    entry.hltb_missed_at = datetime(2026, 12, 1)
     assert spec.fill_eligible(db_session, entry) is False
     entry.steam_link = "https://store.steampowered.com/app/555/"
     spec.extract_id(entry)
     assert entry.steam_appid == 555
     assert spec.fill_eligible(db_session, entry) is True
+
+
+def test_an_igdb_link_without_an_id_is_selected_for_the_slug_lookup(db_session):
+    spec = PIPELINES["h-game"]
+    entry = _h_game(db_session, igdb_id=None, igdb_link="https://www.igdb.com/games/x")
+    entry.hltb_missed_at = datetime(2026, 12, 1)
+    assert spec.fill_eligible(db_session, entry) is True
+    entry.igdb_link = "https://example.com/not-igdb"
+    assert spec.fill_eligible(db_session, entry) is False, "no slug, nothing to look up"
 
 
 def test_post_processing_derives_the_steamdb_row(db_session):

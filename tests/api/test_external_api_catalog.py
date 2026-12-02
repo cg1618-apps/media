@@ -17,8 +17,11 @@ from sqlalchemy import inspect as sa_inspect
 from app.services.integrations.catalog import (
     COLUMN_TARGETS,
     EXTERNAL_APIS,
+    KEY_MISSING_BEHAVIOUR,
     SERVICES,
+    WHEN_ASKED,
     WRITE_RULES,
+    WRITE_TARGETS,
     catalog_payload,
 )
 from app.services.pipelines.specs import PIPELINES
@@ -92,9 +95,15 @@ def test_every_service_client_module_imports():
 
 
 def test_a_multi_source_media_type_declares_how_they_combine():
-    movie = next(c for c in EXTERNAL_APIS if c.key == "movie")
-    assert len(movie.sources) > 1
-    assert movie.combination == "merged"
+    anime = next(c for c in EXTERNAL_APIS if c.key == "anime")
+    assert len(anime.sources) > 1
+    assert anime.combination == "merged"
+
+    # TMDB and OMDb are each asked only for what is empty, outside the bulk
+    # Replace - so neither is fetched for every entry.
+    for key in ("movie", "tv-show", "cartoon"):
+        coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+        assert coverage.combination == "as-needed", key
 
     book = next(c for c in EXTERNAL_APIS if c.key == "book")
     assert book.combination == "either-or"
@@ -143,8 +152,48 @@ def test_mal_ratings_are_the_overwritten_fields():
     assert _rule_for("anime", "tenrai", "runtime_min") == "fill-only"
 
 
+def test_the_overwrite_rule_says_fill_writes_only_when_empty():
+    """
+    Every overwrite field is Replace's to rewrite and Fill's to write only
+    when empty, so the rule says it once rather than each note repeating it.
+    """
+    description = WRITE_RULES["overwrite"]
+    assert "Replace rewrites" in description
+    assert "Fill writes it only when empty" in description
+
+
+def test_fill_writes_the_mal_and_anilist_scores_only_when_empty():
+    for key in ("anime", "anime-movie", "manga", "book"):
+        coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+        for block in coverage.sources:
+            for write in block.writes:
+                if write.field in {"mal_rating", "mal_rank", "anilist_rating", "anilist_rank",
+                                   "anilist_popularity_rank"}:
+                    assert write.rule == "overwrite", (key, write.field)
+
+
+def test_an_anime_movie_takes_its_length_and_release_type_from_mal():
+    assert _rule_for("anime-movie", "tenrai", "length_min") == "fill-only"
+    assert _rule_for("anime-movie", "tenrai", "release_type") == "conditional"
+
+
+@pytest.mark.parametrize("key", ["manga", "book"])
+def test_manga_and_book_take_the_twitter_link_alone(key):
+    fields = {w.field for b, w in _writes(next(c for c in EXTERNAL_APIS if c.key == key))}
+    assert "Twitter" in fields and "Official site" not in fields
+
+
+def test_open_library_fills_both_release_dates():
+    assert _rule_for("book", "openlibrary", "release_date_jp") == "fill-only"
+    assert _rule_for("book", "openlibrary", "release_date_tw") == "fill-only"
+
+
 def test_imdb_rating_is_overwritten_and_comes_from_omdb():
     assert _rule_for("movie", "omdb", "imdb_rating") == "overwrite"
+
+
+def test_a_cartoon_takes_its_runtime_from_tmdb():
+    assert _rule_for("cartoon", "tmdb", "runtime_min") == "fill-only"
 
 
 @pytest.mark.parametrize("key", ["tv-show", "cartoon"])
@@ -176,7 +225,145 @@ def test_only_volatile_numbers_are_ever_overwritten():
         "anilist_rating",
         "anilist_rank",
         "anilist_popularity_rank",
+        "hltb_main",
+        "hltb_main_extra",
+        "hltb_completionist",
     }
+
+
+@pytest.mark.parametrize("key", ["game", "h-game"])
+def test_the_completion_times_are_howlongtobeats_alone(key):
+    """One source per figure: IGDB writes no time, HowLongToBeat all three -
+    Replace rewrites them, Fill writes them only where empty."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    times = {"hltb_main", "hltb_main_extra", "hltb_completionist"}
+    igdb = next(b for b in coverage.sources if b.source == "igdb")
+    assert not times & {w.field for w in igdb.writes}
+    for field in times:
+        assert _rule_for(key, "hltb", field) == "overwrite"
+
+
+@pytest.mark.parametrize("key", ["game", "h-game"])
+def test_steams_progress_is_overwritten_and_its_prices_are_not(key):
+    assert _rule_for(key, "steam", "achievements_earned") == "overwrite"
+    assert _rule_for(key, "steam", "price_original_us") == "fill-only"
+    assert _rule_for(key, "steam", "achievements_total") == "fill-only"
+
+
+def test_an_h_game_has_no_hours_or_metacritic_score_to_write():
+    """The mirror of the game's Steam block: the h_game table has neither
+    column, so the h-game block declares neither."""
+    h_game = next(c for c in EXTERNAL_APIS if c.key == "h-game")
+    steam = {w.field for b, w in _writes(h_game) if b.source == "steam"}
+    assert not {"hours_played", "metacritic_score"} & steam
+    game = next(c for c in EXTERNAL_APIS if c.key == "game")
+    assert {"hours_played", "metacritic_score"} <= {
+        w.field for b, w in _writes(game) if b.source == "steam"
+    }
+
+
+def test_igdb_tags_an_h_game_with_nothing():
+    """An h-game's genre and theme are hand-entered gated vocabularies with no
+    aliases: the h-game IGDB block declares them never written, and declares
+    no tag write at all. Game's block is the mirror, still alias-resolving
+    both."""
+    igdb = {
+        key: next(
+            b
+            for b in next(c for c in EXTERNAL_APIS if c.key == key).sources
+            if b.source == "igdb"
+        )
+        for key in ("game", "h-game")
+    }
+    h_game = {w.field: w for w in igdb["h-game"].writes}
+    for field in ("h_game_genre", "h_game_theme"):
+        assert h_game[field].rule == "never", field
+    assert "game_genre" not in h_game and "game_theme" not in h_game
+    assert not [w for w in igdb["h-game"].writes if w.target == "tag" and w.rule != "never"]
+    game = {w.field: w for w in igdb["game"].writes}
+    for field in ("game_genre", "game_theme"):
+        assert (game[field].target, game[field].rule) == ("tag", "alias-tag")
+
+
+@pytest.mark.parametrize(
+    "key,source",
+    [
+        ("anime", "tenrai"),
+        ("anime-movie", "tenrai"),
+        ("manga", "tenrai"),
+        ("book", "tenrai"),
+        ("movie", "tmdb"),
+        ("tv-show", "tmdb"),
+        ("cartoon", "tmdb"),
+    ],
+)
+def test_mal_and_tmdb_genres_tag_through_the_alias_layer(key, source):
+    for field in ("genre_main", "genre_sub", "label"):
+        assert _rule_for(key, source, field) == "alias-tag", (key, field)
+
+
+@pytest.mark.parametrize("key", ["h-comic", "hentai"])
+def test_a_gated_mal_type_takes_no_alias_tag(key):
+    """The mirror: hentai and h-comic read Tenrai too, and record nothing."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    assert not [w for _b, w in _writes(coverage) if w.rule == "alias-tag"]
+
+
+@pytest.mark.parametrize("key", ["tv-show", "cartoon"])
+def test_a_tv_show_and_a_cartoon_write_the_same_paths(key):
+    """A TV show's Special is routed like a cartoon's, so both carry the
+    movie, season and episode paths' writes."""
+    coverage = next(c for c in EXTERNAL_APIS if c.key == key)
+    assert _rule_for(key, "tmdb", "ep_total") == "conditional"
+    assert _rule_for(key, "tmdb", "release_date") == "fill-only"
+    assert "Special" in coverage.note
+
+
+def test_igdb_tags_a_game_into_label_too():
+    """A genre or theme whose alias points at Label lands there."""
+    assert _rule_for("game", "igdb", "label") == "alias-tag"
+
+
+def test_images_land_on_local_disk():
+    assert "static/covers/" in WRITE_TARGETS["image"]
+    assert "Cloud Storage" not in WRITE_TARGETS["image"]
+
+
+def test_no_tag_write_is_if_absent():
+    """Tags follow alias-tag (or never); if-absent is a credit or source row."""
+    for coverage in EXTERNAL_APIS:
+        for _b, write in _writes(coverage):
+            if write.target == "tag":
+                assert write.rule in {"alias-tag", "never"}, (coverage.key, write.field)
+
+
+def test_a_missing_key_is_reported_not_silent():
+    """TMDB, OMDb, Comic Vine and IGDB report a missing key as unavailable,
+    and Steam names its missing Web API pair."""
+    assert "unavailable" in KEY_MISSING_BEHAVIOUR
+    assert "Web API credentials not set" in KEY_MISSING_BEHAVIOUR
+
+
+def test_when_asked_says_a_save_fetches_nothing():
+    asked = dict(WHEN_ASKED)
+    assert list(asked) == [
+        "Save",
+        "Autofill & update",
+        "Fill",
+        "Replace",
+        "Download missing covers",
+    ]
+    assert "fetch nothing" in asked["Save"]
+    assert "cover only" in asked["Download missing covers"]
+    assert catalog_payload()["when_asked"] == [
+        {"key": k, "description": v} for k, v in WHEN_ASKED
+    ]
+
+
+def test_the_quota_and_budget_limits_are_stated_on_the_services():
+    assert "database" in SERVICES["omdb"].rate_limit
+    assert "200 / hour" in SERVICES["comicvine"].rate_limit
+    assert "single Replace skips Steam" in SERVICES["steam"].rate_limit
 
 
 def test_studio_is_fill_only_everywhere():
@@ -253,7 +440,6 @@ def test_a_narrow_catalogue_editor_is_not_told_through_the_services_either(
         .json()
     )
     services = {s["key"]: s for s in body["services"]}
-    assert "ehentai" not in services
     assert "dlsite" not in services
     assert "h-comic" not in services["tenrai"]["feeds"]
     assert "hentai" not in services["tenrai"]["feeds"]
@@ -265,13 +451,22 @@ def test_a_narrow_catalogue_editor_is_not_told_through_the_services_either(
 def test_unrestricted_is_told_about_the_gated_services(owner_client):
     body = owner_client.get("/api/constants/external-apis").json()
     services = {s["key"]: s for s in body["services"]}
-    assert services["ehentai"]["feeds"] == ["h-comic"]
     assert services["dlsite"]["feeds"] == ["h-game"]
     assert "h-comic" in services["tenrai"]["feeds"]
-    h_comic = next(e for e in body["media"] if e["key"] == "h-comic")
-    ehentai = next(s for s in h_comic["sources"] if s["source"] == "ehentai")
-    written = {w["field"]: w["rule"] for w in ehentai["writes"] if w["rule"] != "never"}
-    assert written == {"illustrator": "if-absent", "cover_image_file": "if-empty"}
+    assert "hentai" in services["tenrai"]["feeds"]
+
+
+def test_h_comic_and_hentai_are_filled_by_tenrai_alone(owner_client):
+    """Neither AniDB nor E-Hentai is a source. Asked as the owner, who sees
+    every gated type, so their absence is not the narrowing at work."""
+    body = owner_client.get("/api/constants/external-apis").json()
+    services = {s["key"] for s in body["services"]}
+    assert "anidb" not in services
+    assert "ehentai" not in services
+    assert "dlsite" in services
+    for key in ("h-comic", "hentai"):
+        media = next(e for e in body["media"] if e["key"] == key)
+        assert [s["source"] for s in media["sources"]] == ["tenrai"]
 
 
 def test_a_catalogue_editor_who_cannot_see_hentai_is_not_told_it_exists(

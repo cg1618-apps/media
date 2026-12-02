@@ -24,6 +24,7 @@ BASE = tenrai.TENRAI_BASE_URL
 
 SEARCHES = (
     tenrai.search_mal_anime,
+    tenrai.search_mal_anime_movie,
     tenrai.search_mal_manga,
     tenrai.search_mal_novel,
     tenrai.search_mal_people,
@@ -201,6 +202,34 @@ class TestManga:
             match=[matchers.query_param_matcher({"q": "spice", "limit": "50", "sfw": "true"})],
         )
         assert tenrai.search_mal_manga("spice", 40) == []
+
+
+class TestAnimeMovie:
+    @responses.activate
+    def test_asks_for_movie_and_ona_and_interleaves_them(self):
+        def anime(mal_id, kind):
+            return {**MOVIE, "mal_id": mal_id, "type": kind}
+
+        responses.get(
+            f"{BASE}/anime",
+            json=_page(anime(1, "Movie"), anime(2, "Movie")),
+            match=[
+                matchers.query_param_matcher(
+                    {"q": "kimi", "limit": "3", "sfw": "true", "type": "movie"}
+                )
+            ],
+        )
+        responses.get(
+            f"{BASE}/anime",
+            json=_page(anime(5, "ONA"), anime(1, "Movie")),
+            match=[
+                matchers.query_param_matcher(
+                    {"q": "kimi", "limit": "3", "sfw": "true", "type": "ona"}
+                )
+            ],
+        )
+        rows = tenrai.search_mal_anime_movie("kimi", 3)
+        assert [r["external_id"] for r in rows] == ["1", "5", "2"]
 
 
 class TestNovel:

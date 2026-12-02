@@ -84,7 +84,7 @@ describe("release vocabularies", () => {
     expect(CONSTANTS_FALLBACK.film_release_status).toBe(FILM_RELEASE_STATUSES);
     expect(FILM_RELEASE_STATUSES).toEqual(["Not Released", "Released", "Canceled"]);
     expect(CONSTANTS_FALLBACK.anime_movie_release_type).toBe(ANIME_MOVIE_RELEASE_TYPES);
-    expect(ANIME_MOVIE_RELEASE_TYPES).toEqual(["Cinema", "ONA"]);
+    expect(ANIME_MOVIE_RELEASE_TYPES).toEqual(["Cinema", "ONA", "Other"]);
   });
 });
 
@@ -258,6 +258,8 @@ describe("declared option categories", () => {
       "Label",
       "Game Genre",
       "Game Theme",
+      "H Game Genre",
+      "H Game Theme",
       "H Genre Plot",
       "H Genre Appearance",
       "H Genre Relation",

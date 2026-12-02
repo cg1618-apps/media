@@ -34,6 +34,7 @@ import ContentLabelChips from "../../components/info/ContentLabelChips";
 import LazyImage from "../../components/ui/LazyImage";
 import { focusStyle } from "../../lib/covers";
 import { useViewScope } from "../../hooks/useViewScope";
+import { runAutofill } from "../../lib/enrich";
 
 const MY_RATINGS = ["S", "A+", "A", "B", "C", "D", "E", "F"];
 
@@ -112,13 +113,13 @@ export default function Movie() {
   async function handleAutofill() {
     setAutofilling(true);
     try {
-      const res = await fetch(endpoints.dataControl.replaceSingle("movie", system_id), {
-        method: "POST",
-        credentials: "include",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Autofill failed");
-      showToast("success", "Autofill completed");
+      const result = await runAutofill("movie", system_id);
+      if (result.status === "error") throw new Error(result.message);
+      // A warning: the entry saved, but a source failed - say which.
+      showToast(
+        result.status,
+        result.status === "warning" ? result.message : "Autofill completed",
+      );
       await invalidateMedia();
       await fetchMediaItem();
     } catch (e) {

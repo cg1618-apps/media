@@ -54,7 +54,7 @@ from app.utils.media_resolver import MEDIA_TYPE_KEYS
 # editing it: '%' is on the list, so a query of nothing but wildcards
 # normalises to the empty string rather than matching every row; '_' is NOT on
 # the list, which is why the LIKE below still has to autoescape.
-_STRIPPED = " \t\n\r-:;,.'\"!?()[]{}<>~`+*&^%$#@\/|"
+_STRIPPED = " \t\n\r-:;,.'\"!?()[]{}<>~`+*&^%$#@\\/|"
 
 
 def clean_string(value: Optional[str]) -> str:

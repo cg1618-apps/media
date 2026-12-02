@@ -193,23 +193,130 @@ def test_fill_eligibility_follows_the_four_fields(db_session):
     assert not eligible(db_session, unlinked)
 
 
-def test_the_write_hook_fetches_from_the_link_and_keeps_the_label(
+def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, tenrai):
+    """The label is the progress hook's, so a create keeps it with no
+    fetch and no sync behind it."""
+    response = owner_client.post(
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Zvornik Saved",
+            "mal_link": "https://myanimelist.net/anime/188/Some_Title",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert tenrai["fetch"] == []
+    entry_id = uuid.UUID(response.json()["system_id"])
+    assert label_keys_for_entry(db_session, entry_id) == ["hentai", "nsfw"]
+
+
+def test_the_autofill_route_fetches_from_the_link_and_keeps_the_label(
     owner_client, db_session, tenrai
 ):
-    """Create with only a MAL link: the id is extracted, the four fields are
-    filled by the single-entry hook, and the sync keeps the label on."""
-    response = owner_client.post(
+    """Create with only a MAL link, then Autofill: the id is extracted, the
+    four fields are filled, and the sync keeps the label on."""
+    created = owner_client.post(
         "/api/hentai/",
         json={
             "hentai_name_cn": "Zvornik Hooked",
             "mal_link": "https://myanimelist.net/anime/188/Some_Title",
         },
     )
-    assert response.status_code == 201, response.text
-    body = response.json()
+    assert created.status_code == 201, created.text
+    system_id = created.json()["system_id"]
+    filled = owner_client.post(f"/api/data-control/replace/hentai/{system_id}")
+    assert filled.status_code == 200, filled.text
+    body = owner_client.get(f"/api/hentai/{system_id}").json()
     assert tenrai["fetch"] == [188]
     assert body["mal_id"] == 188
     assert body["airing_status"] == "Finished Airing"
     assert body["release_date"] == "1998-09-25"
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["hentai", "nsfw"]
+
+
+@pytest.fixture
+def outbound(monkeypatch):
+    """Every outgoing HTTP request recorded and refused."""
+    import requests
+
+    urls: list[str] = []
+
+    def refuse(url):
+        urls.append(url)
+        raise requests.ConnectionError("refused by the test")
+
+    # Both doors: the module-level helpers (which the API conftest has
+    # already replaced for cover downloads) and a Session's own request.
+    for verb in ("get", "post", "head", "request"):
+        monkeypatch.setattr(
+            requests, verb, lambda *a, _v=verb, **k: refuse(a[1] if _v == "request" else a[0])
+        )
+    monkeypatch.setattr(
+        requests.sessions.Session, "request", lambda self, method, url, *a, **k: refuse(url)
+    )
+    return urls
+
+
+def test_fill_and_replace_ask_nothing_of_anidb(owner_client, db_session, monkeypatch, outbound):
+    """An entry with both links whose cover download fails, so the cover is
+    still blank after Tenrai - the state a second source would be asked to
+    fill. Fill and Replace still make no request beyond Tenrai's (stubbed)."""
+    downloads: list[str] = []
+
+    def failed_download(url, owner_type, system_id):
+        downloads.append(url)
+        return None
+
+    monkeypatch.setattr(autofill_module, "fetch_tenrai_anime_data", lambda mal_id: RX_RESULT)
+    monkeypatch.setattr(autofill_module, "download_cover_image", failed_download)
+    created = owner_client.post(
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Zvornik Both Links",
+            "mal_link": "https://myanimelist.net/anime/188/Some_Title",
+            "anidb_link": "https://anidb.net/anime/4521",
+        },
+    )
+    assert created.status_code == 201, created.text
+    system_id = created.json()["system_id"]
+
+    replaced = owner_client.post(f"/api/data-control/replace/hentai/{system_id}")
+    assert replaced.status_code == 200, replaced.text
+    entry = db_session.get(models.Hentai, uuid.UUID(system_id))
+    db_session.refresh(entry)
+    assert entry.anidb_id == 4521
+    assert entry.cover_image_file is None
+
+    spec = PIPELINES["hentai"]
+    assert spec.fill_eligible(db_session, entry)
+    spec.fill(db_session, entry)
+
+    # Both runs reached the cover and left it blank...
+    assert downloads == ["https://cdn.test/188.jpg"] * 2
+    assert entry.cover_image_file is None
+    # ...and asked nothing more of anyone.
+    assert outbound == []
+    # The mirror: the recorder does see a request made through requests.
+    import requests
+
+    with pytest.raises(requests.ConnectionError):
+        requests.get("https://anidb.net/anime/4521", timeout=1)
+    with pytest.raises(requests.ConnectionError):
+        requests.Session().get("https://anidb.net/anime/4522", timeout=1)
+    assert outbound == ["https://anidb.net/anime/4521", "https://anidb.net/anime/4522"]
+
+
+def test_an_entry_with_only_an_anidb_link_is_not_queued(db_session):
+    """Nothing fetches from AniDB, so its link alone gives Fill nothing to
+    do. The mirror: the same entry with a MAL id is queued."""
+    eligible = PIPELINES["hentai"].fill_eligible
+    entry = models.Hentai(
+        hentai_name_cn="Zvornik AniDB Only",
+        anidb_id=4521,
+        anidb_link="https://anidb.net/anime/4521",
+    )
+    db_session.add(entry)
+    db_session.flush()
+    assert not eligible(db_session, entry)
+    entry.mal_id = 188
+    assert eligible(db_session, entry)

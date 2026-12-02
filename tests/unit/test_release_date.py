@@ -178,6 +178,7 @@ TODAY = date(2026, 11, 30)
         ("h-game", "release_status", "Unreleased"),
         ("manga", "serialization_status", "未出"),
         ("book", "serialization_status", "未出"),
+        ("h-comic", "serialization_status", "未出"),
     ],
 )
 def test_the_types_not_out_yet_status_is_unreleased(media_type, field, value):

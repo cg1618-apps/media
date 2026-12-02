@@ -1,7 +1,7 @@
 """
 Backup keeps the sheet shape while credits/tags move to their own tables.
 
-The 22 comma-joined string columns Task 10 dropped (studio, director, genre_main,
+The 22 string columns Task 10 dropped (studio, director, genre_main,
 ...) are gone from the entry models, so `format_model_for_sheet` - which walks
 `instance.__class__.__table__.columns` - no longer emits them at all. Rather than
 inventing a per-model `format_*_for_sheet` function, backup.py appends the same
@@ -13,6 +13,7 @@ matches by header NAME, never by position.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
+import json
 import uuid
 
 from app import models
@@ -46,7 +47,10 @@ def test_sheet_link_headers_and_values_stay_aligned(db_session):
 
     assert len(headers) == len(values)
     assert "studio" in headers
-    assert values[headers.index("studio")] == "MAPPA, WIT"
+    assert json.loads(values[headers.index("studio")]) == [
+        {"name": "MAPPA", "remark": None},
+        {"name": "WIT", "remark": None},
+    ]
 
 
 def test_anime_publisher_keeps_its_historic_distributor_tw_header(db_session):
@@ -75,14 +79,14 @@ def test_the_comic_tab_no_longer_carries_a_publisher_tw_column(db_session):
     assert headers.count("publisher") == 1
 
 
-def test_an_uncredited_entry_produces_empty_cells(db_session):
+def test_an_uncredited_entry_produces_empty_lists(db_session):
     a = models.Anime(anime_name_cn="測試")
     db_session.add(a)
     db_session.commit()
 
     values = sheet_link_values(db_session, "anime", a)
 
-    assert all(v == "" for v in values)
+    assert all(v == "[]" for v in values)
 
 
 # ---------------------------------------------------------------------------
@@ -123,8 +127,11 @@ def test_backup_appends_credit_columns_after_the_plain_anime_columns(
     assert "genre_main" in headers[len(plain_headers):]
 
     row = dict(zip(headers, anime_matrix[1]))
-    assert row["studio"] == "MAPPA, WIT"
-    assert row["genre_main"] == "Action"
+    assert json.loads(row["studio"]) == [
+        {"name": "MAPPA", "remark": None},
+        {"name": "WIT", "remark": None},
+    ]
+    assert json.loads(row["genre_main"]) == ["Action"]
 
 
 def test_person_studio_and_scope_get_their_own_tabs():
@@ -276,10 +283,11 @@ def test_the_manga_tab_carries_genre_and_label_columns():
 
 def test_every_parser_reads_back_the_genre_and_label_columns_its_tab_writes():
     """
-    Pull keeps only the keys a tab's parser emits, so a header Backup writes
-    and the parser does not name is silently dropped on every Pull. Walked over
-    every entry tab rather than listed, so a type that gains one of these
-    fields cannot gain it on the Backup side only.
+    Pull reads every link column straight from the sheet row, whatever the
+    parser emits (test_sheet_round_trip.py proves the trip); the parsers
+    still name these three, so a reader of a parser sees the whole tab.
+    Walked over every entry tab rather than listed, so a type that gains one
+    of these fields cannot gain it on the Backup side only.
     """
     for tab in SHEET_TABS:
         if not tab.media_type:

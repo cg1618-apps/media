@@ -162,15 +162,15 @@ const CREDITS_FIELD_MAP = {
       h_genre_relation: "h_genre_relation",
     },
   },
-  // Also new: the developer is its one credit, and it shares game's genre and
-  // theme vocabularies and h-comic's three adult genre ones.
+  // Also new: the developer is its one credit; its genre and theme are its
+  // own gated vocabularies, and it shares h-comic's three adult genre ones.
   "h-game": {
     credits: {
       studio: "studio",
     },
     tags: {
-      game_genre: "game_genre",
-      game_theme: "game_theme",
+      h_game_genre: "h_game_genre",
+      h_game_theme: "h_game_theme",
       h_genre_plot: "h_genre_plot",
       h_genre_appearance: "h_genre_appearance",
       h_genre_relation: "h_genre_relation",
@@ -735,7 +735,6 @@ export function hComicFieldsPayload(f) {
     // hook derives the id from it, and clearing the link clears the id.
     mal_link: f.mal_link || null,
     mal_id: f.mal_link ? int(f.mal_id) : null,
-    ehentai_link: f.ehentai_link || null,
     reading_status: f.reading_status || "Might Read",
     my_rating: f.my_rating || null,
     usefulness: f.usefulness || null,
@@ -878,7 +877,7 @@ export function hGameFieldsPayload(f) {
  *
  * Progress is cartoon's pair: `ep_total` on the entry, `ep_fin` on the
  * viewer's list row. `mal_link` and `anidb_link` are their keys' source of
- * truth: the write hook derives
+ * truth: the Autofill route and Fill derive
  * `mal_id` and `anidb_id` from them, so an id travels only beside its link,
  * and clearing the link clears the id.
  */

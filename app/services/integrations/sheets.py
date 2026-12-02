@@ -1,7 +1,7 @@
 """
 sheets.py
 Handles direct communication with the Google Sheets API via gspread.
-Treats Google Sheets as a Read-Only Backup and Pull destination.
+Treats Google Sheets as the Backup destination and the Pull source.
 Contains zero database logic or data parsing to ensure strict separation of concerns.
 """
 
@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Collection, List, Optional
 
 import gspread
 from google.oauth2.service_account import Credentials
@@ -32,6 +32,14 @@ class SheetsUnavailableError(RuntimeError):
     Callers must be able to tell this apart from a tab that is genuinely empty:
     the two used to be indistinguishable, so a 503 read as "nothing to pull"
     and the pipeline reported success while quietly skipping the tab.
+    """
+
+
+class WouldBlankTab(ValueError):
+    """
+    Raised, before anything is written, when a header-only write would blank
+    a tab that currently holds data (bulk_overwrite_sheet). Backup skips that
+    tab and reports it rather than aborting.
     """
 
 
@@ -223,24 +231,53 @@ def get_google_sheet_tab(tab_name: str, *, for_read: bool = False) -> gspread.Wo
 # ==========================================
 
 
-def sheet_tab_titles() -> frozenset[str]:
-    """
-    The titles of every tab in the sheet Pull reads (GOOGLE_PULL_SHEET_ID when
-    set, otherwise GOOGLE_SHEET_ID), without creating any.
+# Backup's own tab: when the last Backup started and whether it completed.
+# Never one of the restored tabs, so Pull never restores it and Backup never
+# deletes it.
+BACKUP_INFO_TAB = "Backup Info"
 
-    Pull asks this before reading a tab under its pre-rename title
-    (pipelines/legacy_names.LEGACY_TAB_NAMES): reading a title the sheet does
-    not have would create it on the backup sheet.
+
+def delete_unlisted_tabs(keep: Collection[str]) -> list[str]:
+    """
+    Delete every tab of the backup sheet (GOOGLE_SHEET_ID) whose title is not
+    in `keep`, and return the titles deleted, in sheet order.
+
+    Always the backup sheet, never GOOGLE_PULL_SHEET_ID: that one is only
+    ever read.
+    """
+    spreadsheet = _get_google_spreadsheet(settings.google_sheet_id)
+    deleted: list[str] = []
+    for worksheet in _execute_with_retry(spreadsheet.worksheets):
+        if worksheet.title in keep:
+            continue
+        _execute_with_retry(spreadsheet.del_worksheet, worksheet)
+        deleted.append(worksheet.title)
+        logger.info("Deleted sheet tab '%s': Backup does not write it.", worksheet.title)
+    return deleted
+
+
+def read_backup_info() -> Optional[List[List[str]]]:
+    """
+    The Backup Info tab of the sheet Pull reads (GOOGLE_PULL_SHEET_ID when set,
+    otherwise GOOGLE_SHEET_ID), or None when that sheet has no such tab.
+
+    Never creates the tab: a sheet without one was written before Backup
+    wrote a marker, and saying so is the caller's business.
     """
     pull_sheet_id = settings.google_pull_sheet_id
     try:
         spreadsheet = _get_google_spreadsheet(pull_sheet_id or settings.google_sheet_id)
-        worksheets = _execute_with_retry(spreadsheet.worksheets)
+        try:
+            worksheet = _execute_with_retry(spreadsheet.worksheet, BACKUP_INFO_TAB)
+        except WorksheetNotFound:
+            return None
+        return _execute_with_retry(worksheet.get_all_values) or []
     except SheetsUnavailableError:
         raise
     except Exception as e:
-        raise SheetsUnavailableError(f"Failed to list the sheet's tabs: {e}") from e
-    return frozenset(ws.title for ws in worksheets)
+        raise SheetsUnavailableError(
+            f"Failed to read the sheet's '{BACKUP_INFO_TAB}' tab: {e}"
+        ) from e
 
 
 def get_all_raw_rows(tab_name: str) -> List[List[str]]:
@@ -286,7 +323,8 @@ def bulk_overwrite_sheet(tab_name: str, data_matrix: List[List[Any]]) -> bool:
     are legitimately empty on some installations), so the rule is not "refuse
     every header-only write" - it is "refuse to blank a tab that CURRENTLY HAS
     DATA". The probe costs one small read, and only for a header-only write,
-    so an ordinary Backup pays nothing.
+    so an ordinary Backup pays nothing. That refusal raises WouldBlankTab,
+    which Backup catches to skip the one tab and back up the rest.
     """
     if not data_matrix:
         raise ValueError(f"No data provided for tab '{tab_name}'; refusing to overwrite.")
@@ -302,7 +340,7 @@ def bulk_overwrite_sheet(tab_name: str, data_matrix: List[List[Any]]) -> bool:
         # actually holds a value.
         existing_first_data_row = _execute_with_retry(worksheet.get, "A2:A2")
         if any(any(cell for cell in row) for row in existing_first_data_row):
-            raise ValueError(
+            raise WouldBlankTab(
                 f"Refusing to blank tab '{tab_name}': the table being backed up "
                 "has no rows, but the sheet does. That means this database is "
                 "not the one this sheet backs up (an empty worktree database, "

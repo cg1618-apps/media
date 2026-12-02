@@ -129,7 +129,9 @@ def test_pull_all_finishes_every_tab_and_reports_the_collisions(
 def test_pull_all_reports_no_conflicts_on_a_clean_restore(db_session, monkeypatch):
     monkeypatch.setattr(pull, "get_all_raw_rows", lambda tab: [])
 
-    result = pull.execute_pull_all(db_session, action_type="Manual")
+    result = pull.execute_pull_all(
+        db_session, action_type="Manual", may_restore_authz=True
+    )
 
     assert result["credit_conflicts"] == []
     assert result["status"] == "success"
@@ -157,6 +159,7 @@ def test_the_audit_row_names_the_duplicate_so_an_admin_can_merge_it(
         .order_by(models.DataControlLog.id.desc())
         .first()
     )
-    assert row.status == "Failed"
+    # Partial: every tab pulled, and one link did not.
+    assert row.status == "Partial"
     assert "Studio Bind" in row.error_message
-    assert "Merge the duplicate" in row.error_message
+    assert "merge the duplicate" in row.error_message.lower()

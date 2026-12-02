@@ -1,9 +1,9 @@
 """routers/anime_movie.py - endpoints built from the shared media-router factory.
 Per-type config lives in app/registry.py; endpoint logic in app/routers/_factory.py.
-Anime movies have no series (`has_series=False`) and no write hook.
+Anime movies have no series (`has_series=False`) and no pre-commit hook.
 
-Anime Movie additionally exposes a MyAnimeList search, filtered to MAL's
-`movie` type, for the Add-tab picker, which writes the pick's `mal_link`, and
+Anime Movie additionally exposes a MyAnimeList search, over MAL's `movie`
+and `ona` types, for the Add-tab picker, which writes the pick's `mal_link`, and
 the picked record's form prefill (app/routers/_mal_prefill.py).
 """
 
@@ -18,7 +18,7 @@ from app.routers._external_search import SEARCH_LIMIT, SEARCH_QUERY, run_search
 from app.routers._factory import make_media_router
 from app.routers._mal_prefill import MAL_ID, run_mal_prefill
 from app.schemas.external_search import ExternalSearchResult
-from app.services.integrations.tenrai import search_mal_anime
+from app.services.integrations.tenrai import search_mal_anime_movie
 from app.services.rbac.resolver import Viewer, require_manage_catalog
 
 # Declared before the factory routes are merged in: the factory registers
@@ -32,8 +32,8 @@ def search_mal(
     limit: int = SEARCH_LIMIT,
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Searches MAL anime of the Movie type by title."""
-    return run_search(search_mal_anime, q, limit, media_type="movie")
+    """Searches MAL anime of the Movie and ONA types by title."""
+    return run_search(search_mal_anime_movie, q, limit)
 
 
 @router.get("/api/anime-movie/mal-prefill/{mal_id}", response_model=Dict[str, Any])

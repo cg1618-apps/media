@@ -57,6 +57,17 @@ export const endpoints = {
     remove: (id) => `/api/options/${id}`,
   },
 
+  // The Alias Review page and the nav badge (manage.options).
+  aliases: {
+    pending: () => "/api/aliases/pending",
+    pendingCount: () => "/api/aliases/pending/count",
+    blocked: () => "/api/aliases/blocked",
+    map: () => "/api/aliases/map",
+    newOption: () => "/api/aliases/new-option",
+    block: () => "/api/aliases/block",
+    unblock: () => "/api/aliases/unblock",
+  },
+
   roles: {
     list: () => "/api/roles/",
     catalog: () => "/api/roles/catalog",
@@ -531,9 +542,11 @@ export const endpoints = {
       `/api/comic/search-comicvine?q=${encodeURIComponent(q)}&limit=${limit}`,
   },
 
+  // igdbNames(id) answers the CN and JP names IGDB holds for a picked game.
   game: {
     searchIgdb: (q, limit = 10) =>
       `/api/game/search-igdb?q=${encodeURIComponent(q)}&limit=${limit}`,
+    igdbNames: (id) => `/api/game/igdb-names/${encodeURIComponent(id)}`,
   },
 
   // The gated h-game type's copy of the same picker endpoint. Its CRUD is
@@ -541,6 +554,7 @@ export const endpoints = {
   hGame: {
     searchIgdb: (q, limit = 10) =>
       `/api/h-game/search-igdb?q=${encodeURIComponent(q)}&limit=${limit}`,
+    igdbNames: (id) => `/api/h-game/igdb-names/${encodeURIComponent(id)}`,
   },
 
   dataControl: {
@@ -549,7 +563,8 @@ export const endpoints = {
     replace: (type) => `/api/data-control/replace/${type}`,
     replaceSingle: (type, id) => `/api/data-control/replace/${type}/${id}`,
     replaceAll: () => "/api/data-control/replace/all",
-    pull: (tab) => `/api/data-control/pull/${tab}`,
+    pullAreas: () => "/api/data-control/pull/areas",
+    pullArea: (area) => `/api/data-control/pull/areas/${area}`,
     pullAll: () => "/api/data-control/pull",
     backup: () => "/api/data-control/backup",
     calculateAll: () => "/api/data-control/calculate/all",
@@ -559,6 +574,8 @@ export const endpoints = {
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
     checkRemarks: () => "/api/data-control/check/remarks",
+    checkEntriesWithoutFranchise: () =>
+      "/api/data-control/check/entries-without-franchise",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

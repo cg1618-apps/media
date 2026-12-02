@@ -79,12 +79,11 @@ from app.services.domain import (
     autofill_game_cover_from_igdb,
     autofill_game_from_igdb,
     autofill_game_from_steam,
-    autofill_h_comic_from_ehentai,
     autofill_h_comic_from_mal,
     autofill_h_game_from_dlsite,
-    autofill_hentai_from_anidb,
     autofill_hentai_from_mal,
     autofill_hltb_source,
+    autofill_igdb_id_from_link,
     autofill_manga_from_mal,
     autofill_movie_from_imdb,
     autofill_person_from_mal,
@@ -94,6 +93,7 @@ from app.services.domain import (
     cartoon_post_processing,
     derive_ep_previous_all_anime,
     game_post_processing,
+    has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
     has_missing_values_book,
@@ -104,10 +104,9 @@ from app.services.domain import (
     has_missing_values_game,
     has_missing_values_game_steam,
     has_missing_values_h_comic,
-    has_missing_values_h_comic_ehentai,
     has_missing_values_h_game_dlsite,
     has_missing_values_hentai,
-    has_missing_values_hentai_anidb,
+    has_missing_values_hltb,
     has_missing_values_manga,
     has_missing_values_movie,
     has_missing_values_person,
@@ -115,16 +114,18 @@ from app.services.domain import (
     has_missing_values_studio,
     has_missing_values_tv_show,
     manga_post_processing,
+    needs_igdb_id_lookup,
     tv_show_post_processing,
 )
-from app.services.integrations import anidb
+from app.services.domain.aliases import has_source_values
+from app.services.fetch_report import fetch_warning
 from app.services.integrations.anilist import (
     ANIME,
     MANGA,
     prime_anilist_cache,
     reset_anilist_cache,
 )
-from app.services.integrations.comicvine import HourlyBudgetSpent, comicvine_rate_limiter
+from app.services.integrations.comicvine import comicvine_rate_limiter
 from app.services.integrations.steam import (
     reset_owned_games_cache,
     steam_store_rate_limiter,
@@ -143,20 +144,47 @@ def _linked(model, *columns):
     return lambda db: db.query(model).filter(or_(*[c.isnot(None) for c in columns])).all()
 
 
+def _imdb_linked(model):
+    """
+    The bulk Replace of an IMDb-keyed type (Movie, TV Show, Cartoon): every
+    entry with an IMDb id or link, whose ratings OMDb refreshed longest ago
+    first and never-refreshed ones before all. OMDb's daily quota can end a
+    run's rating refreshes part way; this order makes the next run start
+    where the stalest ratings are, instead of re-refreshing the same head.
+    """
+    return lambda db: (
+        db.query(model)
+        .filter(or_(model.imdb_id.isnot(None), model.imdb_link.isnot(None)))
+        .order_by(model.ratings_refreshed_at.asc().nullsfirst(), model.system_id)
+        .all()
+    )
+
+
+# Fill is fill-only for the scores too: a MAL, AniList or IMDb rating or rank
+# is written only where the entry has none. Overwriting them is Replace's job
+# (bulk, the Autofill button, Save & Replace - apply_single_replace_*).
+
+
 def _fill_anime(db, entry) -> None:
     """Tenrai first, then AniList: two sources, one pass, like _fill_game."""
-    autofill_anime_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, ANIME, db)
+    autofill_anime_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
+    autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_anime_movie(db, entry) -> None:
-    autofill_anime_movie_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, ANIME, db)
+    autofill_anime_movie_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
+    autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_manga(db, entry) -> None:
-    autofill_manga_from_mal(entry, force_replace_ratings=True, db=db)
-    autofill_from_anilist(entry, MANGA, db)
+    autofill_manga_from_mal(
+        entry, force_replace_ratings=False, db=db, additive_tags=False
+    )
+    autofill_from_anilist(entry, MANGA, db, overwrite=False)
 
 
 def _fill_book(db, entry) -> None:
@@ -164,86 +192,75 @@ def _fill_book(db, entry) -> None:
     # Open Library. AniList applies to the Tenrai branch only - an entry with
     # no mal_id has nothing for AniList to key on either.
     if entry.mal_link:
-        autofill_book_from_mal(entry, force_replace_ratings=True, db=db)
-        autofill_from_anilist(entry, MANGA, db)
+        autofill_book_from_mal(
+            entry, force_replace_ratings=False, db=db, additive_tags=False
+        )
+        autofill_from_anilist(entry, MANGA, db, overwrite=False)
     else:
         autofill_book_from_openlibrary(entry, db)
 
 
 def _fill_game(db, entry) -> None:
-    """Both of game's sources, in order: IGDB supplies the appid that Steam
-    then keys off, so a brand-new entry is complete after one pass. The cover
-    is IGDB's, then Steam's portrait library capsule, then Steam's landscape
-    header image - each only while the cover is still empty.
+    """Every game source, in order. An IGDB link with no id has the id looked
+    up by its slug first; IGDB then supplies the appid that Steam keys off, so
+    a brand-new entry is complete after one pass. The cover is IGDB's, then
+    Steam's portrait library capsule, then Steam's landscape header image -
+    each only while the cover is still empty.
 
-    The SteamDB row is NOT derived here. It used to be, and that put it behind
-    `fill_eligible`, which reads columns - so a game Steam had already filled
-    was never queued and never got its row. It is `game_post_processing` now,
-    which runs for every entry in the run, still after this queue, so an appid
-    IGDB supplied in this pass is picked up either way.
+    Fill-only throughout: Steam's Metacritic score and progress and
+    HowLongToBeat's three times, which Replace overwrites, are written here
+    only where empty (overwrite=False).
+
+    The SteamDB row is NOT derived here: it is `game_post_processing`, which
+    runs for every entry in the run - a pure derivation off the appid must not
+    sit behind `fill_eligible`, which gates network fetches.
 
     The Metacritic row rides on Steam's answer, inside
-    autofill_game_from_steam. The HowLongToBeat row is a search of its own,
-    and is here rather than in post-processing because it is a fetch: Fill
-    asks for queued entries only, and does not ask again for a game whose
-    search already missed in this process - a bulk Replace and the Autofill
-    button retry those. See
-    autofill_hltb_source."""
-    autofill_game_from_igdb(entry, db)
-    autofill_game_from_steam(entry, db)
-    autofill_hltb_source(entry, db, retry_misses=False)
+    autofill_game_from_steam. The HowLongToBeat search is its own fetch:
+    Fill asks for a queued entry whose row or a time is empty, and not for
+    one whose search already missed (hltb_missed_at) - a bulk Replace and the
+    Autofill button retry those. See autofill_hltb_source."""
+    autofill_igdb_id_from_link(entry)
+    autofill_game_from_igdb(entry, db, additive_tags=False)
+    autofill_game_from_steam(entry, db, overwrite=False)
+    autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_cover_from_steam_header(entry)
 
 
 def _fill_h_game(db, entry) -> None:
-    """Game's two sources with DLsite in front, and the cover taken in
+    """Game's sources with DLsite in front, and the cover taken in
     priority order: DLsite, then Steam's library capsule, then IGDB, then
     Steam's landscape header image.
 
     Every write is fill-only, so the order IS the priority. DLsite goes first.
-    IGDB goes second, cover held back, because it may supply the appid Steam
-    keys off. Steam then writes its columns and offers its capsule, IGDB's
-    cover is fetched for an entry that still has none, and Steam's header
-    image is the last resort. The Metacritic and HowLongToBeat rows are
-    written as _fill_game writes them."""
+    IGDB goes second (its id looked up by the link's slug when missing),
+    cover held back, because it may supply the appid Steam keys off. Steam
+    then writes its columns and offers its capsule, IGDB's cover is fetched
+    for an entry that still has none, and Steam's header image is the last
+    resort. The Metacritic and HowLongToBeat writes are made as _fill_game
+    makes them."""
     autofill_h_game_from_dlsite(entry, db)
-    autofill_game_from_igdb(entry, db, cover=False)
-    autofill_game_from_steam(entry, db)
-    autofill_hltb_source(entry, db, retry_misses=False)
+    autofill_igdb_id_from_link(entry)
+    autofill_game_from_igdb(entry, db, cover=False, additive_tags=False)
+    autofill_game_from_steam(entry, db, overwrite=False)
+    autofill_hltb_source(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_game_cover_from_igdb(entry)
     autofill_cover_from_steam_header(entry)
 
 
-def _fill_hentai(db, entry) -> None:
-    """MAL first, then AniDB for whatever MAL left blank.
-
-    Both are fill-only, so the order IS the priority: MAL's cover, date,
-    status and episode count win whenever MAL has them, and AniDB covers the OVAs MAL does not
-    list. AniDB paces itself (anidb.MIN_INTERVAL) and asks only while
-    something is still blank after MAL."""
-    autofill_hentai_from_mal(entry, db=db)
-    autofill_hentai_from_anidb(entry, db=db)
-
-
 def _replace_comic(db, entry, bulk) -> None:
     """
     The comic detail page's Autofill & update: the Fill Comic fetch for one
-    entry, blank columns only. Refused up front when the hourly budget is
-    spent - a single click must not block on the limiter for the hour.
+    entry, blank columns only. Skipped with a warning when the hourly budget
+    is spent - a single click must not block on the limiter for the hour -
+    so the entry is left as it was saved.
     """
     if not comicvine_rate_limiter.has_capacity():
-        raise HourlyBudgetSpent()
+        fetch_warning("Comic Vine", "hourly budget spent; try again later")
+        return
     autofill_comic_from_comicvine(entry, db)
-
-
-def _fill_h_comic(db, entry) -> None:
-    """MAL first, then E-Hentai. Both are fill-only, so the order IS the
-    priority: E-Hentai supplies the cover and the illustrator only where MAL
-    left them empty."""
-    autofill_h_comic_from_mal(entry, db=db)
-    autofill_h_comic_from_ehentai(entry, db)
 
 
 def _start_game_run(db) -> None:
@@ -255,7 +272,7 @@ def _start_game_run(db) -> None:
     that filled it, and a Replace started tomorrow would write yesterday's
     hours. Wired as `pre_run` on the game spec so it fires exactly once, at
     the start of a Fill or a Replace, before any entry is queued - never
-    once per entry, and never for the single-entry write hook, which touches
+    once per entry, and never for the single-entry Replace, which touches
     one already-fetched entry and does not walk the library at all.
     """
     reset_owned_games_cache()
@@ -265,9 +282,13 @@ PIPELINES: dict[str, PipelineSpec] = {
     "anime": PipelineSpec(
         key="anime", label="Anime", model=Anime,
         extract_id=apply_extract_mal_id_anime,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_anime(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_anime(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
+        ),
         fill=_fill_anime,
-        pre_run=lambda db: prime_anilist_cache(db, Anime, ANIME),
+        prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=anime_post_processing,
@@ -287,50 +308,73 @@ PIPELINES: dict[str, PipelineSpec] = {
     "anime-movie": PipelineSpec(
         key="anime-movie", label="Anime Movie", model=AnimeMovies,
         extract_id=apply_extract_mal_id_anime,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_anime_movie(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_anime_movie(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
+        ),
         fill=_fill_anime_movie,
-        pre_run=lambda db: prime_anilist_cache(db, AnimeMovies, ANIME),
+        prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=anime_movie_post_processing,
         fill_after=(("Syncing system options...", run_sync_anime_movie),),
         replace_select=_linked(AnimeMovies, AnimeMovies.mal_id, AnimeMovies.mal_link),
-        replace=lambda db, e, bulk: apply_single_replace_anime_movie(db, e),
+        replace=lambda db, e, bulk: apply_single_replace_anime_movie(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(("Syncing system options...", run_sync_anime_movie),),
         single_after=(run_sync_anime_movie,),
     ),
+    # The IMDb-keyed types. Fill selects an entry with an IMDb id (extract_id
+    # has read it from the link first) and an empty field, and asks TMDB and
+    # OMDb only for what is empty; its ratings are fill-only. The bulk
+    # Replace takes the stalest ratings first (_imdb_linked) and asks both
+    # sources every time, OMDb within its daily quota. No fill_sleep: TMDB is
+    # throttled by tmdb_rate_limiter, OMDb by the database counter.
     "movie": PipelineSpec(
         key="movie", label="Movie", model=Movies,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=has_missing_values_movie,
-        fill=lambda db, e: autofill_movie_from_imdb(e, db),
-        replace_select=_linked(Movies, Movies.imdb_id, Movies.imdb_link),
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_movie(db, e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_movie_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
+        replace_select=_imdb_linked(Movies),
         replace=lambda db, e, bulk: apply_single_replace_movie(db, e, bulk=bulk),
     ),
     "tv-show": PipelineSpec(
         key="tv-show", label="TV Show", model=TVShows,
         extract_id=apply_extract_imdb_id,
-        fill_eligible=lambda db, e: has_missing_values_tv_show(e),
-        fill=lambda db, e: autofill_tv_show_from_imdb(e, db),
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_tv_show(e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_tv_show_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
         post_process=tv_show_post_processing,
         fill_after=(("Syncing system options...", run_sync_tv_show),),
-        replace_select=_linked(TVShows, TVShows.imdb_id, TVShows.imdb_link),
+        replace_select=_imdb_linked(TVShows),
         replace=lambda db, e, bulk: apply_single_replace_tv_show(db, e, bulk=bulk),
         replace_after=(("Syncing system options...", run_sync_tv_show),),
     ),
     "cartoon": PipelineSpec(
         key="cartoon", label="Cartoon", model=Cartoon,
         extract_id=apply_extract_imdb_id,
-        # Only TV and Movie cartoons have a TMDB/OMDb record to fetch.
-        fill_eligible=lambda db, e: e.airing_type in {"Movie", "TV"} and has_missing_values_cartoon(e),
-        fill=lambda db, e: autofill_cartoon_from_imdb(e, db),
+        # Every airing type: TV and Movie by their own path, a Special (or
+        # anything else) routed by what TMDB's Find returns.
+        fill_eligible=lambda db, e: e.imdb_id is not None and (
+            has_missing_values_cartoon(e)
+            or not has_source_values(db, e.system_id, "tmdb")
+        ),
+        fill=lambda db, e: autofill_cartoon_from_imdb(
+            e, db, force_replace_ratings=False, additive_tags=False
+        ),
         post_process=cartoon_post_processing,
         fill_after=(("Syncing system options...", run_sync_cartoon),),
-        replace_select=lambda db: db.query(Cartoon).filter(
-            Cartoon.airing_type.in_(["Movie", "TV"]),
-            or_(Cartoon.imdb_id.isnot(None), Cartoon.imdb_link.isnot(None)),
-        ).all(),
+        replace_select=_imdb_linked(Cartoon),
         replace=lambda db, e, bulk: apply_single_replace_cartoon(db, e, bulk=bulk),
         replace_after=(("Syncing system options...", run_sync_cartoon),),
         single_after=(run_sync_cartoon,),
@@ -338,9 +382,13 @@ PIPELINES: dict[str, PipelineSpec] = {
     "manga": PipelineSpec(
         key="manga", label="Manga", model=Manga,
         extract_id=apply_extract_mal_id_manga_book,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_manga(e),
+        fill_eligible=lambda db, e: e.mal_id is not None and (
+            has_missing_values_manga(e)
+            or has_missing_values_anilist(db, e)
+            or not has_source_values(db, e.system_id, "mal")
+        ),
         fill=_fill_manga,
-        pre_run=lambda db: prime_anilist_cache(db, Manga, MANGA),
+        prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=manga_post_processing,
@@ -365,7 +413,17 @@ PIPELINES: dict[str, PipelineSpec] = {
         # disagree between them the way it would under an `is not None`
         # check.
         fill_eligible=lambda db, e: bool(
-            (e.mal_link and has_missing_values_book(e))
+            (
+                e.mal_link
+                and (
+                    has_missing_values_book(e)
+                    or (e.mal_id is not None and has_missing_values_anilist(db, e))
+                    or (
+                        e.mal_id is not None
+                        and not has_source_values(db, e.system_id, "mal")
+                    )
+                )
+            )
             or (
                 not e.mal_link
                 and e.openlibrary_id
@@ -373,11 +431,16 @@ PIPELINES: dict[str, PipelineSpec] = {
             )
         ),
         fill=_fill_book,
-        pre_run=lambda db: prime_anilist_cache(db, Book, MANGA),
+        prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         fill_after=(("Syncing system options...", run_sync_book),),
-        replace_select=_linked(Book, Book.mal_id, Book.mal_link),
+        # Either source: a MAL-linked book refetches from MAL and AniList,
+        # one linked only to Open Library from Open Library (the same
+        # routing as `fill`, in apply_single_replace_book).
+        replace_select=_linked(
+            Book, Book.mal_id, Book.mal_link, Book.openlibrary_id, Book.openlibrary_link
+        ),
         replace=lambda db, e, bulk: apply_single_replace_book(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(("Syncing system options...", run_sync_book),),
@@ -394,31 +457,40 @@ PIPELINES: dict[str, PipelineSpec] = {
         budget=comicvine_rate_limiter.has_capacity,
         # Fill Comic is run on its own, never inside Fill All (quota), and there
         # is no bulk Replace. The single Replace - the Autofill button - fetches
-        # one volume, fill-only; a save fetches nothing (save_replace is a
-        # no-op) and only re-syncs options, so editing a comic spends no quota.
+        # one volume, fill-only.
         in_fill_all=False,
         replace_select=None,
         replace=_replace_comic,
-        save_replace=lambda db, e, bulk: None,
         single_after=(run_sync_comic,),
         in_replace_all=False,
     ),
     "game": PipelineSpec(
         key="game", label="Game", model=Game,
         extract_id=apply_extract_game_ids,
-        # Two sources with independent gates. IGDB's half is fill-only and
-        # stops when its columns are full; Steam's runs while it has written
-        # nothing at all. The two clauses are not independent in practice,
-        # though: `_fill_game` always calls both autofills, and
+        # Four clauses, one per reason to fetch: IGDB's columns are not
+        # full; an IGDB link has no id yet (looked up by its slug); Steam has
+        # written nothing at all; HowLongToBeat's row or a time is empty and
+        # no search has missed. The clauses are not independent in practice:
+        # `_fill_game` always calls every autofill, and
         # autofill_game_from_igdb only skips on a missing igdb_id - not on
-        # already-complete columns - so an entry admitted solely by the
-        # Steam clause still spends its two IGDB requests. That is accepted
-        # rather than gated: has_missing_values_game reads columns only, and
-        # gating IGDB on it would also skip the credit/tag/Steam-pair writes
-        # that legitimately still run once the columns are full.
+        # already-complete columns - so an entry admitted by another clause
+        # still spends its IGDB request. That is accepted rather than gated:
+        # has_missing_values_game reads columns only, and gating IGDB on it
+        # would also skip the credit/tag/Steam-pair writes that legitimately
+        # still run once the columns are full. A fifth reason: IGDB's
+        # genres, themes, modes and platforms were never recorded for it
+        # (has_source_values), so the first Fill records every linked game.
         fill_eligible=lambda db, e: (
-            (e.igdb_id is not None and has_missing_values_game(e))
+            (
+                e.igdb_id is not None
+                and (
+                    has_missing_values_game(e)
+                    or not has_source_values(db, e.system_id, "igdb")
+                )
+            )
+            or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
+            or has_missing_values_hltb(db, e)
         ),
         fill=_fill_game,
         # Every entry, not just the queue: the SteamDB row is a pure
@@ -433,47 +505,37 @@ PIPELINES: dict[str, PipelineSpec] = {
         # ~200 requests/5 minutes: stop when the window is gone rather than
         # block, the same bargain Comic Vine makes with its hourly quota.
         budget=steam_store_rate_limiter.has_capacity,
-        # Both sources, as Fill: IGDB fill-only, then Steam, whose Metacritic
-        # score and playtime / achievement progress are what Replace
-        # overwrites. An entry
-        # linked to either source is selected; the Steam budget gates every
-        # entry, since IGDB can hand Steam an appid mid-run.
+        # Every source, as Fill: IGDB fill-only, then Steam, whose Metacritic
+        # score and playtime / achievement progress, and HowLongToBeat, whose
+        # three times, are what Replace overwrites. An entry linked to IGDB
+        # or Steam is selected; the Steam budget gates every entry, since
+        # IGDB can hand Steam an appid mid-run.
         replace_select=_linked(
             Game, Game.steam_appid, Game.steam_link, Game.igdb_id, Game.igdb_link
         ),
         replace=lambda db, e, bulk: apply_single_replace_game(db, e, bulk=bulk),
-        # The save write hook: the same Replace, minus re-searching a
-        # HowLongToBeat miss - a save is not a request to retry it.
-        save_replace=lambda db, e, bulk: apply_single_replace_game(
-            db, e, bulk=bulk, retry_hltb_misses=False
-        ),
         replace_sleep=STEAM_PAUSE,
         replace_after=(("Syncing system options...", run_sync_game),),
         single_after=(run_sync_game,),
     ),
     # Tenrai's manga record, like manga minus AniList and the ratings:
     # serialization status, the two dates, the cover, and a finished KR
-    # entry's chapter total (autofill_h_comic_from_mal); then E-Hentai's
-    # cover and illustrator for what MAL left empty (_fill_h_comic). All
-    # fill-only. Every run and the single-entry hook end in the h-comic sync,
-    # which keeps the region rule, and the gated label sync, which keeps the
-    # label on.
+    # entry's chapter total (autofill_h_comic_from_mal), all fill-only. Every
+    # run and the single-entry Replace end in the h-comic sync, which keeps the
+    # region rule, and the gated label sync, which keeps the label on.
     "h-comic": PipelineSpec(
         key="h-comic", label="H-Comic", model=HComic,
         extract_id=apply_extract_mal_id_manga_book,
         fill_eligible=lambda db, e: (
-            (e.mal_id is not None and has_missing_values_h_comic(e))
-            or has_missing_values_h_comic_ehentai(db, e)
+            e.mal_id is not None and has_missing_values_h_comic(e)
         ),
-        fill=_fill_h_comic,
+        fill=lambda db, e: autofill_h_comic_from_mal(e, db=db),
         fill_sleep=MAL_PAUSE,
         fill_after=(
             ("Syncing h-comic invariants...", run_sync_h_comic),
             ("Syncing gated labels...", run_sync_gated_labels),
         ),
-        replace_select=_linked(
-            HComic, HComic.mal_id, HComic.mal_link, HComic.ehentai_link
-        ),
+        replace_select=_linked(HComic, HComic.mal_id, HComic.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_h_comic(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(
@@ -483,34 +545,23 @@ PIPELINES: dict[str, PipelineSpec] = {
         single_after=(run_sync_h_comic, run_sync_gated_labels),
     ),
     # Tenrai, like anime minus AniList, for four things only: airing status,
-    # release date, episode count and the cover, then AniDB for whichever of
-    # them MAL left blank - all fill-only (_fill_hentai). Every run and the single-entry
-    # hook end in the hentai sync and the gated label sync, which keeps the
-    # label on.
+    # release date, episode count and the cover - all fill-only. Every run and
+    # the single-entry Replace end in the hentai sync and the gated label sync,
+    # which keeps the label on. The AniDB id is still extracted from its link,
+    # but nothing fetches from AniDB.
     "hentai": PipelineSpec(
         key="hentai", label="Hentai", model=Hentai,
         extract_id=apply_extract_hentai_ids,
-        # Two gates, as h-game's: an entry with only an AniDB link is queued
-        # while AniDB is enabled, and never while it is not.
         fill_eligible=lambda db, e: (
-            (e.mal_id is not None and has_missing_values_hentai(e))
-            or has_missing_values_hentai_anidb(e)
+            e.mal_id is not None and has_missing_values_hentai(e)
         ),
-        fill=_fill_hentai,
-        # Lifts a halt left by the previous run's AniDB error.
-        pre_run=lambda db: anidb.start_run(),
+        fill=lambda db, e: autofill_hentai_from_mal(e, db=db),
         fill_sleep=MAL_PAUSE,
-        # AniDB bans a client that keeps asking after an error, so the first
-        # error answer (a ban above all) ends the run here, with the rest
-        # reported as left for the next one.
-        budget=anidb.has_capacity,
         fill_after=(
             ("Syncing system options...", run_sync_hentai),
             ("Syncing gated labels...", run_sync_gated_labels),
         ),
-        replace_select=_linked(
-            Hentai, Hentai.mal_id, Hentai.mal_link, Hentai.anidb_id, Hentai.anidb_link
-        ),
+        replace_select=_linked(Hentai, Hentai.mal_id, Hentai.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_hentai(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(
@@ -529,8 +580,10 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_game_ids,
         fill_eligible=lambda db, e: (
             (e.igdb_id is not None and has_missing_values_game(e))
+            or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_h_game_dlsite(db, e)
+            or has_missing_values_hltb(db, e)
         ),
         fill=_fill_h_game,
         post_process=game_post_processing,
@@ -551,9 +604,6 @@ PIPELINES: dict[str, PipelineSpec] = {
             HGame.dlsite_link_tw,
         ),
         replace=lambda db, e, bulk: apply_single_replace_h_game(db, e, bulk=bulk),
-        save_replace=lambda db, e, bulk: apply_single_replace_h_game(
-            db, e, bulk=bulk, retry_hltb_misses=False
-        ),
         replace_sleep=STEAM_PAUSE,
         replace_after=(
             ("Syncing system options...", run_sync_game),

@@ -134,8 +134,8 @@ describe("AliasTab", () => {
           ...OPTIONS,
           {
             system_id: "opt-4",
-            category: "Genre Main",
-            value: "懸疑",
+            category: "Comic Imprint",
+            value: "Vertigo",
             scopes: [],
             usages: [],
             aliases: [],
@@ -146,11 +146,101 @@ describe("AliasTab", () => {
     );
     const select = screen.getByLabelText(/category/i);
     expect(within(select).queryByText("Game Genre")).toBeTruthy();
-    expect(within(select).queryByText("Genre Main")).toBeFalsy();
+    expect(within(select).queryByText("Comic Imprint")).toBeFalsy();
+  });
+
+  it("shows the server's refusal instead of a generic failure", async () => {
+    fetch.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: false,
+        status: 422,
+        json: () =>
+          Promise.resolve({
+            detail: [
+              {
+                msg: "Value error, Aliases 'RPG' and 'rpg' for igdb differ only in case. Keep one.",
+              },
+            ],
+          }),
+      }),
+    );
+    const showToast = vi.fn();
+    renderTab({ showToast });
+    selectOption("Game Genre", "opt-1");
+    fireEvent.click(screen.getByRole("button", { name: /save alias/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        "error",
+        "Aliases 'RPG' and 'rpg' for igdb differ only in case. Keep one.",
+      ),
+    );
   });
 
   it("cannot save before an option is chosen", () => {
     renderTab();
     expect(screen.getByRole("button", { name: /save alias/i })).toBeDisabled();
+  });
+});
+
+describe("AliasTab: blocked values", () => {
+  it("loads the blocks only when opened, and lists each with its types", async () => {
+    fetch.mockImplementation((url) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            String(url).includes("/api/aliases/blocked")
+              ? [{ id: 1, source: "mal", value: "Award Winning", media_types: ["anime"] }]
+              : {},
+          ),
+      }),
+    );
+    renderTab();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /blocked values/i }));
+    expect(await screen.findByText("Award Winning")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unblock Award Winning on anime" }),
+    ).toBeInTheDocument();
+  });
+
+  it("previews a block before sending it", async () => {
+    fetch.mockImplementation((url, opts) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            opts?.method === "POST"
+              ? {
+                  source: "mal",
+                  value: "Gore",
+                  media_types: ["anime"],
+                  tags_added: 0,
+                  tags_removed: 3,
+                  entries: 2,
+                  alias_changes: [],
+                }
+              : [],
+          ),
+      }),
+    );
+    renderTab();
+    fireEvent.click(screen.getByRole("button", { name: /blocked values/i }));
+    fireEvent.change(screen.getByLabelText("Block source"), { target: { value: "mal" } });
+    fireEvent.change(screen.getByLabelText("Block value"), { target: { value: "Gore" } });
+    const chips = screen.getByRole("group", { name: "Block media types" });
+    fireEvent.click(within(chips).getByRole("button", { name: "anime" }));
+    fireEvent.click(screen.getByRole("button", { name: "Block…" }));
+    expect(
+      await screen.findByText("3 tags an alias gave are removed from 2 entries."),
+    ).toBeInTheDocument();
+    const posted = fetch.mock.calls.filter(([, opts]) => opts?.method === "POST");
+    expect(JSON.parse(posted[0][1].body)).toEqual({
+      source: "mal",
+      value: "Gore",
+      media_types: ["anime"],
+      preview: true,
+    });
   });
 });

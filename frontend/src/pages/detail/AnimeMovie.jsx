@@ -42,6 +42,7 @@ import { focusStyle } from "../../lib/covers";
 import CastSection from "../../components/info/CastSection";
 import LazyImage from "../../components/ui/LazyImage";
 import { useViewScope } from "../../hooks/useViewScope";
+import { runAutofill } from "../../lib/enrich";
 
 const MY_RATINGS = ["S", "A+", "A", "B", "C", "D", "E", "F"];
 
@@ -109,13 +110,13 @@ export default function AnimeMovie() {
   async function handleAutofill() {
     setAutofilling(true);
     try {
-      const res = await fetch(
-        endpoints.dataControl.replaceSingle("anime-movie", system_id),
-        { method: "POST", credentials: "include" },
+      const result = await runAutofill("anime-movie", system_id);
+      if (result.status === "error") throw new Error(result.message);
+      // A warning: the entry saved, but a source failed - say which.
+      showToast(
+        result.status,
+        result.message || "Autofill completed",
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Autofill failed");
-      showToast("success", data.message || "Autofill completed");
       await invalidateMedia();
       await fetchMediaItem();
     } catch (e) {

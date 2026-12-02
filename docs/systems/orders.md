@@ -1,6 +1,6 @@
 # Orders
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 ## What this is for
 
@@ -15,7 +15,7 @@ Three tables, defined in `app/models/order.py`, plus the per-user `order_follow`
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `system_id` | UUID | PK | indexed |
-| `public_id` | Integer | no | Per-table sequence `order_list_public_id_seq`; the short id in `/order/<public_id>/<slug>`. `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction — see [../data-actions.md](../data-actions.md) |
+| `public_id` | Integer | no | Per-table sequence `order_list_public_id_seq`; the short id in `/order/<public_id>/<slug>`. `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction — see [../external-sources/google-sheets.md](../external-sources/google-sheets.md) |
 | `franchise_id` | UUID | yes | FK `franchise.system_id`, ON DELETE CASCADE, indexed |
 | `collection_id` | UUID | yes | FK `collection.system_id`, ON DELETE CASCADE, indexed |
 | `series_id` | UUID | yes | FK `series.system_id`, ON DELETE CASCADE, indexed |
@@ -235,8 +235,8 @@ Whether a step is out is `released` on every step, computed once per read by `is
 | anime, tv-show, cartoon, hentai | `airing_status` | `Not Yet Aired` |
 | movie, anime-movie | `release_status` | `Not Released` |
 | game, h-game | `release_status` | `Unreleased` (`Early Access` is playable, so it is out) |
-| manga, book | `serialization_status` | `未出` |
-| comic, h-comic | `serialization_status` | none: a set status always means out |
+| manga, book, h-comic | `serialization_status` | `未出` |
+| comic | `serialization_status` | none: a set status always means out |
 
 With no status, the entry is unreleased when its primary release date (`RELEASE_PRIORITY`) lies after today, a partial date counting from the first of its period; an undated entry with no status counts as out. A missing entry's step has `released: null`.
 

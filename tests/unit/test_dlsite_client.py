@@ -46,13 +46,15 @@ class TestFetchProduct:
         assert seen["workno"] == "RJ173356"
         assert seen["timeout"]
 
-    def test_an_unknown_id_is_an_empty_list_and_a_none(self, monkeypatch):
+    def test_an_unknown_id_is_an_empty_list_and_no_such_record(self, monkeypatch):
         monkeypatch.setattr(dlsite.requests, "get", lambda url, **k: FakeResponse(200, []))
-        assert dlsite.fetch_dlsite_product("RJ999999999") is None
+        with pytest.raises(dlsite.RecordNotFound):
+            dlsite.fetch_dlsite_product("RJ999999999")
 
-    def test_a_404_is_a_none(self, monkeypatch):
+    def test_a_404_is_no_such_record(self, monkeypatch):
         monkeypatch.setattr(dlsite.requests, "get", lambda url, **k: FakeResponse(404))
-        assert dlsite.fetch_dlsite_product("RJ173356") is None
+        with pytest.raises(dlsite.RecordNotFound):
+            dlsite.fetch_dlsite_product("RJ173356")
 
     def test_a_server_error_is_a_none_without_retrying(self, monkeypatch):
         calls = []

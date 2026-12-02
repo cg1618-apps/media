@@ -5,10 +5,10 @@ per-type facts (model, schemas, name fields, filters, and the domain/pipeline
 callables) that the router factory (`app/routers/_factory.py`) turns into a
 full CRUD router.
 
-Anime and anime movie differ from the six regular types only in the hooks they
-declare: anime runs a synchronous autofill + ep_previous derivation before
-commit (`pre_commit_hook`) instead of a post-commit `write_hook`, and anime
-movie has no series and no hook at all.
+A save fetches nothing from an external source: the Add and Modify pages call
+the single-entry Replace route (the Autofill button) after it. Anime runs its
+local derivations and ep_previous before commit (`pre_commit_hook`), and anime
+movie has no series.
 """
 
 from dataclasses import dataclass
@@ -76,18 +76,6 @@ from app.services.domain.sources import (
     exclusive_source_writer,
     media_sources_writer,
 )
-from app.services.pipelines import (
-    execute_replace_single_book,
-    execute_replace_single_cartoon,
-    execute_replace_single_h_comic,
-    execute_replace_single_hentai,
-    execute_replace_single_manga,
-    execute_replace_single_movie,
-    execute_replace_single_tv_show,
-    execute_save_replace_comic,
-    execute_save_replace_game,
-    execute_save_replace_h_game,
-)
 
 
 @dataclass(frozen=True)
@@ -122,7 +110,6 @@ class MediaTypeSpec:
     # though Mark completed had been pressed. None for a type with no counter
     # (movies, games, h-games), which a PATCH never finishes.
     progress_counter: Optional[Callable] = None
-    write_hook: Optional[Callable] = None   # async (db, id_str, action_type, log_action), after commit
     pre_commit_hook: Optional[Callable] = None  # (db, entry) inside the create/update transaction
     # (db, entry, viewer) -> None, on CREATE only, inside its transaction and
     # after the flush that writes the `media` row, so rows pointing at it may
@@ -282,7 +269,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         resolve_hierarchy=resolve_movie_parent_hierarchy,
         mark_completed=mark_movie_catalog,
         mark_completed_list=mark_movie_list,
-        write_hook=execute_replace_single_movie,
         nested_collections={"sources": media_sources_writer("movie")},
     ),
     "tv_show": MediaTypeSpec(
@@ -302,7 +288,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_tv_catalog,
         mark_completed_list=mark_tv_list,
         progress_counter=episode_counter,
-        write_hook=execute_replace_single_tv_show,
         nested_collections={"sources": media_sources_writer("tv-show")},
     ),
     "cartoon": MediaTypeSpec(
@@ -322,7 +307,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_tv_catalog,
         mark_completed_list=mark_tv_list,
         progress_counter=episode_counter,
-        write_hook=execute_replace_single_cartoon,
         nested_collections={"sources": media_sources_writer("cartoon")},
     ),
     "manga": MediaTypeSpec(
@@ -343,7 +327,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_reading_catalog,
         mark_completed_list=mark_reading_list,
         progress_counter=chapter_counter,
-        write_hook=execute_replace_single_manga,
         nested_collections={"sources": media_sources_writer("manga")},
     ),
     "book": MediaTypeSpec(
@@ -364,7 +347,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_book_catalog,
         mark_completed_list=mark_book_list,
         progress_counter=chapter_counter,
-        write_hook=execute_replace_single_book,
         nested_collections={
             "units": write_book_units,
             "sources": media_sources_writer("book"),
@@ -389,7 +371,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_comic_catalog,
         mark_completed_list=mark_comic_list,
         progress_counter=issue_counter,
-        write_hook=execute_save_replace_comic,
         nested_collections={"sources": media_sources_writer("comic")},
     ),
     "game": MediaTypeSpec(
@@ -410,10 +391,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_game_catalog,
         mark_completed_list=mark_game_list,
         extra_filters=_game_ownership,
-        # The single Replace - IGDB, then Steam - so a pasted link is filled
-        # on save, as every other type's write hook fetches its source - in
-        # its save form, which does not re-search a HowLongToBeat miss.
-        write_hook=execute_save_replace_game,
         nested_collections={
             "copies": write_game_copies,
             "sources": media_sources_writer("game"),
@@ -443,9 +420,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_h_comic_catalog,
         mark_completed_list=mark_h_comic_list,
         progress_counter=h_comic_counter,
-        # Fetches nothing: there is no external API. It re-runs the h-comic
-        # sync, which is the net under the two hooks below.
-        write_hook=execute_replace_single_h_comic,
         nested_collections={
             "sources": media_sources_writer("h-comic"),
             # Not a collection: a column whose write must see the stored
@@ -484,10 +458,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_tv_catalog,
         mark_completed_list=mark_tv_list,
         progress_counter=episode_counter,
-        # The Tenrai fetch (airing status, release date, episode count, cover;
-        # fill-only),
-        # then the hentai and gated-label syncs - the net under the hook below.
-        write_hook=execute_replace_single_hentai,
         nested_collections={"sources": media_sources_writer("hentai")},
         # Called on create, update AND the tracker PATCH: validates the hentai
         # vocabularies (PATCH has no schema) and keeps the `hentai` label on
@@ -518,9 +488,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_game_catalog,
         mark_completed_list=mark_game_list,
         extra_filters=_ownership_filter(models.HGame),
-        # Game's Replace (IGDB, then Steam), then the h-game sync - in its
-        # save form, as game's.
-        write_hook=execute_save_replace_h_game,
         nested_collections={
             "copies": write_game_copies,
             "sources": media_sources_writer("h-game"),

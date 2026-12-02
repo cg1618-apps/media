@@ -261,6 +261,8 @@ describe("NAV_SECTIONS", () => {
       undefined,
       "/needs-work",
       "/request-inbox",
+      undefined,
+      "/alias-review",
     ]);
     expect(sectionRequirement(system)).toBe("manage.pipelines");
 
@@ -772,6 +774,8 @@ describe("the header's tab grouping", () => {
       "---",
       "待補充",
       "Inbox",
+      "---",
+      "Alias Review",
     ]);
     // The rule asks the rows' key, so a viewer without it sees no stray rule.
     expect(items.find((i) => i.divider).requires).toBe("manage.requests");
@@ -1090,5 +1094,25 @@ describe("the Guide link", () => {
     expect(activeSectionKey("/guide")).toBe("guide");
     expect(activeItem("/guide").section).toBe(guide());
     expect(activeSectionKey("/guided")).toBeNull();
+  });
+});
+
+describe("the Alias Review row", () => {
+  it("asks manage.options and carries the pending badge", () => {
+    const items = sectionItems(NAV_SECTIONS.find((s) => s.key === "system"));
+    const review = items.find((i) => i.to === "/alias-review");
+    expect(review.requires).toBe("manage.options");
+    expect(review.badge).toBe("aliasPending");
+  });
+
+  it("is drawn for a holder of both keys and not for pipelines alone", () => {
+    const both = (p) => p === "manage.pipelines" || p === "manage.options";
+    const pipelinesOnly = (p) => p === "manage.pipelines";
+    const drawn = (has) =>
+      sectionItems(visibleSections(NAV_SECTIONS, has).find((s) => s.key === "system")).map(
+        (i) => i.to,
+      );
+    expect(drawn(both)).toContain("/alias-review");
+    expect(drawn(pipelinesOnly)).not.toContain("/alias-review");
   });
 });

@@ -9,7 +9,6 @@ from typing import Optional
 
 from sqlalchemy.orm import Session, selectinload
 
-from app.config import settings
 from app.database import get_taipei_now
 from app.models import (
     Anime,
@@ -36,23 +35,6 @@ from app.models import (
 from app.services.domain import (
     anime_movie_post_processing,
     anime_post_processing,
-    autofill_anime_from_mal,
-    autofill_anime_movie_from_mal,
-    autofill_book_from_mal,
-    autofill_cartoon_from_imdb,
-    autofill_comic_from_comicvine,
-    autofill_cover_from_steam,
-    autofill_cover_from_steam_header,
-    autofill_game_cover_from_igdb,
-    autofill_game_from_igdb,
-    autofill_h_comic_from_ehentai,
-    autofill_h_comic_from_mal,
-    autofill_h_game_from_dlsite,
-    autofill_hentai_from_anidb,
-    autofill_hentai_from_mal,
-    autofill_manga_from_mal,
-    autofill_movie_from_imdb,
-    autofill_tv_show_from_imdb,
     cartoon_post_processing,
     create_missing_seasonal,
     derive_book_catalog,
@@ -65,6 +47,10 @@ from app.services.domain import (
 )
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
+from app.services.domain.covers import download_missing_cover, has_cover_source
+from app.services.domain.entries_without_franchise import (
+    find_entries_without_franchise,
+)
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
@@ -81,9 +67,6 @@ from app.services.integrations.image_manager import (
     list_all_cover_images,
 )
 from app.utils.data_control_utils import log_data_control, log_run
-from app.utils.dlsite_utils import dlsite_product_id_for
-from app.utils.ehentai_utils import ehentai_gallery_key_for
-from app.utils.tenrai_utils import ALLOWED_AIRING_TYPES
 
 # Every table that owns a stored image, as (owner_type, model, column). The
 # owner_type is the folder its images live in - see image_manager.cover_key.
@@ -367,10 +350,27 @@ def bulk_delete_orphaned_cover_images(db: Session) -> dict:
     return {"status": "success", "deleted_count": len(orphaned)}
 
 
+# Every media table with a downloadable cover, and its owner type.
+_COVER_MODELS = (
+    (Anime, "anime"),
+    (AnimeMovies, "anime-movie"),
+    (Movies, "movie"),
+    (TVShows, "tv-show"),
+    (Cartoon, "cartoon"),
+    (Manga, "manga"),
+    (Book, "book"),
+    (Comic, "comic"),
+    (Game, "game"),
+    (HComic, "h-comic"),
+    (Hentai, "hentai"),
+    (HGame, "h-game"),
+)
+
+
 def bulk_download_missing_covers(
     db: Session, system_ids: Optional[list[str]] = None
 ) -> dict:
-    # Rows whose cover is an UPLOAD are skipped: re-fetching from MAL would
+    # Rows whose cover is an UPLOAD are skipped: re-fetching from a source would
     # null a reference to a file no external API can supply. Uploaded images
     # deliberately do not travel through Backup or Pull, so a missing file is
     # the normal state on the other machine, not a repairable one.
@@ -407,139 +407,19 @@ def bulk_download_missing_covers(
             result.append(e)
         return result
 
-    anime_query = db.query(Anime).join(Anime.media_row).filter(Media.cover_image_file.isnot(None))
-    for anime in _collect(anime_query, Anime, "anime"):
-        total += 1
-        if anime.airing_type in ALLOWED_AIRING_TYPES:
-            anime.cover_image_file = None
-            autofill_anime_from_mal(anime, force_replace_ratings=False, db=db)
-            if anime.cover_image_file:
+    # Cover only: each type's sources in its Fill cover order
+    # (app/services/domain/covers.py), and nothing but the cover written. An
+    # entry with no id any of them reads is counted and skipped.
+    for model, owner_type in _COVER_MODELS:
+        query = db.query(model).join(model.media_row).filter(Media.cover_image_file.isnot(None))
+        for entry in _collect(query, model, owner_type):
+            total += 1
+            if not has_cover_source(owner_type, entry):
+                skipped += 1
+                continue
+            entry.cover_image_file = None
+            if download_missing_cover(owner_type, entry):
                 downloaded += 1
-        else:
-            skipped += 1
-
-    am_query = db.query(AnimeMovies).join(AnimeMovies.media_row).filter(Media.cover_image_file.isnot(None))
-    for am in _collect(am_query, AnimeMovies, "anime-movie"):
-        total += 1
-        am.cover_image_file = None
-        autofill_anime_movie_from_mal(am, force_replace_ratings=False, db=db)
-        if am.cover_image_file:
-            downloaded += 1
-
-    movie_query = db.query(Movies).join(Movies.media_row).filter(Media.cover_image_file.isnot(None))
-    for movie in _collect(movie_query, Movies, "movie"):
-        total += 1
-        movie.cover_image_file = None
-        autofill_movie_from_imdb(movie, db)
-        if movie.cover_image_file:
-            downloaded += 1
-
-    tv_query = db.query(TVShows).join(TVShows.media_row).filter(Media.cover_image_file.isnot(None))
-    for tv in _collect(tv_query, TVShows, "tv-show"):
-        total += 1
-        tv.cover_image_file = None
-        autofill_tv_show_from_imdb(tv, db)
-        if tv.cover_image_file:
-            downloaded += 1
-
-    cartoon_query = db.query(Cartoon).join(Cartoon.media_row).filter(Media.cover_image_file.isnot(None))
-    for cartoon in _collect(cartoon_query, Cartoon, "cartoon"):
-        total += 1
-        cartoon.cover_image_file = None
-        autofill_cartoon_from_imdb(cartoon, db)
-        if cartoon.cover_image_file:
-            downloaded += 1
-
-    manga_query = db.query(Manga).join(Manga.media_row).filter(Media.cover_image_file.isnot(None))
-    for manga in _collect(manga_query, Manga, "manga"):
-        total += 1
-        manga.cover_image_file = None
-        autofill_manga_from_mal(manga, force_replace_ratings=False, db=db)
-        if manga.cover_image_file:
-            downloaded += 1
-
-    book_query = db.query(Book).join(Book.media_row).filter(Media.cover_image_file.isnot(None))
-    for book in _collect(book_query, Book, "book"):
-        total += 1
-        if book.mal_link:
-            book.cover_image_file = None
-            autofill_book_from_mal(book, force_replace_ratings=False, db=db)
-            if book.cover_image_file:
-                downloaded += 1
-        else:
-            skipped += 1
-
-    comic_query = db.query(Comic).join(Comic.media_row).filter(Media.cover_image_file.isnot(None))
-    for comic in _collect(comic_query, Comic, "comic"):
-        total += 1
-        if comic.comicvine_id:
-            comic.cover_image_file = None
-            autofill_comic_from_comicvine(comic, db)
-            if comic.cover_image_file:
-                downloaded += 1
-        else:
-            skipped += 1
-
-    # The game fill's cover order: IGDB, then Steam's library capsule, then
-    # Steam's header image, each only while the cover is still empty.
-    game_query = db.query(Game).join(Game.media_row).filter(Media.cover_image_file.isnot(None))
-    for game in _collect(game_query, Game, "game"):
-        total += 1
-        if game.igdb_id or game.steam_appid:
-            game.cover_image_file = None
-            autofill_game_from_igdb(game, db)
-            autofill_cover_from_steam(game)
-            autofill_cover_from_steam_header(game)
-            if game.cover_image_file:
-                downloaded += 1
-        else:
-            skipped += 1
-
-    # The h-comic fill's cover order: Tenrai's manga record, then E-Hentai
-    # while the cover is still empty. One with neither source is counted and
-    # skipped.
-    h_comic_query = db.query(HComic).join(HComic.media_row).filter(Media.cover_image_file.isnot(None))
-    for hc in _collect(h_comic_query, HComic, "h-comic"):
-        total += 1
-        if not hc.mal_id and not ehentai_gallery_key_for(hc):
-            skipped += 1
-            continue
-        hc.cover_image_file = None
-        autofill_h_comic_from_mal(hc, db=db)
-        autofill_h_comic_from_ehentai(hc, db)
-        if hc.cover_image_file:
-            downloaded += 1
-    # Hentai's fill order: Tenrai, then AniDB while the cover is still empty.
-    # One with neither a MAL id nor an AniDB id (with AniDB enabled) is
-    # counted and skipped.
-    hentai_query = db.query(Hentai).join(Hentai.media_row).filter(Media.cover_image_file.isnot(None))
-    for he in _collect(hentai_query, Hentai, "hentai"):
-        total += 1
-        if not he.mal_id and not (he.anidb_id and settings.anidb_enabled):
-            skipped += 1
-            continue
-        he.cover_image_file = None
-        autofill_hentai_from_mal(he, db=db)
-        autofill_hentai_from_anidb(he, db=db)
-        if he.cover_image_file:
-            downloaded += 1
-
-    # The h-game fill's cover order: DLsite, then Steam's library capsule,
-    # then IGDB, then Steam's header image. Each source writes only while the
-    # cover is still empty.
-    h_game_query = db.query(HGame).join(HGame.media_row).filter(Media.cover_image_file.isnot(None))
-    for h_game in _collect(h_game_query, HGame, "h-game"):
-        total += 1
-        if dlsite_product_id_for(h_game) or h_game.steam_appid or h_game.igdb_id:
-            h_game.cover_image_file = None
-            autofill_h_game_from_dlsite(h_game, db)
-            autofill_cover_from_steam(h_game)
-            autofill_game_cover_from_igdb(h_game)
-            autofill_cover_from_steam_header(h_game)
-            if h_game.cover_image_file:
-                downloaded += 1
-        else:
-            skipped += 1
 
     if total:
         db.commit()
@@ -848,12 +728,18 @@ def run_seed_sequel_relations(db: Session) -> dict:
     return counts
 
 
-def run_calculate_all(db: Session) -> dict:
+def run_calculate_all(db: Session, viewer=None) -> dict:
     """
     Every derivation, in order, each a step with its own log row under the
     Calculate All run's row - the way Fill All's types are - so a failure
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
+
+    The report ends with how many entries are without a franchise
+    (`entries_without_franchise`), counted after the steps and scoped to
+    `viewer` the way the Control Center check of that name is, so the two
+    agree for the session that reads them; None counts every type. It is a
+    report, not a step: nothing is derived from it and it logs no row.
     """
     started_at = get_taipei_now()
     child_ids: list[int | None] = []
@@ -926,8 +812,16 @@ def run_calculate_all(db: Session) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
+    without_franchise = find_entries_without_franchise(db, viewer)["count"]
+    if without_franchise:
+        message += (
+            f" {without_franchise} "
+            f"entr{'y' if without_franchise == 1 else 'ies'} without a franchise"
+            " - see Entries Without a Franchise."
+        )
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
+        "entries_without_franchise": without_franchise,
     }

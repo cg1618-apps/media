@@ -1,11 +1,16 @@
 // Frontend: what a pick in an Add tab's external search writes into the form.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   blankOnlyPatch,
   externalPickPatch,
+  pickConflict,
+  makeEntityMalPick,
   makeExternalPick,
+  makeIgdbPick,
   makeMalPick,
+  personNamesTaken,
+  westernName,
   makeTmdbPick,
   toIntId,
   toStringId,
@@ -49,15 +54,61 @@ describe("externalPickPatch", () => {
     });
   });
 
-  it("overwrites the id and link but never a name the admin typed", () => {
+  it("never writes a name the admin typed", () => {
     const patch = externalPickPatch(
-      { mal_id: 1, mal_link: "https://old", anime_name_roman: "Frieren" },
+      { mal_id: "", mal_link: "", anime_name_roman: "Frieren" },
       FRIEREN,
       MAL_SPEC,
     );
-    expect(patch.mal_id).toBe(52991);
-    expect(patch.mal_link).toBe(FRIEREN.link);
-    expect(patch).not.toHaveProperty("anime_name_roman");
+    expect(patch).toEqual({ mal_id: 52991, mal_link: FRIEREN.link });
+  });
+
+  it("writes nothing - id, link or name - over a different id", () => {
+    const form = { mal_id: 1, mal_link: "", anime_name_roman: "" };
+    expect(externalPickPatch(form, FRIEREN, MAL_SPEC)).toEqual({});
+    expect(pickConflict(form, FRIEREN, MAL_SPEC)).toBe("1");
+  });
+
+  it("writes nothing over a different link, even with the id blank", () => {
+    const form = { mal_id: "", mal_link: "https://myanimelist.net/anime/1", anime_name_roman: "" };
+    expect(externalPickPatch(form, FRIEREN, MAL_SPEC)).toEqual({});
+    expect(pickConflict(form, FRIEREN, MAL_SPEC)).toBe("https://myanimelist.net/anime/1");
+  });
+
+  // The mirror of the two above: the same record already held is no conflict,
+  // and the blank half is filled.
+  it("fills a blank link when the id already matches the pick", () => {
+    const form = { mal_id: 52991, mal_link: "", anime_name_roman: "Frieren" };
+    expect(pickConflict(form, FRIEREN, MAL_SPEC)).toBeNull();
+    expect(externalPickPatch(form, FRIEREN, MAL_SPEC)).toEqual({ mal_link: FRIEREN.link });
+  });
+
+  it("fills a blank id when the link already matches the pick, slug and all", () => {
+    const form = {
+      mal_id: "",
+      mal_link: "https://myanimelist.net/anime/52991/Sousou_no_Frieren/",
+      anime_name_roman: "",
+    };
+    expect(pickConflict(form, FRIEREN, MAL_SPEC)).toBeNull();
+    expect(externalPickPatch(form, FRIEREN, MAL_SPEC)).toEqual({
+      mal_id: 52991,
+      anime_name_roman: "Sousou no Frieren",
+    });
+  });
+
+  it("writes nothing but a blank name when the form holds the same record", () => {
+    const form = { mal_id: 52991, mal_link: FRIEREN.link, anime_name_roman: "" };
+    expect(externalPickPatch(form, FRIEREN, MAL_SPEC)).toEqual({
+      anime_name_roman: "Sousou no Frieren",
+    });
+  });
+
+  it("refuses a link-only form already linked elsewhere - a person", () => {
+    const spec = { linkField: "mal_link", nameField: "name_jp", nameOf: (r) => r.title_alt };
+    const pick = { external_id: "185", link: "https://myanimelist.net/people/185", title: "Hanazawa, Kana", title_alt: "花澤香菜" };
+    const form = { mal_link: "https://myanimelist.net/people/9", name_jp: "" };
+    expect(externalPickPatch(form, pick, spec)).toEqual({});
+    expect(pickConflict(form, pick, spec)).toBe("https://myanimelist.net/people/9");
   });
 
   it("keeps a string id as a string (Open Library, IMDb)", () => {
@@ -101,6 +152,20 @@ describe("makeExternalPick", () => {
       other: 1,
     });
     expect(showToast).toHaveBeenCalledWith("success", "Linked to MAL: Sousou no Frieren");
+  });
+
+  it("leaves a form linked elsewhere alone and says how to link another", () => {
+    const showToast = vi.fn();
+    const form = { mal_id: 1, mal_link: "https://myanimelist.net/anime/1", anime_name_roman: "" };
+    const { setter, read } = applyTo(form);
+
+    makeExternalPick(setter, showToast, MAL_SPEC)(FRIEREN);
+
+    expect(read()).toEqual(form);
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      "Already linked to MAL 1 - clear it first to link another.",
+    );
   });
 });
 
@@ -167,6 +232,46 @@ describe("makeTmdbPick", () => {
       name_en: "Keanu Reeves",
       name_jp: "キアヌ",
     });
+  });
+
+  it("leaves a form holding a different IMDb id alone and says so", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({ imdb_id: "tt0133093", imdb_link: "https://www.imdb.com/title/tt0133093/" }),
+    });
+    const showToast = vi.fn();
+    const form = { imdb_id: "tt0000001", imdb_link: "", movie_name_en: "" };
+    const { setter, read } = applyTo(form);
+
+    await makeTmdbPick(setter, showToast, { resolveUrl, nameField: "movie_name_en" })(MATRIX);
+
+    expect(read()).toEqual(form);
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      "Already linked to IMDb tt0000001 - clear it first to link another.",
+    );
+  });
+
+  it("fills the blank link when the form already holds the resolved IMDb id", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({ imdb_id: "tt0133093", imdb_link: "https://www.imdb.com/title/tt0133093/" }),
+    });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo({ imdb_id: "tt0133093", imdb_link: "", movie_name_en: "Matrix" });
+
+    await makeTmdbPick(setter, showToast, { resolveUrl, nameField: "movie_name_en" })(MATRIX);
+
+    expect(read()).toEqual({
+      imdb_id: "tt0133093",
+      imdb_link: "https://www.imdb.com/title/tt0133093/",
+      movie_name_en: "Matrix",
+    });
+    expect(showToast).toHaveBeenCalledWith("success", expect.stringMatching(/^Linked to TMDB/));
   });
 
   it("writes nothing on a 404 and shows its detail as an error", async () => {
@@ -241,6 +346,9 @@ describe("blankOnlyPatch", () => {
     expect(
       blankOnlyPatch({ ...defaults, release_type: "ONA" }, { release_type: "Cinema" }, defaults),
     ).toEqual({});
+    expect(blankOnlyPatch({ ...defaults }, { release_type: "Other" }, defaults)).toEqual({
+      release_type: "Other",
+    });
   });
 
   it("never writes a blank prefill value", () => {
@@ -354,6 +462,21 @@ describe("makeMalPick", () => {
     );
   });
 
+  it("does nothing - no prefill fetched - when the form holds a different MAL id", async () => {
+    const showToast = vi.fn();
+    const form = { ...blank(), mal_id: 1, mal_link: "https://myanimelist.net/anime/1" };
+    const { setter, read } = applyTo(form);
+
+    await makeMalPick(setter, showToast, { nameField: "anime_name_roman", prefillUrl })(FRIEREN);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(read()).toEqual(form);
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      "Already linked to MAL 1 - clear it first to link another.",
+    );
+  });
+
   it("says so when every field was already filled", async () => {
     answer({ studio: "Madhouse" });
     const showToast = vi.fn();
@@ -364,6 +487,217 @@ describe("makeMalPick", () => {
     expect(showToast).toHaveBeenCalledWith(
       "success",
       "Linked to MAL: Sousou no Frieren (no blank field to fill)",
+    );
+  });
+});
+
+
+describe("westernName", () => {
+  it("turns MAL's family-first name around", () => {
+    expect(westernName("Hanazawa, Kana")).toBe("Kana Hanazawa");
+  });
+  it.each(["Kana", "Lee, Jr., John", ""])("leaves %j as MAL wrote it", (name) => {
+    expect(westernName(name)).toBe(name);
+  });
+});
+
+describe("makeEntityMalPick", () => {
+  const KANA = {
+    external_id: "185",
+    link: "https://myanimelist.net/people/185",
+    title: "Hanazawa, Kana",
+    title_alt: "花澤香菜",
+  };
+
+  it("fills the link, the JP name and a blank EN name in western order", async () => {
+    const showToast = vi.fn();
+    const { setter, read } = applyTo({ mal_link: "", name_en: "", name_jp: "" });
+    await makeEntityMalPick(setter, showToast)(KANA);
+    expect(read()).toMatchObject({
+      mal_link: KANA.link,
+      name_jp: "花澤香菜",
+      name_en: "Kana Hanazawa",
+    });
+    expect(showToast).toHaveBeenCalledWith("success", "Linked to MAL: Hanazawa, Kana");
+  });
+
+  it("keeps a typed EN name", async () => {
+    const { setter, read } = applyTo({ mal_link: "", name_en: "Kana", name_jp: "" });
+    await makeEntityMalPick(setter, vi.fn())(KANA);
+    expect(read().name_en).toBe("Kana");
+  });
+
+  it("skips the EN name with a warning when the four names are taken", async () => {
+    const showToast = vi.fn();
+    const takenBy = vi.fn(async (form) => form.name_en === "Kana Hanazawa");
+    const { setter, read } = applyTo({ mal_link: "", name_en: "", name_jp: "" });
+    await makeEntityMalPick(setter, showToast, { takenBy })(KANA);
+    expect(read().name_en).toBe("");
+    expect(read().name_jp).toBe("花澤香菜");
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      expect.stringContaining('"Kana Hanazawa" was not filled'),
+    );
+  });
+});
+
+describe("personNamesTaken", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const people = [{ name_en: "Kana Hanazawa", name_cn: null, name_jp: "花澤香菜", name_alt: null }];
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(people) })),
+    );
+  });
+
+  it("is true when another person holds all four names", async () => {
+    await expect(
+      personNamesTaken({ name_en: "Kana Hanazawa", name_cn: "", name_jp: "花澤香菜", name_alt: " " }),
+    ).resolves.toBe(true);
+  });
+
+  it("is false when any one of the four differs", async () => {
+    await expect(
+      personNamesTaken({ name_en: "Kana Hanazawa", name_cn: "花澤香菜", name_jp: "花澤香菜" }),
+    ).resolves.toBe(false);
+  });
+});
+
+describe("makeIgdbPick", () => {
+  const namesUrl = (id) => `/api/game/igdb-names/${id}`;
+  const WITCHER = {
+    external_id: "1942",
+    link: "https://www.igdb.com/games/the-witcher-3-wild-hunt",
+    title: "The Witcher 3: Wild Hunt",
+  };
+  const spec = {
+    namesUrl,
+    nameField: "game_name_en",
+    cnField: "game_name_cn",
+    jpField: "game_name_jp",
+  };
+  const blank = () => ({
+    igdb_id: "",
+    igdb_link: "",
+    game_name_en: "",
+    game_name_cn: "",
+    game_name_jp: "",
+  });
+
+  function answer(body, { ok = true, status = 200 } = {}) {
+    global.fetch.mockResolvedValue({ ok, status, json: () => Promise.resolve(body) });
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("links, then fills the blank CN and JP names and says which", async () => {
+    answer({ name_cn: "巫師3：狂獵", name_jp: "ウィッチャー3 ワイルドハント" });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/game/igdb-names/1942",
+      expect.objectContaining({ credentials: "include" }),
+    );
+    expect(read()).toEqual({
+      igdb_id: 1942,
+      igdb_link: WITCHER.link,
+      game_name_en: "The Witcher 3: Wild Hunt",
+      game_name_cn: "巫師3：狂獵",
+      game_name_jp: "ウィッチャー3 ワイルドハント",
+    });
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (CN and JP names filled)",
+    );
+  });
+
+  it("keeps a name the admin typed and fills only the other", async () => {
+    answer({ name_cn: "巫師3：狂獵", name_jp: "ウィッチャー3" });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo({ ...blank(), game_name_cn: "巫師3" });
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().game_name_cn).toBe("巫師3");
+    expect(read().game_name_jp).toBe("ウィッチャー3");
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (JP name filled)",
+    );
+  });
+
+  it("says so when IGDB has neither name", async () => {
+    answer({ name_cn: null, name_jp: null });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().game_name_cn).toBe("");
+    expect(read().game_name_jp).toBe("");
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Linked to IGDB: The Witcher 3: Wild Hunt (no CN or JP name filled)",
+    );
+  });
+
+  it("keeps the link when the names fail to load", async () => {
+    answer({ detail: "IGDB could not be reached." }, { ok: false, status: 502 });
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(read().igdb_id).toBe(1942);
+    expect(read().game_name_cn).toBe("");
+    expect(showToast).toHaveBeenCalledWith(
+      "error",
+      "Linked to IGDB: The Witcher 3: Wild Hunt, but its CN and JP names could not be loaded. IGDB could not be reached.",
+    );
+  });
+
+  it("drops names that arrive after the admin picked another game", async () => {
+    let resolveFetch;
+    global.fetch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    const showToast = vi.fn();
+    const { setter, read } = applyTo(blank());
+
+    const pending = makeIgdbPick(setter, showToast, spec)(WITCHER);
+    setter((form) => ({ ...form, igdb_id: 7, igdb_link: "https://www.igdb.com/games/other" }));
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ name_cn: "巫師3：狂獵", name_jp: "x" }),
+    });
+    await pending;
+
+    expect(read().game_name_cn).toBe("");
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing when the form is linked to another IGDB game", async () => {
+    const showToast = vi.fn();
+    const form = { ...blank(), igdb_id: 7, igdb_link: "https://www.igdb.com/games/other" };
+    const { setter, read } = applyTo(form);
+
+    await makeIgdbPick(setter, showToast, spec)(WITCHER);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(read()).toEqual(form);
+    expect(showToast).toHaveBeenCalledWith(
+      "warning",
+      "Already linked to IGDB 7 - clear it first to link another.",
     );
   });
 });

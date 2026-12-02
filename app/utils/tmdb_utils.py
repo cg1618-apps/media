@@ -128,3 +128,50 @@ def map_tmdb_to_cartoon_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "_season_air_date": raw_data.get("air_date"),
         "_episodes": episodes,
     }
+
+
+def map_tmdb_movie_to_entry_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    A TMDB movie record for an entry that has one release date and a
+    runtime rather than a movie's length - a Movie cartoon, or a Special
+    (cartoon or TV show) that TMDB calls a movie.
+    """
+    return {
+        "release_date": _convert_tmdb_date(raw_data.get("release_date")),
+        "runtime_min": raw_data.get("runtime") or None,
+        "cover_image_url": _build_poster_url(raw_data.get("poster_path")),
+    }
+
+
+def map_tmdb_episode_to_entry_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    A Special that TMDB calls an episode: the episode's air date and its
+    runtime when TMDB has one, and the cover is its show's portrait poster
+    (fetch_tmdb_data puts the show under `_show`) - the episode's own image
+    is a landscape still, which the covers are not.
+    """
+    show = raw_data.get("_show") or {}
+    return {
+        "release_date": _convert_tmdb_date(raw_data.get("air_date")),
+        "runtime_min": raw_data.get("runtime") or None,
+        "cover_image_url": _build_poster_url(show.get("poster_path")),
+    }
+
+
+def map_tmdb_source_values(raw_data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """
+    TMDB's genres for a title, as the source values the alias layer records
+    (app/services/domain/aliases.py): `genres[].name` of the movie or the
+    show - for an episode, of its show (`_show`), since an episode carries
+    none of its own. TMDB has no themes.
+    """
+    genres = raw_data.get("genres")
+    if genres is None:
+        genres = (raw_data.get("_show") or {}).get("genres")
+    return {
+        "genre": [
+            g["name"].strip()
+            for g in genres or []
+            if isinstance(g, dict) and (g.get("name") or "").strip()
+        ]
+    }

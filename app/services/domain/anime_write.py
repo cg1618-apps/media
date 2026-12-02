@@ -1,11 +1,12 @@
 """
 What an anime create/update does before its row is committed.
 
-Anime is the one type whose write path is synchronous and internal: the
-Tenrai autofill runs inside the request (ratings never forced), ep_previous
-is re-derived for the affected franchise/series, and any seasonal bucket the
-row now needs is created. The regular types instead run a post-commit write
-hook (see registry.py `write_hook`).
+Everything here is derived from the row itself; nothing is fetched. The MAL
+and AniList fetch is the Autofill route's (the single-entry Replace), which
+the Add and Modify pages call after the save. Before the commit: the MAL id
+from its link, anime_post_processing (episode clamp, Bahamut verdict, season
+from the release month and the title, Season 1), ep_previous for the entry's
+franchise/series, and any seasonal bucket the row now needs.
 """
 
 import logging
@@ -13,14 +14,14 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.services.domain.derivation import derive_ep_previous_anime
-from app.services.domain.post_processing import apply_single_replace_anime
+from app.services.domain.post_processing import apply_local_derivations_anime
 from app.services.domain.seasonal import create_missing_seasonal
 
 logger = logging.getLogger(__name__)
 
 
 def prepare_anime_write(db: Session, anime) -> None:
-    apply_single_replace_anime(db, anime, force_replace_ratings=False)
+    apply_local_derivations_anime(db, anime)
     db.flush()
     derive_ep_previous_anime(db, anime.franchise_id, anime.series_id)
     db.flush()

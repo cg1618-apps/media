@@ -90,10 +90,17 @@ class RateLimitExceeded(Exception):
     pass
 
 
-def _request(path: str, context: str) -> Optional[Any]:
+class RecordNotFound(Exception):
+    """Open Library answered 404 for the work: it has no record under this
+    id. Not retried - asking again cannot change the answer."""
+
+
+def _request(path: str, context: str, *, missing_raises: bool = False) -> Optional[Any]:
     """
     Issues one throttled Open Library request and returns the parsed JSON.
     Returns None on any non-retryable failure; raises for retryable ones.
+    With `missing_raises`, a 404 raises RecordNotFound instead of returning
+    None, so the caller can tell "no such record" from "unavailable".
     """
     openlibrary_rate_limiter.wait_if_needed()
 
@@ -109,6 +116,8 @@ def _request(path: str, context: str) -> Optional[Any]:
 
         if response.status_code == 404:
             logger.warning("Open Library has no record for %s.", context)
+            if missing_raises:
+                raise RecordNotFound(context)
             return None
 
         if response.status_code >= 500:
@@ -146,11 +155,15 @@ def fetch_openlibrary_work(
     already has a release_date can never use the editions response, and one
     that already has an author credit can never use the author responses.
     Skipping them drops the steady-state cost to a single request.
+
+    Raises RecordNotFound when the work itself is a 404; returns None when
+    Open Library is unavailable (a 5xx). A missing edition list or author is
+    not an error.
     """
     if not work_id:
         return None
 
-    work = _request(f"/works/{work_id}.json", context=f"work {work_id}")
+    work = _request(f"/works/{work_id}.json", context=f"work {work_id}", missing_raises=True)
     if not work:
         return None
 

@@ -233,3 +233,16 @@ class TestStudioMalIdExtraction:
         studio = make_studio(mal_id=None, mal_link=None)
         assert apply_extract_mal_id_studio(studio) is False
         assert studio.mal_id is None
+
+
+@pytest.mark.parametrize(
+    "established, expected",
+    [
+        ("2011-06-14T00:00:00+00:00", "2011-06-14"),
+        # MAL pads a year it knows alone to January 1st.
+        ("1985-01-01T00:00:00+00:00", "1985"),
+        (None, None),
+    ],
+)
+def test_a_year_only_founded_date_is_stored_as_the_year(established, expected):
+    assert map_tenrai_to_studio_data({**MAPPA_RESULT, "established": established})["founded_date"] == expected

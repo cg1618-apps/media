@@ -232,7 +232,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         {text("current_patch", "Current Patch", "1.0.2", "e.g. 1.0.2")}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {num("hltb_main", "HLTB Main", "Hours, filled from IGDB")}
+        {num("hltb_main", "HLTB Main", "Hours, filled from HowLongToBeat")}
         {num("hltb_main_extra", "HLTB Main + Extra", "Hours")}
         {num("hltb_completionist", "HLTB Completionist", "Hours")}
       </div>
@@ -249,15 +249,15 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Field label="Genre">
           {tagField(
-            "game_genre",
-            { kind: "option", category: "Game Genre", scope: "h-game" },
+            "h_game_genre",
+            { kind: "option", category: "H Game Genre", scope: "h-game" },
             "Select or type genre..."
           )}
         </Field>
         <Field label="Theme">
           {tagField(
-            "game_theme",
-            { kind: "option", category: "Game Theme", scope: "h-game" },
+            "h_game_theme",
+            { kind: "option", category: "H Game Theme", scope: "h-game" },
             "Select or type theme..."
           )}
         </Field>
@@ -290,7 +290,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         franchiseId={f.franchise_id}
         seriesId={f.series_id}
         entryId={ownerId}
-        fields={["game_genre", "h_genre_plot", "h_genre_appearance", "h_genre_relation"]}
+        fields={["h_game_genre", "h_genre_plot", "h_genre_appearance", "h_genre_relation"]}
         what="genres"
         onChange={u}
       />

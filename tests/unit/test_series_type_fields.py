@@ -40,13 +40,12 @@ def _patch_tv(monkeypatch, runtimes):
     from app.services.domain import autofill as autofill_module
 
     monkeypatch.setattr(
-        autofill_module,
-        "fetch_imdb_data",
-        lambda imdb_id: {"tmdb_raw": {"id": 1}, "omdb_raw": None},
+        autofill_module, "fetch_tmdb_title", lambda imdb_id: {"id": 1, "_media_type": "tv"}
     )
     monkeypatch.setattr(
-        autofill_module, "fetch_tmdb_tv_season_data", lambda i, n: _season(*runtimes)
+        autofill_module, "fetch_tmdb_season", lambda i, n: _season(*runtimes)
     )
+    monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: None)
     monkeypatch.setattr(autofill_module, "cover_needs_download", lambda *a: False)
 
 
@@ -55,7 +54,7 @@ def _show(**kwargs):
 
     defaults = dict(
         system_id="55555555-5555-5555-5555-555555555555", imdb_id="tt1",
-        season_part="Season 1", airing_status="Finished Airing",
+        season_part="Season 1", airing_type="TV", airing_status="Finished Airing",
         release_date="2024-01-05", ep_total=2, runtime_min=None,
         imdb_rating=None, imdb_series_rating=None, cover_image_file="x.jpg",
     )

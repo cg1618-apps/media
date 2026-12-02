@@ -86,7 +86,8 @@ MANAGE_PERMISSION_LABELS: dict[str, tuple[str, str]] = {
     "pipelines": (
         "Run Pipelines",
         "Backup, Pull, Fill, Replace and Calculate. Separate from the "
-        "catalogue because a single Pull All overwrites every table.",
+        "catalogue because a single Pull All rewrites every row the sheet "
+        "carries, in every table.",
     ),
     "requests": (
         "Handle Requests",
@@ -101,7 +102,9 @@ MANAGE_PERMISSION_LABELS: dict[str, tuple[str, str]] = {
     ),
     "options": (
         "Manage Options",
-        "The Note pages: System Options, Alias Conversion and External APIs.",
+        "The Note pages: System Options, Alias Conversion and External APIs; "
+        "and Alias Review, which maps, creates and blocks the values the "
+        "external sources return.",
     ),
     "images": (
         "Manage Images",
@@ -409,7 +412,8 @@ def locked_permissions(role_name: str) -> tuple[frozenset[str], frozenset[str]]:
     if role_name == SUPER_ROLE_NAME:
         return frozenset(every - {PERM_ADMIN_AUTHZ}), frozenset({PERM_ADMIN_AUTHZ})
     # Running a pipeline is never a free choice below super, because one Pull
-    # All overwrites every table including the accounts and role assignments.
+    # All rewrites every row the sheet carries, accounts and role assignments
+    # included.
     refused = {PERM_ADMIN_AUTHZ, PERM_MANAGE_PIPELINES}
     if role_name == USER_ROLE_NAME:
         # Filing requests and changing your own password are fixed for a

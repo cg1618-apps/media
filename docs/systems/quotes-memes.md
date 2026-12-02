@@ -275,14 +275,14 @@ row's pair is renamed to `_legacy_*` on the way in). The author travels as
 resolves it back to the local account. `author_id` is NOT NULL, so a row whose
 author is unknown here, blank, or absent falls back to the installation owner
 rather than failing — and with no owner either is skipped and reported as
-`no installation owner` ([data-actions.md](../data-actions.md#the-installation-owner));
+`no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner));
 a sheet written before the column existed is resolved by
 its `author_id` uuid first. Blank timestamp
 cells parse to `None`, which is why `created_at`/`updated_at` are optional in
 the response schemas.
 
 Favourites travel on their own **User Favorite** tab, after Meme, by
-`username` - see [data-actions.md](../data-actions.md). An old backup's
+`username` - see [google-sheets.md](../external-sources/google-sheets.md). An old backup's
 `is_favorite` column on the Quote and Meme tabs is filed as the installation
 owner's favourites.
 

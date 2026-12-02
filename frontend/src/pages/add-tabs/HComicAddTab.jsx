@@ -28,8 +28,8 @@ import {
   H_COMIC_ANIMATION_STATUSES,
   H_COMIC_ORIGINALITY,
   H_COMIC_REGIONS,
+  H_COMIC_SERIALIZATION_STATUSES,
   H_COMIC_USEFULNESS,
-  MANGA_SERIALIZATION_STATUSES,
   MY_RATINGS,
   READING_STATUSES,
 } from "../../config/fieldOptions";
@@ -74,7 +74,7 @@ export function HComicRegionField({ f, u, onRegion = u }) {
           value={f.serialization_status ?? ""}
           onChange={(e) => u("serialization_status", e.target.value)}
         >
-          <Options values={MANGA_SERIALIZATION_STATUSES} />
+          <Options values={H_COMIC_SERIALIZATION_STATUSES} />
         </select>
       </Field>
       <Field
@@ -301,11 +301,10 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
         entryId={ownerId}
       />
 
-      {/* The MAL id is not typed in: the write hook derives it from the
+      {/* The MAL id is not typed in: the Autofill route derives it from the
           link, and Tenrai fills the serialization status, the dates, the
           cover and a finished KR entry's chapter total from it where they
-          are blank. The E-Hentai gallery is the second fill source, after
-          MAL: the cover and the illustrator, where still blank. */}
+          are blank. */}
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Field label="MAL Link">
@@ -328,16 +327,6 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
           />
         </Field>
       </div>
-      <Field label="E-Hentai Link">
-        <input
-          className={inputCls}
-          type="url"
-          aria-label="E-Hentai Link"
-          value={f.ehentai_link ?? ""}
-          onChange={(e) => u("ehentai_link", e.target.value)}
-          placeholder="https://e-hentai.org/g/.../.../"
-        />
-      </Field>
       {shows("original_source") && (
         <Field label="Official Source" hint="Where the work is officially serialised">
           {tagField(

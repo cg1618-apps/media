@@ -71,9 +71,17 @@ def _film_release_status(airing_status: Optional[str]) -> Optional[str]:
     return None
 
 
-# MAL's type -> an anime movie's release_type. Any other MAL type says
-# nothing about how a film was released, so it maps to nothing.
+# MAL's type -> an anime movie's release_type: Movie is a Cinema release, ONA
+# an ONA, and any other type (TV, OVA, Special, Music...) Other.
 _FILM_RELEASE_TYPES = {"Movie": "Cinema", "ONA": "ONA"}
+_FILM_RELEASE_TYPE_DEFAULT = "Other"
+
+
+def _film_release_type(airing_type: Optional[str]) -> Optional[str]:
+    """An anime movie's release_type from its MAL type; None with no type."""
+    if not airing_type:
+        return None
+    return _FILM_RELEASE_TYPES.get(airing_type, _FILM_RELEASE_TYPE_DEFAULT)
 
 
 def _convert_season(tenrai_season: Optional[str]) -> Optional[str]:
@@ -133,6 +141,12 @@ def _extract_external_links(
             twitter_link = url
 
     return official_link, twitter_link
+
+
+def _twitter_link(raw_data: Dict[str, Any]) -> Optional[str]:
+    """The first Twitter / X URL in a record's external links. Manga and
+    book take this one and not the Official site."""
+    return _extract_external_links(raw_data.get("external") or [])[1]
 
 
 def _aired_release_date(aired: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -277,8 +291,9 @@ def map_tenrai_to_anime_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
 def map_tenrai_to_anime_movie_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
     """
     Parses raw Tenrai JSON into the flat dict expected by AnimeMovies.
-    Differs from map_tenrai_to_anime_data: no TW date, no runtime,
-    release_status instead of airing_status, and no season fields.
+    Differs from map_tenrai_to_anime_data: no TW date, release_status instead
+    of airing_status, release_type, no season fields, and length_min - MAL's
+    duration in whole minutes, with no TV band (a film is not an episode).
     """
     airing_type = _convert_airing_type(raw_data.get("type"))
     release_status = _film_release_status(
@@ -302,7 +317,8 @@ def map_tenrai_to_anime_movie_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
 
     return {
         "airing_type": airing_type,
-        "release_type": _FILM_RELEASE_TYPES.get(airing_type),
+        "release_type": _film_release_type(airing_type),
+        "length_min": parse_mal_duration_minutes(raw_data.get("duration")),
         "release_status": release_status,
         "release_date_jp": release_date_jp,
         "mal_rating": raw_data.get("score"),
@@ -321,6 +337,7 @@ def map_tenrai_to_manga_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "Publishing": "連載中",
         "On Hiatus": "停更",
         "Discontinued": "腰斬",
+        "Not yet published": "未出",
     }
 
     status_raw = raw_data.get("status")
@@ -349,6 +366,7 @@ def map_tenrai_to_manga_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "mal_rank": mal_rank,
         "vol_total": raw_data.get("volumes"),
         "ch_total": raw_data.get("chapters"),
+        "twitter_link": _twitter_link(raw_data),
         "cover_image_url": cover_image_url,
     }
 
@@ -395,6 +413,7 @@ def map_tenrai_to_book_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
         "mal_rank": mal_rank,
         "vol_total_original": vol_total_original,
         "ch_total": ch_total,
+        "twitter_link": _twitter_link(raw_data),
         "cover_image_url": cover_image_url,
     }
 
@@ -443,18 +462,24 @@ def _producer_website(external_links: List[Dict[str, Any]]) -> Optional[str]:
 
 def _established_date(established: Optional[str]) -> Optional[str]:
     """
-    The date half of Tenrai's `established` timestamp.
+    The date half of Tenrai's `established` timestamp, with MAL's padding
+    taken off.
 
-    Producers carry no `prop` block, so unlike an anime's `aired` there is no
-    way to tell a real day from MAL's padding - "2011-06-14T00:00:00+00:00"
-    becomes "2011-06-14" and a studio MAL knows only the year for is stored as
-    that year's January 1st. Rare enough, and visible enough on the form, to
-    beat guessing at precision the API does not report.
+    Producers carry no `prop` block, so the timestamp always has a day:
+    "2011-06-14T00:00:00+00:00" becomes "2011-06-14", and a studio MAL knows
+    only the year for comes padded to January 1st, which is stored as the
+    year alone - "1985-01-01T..." becomes "1985". A studio really founded on
+    a January 1st reads the same way; nothing tells the two apart.
     """
     if not established or not isinstance(established, str):
         return None
-    match = re.match(r"^(\d{4}-\d{2}-\d{2})", established)
-    return match.group(1) if match else None
+    match = re.match(r"^(\d{4})-(\d{2})-(\d{2})", established)
+    if not match:
+        return None
+    year, month, day = match.groups()
+    if (month, day) == ("01", "01"):
+        return year
+    return f"{year}-{month}-{day}"
 
 
 def map_tenrai_to_studio_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -707,3 +732,29 @@ def map_tenrai_cast(items: list) -> list[Dict[str, Any]]:
             }
         )
     return rows
+
+
+def _names(items) -> list[str]:
+    """The `name` of each {mal_id, type, name, url} item, blanks dropped."""
+    return [
+        item["name"].strip()
+        for item in items or []
+        if isinstance(item, dict) and (item.get("name") or "").strip()
+    ]
+
+
+def map_tenrai_source_values(raw_data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """
+    The genres and themes a Tenrai anime or manga record carries, as the
+    source values the alias layer records (app/services/domain/aliases.py).
+
+    `genres` and `explicit_genres` are both kind "genre" - MAL lists Ecchi
+    and its kin apart, but to the vocabulary they are genres like the rest -
+    and `themes` is kind "theme". `demographics` (Shounen, Seinen, ...) is
+    deliberately not read: it says who a work is marketed to, not what it
+    is.
+    """
+    return {
+        "genre": _names(raw_data.get("genres")) + _names(raw_data.get("explicit_genres")),
+        "theme": _names(raw_data.get("themes")),
+    }

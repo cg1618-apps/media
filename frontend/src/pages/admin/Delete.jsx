@@ -3073,6 +3073,17 @@ export default function Delete() {
                   </label>
                 )}
 
+              {/* Every entry belongs to a franchise; a franchise deleted
+                  without cascade is the one way an entry loses it. Say how
+                  many will, and where to find them afterwards. */}
+              {modal.type === "franchise" &&
+                !cascadeChecked &&
+                modalMembers.entryCount > 0 && (
+                  <p className="text-xs text-text-muted bg-surface-2 border border-border rounded-xl p-3">
+                    {`${modalMembers.entryCount} entr${modalMembers.entryCount !== 1 ? "ies" : "y"} will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center.`}
+                  </p>
+                )}
+
               {/* Orphan series warning */}
               {modal.type === "anime" &&
                 modal.item.series_id &&

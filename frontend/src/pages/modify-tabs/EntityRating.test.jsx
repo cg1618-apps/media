@@ -111,7 +111,7 @@ describe("entity Modify - the viewer's own rating", () => {
     await waitFor(() => expect(rating).toHaveValue("A"));
 
     await user.selectOptions(rating, "S");
-    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(calls("PUT", "/api/me/ratings/")).toHaveLength(1));
     expect(calls("PUT", "/api/me/ratings/")[0]).toEqual({
@@ -127,7 +127,7 @@ describe("entity Modify - the viewer's own rating", () => {
     const user = userEvent.setup();
     mount(<PersonModifyTab initialId="p1" />);
     await waitFor(() => expect(screen.getByLabelText("My Rating")).toHaveValue("A"));
-    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(calls("PUT", "/api/person/")).toHaveLength(1));
     expect(calls("PUT", "/api/me/ratings/")).toHaveLength(0);

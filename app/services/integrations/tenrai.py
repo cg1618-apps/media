@@ -82,7 +82,12 @@ class RateLimitExceeded(Exception):
     pass
 
 
-@retry(
+class RecordNotFound(Exception):
+    """MAL has no record under this id: Tenrai answered 404. Not retried -
+    asking again cannot change the answer."""
+
+
+_RETRY = dict(
     stop=stop_after_attempt(5),
     wait=wait_exponential(multiplier=1, min=2, max=10),
     retry=(
@@ -91,237 +96,18 @@ class RateLimitExceeded(Exception):
     ),
     reraise=False,
 )
-def fetch_tenrai_anime_data(mal_id: int) -> Optional[Dict[str, Any]]:
-    """
-    Fetches raw anime details from Tenrai.
-    Works for anime and anime movie entries.
-    Includes sliding window throttling and exponential backoff retry mechanism.
-    """
-    if not mal_id:
-        return None
-
-    # Proactive Throttling
-    tenrai_rate_limiter.wait_if_needed()
-
-    url = f"{TENRAI_BASE_URL}/anime/{mal_id}/full"
-
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaTracker/1.0"
-    }
-
-    try:
-        response = requests.get(url, headers=headers, timeout=15)
-
-        if response.status_code == 429:
-            logger.warning("Tenrai Rate Limit (429) for MAL ID %s.", mal_id)
-            raise RateLimitExceeded("429 Too Many Requests")
-
-        if response.status_code == 404:
-            logger.warning("Anime not found (404) on Tenrai for MAL ID %s", mal_id)
-            return None
-
-        if response.status_code >= 500:
-            logger.warning(
-                "Tenrai server error (%s) for MAL ID %s — skipping retries.",
-                response.status_code,
-                mal_id,
-            )
-            return None
-
-        response.raise_for_status()
-
-        return response.json().get("data", {})
-
-    except requests.exceptions.RequestException as e:
-        logger.error("Network/Timeout Error connecting to Tenrai for MAL ID %s: %s", mal_id, e)
-        # Raise to trigger tenacity's reactive Exponential Backoff
-        raise
-
-
-@retry(
-    stop=stop_after_attempt(5),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=(
-        retry_if_exception_type(requests.exceptions.RequestException)
-        | retry_if_exception_type(RateLimitExceeded)
-    ),
-    reraise=False,
-)
-def fetch_tenrai_manga_novel_data(mal_id: int) -> Optional[Dict[str, Any]]:
-    """
-    Fetches raw manga details from Tenrai.
-    Uses the same TenraiRateLimiter and retry configuration as fetch_tenrai_anime_data.
-    """
-    if not mal_id:
-        return None
-
-    tenrai_rate_limiter.wait_if_needed()
-
-    url = f"{TENRAI_BASE_URL}/manga/{mal_id}/full"
-
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaTracker/1.0"
-    }
-
-    try:
-        response = requests.get(url, headers=headers, timeout=15)
-
-        if response.status_code == 429:
-            logger.warning("Tenrai Rate Limit (429) for Manga MAL ID %s.", mal_id)
-            raise RateLimitExceeded("429 Too Many Requests")
-
-        if response.status_code == 404:
-            logger.warning("Manga not found (404) on Tenrai for MAL ID %s", mal_id)
-            return None
-
-        if response.status_code >= 500:
-            logger.warning(
-                "Tenrai server error (%s) for Manga MAL ID %s — skipping retries.",
-                response.status_code,
-                mal_id,
-            )
-            return None
-
-        response.raise_for_status()
-
-        return response.json().get("data", {})
-
-    except requests.exceptions.RequestException as e:
-        logger.error(
-            "Network/Timeout Error connecting to Tenrai for Manga MAL ID %s: %s",
-            mal_id,
-            e,
-        )
-        raise
-
-
-@retry(
-    stop=stop_after_attempt(5),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=(
-        retry_if_exception_type(requests.exceptions.RequestException)
-        | retry_if_exception_type(RateLimitExceeded)
-    ),
-    reraise=False,
-)
-def fetch_tenrai_producer_data(mal_id: int) -> Optional[Dict[str, Any]]:
-    """
-    Fetches raw studio (MAL "producer") details from Tenrai.
-
-    Producers are a different resource from anime and manga - they carry a
-    logo, an `established` timestamp and an `external` link list, and no
-    score or rank - but the throttle and retry policy are identical, so the
-    same TenraiRateLimiter budget covers every fetcher here.
-    """
-    if not mal_id:
-        return None
-
-    tenrai_rate_limiter.wait_if_needed()
-
-    url = f"{TENRAI_BASE_URL}/producers/{mal_id}/full"
-
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaTracker/1.0"
-    }
-
-    try:
-        response = requests.get(url, headers=headers, timeout=15)
-
-        if response.status_code == 429:
-            logger.warning("Tenrai Rate Limit (429) for Producer MAL ID %s.", mal_id)
-            raise RateLimitExceeded("429 Too Many Requests")
-
-        if response.status_code == 404:
-            logger.warning("Producer not found (404) on Tenrai for MAL ID %s", mal_id)
-            return None
-
-        if response.status_code >= 500:
-            logger.warning(
-                "Tenrai server error (%s) for Producer MAL ID %s — skipping retries.",
-                response.status_code,
-                mal_id,
-            )
-            return None
-
-        response.raise_for_status()
-
-        return response.json().get("data", {})
-
-    except requests.exceptions.RequestException as e:
-        logger.error(
-            "Network/Timeout Error connecting to Tenrai for Producer MAL ID %s: %s",
-            mal_id,
-            e,
-        )
-        raise
-
-
-@retry(
-    stop=stop_after_attempt(5),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=(
-        retry_if_exception_type(requests.exceptions.RequestException)
-        | retry_if_exception_type(RateLimitExceeded)
-    ),
-    reraise=False,
-)
-def fetch_tenrai_person_data(mal_id: int) -> Optional[Dict[str, Any]]:
-    """
-    Fetches raw person (MAL "people") details from Tenrai - a seiyuu's names,
-    alternate names and photo.
-
-    Same throttle and retry policy as the other fetchers, so one
-    TenraiRateLimiter budget covers all four.
-    """
-    if not mal_id:
-        return None
-
-    tenrai_rate_limiter.wait_if_needed()
-
-    url = f"{TENRAI_BASE_URL}/people/{mal_id}/full"
-
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaTracker/1.0"
-    }
-
-    try:
-        response = requests.get(url, headers=headers, timeout=15)
-
-        if response.status_code == 429:
-            logger.warning("Tenrai Rate Limit (429) for People MAL ID %s.", mal_id)
-            raise RateLimitExceeded("429 Too Many Requests")
-
-        if response.status_code == 404:
-            logger.warning("Person not found (404) on Tenrai for MAL ID %s", mal_id)
-            return None
-
-        if response.status_code >= 500:
-            logger.warning(
-                "Tenrai server error (%s) for People MAL ID %s — skipping retries.",
-                response.status_code,
-                mal_id,
-            )
-            return None
-
-        response.raise_for_status()
-
-        return response.json().get("data", {})
-
-    except requests.exceptions.RequestException as e:
-        logger.error(
-            "Network/Timeout Error connecting to Tenrai for People MAL ID %s: %s",
-            mal_id,
-            e,
-        )
-        raise
 
 
 def _get_tenrai_data(label: str, path: str, mal_id: int) -> Optional[Any]:
     """
     One throttled GET of `path` under TENRAI_BASE_URL, returning the
-    response's `data`. The same status handling as the fetchers above: a 429
-    raises for the caller's retry, a 404 or a 5xx is None, a network error
-    is logged and re-raised.
+    response's `data`.
+
+    Three outcomes the callers tell apart: a 404 raises RecordNotFound (MAL
+    has no such record); a 5xx is None (Tenrai is unavailable - not retried,
+    since a struggling server is not helped by five more requests); a 429 or
+    a network error raises for the caller's retry, which ends in tenacity's
+    RetryError once the attempts are spent.
     """
     tenrai_rate_limiter.wait_if_needed()
     headers = {
@@ -336,7 +122,7 @@ def _get_tenrai_data(label: str, path: str, mal_id: int) -> Optional[Any]:
 
         if response.status_code == 404:
             logger.warning("%s not found (404) on Tenrai for MAL ID %s", label, mal_id)
-            return None
+            raise RecordNotFound(f"{label} {mal_id}")
 
         if response.status_code >= 500:
             logger.warning(
@@ -360,47 +146,72 @@ def _get_tenrai_data(label: str, path: str, mal_id: int) -> Optional[Any]:
         raise
 
 
-@retry(
-    stop=stop_after_attempt(5),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=(
-        retry_if_exception_type(requests.exceptions.RequestException)
-        | retry_if_exception_type(RateLimitExceeded)
-    ),
-    reraise=False,
-)
+# The record fetchers below share one throttle (tenrai_rate_limiter), one
+# retry policy and _get_tenrai_data's outcomes: the record's `data`, None
+# when Tenrai is unavailable, RecordNotFound when MAL has no such id.
+
+
+@retry(**_RETRY)
+def fetch_tenrai_anime_data(mal_id: int) -> Optional[Dict[str, Any]]:
+    """MAL's full anime record - anime, anime movie and hentai entries."""
+    if not mal_id:
+        return None
+    return _get_tenrai_data("Anime", f"anime/{mal_id}/full", mal_id)
+
+
+@retry(**_RETRY)
+def fetch_tenrai_manga_novel_data(mal_id: int) -> Optional[Dict[str, Any]]:
+    """MAL's full manga record - manga, book and h-comic entries."""
+    if not mal_id:
+        return None
+    return _get_tenrai_data("Manga", f"manga/{mal_id}/full", mal_id)
+
+
+@retry(**_RETRY)
+def fetch_tenrai_producer_data(mal_id: int) -> Optional[Dict[str, Any]]:
+    """
+    MAL's studio ("producer") record. A different resource from anime and
+    manga - a logo, an `established` timestamp and an `external` link list,
+    no score or rank - under the same throttle and retry policy.
+    """
+    if not mal_id:
+        return None
+    return _get_tenrai_data("Producer", f"producers/{mal_id}/full", mal_id)
+
+
+@retry(**_RETRY)
+def fetch_tenrai_person_data(mal_id: int) -> Optional[Dict[str, Any]]:
+    """MAL's person ("people") record - names, alternate names and photo."""
+    if not mal_id:
+        return None
+    return _get_tenrai_data("People", f"people/{mal_id}/full", mal_id)
+
+
+@retry(**_RETRY)
 def fetch_tenrai_character_data(mal_id: int) -> Optional[Dict[str, Any]]:
-    """
-    Fetches one MAL character from Tenrai - names, kanji name, nicknames and
-    picture. Same throttle and retry policy, and the same budget, as the
-    fetchers above.
-    """
+    """MAL's character record - names, kanji name, nicknames and picture."""
     if not mal_id:
         return None
     return _get_tenrai_data("Character", f"characters/{mal_id}/full", mal_id)
 
 
-@retry(
-    stop=stop_after_attempt(5),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=(
-        retry_if_exception_type(requests.exceptions.RequestException)
-        | retry_if_exception_type(RateLimitExceeded)
-    ),
-    reraise=False,
-)
+@retry(**_RETRY)
 def fetch_tenrai_cast(resource: str, mal_id: int) -> Optional[list]:
     """
     Fetches an entry's cast from Tenrai: `resource` is "anime" (anime, anime
     movie, hentai), whose characters carry voice actors in every language,
     or "manga" (manga, book, h-comic), whose do not. A list of
-    {character, role, voice_actors?} items.
+    {character, role, voice_actors?} items; None when there is none to read,
+    a 404 included - the cast import says "no cast" either way.
     """
     if not mal_id:
         return None
-    return _get_tenrai_data(
-        f"{resource.capitalize()} cast", f"{resource}/{mal_id}/characters", mal_id
-    )
+    try:
+        return _get_tenrai_data(
+            f"{resource.capitalize()} cast", f"{resource}/{mal_id}/characters", mal_id
+        )
+    except RecordNotFound:
+        return None
 
 
 # ==========================================
@@ -601,6 +412,38 @@ def search_mal_anime(q: str, limit: int, media_type: Optional[str] = None) -> Li
     return [_map_anime(item) for item in _search_tenrai("anime", params)]
 
 
+def _interleave(per_type: List[list], limit: int) -> List[Dict[str, Any]]:
+    """Round-robin over one result list per type, each MAL id kept once, so
+    no type is hidden behind another at a small limit."""
+    merged: List[Dict[str, Any]] = []
+    seen = set()
+    for i in range(max((len(items) for items in per_type), default=0)):
+        for items in per_type:
+            if i < len(items) and items[i]["mal_id"] not in seen:
+                seen.add(items[i]["mal_id"])
+                merged.append(items[i])
+    return merged[:limit]
+
+
+# MAL's anime `type` values an anime movie can be: a theatrical film or an
+# ONA (a film released online).
+_ANIME_MOVIE_TYPES = ("movie", "ona")
+
+
+@cached_search
+def search_mal_anime_movie(q: str, limit: int) -> List[Dict[str, Any]]:
+    """Searches MAL anime of the Movie and ONA types by title.
+
+    One request per type, because the filter takes one value; the two lists
+    are interleaved, as search_mal_novel's are.
+    """
+    per_type = [
+        _search_tenrai("anime", {"q": q, "limit": limit, "sfw": "true", "type": t})
+        for t in _ANIME_MOVIE_TYPES
+    ]
+    return [_map_anime(item) for item in _interleave(per_type, limit)]
+
+
 @cached_search
 def search_mal_manga(q: str, limit: int) -> List[Dict[str, Any]]:
     """Searches MAL manga by title, leaving out novels and light novels.
@@ -627,14 +470,7 @@ def search_mal_novel(q: str, limit: int) -> List[Dict[str, Any]]:
         _search_tenrai("manga", {"q": q, "limit": limit, "sfw": "true", "type": t})
         for t in _NOVEL_TYPES
     ]
-    merged: List[Dict[str, Any]] = []
-    seen = set()
-    for i in range(max(len(items) for items in per_type)):
-        for items in per_type:
-            if i < len(items) and items[i]["mal_id"] not in seen:
-                seen.add(items[i]["mal_id"])
-                merged.append(items[i])
-    return [_map_manga(item) for item in merged[:limit]]
+    return [_map_manga(item) for item in _interleave(per_type, limit)]
 
 
 @cached_search

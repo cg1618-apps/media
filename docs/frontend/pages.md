@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -156,14 +156,16 @@ about styling.
 | `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
 | `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
 | `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
-| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask. Review Queue and Clean Orphans are not listed: the Control Center links to both |
+| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"`. Review Queue and Clean Orphans are not listed: the Control Center links to both |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
 
 Each item has `label`, `icon` (Font Awesome class), `to`, optional `matches`
 (extra path prefixes that light the tab up — `/anime/123` highlights the Anime
 library item; Franchise also owns `/series` and `/order`), `dev` (routes
-to `/under-development`), `divider` (a rule between item groups) and
+to `/under-development`), `divider` (a rule between item groups), `badge` (the
+name of a count drawn beside the row and summed onto its tab - see
+[Nav badges](#nav-badges)) and
 `requires` (a per-row permission, or a list meaning any of them — `meets(has,
 needed)` answers both) or `feature` (a per-row account feature switch, asked
 through `hasFeature` in place of `requires`). Helpers:
@@ -245,6 +247,27 @@ Library's columns render as labelled two-up grids. Rows are taller than in the
 desktop panels so they are easier to tap. Below the sections it repeats the
 session controls, indicator first. On a phone that footer is the only place
 log out, the mode switcher and the theme toggle appear.
+
+#### Nav badges
+
+A row carrying `badge` draws a count beside its label (`NavBadge`, a brand
+pill named `<n> pending` for a screen reader), and its section's tab - on the
+desktop strip and the drawer's fold - draws the sum of its rows' counts. A
+count of 0 draws nothing. The counts come from `hooks/useNavBadges.js`, read
+in `Nav`:
+
+- **`aliasPending`** - the number of pending source values,
+  `GET /api/aliases/pending/count`, on the Alias Review row under System. It
+  is read only for a viewer holding `manage.options`, the key that route
+  asks; for anyone else nothing is fetched and the count is 0. It is read
+  again on every route change and whenever something announces a change -
+  the review page's actions and the alias editor's block and unblock call
+  `announceAliasReviewChanged`, which dispatches the window event
+  `alias-review-changed`.
+
+Plain `fetch` in an effect rather than a query hook, as the rest of the nav
+reads: the nav takes no query client, and a count read once per page is
+fresh enough.
 
 The **search button** opens `<NavSearch variant="sheet"/>` as a full-width
 overlay under the bar. It is an overlay rather than a nav row so `--nav-h`
@@ -750,7 +773,7 @@ viewer. In the table below the personal defs are marked *(p)*.
 | Type | Series? | Filters (key: type) | Sorts | Table columns |
 |---|---|---|---|---|
 | anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)* |
-| anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
+| anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA/Other; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | movie | no | airingStatus "Release Status" · movieType (Reality/Animation) · watchingStatus *(p)* | title, release_date (year of `release_date_usa` only), my_rating *(p)*, imdb_rating | franchise, title, status, my *(p)*, imdb, director, release, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | tv-show | no | airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* · airingType: set (TV/Special) and region: set-dynamic on one line, Airing Type at the left | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title, season, status, ep *(p)*, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)* |
@@ -778,7 +801,7 @@ it:
 | cartoon | My Rating *(p)* · Genre Main · Genre Sub · Label |
 | comic | My Rating *(p)* · Genre Main · Genre Sub · Label · Era (`era`) · Event (`events`, multi-value) - the one library whose genres are not last |
 | game | Main / Remake (`is_main`, `GAME_IS_MAIN` order) · Ownership *(p)* (flagged `inPicker`, so the random picker still offers it) · HLTB Main + Extra (a range in hours, `hltb_main_extra`) · My Rating *(p)* · Genre (`game_genre`) · Theme (`game_theme`) · Label (`label`) |
-| h-game | My Rating *(p)* · Genre (`game_genre`) · Theme (`game_theme`) · Genre Plot (`h_genre_plot`) · Genre Appearance (`h_genre_appearance`) · Genre Relation (`h_genre_relation`) |
+| h-game | My Rating *(p)* · Genre (`h_game_genre`) · Theme (`h_game_theme`) - h-game's own gated vocabularies, under the same filter keys as game's (`hGameGenreFilters`) · Genre Plot (`h_genre_plot`) · Genre Appearance (`h_genre_appearance`) · Genre Relation (`h_genre_relation`) |
 | h-comic, hentai | My Rating *(p)* · Genre Plot · Genre Appearance · Genre Relation |
 
 **My Rating** *(p)* sits in every one of the twelve advanced sections,
@@ -1262,8 +1285,11 @@ Layout: breadcrumb → (admin) the admin strip with **Edit** and — for a perso
 with a MAL link or an IMDb link, whatever their role — **Autofill & update**,
 `POST /api/person/{system_id}/autofill` (`AdminToolbar`'s `onAutofilled`): it
 reads **Autofilling…** while it runs, fills only the blank columns from MAL
-and then from TMDB, toasts **Autofill completed** and takes the page's state
-from the response; a 422 or any other failure toasts the server's `detail` →
+and then from TMDB and takes the page's state from the response, toasting
+**Autofill completed** in green - or, when a source failed, "Autofill ran,
+but: <reasons>" in yellow from the response's `autofill_warnings`
+(`runEntityAutofill`, `lib/enrich.js`); a 422 or any other failure toasts the
+server's `detail` in red →
 left column with the photo (`display_photo_file`: the photo, else the
 server-resolved fallback cover, else `FALLBACK_SVG`) and rating stamp, (holder
 of `self.list`) a **My rating** select, and the **Links** card → right column
@@ -1493,7 +1519,7 @@ linking to the entry's page. What each type's card shows:
 | --- | --- | --- |
 | Anime | airing type | release season (`Spring 2024`, else the date) · MAL score |
 | Hentai | — | release date |
-| Anime Movie | release type (Cinema, ONA) | release date · MAL score |
+| Anime Movie | release type (Cinema, ONA, Other) | release date · MAL score |
 | Manga, Book | — | release date · MAL score |
 | H-Comic | — | release date |
 | Comic | — | release year |
@@ -1726,17 +1752,27 @@ Top to bottom:
    (`Not Released` / `Released` / `Canceled`) where the airing types show
    Airing Status, in the Information card, and their
    status picker offers **Watch When Released** where the airing types offer
-   Watch When Airs. Anime Movie also shows **Release Type** (Cinema / ONA), directly below Watch Status.
+   Watch When Airs. Anime Movie also shows **Release Type** (Cinema / ONA / Other), directly below Watch Status.
    An ONA has one release date: its Information card shows one **Release
    Date** row (`release_date_jp`, falling back to `release_date_tw`) in
    place of the JP and TW rows, and the release dialog asks for that one
    date. Movie's `original_source` tags are labelled **Exclusive Source**.
-   **Autofill & update** → `POST /api/data-control/replace/{type}/{id}`,
-   reading **Autofilling…** while it runs. On Game and H-Game it runs both sources: IGDB, fill-only
-   (release date, times, credits, tags, cover, the Steam pair when the entry
-   has none), then Steam (SteamDB link, store figures, progress). On Comic it
-   is one Comic Vine fetch, fill-only, refused with the server's message when
-   the hourly budget is spent; a comic save fetches nothing.
+   **Autofill & update** → `POST /api/data-control/replace/{type}/{id}`
+   (`runAutofill`, `lib/enrich.js`), reading **Autofilling…** while it runs.
+   A green toast on success; when a source failed or warned, the entry is
+   still saved with what the others wrote and the server's "<name> saved,
+   but: <reasons>" shows as a yellow toast; a 404 or 500 is an error toast.
+   On Game and H-Game it runs every source (H-Game with DLsite first): IGDB,
+   fill-only (release date, credits, tags, cover, the Steam pair when the
+   entry has none; the id looked up by the link's slug when only a public
+   link is stored), then Steam (SteamDB link, store figures, progress - skipped
+   with a yellow "storefront limit reached" warning when the storefront window
+   has no room), then HowLongToBeat (its link and the three completion times).
+   On Comic it
+   is one Comic Vine fetch, fill-only; when the hourly budget is spent it
+   sends nothing and answers the yellow warning. No entry save fetches anything:
+   the same route is what Add runs after a create and Modify's Save & Replace
+   after a save.
 3. **Left column**: poster card (my_rating badge, cover, hover progress
    overlay — percent or "{n} ep"), `SourcesCard` (Baha/Netflix/other,
    MAL/AniList/official/Twitter/IMDb links, official source, serialization
@@ -1865,7 +1901,7 @@ status select, which goes through `/api/me/list`.
 | Manga | in rows: Region, 本傳/外傳; Serialization Status, Release Date and End Date (End Date only when set); Next Volume (JP) and (TW), each only when set and the row only when either is; Volume Total, Chapter Total | 作者 or 原作/作畫, 台灣出版社 (linked), Anime Studio (card shown only when any value) | **Genres** card (`GenresCard`), below Production |
 | Book | in rows: Region, Type, 本傳 / 外傳, Version (only when set); Serialization Status, Release Date JP (only when set), Release Date TW, End Date; Total Volumes (JP/KR), Vol Total (TW), Arc Total, Chapter Total, each only when set and the row only when any is | in rows: Author, Illustrator (only when set); 台灣出版社 (linked), Anime Studio - the card drawn when any of them is set | **Genres** card (`GenresCard`), below Production; **Units** card (`BookUnitsEditor` over the `units` relationship — volume/arc/story/chapter rows with a key, CN/EN name and, on an arc, a chapter count; a `manage.catalog` holder gets the editor with drag-to-reorder/add/remove and a Save → PATCH carrying each unit's own fields only (`bookUnitPayload`), everyone else a plain list keyed by each row's server-computed `display_key`. For a holder of `self.list` each row of that list carries the viewer's own rating select (`MY_RATINGS`, saved on change) and remark field (saved on blur), both through `useSaveMyBookUnit` → `PUT /api/me/book-units/{unit_id}`; an account holding both keys gets the editor and, under it, that list headed **My ratings**. The admin holds no `self.list` and gets no such control. Hidden entirely for a viewer when the book has no units) |
 | Comic | in rows: 出版商 (linked), Type, Continuity, Era; Serialization Status, Release Year, Volume Label, Issue Total | — (no Production card) | cards in the order Information, **Events** (red pills), **Genres** (`GenresCard`); no `RelationsSection`, no `ScoreBlock` |
-| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, IGDB's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`, and rendered only when the game has copies, so the Library card's count is not their only trace on the page; editing still happens in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
+| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, HowLongToBeat's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`, and rendered only when the game has copies, so the Library card's count is not their only trace on the page; editing still happens in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
 
 **H-Comic** (`pages/detail/HComic.jsx`) is a gated type's page: App.jsx
 routes to it only for a session that can see h-comic
@@ -1886,14 +1922,12 @@ Both regions carry the tracker's reading status, rating, **usefulness**
 `HComicTrackerBlock`, drawn for `self.list` and saved through `saveOwn`;
 **Behind official** is the work's and is also in the Information card; a **Genres** card (Genre
 Plot / Appearance / Relation); `SourcesCard` with the KR official source as its
-tag, and the MAL link and the E-Hentai gallery (`ehentaiLink`, tag "EH")
-under "Where to Look Up"; `RelationsSection`; a **Cast** slip, the shared
+tag, and the MAL link under "Where to Look Up"; `RelationsSection`; a **Cast** slip, the shared
 `CastSection` (characters only - an h-comic casting never carries a seiyuu);
 the series number beside the
 series link on JP. **Autofill & update** in the admin actions runs
 `POST /replace/h-comic/{id}` - Tenrai's
-manga record, then the E-Hentai gallery's cover and illustrator where still
-blank, all fill-only.
+manga record, fill-only.
 
 A JP entry's **Animation Status** is hand-set or derived, as
 `animation_status_source` says (`lib/hComicAnimation.js`). While a hentai
@@ -1923,8 +1957,9 @@ the same way. It is Game's page for what `h_game` holds: one `NotesProvider`
 around the page, `MyTrackerCard` (playing status, rating, Play Next with the
 platform group picker while queued, To Replay), a
 Progress and Todo slip, the 分歧 Choices card (`ChoiceGraphCard`), the Prices card, the read-only Copies slip
-(`GameCopiesSection`, imported from `Game.jsx`) and an Autofill button (Game's
-IGDB and Steam fill, through `replaceSingle("h-game")`). What differs:
+(`GameCopiesSection`, imported from `Game.jsx`) and an Autofill button (DLsite,
+then Game's IGDB, Steam and HowLongToBeat Replace, through
+`replaceSingle("h-game")`). What differs:
 
 | | |
 |---|---|
@@ -1960,10 +1995,10 @@ Credits and Genres - the shared `CastSection`, characters with "voiced by"
 every seiyuu, from `useCasting("hentai", …)`, drawn only when the entry has a
 cast. The series number sits beside the series link. The left
 column carries `SourcesCard` with `malLink` and `anidbLink` and `RelationsSection`. **Autofill & update**
-in the admin actions is the single-entry Tenrai and AniDB fetch (`replaceSingle("hentai")`: airing
+in the admin actions is the single-entry Tenrai fetch (`replaceSingle("hentai")`: airing
 status, release date, episode count, cover and the Official site / Twitter
-reference rows,
-each only where blank, AniDB only for what MAL left blank).
+reference rows, each only where blank). The AniDB link is the hand-typed one;
+nothing fetches from AniDB.
 `HentaiNotes.jsx` is the plain wrapper - the type has no notes section of its own.
 
 `MarkAiringModal` is not used by any detail page; only `MediaCard` opens it.
@@ -2155,8 +2190,9 @@ for every anime in the season with a `mal_link`, one request at a time, the
 button counting `Autofilling 3/12…`; **Mark finished airing (n)** sends
 `PATCH /api/anime/{id} { airing_status: "Finished Airing" }` for each anime
 still `Airing` or `Not Yet Aired`, and is not shown when there is none. A
-toast reports how many succeeded and names each failure with the server's
-`detail`.
+toast reports how many succeeded, names each anime whose sources warned with
+its reasons and each failure with the server's `detail`: red when any
+failed, yellow when some only warned, green otherwise.
 
 ### Statistics — `/statistics` · Completions — `/completions`
 

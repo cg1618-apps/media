@@ -1,6 +1,6 @@
 # Design system — "the archive"
 
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 The UI is styled as a physical media archive: paper, ink, index slips,
 spine labels and a rating stamp. It replaced the generic dashboard look
@@ -260,7 +260,7 @@ Two of those flex rather than fork for a type that does not fit the shape:
 - `SourcesCard`'s access heading is chosen by media type — "Where to Watch",
   "Where to Read", or **"Where to Play"** for a game — above a single
   "Where to Look Up" reference section that also renders the column-backed
-  `malLink` / `anidbLink` / `ehentaiLink` / `imdbLink` / `comicvineLink` /
+  `malLink` / `anidbLink` / `imdbLink` / `comicvineLink` /
   `openLibraryLink` / `igdbLink` props. Each row leads with the site's own
   icon — the one place a site's brand colours appear on the page, since the
   rows themselves stay ink. The icon sits on a white 16 px tile, because many

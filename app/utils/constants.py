@@ -89,8 +89,9 @@ FILM_MEDIA_TYPES: tuple[str, ...] = ("movie", "anime-movie")
 
 # anime_movies.release_type. An ONA streams on one date everywhere, so it has
 # one release date, held in both release_date_jp and release_date_tw; a
-# Cinema release keeps the two apart.
-ANIME_MOVIE_RELEASE_TYPES: tuple[str, ...] = ("Cinema", "ONA")
+# Cinema release keeps the two apart, and so does Other - a film MAL types as
+# anything but Movie or ONA (a TV special, an OVA, a music video).
+ANIME_MOVIE_RELEASE_TYPES: tuple[str, ...] = ("Cinema", "ONA", "Other")
 ANIME_MOVIE_RELEASE_TYPE_DEFAULT = "Cinema"
 ANIME_MOVIE_ONA = "ONA"
 
@@ -204,9 +205,12 @@ BOOK_UNIT_KEY_PREFIX = {
 
 COMIC_TYPES: tuple[str, ...] = ("Ongoing", "Limited", "One-Shot", "Annual")
 
-# Comic's and h-comic's serialization statuses. Manga does not use this list
-# any more: it shares book's, below.
+# Comic's serialization statuses. Manga does not use this list any more: it
+# shares book's, below.
 MANGA_SERIALIZATION_STATUSES: tuple[str, ...] = ("連載中", "停更", "腰斬", "完結")
+# H-comic's: comic's with 未出 in front, the status MAL's "Not yet published"
+# maps to.
+H_COMIC_SERIALIZATION_STATUSES: tuple[str, ...] = ("未出", *MANGA_SERIALIZATION_STATUSES)
 # Book's and manga's, in the order a run moves through them. The forms and the
 # library filters both read it in this order.
 BOOK_SERIALIZATION_STATUSES: tuple[str, ...] = (
@@ -434,8 +438,8 @@ H_COMIC_USEFULNESS: tuple[str, ...] = ("非常實用", "實用", "特定情況�
 # status AiringStatus.
 # ---------------------------------------------------------------------------
 
-# What the episode is adapted from, or Original. Neither MAL nor AniDB records
-# a source material for a hentai, so nothing fills it: it is always hand-set.
+# What the episode is adapted from, or Original. MAL records no source
+# material for a hentai, so nothing fills it: it is always hand-set.
 HENTAI_SOURCE_MATERIALS: tuple[str, ...] = ("Original", "Manga", "Novel", "Game")
 
 

@@ -25,8 +25,9 @@ export const AIRING_STATUSES = [
 export const FILM_RELEASE_STATUSES = ["Not Released", "Released", "Canceled"];
 
 // anime_movies.release_type. An ONA has one release date, held in both
-// release_date_jp and release_date_tw.
-export const ANIME_MOVIE_RELEASE_TYPES = ["Cinema", "ONA"];
+// release_date_jp and release_date_tw. Other is a film MAL types as anything
+// but Movie or ONA.
+export const ANIME_MOVIE_RELEASE_TYPES = ["Cinema", "ONA", "Other"];
 export const ANIME_MOVIE_ONA = "ONA";
 
 // The two film types: they carry release_status where the other watching
@@ -249,8 +250,11 @@ export const BOOK_TYPES = ["小說", "輕小說", "網路小說", "短篇集", "
 
 export const COMIC_TYPES = ["Ongoing", "Limited", "One-Shot", "Annual"];
 
-// Comic's and h-comic's. Manga shares book's list below.
+// Comic's. Manga shares book's list below.
 export const MANGA_SERIALIZATION_STATUSES = ["連載中", "停更", "腰斬", "完結"];
+
+// H-comic's: comic's with 未出, which MAL's "Not yet published" maps to.
+export const H_COMIC_SERIALIZATION_STATUSES = ["未出", ...MANGA_SERIALIZATION_STATUSES];
 
 // Book's and manga's, in the order a run moves through them - the order the
 // forms and the library filters list them in.
@@ -485,6 +489,9 @@ export const OPTION_CATEGORIES = [
   "Game Mode",
   "Combat Mode",
   "Game Platform",
+  // h-game's genre and theme: gated, separate from game's two.
+  "H Game Genre",
+  "H Game Theme",
   "H Genre Plot",
   "H Genre Appearance",
   "H Genre Relation",
@@ -520,6 +527,9 @@ export const TAG_CATEGORIES = [
   "Label",
   "Game Genre",
   "Game Theme",
+  // Gated: withheld by /api/constants from a session that cannot see h-game.
+  "H Game Genre",
+  "H Game Theme",
   // Gated: withheld by /api/constants from a session that sees none of
   // h-comic, h-game and hentai.
   "H Genre Plot",
@@ -627,6 +637,7 @@ export const CONSTANTS_FALLBACK = {
   game_acquisition: GAME_ACQUISITION_KINDS,
   manga_serialization_status: MANGA_SERIALIZATION_STATUSES,
   book_serialization_status: BOOK_SERIALIZATION_STATUSES,
+  h_comic_serialization_status: H_COMIC_SERIALIZATION_STATUSES,
   h_comic_region: H_COMIC_REGIONS,
   h_comic_originality: H_COMIC_ORIGINALITY,
   h_comic_animation_status: H_COMIC_ANIMATION_STATUSES,

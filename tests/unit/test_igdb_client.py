@@ -95,13 +95,27 @@ class TestFetch:
         assert igdb.fetch_igdb_game(None) is None
         assert transport["data"] == []
 
-    def test_an_empty_result_list_is_none(self, monkeypatch, transport):
+    def test_an_empty_result_list_is_no_such_record(self, monkeypatch, transport):
+        """IGDB answers an unknown id with 200 and []: the record does not
+        exist, which is not the same as IGDB being unreachable."""
         monkeypatch.setattr(
             igdb.requests,
             "post",
             lambda url, **k: FakeResponse(200, {"access_token": "t", "expires_in": 99})
             if "twitch" in url
             else FakeResponse(200, []),
+        )
+        with pytest.raises(igdb.RecordNotFound):
+            igdb.fetch_igdb_game(1029)
+
+    def test_an_unreachable_igdb_is_none_not_no_such_record(self, monkeypatch):
+        """The mirror: a 503 is unavailable, and says nothing about the id."""
+        monkeypatch.setattr(
+            igdb.requests,
+            "post",
+            lambda url, **k: FakeResponse(200, {"access_token": "t", "expires_in": 99})
+            if "twitch" in url
+            else FakeResponse(503),
         )
         assert igdb.fetch_igdb_game(1029) is None
 
@@ -138,6 +152,87 @@ class TestFetch:
         monkeypatch.setattr(igdb.requests, "post", fake_post)
         igdb.fetch_igdb_game(1029)
         assert all(t == 15 for t in seen.values())
+
+
+class TestTimeToBeatIsGone:
+    def test_igdb_no_longer_asks_for_times(self):
+        """HowLongToBeat supplies the three times; IGDB's second request per
+        game is gone with them."""
+        assert not hasattr(igdb, "fetch_igdb_time_to_beat")
+        assert "time_to_beat" not in igdb.GAME_FIELDS
+
+
+def _serve(monkeypatch, payload, seen=None):
+    def fake_post(url, **kwargs):
+        if "twitch" in url:
+            return FakeResponse(200, {"access_token": "t", "expires_in": 3600})
+        if seen is not None:
+            seen.append(kwargs.get("data"))
+        return FakeResponse(200, payload) if isinstance(payload, list) else payload
+
+    monkeypatch.setattr(igdb.requests, "post", fake_post)
+
+
+class TestIdBySlug:
+    def test_the_slug_is_looked_up_in_one_request(self, monkeypatch):
+        seen = []
+        _serve(monkeypatch, [{"id": 119133}], seen)
+        assert igdb.fetch_igdb_id_by_slug("elden-ring") == 119133
+        assert seen == ['fields id; where slug = "elden-ring"; limit 1;']
+
+    def test_an_unknown_slug_is_no_such_record(self, monkeypatch):
+        _serve(monkeypatch, [])
+        with pytest.raises(igdb.RecordNotFound):
+            igdb.fetch_igdb_id_by_slug("no-such-game")
+
+    def test_an_unreachable_igdb_is_none(self, monkeypatch):
+        _serve(monkeypatch, FakeResponse(503))
+        assert igdb.fetch_igdb_id_by_slug("elden-ring") is None
+
+    def test_a_quote_cannot_end_the_term(self, monkeypatch):
+        seen = []
+        _serve(monkeypatch, [{"id": 1}], seen)
+        igdb.fetch_igdb_id_by_slug('bad"slug')
+        assert seen == ['fields id; where slug = "badslug"; limit 1;']
+
+
+class TestLocalizedNames:
+    def test_one_request_asks_for_both_name_sources(self, monkeypatch):
+        seen = []
+        _serve(monkeypatch, [{"id": 1942, "alternative_names": []}], seen)
+        igdb.fetch_igdb_names(1942)
+        assert len(seen) == 1
+        assert "alternative_names.name,alternative_names.comment" in seen[0]
+        assert "game_localizations.name,game_localizations.region.identifier" in seen[0]
+        assert "where id = 1942;" in seen[0]
+
+    def test_the_names_are_mapped(self, monkeypatch):
+        _serve(
+            monkeypatch,
+            [
+                {
+                    "id": 1942,
+                    "alternative_names": [
+                        {"name": "巫師3：狂獵", "comment": "Chinese title - traditional"}
+                    ],
+                    "game_localizations": [
+                        {"name": "ウィッチャー3", "region": {"identifier": "ja-JP"}}
+                    ],
+                }
+            ],
+        )
+        assert igdb.fetch_igdb_names(1942) == {"name_cn": "巫師3：狂獵", "name_jp": "ウィッチャー3"}
+
+    def test_an_unknown_id_is_none(self, monkeypatch):
+        _serve(monkeypatch, [])
+        assert igdb.fetch_igdb_names(1942) is None
+
+    def test_a_failure_raises_the_search_error(self, monkeypatch):
+        from app.services.integrations.external_search import ExternalSearchError
+
+        _serve(monkeypatch, FakeResponse(503))
+        with pytest.raises(ExternalSearchError):
+            igdb.fetch_igdb_names(1942)
 
 
 SEARCH_HIT = {

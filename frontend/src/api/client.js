@@ -15,6 +15,22 @@ export function buildUrl(url, params) {
   return `${url}${url.includes("?") ? "&" : "?"}${query}`;
 }
 
+// The readable message in an error body. FastAPI sends a string `detail` for
+// an HTTPException and a list of `{ msg }` for a validation error, where a
+// validator's ValueError arrives prefixed "Value error, ".
+export function errorMessage(data, fallback) {
+  const detail = data?.detail;
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    const text = detail
+      .map((d) => String(d?.msg ?? "").replace(/^Value error, /, ""))
+      .filter(Boolean)
+      .join(" ");
+    if (text) return text;
+  }
+  return data?.message || fallback;
+}
+
 export async function fetchJson(url, options = {}) {
   // Always send cookies so authenticated API calls work in the browser.
   const res = await fetch(url, {
@@ -28,7 +44,7 @@ export async function fetchJson(url, options = {}) {
     // Prefer backend error messages when available, otherwise fall back to HTTP status text.
     const fallback = res.statusText || "Request failed";
     const data = await res.json().catch(() => null);
-    throw new Error(data?.detail || data?.message || fallback);
+    throw new Error(errorMessage(data, fallback));
   }
   // A 204 has no body to parse; DELETE endpoints answer that way.
   if (res.status === 204) return null;

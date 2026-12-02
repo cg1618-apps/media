@@ -585,6 +585,12 @@ def parse_user_media_list_from_sheet(raw: dict) -> dict:
         "time_fin": _text_cell_from_sheet(raw.get("time_fin")),
         # NOT NULL; a sheet backed up before the column existed reads unpinned.
         "is_pinged": bool(parse_from_sheet(raw.get("is_pinged"), bool)),
+        # Only a stamp the cell holds: a blank one leaves the column's default.
+        **{
+            column: stamp
+            for column in ("created_at", "updated_at")
+            if (stamp := parse_from_sheet(raw.get(column), datetime)) is not None
+        },
     }
 
 
@@ -975,6 +981,7 @@ def parse_movie_from_sheet(raw: dict) -> dict:
         "movie_name_alt": parse_from_sheet(raw.get("movie_name_alt"), str),
         "release_status": _film_release_status_from_sheet(raw),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "movie_type": parse_from_sheet(raw.get("movie_type"), str),
         "is_main": parse_from_sheet(raw.get("is_main"), str),
         # No legacy column - movie/original_source is a tag field the credits
@@ -1026,6 +1033,7 @@ def parse_tv_show_from_sheet(raw: dict) -> dict:
         "runtime_min": parse_from_sheet(raw.get("runtime_min"), int),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
         "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
         "imdb_link": parse_from_sheet(raw.get("imdb_link"), str),
@@ -1064,6 +1072,7 @@ def parse_cartoon_from_sheet(raw: dict) -> dict:
         ),
         "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
         "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
         "imdb_link": parse_from_sheet(raw.get("imdb_link"), str),
@@ -1322,6 +1331,7 @@ def parse_game_from_sheet(raw: dict) -> dict:
         "hltb_main": parse_from_sheet(raw.get("hltb_main"), float),
         "hltb_main_extra": parse_from_sheet(raw.get("hltb_main_extra"), float),
         "hltb_completionist": parse_from_sheet(raw.get("hltb_completionist"), float),
+        "hltb_missed_at": parse_from_sheet(raw.get("hltb_missed_at"), datetime),
         "price_original_us": parse_from_sheet(raw.get("price_original_us"), Decimal),
         "price_original_jp": parse_from_sheet(raw.get("price_original_jp"), Decimal),
         "price_original_tw": parse_from_sheet(raw.get("price_original_tw"), Decimal),
@@ -1395,7 +1405,6 @@ def parse_h_comic_from_sheet(raw: dict) -> dict:
         "end_date": release_date.normalize(parse_from_sheet(raw.get("end_date"), str)),
         "mal_id": parse_from_sheet(raw.get("mal_id"), int),
         "mal_link": parse_from_sheet(raw.get("mal_link"), str),
-        "ehentai_link": parse_from_sheet(raw.get("ehentai_link"), str),
         # An old sheet's header: no column any more. Pull hands it to
         # legacy_personal, which files it as the installation owner's order.
         "highlight_group_order": _safe_json(raw.get("highlight_group_order")),
@@ -1530,6 +1539,7 @@ def parse_h_game_from_sheet(raw: dict) -> dict:
         "hltb_main": parse_from_sheet(raw.get("hltb_main"), float),
         "hltb_main_extra": parse_from_sheet(raw.get("hltb_main_extra"), float),
         "hltb_completionist": parse_from_sheet(raw.get("hltb_completionist"), float),
+        "hltb_missed_at": parse_from_sheet(raw.get("hltb_missed_at"), datetime),
         "price_original_us": parse_from_sheet(raw.get("price_original_us"), Decimal),
         "price_original_jp": parse_from_sheet(raw.get("price_original_jp"), Decimal),
         "price_original_tw": parse_from_sheet(raw.get("price_original_tw"), Decimal),
@@ -1564,8 +1574,8 @@ def parse_h_game_from_sheet(raw: dict) -> dict:
         "highlight_group_order": _safe_json(raw.get("highlight_group_order")),
         "type_slots": _safe_json(raw.get("type_slots")),
         "studio": parse_from_sheet(raw.get("studio"), str),
-        "game_genre": parse_from_sheet(raw.get("game_genre"), str),
-        "game_theme": parse_from_sheet(raw.get("game_theme"), str),
+        "h_game_genre": parse_from_sheet(raw.get("h_game_genre"), str),
+        "h_game_theme": parse_from_sheet(raw.get("h_game_theme"), str),
         "h_genre_plot": parse_from_sheet(raw.get("h_genre_plot"), str),
         "h_genre_appearance": parse_from_sheet(raw.get("h_genre_appearance"), str),
         "h_genre_relation": parse_from_sheet(raw.get("h_genre_relation"), str),
@@ -1599,9 +1609,7 @@ def parse_company_relation_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Company Relation sheet: one side of a
     relation, with that side's remark. Each end is a studio or a publisher,
-    so of each pair of id columns one is set and the other blank. A sheet
-    from before publishers could relate carries the tab as Studio Relation,
-    with no publisher columns at all (LEGACY_TAB_NAMES).
+    so of each pair of id columns one is set and the other blank.
 
     Every end cites its company by uuid, and a company's uuid is minted per
     database - Pull translates each through the Studio or Publisher tab by
@@ -2125,13 +2133,34 @@ def parse_system_option_alias_from_sheet(raw: dict) -> dict:
     Parses a raw dictionary from the System Option Alias sheet into typed data
     ready for the Database. The System Options tab restores before this one, so
     option_id round-trips as a plain UUID with no name-resolution step - the
-    same treatment its two sibling tabs get.
+    same treatment its two sibling tabs get. A blank option_id is a block.
+    The media_types cell is read by pull.py from the raw row, since it backs
+    a table of its own rather than a column.
     """
     return {
         "id": parse_from_sheet(raw.get("id"), int),
         "option_id": _uuid_or_none(raw.get("option_id")),
         "source": parse_from_sheet(raw.get("source"), str),
         "value": parse_from_sheet(raw.get("value"), str),
+    }
+
+
+def parse_source_value_from_sheet(raw: dict) -> dict:
+    """
+    Parses a raw dictionary from the Source Value sheet into typed data ready
+    for the Database. media_id is an entry id, the same in every database;
+    `id` is minted per database and is dropped by pull.py, which matches the
+    row by (media_id, source, kind, value ignoring case) instead.
+    """
+    return {
+        "id": parse_from_sheet(raw.get("id"), int),
+        "media_id": _uuid_or_none(raw.get("media_id")),
+        "media_type": parse_from_sheet(raw.get("media_type"), str),
+        "source": parse_from_sheet(raw.get("source"), str),
+        "kind": parse_from_sheet(raw.get("kind"), str),
+        "value": parse_from_sheet(raw.get("value"), str),
+        "first_seen_at": parse_from_sheet(raw.get("first_seen_at"), datetime),
+        "last_seen_at": parse_from_sheet(raw.get("last_seen_at"), datetime),
     }
 
 
@@ -2417,6 +2446,14 @@ def parse_meme_from_sheet(raw: dict) -> dict:
         "collection_id": _uuid_or_none(raw.get("collection_id")),
         "franchise_id": _uuid_or_none(raw.get("franchise_id")),
         "series_id": _uuid_or_none(raw.get("series_id")),
+        # The entity owners. A person's, studio's or publisher's uuid is
+        # minted per database and is translated through its own tab by pull.py
+        # (DERIVED_IDENTITY_PARENTS); a character's and an identity's travel.
+        "studio_id": _uuid_or_none(raw.get("studio_id")),
+        "publisher_id": _uuid_or_none(raw.get("publisher_id")),
+        "person_id": _uuid_or_none(raw.get("person_id")),
+        "character_id": _uuid_or_none(raw.get("character_id")),
+        "identity_id": _uuid_or_none(raw.get("identity_id")),
         "_legacy_owner_type": parse_from_sheet(raw.get("owner_type"), str),
         "_legacy_owner_id": _uuid_or_none(raw.get("owner_id")),
         # NOT NULL in the database; Pull falls back to the admin when the cell
@@ -2620,6 +2657,14 @@ def parse_note_from_sheet(raw: dict) -> dict:
         "collection_id": _uuid_or_none(raw.get("collection_id")),
         "franchise_id": _uuid_or_none(raw.get("franchise_id")),
         "series_id": _uuid_or_none(raw.get("series_id")),
+        # The entity owners. A person's, studio's or publisher's uuid is
+        # minted per database and is translated through its own tab by pull.py
+        # (DERIVED_IDENTITY_PARENTS); a character's and an identity's travel.
+        "studio_id": _uuid_or_none(raw.get("studio_id")),
+        "publisher_id": _uuid_or_none(raw.get("publisher_id")),
+        "person_id": _uuid_or_none(raw.get("person_id")),
+        "character_id": _uuid_or_none(raw.get("character_id")),
+        "identity_id": _uuid_or_none(raw.get("identity_id")),
         "_legacy_owner_type": parse_from_sheet(raw.get("owner_type"), str),
         "_legacy_owner_id": _uuid_or_none(raw.get("owner_id")),
         # A real foreign key that is NOT NULL, so an unparseable or absent cell

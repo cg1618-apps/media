@@ -16,6 +16,8 @@ from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_comic_from_comicvine
 from app.services.domain.credits import credit_names, replace_credits
+from app.services.fetch_report import collecting
+from app.services.integrations.comicvine import RecordNotFound
 
 VOLUME_RESULT = {
     "id": 2127,
@@ -32,9 +34,11 @@ VOLUME_RESULT = {
 
 
 def make_comic(db_session, **kwargs):
-    """A real Comic row with every fillable field blank."""
+    """A real Comic row with every fillable field blank. Named, because
+    every entry needs at least one name."""
     defaults = dict(
         system_id=uuid.uuid4(),
+        comic_name_en="The Amazing Spider-Man",
         comicvine_id=2127,
         volume_label=None,
         release_date=None,
@@ -160,15 +164,97 @@ class TestAutofillComicFromComicvine:
         assert comic.cover_image_file is None
 
 
-# ---------------------------------------------------------------------------
-# The Autofill & update button: the single Replace route, and the save hook
-# ---------------------------------------------------------------------------
+class TestReportsAFailedFetch:
+    """A comic with a Comic Vine id whose fetch comes back with nothing is a
+    failure, reported - not a quiet no-op."""
+
+    def test_an_unavailable_volume_is_a_failure(self, db_session, monkeypatch):
+        monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", lambda vid: None)
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.failures == ["Comic Vine: fetch failed (unavailable)"]
+
+    def test_no_such_record_is_a_failure_that_says_so(self, db_session, monkeypatch):
+        def missing(volume_id):
+            raise RecordNotFound(f"volume {volume_id}")
+
+        monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", missing)
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.failures == ["Comic Vine: fetch failed (no such record)"]
+
+    def test_no_id_reports_nothing(self, db_session, patched):
+        comic = make_comic(db_session, comicvine_id=None)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert report.reasons == []
 
 
-@pytest.fixture
-def anyio_backend():
-    # anyio's pytest plugin would otherwise also parametrize on trio.
-    return "asyncio"
+class TestCreditsMatchedByName:
+    def test_an_ambiguous_writer_is_skipped_and_the_rest_is_filled(
+        self, db_session, patched
+    ):
+        """Two people answer to the writer's name: that credit is left for the
+        owner, and the artist, publisher and cover after it still land."""
+        db_session.add_all(
+            [models.Person(name_en="Stan Lee"), models.Person(name_jp="stan lee")]
+        )
+        db_session.flush()
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == []
+        assert credit_names(db_session, comic.system_id, "illustrator") == ["Steve Ditko"]
+        assert credit_names(db_session, comic.system_id, "publisher") == ["Marvel"]
+        assert comic.cover_image_file == "downloaded.jpg"
+        assert report.failures == []
+        assert report.warnings == [
+            "Comic Vine: 'Stan Lee' matches several people; not credited"
+        ]
+
+    def test_a_person_found_without_the_role_is_credited_and_named(
+        self, db_session, patched
+    ):
+        person = models.Person(name_en="Stan Lee")
+        db_session.add(person)
+        db_session.flush()
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        db_session.refresh(person)
+        assert ("author", "comic") in {(r.role, r.scope) for r in person.roles}
+        assert report.warnings == ["Comic Vine: 'Stan Lee' was given the author role"]
+
+    def test_a_person_found_with_the_role_raises_no_warning(self, db_session, patched):
+        """The mirror case: the same match, the role already held."""
+        other = make_comic(db_session, comicvine_id=None)
+        replace_credits(db_session, "comic", other.system_id, "author", ["Stan Lee"])
+        comic = make_comic(db_session)
+
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        assert report.reasons == []
+
+    def test_a_new_person_raises_no_warning(self, db_session, patched):
+        comic = make_comic(db_session)
+        with collecting() as report:
+            autofill_comic_from_comicvine(comic, db_session)
+        assert credit_names(db_session, comic.system_id, "author") == ["Stan Lee"]
+        assert report.reasons == []
+
+
+# ---------------------------------------------------------------------------
+# The Autofill & update button: the single Replace route
+# ---------------------------------------------------------------------------
 
 
 def test_the_autofill_button_route_fills_a_comic_from_comicvine(
@@ -188,9 +274,11 @@ def test_the_autofill_button_route_fills_a_comic_from_comicvine(
     assert credit_names(db_session, comic.system_id, "publisher") == ["Marvel"]
 
 
-def test_the_autofill_button_route_refuses_when_the_hourly_budget_is_spent(
+def test_the_autofill_button_route_warns_when_the_hourly_budget_is_spent(
     owner_client, db_session, patched, monkeypatch
 ):
+    """The entry is saved and left as it was; the answer is a 200 warning,
+    not an error, so the page keeps the save and says to try later."""
     from app.services.integrations.comicvine import comicvine_rate_limiter
 
     monkeypatch.setattr(comicvine_rate_limiter, "has_capacity", lambda: False)
@@ -198,20 +286,28 @@ def test_the_autofill_button_route_refuses_when_the_hourly_budget_is_spent(
 
     res = owner_client.post(f"/api/data-control/replace/comic/{comic.system_id}")
 
-    assert res.status_code == 429
-    assert "hourly" in res.json()["detail"]
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "status": "warning",
+        "message": "ASM saved, but: Comic Vine: hourly budget spent; try again later",
+        "warnings": ["Comic Vine: hourly budget spent; try again later"],
+    }
     assert patched["fetch"] == []
+    db_session.expire_all()
+    assert db_session.get(models.Comic, comic.system_id).issue_total is None
 
 
-@pytest.mark.anyio
-async def test_a_comic_save_fetches_nothing(db_session, patched):
-    from app.registry import MEDIA_REGISTRY
+def test_the_autofill_button_route_warns_when_comicvine_fails(
+    owner_client, db_session, monkeypatch
+):
+    def boom(volume_id):
+        raise RuntimeError("Comic Vine is down")
 
+    monkeypatch.setattr(autofill_module, "fetch_comicvine_volume", boom)
     comic = make_comic(db_session, comic_name_en="ASM")
 
-    result = await MEDIA_REGISTRY["comic"].write_hook(
-        db_session, str(comic.system_id), action_type="Manual", log_action=False
-    )
+    res = owner_client.post(f"/api/data-control/replace/comic/{comic.system_id}")
 
-    assert result["status"] == "success"
-    assert patched["fetch"] == []
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "warning"
+    assert res.json()["warnings"] == ["Comic Vine: fetch failed (Comic Vine is down)"]

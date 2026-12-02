@@ -91,9 +91,9 @@ def primary_release_value(media_type: str, entry) -> Optional[str]:
 # yet". Mirrors isUnreleased in frontend/src/lib/comingNext.js. The films and
 # games spell it release_status, each with its own vocabulary
 # (FILM_RELEASE_STATUSES, GAME_RELEASE_STATUSES - "Early Access" is playable,
-# so it is out); the reading types spell it serialization_status, where only
-# book's and manga's vocabulary has a not-yet value. Comic's and h-comic's has
-# none, so a set status always means out there.
+# so it is out); the reading types spell it serialization_status, where
+# book's, manga's and h-comic's vocabularies have 未出. Comic's has none, so a
+# set status always means out there.
 UNRELEASED_STATUS: Dict[str, Tuple[str, tuple]] = {
     "anime": ("airing_status", ("Not Yet Aired",)),
     "tv-show": ("airing_status", ("Not Yet Aired",)),
@@ -106,7 +106,7 @@ UNRELEASED_STATUS: Dict[str, Tuple[str, tuple]] = {
     "manga": ("serialization_status", ("未出",)),
     "book": ("serialization_status", ("未出",)),
     "comic": ("serialization_status", ()),
-    "h-comic": ("serialization_status", ()),
+    "h-comic": ("serialization_status", ("未出",)),
 }
 
 

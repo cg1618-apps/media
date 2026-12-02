@@ -50,6 +50,7 @@ import { useViewScope } from "../../hooks/useViewScope";
 import ProgressInput from "../../components/tracker/ProgressInput";
 import { PlanFlagToggle } from "../../components/tracker/MyTrackerCard";
 import { formatProgress, stepDown, stepUp } from "../../lib/progressStep";
+import { runAutofill } from "../../lib/enrich";
 
 const MY_RATINGS = ["S", "A+", "A", "B", "C", "D", "E", "F"];
 
@@ -346,13 +347,13 @@ export default function Manga() {
   async function handleAutofill() {
     setAutofilling(true);
     try {
-      const res = await fetch(endpoints.dataControl.replaceSingle("manga", system_id), {
-        method: "POST",
-        credentials: "include",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Autofill failed");
-      showToast("success", "Autofill completed");
+      const result = await runAutofill("manga", system_id);
+      if (result.status === "error") throw new Error(result.message);
+      // A warning: the entry saved, but a source failed - say which.
+      showToast(
+        result.status,
+        result.status === "warning" ? result.message : "Autofill completed",
+      );
       await invalidateMedia();
       await fetchMediaItem();
     } catch (e) {

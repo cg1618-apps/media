@@ -278,17 +278,21 @@ def test_put_asks_tmdb_nothing_when_its_columns_are_set(owner_client, calls):
     assert calls["fetches"] == []
 
 
-def test_put_fills_from_tmdb_while_a_column_is_blank(owner_client, calls):
-    """The mirror of the test above: gender cleared, so TMDB is asked."""
+def test_put_asks_tmdb_nothing_while_a_column_is_blank_either(owner_client, calls):
+    """A save fetches nothing; the autofill route then fills the blank gender."""
     created = owner_client.post("/api/person/", json={"name_en": "Kana"}).json()
     calls["fetches"].clear()
     body = owner_client.put(
         f"/api/person/{created['system_id']}",
         json={"name_en": "Kana", "photo_file": "staff/mine.jpg", "imdb_link": KANA_IMDB},
     ).json()
+    assert calls["fetches"] == []
+    assert body["gender"] is None
+
+    filled = owner_client.post(f"/api/person/{created['system_id']}/autofill").json()
     assert calls["fetches"] == [("tmdb", "nm2017929")]
-    assert body["gender"] == "女"
-    assert body["name_en"] == "Kana"
+    assert filled["gender"] == "女"
+    assert filled["name_en"] == "Kana"
 
 
 def test_the_autofill_button_runs_tmdb_for_a_person_with_only_an_imdb_link(

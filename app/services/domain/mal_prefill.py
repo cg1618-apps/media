@@ -58,12 +58,15 @@ def _anime_fields(j: dict) -> dict:
 
 def _anime_movie_fields(j: dict) -> dict:
     """
-    What the anime movie autofill writes, plus MAL's release type. The type is
-    the prefill's alone: on the Add form it replaces only the untouched Cinema
-    default, while the autofill of a saved entry cannot tell a default Cinema
-    from a chosen one and leaves it. An ONA's one date fills both columns.
+    What the anime movie autofill writes: the release status, the JP date,
+    the length, and MAL's release type (Cinema, ONA or Other) - which on the
+    Add form replaces only the untouched Cinema default, as the autofill
+    replaces only a stored Cinema. An ONA's one date fills both columns.
     """
-    out = {k: j.get(k) for k in ("release_status", "release_date_jp", "release_type")}
+    out = {
+        k: j.get(k)
+        for k in ("release_status", "release_date_jp", "release_type", "length_min")
+    }
     if out["release_type"] == ANIME_MOVIE_ONA:
         out["release_date_tw"] = out["release_date_jp"]
     return out

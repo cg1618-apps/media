@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -83,11 +83,12 @@ types the viewer cannot see is left out
 any session outside `unrestricted` that means no `h_comic_*`, `h_game_*` or
 `hentai_*` keys at all, no `H-Comic`, `H-Game` or `Hentai` in
 `franchise_type`, no `h-comic`, `h-game` or `hentai` in `media_type`, no
-`club` in `person_role`, and none of the three H Genre categories in
-`option_categories`. A vocabulary shared by several gated types
+`club` in `person_role`, and none of the three H Genre categories or the two
+H Game categories in `option_categories` or `tag_categories`. A vocabulary shared by several gated types
 (`h_comic_originality` and `h_comic_usefulness`, which hentai and - for
 usefulness - h-game read too, and the H Genre categories) is served while any
-type it serves is seeable.
+type it serves is seeable; one that serves a single gated type (`H Game
+Genre` and `H Game Theme`, h-game's alone) goes with that type.
 
 | Name | Values (in order) | Used by | `/api/constants` key |
 |---|---|---|---|
@@ -99,7 +100,7 @@ type it serves is seeable.
 | `COMPLETED_PLAY_STATUSES` | `{Completed}` | completion checks for games. One value: there is no games analogue of `Completed (解說)`. Declared anyway so it reads beside its two siblings | not served |
 | `AiringStatus` (Enum) | `Not Yet Aired`, `Airing`, `Finished Airing`, `Canceled` | `airing_status` on anime, tv_shows, cartoons and hentai (business logic compares string literals, the Enum itself is only served). `hentai.airing_status` is **checked** against it on every write, and it decides a derived h-comic `animation_status` (`Airing` / `Finished Airing` -> `Animated`) | `airing_status` |
 | `FILM_RELEASE_STATUSES` | `Not Released`, `Released`, `Canceled` | `movies.release_status`, `anime_movies.release_status` - a film is released once, so it has no `Airing`. `Not Released` (`FILM_RELEASE_STATUS_DEFAULT`) on a new entry | `film_release_status` |
-| `ANIME_MOVIE_RELEASE_TYPES` | `Cinema`, `ONA` | `anime_movies.release_type`, checked on every write. `Cinema` (`ANIME_MOVIE_RELEASE_TYPE_DEFAULT`) on a new entry; an `ONA` has one release date, held in both `release_date_jp` and `release_date_tw` | `anime_movie_release_type` |
+| `ANIME_MOVIE_RELEASE_TYPES` | `Cinema`, `ONA`, `Other` | `anime_movies.release_type`, checked on every write. `Cinema` (`ANIME_MOVIE_RELEASE_TYPE_DEFAULT`) on a new entry; an `ONA` has one release date, held in both `release_date_jp` and `release_date_tw`; `Other` is a film MAL types as neither Movie nor ONA | `anime_movie_release_type` |
 | `AnimeAiringType` (Enum) | `TV`, `ONA`, `OVA`, `OAD`, `Special`, `Movie` | backend-internal only | not served |
 | `ANIME_AIRING_TYPES` | `TV`, `Movie`, `ONA`, `OVA`, `OAD`, `Special`, `Other` | `anime.airing_type` dropdown | `anime_airing_type` |
 | `CARTOON_AIRING_TYPES` | `TV`, `Movie`, `Special` | `cartoons.airing_type` dropdown (Fill only handles `TV` and `Movie`, see business-rules.md section 17) | `cartoon_airing_type` |
@@ -129,8 +130,9 @@ type it serves is seeable.
 | `GAME_OWNERSHIP_KINDS` | `Owned`, `Wishlist`, `Subscription`, `Not Owned` | `game_copy.ownership` - whether I have the game, not how I got it: a copy claimed for nothing is `Owned`, with `Free` as its acquisition. `derive_game_ownership` reads them in the precedence Owned -> Subscription -> Wishlist -> Not Owned | `game_ownership` |
 | `GAME_COPY_FORMATS` | `Digital`, `Physical`, `Key Card` | `game_copy.copy_format`. `Key Card` is a boxed copy that holds only a download code | `game_copy_format` |
 | `GAME_ACQUISITION_KINDS` | `Bought`, `Gifted`, `Free`, `Bundled`, `Subscription` | `game_copy.acquisition` | `game_acquisition` |
-| `MANGA_SERIALIZATION_STATUSES` | `連載中`, `停更`, `腰斬`, `完結` | `manga.serialization_status`, `h_comic.serialization_status` | `manga_serialization_status` |
-| `BOOK_SERIALIZATION_STATUSES` | `連載中`, `連載中 (不穩定)`, `連載中 (有生之年)`, `停更`, `完結`, `腰斬`, `可能更多`, `未出` | `book.serialization_status`; `完結` gates the volume/chapter checks | `book_serialization_status` |
+| `MANGA_SERIALIZATION_STATUSES` | `連載中`, `停更`, `腰斬`, `完結` | `comic.serialization_status` | `manga_serialization_status` |
+| `H_COMIC_SERIALIZATION_STATUSES` | `未出`, `連載中`, `停更`, `腰斬`, `完結` | `h_comic.serialization_status`; `未出` is what MAL's Not yet published maps to | `h_comic_serialization_status` |
+| `BOOK_SERIALIZATION_STATUSES` | `未出`, `連載中`, `連載中 (不穩定)`, `連載中 (有生之年)`, `停更`, `可能更多`, `完結`, `腰斬` | `book.serialization_status`, `manga.serialization_status`; `完結` gates the volume/chapter checks, `未出` the MAL and AniList score checks | `book_serialization_status` |
 | `WEEKDAYS` | `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday` | `anime.broadcast_day`, `anime.my_watch_day` (plain strings, no validator) | `day_of_week` |
 | `MUSIC_STATUSES` | `Need`, `Pending`, `No Full Version`, `Done` | A song's status on the `op`, `ed`, `insert_songs`, `ost` sections - each viewer's own, in its `note_mark`, read into `note.status`. `No Full Version` is a song whose full-length cut is not released yet. The note registry imports this tuple; it is not restated there | `music_status` |
 | `MUSIC_TYPE_STATUSES` | `All Done`, `Done`, `Need`, `Pending`, `No Full Version`, `Not Done` | A song list's status, on its `music_status` row - each viewer's own, in its `note_mark`, read into `note.status`: how far one whole song list of an anime has got. A viewer who has not set one reads `Not Done` (`MUSIC_TYPE_STATUS_DEFAULT`) | `music_type_status` |
@@ -141,7 +143,7 @@ type it serves is seeable.
 | `H_COMIC_ORIGINALITY` | `原版`, `同人` | `h_comic.originality` (JP only), `hentai.originality`. A Sheets Pull reads an older backup's `原創` as `原版` | `h_comic_originality` |
 | `H_COMIC_ANIMATION_STATUSES` | `Not Animated`, `Announced`, `Animated` | `h_comic.animation_status` (JP only): hand-set, or derived from hentai adaptations (`Announced` / `Animated`) | `h_comic_animation_status` |
 | `H_COMIC_USEFULNESS` | `非常實用`, `實用`, `特定情況實用`, `不實用` | `user_media_list.usefulness` (personal, on h-comic, h-game and hentai) and the `status` field of the `h_comic_highlights` and `h_game_highlights` note sections | `h_comic_usefulness` |
-| `HENTAI_SOURCE_MATERIALS` | `Original`, `Manga`, `Novel`, `Game` | `hentai.source_material`: what the entry adapts, or Original. Always hand-set: neither MAL nor AniDB records a source material, so no fill writes it | `hentai_source_material` |
+| `HENTAI_SOURCE_MATERIALS` | `Original`, `Manga`, `Novel`, `Game` | `hentai.source_material`: what the entry adapts, or Original. Always hand-set: MAL records no source material, so no fill writes it | `hentai_source_material` |
 | `H_GAME_PLAYSTYLES` | `ADV`, `VN`, `RPG`, `SLG`, `ACT`, `Other` | `h_game.playstyle`, single choice | `h_game_playstyle` |
 | `H_GAME_LANGUAGE_AVAILABILITY` | `官方中文`, `非官方中文`, `中文補丁`, `無中文` | `h_game.language_availability`, single choice. 非官方中文 is a Chinese edition the developer did not make; 中文補丁 a patch applied to the original | `h_game_language_availability` |
 | `H_GAME_AUDIO_AVAILABILITY` | `一般對話`, `H場景` | `h_game.dialogue_audio` and `h_game.sound_effect`, each a JSONB list kept in this order | `h_game_audio_availability` |
@@ -575,12 +577,14 @@ Tier 2 category:
 | `comic_continuity` | Continuity | `Comic Continuity` | comic |
 | `comic_era` | Era | `Comic Era` | comic |
 | `comic_event` | Events | `Comic Event` | comic |
-| `game_genre` | Genre | `Game Genre` | game, h-game |
-| `game_theme` | Theme | `Game Theme` | game, h-game |
+| `game_genre` | Genre | `Game Genre` | game |
+| `game_theme` | Theme | `Game Theme` | game |
 | `game_mode` | Mode | `Game Mode` | game |
 | `combat_mode` | Combat Mode | `Combat Mode` | game |
 | `exclusive_platform` | Exclusive Source | `Exclusive Platform` | game |
 | `game_platform` | Platform | `Game Platform` | game |
+| `h_game_genre` | Genre | `H Game Genre` | h-game |
+| `h_game_theme` | Theme | `H Game Theme` | h-game |
 | `h_genre_plot` | Genre Plot | `H Genre Plot` | h-comic, h-game, hentai |
 | `h_genre_appearance` | Genre Appearance | `H Genre Appearance` | h-comic, h-game, hentai |
 | `h_genre_relation` | Genre Relation | `H Genre Relation` | h-comic, h-game, hentai |
@@ -596,17 +600,43 @@ axis, not one per type - and serve gated types alone, so their **category
 itself is a connection**: every value in `H Genre Plot`, `H Genre Appearance`
 or `H Genre Relation` is hidden from a session that can see none of those
 types, whatever scope rows it has - an unscoped, unused value
-included ([authorization.md](authorization.md#shared-records)). A category
-shared with an ungated type, such as Official Source, keeps the ordinary
-rule: its values are hidden only through their uses and gated scopes - which
-is true of `Game Genre` and `Game Theme` too, since they serve game as well as
-h-game. They have no legacy sheet header; h-comic, h-game and hentai credits
-and tags all surface under their own keys.
+included ([authorization.md](authorization.md#shared-records)). They have no
+legacy sheet header; h-comic and hentai credits and tags all surface under
+their own keys.
+
+**Gated and ungated vocabularies are separate.** No tag field's category
+serves a gated type and an ungated one at once, with the one deliberate
+exception of `Platform` (below), so a gated entry never shares a genre or
+theme value, its usage count or its picker with an ungated one. h-game's genre and theme are therefore their own
+fields, `h_game_genre` and `h_game_theme`, reading the gated categories
+`H Game Genre` and `H Game Theme`, while `game_genre` and `game_theme` read
+`Game Genre` and `Game Theme` and serve game alone. The two H Game categories
+serve h-game alone, so they too are a connection of every value in them: a
+value is hidden from a session that cannot see h-game whatever its scopes or
+uses, and both categories are left out of `/api/constants` for such a session
+(`gated_tag_categories` and `hidden_option_categories` in
+`app/services/rbac/gated_types.py`, both derived from `TAG_FIELDS`, so
+nothing else declares the two as gated). They carry **no aliases**: a gated
+type's vocabulary is hand-entered, so IGDB fills neither field on an h-game
+and no source value ever creates or tags one of their values (the alias axis
+under [Tier 2](#tier-2-system-options); neither is in `ALIAS_CATEGORIES`).
+DLsite, the h-game's other source, writes no genre either. A fresh database starts both empty - nothing seeds
+them, as nothing seeds the three H Genre categories. Their sheet header and
+API attribute are their keys, `h_game_genre` and `h_game_theme`; Pull also
+reads an older H-Game tab's `game_genre` and `game_theme` columns into them
+(`OLDER_SHEET_HEADERS`), so a sheet backed up while h-game still used game's
+vocabularies restores its genres into the H categories
+([google-sheets.md](external-sources/google-sheets.md)).
+
+`Platform` is the exception that keeps the ordinary rule. It serves h-comic's
+`original_source` beside ungated types' fields and access rows, so its
+category is not a connection: a value is hidden only through its uses and its
+gated scopes.
 
 The five game fields mirror IGDB's own four fields plus one that is not an
 IGDB field: genre, theme, mode and platform carry `system_option_alias` rows
 against source `igdb`, while combat mode (PvE / PvP) is hand-entered and
-alias-free. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
+alias-free. All five serve game alone. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
 has no `game` rows at all**, by design: games never had legacy comma-joined
 columns, so every game credit and tag surfaces under its own key, in the API
 and in the sheet alike.
@@ -641,9 +671,9 @@ legacy sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
 [data-model.md](data-model.md#virtual-fields-on-media-entries).
 
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
-`Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Genre Plot`,
-`H Genre Appearance`, `H Genre Relation`, `Character Appearance` and
-`Character Trait` — the subset of the categories below that the admin Add /
+`Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Game Genre`,
+`H Game Theme`, `H Genre Plot`, `H Genre Appearance`, `H Genre Relation`,
+`Character Appearance` and `Character Trait` — the subset of the categories below that the admin Add /
 Modify / Delete pages offer under their **Tags** sub-tab instead of
 **Options**. The split is navigation only: every sub-tab is the same form
 over the same `system_option` rows, and nothing in the data or the API marks
@@ -652,11 +682,12 @@ category here is that its values read as tags *on* the work or the character
 they are attached to, while `Platform` and the Comic vocabularies name an
 outside party and `Game Mode`, `Combat Mode`, `Game Platform` and `Exclusive
 Platform` say how or where a game is played. A new category is therefore not
-automatically a tag. The three H Genre categories are withheld from
-`tag_categories` as from `option_categories` for a session that can see none
-of the types they serve. The Tags sub-tab's picker reads its categories under
-four headings - **Tags**, **Game**, **H Genre** and **Character** - the
-`TIER2_GROUPS` they belong to.
+automatically a tag. The two H Game and the three H Genre categories are
+withheld from `tag_categories` as from `option_categories` for a session that
+can see none of the types they serve - h-game alone for the H Game two. The
+Tags sub-tab's picker reads its categories under five headings - **Tags**,
+**Game**, **H Game**, **H Genre** and **Character** - the `TIER2_GROUPS` they
+belong to.
 
 `COMMON_OPTION_CATEGORIES` (`app/utils/credit_roles.py`, served as
 `/api/constants` `common_option_categories`): the **common options**, which
@@ -788,8 +819,8 @@ tiers `series`, `franchise`, `collection` for note and meme owners.
 ## Tier 2: system options
 
 An open vocabulary: values only humans read. Tables `system_option`,
-`system_option_scope`, `system_option_usage` and `system_option_alias` are
-described in
+`system_option_scope`, `system_option_usage`, `system_option_alias` and
+`system_option_alias_type` are described in
 [data-model.md](data-model.md#vocabulary-and-configuration); models are in
 `app/models/system.py`; the router is `app/routers/options.py`.
 
@@ -799,9 +830,9 @@ ones in `OPTION_CATEGORIES`:
 
 | Category | Offered in (scopes) | Read by |
 |---|---|---|
-| `Genre Main` | per value, among the eight mainstream types (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic) | tag field `genre_main`. One vocabulary for all eight: a value with no scope rows is offered on every type, and one scoped to several (`奇幻` on anime and manga, say) is offered on exactly those. Game is not among them - its genres are `Game Genre` |
-| `Genre Sub` | per value, among the eight mainstream types | tag field `genre_sub`; shared across the eight the same way as `Genre Main` |
-| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP; seeded with three values by migration `l1a2b3e4l5o6`) |
+| `Genre Main` | per value, among the eight mainstream types (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic) | tag field `genre_main`. One vocabulary for all eight: a value with no scope rows is offered on every type, and one scoped to several (`奇幻` on anime and manga, say) is offered on exactly those. Game is not among them - its genres are `Game Genre`. An alias category: MAL's genres and themes (anime, anime movie, manga, book) and TMDB's genres (movie, TV show, cartoon) land here once reviewed ([systems/aliases.md](systems/aliases.md)) |
+| `Genre Sub` | per value, among the eight mainstream types | tag field `genre_sub`; shared across the eight the same way as `Genre Main`. An alias category, like `Genre Main` |
+| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP; seeded with three values by migration `l1a2b3e4l5o6`). An alias category, like `Genre Main` |
 | `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Renamed from `Official Source` (merged the old `TV Show Official Source` / `Cartoon Official Source`); serves two different questions, split by the `usage` axis below |
 | `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. Gained `SteamDB`, `HowLongToBeat` and `Metacritic` for games, and `Official site` gained a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so already reach games |
 | `Serialization Platform` | manga, book | tag field `serialization_platform`; seeded from the old free-text `manga.serialization_platform` column values. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
@@ -809,12 +840,14 @@ ones in `OPTION_CATEGORIES`:
 | `Comic Continuity` | comic | tag field `comic_continuity` |
 | `Comic Era` | comic | tag field `comic_era` |
 | `Comic Event` | comic | tag field `comic_event` |
-| `Game Genre` | game, h-game | tag field `game_genre`; 23 Chinese values seeded by `g1a2m3e4s5`, each with an IGDB alias |
-| `Game Theme` | game, h-game | tag field `game_theme`; 20 seeded values, each with an IGDB alias |
+| `Game Genre` | game | tag field `game_genre`; 23 Chinese values seeded by `g1a2m3e4s5`, each with an IGDB alias. Serves game alone - no value carries an `h-game` scope (`h1g2genrthm3` moves an existing database's h-game values to `H Game Genre`) |
+| `Game Theme` | game | tag field `game_theme`; 20 seeded values, each with an IGDB alias. Serves game alone, as `Game Genre` |
 | `Game Mode` | game | tag field `game_mode`; 5 seeded values, each with an IGDB alias |
 | `Combat Mode` | game | tag field `combat_mode`; `PvE` and `PvP`, seeded **without** aliases - it is not an IGDB field |
 | `Exclusive Platform` | game | tag field `exclusive_platform`, a game's Exclusive Source: `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, the main-platform order of `Game Platform` without `Browser` (`EXCLUSIVE_PLATFORMS`, seeded by `seed_exclusive_platforms`; `g1m2ainplat3` gives an existing database the same order). The Game form's single choice offers them in that order. Single-valued - the form offers one or none. Not anime's `exclusive_source`, which draws from Platform and must match a main access row |
 | `Game Platform` | game | tag field `game_platform`; six **main platforms** (families) - `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, `Browser` - offered first, then every **specific platform** (console) under its short name (`PS5`, `Switch`, …), grouped by family in the same order; the list is under [Game Platform: families and consoles](#game-platform-families-and-consoles). A console brings its family on every write, and a game stores its main platforms first. Brand names, so English rather than Chinese |
+| `H Game Genre` | h-game | tag field `h_game_genre`; gated, so hidden whole from a session that cannot see h-game. Hand-entered and alias-free: no source fills it, and a value typed into the H-Game form creates itself. A fresh database ships it empty; `h1g2genrthm3` fills an existing one with every `Game Genre` value h-game was offered or tagged with |
+| `H Game Theme` | h-game | tag field `h_game_theme`; as `H Game Genre`, from `Game Theme` |
 | `H Genre Plot` | h-comic, h-game, hentai | tag field `h_genre_plot`; admin-managed, ships empty |
 | `H Genre Appearance` | h-comic, h-game, hentai | tag field `h_genre_appearance`; admin-managed, ships empty |
 | `H Genre Relation` | h-comic, h-game, hentai | tag field `h_genre_relation`; admin-managed, ships empty |
@@ -911,43 +944,83 @@ pickers, so it is the only one a usage can narrow. The API refuses usage rows
 on any other category, and the Add / Modify forms show `UsagePicker` only when
 the category is Platform. `resolve_option`/the options router read it exactly like `scope` — see
 [data-model.md](data-model.md#system_option_usage). Round-tripped through the
-`System Option Usage` tab — see [data-actions.md](data-actions.md) — so a
+`System Option Usage` tab — see [google-sheets.md](external-sources/google-sheets.md) — so a
 `usage` row set on one machine reaches the other via Backup/Pull.
 
 **The `alias` axis (`system_option_alias`, model `SystemOptionAlias`)** is the
 third sibling: scope says *which media types*, usage says *for what*, alias
 says *what an external source calls it*. Values are stored in Chinese because
-that is what the pickers show, so IGDB's English is a wire format resolved on
-the way in by `resolve_option_alias(db, category, source, value)` — matched
-within one category, since the same English word can name a genre in one
-vocabulary and a theme in another. **Absence is not permissive here**: a value
-with no alias rows is not "matched by everything", it simply cannot be
-resolved from an external string. `source` must be one of `ALIAS_SOURCES` in
-`app/utils/source_fields.py` — `igdb` only. The Steam sync that landed
-alongside IGDB writes columns only (prices, Metacritic score, playtime,
-achievements) with no tags or credits, so it never resolves a vocabulary
-value and `ALIAS_SOURCES` gained no `steam` entry for it; validated for the
-same reason scopes are, since a typo'd source saves happily and then never
-matches. Duplicate `(source, value)` pairs are dropped in the
-validator, because the writes insert these rows directly and a repeat would
-trip `uq_system_option_alias`. Round-tripped through the `System Option Alias`
-tab; carried on `SystemOptionCreate`/`SystemOptionResponse` as `{source,
-value}` pairs, which `PUT` replaces wholesale like scopes and usages.
+that is what the pickers show, so a source's English - MAL's and TMDB's
+genres and themes, IGDB's genres, themes, modes and platforms - is a wire
+format resolved on the way in. Every such value is recorded against its entry
+(`source_value`) and resolved for the entry's own media type by
+`resolve_source_value` (`app/services/domain/aliases.py`), **ignoring case
+and surrounding spaces**, so IGDB's `  Action ` finds a stored `action`. The
+whole rule set - recording, resolution, pending, the review page, blocking
+and its cleanup, Fill and Replace, provenance and Backup / Pull - is
+[systems/aliases.md](systems/aliases.md). What belongs to the vocabulary:
 
-**Only four categories may carry aliases**: `Game Genre`, `Game Theme`,
-`Game Mode` and `Game Platform` — exactly the four IGDB fields
-`autofill_game_from_igdb` resolves — listed in `ALIAS_CATEGORIES`
-(`app/utils/source_fields.py`). An alias on any other category is a 422. The
-list is code rather than an admin setting because an alias is only useful where
-a pipeline asks for one; opening a category means teaching a pipeline to read
-it. Left open, an admin could attach `Shooter` to a `Genre Main` row and watch
-it do nothing forever, with nothing to say why.
+- **Absence is not permissive here**: a source value with no alias row is not
+  "matched by everything", it simply cannot be resolved, and it waits as
+  **pending** on the Alias Review page (`/alias-review`) until it is mapped to
+  an option, given a new one, or blocked. No option is ever created from a
+  source value by a fetch.
+- **A row may be limited to media types** (`system_option_alias_type`; none
+  means every type), and **a row with no option is a block**: the value
+  becomes nothing on the row's types. A value may be blocked on one type and
+  mapped on another, never both on one type - the option form and the review
+  actions refuse it with a 422.
+- **One value in another field for one type is two options.** There is no
+  per-type field routing: `奇幻` in Genre Main on most types and in Genre Sub
+  on one is a Genre Main option and a Genre Sub option, each with an alias
+  limited to its types.
+- **A mode or a platform lands only in its own category** - `Game Mode`,
+  `Game Platform` - and a genre or theme in any other alias category
+  (`alias_categories_for_kind`, `app/utils/source_fields.py`).
+
+`source` must be one of `ALIAS_SOURCES` in `app/utils/source_fields.py` -
+`igdb`, `mal` and `tmdb`. The Steam sync writes columns only (prices,
+Metacritic score, playtime, achievements) with no tags or credits, so it
+never resolves a vocabulary value and `ALIAS_SOURCES` has no `steam` entry;
+validated for the same reason scopes are, since a typo'd source saves happily
+and then never matches. Values are stored trimmed. Of one option's aliases,
+no two of one source may differ only in case or surrounding spaces —
+`uq_system_option_alias_normalised` is UNIQUE on (`option_id`, `source`,
+`lower(btrim(value))`), and `uq_system_option_alias_blocked` keeps one block
+per (`source`, `lower(btrim(value))`). The validator drops an exact repeat,
+since either copy is the same row, and refuses two spellings with a 422
+naming both, since which one to keep is the admin's call. The same value
+under another source or on another option is allowed. Carried on
+`SystemOptionCreate`/`SystemOptionResponse` as `{source, value, media_types}`;
+the `PUT` replaces the list, but diffs the rows by source and value so a row
+that stays keeps its id and the provenance of the tags it gave. Round-tripped
+through the `System Option Alias` tab, where a sheet row matches a local
+alias by the same normalised value, a block carries a blank `option_id`, and
+the types travel as a `media_types` JSON-list cell.
+
+**Seven categories may carry aliases**, listed in `ALIAS_CATEGORIES`
+(`app/utils/source_fields.py`): `Game Genre`, `Game Theme`, `Game Mode` and
+`Game Platform` - the four game fields IGDB fills, game's alone - and
+`Genre Main`, `Genre Sub` and `Label`, which MAL's and TMDB's genres and
+themes land in (Genre Main on first review; an alias may send a value to
+Genre Sub or Label instead). An alias on any other category is a 422,
+`H Game Genre` and `H Game Theme` included: a gated type's vocabulary is
+hand-entered, and no source value is recorded for a gated entry. The list is
+code rather than an admin setting because an alias is only useful where a
+pipeline asks for one; opening a category means teaching a pipeline to read
+it. Left open, an admin could alias a value into `Comic Imprint` and watch it
+do nothing forever, with nothing to say why.
+
+No seed aliases exist for MAL or TMDB: their values arrive as pending once
+Fill has recorded them, and are reviewed in one pass. The IGDB aliases
+`game_vocabulary.py` seeds cover every type, as every alias with no type rows
+does.
 
 `Game Platform` is the many-to-many one: every console's IGDB name is an alias
 of the console **and** of its family, so `PlayStation 4` resolves to both
-`PlayStation` and `PS4`. `resolve_option_aliases` returns every match, in
-`sort_order`, for exactly that reason; in the other three categories it
-returns one value or none. `game_vocabulary.py` seeds the rows, and their
+`PlayStation` and `PS4`. Resolution returns every match for exactly that
+reason, and tagging adds each option once; in the other categories a value
+usually resolves to one option or none. `game_vocabulary.py` seeds the rows, and their
 values and aliases are editable by hand — a new console is exactly the case
 where waiting for a code change would be silly. Which family a console
 belongs to is **not** editable: see below. `Combat Mode` is the game category
@@ -1014,12 +1087,15 @@ guessed for them.
 **Deleting a conversion** removes only the external name, never the value it
 points at. There is no alias endpoint, so it is a `PUT` of the option without
 that row (`optionWithoutAlias` in `frontend/src/components/forms/AliasPicker.jsx`),
-matched on the `(source, value)` pair. Once gone, a Fill run meeting that name
-logs it as unmatched and skips it.
+matched on the `(source, value)` pair. The tags the alias gave read as set by
+hand from then on (`media_tag.alias_id` is set to NULL). Once gone, a fetch
+meeting that name records it as pending review.
 
-Aliases are read on **`/aliases`** (Alias Conversion) and edited under
-**System → Alias** on Add / Modify. See
-[frontend/admin-pages.md](frontend/admin-pages.md).
+Aliases are read on **`/aliases`** (Alias Conversion), edited under
+**System → Alias** on Add / Modify, where the blocked values are too, and
+settled for the values no alias resolves yet on **`/alias-review`** (Alias
+Review). See [frontend/admin-pages.md](frontend/admin-pages.md) and
+[systems/aliases.md](systems/aliases.md).
 
 **How scopes work.** One vocabulary per category; each value carries the
 media types it is offered in as `system_option_scope` rows. A value with
@@ -1152,7 +1228,7 @@ are no longer columns.
 | `CARTOON_MOVIE_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `cover_image_file` |
 | `MANGA_FIELDS_TO_FILL` | `serialization_status`, `release_date`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
 | `BOOK_FIELDS_TO_FILL` | `serialization_status`, `release_date_jp`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
-| `BOOK_OPENLIBRARY_FIELDS_TO_FILL` | `release_date_jp`, `cover_image_file` |
+| `BOOK_OPENLIBRARY_FIELDS_TO_FILL` | `release_date_jp`, `release_date_tw`, `cover_image_file` |
 | `COMIC_FIELDS_TO_FILL` | `release_date`, `issue_total`, `cover_image_file` |
 | `COMIC_LINK_FIELDS_TO_FILL` | `("credit", "author")`, `("credit", "illustrator")`, `("credit", "publisher")` |
 
@@ -1191,13 +1267,13 @@ again in the Plan page sort described in
 (`SeasonalDetail.jsx`, `SeasonalOverall.jsx`), each unknown -> 99. There is no Python equivalent.
 
 **External API rate limits** (sliding-window limiters in
-`app/services/integrations/`; details in [external-apis.md](external-apis.md)):
+`app/services/integrations/`; details in [external-sources/README.md](external-sources/README.md)):
 
 | Service | Limiter | Limit |
 |---|---|---|
 | Tenrai (MAL) | `TenraiRateLimiter.DEFAULT_LIMITS = ((4, 1), (120, 60))` | 4 requests / 1 s **and** 120 requests / 60 s |
 | TMDB | `TMDbRateLimiter(max_requests=40, time_window=10)` | 40 / 10 s |
-| OMDb | `OMDbRateLimiter(max_requests=1000, time_window=86400)` | 1000 / day |
+| OMDb | no limiter: `OMDB_DAILY_LIMIT = 1000` in `omdb.py`, counted per Taipei day in the database (`external_api_usage`, `api_usage.claim_request`) - see [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota) | 1000 / day |
 | Comic Vine | `ComicVineRateLimiter(max_requests=200, time_window=3600)` | 200 / hour |
 
 **Pipeline pauses** (`app/services/pipelines/specs.py`): `MAL_PAUSE = 1` and

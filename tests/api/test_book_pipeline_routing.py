@@ -55,9 +55,13 @@ class TestFillEligible:
         assert SPEC.fill_eligible(db_session, book) is True
 
     def test_a_mal_complete_book_is_not_eligible_via_open_library(self, db_session):
-        """Both ids, MAL fields complete, no author credit. Routing would send
-        this to Tenrai, which never writes author credits — so calling it
-        eligible would re-request it on every single run, forever."""
+        """Both ids, MAL and AniList fields complete, no author credit.
+        Routing would send this to Tenrai, which never writes author credits
+        - so calling it eligible would re-request it on every single run,
+        forever."""
+        from app.services.domain.sources import upsert_main_source
+        from app.utils.source_fields import ANILIST_VALUE
+
         book = make_book(
             db_session,
             mal_link="https://myanimelist.net/manga/23390/",
@@ -70,7 +74,23 @@ class TestFillEligible:
             mal_rank="123",
             cover_image_file="cover.jpg",
             vol_total_original=3,
+            ch_total=30,
+            anilist_rating=80,
+            anilist_rank=100,
+            anilist_popularity_rank=200,
         )
+        upsert_main_source(
+            db_session, book.system_id, "reference", ANILIST_VALUE,
+            "https://anilist.co/manga/1",
+        )
+        # MAL's genres already recorded: the source-value clause admits
+        # nothing either.
+        from app.services.domain.aliases import record_source_values
+
+        record_source_values(
+            db_session, book, "book", "mal", {"genre": ["Drama"]}, additive=False
+        )
+        db_session.flush()
         assert SPEC.fill_eligible(db_session, book) is False
 
     def test_an_empty_string_mal_link_agrees_with_routing(self, db_session, monkeypatch):
@@ -85,7 +105,7 @@ class TestFillEligible:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(db_session, mal_link="", openlibrary_id="OL5738148W")
         assert SPEC.fill_eligible(db_session, book) is True
@@ -104,7 +124,7 @@ class TestFillRouting:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(db_session, openlibrary_id="OL5738148W")
         PIPELINES["book"].fill(db_session, book)
@@ -118,7 +138,7 @@ class TestFillRouting:
         )
         monkeypatch.setattr(
             "app.services.pipelines.specs.autofill_book_from_mal",
-            lambda e, force_replace_ratings=True, db=None: called.append("mal"),
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
         )
         book = make_book(
             db_session,
@@ -128,6 +148,41 @@ class TestFillRouting:
         )
         PIPELINES["book"].fill(db_session, book)
         assert called == ["mal"]
+
+
+class TestBulkReplace:
+    def test_selects_a_book_linked_only_to_open_library(self, db_session):
+        book = make_book(
+            db_session, openlibrary_link="https://openlibrary.org/works/OL5738148W"
+        )
+        assert book in SPEC.replace_select(db_session)
+
+    def test_selects_a_book_linked_to_mal(self, db_session):
+        book = make_book(db_session, mal_link="https://myanimelist.net/manga/23390/")
+        assert book in SPEC.replace_select(db_session)
+
+    def test_does_not_select_a_book_with_neither_source(self, db_session):
+        """The mirror: the selection is not simply every book."""
+        book = make_book(db_session)
+        assert book not in SPEC.replace_select(db_session)
+
+    def test_replace_routes_an_open_library_book_to_open_library(
+        self, db_session, monkeypatch
+    ):
+        called = []
+        monkeypatch.setattr(
+            "app.services.domain.post_processing.autofill_book_from_openlibrary",
+            lambda e, db: called.append(("openlibrary", e.openlibrary_id)),
+        )
+        monkeypatch.setattr(
+            "app.services.domain.post_processing.autofill_book_from_mal",
+            lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
+        )
+        book = make_book(
+            db_session, openlibrary_link="https://openlibrary.org/works/OL5738148W"
+        )
+        SPEC.replace(db_session, book, True)
+        assert called == [("openlibrary", "OL5738148W")]
 
 
 class TestExtractId:

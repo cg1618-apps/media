@@ -4,13 +4,15 @@
 // "Autofill & update" runs the anime detail page's own Autofill & update -
 // the single-entry Replace, POST /api/data-control/replace/anime/{id} - for
 // every anime in the season that has a MAL link, one request at a time so
-// Tenrai is not hit in parallel. "Mark finished airing" PATCHes every anime
+// Tenrai is not hit in parallel; an anime whose sources warned is counted
+// apart from the clean ones. "Mark finished airing" PATCHes every anime
 // still Airing or Not Yet Aired to Finished Airing, and is not shown when
 // none is. Both confirm first, and both call `onDone` so the page reloads.
 import { useState } from "react";
 
 import { endpoints } from "../../api/endpoints";
 import { useToast } from "../../hooks/useToast";
+import { runAutofill } from "../../lib/enrich";
 import { getDisplayName } from "../../lib/naming";
 import ConfirmModal from "../modals/ConfirmModal";
 import { Button } from "../ui/primitives";
@@ -25,29 +27,42 @@ function autofillableAnime(anime) {
   return anime.filter((a) => a.mal_link);
 }
 
-// Runs `request` for each entry in turn, reporting progress, and answers with
-// the entries that failed and why.
-async function runEach(entries, request, onProgress) {
+// Runs `run` for each entry in turn, reporting progress, and answers with
+// the entries that failed and the ones that warned, each with why. `run`
+// answers { status: "success" | "warning" | "error", message, warnings? }.
+async function runEach(entries, run, onProgress) {
   const failed = [];
+  const warned = [];
   for (const [i, entry] of entries.entries()) {
     onProgress(i + 1);
-    try {
-      const res = await request(entry);
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        failed.push({ entry, reason: data.detail || `HTTP ${res.status}` });
-      }
-    } catch {
-      failed.push({ entry, reason: "network error" });
-    }
+    const result = await run(entry);
+    if (result.status === "error") failed.push({ entry, reason: result.message });
+    else if (result.status === "warning")
+      warned.push({ entry, reason: result.warnings?.join("; ") || result.message });
   }
-  return failed;
+  return { failed, warned };
 }
 
-function failureList(failed) {
-  return failed
+function entryList(outcomes) {
+  return outcomes
     .map(({ entry, reason }) => `${getDisplayName(entry, "anime")} (${reason})`)
     .join(", ");
+}
+
+async function markFinished(a) {
+  try {
+    const res = await fetch(endpoints.resource("anime").patch(a.system_id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ airing_status: "Finished Airing" }),
+      credentials: "include",
+    });
+    if (res.ok) return { status: "success" };
+    const data = await res.json().catch(() => ({}));
+    return { status: "error", message: data.detail || `HTTP ${res.status}` };
+  } catch {
+    return { status: "error", message: "network error" };
+  }
 }
 
 const ACTIONS = {
@@ -58,13 +73,7 @@ const ACTIONS = {
     body: (n) =>
       `Set ${n} anime that are Airing or Not Yet Aired to Finished Airing?`,
     busy: (i, n) => `Marking ${i}/${n}…`,
-    request: (a) =>
-      fetch(endpoints.resource("anime").patch(a.system_id), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ airing_status: "Finished Airing" }),
-        credentials: "include",
-      }),
+    run: markFinished,
     done: (ok, n) =>
       ok === n ? `Marked ${n} as finished airing` : `Marked ${ok} of ${n} as finished airing`,
   },
@@ -76,11 +85,7 @@ const ACTIONS = {
       `Fill and update ${n} anime from MyAnimeList, one at a time?` +
       (skipped ? ` ${skipped} without a MAL link will be skipped.` : ""),
     busy: (i, n) => `Autofilling ${i}/${n}…`,
-    request: (a) =>
-      fetch(endpoints.dataControl.replaceSingle("anime", a.system_id), {
-        method: "POST",
-        credentials: "include",
-      }),
+    run: (a) => runAutofill("anime", a.system_id),
     done: (ok, n) => `Autofilled ${ok} of ${n}`,
   },
 };
@@ -99,11 +104,15 @@ export default function SeasonBulkActions({ anime, onDone }) {
     const entries = action.pick(anime);
     setConfirming(null);
     setRunning(key);
-    const failed = await runEach(entries, action.request, setProgress);
+    const { failed, warned } = await runEach(entries, action.run, setProgress);
     setRunning(null);
     setProgress(0);
-    const message = action.done(entries.length - failed.length, entries.length);
-    if (failed.length) showToast("error", `${message} · failed: ${failureList(failed)}`);
+    const clean = entries.length - failed.length - warned.length;
+    let message = action.done(clean, entries.length);
+    if (warned.length) message += ` · with warnings: ${entryList(warned)}`;
+    if (failed.length) message += ` · failed: ${entryList(failed)}`;
+    if (failed.length) showToast("error", message);
+    else if (warned.length) showToast("warning", message);
     else showToast("success", message);
     onDone();
   }

@@ -120,16 +120,23 @@ describe("runPull", () => {
     expect(outcome).toEqual({ status: "success", message: undefined, result: final });
   });
 
-  it("pulls the one tab it is given", async () => {
-    answer(streamOf(['data: {"status": "success", "processed": 4, "rows_added": 1}\n\n']));
+  it("pulls the one area it is given", async () => {
+    answer(streamOf(['data: {"status": "success", "tabs": ["Media", "Anime Movie"]}\n\n']));
 
-    const outcome = await runPull({ tab: "Anime Movie" });
+    const outcome = await runPull({ area: "anime-movie" });
 
     expect(fetch).toHaveBeenCalledWith(
-      "/api/data-control/pull/Anime Movie",
+      "/api/data-control/pull/areas/anime-movie",
       expect.anything(),
     );
-    expect(outcome.result.rows_added).toBe(1);
+    expect(outcome.result.tabs).toEqual(["Media", "Anime Movie"]);
+  });
+
+  it("reports a run that completed with warnings as a warning", async () => {
+    const message = "Pull completed with warnings: 2 unresolved reference(s).";
+    answer(streamOf([`data: ${JSON.stringify({ status: "warning", message })}\n\n`]));
+
+    expect(await runPull()).toMatchObject({ status: "warning", message });
   });
 
   it("reports a failing tab as an error with the server's message", async () => {
@@ -140,7 +147,7 @@ describe("runPull", () => {
       ]),
     );
 
-    expect(await runPull({ tab: "Anime" })).toMatchObject({
+    expect(await runPull({ area: "anime" })).toMatchObject({
       status: "error",
       message: "[503] unavailable",
     });
@@ -157,12 +164,12 @@ describe("runPull", () => {
     });
   });
 
-  it("reports an unknown tab, refused before the stream, as an error", async () => {
-    answer(JSON.stringify({ detail: "Unknown tab: Bogus" }), { status: 400 });
+  it("reports an unknown area, refused before the stream, as an error", async () => {
+    answer(JSON.stringify({ detail: "Unknown pull area: bogus" }), { status: 400 });
 
-    expect(await runPull({ tab: "Bogus" })).toEqual({
+    expect(await runPull({ area: "bogus" })).toEqual({
       status: "error",
-      message: "Unknown tab: Bogus",
+      message: "Unknown pull area: bogus",
     });
   });
 
@@ -174,15 +181,13 @@ describe("runPull", () => {
 });
 
 describe("pullToast", () => {
-  it("names the failure, and shows a skipped tab as a warning", () => {
+  it("names the failure, and shows a run with warnings in yellow", () => {
     expect(pullToast({ status: "error", message: "quota" })).toEqual([
       "error",
       "Pull failed: quota",
     ]);
-    expect(pullToast({ status: "skipped", message: "Users: skipped" })).toEqual([
-      "warning",
-      "Users: skipped",
-    ]);
+    const message = "Pull completed with warnings: 3 tab(s) skipped.";
+    expect(pullToast({ status: "warning", message })).toEqual(["warning", message]);
     expect(pullToast({ status: "success" })).toEqual(["success", "Pull complete."]);
   });
 });
@@ -196,5 +201,9 @@ describe("backupToast", () => {
       "Backup failed: quota",
     ]);
     expect(backupToast({ status: "success", message: "ok" })).toEqual(["success", "ok"]);
+    expect(backupToast({ status: "warning", message: "1 tab skipped" })).toEqual([
+      "warning",
+      "1 tab skipped",
+    ]);
   });
 });

@@ -7,16 +7,16 @@
 // page saves through PUT /api/me/ratings (api/mutations/useMyRatingMutations.js).
 //
 // Character, person and studio also offer Autofill & update, labelled as on
-// the media pages: POST /api/{kind}/{system_id}/autofill runs the MAL fill a
-// save runs (blank columns only), and the page takes its state from the
-// response.
+// the media pages: POST /api/{kind}/{system_id}/autofill runs the entity's
+// fill (blank columns only), and the page takes its state from the response.
+// A source that failed is in the response's autofill_warnings, and the toast
+// is yellow with them; green when there are none.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { endpoints } from "../../api/endpoints";
-import { fetchJson } from "../../api/client";
 import { MY_RATINGS } from "../../config/fieldOptions";
 import { useToast } from "../../hooks/useToast";
+import { runEntityAutofill } from "../../lib/enrich";
 import AdminActions from "../layout/AdminActions";
 import { Button, Eyebrow } from "../ui/primitives";
 
@@ -66,17 +66,15 @@ function AutofillButton({ ownerType, systemId, onAutofilled }) {
 
   async function handleAutofill() {
     setAutofilling(true);
-    try {
-      const updated = await fetchJson(endpoints[ownerType].autofill(systemId), {
-        method: "POST",
-      });
-      onAutofilled(updated);
-      showToast("success", "Autofill completed");
-    } catch (err) {
-      showToast("error", err.message || "Autofill failed");
-    } finally {
-      setAutofilling(false);
+    const result = await runEntityAutofill(ownerType, systemId);
+    setAutofilling(false);
+    if (result.status === "error") {
+      showToast("error", result.message || "Autofill failed");
+      return;
     }
+    onAutofilled(result.entity);
+    if (result.status === "warning") showToast("warning", `Autofill ran, but: ${result.message}`);
+    else showToast("success", "Autofill completed");
   }
 
   return (

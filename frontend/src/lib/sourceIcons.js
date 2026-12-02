@@ -65,7 +65,6 @@ const ICON_SLUGS = Object.freeze({
   // Column-backed links
   MyAnimeList: "myanimelist",
   AniDB: "anidb",
-  "E-Hentai": "e-hentai",
   IMDb: "imdb",
   "Comic Vine": "comic-vine",
   "Open Library": "open-library",

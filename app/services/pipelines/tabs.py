@@ -42,6 +42,76 @@ from sqlalchemy.orm import Session
 from app import models
 from app.models.system import USER_STATUS_PENDING
 from app.utils import formatter as f
+from app.utils.credit_roles import credit_roles_for, tag_fields_for
+from app.utils.name_normalize import sheet_list_cell
+
+
+@dataclass(frozen=True)
+class Link:
+    """
+    One way a tab's rows cite another tab's rows, as the SHEET spells it.
+
+    `columns` are the citing tab's headers and `parent_columns` the cited
+    tab's, matched cell for cell: most links are one uuid column onto the
+    parent's system_id, but a per-user tab cites Users by `username`, and a
+    list row cites Media by (media_type, public_id). A link with no columns
+    is a dependency the sheet does not spell as a column - an entry tab's
+    credit and tag cells name people, companies and options by name.
+
+    The declarations serve two readers. tests/api/test_sheet_restore_order.py
+    checks them against the models' foreign keys and against the restore
+    order. The area Pull (pipelines/areas.py) pulls a tab's parents and
+    filters a child tab to the rows that cite the area's rows.
+    """
+
+    columns: tuple[str, ...]
+    parent: str
+    parent_columns: tuple[str, ...] = ("system_id",)
+
+
+def L(column: str, parent: str, parent_column: str = "system_id") -> Link:
+    """A one-column link: `column` holds the parent row's `parent_column`."""
+    return Link((column,), parent, (parent_column,))
+
+
+def CELL_LINK(parent: str) -> Link:
+    """A link named inside a cell rather than by a column of its own."""
+    return Link((), parent, ())
+
+
+# Every per-user tab names its account by username; users.id is minted per
+# database.
+BY_USERNAME = Link(("username",), "Users", ("username",))
+TIER_LINKS = (
+    L("collection_id", "Collection"),
+    L("franchise_id", "Franchise"),
+    L("series_id", "Series"),
+)
+# A list row names its entry as the URL does, by (media_type, public_id).
+BY_NATURAL_MEDIA_KEY = (
+    BY_USERNAME,
+    Link(("media_type", "public_id"), "Media", ("media_type", "public_id")),
+)
+
+# The tab a credit role's target lives on.
+_CREDIT_TARGET_TABS = {"person": "Person", "studio": "Studio", "publisher": "Publisher"}
+
+
+def entry_parents(media_type: str) -> tuple[Link, ...]:
+    """
+    An entry tab's parents: its `media` row, and - named inside its credit
+    and tag cells - the Person / Studio / Publisher tab of each credit role
+    it carries, and System Options when it carries a tag field.
+    """
+    targets = {role.target for role in credit_roles_for(media_type)}
+    cells = [
+        CELL_LINK(tab)
+        for target, tab in _CREDIT_TARGET_TABS.items()
+        if target in targets
+    ]
+    if tag_fields_for(media_type):
+        cells.append(CELL_LINK("System Options"))
+    return (L("system_id", "Media"), *cells)
 
 
 @dataclass(frozen=True)
@@ -79,6 +149,9 @@ class SheetTab:
     # every row. Used by Users: a pending registration is not an account yet
     # and belongs to this machine's approval queue, not to the other machine.
     row_filter: Optional[Callable[[Any], Any]] = None
+    # The tabs this tab's rows cite (Link above). Every one of them restores
+    # before this tab; the restore-order test holds both to the models.
+    parents: tuple[Link, ...] = ()
 
     def rows(self, db: Session) -> list:
         """The rows Backup writes for this tab."""
@@ -113,6 +186,11 @@ def _option_category(row: Any, db: Session) -> Optional[str]:
 def _option_value(row: Any, db: Session) -> Optional[str]:
     option = _resolved_option(row, db)
     return option.value if option else None
+
+
+def _alias_types_cell(row: Any, db: Session) -> str:
+    """An alias row's media types as a JSON list - [] for every type."""
+    return sheet_list_cell(row.media_types)
 
 
 def _media_display_name(row: Any, db: Session) -> str:
@@ -246,12 +324,22 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         row_filter=lambda query: query.filter(
             models.User.status != USER_STATUS_PENDING
         ),
+        parents=(),
     ),
     # Vocabulary next; scopes point at options via option_id.
-    SheetTab("System Options", models.SystemOption, f.parse_system_option_from_sheet),
-    SheetTab("System Option Scope", models.SystemOptionScope, f.parse_system_option_scope_from_sheet),
-    SheetTab("System Option Usage", models.SystemOptionUsage, f.parse_system_option_usage_from_sheet),
-    SheetTab("System Option Alias", models.SystemOptionAlias, f.parse_system_option_alias_from_sheet),
+    SheetTab("System Options", models.SystemOption, f.parse_system_option_from_sheet, parents=()),
+    SheetTab("System Option Scope", models.SystemOptionScope, f.parse_system_option_scope_from_sheet, parents=(L("option_id", "System Options"),)),
+    SheetTab("System Option Usage", models.SystemOptionUsage, f.parse_system_option_usage_from_sheet, parents=(L("option_id", "System Options"),)),
+    # A block is a row with a blank option_id. Its types, and a mapped row's,
+    # travel as one JSON-list cell (media_types), applied by pull.py after the
+    # row is written - their own table's alias_id is minted per database.
+    SheetTab(
+        "System Option Alias",
+        models.SystemOptionAlias,
+        f.parse_system_option_alias_from_sheet,
+        extra_columns=(("media_types", _alias_types_cell),),
+        parents=(L("option_id", "System Options"),),
+    ),
     # Restriction labels. A vocabulary like the options above, but the one
     # whose absence fails OPEN: with no tab, a Pull restored every entry
     # unlabelled and therefore visible. Deliberately NOT system_option - see
@@ -261,38 +349,47 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.ContentLabel,
         f.parse_content_label_from_sheet,
         requires_authz=True,
+        parents=(),
     ),
     # People and studios before every media tab: credits resolve against them.
-    SheetTab("Person", models.Person, f.parse_person_from_sheet),
-    SheetTab("Person Role", models.PersonRole, f.parse_person_role_from_sheet),
+    SheetTab("Person", models.Person, f.parse_person_from_sheet, parents=()),
+    SheetTab("Person Role", models.PersonRole, f.parse_person_role_from_sheet, parents=(L("person_id", "Person"),)),
     # After Person: both ends are people, cited by uuid and translated through
     # the Person tab (DERIVED_IDENTITY_PARENTS in pull.py).
     SheetTab(
         "Person Membership",
         models.PersonMembership,
         f.parse_person_membership_from_sheet,
+        parents=(L("member_id", "Person"), L("club_id", "Person")),
     ),
-    SheetTab("Studio", models.Studio, f.parse_studio_from_sheet),
-    SheetTab("Publisher", models.Publisher, f.parse_publisher_from_sheet),
+    SheetTab("Studio", models.Studio, f.parse_studio_from_sheet, parents=()),
+    SheetTab("Publisher", models.Publisher, f.parse_publisher_from_sheet, parents=()),
     # After Studio and Publisher: each end is one of the two, cited by uuid
     # and translated through its own tab (DERIVED_IDENTITY_PARENTS in pull.py).
     SheetTab(
         "Company Relation",
         models.CompanyRelation,
         f.parse_company_relation_from_sheet,
+        parents=(
+            L("studio_id", "Studio"),
+            L("publisher_id", "Publisher"),
+            L("related_studio_id", "Studio"),
+            L("related_publisher_id", "Publisher"),
+        ),
     ),
     # After Person and Studio, for the same reason.
     SheetTab(
         "Person Affiliation",
         models.PersonAffiliation,
         f.parse_person_affiliation_from_sheet,
+        parents=(L("person_id", "Person"), L("studio_id", "Studio")),
     ),
     # After Publisher (real FK) and before every media tab: zero scope rows
     # means a publisher is offered NOWHERE, so a scope that fails to restore
     # hides the publisher from every picker. Credits re-add a scope additively
     # on the entry tabs, but only for a publisher that is actually credited -
     # this tab is what carries the ones that are not.
-    SheetTab("Publisher Scope", models.PublisherScope, f.parse_publisher_scope_from_sheet),
+    SheetTab("Publisher Scope", models.PublisherScope, f.parse_publisher_scope_from_sheet, parents=(L("publisher_id", "Publisher"),)),
     # Also before every media tab: Character Casting rows point at characters.
     # After System Options, so its appearance and trait cells resolve onto the
     # restored vocabulary rather than minting values of their own.
@@ -301,6 +398,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.Character,
         f.parse_character_from_sheet,
         character_tags=True,
+        parents=(CELL_LINK("System Options"),),
     ),
     # After Character (character_identity.character_id is a real FK) and
     # before Character Casting, whose identity_id must find its identity.
@@ -308,24 +406,30 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         "Character Identity",
         models.CharacterIdentity,
         f.parse_character_identity_from_sheet,
+        parents=(L("character_id", "Character"),),
     ),
     # Key/value rows (announcements, form defaults) nothing else references.
-    SheetTab("System Configs", models.SystemConfigs, f.parse_system_config_from_sheet),
-    # Grouping tiers, parent first.
-    SheetTab("Collection", models.Collection, f.parse_collection_from_sheet),
-    SheetTab("Franchise", models.Franchise, f.parse_franchise_from_sheet),
+    SheetTab("System Configs", models.SystemConfigs, f.parse_system_config_from_sheet, parents=()),
+    # Grouping tiers, parent first. A collection's cover_franchise_id is the
+    # one foreign key that points FORWARD in this list (collection and
+    # franchise cite each other), so it is not declared as a parent: no order
+    # satisfies a cycle.
+    SheetTab("Collection", models.Collection, f.parse_collection_from_sheet, parents=()),
+    SheetTab("Franchise", models.Franchise, f.parse_franchise_from_sheet, parents=(L("collection_id", "Collection"),)),
     # After Franchise: both ends cite a franchise, whose uuid travels.
     SheetTab(
         "Franchise Relation",
         models.FranchiseRelation,
         f.parse_franchise_relation_from_sheet,
+        parents=(L("franchise_id", "Franchise"), L("related_franchise_id", "Franchise")),
     ),
-    SheetTab("Series", models.Series, f.parse_series_from_sheet),
+    SheetTab("Series", models.Series, f.parse_series_from_sheet, parents=(L("franchise_id", "Franchise"),)),
     # After Series: both ends cite a series, whose uuid travels.
     SheetTab(
         "Series Relation",
         models.SeriesRelation,
         f.parse_series_relation_from_sheet,
+        parents=(L("series_id", "Series"), L("related_series_id", "Series")),
     ),
     # Per-user, like Order Follow: user_id is dropped for `username`.
     # After the three tiers and the five entities its owner columns name -
@@ -338,23 +442,32 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_user_rating_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(
+            BY_USERNAME,
+            *TIER_LINKS,
+            L("character_id", "Character"),
+            L("identity_id", "Character Identity"),
+            L("person_id", "Person"),
+            L("studio_id", "Studio"),
+            L("publisher_id", "Publisher"),
+        ),
     ),
     # Before every media tab: each entry table FKs (system_id, media_type) up
     # to `media`. The constraint is deferred, but Pull commits tab by tab, so
     # an entry tab restored before Media would fail at its own commit. This tab
     # is also the only home of an entry's cover, parents and public_id once
     # Phase C of the media supertable plan drops them from the entry tables.
-    SheetTab("Media", models.Media, f.parse_media_from_sheet),
+    SheetTab("Media", models.Media, f.parse_media_from_sheet, parents=(L("franchise_id", "Franchise"), L("series_id", "Series"))),
     # Media entries. The sheet tab for anime_movies is named "Anime Movie".
-    SheetTab("Anime", models.Anime, f.parse_anime_from_sheet, "anime", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Anime Movie", models.AnimeMovies, f.parse_anime_movie_from_sheet, "anime-movie", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Movies", models.Movies, f.parse_movie_from_sheet, "movie", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("TV Shows", models.TVShows, f.parse_tv_show_from_sheet, "tv-show", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Cartoons", models.Cartoon, f.parse_cartoon_from_sheet, "cartoon", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Manga", models.Manga, f.parse_manga_from_sheet, "manga", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Book", models.Book, f.parse_book_from_sheet, "book", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
+    SheetTab("Anime", models.Anime, f.parse_anime_from_sheet, "anime", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("anime")),
+    SheetTab("Anime Movie", models.AnimeMovies, f.parse_anime_movie_from_sheet, "anime-movie", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("anime-movie")),
+    SheetTab("Movies", models.Movies, f.parse_movie_from_sheet, "movie", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("movie")),
+    SheetTab("TV Shows", models.TVShows, f.parse_tv_show_from_sheet, "tv-show", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("tv-show")),
+    SheetTab("Cartoons", models.Cartoon, f.parse_cartoon_from_sheet, "cartoon", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("cartoon")),
+    SheetTab("Manga", models.Manga, f.parse_manga_from_sheet, "manga", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("manga")),
+    SheetTab("Book", models.Book, f.parse_book_from_sheet, "book", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("book")),
     # After Book: book_id is a real FK, so the parent rows must exist first.
-    SheetTab("Book Unit", models.BookUnit, f.parse_book_unit_from_sheet),
+    SheetTab("Book Unit", models.BookUnit, f.parse_book_unit_from_sheet, parents=(L("book_id", "Book"),)),
     # A reader's rating of and remark on a unit, per user. After Book Unit,
     # whose uuid unit_id names and which travels unchanged.
     SheetTab(
@@ -363,28 +476,38 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_user_book_unit_rating_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(BY_USERNAME, L("unit_id", "Book Unit")),
     ),
-    SheetTab("Comic", models.Comic, f.parse_comic_from_sheet, "comic", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
-    SheetTab("Game", models.Game, f.parse_game_from_sheet, "game", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
+    SheetTab("Comic", models.Comic, f.parse_comic_from_sheet, "comic", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("comic")),
+    SheetTab("Game", models.Game, f.parse_game_from_sheet, "game", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("game") + (L("base_game_id", "Game"),)),
     # After Game. game_id is a real FK onto `media` - a copy may belong to a
     # game or an h-game - so the Media tab is what must exist first; the
     # entry tab only has to have landed for a copy to name a restored entry.
-    SheetTab("Game Copy", models.GameCopy, f.parse_game_copy_from_sheet),
+    SheetTab("Game Copy", models.GameCopy, f.parse_game_copy_from_sheet, parents=(L("user_id", "Users", "id"), L("game_id", "Media"))),
     # The choice graph, right after Game Copy for the same reason: game_id is
     # a real FK onto `media`. Nodes before edges, which name two of them, and
     # marks last, which name one of either. Nodes and edges travel with their
     # uuid; marks are personal and Pull files them under the installation
     # owner, as it does Game Copy (see pull.py).
-    SheetTab("Game Choice Node", models.GameChoiceNode, f.parse_game_choice_node_from_sheet),
-    SheetTab("Game Choice Edge", models.GameChoiceEdge, f.parse_game_choice_edge_from_sheet),
-    SheetTab("Game Choice Mark", models.GameChoiceMark, f.parse_game_choice_mark_from_sheet),
+    SheetTab("Game Choice Node", models.GameChoiceNode, f.parse_game_choice_node_from_sheet, parents=(L("game_id", "Media"),)),
+    SheetTab("Game Choice Edge", models.GameChoiceEdge, f.parse_game_choice_edge_from_sheet, parents=(
+            L("game_id", "Media"),
+            L("from_node_id", "Game Choice Node"),
+            L("to_node_id", "Game Choice Node"),
+        )),
+    SheetTab("Game Choice Mark", models.GameChoiceMark, f.parse_game_choice_mark_from_sheet, parents=(
+            L("user_id", "Users", "id"),
+            L("game_id", "Media"),
+            L("node_id", "Game Choice Node"),
+            L("edge_id", "Game Choice Edge"),
+        )),
     # The gated type. Its rows travel like every entry tab - the sheet is
     # private - and Pull re-attaches the h-comic label after the tab lands.
-    SheetTab("H-Comic", models.HComic, f.parse_h_comic_from_sheet, "h-comic", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
+    SheetTab("H-Comic", models.HComic, f.parse_h_comic_from_sheet, "h-comic", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("h-comic")),
     # The second gated type, the same way: Pull re-attaches the hentai label.
-    SheetTab("Hentai", models.Hentai, f.parse_hentai_from_sheet, "hentai", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
+    SheetTab("Hentai", models.Hentai, f.parse_hentai_from_sheet, "hentai", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("hentai")),
     # The second gated type, the same way; Pull re-attaches the h-game label.
-    SheetTab("H-Game", models.HGame, f.parse_h_game_from_sheet, "h-game", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA),
+    SheetTab("H-Game", models.HGame, f.parse_h_game_from_sheet, "h-game", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("h-game") + (L("base_game_id", "H-Game"),)),
     # Personal list rows. After every media tab: media_id resolves through
     # media_type + public_id, and user_id through username, so both must
     # already be restored. Backup drops the three database-local ids and
@@ -399,6 +522,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             ("public_id", _list_row_public_id),
             ("username", _row_username),
         ),
+        parents=BY_NATURAL_MEDIA_KEY,
     ),
     # One account's order of the highlight groups on an h-comic or h-game.
     # After Users and every media tab (H-Comic and H-Game above all), keyed
@@ -413,11 +537,16 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             ("public_id", _list_row_public_id),
             ("username", _row_username),
         ),
+        parents=BY_NATURAL_MEDIA_KEY,
     ),
     # Lists -> Sections -> Items (FK chain), all after the media rows they cite.
-    SheetTab("Order List", models.OrderList, f.parse_order_list_from_sheet),
-    SheetTab("Order Section", models.OrderSection, f.parse_order_section_from_sheet),
-    SheetTab("Order Item", models.OrderItem, f.parse_order_item_from_sheet),
+    SheetTab("Order List", models.OrderList, f.parse_order_list_from_sheet, parents=TIER_LINKS),
+    SheetTab("Order Section", models.OrderSection, f.parse_order_section_from_sheet, parents=(L("list_id", "Order List"),)),
+    SheetTab("Order Item", models.OrderItem, f.parse_order_item_from_sheet, parents=(
+            L("list_id", "Order List"),
+            L("section_id", "Order Section"),
+            L("media_id", "Media"),
+        )),
     # Per-user, like Plan Next: user_id is dropped for `username`. After
     # Order List, which list_id names, and after the three tiers the
     # copied owner columns name.
@@ -427,6 +556,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_order_follow_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(BY_USERNAME, L("list_id", "Order List"), *TIER_LINKS),
     ),
     # Right after Order Follow, which every row hangs off. The follow is named
     # by (username, list_id) rather than by follow_id: Order Follow matches by
@@ -440,9 +570,14 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             ("username", _skip_row_username),
             ("list_id", _skip_row_list_id),
         ),
+        parents=(
+            Link(("username", "list_id"), "Order Follow", ("username", "list_id")),
+            L("item_id", "Order Item"),
+            L("media_id", "Media"),
+        ),
     ),
     # FK-less (media_type, id) pairs: both endpoints must already exist.
-    SheetTab("Media Relation", models.MediaRelation, f.parse_media_relation_from_sheet),
+    SheetTab("Media Relation", models.MediaRelation, f.parse_media_relation_from_sheet, parents=(L("from_id", "Media"), L("to_id", "Media"))),
     # The sheet keeps the (scope, target_id) pair a human reads during an
     # environment switch; the table stores three foreign keys. user_id is
     # dropped for `username`, the way every other per-user tab drops it: the
@@ -459,25 +594,42 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             ("target_id", _plan_target_id),
             ("username", _row_username),
         ),
+        parents=(
+            BY_USERNAME,
+            L("target_id", "Media"),
+            L("target_id", "Franchise"),
+            L("target_id", "Series"),
+        ),
     ),
     # author_id is dropped for `username`, the way the per-user tabs drop
     # user_id; Pull resolves it back (pull.py). Same for Meme and Note.
-    SheetTab("Quote", models.Quote, f.parse_quote_from_sheet, **AUTHOR_BY_USERNAME),
+    SheetTab("Quote", models.Quote, f.parse_quote_from_sheet, **AUTHOR_BY_USERNAME, parents=(BY_USERNAME, L("media_id", "Media"))),
     # After every media tab: a casting reaches its entry by the FK-less
     # (media_type, entry_id) pair, so each entry must already exist.
     SheetTab(
         "Character Casting",
         models.CharacterCasting,
         f.parse_character_casting_from_sheet,
+        parents=(
+            L("character_id", "Character"),
+            L("identity_id", "Character Identity"),
+            L("entry_id", "Media"),
+        ),
     ),
     # A voice cites its casting by system_id, so after Character Casting.
     SheetTab(
         "Character Casting Voice",
         models.CharacterCastingVoice,
         f.parse_character_casting_voice_from_sheet,
+        parents=(L("casting_id", "Character Casting"), L("person_id", "Person")),
     ),
     # Memes name quotes, so after them.
-    SheetTab("Meme", models.Meme, f.parse_meme_from_sheet, **AUTHOR_BY_USERNAME),
+    SheetTab("Meme", models.Meme, f.parse_meme_from_sheet, **AUTHOR_BY_USERNAME, parents=(
+            BY_USERNAME,
+            L("media_id", "Media"),
+            *TIER_LINKS,
+            L("quote_id", "Quote"),
+        )),
     # One account's favourite quote or meme. After Users, Quote and Meme:
     # user_id is dropped for `username`, the way every per-user tab drops it,
     # and quote_id / meme_id name the Quote and Meme tabs' rows by the uuid
@@ -488,6 +640,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_user_favorite_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(BY_USERNAME, L("quote_id", "Quote"), L("meme_id", "Meme")),
     ),
     SheetTab(
         "Note",
@@ -499,6 +652,17 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         extra_columns=(
             *AUTHOR_BY_USERNAME["extra_columns"],
             ("public", f.note_public_cell),
+        ),
+        parents=(
+            BY_USERNAME,
+            L("media_id", "Media"),
+            *TIER_LINKS,
+            L("studio_id", "Studio"),
+            L("publisher_id", "Publisher"),
+            L("person_id", "Person"),
+            L("character_id", "Character"),
+            L("identity_id", "Character Identity"),
+            L("parent_id", "Note"),
         ),
     ),
     # One account's personal values on one catalogue note row. After Users
@@ -512,17 +676,18 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_note_mark_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(BY_USERNAME, L("note_id", "Note")),
     ),
     # 待補充 Needs Work marks. After every media tab and the three tiers: the
     # four owner columns are real foreign keys, and the uuids they carry are
     # the same in every database, so they travel as they are. One mark per
     # owner, so a row the sheet carries under another uuid is matched by its
     # owner (DERIVED_IDENTITY_KEYS in pull.py).
-    SheetTab("Needs Work", models.NeedsWork, f.parse_needs_work_from_sheet),
+    SheetTab("Needs Work", models.NeedsWork, f.parse_needs_work_from_sheet, parents=(L("media_id", "Media"), *TIER_LINKS)),
     # The Resources page. Cites nothing outside itself; its only reference is
     # its own parent_id, which is DEFERRABLE, so a child row may precede its
     # parent on the tab and still restore.
-    SheetTab("Resources", models.ResourceNode, f.parse_resource_node_from_sheet),
+    SheetTab("Resources", models.ResourceNode, f.parse_resource_node_from_sheet, parents=(L("parent_id", "Resources"),)),
     # After every media tab and after System Options: cites an entry by id and
     # an option by (category, value) rather than by option_id, which is
     # database-local (see pull.py's DERIVED_IDENTITY_KEYS).
@@ -535,6 +700,24 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             ("option_category", _option_category),
             ("option_value", _option_value),
         ),
+        parents=(
+            L("media_id", "Media"),
+            Link(
+                ("option_category", "option_value"),
+                "System Options",
+                ("category", "value"),
+            ),
+        ),
+    ),
+    # After every media tab: what an external source said about an entry
+    # (app/services/domain/aliases.py). Cites the entry by media_id, which is
+    # the same in every database; its own integer id is minted per database,
+    # so a row is matched by (media_id, source, kind, value ignoring case).
+    SheetTab(
+        "Source Value",
+        models.SourceValue,
+        f.parse_source_value_from_sheet,
+        parents=(L("media_id", "Media"),),
     ),
     # After Content Label and after every media tab: cites a label by uuid
     # (translated in pull.py, the label's own uuid being database-local) and an
@@ -544,6 +727,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.MediaContentLabel,
         f.parse_media_content_label_from_sheet,
         requires_authz=True,
+        parents=(L("media_id", "Media"), L("label_id", "Content Label")),
     ),
     # The same row for the grouping tier. After Content Label and after
     # Franchise: it cites a label by uuid (translated in pull.py, the label's
@@ -556,6 +740,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.FranchiseContentLabel,
         f.parse_franchise_content_label_from_sheet,
         requires_authz=True,
+        parents=(L("franchise_id", "Franchise"), L("label_id", "Content Label")),
     ),
     # The same row for the other two grouping tiers, after Collection and
     # Series, and failing open the same way: a Pull without the tab restores
@@ -565,12 +750,14 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.CollectionContentLabel,
         f.parse_collection_content_label_from_sheet,
         requires_authz=True,
+        parents=(L("collection_id", "Collection"), L("label_id", "Content Label")),
     ),
     SheetTab(
         "Series Content Label",
         models.SeriesContentLabel,
         f.parse_series_content_label_from_sheet,
         requires_authz=True,
+        parents=(L("series_id", "Series"), L("label_id", "Content Label")),
     ),
     # The same row for a person, after Content Label and Person. A person's
     # uuid is minted per database, so person_id is translated through the
@@ -582,6 +769,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         models.PersonContentLabel,
         f.parse_person_content_label_from_sheet,
         requires_authz=True,
+        parents=(L("person_id", "Person"), L("label_id", "Content Label")),
     ),
     # user_id is dropped for `username` for the same reason the Plan Next tab
     # drops it. seasonal's primary key is the (user_id, seasonal) pair, so the
@@ -593,6 +781,7 @@ SHEET_TABS: tuple[SheetTab, ...] = (
         f.parse_seasonal_from_sheet,
         drop_columns=("user_id",),
         extra_columns=(("username", _row_username),),
+        parents=(BY_USERNAME,),
     ),
 )
 

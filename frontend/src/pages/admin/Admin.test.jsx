@@ -46,6 +46,11 @@ const FREE_SCAN = "/api/data-control/check/free-games-with-list-price";
 const FREE_ZERO = "/api/data-control/calculate/zero-free-games-list-price";
 const BOUGHT_SCAN = "/api/data-control/check/bought-copies-without-list-price";
 const LOGS = "/api/system/logs";
+const PULL_AREAS = "/api/data-control/pull/areas";
+const AREAS = [
+  { key: "anime", label: "Anime", tabs: ["Media", "Anime"] },
+  { key: "groups", label: "Groups", tabs: ["Collection", "Franchise", "Series"] },
+];
 
 // A Fill All run with two operations, and a single Sync Cast. The run's
 // operations are only in its own read, so the popup has to fetch them.
@@ -180,6 +185,9 @@ beforeEach(() => {
     }
     if (url === LOGS) {
       return { ok: true, json: async () => LOG_ROWS };
+    }
+    if (url === PULL_AREAS) {
+      return { ok: true, json: async () => AREAS };
     }
     if (url === `${LOGS}/7`) {
       return { ok: true, json: async () => RUN_DETAIL };
@@ -357,6 +365,54 @@ describe("Control Center Bought Copies Without a List Price", () => {
   });
 });
 
+describe("Control Center Entries Without a Franchise", () => {
+  // The server already leaves out a gated type the session cannot see; the
+  // h-comic row is load-bearing for the page's own filter behind it.
+  const ORPHANS = [
+    { system_id: "a1", public_id: 31, media_type: "anime", name: "Orphan Anime" },
+    { system_id: "t1", public_id: 32, media_type: "tv-show", name: "Orphan Show" },
+    { system_id: "h1", public_id: 33, media_type: "h-comic", name: "Hidden Orphan H" },
+  ];
+
+  function withOrphans(entries) {
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url) =>
+      url === "/api/data-control/check/entries-without-franchise"
+        ? { ok: true, json: async () => ({ count: entries.length, entries }) }
+        : base(url),
+    );
+  }
+
+  it("lists each visible entry, linked to its Modify page", async () => {
+    withOrphans(ORPHANS);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+
+    const anime = await screen.findByRole("link", { name: "Orphan Anime" });
+    expect(anime).toHaveAttribute("href", "/modify?id=a1&type=anime");
+    expect(screen.getByRole("link", { name: "Orphan Show" })).toHaveAttribute(
+      "href",
+      "/modify?id=t1&type=tv-show",
+    );
+    expect(screen.getByText("2 entries without a franchise")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden Orphan H")).not.toBeInTheDocument();
+    // Read only: nothing in the modal writes.
+    expect(screen.queryByRole("button", { name: /Selected/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when every entry has a franchise", async () => {
+    withOrphans([]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+
+    expect(
+      await screen.findByText("Every entry belongs to a franchise."),
+    ).toBeInTheDocument();
+  });
+});
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -444,5 +500,30 @@ describe("Control Center Data Control Log", () => {
     const dialog = await screen.findByRole("dialog", { name: "Sync Cast" });
     await waitFor(() => expect(within(dialog).getAllByRole("row")).toHaveLength(2));
     expect(within(dialog).getByText("Success")).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Pull", () => {
+  // The dropdown is the server's list of areas, not a list of tabs: the
+  // server leaves out a gated type's area for a session that may not see it.
+  it("offers the server's areas and pulls the one chosen", async () => {
+    renderPage();
+    const groups = await screen.findByRole("option", { name: "Groups" });
+    const select = groups.closest("select");
+    expect(within(select).getAllByRole("option").map((o) => o.value)).toEqual([
+      "anime",
+      "groups",
+    ]);
+
+    fireEvent.change(select, { target: { value: "groups" } });
+    fireEvent.click(select.parentElement.querySelector("button"));
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+        "/api/data-control/pull/areas/groups",
+      ),
+    );
+    // The stubbed answer carries no event stream; let the run settle.
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
   });
 });

@@ -254,15 +254,11 @@ TAG_FIELDS: dict[str, TagField] = {
     # The five game vocabularies. Genre, theme, mode and platform mirror
     # IGDB's own fields, which is why each has a system_option_alias row
     # rather than an English value; combat mode (PvE/PvP) is not an IGDB field
-    # and is hand-entered. Genre and theme reach h-game too, filled from IGDB
-    # the same way; they stay ordinary vocabularies, not gated ones, because
-    # game - an ungated type - uses them as well.
-    "game_genre": TagField(
-        "game_genre", "Genre", "Game Genre", ("game", "h-game")
-    ),
-    "game_theme": TagField(
-        "game_theme", "Theme", "Game Theme", ("game", "h-game")
-    ),
+    # and is hand-entered. All five serve game alone: h-game's genre and theme
+    # are the gated h_game_genre and h_game_theme below, so no gated entry
+    # shares a value - or a usage count, or a picker - with an ungated one.
+    "game_genre": TagField("game_genre", "Genre", "Game Genre", ("game",)),
+    "game_theme": TagField("game_theme", "Theme", "Game Theme", ("game",)),
     "game_mode": TagField("game_mode", "Mode", "Game Mode", ("game",)),
     # The one platform family a game is exclusive to - Nintendo, PlayStation,
     # Xbox, PC or Mobile (game_vocabulary.EXCLUSIVE_PLATFORMS). A game's own
@@ -281,6 +277,16 @@ TAG_FIELDS: dict[str, TagField] = {
     "game_platform": TagField(
         "game_platform", "Platform", "Game Platform", ("game",)
     ),
+    # h-game's genre and theme: gated vocabularies of their own, separate
+    # from game's Game Genre and Game Theme. They serve h-game alone, so every
+    # value is hidden from a session that cannot see h-game
+    # (gated_tag_categories), and they carry no aliases - a gated type's
+    # vocabulary is hand-entered, so IGDB fills neither and no source value
+    # ever creates one. Their sheet header is the key; Pull also reads the
+    # game_genre and game_theme headers of an older sheet
+    # (OLDER_SHEET_HEADERS).
+    "h_game_genre": TagField("h_game_genre", "Genre", "H Game Genre", ("h-game",)),
+    "h_game_theme": TagField("h_game_theme", "Theme", "H Game Theme", ("h-game",)),
     # The three adult genre vocabularies, shared by the gated types h-comic,
     # h-game and hentai. They serve gated types alone, so every value is
     # hidden from a session that can see none of them (shared_visibility.py).
@@ -355,20 +361,23 @@ COUNTRY_CATEGORY = "Country"
 #
 # Listed, not derived. What puts a category here is that its values read as
 # tags ON the thing they are attached to: the genres and labels every
-# mainstream type shares, a game's genres and themes, the three gated H Genre
-# vocabularies, and a character's appearance and trait lists. Platform and
+# mainstream type shares, a game's genres and themes, an h-game's genres and
+# themes, the three gated H Genre vocabularies, and a character's appearance
+# and trait lists. Platform and
 # the Comic vocabularies name an outside party, and Game Mode, Combat Mode,
 # Game Platform and Exclusive Platform say how or where a game is played, so
 # they stay under Options. A new category is not automatically a tag, so it
-# must be added here deliberately. The H Genre three are withheld from a
-# session that can see none of their types, like every gated category
-# (hidden_option_categories).
+# must be added here deliberately. The H Game two and the H Genre three are
+# withheld from a session that can see none of their types, like every gated
+# category (hidden_option_categories).
 TAG_CATEGORIES: tuple[str, ...] = (
     "Genre Main",
     "Genre Sub",
     "Label",
     "Game Genre",
     "Game Theme",
+    "H Game Genre",
+    "H Game Theme",
     "H Genre Plot",
     "H Genre Appearance",
     "H Genre Relation",
@@ -487,6 +496,25 @@ LEGACY_SHEET_COLUMN: dict[tuple[str, str], str] = {
 def sheet_column_for(media_type: str, key: str) -> str:
     """The sheet header a credit role or tag field key has always used."""
     return LEGACY_SHEET_COLUMN.get((media_type, key), key)
+
+
+# Headers an OLDER sheet carried a tag field under, read by Pull when the
+# current header (sheet_column_for) is absent and never written by Backup.
+# Unlike LEGACY_SHEET_COLUMN these change neither the sheet's current header
+# nor the API attribute. h-game's genre and theme were the game_genre and
+# game_theme fields, drawn from game's vocabularies, until gated and ungated
+# vocabularies were separated; a sheet backed up before that carries them
+# under those headers, and Pull files them under h_game_genre and
+# h_game_theme, in H Game Genre and H Game Theme.
+OLDER_SHEET_HEADERS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("h-game", "h_game_genre"): ("game_genre",),
+    ("h-game", "h_game_theme"): ("game_theme",),
+}
+
+
+def older_sheet_headers(media_type: str, key: str) -> tuple[str, ...]:
+    """The headers an older sheet may carry this field under (Pull only)."""
+    return OLDER_SHEET_HEADERS.get((media_type, key), ())
 
 
 def credit_roles_for(media_type: str) -> tuple[CreditRole, ...]:

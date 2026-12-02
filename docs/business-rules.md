@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-11-30
+Last verified: 2026-12-02
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -9,7 +9,7 @@ reading the code. Each section names the function that owns the rule
 (`app/services/domain/*.py`, `app/utils/*.py`) so the code can be checked
 against the prose. The pipelines that *trigger* these rules (Fill, Replace,
 Calculate, Pull) are described in `docs/data-actions.md`; the external sources
-they read from are in `docs/external-apis.md`. The code is the truth; where the
+they read from are in `external-sources/README.md`. The code is the truth; where the
 older `business-rules.md` disagrees with this file, this file is current.
 
 Type keys used throughout are the hyphenated media-type slugs from
@@ -113,8 +113,8 @@ unparseable link never clears an existing ID.
 | `apply_extract_imdb_id`           | `imdb_link`       | `imdb_id` (str)| `imdb.com/title/tt(\d+)` → stored as `"tt…"`   |
 | `apply_extract_imdb_id_person`    | `imdb_link`       | `imdb_id` (str)| `imdb.com/name/nm(\d+)` → stored as `"nm…"` — a person's IMDb page; a `/title/` URL is rejected, as a `/name/` one is by the title pattern |
 | `apply_extract_comicvine_id`      | `comicvine_link`  | `comicvine_id` | `comicvine.gamespot.com/<slug>/4050-(\d+)` — the `4050-` prefix means "volume"; issue (`4000-`) and character (`4005-`) URLs are rejected |
-| `apply_extract_igdb_id`           | `igdb_link`       | `igdb_id` (int)| `api\.igdb\.com/v\d+/games/(\d+)` — a public `www.igdb.com` URL carries only a slug, no id, and is rejected |
-| `apply_extract_anidb_id`          | `anidb_link`      | `anidb_id` (int) | `anidb\.net/(?:anime/\|a)(\d+)`, or the old `anidb\.net/perl-bin/animedb\.pl?...aid=(\d+)` — an episode, creator or search URL names no anime and is rejected |
+| `apply_extract_igdb_id`           | `igdb_link`       | `igdb_id` (int)| `api\.igdb\.com/v\d+/games/(\d+)` — a public `www.igdb.com` URL carries only a slug, no id, and is rejected here; the id of such an entry is looked up from IGDB by the slug inside the fill (below) |
+| `apply_extract_anidb_id`          | `anidb_link`      | `anidb_id` (int) | `anidb\.net/(?:anime/\|a)(\d+)`, or the old `anidb\.net/perl-bin/animedb\.pl?...aid=(\d+)` — an episode, creator or search URL names no anime and is rejected. Nothing fetches from AniDB; the id is kept beside its hand-typed link |
 | `apply_extract_steam_appid`       | `steam_link`      | `steam_appid` (int) | `store\.steampowered\.com/app/(\d+)` — a `steamcommunity.com` hub link uses the same `/app/<id>/` shape but is rejected, since it is not the store page the prices and Metacritic score come from |
 
 `imdb_id` is a **string** like `tt7660850`, never an integer and never
@@ -136,15 +136,16 @@ data (fill-only, and only when the entry has neither yet, so a hand-typed
 Steam link is never paired with an IGDB appid for a different edition) —
 `apply_extract_steam_appid` only comes into play when a `steam_link` was
 hand-typed ahead of any IGDB Fill. See
-[external-apis.md](external-apis.md#steam).
+[external-sources/README.md](external-sources/steam.md).
 
-An h-comic's E-Hentai gallery key is read, not extracted: there is no id
-column for it, so nothing is written. `ehentai_gallery_key_for`
-(`app/utils/ehentai_utils.py`) parses `(gid, token)` out of `ehentai_link`
-(`(?:e-hentai|exhentai)\.org/g/(\d+)/([0-9a-f]{10})`, case-insensitive, the
-token lowercased) each time the fill or its eligibility check needs it, and a
-link that does not match simply gives the entry no E-Hentai source. See
-[external-apis.md](external-apis.md#e-hentai).
+`apply_extract_igdb_id` stays pure: it reads only an API URL and never asks
+IGDB. A hand-pasted public link (`www.igdb.com/games/<slug>`) is turned into
+an id by `autofill_igdb_id_from_link`, which runs before the IGDB fill in
+Fill and in every Replace, only for an entry with no `igdb_id`, and asks IGDB
+once - `where slug = "<slug>"` - for the game's id. An unknown slug is
+reported as "no such record" and leaves the id empty. Fill selects such an
+entry through `needs_igdb_id_lookup` - see
+[external-sources/igdb.md](external-sources/igdb.md#the-id-from-a-public-link).
 
 ### SteamDB, derived from the appid
 
@@ -171,10 +172,10 @@ all" — so a game with a price, a Metacritic score or an achievement count is
 never queued again and a row derived inside `fill()` would never reach it.
 `game_post_processing` runs for every entry in the run, after the queue, so an
 appid IGDB supplied in that same pass is still in hand. Replace derives it in
-`apply_single_replace_game`, which is also the write hook behind every game
-create and update. A game entered
-before this existed picks its row up on the next save or the next Replace
-Game.
+`apply_single_replace_game`, which is also the single-entry Replace the Add
+page and Modify's Save & Replace call after a game's save. A game entered
+before this existed picks its row up on the next Autofill, Save & Replace or
+Replace Game.
 
 ### Metacritic and HowLongToBeat links
 
@@ -193,17 +194,47 @@ queues) and inside Replace, never in post-processing.
   legacy platform segment gone. A game Steam has no Metacritic block for gets
   no row. It costs no request of its own, which is also why a game Fill no
   longer queues (Steam has written its prices) gets the link from the next
-  Replace or save rather than from Fill.
+  Replace or Autofill rather than from Fill.
 - **HowLongToBeat** is a search of the site, `autofill_hltb_source`, kept only
   when exactly one result matches one of the game's names exactly (the release
   year breaking a tie) — `https://howlongtobeat.com/game/<id>`. A failed or
-  ambiguous search writes nothing. A game that already has the row is never
-  searched. A miss is remembered for the life of the process: Fill and an
-  ordinary save (the write hook) do not ask again; a bulk Replace and the
-  entry's Autofill button do.
+  ambiguous search writes no row. The row is fill-only: a game that already
+  has one keeps it, and is still searched for its times, taking the result
+  whose id is the stored link's (below).
+
+### HowLongToBeat times, and a miss stored on the entry
+
+A game's and an h-game's `hltb_main`, `hltb_main_extra` and
+`hltb_completionist` come from the same HowLongToBeat search result as the
+link: `comp_main`, `comp_plus` and `comp_100`, seconds converted to hours and
+rounded to one decimal (`hltb_utils.hltb_times`). IGDB is not asked for them.
+
+- **Replace overwrites them; Fill writes them only where empty**
+  (`autofill_hltb_source(..., overwrite=...)`).
+- **A 0 is "no data"** and is never written, by either action, so a stored
+  figure survives a result that has none.
+- **An entry with a stored link is matched by the link, not the name rule.**
+  It is searched by name, and the result whose `game_id` is the link's id is
+  taken. No such result keeps everything stored and is neither a failure nor
+  a miss. A stored row whose URL carries no game id is not searched.
+- **A miss is stored per entry, not remembered per process.** When a search
+  for an entry with no link finds no single confident match,
+  `hltb_missed_at` is set to the Taipei time; a later match clears it. Fill
+  does not search a stamped entry; the bulk Replace, the Autofill button and
+  Save & Replace always search, so they retry it. The stamp survives a
+  restart and travels in Backup and Pull.
+- **A search that could not be made is a failure, not a miss**: reported as
+  `HowLongToBeat: fetch failed (<reason>)`, and nothing is stamped.
+- **Fill selects** a game or h-game (`has_missing_values_hltb`) while its
+  HowLongToBeat row or any of the three times is empty, it has a Latin name
+  to search by, and `hltb_missed_at` is `NULL`. Because a 0 is never
+  written, a game HowLongToBeat holds no completionist time for stays
+  selected and is searched on every Fill - accepted
+  ([open-items.md](open-items.md)).
+- `HLTB_ENABLED=false` asks nothing, writes nothing and stamps nothing.
 
 The matching rules and the search mechanism are in
-[external-apis.md](external-apis.md#howlongtobeat).
+[external-sources/howlongtobeat.md](external-sources/howlongtobeat.md).
 
 ### Season / Part from the title
 
@@ -272,7 +303,7 @@ Once Season 3's `ep_total` is filled, the next Calculate/Fill sets Season 4 to 3
 **Who calls it.** `derive_ep_previous_all_anime` loops every distinct
 `franchise_id` found on the anime table (no franchise-type filter) and commits;
 it runs after Fill Anime, Replace Anime, single-entry Replace Anime (non-bulk),
-and Calculate All. `prepare_anime_write` (section 12) calls the single-group
+and Calculate All. `prepare_anime_write` (section 15) calls the single-group
 form for the entry just written.
 
 ---
@@ -638,21 +669,60 @@ in `app/utils/utils.py`.
 
 | Type        | `*_FIELDS_TO_FILL`                                                                                                        | Extra rules                                                                                                                                                                                                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. |
-| Anime Movie | `release_status, release_date_jp, mal_rating, mal_rank, cover_image_file`                       | `Not Released` ignores rating/rank. `ep_total` is **not** required (and autofill never writes it). Same `official_link`/`twitter_link` exclusion as Anime.                                                                                                                                                                                       |
-| Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`.                                                                                                                                                |
-| TV Show     | `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file`                   |                                                                                                                                                                                                                                                                                         |
-| Cartoon     | TV: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, cover_image_file`; Movie: `airing_status, release_date, imdb_rating, cover_image_file` | List chosen by `airing_type == "Movie"`; every other type uses the TV list. The Fill spec additionally requires `airing_type in {TV, Movie}` before queueing.                                                                                                                          |
-| Manga       | `serialization_status, release_date, end_date, mal_rating, mal_rank, cover_image_file`                                     | When `serialization_status == "完結"`, also missing if **both** `vol_total` and `ch_total` are `None`. One missing total alone does not trigger a fetch.                                                                                                                                 |
-| Book        | same as manga                                                                                                             | Gate: `mal_link is None` → never missing (nothing to fill from). `完結` rule uses `vol_total_original` and `ch_total`, again only when **both** are `None`.                                                                                                                             |
+| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
+| Anime Movie | `release_status, release_date_jp, length_min, mal_rating, mal_rank, cover_image_file`                       | `Not Released` ignores rating/rank. `ep_total` is **not** required (and autofill never writes it); `release_type` is not checked - `Cinema` is a value, not a gap. A film MAL gives no duration for stays eligible. Same `official_link`/`twitter_link` exclusion as Anime. Also missing on an AniList gap (below). |
+| Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`. The spec additionally requires `imdb_id`; `apply_extract_imdb_id` derives it from `imdb_link` first, so a link-only movie is queued. |
+| TV Show     | On `TV` or with no airing type: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`TV_SHOW_FIELDS_TO_FILL`); on `Special`: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The spec additionally requires `imdb_id`, derived from the link first. A Special is routed by TMDB's Find to the movie, TV or episode path (below), so it is checked only on the three columns every path fills. |
+| Cartoon     | `TV`: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`CARTOON_TV_FIELDS_TO_FILL`); `Movie`: `airing_status, release_date, imdb_rating, runtime_min, cover_image_file` (`CARTOON_MOVIE_FIELDS_TO_FILL`); `Special`, any other airing type and none: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The list is chosen by `airing_type` in `has_missing_values_cartoon`. Every airing type is filled; the spec additionally requires `imdb_id`, derived from the link first. `runtime_min` is checked on TV and Movie, where TMDB has a runtime to give, and not on a routed entry, whose episode path often has none - checking it there would queue such an entry on every Fill. |
+| Manga       | `serialization_status, release_date, end_date, mal_rating, mal_rank, cover_image_file`                                     | `未出` ignores rating/rank. When `serialization_status == "完結"`, also missing if **either** `vol_total` or `ch_total` is `None` - so a finished series MAL gives one total for stays eligible. Also missing on an AniList gap (below). |
+| Book        | same as manga, with `release_date_jp` for `release_date`                                                                  | Gate: `mal_link is None` → never missing by this list. `未出` ignores rating/rank. `完結` rule uses `vol_total_original` and `ch_total`, missing when **either** is `None`. Also missing on an AniList gap (below), on the MAL branch. A book with no `mal_link` and an `openlibrary_id` is checked by `has_missing_values_book_openlibrary` instead: `BOOK_OPENLIBRARY_FIELDS_TO_FILL` (`release_date_jp`, `release_date_tw`, `cover_image_file`) and the `author` credit. |
 | Comic       | `release_date, issue_total, cover_image_file`                                                                             | Plus `COMIC_LINK_FIELDS_TO_FILL`: `author` credit, `illustrator` credit, `publisher` credit — Comic Vine's publisher resolves to a `publisher` entity, not a tag. Imprint, continuity, era and events and `end_date` are manual and never required — Comic Vine does not model them.                                                          |
-| H-Comic     | `serialization_status, release_date, end_date, cover_image_file` (`H_COMIC_FIELDS_TO_FILL`)                               | The MAL clause additionally requires `mal_id`. On a KR entry whose `serialization_status` is `完結`, also missing while `ch_total` is `None`; a JP entry counts pages, which MAL does not report. A second clause is ORed on, E-Hentai's: `has_missing_values_h_comic_ehentai(db, e)` is true when `ehentai_link` names a gallery and `cover_image_file` (`H_COMIC_EHENTAI_FIELDS_TO_FILL`) or the `illustrator` credit (`H_COMIC_EHENTAI_LINK_FIELDS_TO_FILL`) is blank - so an entry with only an E-Hentai link is eligible. See [external-apis.md](external-apis.md#e-hentai). |
-| Hentai      | `airing_status, release_date, ep_total, cover_image_file` (`HENTAI_FIELDS_TO_FILL`)                                       | The spec requires `mal_id`, **or** (`has_missing_values_hentai_anidb`) an `anidb_id` while AniDB is enabled. These are the only four things Tenrai and AniDB fill on a hentai, so nothing else can make one eligible. |
+| H-Comic     | `serialization_status, release_date, end_date, cover_image_file` (`H_COMIC_FIELDS_TO_FILL`)                               | The spec additionally requires `mal_id`. On a KR entry whose `serialization_status` is `完結`, also missing while `ch_total` is `None`; a JP entry counts pages, which MAL does not report. |
+| Hentai      | `airing_status, release_date, ep_total, cover_image_file` (`HENTAI_FIELDS_TO_FILL`)                                       | The spec requires `mal_id`; an `anidb_id` alone does not queue an entry, since nothing fetches from AniDB. These are the only four things Tenrai fills on a hentai, so nothing else can make one eligible. |
 | Studio      | `mal_link, founded_date, name_jp, website_url, logo_file`                                                                 | One of the four non-media types Fill covers, with the two Person pipelines and Character. The spec additionally requires `mal_id` to be set — a studio with no MAL id has no source to fill from, however empty it is. Pasting the producer URL into `mal_link` is enough: `apply_extract_mal_id_studio` derives the id before eligibility is checked (section 2), on Fill and on every studio write. `my_rating`, `countries` and `defunct_date` are absent on purpose: MAL's producer record reports none of them, so listing them would leave every studio permanently missing. |
 | Person (MAL) | `mal_link, name_en, name_jp, photo_file` (`PERSON_FIELDS_TO_FILL`)                                                      | A non-media type. Walks `person`; the spec also requires `mal_id`, and nothing else — whatever role the person holds. `apply_extract_mal_id_person` derives the id from a pasted people URL first, on Fill and on every person write. Birthday, website and the about text are not columns, so they are not listed. `name_alt` is not checked: a person missing only the alternate names is not fetched, though a fill that runs for another gap still writes them. |
 | Person (TMDB) | `name_en, photo_file, gender` (`PERSON_TMDB_FIELDS_TO_FILL`, `has_missing_values_person_tmdb`)                         | A non-media type, run after Person (MAL). The spec also requires `imdb_id`; `apply_extract_imdb_id_person` derives it from a pasted `imdb.com/name/nm<digits>/` URL first, on Fill and on every person write. `gender` counts as a gap though TMDB often reports none (`0`) or one outside the person vocabulary (`3`): such a person stays eligible and is fetched again on every run, the cost of never guessing a gender. |
 | Character   | `mal_link, name_en, name_jp, photo_file` (`CHARACTER_FIELDS_TO_FILL`)                                                    | A non-media type. The spec additionally requires `mal_id`; `apply_extract_mal_id_character` derives it from a pasted character URL first, on Fill and on every character write. `name_cn` is absent on purpose: MAL carries no Chinese name, so listing it would leave every character permanently missing. `name_alt` is not checked either: a character missing only its nicknames is not fetched, though a fill that runs for another gap still writes them. Only the character row is checked - an identity has no MAL link to fill from. |
-| Game        | `igdb_link, release_date, cover_image_file, hltb_main, hltb_main_extra, hltb_completionist`                                | Two independent sources, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-apis.md](external-apis.md#steam). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
+| Game        | `igdb_link, release_date, cover_image_file` (`GAME_FIELDS_TO_FILL`)                                | Four clauses, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; `needs_igdb_id_lookup(e)` admits an entry with a public IGDB link and no `igdb_id`, so its id can be looked up by the slug; `has_missing_values_hltb(db, e)` admits one whose HowLongToBeat row or any of `hltb_main`, `hltb_main_extra`, `hltb_completionist` is empty, that has a Latin name, and whose last search did not miss (`hltb_missed_at` is `NULL`) - the times are HowLongToBeat's, not IGDB's, so they are not in the column list; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-sources/README.md](external-sources/steam.md). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
+
+**The source-value gap.** An entry a source has never had its genres
+recorded for is also Fill-eligible, whatever its columns say: anime, anime
+movie and manga with a `mal_id`, a MAL-linked book with a `mal_id`, a movie,
+TV show or cartoon with an `imdb_id` (TMDB), and a game with an `igdb_id`,
+each while `has_source_values(db, entry.system_id, source)` finds no
+`source_value` row of that source. The first Fill records every such entry
+once and the gap closes; an entry whose source returns no genre at all
+records nothing and stays eligible. The gated types have no such clause:
+they record nothing. See [systems/aliases.md](systems/aliases.md).
+
+**The AniList gap.** On anime, anime movie, manga and book (book's MAL branch), an entry with a `mal_id` is also Fill-eligible while `has_missing_values_anilist(db, entry)` is true: `anilist_rating`, `anilist_rank` or `anilist_popularity_rank` is `None`, or it has no AniList `reference` row in `media_source`. An unreleased entry - `airing_status` `Not Yet Aired`, `release_status` `Not Released`, `serialization_status` `未出` - is exempt from all four, as from its MAL rating and rank. An entry AniList has no record of, or no all-time rank for, is therefore picked by every Fill - accepted ([open-items.md](open-items.md)).
+
+**Airing types and the IMDb autofills.** `CARTOON_AIRING_TYPES = ("TV", "Movie", "Special")` and
+`TV_SHOW_AIRING_TYPES = ("TV", "Special")` (`constants.py`) are what the
+dropdowns offer via `/api/constants`. Fill, Replace and the single Replace
+run on a cartoon of **every** airing type, and on a TV show of either.
+
+- **The airing type decides the path where it can.** A cartoon on `TV` and a
+  TV show on `TV` (or with no airing type) take the TV path - the season
+  `season_part` names, read from TMDB's season record and OMDb's season
+  listing. A cartoon on `Movie` takes the movie path.
+- **A Special is routed by TMDB.** A cartoon's or TV show's `Special` - and
+  a cartoon of any other airing type, or none - is routed by what TMDB's
+  `/find/{imdb_id}?external_source=imdb_id` returns for its IMDb id:
+  `movie_results` → the movie path, `tv_results` → the TV path,
+  `tv_episode_results` → the episode path, the movie winning when several
+  come back. The episode path writes the episode's air date as
+  `release_date`, its runtime when TMDB gives one, the **show's** poster as
+  the cover (one more request, `/tv/{show_id}`; the episode's still is
+  landscape), and OMDb's rating for the episode's own IMDb id as
+  `imdb_rating`. The path found is not stored; each fetch routes again
+  (`_autofill_season_entry` in `autofill.py`).
+- **Nothing found.** A Find answer with none of the three is reported as
+  `TMDB: fetch failed (no such record)`.
+
+The full field list per path is [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#routing-a-special).
+
+**Fill writes scores only when empty.** A Fill writes `mal_rating`, `mal_rank`, the three AniList values, `imdb_rating` and `imdb_series_rating` - and on games Steam's `metacritic_score`, `hours_played` and `achievements_earned` and HowLongToBeat's three `hltb_*` times - only where the entry has none; the bulk Replace, **Autofill & update**, the Add save and **Save & Replace** overwrite them whenever the source has a value ([data-actions.md](data-actions.md)). The IMDb two are asked for outside the bulk Replace only while one of them is empty, because OMDb's daily quota is spent on every request ([external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)).
 
 The link checks (`_link_missing`) read `media_credit` / `media_tag` through
 `credit_names` / `tag_values`; the dropped `director` / `writer` / `artist` /
@@ -793,8 +863,9 @@ airing or serialising, and only when the source it fetched says so.
 
 ### Single-entry Replace (`apply_single_replace_<type>`)
 
-What one entry goes through on the write hook (after a create/update) and in
-bulk Replace:
+What one entry goes through on the single-entry Replace route (the Autofill
+button, which Add and Modify's Save & Replace call after a save) and in bulk
+Replace:
 
 | Type        | Steps                                                                                                                                              |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -804,13 +875,13 @@ bulk Replace:
 | TV Show     | extract IMDb id → autofill → tv-show post-processing                                                                                                 |
 | Cartoon     | extract IMDb id → autofill → cartoon post-processing                                                                                                 |
 | Manga       | extract MAL id → autofill (ratings forced) → manga post-processing                                                                                    |
-| Book        | extract MAL id → autofill (ratings forced)                                                                                                            |
-| Comic       | the Autofill button only: `autofill_comic_from_comicvine` (fill-only), refused when the hourly Comic Vine budget is spent. The save write hook fetches nothing (`save_replace` is a no-op) and only re-syncs system options |
-| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only) → `autofill_hentai_from_anidb` (the same four and the Official site row, only where still blank) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
+| Book        | extract MAL and Open Library ids → with a `mal_link`, `autofill_book_from_mal` (ratings forced) → `autofill_from_anilist`; with no `mal_link` and an `openlibrary_id`, `autofill_book_from_openlibrary` (fill-only). Bulk Replace selects books linked to either source |
+| Comic       | single-entry only (no bulk Replace): `autofill_comic_from_comicvine` (fill-only); when the hourly Comic Vine budget is spent nothing is sent, the entry is left as saved and the route answers a warning |
+| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
 
 The `bulk` parameter is accepted by movie/tv/cartoon/manga/book/hentai for
 signature parity and ignored. Fill-only vs overwrite semantics of the autofill functions
-are in `docs/external-apis.md`.
+are in `external-sources/README.md`.
 
 ---
 
@@ -846,8 +917,10 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `system_options`  | all options                            | `(category lower, value lower)`                                             | always — catches `Netflix` vs `netflix`, which the exact UNIQUE cannot                                  |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
-Entries with no franchise are ignored by every per-type finder except anime.
-Results are returned as `find_all_duplicates(db)` from `GET
+Entries with no franchise are ignored by every per-type finder except anime;
+they are listed by the Control Center's separate **Entries Without a
+Franchise** check instead (section 12, "Every entry belongs to a franchise"),
+which Find Duplicates neither runs nor replaces. Results are returned as `find_all_duplicates(db)` from `GET
 /api/data-control/check/duplicates`.
 
 ---
@@ -912,7 +985,7 @@ a substring search over an alt column already finds any one of its fragments.
 ### MAL credits
 
 A studio or an author named by a MyAnimeList record (`map_tenrai_credits`,
-[external-apis.md](external-apis.md#mapping-for-titles-and-credits--map_tenrai_titles-map_tenrai_credits))
+[external-sources/README.md](external-sources/tenrai.md#mapping-for-titles-and-credits--map_tenrai_titles-map_tenrai_credits))
 is matched to a row in this order (`find_studio_for_mal`,
 `find_person_for_mal` in `app/services/domain/credits.py`):
 
@@ -1002,14 +1075,87 @@ Two consequences worth knowing:
   studios cannot hide a collision behind different display choices. For
   `person` and `publisher` an ambiguous name **raises** rather than picking a
   winner, since `resolve_person` is find-or-create and a wrong match would
-  silently attach one person's credits to another.
+  silently attach one person's credits to another. The Comic Vine and Open
+  Library autofills credit through `fill_credits_by_name` instead, which skips
+  an ambiguous name with a warning and credits the rest; a person it finds who
+  held the role in no scope is given it and named in a warning.
+
+---
+
+## 10b. Entry names (`display_name.py`, `routers/_factory.py`)
+
+### Every entry needs at least one name
+
+Every entry, of every one of the twelve types, has at least one name. A name
+is a string that is not blank once trimmed, in any one of the type's name
+columns - the model's `_name_fields`, which differ per type:
+
+| Types | Name columns |
+| --- | --- |
+| movie, TV show, cartoon, comic | EN, CN, Alt (`tv_name_*` for a TV show) |
+| anime, anime movie, manga, book, game, hentai, h-game | EN, CN, Romaji, JP, Alt |
+| h-comic | EN, CN, Alt, JP, KR |
+
+Which column holds the name does not matter: an anime known only by its Alt
+name, or a KR h-comic known only by its KR name, is named. The database has
+no CHECK for it - every name column stays nullable - so the rule is enforced
+at every way in:
+
+- **The write routes.** `POST`, `PUT` and `PATCH` on every media type refuse
+  a write whose *result* has no name with **422** and the detail
+  `"<A/An> <Label> entry needs at least one name."` (`nameless_message`: "A
+  Movie entry ...", "An Anime Movie entry ...", "An H-Comic entry ...") - the
+  same shape the character, person, studio and publisher routes answer
+  with. It is one check for all twelve types, `_check_names` in
+  `app/routers/_factory.py`, which every type's router is built from. It
+  judges the values the write would leave (`names_after_write` in
+  `app/services/domain/display_name.py`): the body's value where the body
+  carries a column, the stored one where it does not, nothing on a create.
+  So a `PATCH` that does not touch the names of a named entry passes, one
+  that clears one name while filling another passes, and one that blanks the
+  only name is refused. It runs first, before the franchise family check and
+  before anything is applied, so a refused write changes nothing - no column,
+  and no franchise resolved or created for an entry that is not stored.
+- **Pull.** An entry-tab row that would leave its entry with no name is
+  skipped and reported, never stored - judged like the routes, on the row's
+  cells and, for a name column the sheet does not carry, the stored entry's
+  value (`_row_is_nameless` in
+  `app/services/pipelines/pull.py`; see
+  [google-sheets.md](external-sources/google-sheets.md)).
+- **Every other write.** `sync_media_row` (`app/models/media_sync.py`), the
+  flush hook that keeps `media.display_name` in step with the entry, raises a
+  `ValueError` for an entry with no name, so a nameless entry fails the flush
+  instead of being stored. This is the backstop for the paths that build an
+  entry through the ORM directly - a pipeline, a script, a test - and it is
+  what makes the routes' and Pull's own checks matter: they refuse with a
+  message before the flush would fail with an error.
+- **The forms.** Modify checks this same rule before sending
+  (`entryHasName` in `frontend/src/lib/naming.js`, over the type's
+  `NAMING_CONFIGS` columns) with the server's wording. The Add page keeps
+  each tab's own, stricter required name (CN or EN on most types; EN, CN or
+  Romaji on anime and anime movie; EN, CN or Alt on movie and TV show), so
+  some names the server accepts cannot be added from the form. A 422 that
+  comes back anyway is shown as the server sent it. See
+  [frontend/admin-pages.md](frontend/admin-pages.md#every-entry-needs-a-name).
+
+A database that already holds a nameless entry is refused by the migration
+`n1a2meless3` before it upgrades: its pre-check lists every nameless entry by
+type and public id, and each must be named (or deleted) first.
+
+Because no entry is nameless, nothing supplies a placeholder name for one.
+`media.display_name` is always the entry's own first name in the CN-first
+order (`compute_display_name`), and the SPA's `getDisplayName` answers `""`
+for an entry type with no name - only an empty form draft can produce it -
+while a franchise or collection with no name still reads "Unknown Title" and
+a series "Unknown Series": the grouping tiers are not under this rule.
 
 ---
 
 ## 10c. A season's IMDb rating (`app/utils/omdb_utils.py`)
 
-A TV show or `TV` cartoon entry is one season, and IMDb rates only the whole
-show and each episode - it publishes no season rating. So the entry holds two:
+A TV show or cartoon entry on the TV path - airing type `TV`, or a Special
+TMDB's Find calls a show - is one season, and IMDb rates only the whole show
+and each episode - it publishes no season rating. So the entry holds two:
 
 - **`imdb_series_rating`** - the whole show's, as IMDb gives it. Every season
   of a show carries the same one. It belongs to the IMDb title the entry's
@@ -1024,8 +1170,12 @@ show and each episode - it publishes no season rating. So the entry holds two:
 A season with no rated episode has no rating, except in a show with one
 season, where the season and the show are the same thing and it takes the
 show's. It never otherwise borrows the show's rating: that is what would make
-every season read alike. Both are overwritten on every Fill and Replace that
-computes them, so a season still airing follows its episodes.
+every season read alike. Fill writes each only where it is empty; Replace
+overwrites both whenever OMDb returns a value, and the bulk Replace asks OMDb
+for every linked entry within the daily quota, so a season still airing
+follows its episodes. An `N/A` - no rated episode, or no show rating - never
+blanks a value already stored. When OMDb has no listing for the season, the
+show's answer still stands and the season is unrated by the rule above.
 
 Episode ratings come from the viewers who rate single episodes, who tend to be
 the show's fans, so a season's rating usually sits above the show's. Compare
@@ -1166,7 +1316,7 @@ type and is left alone. A `type_covers` choice filed under `ACG` moves to the
 type of the entry it names. A `Novel` token from a sheet older than the Book
 type is read as `Book` the same way, token-wise and never listed twice, and a
 `type_covers` choice under `Novel` moves to `Book` (`legacy_names.py`, see
-[data-actions.md](data-actions.md)); that one needs no entries to decide. The
+[google-sheets.md](external-sources/google-sheets.md)); that one needs no entries to decide. The
 `ACG` split decides by the entries, so Pull All runs
 it once, after every tab; pulling the Franchise tab alone runs it against the
 entries already in the database.
@@ -1180,6 +1330,46 @@ looked up the same way across `series_name_en/cn/alt`, each fragment of
 the two; `resolve_anime_movie_parent_hierarchy` is franchise-only (the table has
 no `series_id`); `resolve_series_parent_hierarchy` resolves a Series row's
 parent franchise from the series' own names.
+
+### Every entry belongs to a franchise
+
+Every entry belongs to a franchise. The resolver above is what guarantees it
+on the way in: every create and every `PUT` through the router factory
+resolves one, and so does Pull for every entry-tab row, and since every entry
+has a name (section 10b) step 4 always has a name to create a franchise
+with when none is found. A `PATCH` resolves the links only when its body
+names one, and leaves them as they are otherwise.
+
+The one way an entry ends up without a franchise is deleting its franchise
+with **Cascade Delete unticked** on the Delete page. The franchise route
+deletes only the franchise row (`DELETE /api/franchise/{id}`); the cascade
+is the page's, which deletes the listed entries and series first when it is
+ticked. Unticked, the entries are kept and `media.franchise_id`'s
+`ON DELETE SET NULL` clears their link; an entry keeps its series, and the
+series is left without a franchise the same way. That delete behaviour is
+deliberate and stays: an admin who wants the entries kept gets exactly that.
+
+What makes such an entry findable again:
+
+- the Delete page's franchise dialog, with Cascade Delete unticked, says how
+  many entries the delete will leave without a franchise and where they will
+  show;
+- the Control Center's **Entries Without a Franchise** check
+  (`GET /api/data-control/check/entries-without-franchise`,
+  `find_entries_without_franchise` in
+  `app/services/domain/entries_without_franchise.py`) lists every entry of
+  every type whose `franchise_id` is NULL, by type and then name, each linked
+  to its Modify page. Read-only, it writes no log row. A gated type's entries
+  are left out for a session whose access mode cannot see the type, so the
+  list never names an entry the session cannot see anywhere else. It is a
+  check of its own, separate from Find Duplicates (section 9), whose
+  per-type finders skip these entries;
+- Calculate All's report carries the same count, scoped the same way
+  (`entries_without_franchise`; see [data-actions.md](data-actions.md)).
+
+Saving such an entry on Modify gives it a franchise again: a franchise picked
+or typed in the form is used, and a blank one is found or created from the
+entry's own names (steps 3 and 4 above).
 
 ---
 
@@ -1325,18 +1515,21 @@ is a hand-kept copy).
 
 ## 15. Anime write preparation (`anime_write.py`)
 
-Anime is the one type whose external enrichment runs **inside** the request
-rather than as a post-commit hook. `prepare_anime_write(db, anime)`:
+Anime is the one type with a pre-commit hook. It derives from the row
+itself and fetches nothing - the MAL and AniList fetch is the single-entry
+Replace's, which the Add and Modify pages call after the save.
+`prepare_anime_write(db, anime)`:
 
-1. `apply_single_replace_anime(..., force_replace_ratings=False)` — Tenrai
-   autofill with ratings only filled, never overwritten — then anime
-   post-processing; flush.
+1. `apply_local_derivations_anime` — the MAL id from `mal_link`
+   (`apply_extract_mal_id_anime`), then anime post-processing (the episode
+   clamp, the Bahamut verdict, the season from the release month and the
+   title, the Season-1 rule); flush.
 2. `derive_ep_previous_anime(db, franchise_id, series_id)` for the entry's own
    sibling group; flush.
 3. `create_missing_seasonal(db)` — wrapped so a failure only logs a warning
    and never blocks the write.
 
-The regular types run `execute_replace_single_<type>` after commit instead
+No other type has a hook: their saves write the row and nothing else
 (`docs/data-actions.md`, Replace).
 
 ---
@@ -1370,18 +1563,8 @@ relying on any of them - a symbol acquires a caller.
 | `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
 | `get_entry_franchise_id`                 | `order.py`                        | Exported from `app/services/domain/__init__.py` but never called.                                                                                                             |
-| `runtime_min` mapping for cartoons       | `tmdb_utils.map_tmdb_to_cartoon_data`, `imdb_utils.map_imdb_to_cartoon_data` | The mappers compute the most-common episode runtime (season) with a show-level `episode_run_time` fallback, but `autofill_cartoon_from_imdb` never writes `cartoon.runtime_min`. The column exists and round-trips through Sheets; it is manual today. (The TV show autofill does write its own `runtime_min` from the same mapping.) |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |
-
-### Cartoon airing types and Fill
-
-- `CARTOON_AIRING_TYPES = ("TV", "Movie", "Special")` (`constants.py`) is
-  what the dropdown offers via `/api/constants`.
-- The Fill spec and `autofill_cartoon_from_imdb` accept **only** `TV` and
-  `Movie`; a Special cartoon is never fetched.
-
-The code rule is: Special cartoons are storable but never autofilled.
 
 ---
 
