@@ -25,8 +25,8 @@ const RIBBON_TYPES = MEDIA_LIST_TYPES.filter((type) => !NO_RIBBON.has(type));
 // belongs to a franchise but is never listed under a series.
 const SERIES_RIBBON_TYPES = RIBBON_TYPES.filter((type) => type !== "anime-movie");
 
-// Add: every media tab reads its own list, for the auto-fill typeahead and
-// the duplicate check on submit. Nothing reads another tab's list.
+// Add: every media tab reads its own list, for the auto-fill typeahead.
+// Nothing reads another tab's list.
 export const ADD_TAB_LISTS = Object.fromEntries(
   MEDIA_LIST_TYPES.map((type) => [type, [type]]),
 );

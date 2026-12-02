@@ -178,6 +178,11 @@ class Game(Base, NameFallbackMixin):
     # ever appear in it.
     type_slots = Column(JSONB, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
 

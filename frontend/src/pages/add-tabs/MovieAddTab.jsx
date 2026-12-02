@@ -38,7 +38,7 @@ const row2 = "grid grid-cols-1 md:grid-cols-2 gap-4";
  */
 export function MovieFormBody({ f, u, sources, ownerId }) {
   const choice = (key, label, options) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -61,7 +61,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-star" title="Scores" />
       <div className={row2}>
-        <Field label="IMDb Rating" hint="e.g. 9.2">
+        <Field markKey="imdb_rating" label="IMDb Rating" hint="e.g. 9.2">
           <input
             className={inputCls}
             type="number"
@@ -78,7 +78,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className={row2}>
-        <Field label="Watching Status">
+        <Field markKey="watching_status" label="Watching Status">
           <select
             className={selectCls}
             aria-label="Watching Status"
@@ -91,7 +91,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
         {choice("my_rating", "My Rating", MY_RATINGS)}
       </div>
       <div className={row2}>
-        <Field label="Paused at">
+        <Field markKey="time_fin" label="Paused at">
           <input
             className={inputCls}
             type="text"
@@ -110,7 +110,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
       </div>
       <div className={row2}>
         {choice("release_status", "Release Status", FILM_RELEASE_STATUSES)}
-        <Field label="Runtime (min)">
+        <Field markKey="length_min" label="Runtime (min)">
           <input
             className={inputCls}
             type="number"
@@ -123,12 +123,12 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
         </Field>
       </div>
       <div className={row2}>
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_tw"
           label="Release Date TW"
           value={f.release_date_tw}
           onChange={(v) => u("release_date_tw", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_usa"
           label="Release Date USA"
           value={f.release_date_usa}
           onChange={(v) => u("release_date_usa", v)}
@@ -147,7 +147,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className={row2}>
-        <Field label="Director">
+        <Field markKey="director" label="Director">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "person",
@@ -163,7 +163,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className={row2}>
-        <Field label="IMDb ID" hint="Full IMDb ID (e.g. tt1234567)">
+        <Field markKey="imdb_id" label="IMDb ID" hint="Full IMDb ID (e.g. tt1234567)">
           <input
             className={inputCls}
             type="text"
@@ -173,7 +173,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
             placeholder="tt1234567"
           />
         </Field>
-        <Field label="IMDb Link">
+        <Field markKey="imdb_link" label="IMDb Link">
           <input
             className={inputCls}
             type="url"
@@ -186,7 +186,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
       </div>
       <div className={row2}>
         {/* Labelled Exclusive Source on movie only; the key is original_source. */}
-        <Field label="Exclusive Source">
+        <Field markKey="original_source" label="Exclusive Source">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "option",

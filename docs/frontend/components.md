@@ -51,6 +51,7 @@ src/
 | `hooks/useViewScope()` | The member-only reading surfaces as flags - `{ studio, publisher, person, character, search, randomPicker }`, one per `view.*` permission (`person` covers seiyuu, who are people, `character` covers identities) - plus `ownData` (`self.list`): whether the viewer keeps a list - its status, progress and plan flags, written through `/api/me` - and its own ratings, expectations, remarks on entries and groups, and book unit ratings and remarks, so whether there is one to draw (`has()` from `AuthContext`; all false outside an `AuthProvider`). A component that draws or fetches something a guest may not read asks this rather than spelling the key itself - see [pages.md, "The guest scope"](pages.md#the-guest-scope). |
 | `hooks/usePickerData(mode, typesKey)` | One random picker mode's entries (`{type, item}` over the types' lists, on the library pages' cache keys), its FilterDefs (every def flagged `personal: true` only with `self.list`, `ownData` - see [pages.md, "RandomPicker"](pages.md#randompicker--random--randomtype)), its stored default filters resolved against them (`["random-picker-defaults", mode]`; unreadable defaults count as none), and `defaultWeighted` (true unless saved off). Shared by the picker and Picker Defaults. |
 | `hooks/useFormDefaults` | `useFormDefaults()` is the query for the whole config (`GET /api/form-defaults/`, key `formDefaultsQueryKey()`), shared by `/defaults`, Add and Modify; `data` is undefined until it loads and on a failure, which every reader takes as the built-ins (`NO_FORM_DEFAULTS`). The query does not retry. `loadFormDefaults(queryClient)` reads it through the same cache for a page that seeds its forms before first paint, and never throws. Applies a config to a fresh form (`resolveDefaults`, `coerceToShape`). A stored select value its options do not offer is skipped, so it cannot sit hidden behind a blank select and be posted. Repeater defaults (source rows, game copies) arrive as arrays with any `system_id` stripped — a default row is a template that must insert, never update. The restricted source rows come from the picked prefill instead (`prefillPicks`, `startingSources`), and on h-comic from the region the form starts on. |
+| `hooks/useDuplicateWarning()` | The Add and Modify saves' duplicate warning: `confirmNotDuplicate(type, form, excludeId)` posts the form's name columns to `POST /api/<type>/name-matches` and answers `true` at once when nothing matches (or the check fails), else shows `DuplicateWarningModal` (rendered from `duplicateModal`) and answers whether Proceed Anyway was pressed. `excludeId` is the media entry being modified. See [admin-pages.md](admin-pages.md), "The duplicate warning". |
 | `hooks/useGroupQuickCreate({ showToast, onFranchiseCreated, onSeriesCreated })` | The Add and Modify saves' franchise and series creation: `createMissingGroups({ franchiseId, seriesId, franchise, series, update })` shows one `GroupCreateModal` (rendered from `groupCreateModal`) per group to be created, the franchise's first, POSTs each as it is confirmed - the series under the franchise just created - writes each new group's id and display name into the form through `update(key, value)`, and answers their ids - or `null` when a confirmation was cancelled or a create failed. See [admin-pages.md](admin-pages.md), "Creating the missing franchise and series". |
 | `hooks/useGlobalMediaSearch(query)` | Debounced `/api/search/?q=&limit=10`, flattened to entry hits for pickers. |
 | `pages/plan/usePlanData` | The Plan page's lists (franchise, series and the twelve entry types - `h-comic`, `h-game` and `hentai` each fetched only for a session that can see it) plus `["plan-next"]`. |
@@ -130,6 +131,15 @@ toggled inside a hub does not update the library cache until it goes stale.
   `usePageTitle` does nothing outside a provider, so a page rendered alone in
   a test needs no wrapper; a test of the title mounts `PageTitleProvider`
   inside its router.
+- **`CompletenessContext`** — the Does not exist marks of the media entry
+  open on Modify, provided around the editor card from
+  `hooks/useCompleteness.js`. `useFieldMark(key)` returns
+  `{key, label, marked, toggle}`, or `null` - draw nothing - with no
+  provider, for a key outside the type's table, for a field whose condition
+  the media entry does not meet, and for a field that holds a value and is
+  not marked. `Field` (`markKey`), `MarkableBlock` and `SourcesEditor` read
+  it, so the Add page and every non-entry form draw exactly as without it.
+  See [admin-pages.md](admin-pages.md#modify-modifyjsx).
 - **`RestrictedPrefillContext`** — the form-defaults config, provided by the
   Add and Modify pages, so the Sources editors deep inside each tab prefill
   the names picked on `/defaults`. `usePrefillPicks(mediaType)` returns the
@@ -647,7 +657,12 @@ columns.
   site's 12 px icon.
 - **`components/forms`** — `FormField` (`Field`, the input classes, and
   `SectionHeader`, which carries its title as `data-form-section` so a test
-  can read a form's section order), `ComboBox` (`onSelect(id, label)`;
+  can read a form's section order; a `Field` given `markKey` draws the
+  field's Does not exist button beside its label and, while marked, the
+  greyed mark in place of its input and hint - see `CompletenessContext`),
+  `FieldMark` (`MarkButton`, `MarkedValue` and `MarkableBlock`, the mark for
+  a block that is not one `Field`: Cast, Units), `CompletenessTier` (Modify's
+  tier on Save), `ComboBox` (`onSelect(id, label)`;
   `disabled` makes the input inert and opens no list, `ariaLabel` names the input and `clearLabel` (default "Clear") names the clear button(s); `rankMatches` orders what the typed text matches exact, then prefix, then
   contains, each tier in the order `items` came in — off by default, where
   matches keep the order of `items`; ten results at most, not counting an
@@ -909,7 +924,10 @@ columns.
   entry's save shows before it creates a franchise or a series it names,
   one group per dialog - editable names, a franchise's types; see
   [admin-pages.md](admin-pages.md), "Creating the missing franchise and
-  series"),
+  series"), `DuplicateWarningModal` (the "Potential Duplicate" question an
+  Add or Modify save asks: the matching media entries with franchise and
+  season, Proceed Anyway or Cancel, in `ConfirmModal`'s chrome; see
+  [admin-pages.md](admin-pages.md), "The duplicate warning"),
   `ConfirmModal` (a yes/no question in the same chrome - `title`, body as
   children, `confirmLabel`, `danger` for a destructive confirm, Escape
   cancels; the Resources page's delete prompt, Disable on `/users`, and the
