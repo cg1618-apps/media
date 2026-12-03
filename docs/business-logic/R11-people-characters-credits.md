@@ -86,7 +86,10 @@
 - Notes: every Remark, Resources and personal note moves, appended after the survivor's
 - Ratings, per account
     - Account rated only the loser → moves to the survivor
-    - Account rated both → survivor's row kept whole; the loser's row dropped, even a field the survivor's leaves empty
+    - Account rated both → survivor's row kept whole; the loser's row dropped, even a field the survivor's leaves empty; the merge dialog says so (decided)
+- Same credit, voice or relation on both → survivor's kept, the loser's remark dropped (decided)
+- One-per-media-entry sets (book units, game choice graph, Needs Work): both have one → survivor's kept, loser's dropped; the merge dialog says so (decided)
+- Loser's files and attachments: removed unless something else still uses them (R4)
 
 | Record | Also moved from the loser |
 | --- | --- |
@@ -94,16 +97,14 @@
 | Person | Credits (both credited on the same entry in the same role → survivor's kept); voices (both voicing the same cast row → survivor's kept); roles; club memberships, as club and as member; affiliations; content labels (union); works gallery |
 | Studio | Credits; related companies; affiliations |
 | Publisher | Credits; media types it is offered on (union); related companies |
-| Media entry (same type) | Credits, tags, cast, sources, labels, relations, images, quotes, memes, Needs Work, game copies, order and plan-next places (decided) |
-| Collection, franchise, series | Its children (franchises, series, media entries), labels, related records, images; a franchise only into one of the same family (R1); a series only within one franchise (decided) |
+| Media entry (same type) | Credits, tags, cast, sources, source values, labels, relations, images, quotes, memes, game copies, DLC links, order and plan-next places, highlight orders, order skips (decided) |
+| Collection, franchise, series | Its children (franchises, series, media entries), labels, related records, images, memes, orders, Needs Work, plan-next rows, order follows (a moved order drops its default or most-recommended flag when the survivor already has one); franchise types: union of both; a franchise only into one of the same family (R1); a series only within one franchise (decided) |
 
 ## Found while checking
 
 1. **H-Game studio created from a typed name**: Game's companies are picked only; H-Game's studio is find-or-create — rec: picked only on H-Game too
 2. **Saving a character, person or studio still fetches MAL / TMDB**: character, person, studio create and Modify fetch while a field is blank; failures swallowed, page says completed — rec: saves fetch nothing, failures reported, as entries (decided in A: saves fetch nothing)
-3. **Merge drops the loser's rating where the account rated both**: survivor's row wins whole — rec: keep as is for the personal rating; say so in the merge dialog
-4. **Merge drops a duplicate credit or voice's remark**: survivor's row kept, loser's remark lost — rec: fill the survivor's blank remark, as cast rows do
-5. **Sync Cast copies a cast remark to the character only when its Remark list is empty**: a later cast remark never reaches the character — rec: keep; Sync from cast covers it
-6. **Clearing a character's role does not stick** while a cast row names one: next cast save or Calculate refills it — rec: keep fill-only; note it beside the role field
+3. **Sync Cast copies a cast remark to the character only when its Remark list is empty**: a later cast remark never reaches the character — rec: keep; Sync from cast covers it
+4. **Clearing a character's role does not stick** while a cast row names one: next cast save or Calculate refills it — rec: keep fill-only; note it beside the role field
 
 Corrected from the inventory: merge fills names too (refused only when it clashes with a third record); notes always move, appended; ratings move per account; Game only is picked-only for companies (H-Game is find-or-create); Sync Cast fills an empty Remark list, not a remark field; the studio links on entry data (studio_refs) … already match the code.
