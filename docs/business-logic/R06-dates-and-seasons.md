@@ -7,6 +7,7 @@
 - Applies to every type's release and end dates, Manga next-volume dates, book unit dates, game copy acquired date
 - Dates from external sources: full dates kept; "JUL 2001" → 2001-07; "2020.0" → 2020; blank → empty
 - Sorting: missing month or day counts as the 1st; entries with no date last
+- A date short of a day counts as not filled in every completeness check: tiers and the Data Completeness list (R3), Fill (P3) (decided)
 - Studio, publisher founded / defunct dates: only the YYYY / YYYY-MM / YYYY-MM-DD shape checked, by the database; a date not on the calendar accepted
 
 ## Which date represents an entry

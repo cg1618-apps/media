@@ -53,6 +53,7 @@
 - Warning only → entry counted filled, warning kept in Details
 - Log row status: Success; Partial (some failed); Failed (every tried entry failed, or a crash); Aborted (page left or Force Stop)
 - Fill writes only into blank fields, except MAL rating / rank and AniList scores: overwritten whenever the source has a value (tab A decided: blank only)
+- A date short of a day counts as blank: Fill picks the media entry and may replace the date with a fuller one from its source that agrees on the parts already stored; never with a less complete one (decided)
 - Pause between entries: 1 s for MAL types and Comic; 0.5 s for Game, H-Game; none for TMDB types
 - Decided: Fill keeps its own per-type rule for what is incomplete (table below); never mixed with the completeness tier (R3)
 
