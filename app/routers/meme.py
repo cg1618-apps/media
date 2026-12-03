@@ -44,7 +44,6 @@ from app.services.rbac.resolver import (
     get_viewer,
     require_manage_catalog,
 )
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.media_resolver import (
     OWNER_TABLES,
     entry_ref_for,
@@ -528,9 +527,6 @@ def delete_meme(
     """
     db_meme = _get_or_404(db, meme_id)
     _require_visible_owner(db, admin, db_meme.owner_id)
-
-    # Stage the deleted record log before actually deleting
-    log_deleted_record(db, db_meme, "Meme")
 
     db.delete(db_meme)
     db.commit()

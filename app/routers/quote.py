@@ -37,7 +37,6 @@ from app.services.rbac.resolver import (
     get_viewer,
     require_manage_catalog,
 )
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.media_resolver import MEDIA_TABLES, entry_ref_for, resolve_entries
 
 logger = logging.getLogger(__name__)
@@ -410,9 +409,6 @@ def delete_quote(
     """
     db_quote = _get_or_404(db, quote_id)
     _require_visible_entry(db, admin, db_quote.entry_id)
-
-    # Stage the deleted record log before actually deleting
-    log_deleted_record(db, db_quote, "Quote")
 
     db.delete(db_quote)
     db.commit()

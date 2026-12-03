@@ -4,10 +4,10 @@
 import { Field, inputCls } from "./FormField";
 import { isValidReleaseDate } from "../../lib/releaseDate";
 
-export default function ReleaseDateInput({ label, value, onChange }) {
+export default function ReleaseDateInput({ label, value, onChange, markKey }) {
   const invalid = !isValidReleaseDate(value);
   return (
-    <Field label={label} hint="YYYY, YYYY-MM, or YYYY-MM-DD">
+    <Field label={label} markKey={markKey} hint="YYYY, YYYY-MM, or YYYY-MM-DD">
       <input
         className={
           invalid ? `${inputCls} border-danger accent-danger focus:ring-danger` : inputCls

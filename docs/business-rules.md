@@ -669,6 +669,13 @@ Fill queues an entry only if `has_missing_values_<type>` says something is
 blank. "Blank" means `None` or an empty/whitespace string. The field lists live
 in `app/utils/utils.py`.
 
+**Fill and the data completeness tier are separate.** Fill decides what is
+incomplete by its own per-type lists below, not by the tables of section 5a:
+it reads neither the tier nor the Does not exist marks, so a marked field that
+is also in a list below still queues the media entry, and a media entry below
+Complete is not queued for that. The one point where they meet is a write:
+a field Fill or Replace fills loses its mark.
+
 | Type        | `*_FIELDS_TO_FILL`                                                                                                        | Extra rules                                                                                                                                                                                                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
@@ -753,6 +760,434 @@ The verdict lives on the entry's 動畫瘋 `main`
 `access` row in `media_source` — if that row's `url` is set and its
 `available` is `None`, set `available = True`. Never overwrites an existing
 verdict.
+
+---
+
+## 5a. Data completeness (`app/services/domain/completeness.py`)
+
+Every media entry has a data completeness tier. It is computed from the media
+entry's fields every time it is asked for, is never stored and cannot be set
+by hand.
+
+| Tier | Reached when |
+| --- | --- |
+| Complete | every field the type's table marks C is filled |
+| Temporarily complete | Manga, Book and Comic only, while the Serialization Status is on-going: every field marked T is filled |
+| Sufficient | every field marked S is filled |
+| Minimum | every field marked M is filled |
+| Incomplete | anything less |
+
+- **The tiers are checked top down**, and the first one met is the tier shown.
+- **Temporarily complete and Sufficient are not steps of each other.** Each
+  needs fields the other does not: Temporarily complete leaves out what an
+  on-going series cannot have yet (End Date, the totals) and asks for what
+  Sufficient does not (the AniList values, Cast, Reference Sources). A media
+  entry meeting both shows Temporarily complete, so it ranks above Sufficient.
+- **On-going** is a Serialization Status of `連載中`, `連載中 (不穩定)`,
+  `連載中 (有生之年)`, `停更`, `可能更多` or `未出` (`ONGOING_STATUSES`): a
+  series that has not ended. On any other status - `完結`, `腰斬`, or a blank
+  one - Temporarily complete does not apply and is never shown.
+- **Filled** means the field holds a value or carries the Does not exist mark.
+  A number counts as a value even when it is `0`; a blank or whitespace
+  string, `None` and an empty list do not. Credits and tags are filled when the
+  media entry has at least one row of that role or tag field; Main Sources and
+  Reference Sources when it has a `media_source` row of bucket `main` and kind
+  `access` or `reference`; Cast when it has a `character_casting` row; Units
+  (Book) when it has a `book_unit` row; Content Labels (the gated types) when
+  it holds at least one label.
+- **A field with a condition** is needed only on a media entry that meets it
+  (the "Only when" column). On any other media entry it is ignored by every
+  tier and draws no mark button.
+
+### The Does not exist mark
+
+- **A field that cannot be filled** - the media entry has no MAL page, a book
+  has no Taiwanese edition - is marked Does not exist, and then counts as
+  filled for every tier.
+- **The marks are stored as one value per media entry**, the `field_marks`
+  JSONB column on the type's own table, holding only the marked fields:
+  `{"mal_link": "does_not_exist"}`. A media entry with no marks holds `NULL`.
+- **Only a field of the type's table can be marked.** A key outside it is
+  refused (422).
+- **A value clears the mark.** A mark is removed once its field holds a value:
+  on an edit-form save (the PUT and the PATCH of the type's router), and when
+  Fill, the bulk Replace or the single Replace writes the field
+  (`clear_filled_marks`). Setting the marks drops any field that already holds
+  a value. So a field never carries a value and a mark at once.
+- **Pull restores the marks verbatim** from the sheet's `field_marks` column
+  ([external-sources/google-sheets.md](external-sources/google-sheets.md)).
+
+### Field tables
+
+C = Complete, T = Temporarily complete, S = Sufficient, M = Minimum. A field's
+key is the name the edit form gives it: anime's composer is `music`, manga's
+author `author_plot`, TV Show's and Cartoon's Official Source
+`original_source`.
+
+#### Anime
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `anime_name_cn` | C, S, M |  |
+| Name EN | `anime_name_en` | C, S |  |
+| Name JP | `anime_name_jp` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Spinoff | `is_main` | C, S, M |  |
+| Original / Remake | `original_or_remake` | C, S, M |  |
+| Season / Part | `season_part` | C, S, M | not for airing type Movie |
+| Airing Type | `airing_type` | C, S, M |  |
+| Airing Status | `airing_status` | C, S, M |  |
+| Runtime | `runtime_min` | C |  |
+| MAL Rating | `mal_rating` | C, S |  |
+| MAL Rank | `mal_rank` | C, S |  |
+| AniList Rating | `anilist_rating` | C |  |
+| AniList Rank | `anilist_rank` | C |  |
+| AniList Popularity Rank | `anilist_popularity_rank` | C |  |
+| Release Season | `release_season` | C, S, M |  |
+| Release Date JP | `release_date_jp` | C, S, M |  |
+| Release Date TW | `release_date_tw` | C |  |
+| EP Total | `ep_total` | C, S, M |  |
+| EP Previous | `ep_previous` | C |  |
+| Studio | `studio` | C, S, M |  |
+| Distributor TW | `distributor_tw` | C, S |  |
+| Director | `director` | C, S |  |
+| Producer | `producer` | C |  |
+| Music / Composer | `music` | C |  |
+| Genre Main | `genre_main` | C, S |  |
+| Genre Sub | `genre_sub` | C, S |  |
+| Cast | `cast` | C |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| MAL Link | `mal_link` | C, S, M |  |
+
+#### Anime Movie
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `anime_movie_name_cn` | C, S, M |  |
+| Name EN | `anime_movie_name_en` | C, S |  |
+| Name JP | `anime_movie_name_jp` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Release Status | `release_status` | C, S, M |  |
+| Release Type | `release_type` | C, S, M |  |
+| Runtime | `length_min` | C, S |  |
+| MAL Rating | `mal_rating` | C, S |  |
+| MAL Rank | `mal_rank` | C, S |  |
+| AniList Rating | `anilist_rating` | C |  |
+| AniList Rank | `anilist_rank` | C |  |
+| AniList Popularity Rank | `anilist_popularity_rank` | C |  |
+| Release Date JP | `release_date_jp` | C, S, M |  |
+| Release Date TW | `release_date_tw` | C |  |
+| Studio | `studio` | C, S, M |  |
+| Distributor TW | `distributor_tw` | C, S |  |
+| Director | `director` | C, S |  |
+| Genre Main | `genre_main` | C, S |  |
+| Genre Sub | `genre_sub` | C, S |  |
+| Cast | `cast` | C |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| MAL Link | `mal_link` | C, S, M |  |
+
+#### Movie
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `movie_name_cn` | C, S, M |  |
+| Name EN | `movie_name_en` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Spinoff | `is_main` | C, S, M |  |
+| Movie Type | `movie_type` | C, S, M |  |
+| Release Status | `release_status` | C, S, M |  |
+| Runtime | `length_min` | C, S |  |
+| IMDb Rating | `imdb_rating` | C, S |  |
+| Release Date TW | `release_date_tw` | C, S, M |  |
+| Release Date USA | `release_date_usa` | C |  |
+| Director | `director` | C, S, M |  |
+| Genre Main | `genre_main` | C, S |  |
+| Genre Sub | `genre_sub` | C, S |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Exclusive Source | `original_source` | C |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| IMDb Link | `imdb_link` | C, S, M |  |
+
+#### TV Show
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `tv_name_cn` | C, S, M |  |
+| Name EN | `tv_name_en` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Spinoff | `is_main` | C, S, M |  |
+| Season | `season_part` | C, S, M |  |
+| Region | `region` | C, S, M |  |
+| Airing Type | `airing_type` | C, S, M |  |
+| Airing Status | `airing_status` | C, S, M |  |
+| Runtime | `runtime_min` | C |  |
+| IMDb Rating | `imdb_rating` | C, S |  |
+| IMDb Show Rating | `imdb_series_rating` | C, S |  |
+| Release Date | `release_date` | C, S, M |  |
+| Total Episodes | `ep_total` | C, S, M |  |
+| Genre Main | `genre_main` | C, S |  |
+| Genre Sub | `genre_sub` | C, S |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Original Source | `original_source` | C |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| IMDb Link | `imdb_link` | C, S, M |  |
+
+#### Cartoon
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `cartoon_name_cn` | C, S, M |  |
+| Name EN | `cartoon_name_en` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Spinoff | `is_main` | C, S, M |  |
+| Season | `season_part` | C, S, M | not for airing type Movie |
+| Airing Type | `airing_type` | C, S, M |  |
+| Airing Status | `airing_status` | C, S, M |  |
+| Runtime | `runtime_min` | C |  |
+| IMDb Rating | `imdb_rating` | C, S |  |
+| IMDb Show Rating | `imdb_series_rating` | C, S |  |
+| Release Date | `release_date` | C, S, M |  |
+| Total Episodes | `ep_total` | C, S, M |  |
+| Genre Main | `genre_main` | C, S |  |
+| Genre Sub | `genre_sub` | C, S |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Original Source | `original_source` | C |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| IMDb Link | `imdb_link` | C, S, M |  |
+
+#### Manga
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `manga_name_cn` | C, T, S, M |  |
+| Name EN | `manga_name_en` | C, T, S |  |
+| Name JP | `manga_name_jp` | C, T, S | region 日漫 |
+| Franchise | `franchise_id` | C, T, S, M |  |
+| Serialization Status | `serialization_status` | C, T, S, M |  |
+| Region | `region` | C, T, S, M |  |
+| Main / Spinoff | `is_main` | C, T, S, M |  |
+| MAL Rating | `mal_rating` | C, T, S |  |
+| MAL Rank | `mal_rank` | C, T, S |  |
+| AniList Rating | `anilist_rating` | C, T |  |
+| AniList Rank | `anilist_rank` | C, T |  |
+| AniList Popularity Rank | `anilist_popularity_rank` | C, T |  |
+| Release Date | `release_date` | C, T, S, M |  |
+| End Date | `end_date` | C |  |
+| Ch Total | `ch_total` | C, S, M |  |
+| Vol Total | `vol_total` | C, S |  |
+| Author (Plot) | `author_plot` | C, T, S |  |
+| Author (Art) | `author_draw` | C, T, S |  |
+| Publisher TW | `publisher_tw` | C, T, S |  |
+| Genre Main | `genre_main` | C, T, S |  |
+| Genre Sub | `genre_sub` | C, T, S |  |
+| Serialization Platform | `serialization_platform` | C, T |  |
+| Cast | `cast` | C, T |  |
+| Cover Image | `cover_image_file` | C, T, S |  |
+| Main Sources | `main_sources` | C, T, S |  |
+| Reference Sources | `reference_sources` | C, T |  |
+| MAL Link | `mal_link` | C, T, S, M |  |
+
+#### Book
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `book_name_cn` | C, T, S, M |  |
+| Name EN | `book_name_en` | C, T, S |  |
+| Name JP | `book_name_jp` | C, T, S | region 日本 |
+| Franchise | `franchise_id` | C, T, S, M |  |
+| Region | `region` | C, T, S, M |  |
+| Type | `type` | C, T, S, M |  |
+| Main / Spinoff | `is_main` | C, T, S, M |  |
+| Serialization Status | `serialization_status` | C, T, S, M |  |
+| Release Date JP | `release_date_jp` | C, T, S, M |  |
+| Release Date TW | `release_date_tw` | C, T |  |
+| End Date | `end_date` | C |  |
+| Ch Total | `ch_total` | C | where the type has it |
+| Arc Total | `arc_total` | C | where the type has it |
+| Total Volumes JP / KR | `vol_total_original` | C, S, M | where the type has it |
+| Vol Total TW | `vol_total_tw` | C | where the type has it |
+| Author | `author` | C, T, S |  |
+| Illustrator | `illustrator` | C, T, S |  |
+| Publisher TW | `publisher_tw` | C, T, S |  |
+| Genre Main | `genre_main` | C, T, S |  |
+| Genre Sub | `genre_sub` | C, T, S |  |
+| Serialization Platform | `serialization_platform` | C, T |  |
+| Cast | `cast` | C, T |  |
+| Units | `units` | C, T |  |
+| Cover Image | `cover_image_file` | C, T, S |  |
+| Main Sources | `main_sources` | C, T, S |  |
+| Reference Sources | `reference_sources` | C, T |  |
+| MAL Link | `mal_link` | C, T, S, M | type 輕小說 |
+| Open Library Link | `openlibrary_link` | C, T | type not 輕小說 or 網路小說 |
+
+#### Comic
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `comic_name_cn` | C, T, S, M |  |
+| Name EN | `comic_name_en` | C, T, S |  |
+| Franchise | `franchise_id` | C, T, S, M |  |
+| Comic Type | `comic_type` | C, T, S, M |  |
+| Volume Label | `volume_label` | C, T |  |
+| Serialization Status | `serialization_status` | C, T, S, M |  |
+| Read Order | `read_order` | C, T |  |
+| Release Date | `release_date` | C, T, S, M |  |
+| End Date | `end_date` | C |  |
+| Total Issues | `issue_total` | C, S, M |  |
+| Writer | `writer` | C, T, S, M |  |
+| Artist | `artist` | C, T, S |  |
+| Publisher | `publisher` | C, T, S |  |
+| Imprint | `imprint` | C, T |  |
+| Continuity | `continuity` | C, T |  |
+| Era | `era` | C, T |  |
+| Genre Main | `genre_main` | C, T |  |
+| Genre Sub | `genre_sub` | C, T |  |
+| Cover Image | `cover_image_file` | C, T, S |  |
+| Main Sources | `main_sources` | C, T, S |  |
+| Reference Sources | `reference_sources` | C, T |  |
+| Comic Vine Link | `comicvine_link` | C, T, S, M |  |
+
+#### Game
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `game_name_cn` | C, S, M |  |
+| Name EN | `game_name_en` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Remake | `is_main` | C, S, M |  |
+| Game Type | `game_type` | C, S, M |  |
+| Base Game | `base_game_id` | C, S, M | for DLC, expansion, bundle |
+| Release Status | `release_status` | C, S, M |  |
+| Metacritic | `metacritic_score` | C, S |  |
+| Metacritic User | `metacritic_user_score` | C, S |  |
+| HLTB Main | `hltb_main` | C |  |
+| HLTB Main + Extra | `hltb_main_extra` | C |  |
+| HLTB Completionist | `hltb_completionist` | C |  |
+| MSRP US | `price_original_us` | C |  |
+| MSRP JP | `price_original_jp` | C |  |
+| MSRP TW | `price_original_tw` | C |  |
+| Release Date | `release_date` | C, S, M |  |
+| Achievements Total | `achievements_total` | C |  |
+| Developer | `studio` | C, S |  |
+| Publisher | `publisher` | C |  |
+| Director | `director` | C |  |
+| Composer | `composer` | C |  |
+| Platform | `game_platform` | C, S |  |
+| Mode | `game_mode` | C, S |  |
+| Combat Mode | `combat_mode` | C, S |  |
+| Genre | `game_genre` | C, S |  |
+| Theme | `game_theme` | C, S |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| IGDB ID | `igdb_id` | C, S, M |  |
+| IGDB Link | `igdb_link` | C, S, M |  |
+| Steam Link | `steam_link` | C |  |
+
+#### H-Comic
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `h_comic_name_cn` | C, S, M |  |
+| Name EN | `h_comic_name_en` | C |  |
+| Name JP | `h_comic_name_jp` | C, S | JP |
+| Name KR | `h_comic_name_kr` | C, S | KR |
+| Franchise | `franchise_id` | C, S, M |  |
+| Region | `region` | C, S, M |  |
+| Serialization Status | `serialization_status` | C, S, M |  |
+| Originality | `originality` | C, S | JP |
+| Animation Status | `animation_status` | C | JP |
+| Release Date | `release_date` | C, S |  |
+| End Date | `end_date` | C |  |
+| Page Total | `page_total` | C, S | JP |
+| Chapter Total | `ch_total` | C, S | KR |
+| Club | `club` | C |  |
+| 繪師 | `illustrator` | C |  |
+| Author | `author` | C | KR |
+| Genre Plot | `h_genre_plot` | C, S |  |
+| Genre Appearance | `h_genre_appearance` | C, S |  |
+| Genre Relation | `h_genre_relation` | C, S |  |
+| Official Source | `original_source` | C, S, M | KR |
+| Content Labels | `content_labels` | C, S, M |  |
+| Cast | `cast` | C |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+
+#### H-Game
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `h_game_name_cn` | C, S, M |  |
+| Name EN | `h_game_name_en` | C, S |  |
+| Name JP | `h_game_name_jp` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Main / Remake | `is_main` | C, S, M |  |
+| Game Type | `game_type` | C, S, M |  |
+| Base Game | `base_game_id` | C, S, M | for DLC, expansion, bundle |
+| Release Status | `release_status` | C, S, M |  |
+| Play Style | `playstyle` | C |  |
+| Series Number | `series_number` | C, S |  |
+| Language | `language_availability` | C, S |  |
+| Platform | `platform` | C, S |  |
+| HLTB Main | `hltb_main` | C |  |
+| HLTB Main + Extra | `hltb_main_extra` | C |  |
+| HLTB Completionist | `hltb_completionist` | C |  |
+| Art Style | `art_style` | C, S |  |
+| H 演出 Art Style | `h_art_style` | C, S |  |
+| H 演出形式 | `h_presentation` | C, S |  |
+| Dialogue Audio | `dialogue_audio` | C |  |
+| Sound Effect | `sound_effect` | C |  |
+| MSRP US | `price_original_us` | C |  |
+| MSRP JP | `price_original_jp` | C |  |
+| MSRP TW | `price_original_tw` | C |  |
+| Release Date | `release_date` | C, S |  |
+| Achievements Total | `achievements_total` | C |  |
+| Developer | `studio` | C, S |  |
+| Genre | `h_game_genre` | C, S |  |
+| Theme | `h_game_theme` | C, S |  |
+| Genre Plot | `h_genre_plot` | C, S |  |
+| Genre Appearance | `h_genre_appearance` | C, S |  |
+| Genre Relation | `h_genre_relation` | C, S |  |
+| Content Labels | `content_labels` | C, S, M |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| Steam Link | `steam_link` | C |  |
+| DLsite Link JP | `dlsite_link_jp` | C, S, M |  |
+| DLsite Link TW | `dlsite_link_tw` | C |  |
+
+#### Hentai
+
+| Field | Key | Needed for | Only when |
+| --- | --- | --- | --- |
+| Name CN | `hentai_name_cn` | C, S, M |  |
+| Name EN | `hentai_name_en` | C, S |  |
+| Name JP | `hentai_name_jp` | C, S |  |
+| Franchise | `franchise_id` | C, S, M |  |
+| Airing Status | `airing_status` | C, S, M |  |
+| Source Material | `source_material` | C, S |  |
+| Originality | `originality` | C, S |  |
+| Series Number | `series_number` | C, S, M |  |
+| Release Date | `release_date` | C, S, M |  |
+| Total Episodes | `ep_total` | C, S, M |  |
+| Studio | `studio` | C, S |  |
+| Director | `director` | C, S |  |
+| Author | `author` | C |  |
+| Genre Plot | `h_genre_plot` | C, S |  |
+| Genre Appearance | `h_genre_appearance` | C, S |  |
+| Genre Relation | `h_genre_relation` | C, S |  |
+| Content Labels | `content_labels` | C, S, M |  |
+| Cast | `cast` | C |  |
+| Cover Image | `cover_image_file` | C, S |  |
+| Main Sources | `main_sources` | C, S |  |
+| Reference Sources | `reference_sources` | C |  |
+| MAL Link | `mal_link` | C, S, M |  |
 
 ---
 
@@ -900,7 +1335,10 @@ Every finder is the same rule with different parameters: rows that agree
 duplicates, **transitively** (A~B and B~C put A, B, C in one cluster).
 `cluster(items, match, key)` is a union-find: items are bucketed by `key`, only
 pairs within a bucket are compared with `match`, and clusters of two or more
-are returned in first-member order.
+are returned in first-member order. A blank franchise or series is a value
+like any other in a key: two records with no franchise are compared with each
+other, never with one that has a franchise. Every cluster row carries the
+record's `system_id`.
 
 The default `match` is "share at least one name": `a.get_all_names() &
 b.get_all_names()` is non-empty (case-insensitive, every name column, each
@@ -909,27 +1347,44 @@ fragment of an `*_alt` list a name of its own - section 10).
 | Report key        | Rows considered                        | Exact key                                                                   | Match                                                                                                   |
 | ----------------- | -------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `franchise`       | all franchises                         | each comma-separated token of `franchise_type` (a franchise is bucketed under every token) | shared name; a franchise appearing in two clusters via two types is collapsed back to distinct franchises |
-| `series`          | series with a franchise                | `franchise_id`                                                              | shared name                                                                                             |
+| `series`          | all series                             | `franchise_id`                                                              | shared name                                                                                             |
+| `collection`      | all collections                        | none                                                                        | shared name                                                                                             |
+| `character`       | characters cast in at least one media entry | none                                                                   | shared name **and** a franchise in common: each character's franchises are those of the media entries it is cast in (`character_casting` → `media.franchise_id`) |
 | `anime`           | all anime                              | `(franchise_id, series_id, airing_type, season_part lower-stripped, is_main, original_or_remake, ep_special)` | shared name                                                                                             |
-| `anime_movie`     | with a franchise                       | `franchise_id`                                                              | shared name                                                                                             |
-| `movie`           | with a franchise                       | `(franchise_id, series_id)`                                                 | shared name                                                                                             |
-| `tv_show`         | with a franchise                       | `(franchise_id, series_id, season_part, is_main)`                           | shared name                                                                                             |
-| `cartoon`         | with a franchise                       | `(franchise_id, series_id, season_part, is_main)`                           | shared name                                                                                             |
-| `manga`           | with a franchise                       | `(franchise_id, series_id, is_main)`                                        | shared name                                                                                             |
-| `book`           | with a franchise                       | `(franchise_id, series_id, is_main)`                                        | shared name                                                                                             |
-| `comic`           | with a franchise                       | `(franchise_id, series_id)`                                                 | shared name **or** same non-null `comicvine_id` (two unfilled rows sharing NULL is not a match)         |
-| `game`            | with a franchise                       | `(franchise_id, series_id, game_type, is_main)` - a DLC shares its base game's name stem, and a remake or remaster its original's name | shared name |
-| `h_comic`         | with a franchise                       | `(franchise_id, series_id, region, series_number)` | shared name |
-| `h_game`          | with a franchise                       | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
-| `hentai`          | with a franchise                       | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
+| `anime_movie`     | all                                    | `(franchise_id, release_type)` - an anime movie has no series               | shared name                                                                                             |
+| `movie`           | all                                    | `(franchise_id, series_id, is_main, movie_type)`                            | shared name                                                                                             |
+| `tv_show`         | all                                    | `(franchise_id, series_id, season_part lower-stripped, is_main, airing_type, region)` | shared name                                                                                   |
+| `cartoon`         | all                                    | `(franchise_id, series_id, season_part lower-stripped, is_main, airing_type)` | shared name                                                                                           |
+| `manga`           | all                                    | `(franchise_id, series_id, is_main, region)`                                | shared name                                                                                             |
+| `book`            | all                                    | `(franchise_id, series_id, is_main, region, type, version)`                 | shared name                                                                                             |
+| `comic`           | all                                    | `(franchise_id, series_id)`                                                 | shared name **or** same non-null `comicvine_id` (two unfilled rows sharing NULL is not a match)         |
+| `game`            | all                                    | `(franchise_id, series_id, game_type, is_main)` - a DLC shares its base game's name stem, and a remake or remaster its original's name | shared name |
+| `h_comic`         | all                                    | `(franchise_id, series_id, region, series_number)` | shared name |
+| `h_game`          | all                                    | `(franchise_id, series_id, game_type, is_main, series_number)` | shared name |
+| `hentai`          | all                                    | `(franchise_id, series_id, series_number)` - the numbered entries of a series share its name | shared name |
 | `system_options`  | all options                            | `(category lower, value lower)`                                             | always — `uq_system_option_value_normalised` already refuses `Netflix` beside ` netflix`, so a group here differs only in whitespace `btrim` keeps (a tab, a full-width space) |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
-Entries with no franchise are ignored by every per-type finder except anime;
-they are listed by the Control Center's separate **Entries Without a
-Franchise** check instead (section 12, "Every entry belongs to a franchise"),
-which Find Duplicates neither runs nor replaces. Results are returned as `find_all_duplicates(db)` from `GET
-/api/data-control/check/duplicates`.
+The Control Center's **Media Entries and Series Without a Franchise** check (section 12,
+"Every entry belongs to a franchise") is a separate list, which Find
+Duplicates neither runs nor replaces. Results are returned as
+`find_all_duplicates(db, viewer)` from `GET
+/api/data-control/check/duplicates`. A gated type the caller's access mode
+cannot see is left out whole: its report key is absent, a franchise type
+stamped only for it buckets nothing, and the character check does not read
+the casts in it. A franchise with no type is never checked.
+
+### The duplicate warning on Add and Modify (`find_name_matches`)
+
+A looser check than the key above, for the Add and Modify pages of all twelve
+media types: every name of the form (each name column, each piece of an
+`*_alt` list) against every name of the other media entries of its type,
+equal after `loose_name_key` (section 10: width, case, spaces and punctuation
+ignored). Nothing else is compared, and nothing is refused - the page asks
+"Proceed Anyway" or "Cancel". On Modify the media entry itself is left out.
+Only the media entries the caller may see are compared
+(`apply_entry_visibility`), so a gated type answers nothing to a session that
+cannot see it. Route: `POST /api/<type>/name-matches` ([api.md](api.md)).
 
 ---
 
@@ -965,6 +1420,11 @@ So `"Ｋｙｏｔｏ Animation "` and `"kyotoanimation"` collide. Used by person
 studio / option resolution when a credit is written, and by the entity
 duplicate check.
 
+`loose_name_key(raw)` folds further: NFKC, `casefold()`, and only letters and
+digits kept, so `"Breaking-Bad!"` and `"breaking bad"` collide. A name of
+punctuation alone folds to `""` and matches nothing. Used only by the Add and
+Modify duplicate warning (section 9), which asks and never refuses.
+
 `split_names(raw)` splits a comma-joined name column, drops empty fragments,
 and de-duplicates on the normalised key, keeping the **first** spelling seen.
 
@@ -982,7 +1442,8 @@ contributes its stripped value. Every name match reads names through it:
 | person / studio / publisher credit resolution (`_find_by_name`, `resolve_*`, `find_*`, and the name step of the MAL credit match below) | `app/services/domain/credits.py` | `normalize_name` |
 | `POST /api/person`, `/api/studio`, `/api/publisher` find-or-create - the lookup name is the body's first name, so a body carrying only `name_alt` is looked up by its first fragment | the three routers | `normalize_name` |
 | the entity duplicate check (`find_duplicate_entities`) | `app/services/domain/checking.py` | `normalize_name` |
-| every entry, franchise and series duplicate finder (`get_all_names`, section 9) | `app/models/base.py` | stripped, lowercased |
+| every entry, franchise, series, collection and character duplicate finder (`get_all_names`, section 9) | `app/models/base.py` | stripped, lowercased |
+| the Add and Modify duplicate warning (`find_name_matches`, section 9) | `app/services/domain/duplicates.py` | `loose_name_key` |
 | franchise, series and collection lookup on save and on Pull (`find_by_names`, section 12) | `app/services/domain/hierarchy.py` | stripped, lowercased, exact |
 
 A MAL cast row is compared with a held character the same way
@@ -1438,8 +1899,8 @@ What makes such a media entry or series findable again:
   left out for a session whose access mode cannot see the type, and a
   series carrying a label the mode hides is left out the same way, so the
   list never names a record the session cannot see anywhere else. It is a
-  check of its own, separate from Find Duplicates (section 9), whose
-  per-type finders skip these media entries;
+  check of its own, separate from Find Duplicates (section 9), which
+  compares these media entries with each other but does not list them;
 - Calculate All's report carries the same counts, scoped the same way
   (`entries_without_franchise`, `series_without_franchise`; see
   [data-actions.md](data-actions.md)).
@@ -1794,6 +2255,48 @@ filing, so after the target is deleted the request still says what it was
 about; the live name is shown while it exists.
 
 ---
+
+## 18b. Deleting, and the stored image files (`image_usage.py`, `image_release.py`)
+
+### A file is deleted only once nothing names it
+
+A stored image file is in use while anything names it: a record's image
+column (`media.cover_image_file`, `photo_file`, `logo_file`,
+`book_unit.cover_image_file`, `quote.image_file`, `meme.image_file`), a cast
+photo, or an attachment of the `image` row whose storage key names it, in
+either spelling (`<owner_type>/<stem>.jpg`, `covers/<owner_type>/<stem>.jpg`).
+Every path that deletes a file - a media entry, person, character, character
+identity, studio or publisher delete,
+Clean Orphans, Remove Uncast, the cover's Remove, a library delete, Delete
+All Orphaned Files - asks `image_usage.file_in_use` first and keeps a file in
+use. The records being deleted or cleared do not count as users of their own
+files.
+
+### A cover download never overwrites a shared file
+
+A download for an owner writes `<owner_type>/<id>.jpg`, unless another record
+uses that file; then it writes `<owner_type>/<id>-<suffix>.jpg` and points
+only this owner at it (`image_manager.download_stem`). The suffixed file is
+still the owner's own download: `cover_needs_download` re-fetches it when it
+is missing, and deleting or clearing the owner deletes it.
+
+### Deleting a media entry
+
+Its cast rows and their voices go by `fk_casting_media`. Its image
+attachments, and a book's units', are deleted, and each attached image goes
+too - row and file, uploaded or downloaded - unless anything else uses it.
+Its downloaded cover file goes unless anything else uses it. The same holds
+whichever path deletes it: Delete, or Clean Orphans.
+
+### What Data History records
+
+`deleted_record` gets a row for a group (collection, franchise, series), a
+media entry, or an entity (person, character, character identity, studio,
+publisher) - deleted by its Delete, as a merge's loser, by Remove Uncast or by
+Clean Orphans. A character removed by Remove Uncast is recorded; its
+identities, which go with it, are not. Nothing else is recorded: an order, a
+note, a meme, a quote, a plan-next row, an option, a resource, a relation or
+a canvas Reset, a game choice block or link.
 
 ## 19. Removed by migrations
 

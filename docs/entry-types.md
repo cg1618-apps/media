@@ -12,7 +12,7 @@ The hierarchy is `Collection → Franchise → Series → entry`. Only Franchise
 
 | Tier | Table | What it is for | Type? | Parent | Detail route |
 |---|---|---|---|---|---|
-| Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). "Deliberately inert: no derivation, no duplicate detection, no stats." Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
+| Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). No derivation and no stats; Find Duplicates flags two collections sharing a name. Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
 | Franchise | `franchise` | "Top-level media franchise entity. Groups related series and individual entries." Every entry resolves to a franchise; if a form or sheet row names one that does not exist, it is **auto-created** (see below). | `franchise_type` | `collection_id` (nullable, `ON DELETE SET NULL`) | `/franchise/:system_id` |
 | Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**. It always names its franchise, by id, and shares no name with another series of that franchise; a series name typed for a media entry is matched within the media entry's franchise and created there when none matches ([business-rules.md](business-rules.md#every-series-belongs-to-a-franchise-under-a-name-of-its-own)). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
 
@@ -428,26 +428,28 @@ End-to-end pipeline behaviour: [data-actions.md](data-actions.md); the external 
 
 ### Duplicate rule key (`app/services/domain/duplicates.py`)
 
-Every finder is the same rule: rows that agree exactly on the key **and** share at least one name (case-insensitive, via `get_all_names`, each fragment of an `*_alt` list a name of its own) are duplicates, transitively.
+Every finder is the same rule: rows that agree exactly on the key **and** share at least one name (case-insensitive, via `get_all_names`, each fragment of an `*_alt` list a name of its own) are duplicates, transitively. A blank franchise or series counts as a value, so two media entries with no franchise are compared with each other.
 
 | Finder | Key | Extra match |
 |---|---|---|
 | franchise | `franchise_type` (each comma-separated token separately) | — |
 | series | `franchise_id` | — |
+| collection | none | — |
+| character | none | a franchise in common through the media entries each is cast in |
 | `anime` | `franchise_id`, `series_id`, `airing_type`, `season_part` (lower-cased), `is_main`, `original_or_remake`, `ep_special` | — |
-| `anime-movie` | `franchise_id` | — |
-| `movie` | `franchise_id`, `series_id` | — |
-| `tv-show` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main` | — |
-| `cartoon` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main` | — |
-| `manga` | `franchise_id`, `series_id`, `is_main` | — |
-| `book` | `franchise_id`, `series_id`, `is_main` | — |
+| `anime-movie` | `franchise_id`, `release_type` | — |
+| `movie` | `franchise_id`, `series_id`, `is_main`, `movie_type` | — |
+| `tv-show` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main`, `airing_type`, `region` | — |
+| `cartoon` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main`, `airing_type` | — |
+| `manga` | `franchise_id`, `series_id`, `is_main`, `region` | — |
+| `book` | `franchise_id`, `series_id`, `is_main`, `region`, `type`, `version` | — |
 | `comic` | `franchise_id`, `series_id` | a shared name **or** the same non-null `comicvine_id` |
 | `game` | `franchise_id`, `series_id`, `game_type`, `is_main` | — |
 | `h-comic` | `franchise_id`, `series_id`, `region`, `series_number` | — |
 | `h-game` | `franchise_id`, `series_id`, `game_type`, `is_main`, `series_number` | — |
 | `hentai` | `franchise_id`, `series_id`, `series_number` | — |
 
-All entry finders except anime skip rows whose `franchise_id` is null; those media entries are listed by the separate Media Entries and Series Without a Franchise check instead (`GET /api/data-control/check/without-franchise`). Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
+The separate Media Entries and Series Without a Franchise check (`GET /api/data-control/check/without-franchise`) lists every media entry and series with no franchise. Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
 
 ### Notes sections (`app/utils/note_sections.py`)
 

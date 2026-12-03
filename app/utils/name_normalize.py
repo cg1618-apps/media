@@ -26,6 +26,19 @@ def normalize_name(raw: str) -> str:
     return _WHITESPACE.sub("", folded).casefold()
 
 
+def loose_name_key(raw: str) -> str:
+    """
+    normalize_name, with punctuation and symbols dropped too: only letters
+    and digits are kept, so "Breaking-Bad!" and "breaking bad" fold to one key.
+
+    The duplicate warning on Add and Modify compares names this loosely,
+    because it only asks; nothing it matches is refused or merged. A name of
+    punctuation alone folds to "", which matches nothing.
+    """
+    folded = unicodedata.normalize("NFKC", raw).casefold()
+    return "".join(ch for ch in folded if unicodedata.category(ch)[0] in ("L", "N"))
+
+
 # Kana, the CJK unified ideographs and their extension/compatibility blocks.
 # A name containing any of these is not an English name, so the "en" slot is
 # out even for a mostly Latin string like "Studio五組".

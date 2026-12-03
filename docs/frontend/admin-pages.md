@@ -93,7 +93,7 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Check & Download Covers, Remove Uncast Characters, Free Games
+  and Series, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
   With a List Price and Bought Copies Without a List Price. Calculate All's
   toast is the server's `message`, which ends with a line per structure
   check that found something, naming the check to open ("2 media entries and
@@ -169,8 +169,23 @@ label reference and the RBAC pages — never the catalogue editors.
   the type twice over: the server does not list them, and the modal filters
   with `visibleByType` like the two game checks. A franchise or series
   carrying a label the session's mode hides is left out by the server. None
-  of the three is part of Find Duplicates, whose per-type finders skip media
-  entries with no franchise.
+  of the three is part of Find Duplicates, which compares media entries with
+  no franchise with each other but does not list them.
+  **Data Completeness**, after Empty Franchises and Series, opens a
+  `ListCheckModal` holding `ShortOfTierList`
+  (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
+  Complete, Temporarily complete, Sufficient and Minimum (Complete first),
+  and the media entries `endpoints.dataControl.checkShortOfTier(tier)`
+  (`GET /api/data-control/check/short-of-tier?tier=`) lists for it,
+  refetched on every change of the dropdown. A count line ("3 media entries
+  short of Complete"), then one row per media entry: its name linking to its
+  Modify page in a new tab, its type label and its own tier beside it, and
+  below them one chip per field it still needs for the chosen tier, each with
+  a **Does not exist** button. The button PUTs the media entry's marks plus
+  that field (`endpoints.completeness.marks`); the chip leaves the row, and a
+  row left needing nothing leaves the list. A failed mark is a toast. With
+  none short, the modal says "No media entry is short of <tier>." A gated
+  type's rows are left out twice over, by the server and by `visibleByType`.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -217,7 +232,10 @@ label reference and the RBAC pages — never the catalogue editors.
 
 Lists the runs in `data_control_logs` (`GET /api/system/logs`, which leaves
 out the operations of a batch run) and `deleted_record`
-(`GET /api/system/deleted`), each with a per-row delete
+(`GET /api/system/deleted`): the groups, media entries and entities (person,
+character, character identity, studio, publisher) deleted by Delete, a
+merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
+character. Each list has a per-row delete
 (`DELETE /api/system/logs/{id}`, `/deleted/{id}`). Deleted-record rows link
 back to the owning franchise/series where the ids still exist.
 
@@ -240,10 +258,15 @@ mode (the data-control router is gated on `manage.pipelines` alone).
   [../systems/notes.md](../systems/notes.md)).
 - **Potential duplicates** — `GET /check/duplicates` (`DuplicatesView`):
   clusters per tab (see `find_all_duplicates` in
-  [../business-rules.md](../business-rules.md)) — franchise, series, every
-  media type, system options (`[id] option_value` per member) and people &
-  companies (the `entities` clusters: `kind` and each member's name). Read
-  only; a cluster is resolved on `/modify`, `/delete` or a person's merge.
+  [../business-rules.md](../business-rules.md)) — franchise, series,
+  collection, character, every media type, system options (`[id]
+  option_value` per member) and people & companies (the `entities` clusters:
+  `kind` and each member's name). Above each cluster, the key columns its
+  members share; a blank franchise or series shows as `—`, since media
+  entries and series with no franchise are compared with each other. A gated
+  type the session cannot see has no tab, and the server leaves it out of
+  the answer too. Read only; a cluster is resolved on `/modify`, `/delete` or
+  a merge (people, studios, publishers, characters).
 - **Music to track** — `GET /check/music` (`MusicView`): every anime whose
   music is waiting, with only its flagged song lists and songs (name, episode,
   status). Three chips — Need, Pending, No Full Version, all on at first —
@@ -515,6 +538,8 @@ by the bodies. It holds, in order, each piece only on the tabs that have it:
   the tab's form and save with it;
 - **待補充** (`NEEDS_WORK_OWNER_TYPES`: the twelve media types and the three
   tiers) — see "待補充 Needs Work" under each page below;
+- **the data completeness tier** (Modify only, the twelve media types) —
+  see "Data completeness" under /modify below;
 - **the content labels** (`LABELLABLE_TABS`; on Modify, once the open record
   has an id).
 
@@ -538,8 +563,8 @@ The pages differ otherwise only in their wrappers and in `ownerId`:
   offered as its own source. Game and h-game also pass the entry to leave out
   of their Base Game picker. There is no mode flag.
 
-What stays in the pages, never in a body: Add's name requirement and its
-duplicate check (anime, anime movie, movie, TV show); the type a new franchise
+What stays in the pages, never in a body: Add's name requirement and the
+duplicate warning; the type a new franchise
 is created as; enrichment; content labels; the starting state (`freshForm`
 plus `/defaults` on Add, `<type>ToForm` on Modify); and h-comic's Add-only
 region updater, which re-suggests restricted sources.
@@ -636,8 +661,7 @@ visible tab's list goes out first, and another tab's list is fetched the first
 time that tab is opened and never again. Which lists a tab reads is
 `config/adminEntryLists.js`. Every list, the three eager ones included, still
 carries `limit=2000` — the API
-default of 500 would silently truncate the auto-fill search and the duplicate
-check.
+default of 500 would silently truncate the auto-fill search.
 
 **The page paints once the sources are in**, not once every list is. While a
 tab's own list is still arriving its auto-fill box is disabled and says so,
@@ -808,6 +832,21 @@ one series list with `seriesPickerItems` and hand it to every tab;
 `ComboBox.onSelect` receives `(id, label)`. Text typed that matches no
 existing group is kept, and the save creates the group before it writes the
 entry.
+
+**The duplicate warning.** Every media type's Add save and Modify save asks
+`useDuplicateWarning` (`hooks/useDuplicateWarning.jsx`) once the form's own
+checks pass and before any franchise or series is created. It posts the
+form's name columns (`config/namingConfigs.js`) to `POST
+/api/<type>/name-matches`, which answers the other media entries of the type
+sharing any name with them - each Alt piece a name of its own, case, width,
+spaces and punctuation ignored, nothing else compared; Modify sends the
+media entry's own `system_id` so it never matches itself. No match saves
+straight on. A match shows `DuplicateWarningModal` ("Potential Duplicate"):
+each matching media entry with its franchise and season, and **Proceed
+Anyway** or **Cancel**. Cancel stops the save with nothing written; Proceed
+Anyway carries on as though nothing had matched. A check that fails lets the
+save go on: the warning only asks. The rule is
+[business-rules.md](../business-rules.md), section 9.
 
 **Creating the missing franchise and series.** Every media type's Add save
 and Modify save (and Modify's Series save, for its franchise) goes through
@@ -1416,6 +1455,31 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   and as its only suggestions) with **Save note**. It saves on its own - ticking PUTs, unticking DELETEs - and never
   through the editor's Save: the mark is its own row, not a column of the
   entry. See [/needs-work](#needs-work-needsworkjsx).
+- **Data completeness.** In the marks section, for the twelve media types
+  (`CompletenessTier.jsx`): the eyebrow **Data completeness**, the tier the
+  media entry would reach on Save as a chip followed by "on Save", and a line
+  naming the next tier up and the fields it still needs ("Sufficient needs
+  MAL Link, Cast"); nothing once Complete. `hooks/useCompleteness.js` reads
+  the stored tier and marks on opening the media entry
+  (`GET /api/completeness/<type>/<id>`) and, 400 ms after the form or the
+  marks last changed, asks for the tier the form would reach
+  (`POST .../preview`, the form read by `lib/completeness.js` for the keys
+  the answer names), so the field tables stay on the server. The editor card
+  sits inside a `CompletenessProvider`
+  (`contexts/CompletenessContext.jsx`), and every field of the type's table
+  that applies to the media entry and holds no value draws a **Does not
+  exist** button beside its label (`MarkButton`, `components/forms/FieldMark.jsx`):
+  a `Field` given a `markKey`, the Cast and Units blocks (`MarkableBlock`),
+  and the Main Sources and Reference Sources labels in `SourcesEditor`. A
+  field whose condition is not met, or that holds a value, draws none.
+  Pressed, the field shows "<label> — does not exist", dashed and greyed, in
+  place of its input, and the button reads **Unmark**. Anime's Season / Part
+  is one field, marked from Season. The marks are the form's until **Save**:
+  `finishEntrySave` PUTs them (`PUT /api/completeness/<type>/<id>/marks`)
+  after the media entry and its credits have saved and before the
+  enrichment, and re-reads the tier after a Save & Replace. A failed marks
+  write leaves the media entry saved and says so in a warning toast. Add has
+  no provider, so no button and no tier.
 - **Other entries in this franchise.** Between the marks section and the
   editor card, a media entry
   in a franchise gets a ribbon of that franchise's other entries of the same
@@ -1732,7 +1796,7 @@ reads as empty, which would offer to delete a franchise that still holds
 entries. The modal says "Checking what else this would delete…" while that
 completes. Deletion order is the entry, then any orphaned parents the admin
 ticked. Every delete goes through the type's `DELETE` endpoint, which also
-removes cover images, plan rows, credit links and writes a `deleted_record`.
+removes plan rows, credit links, relations, cast rows, image attachments and the cover file (kept while anything else uses it) and writes a `deleted_record`.
 
 **The quote and meme tabs list nothing until asked.** They render
 `QuoteManageTab` and `MemeManageTab` with `mode="delete"`, which query
@@ -1760,7 +1824,8 @@ holding one type, or to everyone on All, then the selected person's whole record
 `PUT` replaces the role set wholesale. The picker searches all four name
 columns, not just the displayed one. The panel mirrors the studio one below:
 credit count, a warning that credits and seiyuu voices are `ON DELETE CASCADE`
-while the characters voiced stay in each cast,
+while the characters voiced stay in each cast (the delete also removes the
+person's photo and gallery, each file kept while anything else uses it),
 **Merge Into Another Person** offered before Delete, and the confirmed credit
 count sent as `?credits=N` so a count that moved while the dialog was open
 comes back as a 409 rather than a silent over-deletion.
@@ -1774,8 +1839,9 @@ therefore offers **Merge Into Another Studio** beside Delete — merge
 repoints the credits onto the survivor first, fills the survivor's blank
 fields from the duplicate, and is the correct fix for a duplicate. Every
 Merge Into Another confirmation says so, and a refused merge shows the
-server's message. Delete itself is two-step (confirm, then execute) and writes no
-`deleted_record`.
+server's message. Delete itself is two-step (confirm, then execute), writes a
+`deleted_record`, and removes the studio's downloaded logo file unless
+anything else uses it.
 
 **Publisher tab (Entity).** The same shape as the studio tab above: a picker
 over `/api/publisher/` showing picture, names and credit count; a warning
@@ -1783,9 +1849,9 @@ that `media_credit.publisher_id` is `ON DELETE CASCADE`, so deleting destroys
 this publisher's *n* credits; **Merge Into Another Publisher**
 (`POST /api/publisher/{keep}/merge` with the selected publisher as
 `source_id`) offered beside Delete as the correct fix for a duplicate; and a
-two-step delete writing no `deleted_record`. The one thing the studio path
-does not do: the publisher `DELETE` endpoint also removes the publisher's logo
-object from GCS — see [../api.md](../api.md#publisher--apipublisher).
+two-step delete writing a `deleted_record` and removing the publisher's
+downloaded logo file unless anything else uses it — see
+[../api.md](../api.md#publisher--apipublisher).
 
 ## /defaults (`FormDefaults.jsx`)
 

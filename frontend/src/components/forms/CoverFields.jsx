@@ -14,7 +14,7 @@ export default function CoverFields({ f, u, ownerType, ownerId }) {
   return (
     <>
       <SectionHeader icon="fa-image" title="Cover" />
-      <Field label="Cover Image">
+      <Field label="Cover Image" markKey="cover_image_file">
         <ImagePicker
           ownerType={ownerType}
           ownerId={ownerId}

@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../hooks/useToast";
 import {
   getDisplayName,
-  cleanString,
   buildAnimePayload,
   buildAnimeMoviePayload,
   buildCreditsPayload,
@@ -31,6 +30,7 @@ import {
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
+import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
 import { entryGroupNames } from "../../lib/groupQuickCreate";
 import CollectionAddTab, {
@@ -247,8 +247,8 @@ export default function Add() {
     setLastCreated(null);
   };
 
-  // Modals (callbacks stored in state)
-  const [duplicateModal, setDuplicateModal] = useState(null); // {name, onProceed, onCancel}
+  // The duplicate warning every media type's save asks
+  const { confirmNotDuplicate, duplicateModal } = useDuplicateWarning();
 
   // Forms
   const [af, setAf] = useState(defaultAnime());
@@ -735,29 +735,7 @@ export default function Add() {
       return;
     }
 
-    // Duplicate check
-    const checkName = af.anime_name_en || af.anime_name_cn || "";
-    const isDup = allAnime.some(
-      (a) =>
-        cleanString(a.anime_name_en || "") === cleanString(checkName) ||
-        cleanString(a.anime_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("anime", af))) return;
 
     // Create the franchise and series the form names but that do not exist
     let franchiseId = af.franchise_id;
@@ -1373,28 +1351,7 @@ export default function Add() {
       return;
     }
 
-    const checkName = amf.anime_movie_name_en || amf.anime_movie_name_cn || "";
-    const isDup = allAnimeMovies.some(
-      (m) =>
-        cleanString(m.anime_movie_name_en || "") === cleanString(checkName) ||
-        cleanString(m.anime_movie_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("anime-movie", amf))) return;
 
     let franchiseId = amf.franchise_id;
     const groups = await createMissingGroups({
@@ -1456,28 +1413,7 @@ export default function Add() {
       return;
     }
 
-    const checkName = mf.movie_name_en || mf.movie_name_cn || "";
-    const isDup = allMovies.some(
-      (m) =>
-        cleanString(m.movie_name_en || "") === cleanString(checkName) ||
-        cleanString(m.movie_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("movie", mf))) return;
 
     let franchiseId = mf.franchise_id;
     let seriesId = mf.series_id;
@@ -1542,28 +1478,7 @@ export default function Add() {
       return;
     }
 
-    const checkName = tvf.tv_name_cn || tvf.tv_name_en || "";
-    const isDup = allTvShows.some(
-      (t) =>
-        cleanString(t.tv_name_cn || "") === cleanString(checkName) ||
-        cleanString(t.tv_name_en || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("tv-show", tvf))) return;
 
     let franchiseId = tvf.franchise_id;
     let seriesId = tvf.series_id;
@@ -1631,6 +1546,8 @@ export default function Add() {
       showToast("warning", "A Franchise must be selected or created.");
       return;
     }
+
+    if (!(await confirmNotDuplicate("cartoon", cf))) return;
 
     let franchiseId = cf.franchise_id;
     let seriesId = cf.series_id;
@@ -1701,6 +1618,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("manga", mgf))) return;
+
     let franchiseId = mgf.franchise_id;
     let seriesId = mgf.series_id;
     const groups = await createMissingGroups({
@@ -1768,6 +1687,8 @@ export default function Add() {
       showToast("warning", "A Franchise must be selected or created.");
       return;
     }
+
+    if (!(await confirmNotDuplicate("book", nvf))) return;
 
     let franchiseId = nvf.franchise_id;
     let seriesId = nvf.series_id;
@@ -1852,6 +1773,8 @@ export default function Add() {
       showToast("warning", "A Franchise must be selected or created.");
       return;
     }
+
+    if (!(await confirmNotDuplicate("comic", cmf))) return;
 
     let franchiseId = cmf.franchise_id;
     let seriesId = cmf.series_id;
@@ -1961,6 +1884,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("game", gmf))) return;
+
     let franchiseId = gmf.franchise_id;
     let seriesId = gmf.series_id;
     const groups = await createMissingGroups({
@@ -2038,6 +1963,8 @@ export default function Add() {
     // An h-comic sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Comic
     // type - and with the h-comic label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("h-comic", hcf))) return;
+
     let franchiseId = hcf.franchise_id;
     let seriesId = hcf.series_id;
     const groups = await createMissingGroups({
@@ -2112,6 +2039,8 @@ export default function Add() {
     // An h-game sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Game
     // type - and with the h-game label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("h-game", hgf))) return;
+
     let franchiseId = hgf.franchise_id;
     let seriesId = hgf.series_id;
     const groups = await createMissingGroups({
@@ -2181,6 +2110,8 @@ export default function Add() {
     // A hentai sits only in a franchise of the restricted family (the server
     // refuses any other), so a new one is created with the Hentai type - and
     // with the hentai label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("hentai", htf))) return;
+
     let franchiseId = htf.franchise_id;
     let seriesId = htf.series_id;
     const groups = await createMissingGroups({
@@ -2725,43 +2656,7 @@ export default function Add() {
         </div>
       </form>
 
-      {/* ── DUPLICATE MODAL ── */}
-      {duplicateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-surface rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">
-            <div className="bg-warning/15 border-b border-warning/40 px-6 py-4 flex items-center gap-3">
-              <i className="fas fa-exclamation-triangle text-warning text-xl"></i>
-              <h3 className="font-black text-text">Potential Duplicate</h3>
-            </div>
-            <div className="px-6 py-5">
-              <p className="text-sm text-text-muted">
-                An entry with the name{" "}
-                <span className="font-bold text-text">
-                  "{duplicateModal.name}"
-                </span>{" "}
-                may already exist in the database.
-              </p>
-              <p className="text-sm text-text-faint mt-2">
-                Are you sure you want to proceed and create a duplicate?
-              </p>
-            </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
-              <button
-                onClick={duplicateModal.onCancel}
-                className="px-4 py-2 border border-border rounded-lg text-sm font-bold text-text-muted hover:bg-surface-2 transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={duplicateModal.onProceed}
-                className="px-4 py-2 bg-brand text-on-brand rounded-lg text-sm font-bold hover:bg-brand-hover transition"
-              >
-                Proceed Anyway
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {duplicateModal}
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}

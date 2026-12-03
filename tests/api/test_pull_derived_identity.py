@@ -868,3 +868,51 @@ def test_with_no_installation_owner_pull_names_the_skipped_rows(db_session, shee
     result = pull.execute_pull_specific(db_session, "Plan Next", log_action=False)
     assert result["owner_missing"] == 0
     assert [r.user_id for r in db_session.query(models.PlanNext).all()] == [owner.id]
+
+
+CASTING_HEADERS = ["system_id", "character_id", "media_type", "entry_id", "position"]
+VOICE_HEADERS = ["system_id", "casting_id", "media_type", "entry_id", "person_id"]
+
+
+def test_cast_rows_and_voices_of_an_unknown_media_entry_are_skipped_not_fatal(
+    db_session, sheets, character, person
+):
+    """
+    fk_casting_media would roll back the whole tab at commit. The row naming
+    a media entry this database does not hold is skipped and reported, and so
+    is its voice; the good rows beside them - which make this test bite -
+    still land.
+    """
+    anime = models.Anime(system_id=uuid.uuid4(), anime_name_en="Cast Here")
+    db_session.add(anime)
+    db_session.flush()
+    gone = uuid.uuid4()
+    kept_id, lost_id = uuid.uuid4(), uuid.uuid4()
+
+    sheets(
+        {
+            "Character Casting": [
+                CASTING_HEADERS,
+                [str(kept_id), str(character.system_id), "anime", str(anime.system_id), "0"],
+                [str(lost_id), str(character.system_id), "anime", str(gone), "0"],
+            ],
+            "Character Casting Voice": [
+                VOICE_HEADERS,
+                [str(uuid.uuid4()), str(kept_id), "anime", str(anime.system_id), str(person.system_id)],
+                [str(uuid.uuid4()), str(lost_id), "anime", str(gone), str(person.system_id)],
+            ],
+        }
+    )
+
+    casts = pull.execute_pull_specific(db_session, "Character Casting", log_action=False)
+    voices = pull.execute_pull_specific(
+        db_session, "Character Casting Voice", log_action=False
+    )
+
+    assert casts["status"] == "success"
+    assert voices["status"] == "success"
+    assert [c.system_id for c in db_session.query(models.CharacterCasting)] == [kept_id]
+    assert db_session.query(models.CharacterCastingVoice).count() == 1
+    assert casts["rows_skipped"] == 1
+    assert voices["rows_skipped"] == 1
+    assert any(str(gone) in ref for ref in casts["unresolved_refs"])

@@ -29,7 +29,6 @@ from app.services.rbac.shared_visibility import (
     require_visible_shared,
 )
 from app.utils.credit_roles import COMMON_OPTION_SCOPES
-from app.utils.data_control_utils import log_deleted_record
 
 logger = logging.getLogger(__name__)
 
@@ -393,7 +392,7 @@ def delete_option(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Deletes an option and logs it to the deleted_record table."""
+    """Deletes an option; its aliases go with it."""
     db_opt = (
         db.query(models.SystemOption)
         .filter(models.SystemOption.system_id == option_id)
@@ -404,8 +403,6 @@ def delete_option(
     require_visible_shared(
         db, admin, models.SystemOption, option_id, "Option not found"
     )
-
-    log_deleted_record(db, db_opt, "System Options")
 
     db.delete(db_opt)
     db.commit()

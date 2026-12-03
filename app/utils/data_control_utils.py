@@ -10,15 +10,24 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Collection,
+    Character,
     DataControlLog,
     DeletedRecord,
     Franchise,
-    GameChoiceNode,
     Series,
 )
 
 logger = logging.getLogger(__name__)
+
+# The Data History label of each entity table, by its image owner type - the
+# key merge and Remove Uncast already hold.
+ENTITY_LABELS: dict[str, str] = {
+    "staff": "Person",
+    "character": "Character",
+    "character-identity": "Character Identity",
+    "studio": "Studio",
+    "publisher": "Publisher",
+}
 
 
 # ==========================================
@@ -116,7 +125,13 @@ def log_run(db: Session, child_ids: list[int | None], *args, **kwargs) -> int | 
 
 def log_deleted_record(db: Session, entry: Any, entry_type: str):
     """
-    Intercepts an entry right before deletion and stages its metadata in the deleted_record table.
+    Intercepts a record right before deletion and stages its metadata in the
+    deleted_record table - the Data History page's Recently Deleted Records.
+
+    Called only for a group (Collection, Franchise, Series), a media entry
+    (its type's label) or an entity (ENTITY_LABELS): whatever path deletes
+    one, a merge's loser, Remove Uncast and Clean Orphans included. Nothing
+    else is recorded.
     NOTE: This does NOT call db.commit(). The parent router must commit the transaction
     so the log and the actual deletion succeed or fail together atomically.
     """
@@ -155,126 +170,25 @@ def log_deleted_record(db: Session, entry: Any, entry_type: str):
         series_cn = None
         category = None
 
-        if entry_type == "System Options":
-            name_cn = getattr(entry, "value", None)
-            category = getattr(entry, "category", None)
-
-        elif entry_type == "Collection":
+        if entry_type == "Collection":
             name_cn = _cn(entry, "collection")
             if _has_cn(entry, "collection"):
                 name_en = _en(entry, "collection")
 
-        elif entry_type == "Order":
-            # An order has one plain name, and belongs to either a
-            # franchise or a collection - never both.
-            name_cn = getattr(entry, "list_name", None)
-            category = getattr(entry, "list_type", None)
-            if getattr(entry, "franchise_id", None):
-                f = (
-                    db.query(Franchise)
-                    .filter(Franchise.system_id == entry.franchise_id)
-                    .first()
-                )
-                franchise_cn = _cn(f, "franchise")
-                franchise_type = getattr(f, "franchise_type", None)
-            elif getattr(entry, "collection_id", None):
-                c = (
-                    db.query(Collection)
-                    .filter(Collection.system_id == entry.collection_id)
-                    .first()
-                )
-                franchise_cn = _cn(c, "collection")
-
-        elif entry_type == "Quote":
-            # A quote has no name of its own, so the text stands in for one.
-            # The entry it came from is resolved through media_resolver by the
-            # quote's media_type and entry_id, both derived from its media_id
-            # (app/models/__init__.py).
-            from app.utils.media_resolver import MEDIA_TABLES
-
-            text = (getattr(entry, "text", None) or "").strip()
-            name_cn = (text[:80] + "...") if len(text) > 80 else (text or None)
-            name_en = getattr(entry, "speaker", None)
-            ref = MEDIA_TABLES.get(getattr(entry, "media_type", None) or "")
-            if ref and getattr(entry, "entry_id", None):
-                src = (
-                    db.query(ref.model)
-                    .filter(ref.model.system_id == entry.entry_id)
-                    .first()
-                )
-                if src:
-                    franchise_cn = src.display_name
-
-        elif entry_type == "Meme":
-            # A meme has no name of its own, so its text stands in for one -
-            # or the image filename when it is image-only.
-            from app.utils.media_resolver import OWNER_TABLES
-
-            body = (getattr(entry, "text", None) or "").strip()
-            name_cn = (body[:80] + "...") if len(body) > 80 else (body or None)
-            if not name_cn and getattr(entry, "image_file", None):
-                name_cn = f"(image: {entry.image_file})"
-            # The owner may be an entry or a whole tier, so resolve through
-            # OWNER_TABLES rather than the entry-only map.
-            ref = OWNER_TABLES.get(getattr(entry, "owner_type", None) or "")
-            if ref and getattr(entry, "owner_id", None):
-                src = (
-                    db.query(ref.model)
-                    .filter(ref.model.system_id == entry.owner_id)
-                    .first()
-                )
-                if src:
-                    franchise_cn = src.display_name
-
-        elif entry_type == "Resource":
-            # A group is named by its title; an item by its heading, or by the
-            # start of its body when it has none.
-            body = (
-                getattr(entry, "title", None) or getattr(entry, "content", None) or ""
-            ).strip()
-            name_cn = (body[:80] + "...") if len(body) > 80 else (body or None)
-            category = getattr(entry, "kind", None)
-
-        elif entry_type == "Game Choice Node":
-            # A block of a game's choice graph is named by its title.
-            name_cn = getattr(entry, "title", None)
-            category = getattr(entry, "kind", None)
-
-        elif entry_type == "Game Choice Edge":
-            # A branch is named by its title. A link has none, so the two
-            # blocks it joins stand in for one.
-            category = getattr(entry, "kind", None)
-            name_cn = (getattr(entry, "title", None) or "").strip() or None
-            if name_cn is None and entry.to_node_id is not None:
-                ends = [
-                    db.get(GameChoiceNode, node_id)
-                    for node_id in (entry.from_node_id, entry.to_node_id)
-                ]
-                if all(ends):
-                    name_cn = f"{ends[0].title} → {ends[1].title}"
-
-        elif entry_type == "Note":
-            # A note has no name of its own, so its content stands in for one.
-            from app.utils.media_resolver import OWNER_TABLES
-
-            body = (
-                getattr(entry, "content", None)
-                or getattr(entry, "title", None)
-                or getattr(entry, "section", None)
-                or ""
-            ).strip()
-            name_cn = (body[:80] + "...") if len(body) > 80 else (body or None)
-            # The owner may be an entry or a whole tier, so resolve through
-            # OWNER_TABLES rather than the entry-only map.
-            ref = OWNER_TABLES.get(getattr(entry, "owner_type", None) or "")
-            if ref and getattr(entry, "owner_id", None):
-                src = (
-                    db.query(ref.model)
-                    .filter(ref.model.system_id == entry.owner_id)
-                    .first()
-                )
-                if src:
-                    franchise_cn = src.display_name
+        elif entry_type in ENTITY_LABELS.values():
+            # The five entity tables share one name shape: name_en, name_cn,
+            # name_jp, name_alt. CN leads, as for every other record; EN is
+            # kept beside it only when there is a CN name to lead.
+            name_cn = (
+                entry.name_cn or entry.name_en or entry.name_alt or entry.name_jp
+            ) or None
+            if entry.name_cn:
+                name_en = entry.name_en or entry.name_alt or entry.name_jp
+            if entry_type == "Character Identity":
+                # An identity is known by its character, so the character's
+                # name rides along where a media entry keeps its franchise.
+                character = db.get(Character, entry.character_id)
+                category = character.display_name if character else None
 
         elif entry_type == "Franchise":
             name_cn = _cn(entry, "franchise")

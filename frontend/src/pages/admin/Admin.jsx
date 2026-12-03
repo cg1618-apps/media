@@ -21,6 +21,7 @@ import { canSeeGatedType, visibleByType } from "../../lib/gatedTypes";
 import { entityPath } from "../../lib/entityPath";
 import { ownerTypeLabel } from "../../config/mediaRegistry";
 import { formatLogTime } from "../../lib/formatters";
+import ShortOfTierList from "../../components/review/ShortOfTierList";
 import { nextSeason } from "../../lib/season";
 import RemarksView, {
   countRemarks,
@@ -1057,6 +1058,7 @@ export default function Admin() {
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
+  const [completenessOpen, setCompletenessOpen] = useState(false);
 
   const loadSeason = useCallback(async () => {
     try {
@@ -1422,6 +1424,14 @@ export default function Admin() {
           result={boughtNoListPriceResult}
           onClose={() => setBoughtNoListPriceResult(null)}
         />
+      )}
+      {completenessOpen && (
+        <ListCheckModal
+          title="Data Completeness"
+          onClose={() => setCompletenessOpen(false)}
+        >
+          <ShortOfTierList onError={(message) => showToast("error", message)} />
+        </ListCheckModal>
       )}
       {noFranchiseResult && (
         <WithoutFranchiseModal
@@ -1866,6 +1876,15 @@ export default function Admin() {
             ) : (
               "Empty Franchises and Series"
             )}
+          </button>
+          {/* Media entries short of a data completeness tier, with the
+              fields each still needs and a Does not exist button on each. */}
+          <button
+            onClick={() => setCompletenessOpen(true)}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-tasks text-lg"></i>
+            Data Completeness
           </button>
           <button
             onClick={runCheckCoverImage}

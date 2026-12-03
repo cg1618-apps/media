@@ -1386,48 +1386,13 @@ def test_an_unrelated_edit_of_a_save_with_a_dangling_link_succeeds(
 
 
 
-def test_a_deleted_node_is_logged_under_its_title(owner_client, db, start_node):
-    res = owner_client.delete(f"{ROUTE}/nodes/{start_node.system_id}")
-    assert res.status_code == 204
-    logged = db.query(models.DeletedRecord).filter_by(type="Game Choice Node").one()
-    assert logged.name_cn == "Prologue"
-
-
-@pytest.mark.parametrize("kind", ["choice", "condition"])
-def test_a_deleted_branch_is_logged_under_its_title(
-    owner_client, db, a_game, start_node, kind
-):
-    branch = _edge(db, a_game, start_node, None, kind=kind, title="Spare him")
-    res = owner_client.delete(f"{ROUTE}/edges/{branch.system_id}")
-    assert res.status_code == 204
-    logged = db.query(models.DeletedRecord).filter_by(type="Game Choice Edge").one()
-    assert logged.name_cn == "Spare him"
-    assert logged.category == kind
-
-
-def test_a_deleted_link_is_logged_by_its_two_ends(
+def test_deleting_blocks_and_links_writes_no_data_history(
     owner_client, db, a_game, start_node, ending_node
 ):
-    link = _edge(db, a_game, start_node, ending_node)
-    res = owner_client.delete(f"{ROUTE}/edges/{link.system_id}")
-    assert res.status_code == 204
-    logged = db.query(models.DeletedRecord).filter_by(type="Game Choice Edge").one()
-    assert logged.name_cn == "Prologue → Good End"
-
-
-def test_a_deleted_node_logs_every_edge_it_takes_and_no_other(
-    owner_client, db, a_game, start_node, ending_node, an_edge
-):
-    """Out of the node: everything goes. Into it: the links go, the branches
-    (an_edge, "Spare him") stay and lead nowhere - so they are not logged."""
-    side = _node(db, a_game, title="Side")
-    _edge(db, a_game, ending_node, start_node)
-    _edge(db, a_game, ending_node, None, kind="condition", title="Roll high")
-    _edge(db, a_game, side, ending_node)
-    res = owner_client.delete(f"{ROUTE}/nodes/{ending_node.system_id}")
-    assert res.status_code == 204
-    names = {
-        r.name_cn
-        for r in db.query(models.DeletedRecord).filter_by(type="Game Choice Edge")
-    }
-    assert names == {"Good End → Prologue", "Roll high", "Side → Good End"}
+    """Data History records groups, media entries and entities only: a block,
+    a branch and a link deleted here write nothing."""
+    branch = _edge(db, a_game, start_node, None, kind="choice", title="Spare him")
+    _edge(db, a_game, start_node, ending_node)
+    assert owner_client.delete(f"{ROUTE}/edges/{branch.system_id}").status_code == 204
+    assert owner_client.delete(f"{ROUTE}/nodes/{ending_node.system_id}").status_code == 204
+    assert db.query(models.DeletedRecord).count() == 0

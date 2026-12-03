@@ -25,6 +25,7 @@ from app.services.domain.checking import has_missing_values_studio
 from app.services.domain.credit_cards import company_credit_groups
 from app.services.domain.credits import CreditSummary, credit_summaries, find_studio
 from app.services.domain.derivation import apply_extract_mal_id_studio
+from app.services.domain.image_release import release_owner_images
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.peer_relation import COMPANY_RELATIONS
 from app.services.domain.user_rating import ratings_by_owner
@@ -40,6 +41,7 @@ from app.services.rbac.shared_visibility import (
     require_visible_shared,
 )
 from app.utils.content_rating import check_content_rating, without_unset_rating
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.name_normalize import names_of
 
@@ -439,14 +441,23 @@ def delete_studio(
     """
     Permanently deletes a studio. Its credits cascade away with it - see the
     merge endpoint for the correct fix when this studio is a duplicate.
+
+    Its logo goes with it (image_release.release_owner_images): the
+    attachment, and the downloaded file unless anything else uses it. An
+    uploaded logo stays in the library.
     """
     studio = db.get(models.Studio, system_id)
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
 
+    released = release_owner_images(
+        db, [("studio", studio.system_id, studio.logo_file)], keep_uploads=True
+    )
+    log_deleted_record(db, studio, "Studio")
     db.delete(studio)
     db.commit()
+    released.delete()
 
     return {"status": "success", "message": "Studio deleted successfully."}
 

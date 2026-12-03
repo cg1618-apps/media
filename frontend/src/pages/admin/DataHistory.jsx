@@ -118,6 +118,11 @@ function DeletedTable({ records, onRefresh }) {
         <span className="text-text-faint text-xs">Category: {d.category}</span>
       );
     }
+    if (d.type === "Character Identity" && d.category) {
+      return (
+        <span className="text-text-faint text-xs">Character: {d.category}</span>
+      );
+    }
     if (d.type === "Franchise" && d.franchise_type) {
       return (
         <span className="text-text-faint text-xs">Type: {d.franchise_type}</span>
