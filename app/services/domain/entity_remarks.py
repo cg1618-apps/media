@@ -131,6 +131,16 @@ def move_entity_notes(db: Session, owner_type: str, keep_id, drop_id) -> None:
     column = ENTITY_NOTE_COLUMNS.get(owner_type)
     if column is None:
         return
+    move_notes(db, column, keep_id, drop_id)
+
+
+def move_notes(db: Session, column: str, keep_id, drop_id) -> None:
+    """
+    Every note of the record `column` names as `drop_id` onto `keep_id`,
+    after the survivor's own rows in each section. Any owner column of
+    `note` - an entity's, a media entry's (`media_id`) or a group's. Does
+    not commit.
+    """
     keep_col = getattr(models.Note, column)
     for note in (
         db.query(models.Note).filter(keep_col == drop_id).order_by(models.Note.sort_index)

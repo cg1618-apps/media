@@ -20,6 +20,7 @@ from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import SERIES_ALL_NAME_FIELDS, series_name_clash
 from app.services.domain.peer_relation import SERIES_RELATIONS
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import apply_series_visibility, series_visible
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
@@ -313,3 +314,18 @@ def delete_series(
     db.commit()
 
     return {"status": "success", "message": "Series deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Series Into This One")
+def merge_series(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this series and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "series", system_id, payload.source_id)
