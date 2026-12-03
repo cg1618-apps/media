@@ -7,7 +7,7 @@ to a database, and writes nothing.
 Runs the revision's own apply_alias_setup - the statements the upgrade runs -
 inside a transaction it rolls back, and prints one line per option created,
 alias added or widened, scope added, media entry tagged, value blocked, and
-row skipped. The database must be at c1a2tstruct3 (the revision's parent);
+row skipped. The database must be at g1n2amesord3 (the revision's parent);
 with no argument it is the one the app is configured for (app/config.py).
 """
 

@@ -36,7 +36,7 @@ downgrade could only remove what it may not have added. Restore the dump the
 deploy takes instead.
 
 Revision ID: a1l2iasetup3
-Revises: c1a2tstruct3
+Revises: g1n2amesord3
 Create Date: 2026-12-03 00:00:00.000000
 
 """
@@ -49,7 +49,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a1l2iasetup3"
-down_revision: Union[str, Sequence[str], None] = "c1a2tstruct3"
+down_revision: Union[str, Sequence[str], None] = "g1n2amesord3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

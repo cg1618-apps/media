@@ -112,7 +112,7 @@ def library(db_session):
 
 def test_the_revision_is_irreversible(revision):
     assert revision.irreversible is True
-    assert revision.down_revision == "c1a2tstruct3"
+    assert revision.down_revision == "g1n2amesord3"
 
 
 def test_it_creates_the_new_options_scoped_to_their_types(db_session, revision, library):
