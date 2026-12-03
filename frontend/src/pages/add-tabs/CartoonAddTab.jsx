@@ -16,7 +16,7 @@ import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
 import StatusOptions from "../../components/ui/StatusOptions";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import {
   AIRING_STATUSES,
   CARTOON_AIRING_TYPES,
@@ -41,7 +41,7 @@ const row3 = "grid grid-cols-1 md:grid-cols-3 gap-4";
  */
 export function CartoonFormBody({ f, u, sources, ownerId }) {
   const choice = (key, label, options) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -58,7 +58,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const count = (key, label, placeholder, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         type="number"
@@ -80,7 +80,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
       <div className={row2}>
         {/* This season's rating, and the whole show's beside it. Fill
             computes the first from the season's episodes. */}
-        <Field label="IMDb Rating" hint="this season's avg ep score">
+        <Field markKey="imdb_rating" label="IMDb Rating" hint="this season's avg ep score">
           <input
             className={inputCls}
             type="number"
@@ -93,7 +93,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
             placeholder="9.2"
           />
         </Field>
-        <Field label="IMDb Show Rating" hint="all seasons">
+        <Field markKey="imdb_series_rating" label="IMDb Show Rating" hint="all seasons">
           <input
             className={inputCls}
             type="number"
@@ -110,7 +110,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className={row2}>
-        <Field label="Watching Status">
+        <Field markKey="watching_status" label="Watching Status">
           <select
             className={selectCls}
             aria-label="Watching Status"
@@ -125,7 +125,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
       <div className={row3}>
         {count("ep_fin", "Episodes Finished", "0")}
         {count("ep_total", "Total Episodes", "10")}
-        <Field label="Paused at">
+        <Field markKey="time_fin" label="Paused at">
           <input
             className={inputCls}
             type="text"
@@ -140,7 +140,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className={row2}>
         {choice("is_main", "Is Main", IS_MAIN)}
-        <Field label="Season">
+        <Field markKey="season_part" label="Season">
           <input
             className={inputCls}
             aria-label="Season"
@@ -155,7 +155,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
         {choice("airing_status", "Airing Status", AIRING_STATUSES)}
       </div>
       <div className={row2}>
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
@@ -175,7 +175,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className={row2}>
-        <Field label="IMDb ID" hint="Full IMDb ID (e.g. tt1234567)">
+        <Field markKey="imdb_id" label="IMDb ID" hint="Full IMDb ID (e.g. tt1234567)">
           <input
             className={inputCls}
             type="text"
@@ -185,7 +185,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
             placeholder="tt1234567"
           />
         </Field>
-        <Field label="IMDb Link">
+        <Field markKey="imdb_link" label="IMDb Link">
           <input
             className={inputCls}
             type="url"
@@ -197,7 +197,7 @@ export function CartoonFormBody({ f, u, sources, ownerId }) {
         </Field>
       </div>
       <div className={row2}>
-        <Field label="Original Source">
+        <Field markKey="original_source" label="Original Source">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "option",
@@ -263,7 +263,7 @@ export default function CartoonAddTab({
       <EntryAutofillSearch
         items={allCartoons}
         names={(c) => [c.cartoon_name_en, c.cartoon_name_cn, c.cartoon_name_alt]}
-        title={(c) => c.cartoon_name_cn || c.cartoon_name_en}
+        title={(c) => getDisplayName(c, "cartoon")}
         franchises={allFranchises}
         badge={(c) => c.airing_type}
         onPick={applyCartoonEntryAutofill}

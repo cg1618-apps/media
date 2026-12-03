@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { categoriesForKind, defaultCategory, pendingSections, previewLines } from "./aliasReview";
+import {
+  categoriesForKind,
+  defaultCategory,
+  pendingSections,
+  previewLines,
+  reviewSourcesFor,
+} from "./aliasReview";
 
 describe("categoriesForKind", () => {
   it("lands a mode and a platform only in their own category", () => {
@@ -17,6 +23,20 @@ describe("categoriesForKind", () => {
       "Label",
     ]);
     expect(categoriesForKind("theme")).toEqual(categoriesForKind("genre"));
+  });
+
+  it("offers only the categories that take the value's source", () => {
+    expect(categoriesForKind("genre", "mal")).toEqual(["Genre Main", "Genre Sub", "Label"]);
+    expect(categoriesForKind("genre", "igdb")).toEqual(["Game Genre", "Game Theme", "Label"]);
+    expect(categoriesForKind("mode", "igdb")).toEqual(["Game Mode"]);
+  });
+});
+
+describe("reviewSourcesFor", () => {
+  it("offers All first, then the value's own source, where the category takes them", () => {
+    expect(reviewSourcesFor("Genre Main", "mal")).toEqual(["all", "mal"]);
+    expect(reviewSourcesFor("Label", "igdb")).toEqual(["all", "igdb"]);
+    expect(reviewSourcesFor("Game Genre", "igdb")).toEqual(["igdb"]);
   });
 });
 

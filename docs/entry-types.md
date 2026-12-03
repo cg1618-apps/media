@@ -1,6 +1,6 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 ## What this is for
 
@@ -12,9 +12,9 @@ The hierarchy is `Collection → Franchise → Series → entry`. Only Franchise
 
 | Tier | Table | What it is for | Type? | Parent | Detail route |
 |---|---|---|---|---|---|
-| Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). "Deliberately inert: no derivation, no duplicate detection, no stats." Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
+| Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). No derivation and no stats; Find Duplicates flags two collections sharing a name. Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
 | Franchise | `franchise` | "Top-level media franchise entity. Groups related series and individual entries." Every entry resolves to a franchise; if a form or sheet row names one that does not exist, it is **auto-created** (see below). | `franchise_type` | `collection_id` (nullable, `ON DELETE SET NULL`) | `/franchise/:system_id` |
-| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**; it is a deliberate sub-grouping and is **never auto-created** (an unknown series name resolves to `None` with a warning). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
+| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**. It always names its franchise, by id, and shares no name with another series of that franchise; a series name typed for a media entry is matched within the media entry's franchise and created there when none matches ([business-rules.md](business-rules.md#every-series-belongs-to-a-franchise-under-a-name-of-its-own)). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
 
 Library pages exist for collection (`/library/collection`) and franchise (`/library/franchise`); series has none.
 
@@ -87,7 +87,7 @@ apart in both directions:
 
 Resolution rule (module docstring): a UUID passes through; a non-empty string is looked up case-insensitively across all five franchise name columns, a fragment of the comma-separated `franchise_name_alt` matching on its own; a blank cell falls back to the entry's own titles; nothing found creates a franchise with the type above and whatever names were available.
 
-**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Entries Without a Franchise** check lists every such entry across the twelve types, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
+**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Media Entries and Series Without a Franchise** check lists every such media entry across the twelve types, and every series left the same way, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
 
 ## The twelve media types
 
@@ -326,7 +326,7 @@ style label). Vocabulary source and drift guard: [options.md](options.md#book-un
 | Status column | `watching_status` | `watching_status` | `watching_status` | `watching_status` | `watching_status` | `reading_status` | `reading_status` | `reading_status` | `playing_status` | `reading_status` | `playing_status` | `watching_status` |
 | Status vocabulary | `WatchStatus` | `WatchStatus` | `WatchStatus` | `WatchStatus` | `WatchStatus` | `ReadStatus` | `ReadStatus` | `ReadStatus` | `PlayStatus` | `ReadStatus` | `PlayStatus` | `WatchStatus` |
 | Default status | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Read"` | `"Might Read"` | `"Might Read"` | `"Might Play"` | `"Might Read"` | `"Might Play"` | `"Might Watch"` |
-| Display-name fallback (model `display_name`) | CN → EN → Alt → roman → JP | CN → EN → Alt → roman → JP | CN → EN → Alt | CN → EN → Alt | CN → EN → Alt | CN → EN → Alt → roman → JP | CN → EN → Alt → roman → JP | **EN → CN → Alt** | CN → EN → Alt → roman → JP | CN → EN → Alt → JP → KR | CN → EN → Alt → roman → JP | CN → EN → Alt → roman → JP |
+| Display name (model `display_name`, the display order) | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP | CN → EN → Alt | CN → EN → Alt | CN → EN → Alt | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP | **EN → CN → Alt** (the sort order) | CN → EN → Roman → Alt → JP | CN → EN → Alt → JP → KR | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP |
 | Name order in `NAMING_CONFIGS` (frontend) | cn, en, jp, roman, alt | cn, en, jp, roman, alt | cn, en, alt | cn, en, alt | cn, en, alt | cn, en, jp, roman, alt | cn, en, jp, roman, alt | cn, en, alt | cn, en, jp, roman, alt | cn, en, jp, kr, alt - the naming card shows the entry's own region's name only | cn, en, jp, roman, alt | cn, en, jp, roman, alt |
 | Progress columns | `ep_fin` / `ep_total` (+ `ep_previous`, `ep_special`), `time_fin` | `time_fin` only (one sitting) | `time_fin` only (one sitting) | `ep_fin` / `ep_total`, `time_fin` | `ep_fin` / `ep_total`, `time_fin` | `ch_fin` / `ch_total`, `vol_fin` / `vol_total`, `vol_fin_page` | `ch_fin` / `ch_total` / `ch_fin_in_arc` (derived from `book_unit` arc rows; cleared outright on `輕小說` and `小說`), `vol_fin` / `vol_total_original` / `vol_total_tw` (never derived), `arc_fin` / `arc_total`, `progress_display`, `units` | `issue_fin` / `issue_total` | No fraction at all: `hours_played` plus **five independent completion axes** - `completion_level`, `all_endings`, `all_achievements`, `all_collected`, `achievements_earned` / `achievements_total`. Nothing is derived from anything, including `all_achievements` from the counts. The middle three carry GAME_COMPLETION_FLAGS, so a game with no endings or no achievement list answers `Inapplicable` rather than leaving the axis blank. | `page_fin` / `page_total` (JP) or `ch_fin` / `ch_total` (KR), plus `ch_behind` (KR, hand-set: chapters behind the official source). The other region's pair is cleared on every write | Game's completion axes without the dropped ones: `completion_level`, `all_endings`, `all_cg`, `achievements_earned` / `achievements_total`. No `hours_played`, no `all_achievements` / `all_collected` | `ep_fin` / `ep_total`, `time_fin`, as cartoon - no `ep_previous` or `ep_special` |
 | Other status column | `airing_status` | `release_status` (`FILM_RELEASE_STATUSES`), plus `release_type` (Cinema / ONA / Other) | `release_status` (`FILM_RELEASE_STATUSES`) | `airing_status` | `airing_status` | `serialization_status` | `serialization_status` | `serialization_status` | `release_status` | `serialization_status` (`H_COMIC_SERIALIZATION_STATUSES`), plus `animation_status` (JP, hand-set) | `release_status` | `airing_status` (`AiringStatus`) |
@@ -428,26 +428,28 @@ End-to-end pipeline behaviour: [data-actions.md](data-actions.md); the external 
 
 ### Duplicate rule key (`app/services/domain/duplicates.py`)
 
-Every finder is the same rule: rows that agree exactly on the key **and** share at least one name (case-insensitive, via `get_all_names`, each fragment of an `*_alt` list a name of its own) are duplicates, transitively.
+Every finder is the same rule: rows that agree exactly on the key **and** share at least one name (case-insensitive, via `get_all_names`, each fragment of an `*_alt` list a name of its own) are duplicates, transitively. A blank franchise or series counts as a value, so two media entries with no franchise are compared with each other.
 
 | Finder | Key | Extra match |
 |---|---|---|
 | franchise | `franchise_type` (each comma-separated token separately) | — |
 | series | `franchise_id` | — |
+| collection | none | — |
+| character | none | a franchise in common through the media entries each is cast in |
 | `anime` | `franchise_id`, `series_id`, `airing_type`, `season_part` (lower-cased), `is_main`, `original_or_remake`, `ep_special` | — |
-| `anime-movie` | `franchise_id` | — |
-| `movie` | `franchise_id`, `series_id` | — |
-| `tv-show` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main` | — |
-| `cartoon` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main` | — |
-| `manga` | `franchise_id`, `series_id`, `is_main` | — |
-| `book` | `franchise_id`, `series_id`, `is_main` | — |
+| `anime-movie` | `franchise_id`, `release_type` | — |
+| `movie` | `franchise_id`, `series_id`, `is_main`, `movie_type` | — |
+| `tv-show` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main`, `airing_type`, `region` | — |
+| `cartoon` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main`, `airing_type` | — |
+| `manga` | `franchise_id`, `series_id`, `is_main`, `region` | — |
+| `book` | `franchise_id`, `series_id`, `is_main`, `region`, `type`, `version` | — |
 | `comic` | `franchise_id`, `series_id` | a shared name **or** the same non-null `comicvine_id` |
 | `game` | `franchise_id`, `series_id`, `game_type`, `is_main` | — |
 | `h-comic` | `franchise_id`, `series_id`, `region`, `series_number` | — |
 | `h-game` | `franchise_id`, `series_id`, `game_type`, `is_main`, `series_number` | — |
 | `hentai` | `franchise_id`, `series_id`, `series_number` | — |
 
-All entry finders except anime skip rows whose `franchise_id` is null; those entries are listed by the separate Entries Without a Franchise check instead (`GET /api/data-control/check/entries-without-franchise`). Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
+The separate Media Entries and Series Without a Franchise check (`GET /api/data-control/check/without-franchise`) lists every media entry and series with no franchise. Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
 
 ### Notes sections (`app/utils/note_sections.py`)
 

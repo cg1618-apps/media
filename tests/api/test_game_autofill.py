@@ -83,9 +83,9 @@ def test_igdb_writes_no_completion_time(db_session, patched):
 
 
 def test_does_not_overwrite_what_the_user_typed(db_session, patched):
-    game = make_game(db_session, release_date="2022")
+    game = make_game(db_session, release_date="2021")
     autofill_game_from_igdb(game, db_session)
-    assert game.release_date == "2022"
+    assert game.release_date == "2021"
 
 
 def test_never_touches_the_english_name(db_session, patched):

@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../contexts/AuthContext";
 import { useToast } from "../../hooks/useToast";
-import { getSortName } from "../../lib/naming";
+import { compareTitles, getSortName } from "../../lib/naming";
 import DashboardCard from "../../components/tracker/DashboardCard";
 import BookDashboardCard from "../../components/tracker/BookDashboardCard";
 import ComicDashboardCard from "../../components/tracker/ComicDashboardCard";
@@ -53,22 +53,10 @@ const RATING_WEIGHT = {
   Unrated: 8,
 };
 
-// The Reading section mixes three media types, each keeping its title under a
-// different prefix. Kept here rather than delegated to getSortName because
-// manga's fallback order puts jp ahead of cn, which getSortName reverses.
+// The Reading section mixes three media types, each keeping its title under
+// its own prefix.
 function readingSortName(item) {
-  if (item._ui_type === "Book")
-    return item.book_name_en || item.book_name_roman || item.book_name_cn || "";
-  if (item._ui_type === "Comic")
-    return item.comic_name_en || item.comic_name_cn || item.comic_name_alt || "";
-  return (
-    item.manga_name_en ||
-    item.manga_name_roman ||
-    item.manga_name_jp ||
-    item.manga_name_cn ||
-    item.manga_name_alt ||
-    ""
-  );
+  return getSortName(item, (item._ui_type || "").toLowerCase());
 }
 
 const MEDIA_TYPES = [
@@ -438,7 +426,7 @@ function ReadingSection({
                 (RATING_WEIGHT[a.my_rating || "Unrated"] ?? 8) -
                 (RATING_WEIGHT[b.my_rating || "Unrated"] ?? 8);
               if (ratingDiff !== 0) return ratingDiff;
-              return readingSortName(a).localeCompare(readingSortName(b));
+              return compareTitles(readingSortName(a), readingSortName(b));
             });
             return (
               <div key={type} className="space-y-6">
@@ -1014,15 +1002,15 @@ function CatalogueDashboard() {
     (a, b) => {
       const fA = franchiseData.find((f) => f.system_id === a.franchise_id);
       const fB = franchiseData.find((f) => f.system_id === b.franchise_id);
-      const tA = fA ? fA.franchise_name_cn || fA.franchise_name_en || "" : "";
-      const tB = fB ? fB.franchise_name_cn || fB.franchise_name_en || "" : "";
-      if (tA !== tB) return tA.localeCompare(tB);
+      const tA = fA ? getSortName(fA, "franchise") : "";
+      const tB = fB ? getSortName(fB, "franchise") : "";
+      if (tA !== tB) return compareTitles(tA, tB);
       // Within one franchise the tie-break used to be the per-entry
       // watch_order column, which has been dropped. Name keeps the order
       // stable and predictable instead of leaving it to array position.
       // getSortName is needed rather than a plain field: this list mixes
       // five media types, and each keeps its title under its own prefix.
-      return getSortName(a, sortSlug(a)).localeCompare(getSortName(b, sortSlug(b)));
+      return compareTitles(getSortName(a, sortSlug(a)), getSortName(b, sortSlug(b)));
     },
   );
 
@@ -1043,7 +1031,7 @@ function CatalogueDashboard() {
         (RATING_WEIGHT[a.my_rating || "Unrated"] ?? 8) -
         (RATING_WEIGHT[b.my_rating || "Unrated"] ?? 8);
       if (ratingDiff !== 0) return ratingDiff;
-      return readingSortName(a).localeCompare(readingSortName(b));
+      return compareTitles(readingSortName(a), readingSortName(b));
     },
   );
   const readingShown = typeFilter

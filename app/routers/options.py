@@ -29,7 +29,6 @@ from app.services.rbac.shared_visibility import (
     require_visible_shared,
 )
 from app.utils.credit_roles import COMMON_OPTION_SCOPES
-from app.utils.data_control_utils import log_deleted_record
 
 logger = logging.getLogger(__name__)
 
@@ -199,34 +198,6 @@ def get_system_options(
 # ==========================================
 
 
-def resolve_option_aliases(db: Session, category: str, source: str, value: str):
-    """
-    Every option one external source's string names, in picker order.
-
-    Usually one, sometimes none, and more than one where a vocabulary has two
-    grains: IGDB's "Nintendo Switch" is both the Nintendo family and the
-    Switch console in Game Platform, so both carry the alias.
-
-    Scoped by category on purpose: the same English word can name a genre in
-    one vocabulary and a theme in another, and an unscoped match would import
-    it into the wrong one.
-
-    Case and surrounding spaces are ignored, as the alias table's unique index
-    ignores them.
-    """
-    return (
-        db.query(models.SystemOption)
-        .join(models.SystemOptionAlias)
-        .filter(
-            models.SystemOption.category == category,
-            models.SystemOptionAlias.source == source,
-            models.SystemOptionAlias.value_matches(value),
-        )
-        .order_by(models.SystemOption.sort_order, models.SystemOption.value)
-        .all()
-    )
-
-
 def _refuse_blocked_aliases(db: Session, aliases) -> None:
     """422 when an alias would map a value on a type it is blocked on."""
     conflicts = alias_conflicts(db, aliases)
@@ -248,11 +219,13 @@ def add_system_option(
     Adds a new dropdown option to the database.
     Does NOT trigger a background Google Sheets backup in V2.
     """
+    # Ignoring case and surrounding spaces, as uq_system_option_value_normalised
+    # does: a 400 here rather than a 500 from the index at commit.
     existing_option = (
         db.query(models.SystemOption)
         .filter(
             models.SystemOption.category == payload.category,
-            models.SystemOption.value == payload.value,
+            models.SystemOption.value_matches(payload.value),
         )
         .first()
     )
@@ -311,12 +284,14 @@ def update_system_option(
         db, admin, models.SystemOption, option_id, "System option not found."
     )
 
-    # Prevent updating to a category+value combination that already exists
+    # Another value of the category spelled the same, ignoring case and
+    # surrounding spaces. The option's own row is excluded, so respelling
+    # "Action" as "ACTION" goes through.
     duplicate_check = (
         db.query(models.SystemOption)
         .filter(
             models.SystemOption.category == payload.category,
-            models.SystemOption.value == payload.value,
+            models.SystemOption.value_matches(payload.value),
             models.SystemOption.system_id != option_id,
         )
         .first()
@@ -389,7 +364,7 @@ def delete_option(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Deletes an option and logs it to the deleted_record table."""
+    """Deletes an option; its aliases go with it."""
     db_opt = (
         db.query(models.SystemOption)
         .filter(models.SystemOption.system_id == option_id)
@@ -400,8 +375,6 @@ def delete_option(
     require_visible_shared(
         db, admin, models.SystemOption, option_id, "Option not found"
     )
-
-    log_deleted_record(db, db_opt, "System Options")
 
     db.delete(db_opt)
     db.commit()

@@ -37,13 +37,17 @@ def test_a_uuid_no_parent_tab_translates_is_reported(db_session, sheet):
 
 
 def test_an_unknown_franchise_name_is_reported(db_session, sheet):
+    """The series restores without a franchise, and the empty link is
+    reported; no franchise is created for it."""
     sheet({"Series": [["series_name_en", "franchise_id"], ["Orphan Series", "No Such Franchise"]]})
 
     result = pull.execute_pull_specific(db_session, "Series", log_action=False)
 
-    assert result["rows_skipped"] == 1
-    assert any("No Such Franchise" in ref for ref in result["unresolved_refs"])
-    assert db_session.query(models.Series).filter_by(series_name_en="Orphan Series").count() == 0
+    assert result["rows_skipped"] == 0
+    assert any("No Such Franchise" in ref for ref in result["empty_links"])
+    series = db_session.query(models.Series).filter_by(series_name_en="Orphan Series").one()
+    assert series.franchise_id is None
+    assert db_session.query(models.Franchise).count() == 0
 
 
 def test_an_unknown_series_name_is_reported(db_session, sheet, sample_franchise):
@@ -74,14 +78,14 @@ def test_an_unknown_media_source_option_is_reported(db_session, sheet, sample_an
     assert any("No Such Platform" in ref for ref in result["unresolved_refs"])
 
 
-def test_a_pull_all_that_skipped_a_row_answers_warning(db_session, sheet):
+def test_a_pull_all_that_left_a_link_empty_answers_warning(db_session, sheet):
     sheet({"Series": [["series_name_en", "franchise_id"], ["Orphan Series", "No Such Franchise"]]})
 
     result = pull.execute_pull_all(db_session, may_restore_authz=True)
 
     assert result["status"] == "warning"
     assert result["message"].startswith("Pull completed with warnings:")
-    assert "1 unresolved reference(s)" in result["message"]
+    assert "1 franchise, series or collection link(s) left empty" in result["message"]
     row = (
         db_session.query(models.DataControlLog)
         .filter(models.DataControlLog.action_specific == "Pull All")

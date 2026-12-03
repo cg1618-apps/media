@@ -44,8 +44,9 @@ import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import OptionCategorySelect from "../../components/forms/OptionCategorySelect";
 import OptionValueGroups from "../../components/forms/OptionValueGroups";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
+import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
-import { entryGroupNames, SERIES_AUTOFILL_KEYS } from "../../lib/groupQuickCreate";
+import { entryGroupNames } from "../../lib/groupQuickCreate";
 import CollectionModifyTab from "../modify-tabs/CollectionModifyTab";
 import FranchiseModifyTab from "../modify-tabs/FranchiseModifyTab";
 import SeriesModifyTab from "../modify-tabs/SeriesModifyTab";
@@ -58,6 +59,9 @@ import BookModifyTab from "../modify-tabs/BookModifyTab";
 import ComicModifyTab from "../modify-tabs/ComicModifyTab";
 import GameModifyTab from "../modify-tabs/GameModifyTab";
 import FranchiseRibbon from "../../components/forms/FranchiseRibbon";
+import CompletenessTier from "../../components/forms/CompletenessTier";
+import { CompletenessProvider } from "../../contexts/CompletenessContext";
+import { useCompleteness } from "../../hooks/useCompleteness";
 import HComicModifyTab from "../modify-tabs/HComicModifyTab";
 import { H_COMIC_FRANCHISE_TYPE } from "../add-tabs/HComicAddTab";
 import HGameModifyTab from "../modify-tabs/HGameModifyTab";
@@ -372,6 +376,7 @@ export default function Modify() {
     onFranchiseCreated: (nf) => setAllFranchises((prev) => [...prev, nf]),
     onSeriesCreated: (ns) => setAllSeries((prev) => [...prev, ns]),
   });
+  const { confirmNotDuplicate, duplicateModal } = useDuplicateWarning();
   const setAllAnimeMovies = (v) => setList("anime-movie", v);
   const setAllMovies = (v) => setList("movie", v);
   const setAllTvShows = (v) => setList("tv-show", v);
@@ -476,6 +481,23 @@ export default function Modify() {
     comic: [ccmf, setCcmf],
     game: [cgmf, setCgmf],
   };
+  // The data completeness tier and the Does not exist marks of the media
+  // entry open in the editor - the twelve media types, not the groups or
+  // the options (hooks/useCompleteness.js).
+  const completenessForm = {
+    ...Object.fromEntries(
+      Object.entries(labelForms).map(([type, [form]]) => [type, form]),
+    ),
+    "h-comic": chcf,
+    "h-game": chgf,
+    hentai: chtf,
+  }[editingType];
+  const completeness = useCompleteness(
+    completenessForm ? editingType : null,
+    editorOpen && completenessForm ? editingItem?.system_id : null,
+    completenessForm,
+  );
+
   const { editLabels, syncUpdater } = useLabelTagSync({
     mediaType: editingType,
     forms: labelForms,
@@ -637,14 +659,29 @@ export default function Modify() {
     updated,
     { replace, setForm, toForm, successMessage = "Update successful." },
   ) {
+    // The form's Does not exist marks, once the media entry and everything
+    // saved with it are in: a field that now holds a value loses its mark.
+    let marksFailed = false;
+    try {
+      await completeness.saveMarks(mediaType, updated.system_id);
+    } catch {
+      marksFailed = true;
+    }
     const result = replace ? await enrichEntry(mediaType, updated.system_id) : null;
     const item = result?.entry ?? updated;
     setEditingItem(item);
     setForm((prev) => toForm(item, prev));
     loadCreditsIntoForm(mediaType, item.system_id, setForm);
+    // Replace may have filled a marked field, which clears its mark.
+    if (result) completeness.reload();
     window.scrollTo(0, 0);
-    if (result) showEnrichToast(showToast, result, "Update and enrichment successful.");
-    else showToast("success", successMessage);
+    if (marksFailed) {
+      showToast("warning", "Saved, but its Does not exist marks failed to save.");
+    } else if (result) {
+      showEnrichToast(showToast, result, "Update and enrichment successful.");
+    } else {
+      showToast("success", successMessage);
+    }
   }
 
   const ua = syncUpdater("anime", (k, v) => setAf((p) => ({ ...p, [k]: v })));
@@ -1392,6 +1429,14 @@ export default function Modify() {
       showToast("warning", exclusiveProblem);
       return;
     }
+    // Every name of the media entry against those of the other media entries
+    // of its type: Cancel stops the save, Proceed Anyway carries on.
+    if (
+      nameForm &&
+      !(await confirmNotDuplicate(editingType, nameForm, editingItem.system_id))
+    ) {
+      return;
+    }
     // The browser is not told which labels a mode carries, so this cannot say
     // whether the admin's OWN mode will lose the entry - only that a new label
     // hides it from every mode without it. savePendingLabels reports the
@@ -1454,7 +1499,7 @@ export default function Modify() {
         ? { names: entryGroupNames(af, "anime"), type: "Anime" }
         : null,
       series: !seriesId && af.series_text.trim()
-        ? { names: entryGroupNames(af, "anime", SERIES_AUTOFILL_KEYS), text: af.series_text }
+        ? { names: entryGroupNames(af, "anime"), text: af.series_text }
         : null,
     });
     if (!groups) return;
@@ -1597,7 +1642,7 @@ export default function Modify() {
       franchiseId,
       update: us,
       franchise: !franchiseId && sf.franchise_text.trim()
-        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: ["Anime"] }
+        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: [] }
         : null,
     });
     if (!groups) return;
@@ -1690,7 +1735,7 @@ export default function Modify() {
       franchiseId,
       update: uam,
       franchise: !franchiseId && amf.franchise_text.trim()
-        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime" }
+        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime Movie" }
         : null,
     });
     if (!groups) return;
@@ -1738,7 +1783,7 @@ export default function Modify() {
         ? { names: entryGroupNames(mmf, "movie"), type: "Movie" }
         : null,
       series: !seriesId && (mmf.series_text || "").trim()
-        ? { names: entryGroupNames(mmf, "movie", SERIES_AUTOFILL_KEYS), text: mmf.series_text }
+        ? { names: entryGroupNames(mmf, "movie"), text: mmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1790,7 +1835,7 @@ export default function Modify() {
         ? { names: entryGroupNames(tvmf, "tv"), type: "TV" }
         : null,
       series: !seriesId && (tvmf.series_text || "").trim()
-        ? { names: entryGroupNames(tvmf, "tv", SERIES_AUTOFILL_KEYS), text: tvmf.series_text }
+        ? { names: entryGroupNames(tvmf, "tv"), text: tvmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1842,7 +1887,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cmf, "cartoon"), type: "Cartoon" }
         : null,
       series: !seriesId && (cmf.series_text || "").trim()
-        ? { names: entryGroupNames(cmf, "cartoon", SERIES_AUTOFILL_KEYS), text: cmf.series_text }
+        ? { names: entryGroupNames(cmf, "cartoon"), text: cmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1892,7 +1937,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cmgf, "manga"), type: "Manga" }
         : null,
       series: !seriesId && (cmgf.series_text || "").trim()
-        ? { names: entryGroupNames(cmgf, "manga", SERIES_AUTOFILL_KEYS), text: cmgf.series_text }
+        ? { names: entryGroupNames(cmgf, "manga"), text: cmgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1943,7 +1988,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cnvf, "book"), type: "Book" }
         : null,
       series: !seriesId && (cnvf.series_text || "").trim()
-        ? { names: entryGroupNames(cnvf, "book", SERIES_AUTOFILL_KEYS), text: cnvf.series_text }
+        ? { names: entryGroupNames(cnvf, "book"), text: cnvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2010,7 +2055,7 @@ export default function Modify() {
         ? { names: entryGroupNames(ccmf, "comic"), type: "Comic" }
         : null,
       series: !seriesId && (ccmf.series_text || "").trim()
-        ? { names: entryGroupNames(ccmf, "comic", SERIES_AUTOFILL_KEYS), text: ccmf.series_text }
+        ? { names: entryGroupNames(ccmf, "comic"), text: ccmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2102,7 +2147,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cgmf, "game"), type: "Game" }
         : null,
       series: !seriesId && (cgmf.series_text || "").trim()
-        ? { names: entryGroupNames(cgmf, "game", SERIES_AUTOFILL_KEYS), text: cgmf.series_text }
+        ? { names: entryGroupNames(cgmf, "game"), text: cgmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2161,7 +2206,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chcf, "h_comic"), type: H_COMIC_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chcf.series_text || "").trim()
-        ? { names: entryGroupNames(chcf, "h_comic", SERIES_AUTOFILL_KEYS), text: chcf.series_text }
+        ? { names: entryGroupNames(chcf, "h_comic"), text: chcf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2218,7 +2263,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chgf, "h_game"), type: H_GAME_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chgf.series_text || "").trim()
-        ? { names: entryGroupNames(chgf, "h_game", SERIES_AUTOFILL_KEYS), text: chgf.series_text }
+        ? { names: entryGroupNames(chgf, "h_game"), text: chgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2269,7 +2314,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chtf, "hentai"), type: HENTAI_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chtf.series_text || "").trim()
-        ? { names: entryGroupNames(chtf, "hentai", SERIES_AUTOFILL_KEYS), text: chtf.series_text }
+        ? { names: entryGroupNames(chtf, "hentai"), text: chtf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2311,61 +2356,40 @@ export default function Modify() {
 
   function getItemLabel(item, type) {
     if (type === "anime")
-      return item.anime_name_cn || item.anime_name_en || "Unknown";
+      return getDisplayName(item, "anime") || "Unknown";
     if (type === "collection")
-      return item.collection_name_cn || item.collection_name_en || "Unknown";
+      return getDisplayName(item, "collection", "Unknown");
     if (type === "franchise")
-      return item.franchise_name_cn || item.franchise_name_en || "Unknown";
+      return getDisplayName(item, "franchise", "Unknown");
     if (type === "series")
-      return item.series_name_cn || item.series_name_en || "Unknown";
+      return getDisplayName(item, "series", "Unknown");
     if (type === "anime-movie")
-      return item.anime_movie_name_cn || item.anime_movie_name_en || "Unknown";
+      return getDisplayName(item, "anime-movie") || "Unknown";
     if (type === "movie")
-      return item.movie_name_cn || item.movie_name_en || "Unknown";
+      return getDisplayName(item, "movie") || "Unknown";
     if (type === "tv-show")
       return (
-        item.tv_name_cn || item.tv_name_en || item.tv_name_alt || "Unknown"
+        getDisplayName(item, "tv-show") || "Unknown"
       );
     if (type === "cartoon")
       return (
-        item.cartoon_name_cn ||
-        item.cartoon_name_en ||
-        item.cartoon_name_alt ||
-        "Unknown"
+        getDisplayName(item, "cartoon") || "Unknown"
       );
     if (type === "manga")
       return (
-        item.manga_name_cn ||
-        item.manga_name_en ||
-        item.manga_name_roman ||
-        item.manga_name_jp ||
-        item.manga_name_alt ||
-        "Unknown"
+        getDisplayName(item, "manga") || "Unknown"
       );
     if (type === "book")
       return (
-        item.book_name_cn ||
-        item.book_name_en ||
-        item.book_name_roman ||
-        item.book_name_jp ||
-        item.book_name_alt ||
-        "Unknown"
+        getDisplayName(item, "book") || "Unknown"
       );
     if (type === "comic")
       return (
-        item.comic_name_en ||
-        item.comic_name_cn ||
-        item.comic_name_alt ||
-        "Unknown"
+        getDisplayName(item, "comic") || "Unknown"
       );
     if (type === "game")
       return (
-        item.game_name_cn ||
-        item.game_name_en ||
-        item.game_name_roman ||
-        item.game_name_jp ||
-        item.game_name_alt ||
-        "Unknown"
+        getDisplayName(item, "game") || "Unknown"
       );
     if (type === "h-comic") return getDisplayName(item, "h-comic");
     if (type === "h-game") return getDisplayName(item, "h-game");
@@ -2846,13 +2870,17 @@ export default function Modify() {
                   {searchResults.map((item) => {
                     const sub =
                       activeTab === "anime" || activeTab === "anime-movie"
-                        ? allFranchises.find(
-                            (f) => f.system_id === item.franchise_id,
-                          )?.franchise_name_cn || "Standalone"
+                        ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || "Standalone"
                         : activeTab === "series"
-                          ? allFranchises.find(
-                              (f) => f.system_id === item.franchise_id,
-                            )?.franchise_name_cn || ""
+                          ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || ""
                           : "";
                     return (
                       <SuggestItem
@@ -2924,13 +2952,17 @@ export default function Modify() {
                 {recentItems.map((item) => {
                   const sub =
                     activeTab === "anime" || activeTab === "anime-movie"
-                      ? allFranchises.find(
-                          (f) => f.system_id === item.franchise_id,
-                        )?.franchise_name_cn || "Standalone"
+                      ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || "Standalone"
                       : activeTab === "series"
-                        ? allFranchises.find(
-                            (f) => f.system_id === item.franchise_id,
-                          )?.franchise_name_cn || ""
+                        ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || ""
                         : "";
                   const badge =
                     activeTab === "anime"
@@ -2984,6 +3016,7 @@ export default function Modify() {
         activeTab !== "identity" &&
         activeTab !== "alias" && (
         <form onSubmit={handleSave}>
+        <CompletenessProvider value={completeness.contextValue}>
           <div className="flex items-center gap-3 mb-5">
             <button
               type="button"
@@ -3011,6 +3044,9 @@ export default function Modify() {
                 ownerType={editingType}
                 ownerId={editingItem.system_id}
               />
+            )}
+            {completenessForm && (
+              <CompletenessTier answer={completeness.answer} />
             )}
             {LABELLABLE_TABS.includes(editingType) && editingItem?.system_id && (
               <ContentLabelPicker
@@ -3312,11 +3348,13 @@ export default function Modify() {
                   : "Save Changes"}
             </button>
           </div>
+        </CompletenessProvider>
         </form>
       )}
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}
+      {duplicateModal}
     </div>
     </RestrictedPrefillProvider>
   );

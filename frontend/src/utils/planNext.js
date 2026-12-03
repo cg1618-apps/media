@@ -13,6 +13,7 @@
 // derived size buckets and the platform groups, which these are not.
 
 import { PLATFORM_GROUP_TYPES, planNextGroups } from "../config/planNextGroups";
+import { compareTitles } from "../lib/naming";
 
 // Upper bound of each band, in vocabulary order. Only comic is read here -
 // every other type inherits its bucket rather than computing one client-side.
@@ -104,4 +105,10 @@ export function groupByBucket(rows, mediaType) {
     grouped[key].push(row);
   }
   return grouped;
+}
+
+/** Two plan rows by their target's title: the server's sort name (the sort
+ * order, EN first), the shown name when a row has none. */
+export function comparePlanRowTitles(a, b) {
+  return compareTitles(a.sort_name ?? a.display_name, b.sort_name ?? b.display_name);
 }

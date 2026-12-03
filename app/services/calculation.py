@@ -9,6 +9,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session, selectinload
 
+from app import models
 from app.database import get_taipei_now
 from app.models import (
     Anime,
@@ -16,7 +17,6 @@ from app.models import (
     Book,
     Cartoon,
     Character,
-    CharacterCasting,
     CharacterIdentity,
     Comic,
     Game,
@@ -48,18 +48,17 @@ from app.services.domain import (
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
 from app.services.domain.covers import download_missing_cover, has_cover_source
-from app.services.domain.entries_without_franchise import (
-    find_entries_without_franchise,
-)
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
 from app.services.domain.plan_next import derive_size_groups
+from app.services.domain.structure_checks import structure_counts
 from app.services.domain.user_list import (
     installation_owner_id,
     list_row,
     no_owner_message,
 )
+from app.services.integrations import image_usage
 from app.services.integrations.image_library import uploaded_image_ids
 from app.services.integrations.image_manager import (
     cover_image_exists,
@@ -73,9 +72,9 @@ from app.utils.data_control_utils import log_data_control, log_run
 # The four entity tables belong here as much as the media ones: their portraits
 # and logos share the same storage, and leaving them out of the orphan scan
 # reported every one of them as unreferenced.
-# The nine media types collapse into one row: their covers live on `media`, and
-# `media.media_type` IS the folder name, so one query answers for all nine
-# where there used to be nine. owner_type None means "read it from the row".
+# The twelve media types collapse into one row: their covers live on `media`,
+# and `media.media_type` IS the folder name, so one query answers for all
+# twelve where there used to be one per type. owner_type None means "read it from the row".
 COVER_OWNER_TABLES: tuple[tuple[str | None, type, str], ...] = (
     (None, Media, "cover_image_file"),
     ("staff", Person, "photo_file"),
@@ -96,32 +95,36 @@ def bulk_check_unused_cover_images(db: Session) -> dict:
     Compare what is in storage against what the database references.
 
     A file is `should_use` when a row with that id exists but has not recorded
-    the image, and `orphaned` only when no row owns it at all - orphaned files
-    are what the delete action removes, so every table that owns images must be
-    scanned here or its images are deleted as strays.
+    the image, and `orphaned` only when no row owns it and nothing names it -
+    orphaned files are what the delete action removes, so every place that
+    names an image (image_usage.FILE_COLUMNS, and the attached `image` rows)
+    is read here, in either spelling of the key, or its images are deleted as
+    strays.
     """
     all_files = set(list_all_cover_images())
 
     referenced: set[str] = set()
-    owned: dict[str, object] = {}
-    for owner_type, model, column in COVER_OWNER_TABLES:
+    for _owner, model, column in image_usage.FILE_COLUMNS:
         col = getattr(model, column)
         referenced |= {
-            row[0] for row in db.query(col).filter(col.isnot(None)).all()
+            row[0].removeprefix(image_usage.COVERS_PREFIX)
+            for row in db.query(col).filter(col.isnot(None)).all()
         }
+    referenced |= {
+        row[0].removeprefix(image_usage.COVERS_PREFIX)
+        for row in db.query(models.Image.storage_key)
+        .join(
+            models.ImageAttachment,
+            models.ImageAttachment.image_id == models.Image.system_id,
+        )
+        .all()
+    }
+
+    owned: dict[str, object] = {}
+    for owner_type, model, _column in COVER_OWNER_TABLES:
         for row in db.query(model).all():
             folder = owner_type if owner_type is not None else row.media_type
             owned[cover_key(folder, str(row.system_id))] = row
-
-    # A casting may override a character's portrait with its own photo. It has
-    # no folder of its own - the file sits among the character images - so it
-    # only needs to count as referenced.
-    referenced |= {
-        row[0]
-        for row in db.query(CharacterCasting.photo_file)
-        .filter(CharacterCasting.photo_file.isnot(None))
-        .all()
-    }
 
     should_use = []
     orphaned = []
@@ -339,14 +342,20 @@ def bulk_set_cover_image_fields(db: Session) -> dict:
 
 
 def bulk_delete_orphaned_cover_images(db: Session) -> dict:
-    from app.services.integrations.image_manager import delete_cover_image
+    """
+    Delete every orphaned file the check reports, each asked once more
+    whether anything uses it (image_usage.file_in_use) before it goes.
+    """
+    from app.services.integrations.image_manager import delete_cover_file
 
     unused_result = bulk_check_unused_cover_images(db)
-    orphaned = unused_result["orphaned"]
+    orphaned = [
+        key
+        for key in unused_result["orphaned"]
+        if not image_usage.file_in_use(db, key)
+    ]
     for key in orphaned:
-        owner_type, _, filename = key.partition("/")
-        stem = filename[:-4] if filename.endswith(".jpg") else filename
-        delete_cover_image(owner_type, stem)
+        delete_cover_file(key)
     return {"status": "success", "deleted_count": len(orphaned)}
 
 
@@ -735,11 +744,13 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
-    The report ends with how many entries are without a franchise
-    (`entries_without_franchise`), counted after the steps and scoped to
-    `viewer` the way the Control Center check of that name is, so the two
-    agree for the session that reads them; None counts every type. It is a
-    report, not a step: nothing is derived from it and it logs no row.
+    The report ends with the counts of the catalogue-structure checks
+    (structure_checks.structure_counts): media entries and series without a
+    franchise, franchises without a type, empty franchises and series -
+    counted after the steps and scoped to `viewer` the way the Control
+    Center checks are, so the two agree for the session that reads them;
+    None counts everything. They are a report, not a step: nothing is
+    derived from them and they log no row.
     """
     started_at = get_taipei_now()
     child_ids: list[int | None] = []
@@ -812,16 +823,50 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
-    without_franchise = find_entries_without_franchise(db, viewer)["count"]
-    if without_franchise:
-        message += (
-            f" {without_franchise} "
-            f"entr{'y' if without_franchise == 1 else 'ies'} without a franchise"
-            " - see Entries Without a Franchise."
-        )
+    counts = structure_counts(db, viewer)
+    message += structure_message(counts)
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
-        "entries_without_franchise": without_franchise,
+        **counts,
     }
+
+
+def _counted(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def structure_message(counts: dict) -> str:
+    """Calculate All's message lines for the structure checks that found
+    something, each naming the check to open; "" when none did."""
+    out = ""
+    entries = counts["entries_without_franchise"]
+    series = counts["series_without_franchise"]
+    if entries or series:
+        found = [
+            _counted(entries, "media entry", "media entries") if entries else None,
+            _counted(series, "series", "series") if series else None,
+        ]
+        out += (
+            f" {' and '.join(f for f in found if f)} without a franchise"
+            " - see Media Entries and Series Without a Franchise."
+        )
+    untyped = counts["franchises_without_type"]
+    if untyped:
+        out += (
+            f" {_counted(untyped, 'franchise', 'franchises')} without a type"
+            " - see Franchises Without a Type."
+        )
+    empty_f = counts["empty_franchises"]
+    empty_s = counts["empty_series"]
+    if empty_f or empty_s:
+        found = [
+            _counted(empty_f, "franchise", "franchises") if empty_f else None,
+            _counted(empty_s, "series", "series") if empty_s else None,
+        ]
+        out += (
+            f" {' and '.join(f for f in found if f)} with no media entry"
+            " - see Empty Franchises and Series."
+        )
+    return out

@@ -9,7 +9,7 @@ import {
   myRatingSort,
   watchButtonColumn,
 } from "../../../components/layout/libraryColumns";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import { CARTOON_AIRING_TYPES } from "../../../config/fieldOptions";
 import {
   airingStatusFilter,
@@ -18,8 +18,10 @@ import {
   watchStatusFilter,
 } from "../../../lib/libraryFilterDefs";
 
-function getTitle(c)   { return c.cartoon_name_cn || c.cartoon_name_en || c.cartoon_name_alt || ""; }
-function getSortKey(c) { return c.cartoon_name_en || c.cartoon_name_alt || c.cartoon_name_cn || ""; }
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "cartoon");
+const getSortKey = (x) => getSortName(x, "cartoon");
 
 // ---------------------------------------------------------------------------
 // Cartoon library config

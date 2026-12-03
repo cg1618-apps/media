@@ -39,7 +39,6 @@ from app.services.domain.game_choice import (
 from app.services.rbac.enforcement import require_visible_media
 from app.services.rbac.permissions import PERM_SELF_PERSONAL_NOTES
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
-from app.utils.data_control_utils import log_deleted_record
 
 router = APIRouter(prefix="/api/game-choice", tags=["Game Choice"])
 
@@ -285,13 +284,10 @@ def delete_node(
     - every BRANCH into it survives, leading nowhere again (ON DELETE SET
       NULL), so its title, description and marks are kept;
     - every save sitting on it loses its `choice_node`.
-
-    Each node and edge that goes is logged to the deleted-record log.
     """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
     Edge = models.GameChoiceEdge
-    going_out = db.query(Edge).filter(Edge.from_node_id == row.system_id).all()
     links_in = (
         db.query(Edge)
         .filter(
@@ -301,11 +297,8 @@ def delete_node(
         )
         .all()
     )
-    # Nothing below commits until the end, so the log, the save links and the
-    # deletes land together.
-    for edge in going_out + links_in:
-        log_deleted_record(db, edge, "Game Choice Edge")
-    log_deleted_record(db, row, "Game Choice Node")
+    # Nothing below commits until the end, so the save links and the deletes
+    # land together.
     clear_save_links(db, row.system_id)
     for link in links_in:
         db.delete(link)
@@ -469,7 +462,6 @@ def delete_edge(
     """Removes one edge and its marks. The blocks it joins are untouched."""
     row = _get_edge_or_404(db, edge_id)
     _require_game(db, admin, row.game_id)
-    log_deleted_record(db, row, "Game Choice Edge")
     db.delete(row)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

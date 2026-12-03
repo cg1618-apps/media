@@ -27,15 +27,13 @@ class Character(Base, NameFallbackMixin):
     """
     One fictional character, shared across every entry they appear in.
 
-    Shaped like Person deliberately, with ONE deviation: there is no unique
-    constraint over the names. uq_person_name works because a human's full
-    name is nearly unique; character names are not - "Yuki" and "Ichika" recur
-    across unrelated works - and a character has no owning franchise to scope
-    a constraint to, so any uniqueness rule here would refuse legitimate rows.
+    Shaped like Person deliberately, and like Person carries no unique
+    constraint over the names: character names recur across unrelated works -
+    "Yuki" and "Ichika" - and a character has no owning franchise to scope a
+    constraint to, so any uniqueness rule here would refuse legitimate rows.
     Duplicates are found by the name-match search the cast editor runs and
-    fixed by the merge endpoint. Do not "restore" a constraint to match the
-    siblings; test_two_unrelated_characters_may_share_a_name will stop you.
-    See the design spec's Decision G.
+    fixed by the merge endpoint; test_two_unrelated_characters_may_share_a_name
+    holds the rule.
     """
 
     __tablename__ = "character"
@@ -323,7 +321,9 @@ class CharacterCasting(Base):
     (a child and an adult voice, a recast mid-season), and one seiyuu may
     voice several characters, which is simply one person on several castings.
 
-    The entry endpoint is a FK-less (media_type, entry_id) pair.
+    The media entry is the (media_type, entry_id) pair, a composite foreign
+    key onto media (fk_casting_media), ON DELETE CASCADE: deleting a media
+    entry deletes its cast rows, and their voices with them.
     """
 
     __tablename__ = "character_casting"
@@ -357,6 +357,14 @@ class CharacterCasting(Base):
             "system_id", "media_type", "entry_id", name="uq_character_casting_entry"
         ),
         Index("ix_character_casting_entry", "media_type", "entry_id"),
+        # The shape fk_media_relation_from has: the type is part of the key,
+        # so an anime id can never be cast as a manga.
+        ForeignKeyConstraint(
+            ["entry_id", "media_type"],
+            ["media.system_id", "media.media_type"],
+            ondelete="CASCADE",
+            name="fk_casting_media",
+        ),
     )
 
     system_id = Column(

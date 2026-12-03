@@ -28,6 +28,7 @@ describe("resource() endpoints (derived from MEDIA_CONFIG)", () => {
       expect(r.patch("X")).toBe(`${base}/X`);
       expect(r.remove("X")).toBe(`${base}/X`);
       expect(r.complete("X")).toBe(`${base}/X/complete`);
+      expect(r.nameMatches()).toBe(`${base}/name-matches`);
     });
   }
 
@@ -176,8 +177,23 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");
     expect(endpoints.dataControl.checkDuplicates()).toBe("/api/data-control/check/duplicates");
     expect(endpoints.dataControl.checkRemarks()).toBe("/api/data-control/check/remarks");
-    expect(endpoints.dataControl.checkEntriesWithoutFranchise()).toBe(
-      "/api/data-control/check/entries-without-franchise",
+    expect(endpoints.dataControl.checkShortOfTier("Temporarily complete")).toBe(
+      "/api/data-control/check/short-of-tier?tier=Temporarily%20complete",
+    );
+    expect(endpoints.completeness.preview("tv-show", "abc")).toBe(
+      "/api/completeness/tv-show/abc/preview",
+    );
+    expect(endpoints.completeness.marks("anime", "abc")).toBe(
+      "/api/completeness/anime/abc/marks",
+    );
+    expect(endpoints.dataControl.checkWithoutFranchise()).toBe(
+      "/api/data-control/check/without-franchise",
+    );
+    expect(endpoints.dataControl.checkFranchisesWithoutType()).toBe(
+      "/api/data-control/check/franchises-without-type",
+    );
+    expect(endpoints.dataControl.checkEmptyGroups()).toBe(
+      "/api/data-control/check/empty-groups",
     );
     expect(endpoints.dataControl.checkMusic()).toBe("/api/data-control/check/music");
     expect(endpoints.dataControl.checkAloneGroups()).toBe("/api/data-control/check/alone-groups");

@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-11-25
+Last verified: 2026-12-02
 
 ## What this is for
 
@@ -121,7 +121,7 @@ How the factory uses them (`app/routers/_factory.py`):
 - List: `planned_entry_ids` per flag, one query per kind, then `setattr` on each entry.
 - Get one: `attach_plan_flag` sets every flag as a plain instance attribute before serialization.
 - Create / Update: `pop_plan_flag` splits the flags out of the payload; only fields actually present are returned, so a PATCH that omits a flag leaves its row alone, one that sends `false` deletes it. `set_entry_flag` then upserts or deletes the row.
-- Delete: `delete_plans_for(db, "entry", entry.system_id)`.
+- Delete: no call; the entry's plan rows cascade from its `media` row (below).
 
 ### Group and entry deletes
 
@@ -150,7 +150,7 @@ Router: `app/routers/plan_next.py`, prefix `/api/plan-next`, registered in `app/
 Notes:
 
 - `DELETE /target` exists so a toggle needs one call without knowing the row id. It is declared before `/{system_id}` so the literal path wins.
-- Both deletes call `log_deleted_record(db, row, "Plan Next")` from `app/utils/data_control_utils.py`.
+- Neither delete is recorded in Data History.
 - `GET /` runs `drop_hidden_rows` (`app/services/rbac/enforcement.py`) on entry-scope rows only; group-scope rows are always returned.
 - `PlanNextRead` adds resolved display data: `missing` (default `True`; set `False` only when the target row is found), `display_name`, `label`, `is_tier`, `cover_image_file`, `cover_image_focus`, `nav_path`, and `expectation` (the caller's own expectation of a franchise or series target, from `user_rating` through `own_expectations` - one query per tier per page - and `null` for an entry, so the browser can sort without knowing the tier). Franchise and series carry no `cover_image_file` or `cover_image_focus`, so the frontend resolves their covers itself.
 - Nothing here derives plans automatically; every row is curated from the admin forms, the franchise/series pages, or the entry flags. `GET /kinds` is documented and public but nothing in the frontend calls it (see UI).

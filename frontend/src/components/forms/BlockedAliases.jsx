@@ -17,7 +17,7 @@ import { endpoints } from "../../api/endpoints";
 import { announceAliasReviewChanged } from "../../hooks/useNavBadges";
 import { previewLines } from "../../lib/aliasReview";
 import ConfirmModal from "../modals/ConfirmModal";
-import { ALIAS_SOURCES, AliasTypePicker, typesLabel } from "./AliasPicker";
+import { ALIAS_SOURCES, AliasTypePicker, SOURCE_LABELS, typesLabel } from "./AliasPicker";
 import { Field, inputCls } from "./FormField";
 
 async function post(url, body) {
@@ -150,7 +150,7 @@ export default function BlockedAliases({ showToast }) {
                 >
                   {ALIAS_SOURCES.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {SOURCE_LABELS[s]}
                     </option>
                   ))}
                 </select>

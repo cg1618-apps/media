@@ -12,8 +12,8 @@ import AliasPicker, {
   optionWithoutAlias,
 } from "./AliasPicker";
 
-function renderPicker(aliases = [], setAliases = vi.fn()) {
-  render(<AliasPicker aliases={aliases} setAliases={setAliases} />);
+function renderPicker(aliases = [], setAliases = vi.fn(), category = undefined) {
+  render(<AliasPicker aliases={aliases} setAliases={setAliases} category={category} />);
   return setAliases;
 }
 
@@ -28,11 +28,17 @@ describe("AliasPicker", () => {
   it("shows a row per alias, source and external value both editable", () => {
     renderPicker([{ source: "igdb", value: "Role-playing (RPG)" }]);
     expect(screen.getByDisplayValue("Role-playing (RPG)")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("igdb")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("IGDB")).toBeInTheDocument();
   });
 
-  it("adds a row defaulted to the first known source", () => {
-    const setAliases = renderPicker([]);
+  it("adds a row defaulted to All", () => {
+    const setAliases = renderPicker([], vi.fn(), "Genre Main");
+    fireEvent.click(screen.getByRole("button", { name: /add alias/i }));
+    expect(nextValue(setAliases, [])).toEqual([{ source: "all", value: "" }]);
+  });
+
+  it("adds a game category's row as IGDB, its only source", () => {
+    const setAliases = renderPicker([], vi.fn(), "Game Genre");
     fireEvent.click(screen.getByRole("button", { name: /add alias/i }));
     expect(nextValue(setAliases, [])).toEqual([{ source: "igdb", value: "" }]);
   });
@@ -225,5 +231,40 @@ describe("optionWithoutAlias", () => {
 
   it("leaves the list alone when nothing matches", () => {
     expect(optionWithoutAlias(option, "igdb", "Xbox").aliases).toHaveLength(2);
+  });
+});
+
+describe("an alias's sources and types by category", () => {
+  function sourceOptions() {
+    return within(screen.getByRole("combobox", { name: /alias 1 source/i }))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+  }
+
+  it("offers All, MAL and TMDB on Genre Main and Genre Sub, without game", () => {
+    renderPicker([{ source: "all", value: "Action" }], vi.fn(), "Genre Sub");
+    expect(sourceOptions()).toEqual(["All", "MAL", "TMDB"]);
+    const chips = screen.getByRole("group", { name: /alias 1 media types/i });
+    expect(within(chips).queryByRole("button", { name: "game" })).toBeNull();
+    expect(within(chips).getByRole("button", { name: "anime" })).toBeInTheDocument();
+  });
+
+  it("offers every source and every type on Label", () => {
+    renderPicker([{ source: "all", value: "Indie" }], vi.fn(), "Label");
+    expect(sourceOptions()).toEqual(["All", "IGDB", "MAL", "TMDB"]);
+    const chips = screen.getByRole("group", { name: /alias 1 media types/i });
+    expect(within(chips).getByRole("button", { name: "game" })).toBeInTheDocument();
+  });
+
+  it("offers IGDB alone and no type on a game category", () => {
+    renderPicker([{ source: "igdb", value: "Shooter" }], vi.fn(), "Game Genre");
+    expect(sourceOptions()).toEqual(["IGDB"]);
+    expect(screen.queryByRole("group", { name: /alias 1 media types/i })).toBeNull();
+  });
+
+  it("still shows a stored source the category does not take", () => {
+    renderPicker([{ source: "igdb", value: "Action" }], vi.fn(), "Genre Main");
+    expect(sourceOptions()).toEqual(["All", "MAL", "TMDB", "IGDB"]);
+    expect(screen.getByDisplayValue("IGDB")).toBeInTheDocument();
   });
 });

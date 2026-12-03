@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  comparePlanRowTitles,
   effectiveBucket,
   entryBucket,
   groupByBucket,
@@ -323,5 +324,24 @@ describe("REWATCH_TABS", () => {
       "h-game",
       "hentai",
     ]);
+  });
+});
+
+describe("comparePlanRowTitles", () => {
+  // 乙 sorts before 甲, so the shown names alone would put Beta first.
+  it("sorts by the sort name, not the shown name", () => {
+    const rows = [
+      { display_name: "乙", sort_name: "Beta" },
+      { display_name: "甲", sort_name: "Alpha" },
+    ];
+    expect([...rows].sort(comparePlanRowTitles).map((r) => r.display_name)).toEqual([
+      "甲",
+      "乙",
+    ]);
+  });
+
+  it("falls back to the shown name for a row without a sort name", () => {
+    const rows = [{ display_name: "B" }, { display_name: "A" }];
+    expect([...rows].sort(comparePlanRowTitles).map((r) => r.display_name)).toEqual(["A", "B"]);
   });
 });

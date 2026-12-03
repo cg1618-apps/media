@@ -127,6 +127,7 @@ function OptionsForm({
         <AliasPicker
           aliases={optAliases}
           setAliases={setOptAliases}
+          category={optCategory}
           disabled={multipleValues}
         />
       )}

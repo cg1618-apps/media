@@ -14,7 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import FutureReleases from "./FutureReleases";
+import FutureReleases, { groupByYear } from "./FutureReleases";
 
 const auth = vi.hoisted(() => ({ held: new Set(["self.list"]) }));
 vi.mock("../../contexts/AuthContext", () => ({
@@ -290,5 +290,17 @@ describe("books and manga", () => {
     expect(listCalls).toContainEqual({ type: "manga", enabled: false });
     fireEvent.click(screen.getByRole("button", { name: "Books" }));
     expect(listCalls).toContainEqual({ type: "book", enabled: true });
+  });
+});
+
+describe("groupByYear", () => {
+  // 乙 sorts before 甲, so the shown names alone would put Beta first.
+  it("breaks a same-date tie by the sort name, not the shown name", () => {
+    const rows = [
+      { entry: { manga_name_cn: "乙", manga_name_en: "Beta" }, type: "manga", date: "2027-01-01" },
+      { entry: { book_name_cn: "甲", book_name_en: "Alpha" }, type: "book", date: "2027-01-01" },
+    ];
+    const { groups } = groupByYear(rows);
+    expect(groups["2027"].map((r) => r.type)).toEqual(["book", "manga"]);
   });
 });

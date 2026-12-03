@@ -11,7 +11,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import FollowedOrderPanel from "../../components/tracker/FollowedOrderPanel";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
-import { getCoverUrl, FALLBACK_SVG } from "../../utils/media";
+import { getCoverUrl, FALLBACK_SVG, getDisplayName } from "../../utils/media";
 import InfoCard from "../../components/info/InfoCard";
 import GenresCard from "../../components/info/GenresCard";
 import { creditValue } from "../../components/info/PersonLinks";
@@ -131,10 +131,7 @@ export default function Movie() {
 
   // The heading's title, which the browser tab shows too.
   const titleMain = movie
-    ? movie.movie_name_cn ||
-      movie.movie_name_en ||
-      movie.movie_name_alt ||
-      "Unknown"
+    ? getDisplayName(movie, "movie") || "Unknown"
     : null;
   usePageTitle(loading || error ? null : titleMain);
 
@@ -159,9 +156,7 @@ export default function Movie() {
   const imageUrl = getCoverUrl(movie.cover_image_file);
 
   const franchiseName = franchise
-    ? franchise.franchise_name_cn ||
-      franchise.franchise_name_en ||
-      franchise.franchise_name_roman
+    ? getDisplayName(franchise, "franchise", "")
     : null;
 
   const imdbScore =
@@ -309,9 +304,7 @@ export default function Movie() {
                 <Eyebrow>Series</Eyebrow>
                 {series ? (
                   <Link to={entityPath("series", series)} className={lineageLinkCls}>
-                    {series.series_name_cn ||
-                      series.series_name_en ||
-                      series.series_name_alt}
+                    {getDisplayName(series, "series", "")}
                   </Link>
                 ) : (
                   <span className="text-text-faint">None</span>

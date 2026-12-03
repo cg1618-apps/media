@@ -61,15 +61,12 @@ def test_credit_count_reflects_credits(owner_client, db_session):
 
 
 def test_delete_removes_the_publisher_and_its_logo(owner_client, monkeypatch):
-    """
-    Studio's delete path never calls delete_cover_image, so a deleted studio
-    leaks its logo. Publisher must not inherit that gap.
-    """
-    from app.routers import publisher as publisher_router
+    """The publisher's own downloaded logo goes with it; nothing else uses it."""
+    from app.services.integrations import image_manager
 
     deleted = []
     monkeypatch.setattr(
-        publisher_router,
+        image_manager,
         "delete_cover_image",
         lambda owner_type, sid: deleted.append((owner_type, sid)),
     )

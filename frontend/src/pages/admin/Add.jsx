@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../hooks/useToast";
 import {
   getDisplayName,
-  cleanString,
   buildAnimePayload,
   buildAnimeMoviePayload,
   buildCreditsPayload,
@@ -31,8 +30,9 @@ import {
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
+import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
-import { entryGroupNames, SERIES_AUTOFILL_KEYS } from "../../lib/groupQuickCreate";
+import { entryGroupNames } from "../../lib/groupQuickCreate";
 import CollectionAddTab, {
   defaultCollection,
 } from "../add-tabs/CollectionAddTab";
@@ -247,8 +247,8 @@ export default function Add() {
     setLastCreated(null);
   };
 
-  // Modals (callbacks stored in state)
-  const [duplicateModal, setDuplicateModal] = useState(null); // {name, onProceed, onCancel}
+  // The duplicate warning every media type's save asks
+  const { confirmNotDuplicate, duplicateModal } = useDuplicateWarning();
 
   // Forms
   const [af, setAf] = useState(defaultAnime());
@@ -735,29 +735,7 @@ export default function Add() {
       return;
     }
 
-    // Duplicate check
-    const checkName = af.anime_name_en || af.anime_name_cn || "";
-    const isDup = allAnime.some(
-      (a) =>
-        cleanString(a.anime_name_en || "") === cleanString(checkName) ||
-        cleanString(a.anime_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("anime", af))) return;
 
     // Create the franchise and series the form names but that do not exist
     let franchiseId = af.franchise_id;
@@ -770,7 +748,7 @@ export default function Add() {
         ? { names: entryGroupNames(af, "anime"), type: "Anime" }
         : null,
       series: !seriesId && af.series_text.trim()
-        ? { names: entryGroupNames(af, "anime", SERIES_AUTOFILL_KEYS), text: af.series_text }
+        ? { names: entryGroupNames(af, "anime"), text: af.series_text }
         : null,
     });
     if (!groups) return;
@@ -809,7 +787,7 @@ export default function Add() {
       created,
       "Entry appended and enriched successfully.",
     );
-    setLastAdded(created.anime_name_en || created.anime_name_cn || "New Entry");
+    setLastAdded(getDisplayName(created, "anime") || "New Entry");
     setAf(freshForm("anime"));
     setLastCreated({ ownerType: "anime", entry });
     await saveNeedsWork("anime", created.system_id);
@@ -845,9 +823,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Collection appended successfully.");
       setLastAdded(
-        created.collection_name_cn ||
-          created.collection_name_en ||
-          "New Collection",
+        getDisplayName(created, "collection", "New Collection"),
       );
       // The rating goes before the labels: a label can hide the new
       // collection from this session's mode, and the PUT would be refused.
@@ -902,9 +878,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Franchise appended successfully.");
       setLastAdded(
-        created.franchise_name_cn ||
-          created.franchise_name_en ||
-          "New Franchise",
+        getDisplayName(created, "franchise", "New Franchise"),
       );
       // Before the labels, as in submitCollection.
       await saveMyRating("franchise", created.system_id, ff, "Franchise");
@@ -966,7 +940,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Series appended successfully.");
       setLastAdded(
-        created.series_name_cn || created.series_name_en || "New Series",
+        getDisplayName(created, "series", "New Series"),
       );
       // Before the labels, as in submitCollection.
       await saveMyRating("series", created.system_id, sf, "Series");
@@ -1373,35 +1347,14 @@ export default function Add() {
       return;
     }
 
-    const checkName = amf.anime_movie_name_en || amf.anime_movie_name_cn || "";
-    const isDup = allAnimeMovies.some(
-      (m) =>
-        cleanString(m.anime_movie_name_en || "") === cleanString(checkName) ||
-        cleanString(m.anime_movie_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("anime-movie", amf))) return;
 
     let franchiseId = amf.franchise_id;
     const groups = await createMissingGroups({
       franchiseId,
       update: uam,
       franchise: !franchiseId
-        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime" }
+        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime Movie" }
         : null,
     });
     if (!groups) return;
@@ -1439,9 +1392,7 @@ export default function Add() {
       "Anime movie appended and enriched successfully.",
     );
     setLastAdded(
-      created.anime_movie_name_en ||
-        created.anime_movie_name_cn ||
-        "New Anime Movie",
+      getDisplayName(created, "anime-movie") || "New Anime Movie",
     );
     setAmf(freshForm("anime-movie"));
     setLastCreated({ ownerType: "anime-movie", entry });
@@ -1456,28 +1407,7 @@ export default function Add() {
       return;
     }
 
-    const checkName = mf.movie_name_en || mf.movie_name_cn || "";
-    const isDup = allMovies.some(
-      (m) =>
-        cleanString(m.movie_name_en || "") === cleanString(checkName) ||
-        cleanString(m.movie_name_cn || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("movie", mf))) return;
 
     let franchiseId = mf.franchise_id;
     let seriesId = mf.series_id;
@@ -1489,7 +1419,7 @@ export default function Add() {
         ? { names: entryGroupNames(mf, "movie"), type: "Movie" }
         : null,
       series: !seriesId && mf.series_text.trim()
-        ? { names: entryGroupNames(mf, "movie", SERIES_AUTOFILL_KEYS), text: mf.series_text }
+        ? { names: entryGroupNames(mf, "movie"), text: mf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1528,7 +1458,7 @@ export default function Add() {
     await ensureSourceValues(genreLabelSourceFields("movie", mf, splitTags));
     await saveCredits("movie", created.system_id, mf);
     const entry = await enrichCreated("movie", created, "Movie appended successfully.");
-    setLastAdded(created.movie_name_en || created.movie_name_cn || "New Movie");
+    setLastAdded(getDisplayName(created, "movie") || "New Movie");
     setMf(freshForm("movie"));
     setLastCreated({ ownerType: "movie", entry });
     await saveNeedsWork("movie", created.system_id);
@@ -1542,28 +1472,7 @@ export default function Add() {
       return;
     }
 
-    const checkName = tvf.tv_name_cn || tvf.tv_name_en || "";
-    const isDup = allTvShows.some(
-      (t) =>
-        cleanString(t.tv_name_cn || "") === cleanString(checkName) ||
-        cleanString(t.tv_name_en || "") === cleanString(checkName),
-    );
-    if (isDup && checkName) {
-      const proceed = await new Promise((resolve) => {
-        setDuplicateModal({
-          name: checkName,
-          onProceed: () => {
-            setDuplicateModal(null);
-            resolve(true);
-          },
-          onCancel: () => {
-            setDuplicateModal(null);
-            resolve(false);
-          },
-        });
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmNotDuplicate("tv-show", tvf))) return;
 
     let franchiseId = tvf.franchise_id;
     let seriesId = tvf.series_id;
@@ -1575,7 +1484,7 @@ export default function Add() {
         ? { names: entryGroupNames(tvf, "tv"), type: "TV" }
         : null,
       series: !seriesId && tvf.series_text.trim()
-        ? { names: entryGroupNames(tvf, "tv", SERIES_AUTOFILL_KEYS), text: tvf.series_text }
+        ? { names: entryGroupNames(tvf, "tv"), text: tvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1614,7 +1523,7 @@ export default function Add() {
     await ensureSourceValues(genreLabelSourceFields("tv-show", tvf, splitTags));
     await saveCredits("tv-show", created.system_id, tvf);
     const entry = await enrichCreated("tv-show", created, "TV Show appended successfully.");
-    setLastAdded(created.tv_name_cn || created.tv_name_en || "New TV Show");
+    setLastAdded(getDisplayName(created, "tv-show") || "New TV Show");
     setTvf(freshForm("tv-show"));
     setLastCreated({ ownerType: "tv-show", entry });
     await saveNeedsWork("tv-show", created.system_id);
@@ -1632,6 +1541,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("cartoon", cf))) return;
+
     let franchiseId = cf.franchise_id;
     let seriesId = cf.series_id;
     const groups = await createMissingGroups({
@@ -1642,7 +1553,7 @@ export default function Add() {
         ? { names: entryGroupNames(cf, "cartoon"), type: "Cartoon" }
         : null,
       series: !seriesId && cf.series_text.trim()
-        ? { names: entryGroupNames(cf, "cartoon", SERIES_AUTOFILL_KEYS), text: cf.series_text }
+        ? { names: entryGroupNames(cf, "cartoon"), text: cf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1682,7 +1593,7 @@ export default function Add() {
     await saveCredits("cartoon", created.system_id, cf);
     const entry = await enrichCreated("cartoon", created, "Cartoon appended successfully.");
     setLastAdded(
-      created.cartoon_name_cn || created.cartoon_name_en || "New Cartoon",
+      getDisplayName(created, "cartoon") || "New Cartoon",
     );
     setCf(freshForm("cartoon"));
     setLastCreated({ ownerType: "cartoon", entry });
@@ -1701,6 +1612,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("manga", mgf))) return;
+
     let franchiseId = mgf.franchise_id;
     let seriesId = mgf.series_id;
     const groups = await createMissingGroups({
@@ -1711,7 +1624,7 @@ export default function Add() {
         ? { names: entryGroupNames(mgf, "manga"), type: "Manga" }
         : null,
       series: !seriesId && mgf.series_text.trim()
-        ? { names: entryGroupNames(mgf, "manga", SERIES_AUTOFILL_KEYS), text: mgf.series_text }
+        ? { names: entryGroupNames(mgf, "manga"), text: mgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1751,7 +1664,7 @@ export default function Add() {
     await saveCredits("manga", created.system_id, mgf);
     await saveCast("manga", created.system_id, mgf);
     const entry = await enrichCreated("manga", created, "Manga appended successfully.");
-    setLastAdded(created.manga_name_cn || created.manga_name_en || "New Manga");
+    setLastAdded(getDisplayName(created, "manga") || "New Manga");
     setMgf(freshForm("manga"));
     setLastCreated({ ownerType: "manga", entry });
     await saveNeedsWork("manga", created.system_id);
@@ -1769,6 +1682,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("book", nvf))) return;
+
     let franchiseId = nvf.franchise_id;
     let seriesId = nvf.series_id;
     const groups = await createMissingGroups({
@@ -1779,7 +1694,7 @@ export default function Add() {
         ? { names: entryGroupNames(nvf, "book"), type: "Book" }
         : null,
       series: !seriesId && nvf.series_text.trim()
-        ? { names: entryGroupNames(nvf, "book", SERIES_AUTOFILL_KEYS), text: nvf.series_text }
+        ? { names: entryGroupNames(nvf, "book"), text: nvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1835,7 +1750,7 @@ export default function Add() {
     await saveCredits("book", created.system_id, nvf);
     await saveCast("book", created.system_id, nvf);
     const entry = await enrichCreated("book", created, "Book appended successfully.");
-    setLastAdded(created.book_name_cn || created.book_name_en || "New Book");
+    setLastAdded(getDisplayName(created, "book") || "New Book");
     setNvf(freshForm("book"));
     setLastCreated({ ownerType: "book", entry });
     await saveNeedsWork("book", created.system_id);
@@ -1853,6 +1768,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("comic", cmf))) return;
+
     let franchiseId = cmf.franchise_id;
     let seriesId = cmf.series_id;
     const groups = await createMissingGroups({
@@ -1863,7 +1780,7 @@ export default function Add() {
         ? { names: entryGroupNames(cmf, "comic"), type: "Comic" }
         : null,
       series: !seriesId && cmf.series_text.trim()
-        ? { names: entryGroupNames(cmf, "comic", SERIES_AUTOFILL_KEYS), text: cmf.series_text }
+        ? { names: entryGroupNames(cmf, "comic"), text: cmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1934,7 +1851,7 @@ export default function Add() {
     );
     await saveCredits("comic", created.system_id, cmf);
     const entry = await enrichCreated("comic", created, "Comic appended successfully.");
-    setLastAdded(created.comic_name_en || created.comic_name_cn || "New Comic");
+    setLastAdded(getDisplayName(created, "comic") || "New Comic");
     setCmf(freshForm("comic"));
     setLastCreated({ ownerType: "comic", entry });
     await saveNeedsWork("comic", created.system_id);
@@ -1961,6 +1878,8 @@ export default function Add() {
       return;
     }
 
+    if (!(await confirmNotDuplicate("game", gmf))) return;
+
     let franchiseId = gmf.franchise_id;
     let seriesId = gmf.series_id;
     const groups = await createMissingGroups({
@@ -1971,7 +1890,7 @@ export default function Add() {
         ? { names: entryGroupNames(gmf, "game"), type: "Game" }
         : null,
       series: !seriesId && gmf.series_text.trim()
-        ? { names: entryGroupNames(gmf, "game", SERIES_AUTOFILL_KEYS), text: gmf.series_text }
+        ? { names: entryGroupNames(gmf, "game"), text: gmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2013,7 +1932,7 @@ export default function Add() {
     await saveCredits("game", created.system_id, gmf);
     await saveCast("game", created.system_id, gmf);
     const entry = await enrichCreated("game", created, "Game appended successfully.");
-    setLastAdded(created.game_name_cn || created.game_name_en || "New Game");
+    setLastAdded(getDisplayName(created, "game") || "New Game");
     setGmf(freshForm("game"));
     setLastCreated({ ownerType: "game", entry });
     await saveNeedsWork("game", created.system_id);
@@ -2038,6 +1957,8 @@ export default function Add() {
     // An h-comic sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Comic
     // type - and with the h-comic label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("h-comic", hcf))) return;
+
     let franchiseId = hcf.franchise_id;
     let seriesId = hcf.series_id;
     const groups = await createMissingGroups({
@@ -2048,7 +1969,7 @@ export default function Add() {
         ? { names: entryGroupNames(hcf, "h_comic"), type: H_COMIC_FRANCHISE_TYPE }
         : null,
       series: !seriesId && hcf.series_text.trim()
-        ? { names: entryGroupNames(hcf, "h_comic", SERIES_AUTOFILL_KEYS), text: hcf.series_text }
+        ? { names: entryGroupNames(hcf, "h_comic"), text: hcf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2112,6 +2033,8 @@ export default function Add() {
     // An h-game sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Game
     // type - and with the h-game label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("h-game", hgf))) return;
+
     let franchiseId = hgf.franchise_id;
     let seriesId = hgf.series_id;
     const groups = await createMissingGroups({
@@ -2122,7 +2045,7 @@ export default function Add() {
         ? { names: entryGroupNames(hgf, "h_game"), type: H_GAME_FRANCHISE_TYPE }
         : null,
       series: !seriesId && hgf.series_text.trim()
-        ? { names: entryGroupNames(hgf, "h_game", SERIES_AUTOFILL_KEYS), text: hgf.series_text }
+        ? { names: entryGroupNames(hgf, "h_game"), text: hgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2181,6 +2104,8 @@ export default function Add() {
     // A hentai sits only in a franchise of the restricted family (the server
     // refuses any other), so a new one is created with the Hentai type - and
     // with the hentai label, which the server attaches on create.
+    if (!(await confirmNotDuplicate("hentai", htf))) return;
+
     let franchiseId = htf.franchise_id;
     let seriesId = htf.series_id;
     const groups = await createMissingGroups({
@@ -2191,7 +2116,7 @@ export default function Add() {
         ? { names: entryGroupNames(htf, "hentai"), type: HENTAI_FRANCHISE_TYPE }
         : null,
       series: !seriesId && htf.series_text.trim()
-        ? { names: entryGroupNames(htf, "hentai", SERIES_AUTOFILL_KEYS), text: htf.series_text }
+        ? { names: entryGroupNames(htf, "hentai"), text: htf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2725,43 +2650,7 @@ export default function Add() {
         </div>
       </form>
 
-      {/* ── DUPLICATE MODAL ── */}
-      {duplicateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-surface rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">
-            <div className="bg-warning/15 border-b border-warning/40 px-6 py-4 flex items-center gap-3">
-              <i className="fas fa-exclamation-triangle text-warning text-xl"></i>
-              <h3 className="font-black text-text">Potential Duplicate</h3>
-            </div>
-            <div className="px-6 py-5">
-              <p className="text-sm text-text-muted">
-                An entry with the name{" "}
-                <span className="font-bold text-text">
-                  "{duplicateModal.name}"
-                </span>{" "}
-                may already exist in the database.
-              </p>
-              <p className="text-sm text-text-faint mt-2">
-                Are you sure you want to proceed and create a duplicate?
-              </p>
-            </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
-              <button
-                onClick={duplicateModal.onCancel}
-                className="px-4 py-2 border border-border rounded-lg text-sm font-bold text-text-muted hover:bg-surface-2 transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={duplicateModal.onProceed}
-                className="px-4 py-2 bg-brand text-on-brand rounded-lg text-sm font-bold hover:bg-brand-hover transition"
-              >
-                Proceed Anyway
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {duplicateModal}
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}

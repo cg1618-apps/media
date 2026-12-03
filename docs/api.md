@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -29,6 +29,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 | A quote's and a meme's `is_favorite` are the viewer's | quote, meme (list, grouped, detail and the write responses) | `is_favorite` keeps its name but is read from the **viewer's own** `user_favorite` rows (`app/services/domain/user_favorite.py`, `attach_favorites`), and only for an account holding the `favourites` feature: a logged-out visitor, the admin and any account without the switch read **`false`**. The `is_favorite` filter asks the same rows. The catalogue `POST` / `PUT` / `PATCH` bodies do not carry it - a key sent is ignored; it is written through [`PUT /api/me/favorites/{kind}/{id}`](#my-favourites--apime). |
 | A book unit's `my_rating` and `remark` are the reader's | `/api/book` | Same idea one level down: served on each unit for the viewer from their own `user_book_unit_rating` row, `null` for anyone with none. The `units` items of the catalogue `POST` / `PUT` / `PATCH` do not carry them - a client still sending either has the key ignored - and they are written only through [`PUT /api/me/book-units/{unit_id}`](#my-ratings--apime). A row left holding neither stores nothing. |
 | Every entry needs at least one name | all twelve media types: `POST`, `PUT`, `PATCH` | A write whose **result** would leave every one of the type's name columns blank after trimming is refused with **422** `{"detail": "<A/An> <Label> entry needs at least one name."}` - `A Movie entry ...`, `An Anime Movie entry ...`, `An H-Comic entry ...`, the label being the type's (`spec.label` in `app/registry.py`), the same shape the character, person, studio and publisher routes answer with. The name columns are the model's own `_name_fields`: EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, Romaji, JP and Alt on anime, anime movie, manga, book, game, hentai and h-game; EN, CN, Alt, JP and KR on h-comic. A name is any string that is not blank once trimmed, in any one of them. The check (`_check_names` in `app/routers/_factory.py`) runs before anything is applied, on the payload's value where the body carries a column and the stored one where it does not, so a `PATCH` that does not touch the names of a named entry passes, a `PATCH` that clears one name while filling another passes, and a refused write leaves the entry - and the hierarchy, since no franchise is resolved or created for it - untouched. See [business-rules.md](business-rules.md#every-entry-needs-at-least-one-name). |
+| Every group needs at least one name | collection, franchise, series: `POST`, `PUT`, `PATCH` | A write whose **result** would leave every one of the group's five name columns (EN, CN, Romaji, JP, Alt) blank after trimming is refused with **422** `{"detail": "A collection needs at least one name."}` (`"A franchise ..."`, `"A series ..."`). Judged as for a media entry: the body's value where it carries a column, the stored one where it does not, so a `PATCH` may not clear the last name. Checked before anything is applied. See [business-rules.md](business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name). |
 | Delete returning `204` | notes, content labels, users, roles | No body. Every other delete returns a JSON `{status, message}` or the deleted row. |
 | Hidden = missing | every public read | An entry the viewer may not see answers **404** with the router's normal not-found message. |
 | Detail GET takes a `public_id` **or** a UUID | the single-entry GET on all twenty entity endpoints: the twelve media types plus collection, franchise, series, person, studio, publisher, character and `/api/order/lists/{ref}` | One resolver, `find_entity` in `app/utils/entity_ref.py`, decides which form the segment is: a positive decimal integer with no sign or separators is a `public_id`, anything else is parsed as a UUID. **Everything else still takes the UUID** - every write, and the nested `/entries`, credits, relations, sources and cover routes. A reference that parses as neither, or that resolves to no row, is a **404** with the router's normal not-found message - never a 422, because a hand-mangled detail URL is a missing page rather than a bad request. |
@@ -82,6 +83,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [Announcements — `/api/announcements`](#announcements--apiannouncements)
 - [Form Defaults — `/api/form-defaults`](#form-defaults--apiform-defaults)
 - [Random Picker Defaults — `/api/random-picker-defaults`](#random-picker-defaults--apirandom-picker-defaults)
+- [Data Completeness — `/api/completeness`](#data-completeness--apicompleteness)
 - [Data Control — `/api/data-control`](#data-control--apidata-control)
 - [System — `/api/system`](#system--apisystem)
 - [Order — Sections](#order--sections)
@@ -134,12 +136,13 @@ The optional umbrella tier above Franchise (e.g. Marvel, Type-Moon).
 
 | Method   | Path           | Auth   | Description                                                                                                                                    |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all collections. Optional query params: `search_query` (searches all five name fields), `limit` (≤2000), `offset`.                         |
+| `GET`    | `/`            | Public | List all collections, by sort name (EN, Romaji, CN, Alt, JP - the first filled; [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)). Optional query params: `search_query` (searches all five name fields), `limit` (≤2000), `offset`. |
 | `GET`    | `/{system_id}` | Public | Get a single collection by UUID.                                                                                                               |
 | `POST`   | `/`            | Admin  | Create a collection. Body: `CollectionCreate`.                                                                                                 |
 | `PUT`    | `/{system_id}` | Admin  | Full update. Body: `CollectionUpdate`.                                                                                                         |
 | `PATCH`  | `/{system_id}` | Admin  | Partial update (used by inline hub edits). Body: raw JSON dict.                                                                                |
 | `DELETE` | `/{system_id}` | Admin  | Delete a collection. **Member franchises are NOT deleted** — their `collection_id` is set to `NULL` via the DB constraint. Logs to `deleted_record`. |
+| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge collection `source_id` into this one: its franchises and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy). Body: `MergeRequest` (`{source_id}`). 400 into itself; 404 either collection missing or hidden from the caller. Returns `{status, system_id}`, the survivor's. |
 
 **Response model:** `CollectionResponse` (`created_at`/`updated_at` are optional, since a Pull can produce rows without them). Every response carries `content_labels`, the labels on the collection itself, read-only here: the only writer is `PUT /api/content-labels/collection/{collection_id}` (see [`/api/content-labels`](#apicontent-labels)). `my_rating` and `collection_expectation` are the viewer's own, null without a rating row; `CollectionCreate` / `CollectionUpdate` do not carry them.
 
@@ -159,7 +162,7 @@ To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 
 | Method   | Path           | Auth   | Description                                                                                                                                                                   |
 | -------- | -------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all franchises. Optional query params: `collection_id` (UUID — filters to one collection's members), `search_query` (searches across all name fields), `limit`, `offset`. |
+| `GET`    | `/`            | Public | List all franchises, by sort name, as collections are. Optional query params: `collection_id` (UUID — filters to one collection's members), `search_query` (searches across all name fields), `limit`, `offset`. |
 | `GET`    | `/{system_id}` | Public | Get a single franchise by UUID.                                                                                                                                               |
 | `GET`    | `/{system_id}/related` | Public | The related franchises the viewer may see, by display name: `PeerRelationRef[]` - `system_id`, `public_id`, `display_name` and `remark`, the remark this franchise's side gives the relation (null when none), and `related_to`, the other franchises on this list it is related to (`[{"kind", "id"}]`). 404 if the franchise is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related franchises. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The studio route's rules: a new relation also appears on the other franchise with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this franchise itself or one absent or hidden from the writer, relations to franchises the writer cannot see are kept, `also_related_to` relates an item to other franchises on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
@@ -167,6 +170,7 @@ To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 | `PUT`    | `/{system_id}` | Admin  | Full update of a franchise. Body: `FranchiseUpdate`.                                                                                                                          |
 | `PATCH`  | `/{system_id}` | Admin  | Partial update. Body: raw JSON dict. The viewer's rating and expectation are not columns here; they are written through `PUT /api/me/ratings/franchise/{id}`.                    |
 | `DELETE` | `/{system_id}` | Admin  | Delete a franchise. Linked series, anime, movies, TV shows, cartoons, manga, and books `franchise_id` are set to `NULL` via DB constraint cascade. Logs to `deleted_record`. |
+| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge franchise `source_id` into this one: its series, media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy). Body: `MergeRequest`. 400 into itself; 404 either franchise missing or hidden from the caller; 422 a franchise of the other family, whose combined types are not all franchise types, or one of whose series shares a name with one of this franchise's (the message names each pair), nothing changed. The survivor's types become both lists combined, its own first. Returns `{status, system_id}`. |
 
 **Franchise families.** A `franchise_type` whose types span two families
 (`FRANCHISE_FAMILY_FOR_TYPE`, see
@@ -205,7 +209,7 @@ The franchise library's Relation filter reads it.
 
 | Method   | Path           | Auth   | Description                                                                        |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all series. Optional params: `franchise_id` (UUID), `search_query`. Each row carries a viewer-filtered `entry_count`, as the franchise list does. |
+| `GET`    | `/`            | Public | List all series, by sort name, as collections are. Optional params: `franchise_id` (UUID), `search_query`. Each row carries a viewer-filtered `entry_count`, as the franchise list does. |
 | `GET`    | `/{system_id}` | Public | Get a single series by UUID.                                                       |
 | `GET`    | `/{system_id}/related` | Public | The related series the viewer may see, by display name: `PeerRelationRef[]` - `kind` (`"series"`), `system_id`, `public_id`, `display_name` and `remark`, the remark this series' side gives the relation (null when none), and `related_to`, the other series on this list it is related to. 404 if the series is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related series. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The franchise route's rules: a new relation also appears on the other series with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this series itself or one absent or hidden from the writer, relations to series the writer cannot see are kept, `also_related_to` relates an item to other series on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
@@ -221,6 +225,7 @@ not its franchise or its sibling series.
 | `PUT`    | `/{system_id}` | Admin  | Full update. Resolves hierarchy changes. Body: `SeriesUpdate`.                     |
 | `PATCH`  | `/{system_id}` | Admin  | Partial update. Body: raw JSON dict. A body naming `franchise_id` is resolved as `PUT` resolves it - a UUID string is the id, any other string a franchise name - and a body not naming it leaves the franchise alone. The viewer's rating and expectation go through `PUT /api/me/ratings/series/{id}`. |
 | `DELETE` | `/{system_id}` | Admin  | Delete a series. Linked `anime.series_id` set to `NULL`. Logs to `deleted_record`. |
+| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge series `source_id` into this one: its media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy). Body: `MergeRequest`. 400 into itself; 404 either series missing or hidden from the caller; 422 a series of another franchise, nothing changed. A name of the source another series of the franchise holds is not filled. Returns `{status, system_id}`. |
 
 **`has_relations`.** The list and `GET /{system_id}` set it on every series:
 `true` when it relates to at least one series the viewer may see
@@ -233,7 +238,9 @@ library's Relation filter reads it.
 
 ---
 
-> **Media entry routers.** All twelve media types — `anime`, `anime-movie`, `movies`, `tv-shows`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai` — are generated by `make_media_router` from their `MEDIA_REGISTRY` spec (`app/routers/_factory.py`, `app/registry.py`); a type's router file adds only what the factory does not generate, such as its picker search. Every type uses `/{entry_id}` for single-entry paths and exposes the same shape: list (`limit`/`offset`, `search_query`, plus the type's `list_filters`), get, `POST`, `PUT`, `PATCH`, `POST /{entry_id}/complete`, `DELETE`. Most types add one or two Add-tab picker searches — `/search-mal`, `/search-tmdb` (with `/tmdb-imdb-id`), `/search-openlibrary`, `/search-comicvine`, `/search-igdb` — listed in each type's table and described under [Add-tab picker searches](#add-tab-picker-searches). Lists are ordered `created_at` descending. Every list and detail response carries the plan flags, the link fields (credits/tags) — see Credits below — and a `sources` list (`SourceRef[]`; every viewer gets `main` and `other`, and `restricted` only with the `sources_restricted` field group). `POST`, `PUT` and `PATCH` accept an optional `sources` key in the body (`SourceWrite[]`): omitted means leave the existing set alone, `[]` clears it, present-and-non-empty replaces the whole set in list order — the same `nested_collections` seam `units` uses on `book`, popped off the body before the columns are applied. On `anime` and `anime-movie` the body may also carry `exclusive_source` (one Platform value; `null` or blank clears it), written to its `media_tag` row through the same seam, and a body carrying either key is checked against the exclusive-source rule — **422** naming the platform when the tag has no available `main` access row on it, before anything is written ([business-rules.md](business-rules.md#an-exclusive-source-is-one-of-the-main-sources)). See [data-model.md](data-model.md#media_source). Every list and detail response carries `cover_image_focus` beside `cover_image_file` — the cover's focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`), or `null` for centred ([data-model.md](data-model.md#image-focal-points)); `POST`, `PUT` and `PATCH` all accept it (422 on any other shape, `""` stored as `null`; a `PATCH` without the key leaves it alone). `PATCH` writes it explicitly (`_patch_cover_focus`), because it is a `media` column proxied onto the entry and `apply_column_patch` would otherwise ignore it as it ignores `cover_image_file` — and the Modify page saves entries by `PATCH` (movie, TV show and game by `PUT`). `franchise_id` and `series_id` are `media` columns proxied the same way, and `PATCH` writes them explicitly too (`_patch_parent_links`): a body naming either is resolved as `PUT` resolves it — a UUID string is the id, any other string a name — and family-checked first; a body naming neither leaves both alone. `anime-movie` has no series, so `series_id` in its body is ignored. A `PATCH` that carries the acting user's progress counter up to its total (`ep_fin` to `ep_total`, `ch_fin` to `ch_total`, `issue_fin` to `issue_total`, h-comic's region counter) also finishes the entry as `POST /{entry_id}/complete` would, unless the same body sets a status — see [business-rules.md](business-rules.md#reaching-the-total-completes).
+> **Media entry routers.** All twelve media types — `anime`, `anime-movie`, `movies`, `tv-shows`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai` — are generated by `make_media_router` from their `MEDIA_REGISTRY` spec (`app/routers/_factory.py`, `app/registry.py`); a type's router file adds only what the factory does not generate, such as its picker search. Every type uses `/{entry_id}` for single-entry paths and exposes the same shape: list (`limit`/`offset`, `search_query`, plus the type's `list_filters`), get, `POST`, `PUT`, `PATCH`, `POST /{entry_id}/complete`, `DELETE`, `POST /name-matches`, and `POST /{entry_id}/merge` (`manage.catalog`; body `MergeRequest` `{source_id}`: media entry `source_id`, of the same type, merged into this one and deleted, logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy); 400 into itself, 404 either missing or hidden from the caller, 422 a media entry of another type; returns `{status, system_id}`). Most types add one or two Add-tab picker searches — `/search-mal`, `/search-tmdb` (with `/tmdb-imdb-id`), `/search-openlibrary`, `/search-comicvine`, `/search-igdb` — listed in each type's table and described under [Add-tab picker searches](#add-tab-picker-searches). Lists are ordered `created_at` descending. Every list and detail response carries the plan flags, the link fields (credits/tags) — see Credits below — and a `sources` list (`SourceRef[]`; every viewer gets `main` and `other`, and `restricted` only with the `sources_restricted` field group). `POST`, `PUT` and `PATCH` accept an optional `sources` key in the body (`SourceWrite[]`): omitted means leave the existing set alone, `[]` clears it, present-and-non-empty replaces the whole set in list order — the same `nested_collections` seam `units` uses on `book`, popped off the body before the columns are applied. On `anime` and `anime-movie` the body may also carry `exclusive_source` (one Platform value; `null` or blank clears it), written to its `media_tag` row through the same seam, and a body carrying either key is checked against the exclusive-source rule — **422** naming the platform when the tag has no available `main` access row on it, before anything is written ([business-rules.md](business-rules.md#an-exclusive-source-is-one-of-the-main-sources)). See [data-model.md](data-model.md#media_source). Every list and detail response carries `cover_image_focus` beside `cover_image_file` — the cover's focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`), or `null` for centred ([data-model.md](data-model.md#image-focal-points)); `POST`, `PUT` and `PATCH` all accept it (422 on any other shape, `""` stored as `null`; a `PATCH` without the key leaves it alone). `PATCH` writes it explicitly (`_patch_cover_focus`), because it is a `media` column proxied onto the entry and `apply_column_patch` would otherwise ignore it as it ignores `cover_image_file` — and the Modify page saves entries by `PATCH` (movie, TV show and game by `PUT`). `franchise_id` and `series_id` are `media` columns proxied the same way, and `PATCH` writes them explicitly too (`_patch_parent_links`): a body naming either is resolved as `PUT` resolves it — a UUID string is the id, any other string a name — and family-checked first; a body naming neither leaves both alone. `anime-movie` has no series, so `series_id` in its body is ignored. A `PATCH` that carries the acting user's progress counter up to its total (`ep_fin` to `ep_total`, `ch_fin` to `ch_total`, `issue_fin` to `issue_total`, h-comic's region counter) also finishes the entry as `POST /{entry_id}/complete` would, unless the same body sets a status — see [business-rules.md](business-rules.md#reaching-the-total-completes).
+
+> **`POST /name-matches`** (`manage.catalog`) is the Add and Modify pages' duplicate warning. Body `{names: {column: value}, exclude_id?: uuid}`: `names` is the form's name columns (any column that is not one of the type's name columns is ignored), `exclude_id` the media entry being modified. Answers the media entries of the type sharing a name with the form, ignoring case, width, spaces and punctuation, each piece of an `*_alt` list a name of its own on both sides, sorted by name: `[{system_id, public_id, name, franchise, season}]` - `name` the display name, `franchise` its franchise's display name or `null`, `season` the `season_part` on the types that have one, else `null`. Only the media entries the caller may see are compared, so a gated type answers `[]` to a session that cannot see it. Read-only and refuses nothing; `[]` when no name is given. `find_name_matches` in `app/services/domain/duplicates.py`; the rule is [business-rules.md](business-rules.md), section 9.
 
 ## Anime — `/api/anime`
 
@@ -247,7 +254,7 @@ library's Relation filter reads it.
 | `PUT`    | `/{entry_id}` | Admin  | Full update. Runs episode math and domain rules. Body: `AnimeUpdate`. `AnimeCreate` and `AnimeUpdate` check `original_or_remake` against `ANIME_ORIGINAL_OR_REMAKE` (422 otherwise, `null` included); a create that omits it is `Original`. Both write `ep_special` as text, a plain number in its shortest form (`17.0` or the JSON number `17.0` -> `"17"`) and anything else as typed (`"17.5A"`). |
 | `PATCH`  | `/{entry_id}` | Admin  | Partial update (e.g. +1 episode). Body: raw JSON dict — see the shared PATCH semantics above.    |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", episodes finished, timestamps).             |
-| `DELETE` | `/{entry_id}` | Admin  | Delete an anime entry. Cleans up local cover image. Logs to `deleted_record`.                                  |
+| `DELETE` | `/{entry_id}` | Admin  | Delete an anime entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                  |
 
 **Response model:** `AnimeResponse` (includes computed fields `cum_ep_fin`, `cum_ep_total` - `ep_previous` plus `ep_fin` / `ep_total`, floats like both)
 
@@ -265,7 +272,7 @@ library's Relation filter reads it.
 | `PUT`    | `/{entry_id}` | Admin  | Full update. Body: `AnimeMovieUpdate`.                                                     |
 | `PATCH`  | `/{entry_id}` | Admin  | Partial update (e.g. watching status, rating). Body: raw JSON dict.                        |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", timestamps); `release_status` becomes `Released`. |
-| `DELETE` | `/{entry_id}` | Admin  | Delete an anime movie entry. Cleans up local cover image. Logs to `deleted_record`.        |
+| `DELETE` | `/{entry_id}` | Admin  | Delete an anime movie entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.        |
 
 **Response model:** `AnimeMovieResponse`
 
@@ -282,7 +289,7 @@ library's Relation filter reads it.
 | `POST`   | `/`                    | Admin  | Create a movie entry. Body: `MovieCreate`; `release_status` defaults to `Not Released`. |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a movie entry. Body: `MovieUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update (e.g. watching status, rating). Does not re-run pipeline. Body: raw JSON dict.                           |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete a movie entry. Removes the cover image file from `static/covers/` if present. Logs to `deleted_record`.                                |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete a movie entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", timestamps); `release_status` becomes `Released`.               |
 
 **Response model:** `MovieResponse`
@@ -303,7 +310,7 @@ library's Relation filter reads it.
 | `PUT`    | `/{entry_id}`         | Admin  | Full update of a TV show entry. Body: `TVShowUpdate`. |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update (e.g. inline ratings). Does not re-run pipeline. Body: raw JSON dict.                                           |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", episodes finished, timestamps).                                        |
-| `DELETE` | `/{entry_id}`         | Admin  | Delete a TV show entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                        |
+| `DELETE` | `/{entry_id}`         | Admin  | Delete a TV show entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                        |
 
 **Response model:** `TVShowResponse`
 
@@ -321,7 +328,7 @@ library's Relation filter reads it.
 | `PUT`    | `/{entry_id}`         | Admin  | Full update of a cartoon entry. Body: `CartoonUpdate`.                    |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                     |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (watching status to "Completed", episodes finished, timestamps).                                            |
-| `DELETE` | `/{entry_id}`         | Admin  | Delete a cartoon entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                            |
+| `DELETE` | `/{entry_id}`         | Admin  | Delete a cartoon entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                            |
 
 **Response model:** `CartoonResponse`
 
@@ -339,7 +346,7 @@ library's Relation filter reads it.
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a manga entry. Body: `MangaUpdate`.                            |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                       |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", volumes/chapters finished, serialization status).                             |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete a manga entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                                |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete a manga entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                                |
 
 **Response model:** `MangaResponse`
 
@@ -364,7 +371,7 @@ response, in the partial-ISO release format and validated by the same
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a book entry. Body: `BookUpdate`.                                |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", volumes finished; closes every recorded arc and re-derives if the book has arc rows, otherwise the old max()-of-arc/ch-totals rule; serialization status).                     |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete a book entry. `book_unit` rows cascade-delete (`ON DELETE CASCADE`). Removes the cover image file from `static/covers/`. Logs to `deleted_record`. |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete a book entry. `book_unit` rows cascade-delete (`ON DELETE CASCADE`), their cover attachments released with the book's. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`. |
 
 **Response model:** `BookResponse`
 
@@ -434,7 +441,7 @@ Fill/Replace notes under Data Control below.
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a comic entry. Body: `ComicUpdate`.        |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", serialization status to `完結`, issues finished/total snapped to the higher of the two). |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete a comic entry. Removes the cover image file from `static/covers/`. Logs to `deleted_record`.                                                 |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete a comic entry. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`.                                                 |
 | `GET`    | `/search-comicvine`   | `manage.catalog` | `?q=`, `limit`. Searches Comic Vine volumes so the right run can be identified; `detail` carries the publisher and issue count. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 
 **Response model:** `ComicResponse`
@@ -459,7 +466,7 @@ nested `copies` collection.
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `GameUpdate`. Fetches nothing. `GameCreate` and `GameUpdate` check `is_main` against `GAME_IS_MAIN` (422 otherwise). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. `copies` is honoured here too — the nested writer coerces a copy's `system_id` from a JSON string, since a PATCH body never passes through the schema. |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets `playing_status = "Completed"` and **nothing else**: `completion_level`, the three `all_*` flags and the achievement pair are independent axes only the user can judge. |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete. Cascades to `game_copy`; logs to `deleted_record` under type `Game`. |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete. Cascades to `game_copy`. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record` under type `Game`. |
 
 **Response model:** `GameResponse` — the columns, `display_name`, `copies`,
 the `sources` / credit / tag link fields, and the two virtual plan flags
@@ -470,10 +477,9 @@ factory sets them, but pydantic drops an undeclared field silently).
 books: a `GameCopyIO` item with a `system_id` updates that row, one without
 inserts, and a row the payload omits is **deleted**. Omitting the key
 entirely (`null`) means "not supplied" and leaves the rows alone; `[]` clears
-them. `uq_game_copy_row` (`user_id`, `game_id`, `storefront`, `copy_format`)
-rejects the same edition bought twice on the same store by the same person —
-`user_id` leads, so two accounts can each own Hollow Knight, Digital, on
-Steam. Beside the purchase, a copy carries `sell_price` / `sell_currency`
+them. Nothing beyond its `system_id` makes a copy unique: one account may
+hold several copies of a game on one storefront and format, and two accounts
+each hold their own. Beside the purchase, a copy carries `sell_price` / `sell_currency`
 and `hours_played` (decimal hours); both are stored as sent and nothing
 reads them back into the game's own `hours_played` or the spend checks.
 
@@ -527,7 +533,7 @@ fill-only ([external-sources/tenrai.md](external-sources/tenrai.md)).
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HComicUpdate`. `region` may be omitted, but not sent as `null` (422). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The h-comic vocabularies are checked here too (422), because a PATCH body never passes through the schema. `animation_status` follows the derived-status rule below. |
 | `POST`   | `/{entry_id}/complete` | Admin  | `reading_status = "Completed"`; `serialization_status` becomes `完結` unless it is `腰斬`; the region's counter reaches its total (`page_fin = page_total` on JP, `ch_fin = ch_total` on KR). |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `H-Comic`. |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record` under type `H-Comic`. |
 
 **Payload fields** (`HComicBase`): `franchise_id`, `series_id`,
 `h_comic_name_en` / `_cn` / `_alt` / `_jp` / `_kr`, `region`, `originality`,
@@ -577,7 +583,7 @@ order, and always on a JP entry. It is written by
 an entry write that sends it has the key ignored.
 
 **Response model:** `HComicResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → JP → KR), `public_id`, `content_labels`,
+`display_name` (the display order: CN → EN → Alt → JP → KR), `public_id`, `content_labels`,
 `sources`, `credit_refs`, `animation_status_source`, and the link fields
 `illustrator`, `author`, `club`, `original_source`, `h_genre_plot`,
 `h_genre_appearance`, `h_genre_relation`.
@@ -601,7 +607,7 @@ media-entry surface, with no additions.
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HentaiUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The hentai vocabularies are checked here too (422). |
 | `POST`   | `/{entry_id}/complete` | Admin  | `watching_status = "Completed"`; `airing_status` becomes `Finished Airing` (the TV rule, `mark_tv_catalog`). |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `Hentai`. |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record` under type `Hentai`. |
 
 **Payload fields** (`HentaiBase`): `franchise_id`, `series_id`,
 `hentai_name_en` / `_cn` / `_roman` / `_jp` / `_alt`, `source_material`,
@@ -624,7 +630,7 @@ naming a franchise of another family is **422** (the factory's check, as for
 every type).
 
 **Response model:** `HentaiResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → roman → JP), `public_id`, `content_labels`,
+`display_name` (the display order: CN → EN → Roman → Alt → JP), `public_id`, `content_labels`,
 `sources`, `credit_refs`, `studio_refs`, and the link fields `studio`,
 `director`, `author`, `h_genre_plot`, `h_genre_appearance`, `h_genre_relation`.
 
@@ -648,7 +654,7 @@ factory from `MEDIA_REGISTRY["h_game"]`, plus Game's IGDB picker.
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HGameUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The vocabularies are checked here too (422), because a PATCH body never passes through the schema. |
 | `POST`   | `/{entry_id}/complete` | Admin  | `playing_status = "Completed"`; nothing on the catalogue side, as for game. |
-| `DELETE` | `/{entry_id}`          | Admin  | Delete. Logs to `deleted_record` under type `H-Game`; the entry's `game_copy` rows go with its `media` row. |
+| `DELETE` | `/{entry_id}`          | Admin  | Delete. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record` under type `H-Game`. The entry's `game_copy` rows go with its `media` row. |
 
 **Payload fields** (`HGameBase`): `franchise_id`, `series_id`,
 `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt`, `series_number`,
@@ -686,7 +692,7 @@ auto-creates one of type `H-Game`, labelled. A `franchise_id` naming an
 of the highlight groups, as on h-comic; every h-game takes one.
 
 **Response model:** `HGameResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → Roman → JP), `public_id`, `base_game`
+`display_name` (the display order: CN → EN → Roman → Alt → JP), `public_id`, `base_game`
 (`GameRef`), `copies` (the acting user's own) and the derived `ownership`,
 `content_labels`, `sources`, `credit_refs`, `studio_refs` and the link fields
 `studio`, `h_game_genre`, `h_game_theme`, `h_genre_plot`, `h_genre_appearance`,
@@ -707,13 +713,13 @@ per-entry `watch_order` Float column, which has been dropped.
 | -------- | ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/lists`                      | Public | List order summaries (no items). Optional params: `franchise_id`, `collection_id`, `series_id` (owner filters), `search_query`, `auto` (`exclude` hides generated lists, `only` shows just them), `limit` (≤2000), `offset`. Sorted most-recommended, then default, then `sort_index`, then name. An order whose owning collection, franchise or series the viewer's mode hides is left out. |
 | `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. 404 when its owning group is hidden from the viewer, as for a missing order. |
-| `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the eight media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
+| `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
 | `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `anime_only=true` for the anime variant). Idempotent per kind. 400 below 2 entries in scope, or for a collection that opts out. |
 | `POST`   | `/lists/release/backfill`     | Admin  | Give every franchise, series and collection its built-in orders, skipping owners that already have them, those below 2 entries, and opted-out collections. Safe to re-run; returns `created`, `skipped_too_small` and `skipped_opted_out`. |
 | `PUT`    | `/lists/{system_id}`          | Admin  | Full update. Body: `OrderListUpdate`. 400 if it names a different owner - an order's owner is fixed at creation.                              |
 | `PATCH`  | `/lists/{system_id}`          | Admin  | Partial update (inline edits). Body: raw JSON dict. 400 if it names a different owner.                                                             |
-| `DELETE` | `/lists/{system_id}`          | Admin  | Delete an order. Items cascade; the media entries are untouched. Logs to `deleted_record` as type "Order".                                    |
+| `DELETE` | `/lists/{system_id}`          | Admin  | Delete an order. Items cascade; the media entries are untouched. Not recorded in Data History.                                    |
 | `POST`   | `/lists/{system_id}/duplicate` | Admin | Copy an order and its steps into a new, editable list named `"<name> (Copy)"`. Keeps the owner, type, note and `sort_index`; clears `is_default` and `is_most_recommended`; always sets `auto_source` to null. A built-in source has its generated steps written out as real rows. 404 on an unknown id. |
 | `POST`   | `/lists/{system_id}/items`    | Admin  | Add a step. Appends unless `position` is given. Body: `OrderItemCreate`. 400 on an unknown media type or a nonexistent entry.                  |
 | `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`.                                                                                             |
@@ -826,8 +832,8 @@ admin-only, matching orders. Replaces the per-entry `prequel_id` /
 | `GET`    | `/graph?franchise_id=`, `?collection_id=` or `?series_id=` | Public | Everything the `/relations` canvas draws for one scope, in one request: `{nodes, edges}`. Exactly one scope param, else 400. A series scope resolves against `series_id` directly (an anime movie has no `series_id`, so it can only appear as a ghost). **Viewer-filtered**: nodes and edges touching an entry the viewer may not see are dropped. A hidden scope, at any tier, is 404. |
 | `POST`   | `/`                                      | Admin  | Create. Body is the relation as typed; direction is normalized before writing.                                             |
 | `PATCH`  | `/{system_id}`                           | Admin  | Edit `kind`, `swap` and/or `remark`. Changing the kind re-normalizes, so Sequel → Prequel flips the stored endpoints; `swap: true` trades the endpoints over keeping the kind, which is the only way to turn an Adaptation or a Spin-off around. Swapping a symmetric kind is a no-op, and one that would duplicate an existing row is a 409. |
-| `DELETE` | `/{system_id}`                           | Admin  | Delete. Logs to `deleted_record` as type "Media Relation". The two entries are untouched.                                  |
-| `DELETE` | `/scope?franchise_id=`, `?collection_id=` or `?series_id=` | Admin  | Reset: every relation the `/graph` endpoint would draw for that scope, deleted in one transaction. Returns `{status, deleted, message}`. Rows with only one endpoint in scope (the canvas's ghost links) go too. Each is logged to `deleted_record`, which is the only way back — the page offers no undo for it. Exactly one scope param, else 400. Declared above `/{system_id}` so the path is not read as a relation id. |
+| `DELETE` | `/{system_id}`                           | Admin  | Delete. Not recorded in Data History. The two entries are untouched.                                  |
+| `DELETE` | `/scope?franchise_id=`, `?collection_id=` or `?series_id=` | Admin  | Reset: every relation the `/graph` endpoint would draw for that scope, deleted in one transaction. Returns `{status, deleted, message}`. Rows with only one endpoint in scope (the canvas's ghost links) go too. Not recorded in Data History, and the page offers no undo for it. Exactly one scope param, else 400. Declared above `/{system_id}` so the path is not read as a relation id. |
 
 **Create body**
 
@@ -907,12 +913,12 @@ account cannot write marks and reads none. The tables' `system_id` is sent as
 | `GET`    | `/graph?game_id=`       | Public   | `GameChoiceGraphResponse` `{nodes, edges, marks}`. Nodes (`id, game_id, kind, title, content, sort_index`) and edges (`id, game_id, kind, from_node_id, to_node_id, title, content, sort_index`) each ordered by `sort_index`, then creation. `marks` holds only the caller's own rows, and is `[]` for a caller without `self.personal_notes` (a guest, the `admin` account). Saves are **not** sent: the page reads the viewer's own `saves` notes from `/api/notes`. |
 | `POST`   | `/nodes`                | `manage.catalog`  | Create a block (201). Body `GameChoiceNodeCreate`: `game_id`, `kind` (`start`, `part`, `ending`), `title`, `content?`, `sort_index?`. 422 on an unknown `kind` or a blank `title`. Title is trimmed; blank `content` is stored as `null`. |
 | `PATCH`  | `/nodes/{node_id}`      | `manage.catalog`  | Partial update of `kind`, `title`, `content`, `sort_index` (`GameChoiceNodeUpdate`, only the keys sent). A block never moves to another game. |
-| `DELETE` | `/nodes/{node_id}`      | `manage.catalog`  | **204**. The edges out of the block and every mark on the block or on them go by foreign key; the **links** into it are deleted; the **branches** into it are kept, leading nowhere (`to_node_id` set to `null`); `choice_node` is removed from the `fields` of every note naming the block, other users' saves included. The block and each edge that goes are logged to `deleted_record` (types "Game Choice Node" / "Game Choice Edge"). One transaction. |
+| `DELETE` | `/nodes/{node_id}`      | `manage.catalog`  | **204**. The edges out of the block and every mark on the block or on them go by foreign key; the **links** into it are deleted; the **branches** into it are kept, leading nowhere (`to_node_id` set to `null`); `choice_node` is removed from the `fields` of every note naming the block, other users' saves included. Not recorded in Data History. One transaction. |
 | `PUT`    | `/nodes/{node_id}/mark` | `self.personal_notes` | The caller's whole mark on one block. Body `GameChoiceMarkWrite` `{done, note?}`. An upsert; `done: false` with a blank note deletes the row, and the response then carries `id: null`. Response `GameChoiceMarkResponse` `{id, node_id, edge_id, done, note}`. |
 | `POST`   | `/edges`                | `manage.catalog`  | Create an edge (201). Body `GameChoiceEdgeCreate`: `game_id`, `kind` (`choice`, `condition`, `link`), `from_node_id`, `to_node_id?`, `title?`, `content?`, `sort_index?`. A branch needs a `title` ("A branch needs a title.") and may leave `to_node_id` out or point it at its own block. A link needs a `to_node_id` ("A link must lead to a block."), takes no `title` or `content` ("A link carries no title or description."), and may not point at its own block ("A link cannot lead back to its own block."). Every end must be a block of the game ("Both ends of an edge must be blocks of the same game."). All 422. Blank text is stored as `null`. |
 | `PATCH`  | `/edges/{edge_id}`      | `manage.catalog`  | Partial update of `kind`, `to_node_id`, `title`, `content`, `sort_index` (`GameChoiceEdgeUpdate`, only the keys sent); the merged row is checked as a new one would be. `kind` may only switch between `choice` and `condition` (422 "An edge may only switch between choice and condition."). `to_node_id` sets a branch's next block, and `to_node_id: null` clears it. The block an edge hangs from never changes. |
 | `POST`   | `/edges/{edge_id}/next` | `manage.catalog`  | Create a branch's next block and point the branch at it, in one transaction (201). Body `GameChoiceNextCreate`: `title`, `kind?` (default `part`), `content?`. The block takes the `sort_index` after every block in the game. Response `GameChoiceNextResponse` `{node, edge}`. 422 "Only a branch takes a next block, not a link." on a link; **409** "This branch already leads to a block." |
-| `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. Logs to `deleted_record` as type "Game Choice Edge"; its marks go by foreign key. The blocks it joins are untouched. |
+| `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. Not recorded in Data History; its marks go by foreign key. The blocks it joins are untouched. |
 | `PUT`    | `/edges/{edge_id}/mark` | `self.personal_notes` | The same as the block mark, for one branch. A link takes no mark: **422** "Only blocks and branches can be marked." |
 
 A path id that is not a uuid, or names no row, answers **404** ("Node not
@@ -943,7 +949,7 @@ business-rules.md.
 | Method   | Path           | Description |
 | -------- | -------------- | ----------- |
 | `GET`    | `/kinds`       | The vocabulary: `scopes`, `kinds`, `allowed_scopes` per kind and media type, `size_groups`, and `platform_groups` (`{"game": [...], "h-game": [...]}`, each `["PC", "Console", "Handheld Console", "Switch"]`). |
-| `GET`    | `/`            | The caller's rows. Optional `media_type`, `scope`, `kind`. A row whose entry is hidden from the caller is left out; one whose target was deleted reads `missing: true`. |
+| `GET`    | `/`            | The caller's rows. Optional `media_type`, `scope`, `kind`. A row whose entry is hidden from the caller is left out; one whose target was deleted reads `missing: true`. Each row carries its target's `display_name` (the display order) and `sort_name` (the sort order, which the Plan page sorts by - [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)). |
 | `POST`   | `/`            | Plan something. Body: `media_type`, `scope`, `target_id`, optional `remark`, `kind` (default `next`) and `platform_group`. 409 when already planned under that kind; 422 for an unknown kind, or a `platform_group` that is not one of `platform_groups` or sits on anything but a game's or an h-game's `next` row. |
 | `PATCH`  | `/{system_id}` | Body `{platform_group}`: files one of the caller's own rows under a group, or `null` back under none. Same 422s as create; 404 for another user's row or a hidden target. |
 | `DELETE` | `/target`      | Un-plan by `scope`, `media_type`, `target_id` and `kind`. |
@@ -963,18 +969,19 @@ account can hold; every write needs `manage.catalog`.
 | `POST`   | `/`             | Admin  | Create. Body: `QuoteCreate`. 400 on an unknown `media_type`.                                                                                                                                    |
 | `PUT`    | `/{quote_id}`   | Admin  | Full update. Body: `QuoteUpdate`.                                                                                                                                                               |
 | `PATCH`  | `/{quote_id}`   | Admin  | Partial update (inline edits). Body: raw JSON dict. `is_favorite` is not a column; the viewer's own is written through `PUT /api/me/favorites/quote/{id}`.                                         |
-| `DELETE` | `/{quote_id}`   | Admin  | Delete. Logs to `deleted_record` as type "Quote". `image_file` is left alone — quote images are hand-managed local files.                                                                        |
+| `DELETE` | `/{quote_id}`   | Admin  | Delete. Not recorded in Data History. `image_file` is left alone — quote images are hand-managed local files.                                                                        |
 
 **Response models:** `QuoteResponse`, `QuoteResolved` (adds `missing`,
 `entry_display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `entry_nav_path`, and
 a derived `meme_id` when the quote is also a line of a meme),
 `QuoteGroup` (an entry header plus its `quotes`).
 
-**Entry resolution.** `quote` stores only `(media_type, entry_id)` — no foreign
-key spans eight tables — so every read enriches rows through
+**Entry resolution.** A quote points at its media entry by `media_id`, a
+foreign key to `media` (`ON DELETE SET NULL`), read as the
+`(media_type, entry_id)` pair, and every read enriches rows through
 `app/utils/media_resolver.py`. That issues one query per media type present,
-never one per quote. A quote whose entry no longer exists comes back with
-`missing: true` rather than being dropped, so the dangling row stays fixable.
+never one per quote. A quote whose entry no longer resolves comes back with
+`missing: true` rather than being dropped, so the row stays fixable.
 
 `search_query` searches `text`, `translation`, `speaker`, and `original_source`.
 `tag` uses JSONB containment against the `tags` list.
@@ -996,7 +1003,7 @@ admin-only.
 | `POST`   | `/`            | Admin  | Create. Body: `MemeCreate`. 400 on an unknown `owner_type`, an unknown `quote_id`, or a quote already claimed by another meme.                      |
 | `PUT`    | `/{meme_id}`   | Admin  | Full update, same validation.                                                                                                                      |
 | `PATCH`  | `/{meme_id}`   | Admin  | Partial update. Body: raw JSON dict. `is_favorite` is not a column; the viewer's own is written through `PUT /api/me/favorites/meme/{id}`.          |
-| `DELETE` | `/{meme_id}`   | Admin  | Delete. Logs to `deleted_record` as type "Meme". **Linked quotes are not deleted** — a quote stands on its own.                                     |
+| `DELETE` | `/{meme_id}`   | Admin  | Delete. Not recorded in Data History. **Linked quotes are not deleted** — a quote stands on its own.                                     |
 
 **Response models:** `MemeResponse`, `MemeResolved` (adds the resolved owner
 fields — `owner_display_name`, `owner_label`, `owner_is_tier`, `owner_nav_path`,
@@ -1004,8 +1011,10 @@ fields — `owner_display_name`, `owner_label`, `owner_is_tier`, `owner_nav_path
 — plus `quote_speaker` / `quote_translation` when the text is also a quote),
 `MemeGroup` (an owner header plus its `memes`).
 
-**Resolution.** `meme` stores only `(owner_type, owner_id)`, resolved through
-`app/utils/media_resolver.py` against **`OWNER_TABLES`** — the eight media
+**Resolution.** A meme's owner is one of four foreign keys - `media_id`,
+`collection_id`, `franchise_id`, `series_id` - read as the
+`(owner_type, owner_id)` pair and resolved through
+`app/utils/media_resolver.py` against **`OWNER_TABLES`** — the twelve media
 tables plus Series, Franchise and Collection — one query per table present.
 Quote and order pass the narrower default map, so they keep rejecting a
 tier. `quote_id` is hydrated in a single batched query for the whole response,
@@ -1037,7 +1046,7 @@ which only the `admin` and `super` roles hold: a guest and a `user` get
 | `POST`   | (root)          | `manage.resources` | Create. Body: `{kind, parent_id?, title?, content?}`. **201** with the node (`children: []`), appended after its siblings (`max(sort_index) + 1`). **422** when a group has no title or has content, an item has no content, `kind` is not `group`/`item`, or `parent_id` names no node or an item. |
 | `PATCH`  | `/reorder`      | `manage.resources` | Body: `{parent_id: uuid\|null, ordered_ids: [uuid, ...]}`. Moves every listed node under `parent_id` and sets its `sort_index` to its position (0.0, 1.0, …), so it both reorders and moves between groups. **422** on a duplicate id, an unknown id, a parent that is missing or an item, a list that leaves out any node already under that parent, or a group moved inside itself or its own descendant. Returns `{"status": "success", "reordered": n}`. |
 | `PATCH`  | `/{system_id}`  | `manage.resources` | Edit `title` and/or `content`. `kind` and `parent_id` are not editable here (extra keys are ignored); moves go through `/reorder`. Same **422** shape rules as create; **404** on an unknown id. |
-| `DELETE` | `/{system_id}`  | `manage.resources` | Delete the node and, by the cascading `parent_id` FK, everything under it. Logs to `deleted_record` as type "Resource". Returns `{"status": "success", "message": ...}`. |
+| `DELETE` | `/{system_id}`  | `manage.resources` | Delete the node and, by the cascading `parent_id` FK, everything under it. Not recorded in Data History. Returns `{"status": "success", "message": ...}`. |
 
 **Response model:** `ResourceNodeResponse` - `system_id`, `parent_id`, `kind`,
 `title`, `content`, `sort_index`, `created_at`, `updated_at`, `children`.
@@ -1129,8 +1138,8 @@ read, and `manage.catalog` alone does not open it. The Auth column's
 | `POST`   | `/from-entry`                 | Images | Body: `{media_type, entry_id}`. Copies the entry's stored cover into the library as an upload of that file would be — re-encoded, stored at `library/<checksum>.jpg` with its thumbnail, `uploaded_by` the caller, `original_filename` `<entry display name>.jpg` — and returns the `image` row (201, `ImageOut`). Attaches it to nothing; the picker attaches it like any library pick. Deduplicated by checksum, so copying the same cover twice returns one row; an entry whose cover is already a library image returns that row. 404 "Entry not found." when the entry does not exist, is not of `media_type`, or is hidden from the caller (`entry_visible`); 404 when it has no cover or its cover file is not on this machine; 422 when that file is not an image. The copy is independent of the source and, as a library image, is not gated by the source's content labels — see the [decision](notes/decisions/2026-11-20-entry-covers-are-copied-into-the-library.md). |
 | `POST`   | `/{image_id}/attach`          | Images | Body: `{owner_type, owner_id, role}`. Points an owner at this image; re-attaching the same `(owner_type, owner_id, role)` replaces rather than duplicating. 400 on an `owner_type` outside `ATTACHABLE_OWNERS` - the twelve media types, `staff`, `character`, `character-identity`, `publisher`, `studio`, `quote`, `meme` and `book-unit`. |
 | `DELETE` | `/{image_id}/attach/{attachment_id}` | Images | Detach. An uploaded image (`uploaded_by` set) stays in the library for reuse. A downloaded one is deleted with its file once its last attachment goes: its file is keyed on the owner it was downloaded for, so the next download for that owner overwrites it, and kept in the library it would alias that owner's live cover. |
-| `DELETE` | `/owners/{owner_type}/{owner_id}/{role}` | Images | Clear an owner's image, so it has none — the picker's **Remove**. Clears the attachment if there is one (by the rule detach follows), the mirror column, and — for `role` `cover` on a `COVER_OWNERS` type — the file downloaded for the owner at `covers/<owner_type>/<owner_id>.jpg`, unless an `image` row attached elsewhere still points at it. Keyed on the owner because a cover downloaded after the library was introduced has no `image` row to detach. The next Replace downloads the cover of whatever external id the entry holds then. 204 when there was nothing to clear; 400 on an `owner_type` outside `ATTACHABLE_OWNERS`. |
-| `DELETE` | `/{image_id}`                 | Images | Delete the file and its row. 409 while any attachment or cast photo still points at it, unless `?force=true`; a forced delete empties those owners' mirror columns and those cast rows' `photo_file`, and NULLs the focus beside each. |
+| `DELETE` | `/owners/{owner_type}/{owner_id}/{role}` | Images | Clear an owner's image, so it has none — the picker's **Remove**. Clears the attachment if there is one (by the rule detach follows), the mirror column, and — for `role` `cover` on a `COVER_OWNERS` type — the file downloaded for the owner at `covers/<owner_type>/<owner_id>.jpg` (or the suffixed name its column holds), unless anything else names it - another record's image column, an attachment, a cast photo (`image_usage.file_in_use`). Keyed on the owner because a cover downloaded after the library was introduced has no `image` row to detach. The next Replace downloads the cover of whatever external id the entry holds then. 204 when there was nothing to clear; 400 on an `owner_type` outside `ATTACHABLE_OWNERS`. |
+| `DELETE` | `/{image_id}`                 | Images | Delete the file and its row. 409 while any attachment or cast photo still points at it, unless `?force=true`; a forced delete empties those owners' mirror columns and those cast rows' `photo_file`, and NULLs the focus beside each. The file is kept while another record's image column still names it without an attachment. |
 
 **The 404 on attach and clear.** `manage.images` says nothing about *which* entries a
 holder may reach, so attaching to or clearing a media owner (one of `MEDIA_TABLES`) also
@@ -1176,8 +1185,8 @@ whether the file exists on this machine — and `attachments`, the list of
 ## Note — `/api/notes`
 
 Structured commentary on any owner: one row per bullet, linked resource or
-episode comment. This is the only storage for them — there is no `notes` JSONB column on the
-seven media tables. Reads are public. Every write — create, reorder, edit and delete — asks its **section**'s capability, shown as "By scope" below: `manage.catalog` for a catalogue section, `self.personal_notes` for a personal one, where a row is edited and deleted by its author alone and anyone else, whatever the role, gets the 404 a missing note gets ([authorization.md](authorization.md#note-scope)). The admin account holds neither key, so it writes no note.
+episode comment. This is the only storage for them — there is no `notes` JSONB column on any
+media table. Reads are public. Every write — create, reorder, edit and delete — asks its **section**'s capability, shown as "By scope" below: `manage.catalog` for a catalogue section, `self.personal_notes` for a personal one, where a row is edited and deleted by its author alone and anyone else, whatever the role, gets the 404 a missing note gets ([authorization.md](authorization.md#note-scope)). The admin account holds neither key, so it writes no note.
 
 Like Meme, a note's owner may be a media entry **or** one of the three
 grouping tiers — the same hyphenated `owner_type` values. A note may also be
@@ -1206,7 +1215,7 @@ another kind of entity, is 404.
 | `POST`   | `/rename-group` | By scope | Rename one group of one section of one owner, once. Body `{"owner_type", "owner_id", "section", "from", "to"}`; both names are trimmed. Every row filed under `from` is filed under `to`, in one transaction, and renaming onto an existing group merges the two. The group is `kind` on Resources, the `groupable_by` field's column on a section with one (on a hierarchical section, top-level rows only), and one name of the `group_by` names list on a section with one - replaced in each row's list, a repeat dropped, and in the caller's own stored group order. Only rows the caller could edit one by one change: every row of a catalogue section; in a mixed section the catalogue rows for a `manage.catalog` holder plus the caller's own personal rows; in a personal section the caller's own rows. `from` equal to `to` changes nothing. Returns `{"renamed": n}`, the rows changed. 400 unknown `owner_type` or section; 401 a caller who may not write the section; 404 owner not visible; 422 a section with no groups, a blank `from` (the nameless group has no stored name) or `to`, or a `to` outside a closed vocabulary. |
 | `PATCH`  | `/{note_id}/kind` | `manage.catalog`, own rows | Switch a row of a `kind_choice` section (優點, 缺點, 優缺點) between personal and public. Body `{"personal": bool}`; the row moves to the end of its new kind. 401 without `manage.catalog` (or, to personal, without `self.personal_notes`); 422 on a section without `kind_choice` or a row somebody else wrote; 404 on another account's personal row. |
 | `PATCH`  | `/{note_id}`   | By scope | Partial update. Body: `NoteUpdate`, validated as the row *will* be, so a partial update cannot land on an invalid combination. A PATCH that changes `section` without sending `sort_index` puts the row at the end of its new section. A personal row of a mixed section is edited only by its author, may move only to another mixed section (422 otherwise), and never changes kind. |
-| `DELETE` | `/{note_id}`   | By scope | Delete, **204 No Content**. Asks the author rule and then the section's write capability, as a `PATCH` does; a row in a section the registry no longer knows is deletable by a `manage.catalog` holder. Logs to `deleted_record` as type "Note", standing a truncated `content` in for the name a note does not have. Every account's note marks on the row go with it.        |
+| `DELETE` | `/{note_id}`   | By scope | Delete, **204 No Content**. Asks the author rule and then the section's write capability, as a `PATCH` does; a row in a section the registry no longer knows is deletable by a `manage.catalog` holder. Not recorded in Data History. Every account's note marks on the row go with it.        |
 | `PUT`    | `/{note_id}/mark` | `self.personal_notes` | Set or clear the caller's own personal values on one catalogue row. Body `{"values": {key: value \| null}}`: each key is one of the row's personal values (a personal field's key, or `status` for a section-level personal status); a value sets it, `null` or blank clears it, a key not named is left alone. Returns the `NoteResponse` as the caller now reads it. **401** without the permission - the `admin` account included, it keeps no personal data - and for a value granted by a feature the caller lacks; **404** for a missing note or an owner the caller may not see; **422** for a key that is not personal on the row's section, or a value outside its vocabulary. |
 | `POST`   | `/ng-reset`    | `self.personal_notes` | Start a new cycle of one owner for the caller. Body `{"owner_type", "owner_id"}`. Clears, from the caller's own marks only, `collected` and `amount_collected` on every 物品 row whose `ng_reset` is `yes` (a row without one reads `yes`) and `beaten` on every 敵人 row. Returns `{"cleared": n}`, the number of the caller's marks changed. 400 unknown `owner_type`, 401 as above, 404 owner not visible. |
 
@@ -1732,16 +1741,23 @@ cannot see answers `[]`, and a visible value's `scopes` omit such types. `PUT`
 and `DELETE` on a hidden value answer 404, and `PUT` keeps the scope rows the
 editor cannot see.
 | `GET`    | `/record-counts` | `manage.options` | System Options' Entities table: `{person_roles: {role: distinct people}, studios: n, publishers: n, characters: n}`, numbers only. The same tally as `/api/person/role-counts` and the studio, publisher and character lists, counted as the viewer may see them (`app/services/domain/credit_counts.py`), behind the page's own key, because the admin reaches `/options` holding none of the entity view keys. Declared before `/{category}`. |
-| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 if `(category, value)` already exists. A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
-| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. Alias rows are diffed rather than re-inserted: a row whose `(source, value ignoring case)` is still in the body keeps its id - and the provenance of every tag it gave - and takes the body's spelling and types (`sync_option_aliases`). A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 on a duplicate `(category, value)`. |
-| `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Logs to `deleted_record`.                  |
+| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 (`This option already exists.`) if the category already holds the value, ignoring case and surrounding spaces (`uq_system_option_value_normalised`). A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
+| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. Alias rows are diffed rather than re-inserted: a row whose `(source, value ignoring case)` is still in the body keeps its id - and the provenance of every tag it gave - and takes the body's spelling and types (`sync_option_aliases`). A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 (`This exact option already exists.`) when another value of the category is the same, ignoring case and surrounding spaces; the option's own value may be respelled (`Action` → `ACTION`). |
+| `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Not recorded in Data History.                  |
 
 **Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](options.md#game-platform-families-and-consoles). A body sending it back is ignored.
 
 **Validation.** `scopes` must be `MEDIA_TYPE_KEYS`, `usages` must be
-`OPTION_USAGES`, each alias `source` must be `ALIAS_SOURCES`
-(`app/utils/source_fields.py` — `igdb`, `mal`, `tmdb`) and each alias
-`media_types` entry a `MEDIA_TYPE_KEYS` key (kept once each, in key order). A
+`OPTION_USAGES`, each alias `source` must be `ALIAS_ROW_SOURCES`
+(`app/utils/source_fields.py` — `all`, `igdb`, `mal`, `tmdb`) and each alias
+`media_types` entry a `MEDIA_TYPE_KEYS` key (kept once each, in key order).
+The category narrows both (`ALIAS_CATEGORY_SOURCES`, `alias_media_types`):
+`Genre Main` and `Genre Sub` take `all`, `mal` and `tmdb` and any type but
+`game`; `Label` takes all four sources and any ungated type; `Game Genre`,
+`Game Theme`, `Game Mode` and `Game Platform` take `igdb` alone and no type
+but `game` (none is the editor's choice). Anything else is a 422 naming the
+category, what it takes and what was sent (`Genre Main aliases take the
+sources all, mal, tmdb; not igdb.`). A
 non-empty `aliases` list is rejected unless `category` is in
 `ALIAS_CATEGORIES` (`Game Genre`, `Game Theme`, `Game Mode`, `Game Platform`,
 `Genre Main`, `Genre Sub`, `Label` — the categories a source value resolves
@@ -1788,11 +1804,19 @@ the same shape: `ReviewResult` (`{source, value, kind, media_types, options:
 category, option_value, from_types, to_types, deleted}], entries, tags_added,
 tags_removed}`). `kind` is null on a block, which is per value, not per kind.
 
+`source` is any of `ALIAS_ROW_SOURCES`, `all` included. A `/map` or
+`/new-option` with `all` tags the media entries that recorded the value under
+any source, except one whose own source has an alias row or a block of the
+value covering its type; a `/block` or `/unblock` with `all` writes the
+value's All block.
+
 **Refusals** are 422 with the reason as `detail`: an unknown source, kind or
 media type (gated types are not among them); a blank value; no option or a
 missing one; an option category the kind may not land in (a `mode` only in
 Game Mode, a `platform` only in Game Platform, a `genre` or `theme` in the
-other alias categories); a category that carries no aliases; a `/new-option`
+other alias categories); a source or media type the option's category does
+not take, as the option form refuses it (`Game Genre aliases take the sources
+igdb; not mal.`); a category that carries no aliases; a `/new-option`
 value the category already holds, ignoring case; a `/map` or `/new-option`
 covering a type the value is blocked on; a `/block` with no type; an
 `/unblock` of a value that is not blocked.
@@ -1825,8 +1849,8 @@ derived from `(role, media_type)`, never stored.
 | `PUT`    | `/{system_id}`     | Admin  | Fully update a person, replacing their `person_role` rows wholesale. Body: `PersonUpdate`; its `studio_ids`, when sent, replaces the person's affiliations the same way, keeping those with studios the writer cannot see, and when null or omitted leaves them alone. A non-null `photo_fallback_entry_id` must name an entry this person is credited on or voices a character in, and that the editor can see — 422 otherwise; a null keeps a stored choice the editor cannot see, as the role rows are kept. `mal_id` and `imdb_id` are derived from their links; nothing is fetched - the Modify tab's **Save & Replace** follows the save with `POST /{system_id}/autofill`. |
 | `PATCH`  | `/{system_id}`     | Admin  | Partially update a person's own columns — the detail page's inline edits. Body: any subset of the `PersonBase` columns as a JSON object; only the keys sent change, and `roles` is not a column (edit it through `PUT`). The viewer's rating is not a column either; it is written through `PUT /api/me/ratings/person/{id}`. The `PUT` rules are checked before anything is written: `gender` is `男` or `女` (`""` is null), `display_name_field` is `en`/`cn`/`jp`/`alt`, at least one name survives the patch, and `photo_fallback_entry_id` follows the `PUT` rule — each a 422. `system_id`, `public_id`, `created_at` and `updated_at` are a 422; a key that is not a column is ignored. A `mal_link` or `imdb_link` in the body re-derives its id; `PATCH` never calls MAL or TMDB. Returns the full `PersonResponse`. |
 | `POST`   | `/{system_id}/autofill` | Admin  | The detail page's **Autofill & update**, and the second half of the Modify tab's **Save & Replace**: `mal_id` and `imdb_id` are derived from their links, then the empty columns are filled from MAL's people record and then from TMDB's person record, each when its id is present; a column that holds a value is never overwritten. **422**, with nothing fetched, only when the person has neither a MAL link nor an IMDb link, whatever role they hold. A failed fetch is not an error: the person comes back with 200 and what the other source wrote, and each failed source's reason (`"MAL: fetch failed (no such record)"`) is in `autofill_warnings`, empty when nothing failed. 404 if absent or hidden. Returns `PersonAutofillResponse` (`PersonResponse` plus `autofill_warnings: string[]`). |
-| `DELETE` | `/{system_id}?credits=N` | Admin  | Delete a person. Cascades their `media_credit`, `character_casting_voice` and `person_role` rows — no `deleted_record` entry is logged. Their gallery of works is emptied too, each picture's image and file deleted unless something else uses it. The castings they voiced stay, un-voiced by them (Decision H). `credits` is **required**: it is the count the confirmation dialog showed — `media_credit` rows plus voice rows — and a mismatch is a **409**, so the deletion that happens is the one the admin agreed to. |
-| `POST`   | `/{system_id}/merge` | Admin  | Merge `source_id` into this person: repoints every `media_credit` and every `character_casting_voice` row (a voice on a casting the survivor already voices is dropped), unions the `person_role` rows, moves every club membership onto the survivor, gives the survivor the loser's content labels as well as its own, and appends the loser's gallery of works after the survivor's own (a picture the survivor already shows is dropped), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. 409, with nothing changed, if the filled names would equal another record's. Body: `MergeRequest` (`{source_id}`). 400 if merging into self. Returns `credits_moved`, credits and voices together. |
+| `DELETE` | `/{system_id}?credits=N` | Admin  | Delete a person. Cascades their `media_credit`, `character_casting_voice` and `person_role` rows. Logs to `deleted_record` as type `Person`. Their gallery of works is emptied too, each picture's image and file deleted unless something else uses it. Their photo goes too: its attachment, and the downloaded file unless anything else uses it; an uploaded photo stays in the library. The castings they voiced stay, un-voiced by them (Decision H). `credits` is **required**: it is the count the confirmation dialog showed — `media_credit` rows plus voice rows — and a mismatch is a **409**, so the deletion that happens is the one the admin agreed to. |
+| `POST`   | `/{system_id}/merge` | Admin  | Merge `source_id` into this person: repoints every `media_credit` and every `character_casting_voice` row (a voice on a casting the survivor already voices is dropped), unions the `person_role` rows, moves every club membership onto the survivor, gives the survivor the loser's content labels as well as its own, and appends the loser's gallery of works after the survivor's own (a picture the survivor already shows is dropped), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. Names are not unique, so filled names equal to another record's are no clash. Body: `MergeRequest` (`{source_id}`). 400 if merging into self. Returns `credits_moved`, credits and voices together. |
 | `GET`    | `/{system_id}/clubs` | `view.person` | The clubs this person belongs to, as `List[MembershipRef]`, ordered by name. Hidden clubs are omitted; 404 if the person is absent or hidden. |
 | `PUT`    | `/{system_id}/clubs` | Admin  | Replace the clubs this person belongs to. Body: `ClubsReplace` (`{club_ids: [uuid, ...]}`). Each must be a person the writer may see (422 `Unknown club(s)` otherwise), hold the `club` role (422) and not be this person (422). A new membership joins the end of that club's member list; memberships of clubs the writer cannot see are kept. Returns the new `List[MembershipRef]`. |
 | `GET`    | `/{system_id}/members` | `view.person` | A club's members, as `List[MembershipRef]` in the club's order. Hidden members are omitted; `[]` for a person who is not a club; 404 if the club is absent or hidden. |
@@ -1923,8 +1947,8 @@ then run `autofill_person_from_mal` when there is a `mal_id` — filling `photo_
 `autofill_person_from_tmdb` when there is an `imdb_id` — filling `name_en`,
 `photo_file` and `gender` (`男` / `女` only). Both write **only the columns
 that are empty**, so TMDB fills only what MAL left blank. `PUT` fetches
-nothing. The names are skipped together, with a warning, when the filled
-names would equal another person's (`uq_person_name`); the rest still lands.
+nothing. Names are not unique, so a filled name is written even when it makes
+the person's names equal another person's; Find Duplicates lists the pair.
 A failure of either source is swallowed - the create still succeeds - and the
 autofill route reports it in `autofill_warnings`. The bulk
 equivalents are `POST /api/data-control/fill/person-mal` and
@@ -1997,8 +2021,8 @@ role/scope filter — studios have no `person_role` concept.
 | `PUT`    | `/{system_id}`        | Admin  | Fully update a studio. Every credit points at the row by id, so a rename here changes what every credited entry shows — there is no propagation step. Body: `StudioUpdate`. The MAL enrichment runs after the payload is copied, so your values win. |
 | `PATCH`  | `/{system_id}`        | Admin  | Partially update a studio's own columns — the detail page's inline edits. Body: any subset of the `StudioBase` columns as a JSON object. Only the keys sent change; the viewer's rating is written through `PUT /api/me/ratings/studio/{id}`. The `PUT` rules are checked before anything is written: `display_name_field` is `en`/`cn`/`jp`/`alt`, and at least one name survives the patch — each a 422. `system_id`, `public_id`, `created_at` and `updated_at` are a 422; a key that is not a column is ignored. Same checks as person's `PATCH` (`_entity_patch.prepare_patch`). A `mal_link` in the body re-derives `mal_id`; `PATCH` never calls MAL. Returns the full `StudioResponse`. |
 | `POST`   | `/{system_id}/autofill` | Admin  | The detail page's **Autofill & update**: the MAL fill `PUT` runs, without a save — `mal_id` is derived from `mal_link`, then the empty columns are filled from MAL's producer record; a column that holds a value is never overwritten. **422**, with nothing fetched, when the studio has no MAL link. A failed MAL fetch is not an error: the unchanged studio comes back with 200 and the reason in `autofill_warnings`, empty when nothing failed. 404 if absent or hidden. Returns `StudioAutofillResponse` (`StudioResponse` plus `autofill_warnings: string[]`). |
-| `DELETE` | `/{system_id}`        | Admin  | Delete a studio. Cascades its `media_credit` rows — no `deleted_record` entry is logged. Merge, not delete, is the fix for a duplicate. |
-| `POST`   | `/{system_id}/merge`  | Admin  | Merge `source_id` into this studio: repoints every `media_credit` (dropping one that would duplicate a credit the survivor already holds) and both sides of every relation (dropping one the survivor already holds, whose remark wins, or one to itself), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. 409, with nothing changed, if the filled names would equal another record's. Body: `MergeRequest`. 400 if merging into self. |
+| `DELETE` | `/{system_id}`        | Admin  | Delete a studio. Cascades its `media_credit` rows; logs to `deleted_record` as type `Studio`. Merge, not delete, is the fix for a duplicate. **Also deletes the studio's downloaded logo file** unless anything else uses it (see the publisher section). |
+| `POST`   | `/{system_id}/merge`  | Admin  | Merge `source_id` into this studio: repoints every `media_credit` (dropping one that would duplicate a credit the survivor already holds) and both sides of every relation (dropping one the survivor already holds, whose remark wins, or one to itself), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. Names are not unique, so filled names equal to another record's are no clash. Body: `MergeRequest`. 400 if merging into self. |
 
 **Response model:** `StudioResponse` — `StudioBase` fields (the four names,
 `display_name_field`, `logo_file`, `logo_focus`, `founded_date`,
@@ -2157,8 +2181,8 @@ uses. `app/routers/publisher.py` mirrors `/api/studio` endpoint for endpoint,
 | `POST`   | `/`                   | Admin  | Create a publisher, **or return the existing one** under that name — find-or-create for the same reason as studio: the Add/Modify forms POST here through `ensureSourceValues.js` whenever a typed name is not in the suggestion list (every publisher field but a game's, which is pick-only), so a second row would split the credits. Matching is on the normalized name (`find_publisher`), looked up by the body's first name - the first fragment of `name_alt` when that is all it carries; metadata on an existing row is left untouched. Body: `PublisherCreate`. |
 | `PUT`    | `/{system_id}`        | Admin  | Fully update a publisher. Every credit points at the row by id, so a rename here changes what every credited entry shows — no propagation step. Body: `PublisherUpdate`. |
 | `PATCH`  | `/{system_id}`        | Admin  | Partially update a publisher's own columns — the detail page's inline edits. Body: any subset of the `PublisherBase` columns as a JSON object; `scopes` is not a column (edit it through `PUT`). Only the keys sent change; the viewer's rating is written through `PUT /api/me/ratings/publisher/{id}`. The `PUT` rules are checked before anything is written: `display_name_field` is `en`/`cn`/`jp`/`alt`, and at least one name survives the patch — each a 422. `system_id`, `public_id`, `created_at` and `updated_at` are a 422; a key that is not a column is ignored. Same checks as person's `PATCH` (`_entity_patch.prepare_patch`). Returns the full `PublisherResponse`. |
-| `DELETE` | `/{system_id}`        | Admin  | Delete a publisher. Cascades its `media_credit` rows — no `deleted_record` entry is logged. Merge, not delete, is the fix for a duplicate. **Also deletes the publisher's logo object** (see below). |
-| `POST`   | `/{system_id}/merge`  | Admin  | Merge `source_id` into this publisher: repoints every `media_credit` (dropping one that would duplicate a credit the survivor already holds), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. 409, with nothing changed, if the filled names would equal another record's. Body: `MergeRequest`. 400 if merging into self. Returns `credits_moved`. |
+| `DELETE` | `/{system_id}`        | Admin  | Delete a publisher. Cascades its `media_credit` rows; logs to `deleted_record` as type `Publisher`. Merge, not delete, is the fix for a duplicate. **Also deletes the publisher's downloaded logo file** unless anything else uses it (see below). |
+| `POST`   | `/{system_id}/merge`  | Admin  | Merge `source_id` into this publisher: repoints every `media_credit` (dropping one that would duplicate a credit the survivor already holds), then deletes the loser. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. Names are not unique, so filled names equal to another record's are no clash. Body: `MergeRequest`. 400 if merging into self. Returns `credits_moved`. |
 
 **Response model:** `PublisherResponse` (`app/schemas/publisher.py`) —
 `PublisherBase` fields (the four names, `display_name_field`,
@@ -2197,13 +2221,13 @@ fields on the schema at all, and neither `POST` nor `PUT` calls an autofill:
 MAL has no record of a games publisher or a Taiwanese distributor, so there is
 nothing to fetch. There is no `POST /api/data-control/fill/publisher` either.
 
-**`DELETE` removes the logo; `DELETE /api/studio/{id}` does not.** The
-publisher delete path calls `delete_cover_image(str(system_id))` after the row
-is gone. The studio path never has, so a deleted studio leaves its logo file behind
-under `static/covers/studio/` — file cleanup was only ever wired into the
-media-entry routes. The
-divergence is deliberate and pinned by
-`tests/api/test_publisher_router.py::test_delete_removes_the_publisher_and_its_logo`.
+**`DELETE` removes the logo, as `DELETE /api/studio/{id}` does.** Both release
+the record's images through `image_release.release_owner_images`: its image
+attachments are deleted (an uploaded logo stays in the library, a downloaded
+one goes), and its downloaded logo file `publisher/<id>.jpg` (or
+`studio/<id>.jpg`) is deleted after the commit - unless another record's image
+column, an attachment or a cast photo still names it, when the file is kept
+(`image_usage.file_in_use`). Both write a Data History row.
 Neither delete takes a `?credits=N` guard, unlike `DELETE /api/person/{id}`.
 
 **`credit_count` counts only credits on entries the viewer may see**, through
@@ -2314,7 +2338,7 @@ line for line, plus one deliberate departure — see the `POST` row.
 | `PUT`    | `/{system_id}`         | Admin  | Fully update a character. Body: `CharacterUpdate`. A non-null `photo_fallback_entry_id` must name an entry this character is cast on and the editor can see — 422 otherwise; a null keeps a stored choice the editor cannot see. `mal_id` is derived from `mal_link`; nothing is fetched - the Modify tab's **Save & Replace** follows the save with `POST /{system_id}/autofill`. `appearance` and `trait` each replace their list whole; one left out or `null` is unchanged. A null `display_name_field` becomes `cn` when `name_cn` is filled, as on `POST`. |
 | `PATCH`  | `/{system_id}`         | Admin  | Partially update a character — the detail page's inline edits. Body: any subset of the `CharacterBase` columns as a JSON object; only the keys sent change; the viewer's rating is written through `PUT /api/me/ratings/character/{id}`. The `PUT` rules are checked before anything is written: `gender` and `role` are their vocabularies (`""` is null), `display_name_field` is `en`/`cn`/`jp`/`alt`, at least one name survives the patch, and `photo_fallback_entry_id` follows the `PUT` rule — each a 422. `system_id`, `public_id`, `created_at` and `updated_at` are a 422; a key that is not a column is ignored — except `appearance` and `trait`, which replace their lists as on `PUT` (`null` is unchanged; anything but a list of strings is a 422). A `mal_link` in the body re-derives `mal_id`; `PATCH` never calls MAL. Returns the full `CharacterResponse`. |
 | `POST`   | `/{system_id}/autofill` | Admin  | The detail page's **Autofill & update**, and the second half of the Modify tab's **Save & Replace**: `mal_id` is derived from `mal_link`, the empty columns are filled from MAL's character record (a column that holds a value is never overwritten), and a null `display_name_field` becomes `cn` when `name_cn` is filled. **422**, with nothing fetched, when the character has no MAL link. A failed MAL fetch is not an error: the unchanged character comes back with 200 and the reason in `autofill_warnings`, empty when nothing failed. 404 if absent or hidden. Returns `CharacterAutofillResponse` (`CharacterResponse` plus `autofill_warnings: string[]`). |
-| `DELETE` | `/{system_id}?castings=N` | Admin | Delete a character. Cascades its `character_casting` rows, and their voices with them, and its `character_tag` rows. `castings` is **required**: the count the confirmation dialog showed, and a mismatch is a **409** — the same guard shape as `DELETE /api/person?credits=N`. |
+| `DELETE` | `/{system_id}?castings=N` | Admin | Delete a character. Cascades its `character_casting` rows, and their voices with them, and its `character_tag` rows. `castings` is **required**: the count the confirmation dialog showed, and a mismatch is a **409** — the same guard shape as `DELETE /api/person?credits=N`. Its photo and its identities' go too: each attachment, and each downloaded file unless anything else uses it; an uploaded picture stays in the library. |
 | `POST`   | `/{system_id}/merge`   | Admin  | Merge `source_id` into this character: repoints every casting, then deletes the loser. The loser's identities move to the survivor, after its own, with their cast rows. Castings are matched per identity: only where the survivor already holds a casting of the **same identity** on the same entry (a main row meeting a main row) is the loser's casting there dropped, its voices the survivor's casting lacks are appended to the survivor's, so no seiyuu is lost, and the survivor's casting fills its blank role, credited name, remark and photo from it. Every column the survivor leaves blank is then filled from the loser's, and one it holds is never overwritten; the picture (photo or logo) comes with its focus, a downloaded one renamed onto the survivor's own key (`app/services/domain/merge_fill.py`). The loser's notes - its Remark and Resources rows and every account's personal rows - move onto the survivor, after the survivor's own rows in each section. Each tag list ends as the union of both: the survivor's values in their order, then the loser's it lacked. This — not delete — is the fix for a duplicate, since deleting cascades the castings away. Body: `MergeRequest` (`{source_id}`). 400 if merging into self. |
 | `POST`   | `/{system_id}/sync-from-cast` | `manage.catalog` | The character page's **Sync from cast**: one of this character's cast rows replaces the role and photo (with its focus) of the record it casts - the identity it names, else the character; an identity has no role - and its remark is **added** to that record's Remark list (a `remark` note row, written as the caller; `entity_remarks.add_remark`), never twice: a row with the same trimmed text already there is not added again. A value the row does not hold - no role, a blank remark, no photo of its own - leaves the record's alone. A photo that is a library image is attached as well as written to `photo_file`. Body: `{casting_id}`. Returns the `CharacterResponse`. 404 for a cast row that is not this character's or is on an entry the caller cannot see. |
 
@@ -2428,7 +2452,7 @@ nested in its character, through `GET /api/character`. There is no `PATCH`.
 | `GET`    | `/{ref}/entries` | `view.character`           | The entries this identity is cast on: the cast rows naming it, none of its character's main-identity rows. The same shape and visibility rule as `GET /api/character/{system_id}/entries` (`casting_entry_groups`, `app/services/domain/casting_entries.py`). 404 as above. |
 | `POST`   | `/`              | `manage.catalog` | Create an identity under an existing character. Body: `IdentityCreate` — the identity's fields (names, `display_name_field`, `gender`, `first_mention`, `first_appearance`, `first_encounter`, `photo_file`, `photo_focus`) plus a **required** `character_id`. A plain create (no find-or-create); `position` is the character's highest plus one. 404 "Character not found." for an unknown or hidden `character_id`; 422 with no name, an unknown `display_name_field` or an unknown `gender`. A null `display_name_field` becomes `cn` when `name_cn` is filled, as on a character. |
 | `PUT`    | `/{system_id}`   | `manage.catalog` | Replace the identity's fields. Body: `IdentityUpdate`; a null `position` keeps the current one, and a `character_id` in the body is ignored — an identity never changes character. 404 and 422 as above. A null `display_name_field` becomes `cn` when `name_cn` is filled, as on `POST`. |
-| `DELETE` | `/{system_id}?castings=N` | `manage.catalog` | Delete an identity. Its cast rows are **folded into the main identity**, not deleted: where the character's main identity has no row in that entry the row's `identity_id` becomes null and it keeps its role, photo, credited name, remark and seiyuu; where it has one, the identity's row is absorbed into it (its blanks filled from the identity's, the seiyuu it lacked appended) and deleted. `castings` is **required**: the cast-row count the confirmation showed, and a mismatch is **409**. Returns `{status, castings_folded}`. |
+| `DELETE` | `/{system_id}?castings=N` | `manage.catalog` | Delete an identity. Its cast rows are **folded into the main identity**, not deleted: where the character's main identity has no row in that entry the row's `identity_id` becomes null and it keeps its role, photo, credited name, remark and seiyuu; where it has one, the identity's row is absorbed into it (its blanks filled from the identity's, the seiyuu it lacked appended) and deleted. `castings` is **required**: the cast-row count the confirmation showed, and a mismatch is **409**. Its photo goes too: the attachment, and the downloaded file unless anything else uses it; an uploaded photo stays in the library. Returns `{status, castings_folded}`. |
 
 **Response models:** `IdentityDetailResponse`, the public `GET /{ref}` —
 `IdentityResponse` (above) plus `character_public_id` and
@@ -2634,6 +2658,36 @@ session that may not see the type, so the endpoint does not say it exists.
 
 ---
 
+## Data Completeness — `/api/completeness`
+
+`app/routers/completeness.py`. One media entry's data completeness tier and
+its Does not exist marks; the field tables and the rules are
+[business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy).
+Every route needs `manage.catalog` (403 otherwise). `{media_type}` is the
+hyphenated owner type (`anime-movie`, `tv-show`, `h-comic`); any other is
+**400**. A media entry that does not exist, or whose gated type the caller's
+access mode cannot see, is **404** `Media entry not found.`
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| `GET` | `/{media_type}/{entry_id}` | — | The stored media entry's answer (below). |
+| `POST` | `/{media_type}/{entry_id}/preview` | `{values: {key: value}, marks: [key]}` | The answer for the media entry as the edit form would save it: each key of `values` the type's table or its conditions read replaces the stored value, any other key is ignored, and a key left out keeps the stored value. `marks` is the form's whole set of marks. Saves nothing. A mark outside the table is **422**. |
+| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. A field already holding a value is dropped rather than marked - a date short of a day is not a value, so its mark stands; a field outside the type's table is **422** and nothing is written. An empty set stores `NULL`. |
+
+The answer:
+
+| Key | Value |
+|---|---|
+| `media_type` | The owner type. |
+| `tier` | `Complete`, `Temporarily complete`, `Sufficient`, `Minimum` or `Incomplete`. |
+| `tiers` | Every tier, top down. |
+| `missing` | `{tier: [key]}`: per tier, the fields it still needs. `Temporarily complete` is present only on an on-going Manga, Book or Comic; `Incomplete` never is. |
+| `marks` | The marked keys, sorted. |
+| `fields` | The type's table in order: `{key, label, tiers, condition, applies, filled, lacks_day, marked}`. `condition` is the "Only when" text or `null`; `applies` whether this media entry meets it; `filled` whether the field holds a value, a mark aside - a date short of a day (`2020`, `2020-05`) is not one; `lacks_day` whether it is such a date. |
+| `condition_fields` | The keys the conditions and Temporarily complete read (`airing_type`, `region`, `type`, `game_type`, `serialization_status`), which `preview` also takes in `values`. |
+
+---
+
 ## Data Control — `/api/data-control`
 
 All endpoints in this router require admin authentication.
@@ -2724,20 +2778,23 @@ see [authorization.md](authorization.md) for why that is accepted.
 
 | Method   | Path                                 | Description                                                                                 |
 | -------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `POST`   | `/calculate/all`                     | Run full Calculate All pipeline (post-processing, derive, sync, cover check). Returns `{status, message, owner_missing, entries_without_franchise}`. `entries_without_franchise` is how many entries have no franchise, counted after the steps and scoped to the caller the way `/check/entries-without-franchise` is (a gated type the caller cannot see is not counted), so the two agree; when it is not 0, `message` ends `N entr(y/ies) without a franchise - see Entries Without a Franchise.` The count is a report, not a step: it logs no row of its own. See [data-actions.md](data-actions.md). |
+| `POST`   | `/calculate/all`                     | Run full Calculate All pipeline (post-processing, derive, sync, cover check). Returns `{status, message, owner_missing, entries_without_franchise, series_without_franchise, franchises_without_type, empty_franchises, empty_series}`. The five counts are the structure checks' below, counted after the steps and scoped to the caller the way the checks are (a gated record the caller cannot see is not counted), so the two agree; each one not 0 adds a line to `message` naming the check to open - `N media entries and M series without a franchise - see Media Entries and Series Without a Franchise.`, `N franchises without a type - see Franchises Without a Type.`, `N franchises and M series with no media entry - see Empty Franchises and Series.` The counts are a report, not a step: they log no row of their own. See [data-actions.md](data-actions.md). |
 | `POST`   | `/calculate/sync-cast`               | Run Calculate All's cast sync on its own: fill-only, between cast rows and the characters and identities they cast - role, photo and seiyuu both ways, a remark only from cast row to original - the first row of an original's Remark list, when that list is empty. Returns `{status, message, counts}`. |
 | `POST`   | `/calculate/sync-display-names`      | Run Calculate All's CN display-name step on its own: every character and identity with a null `display_name_field` and a filled `name_cn` is set to `cn`. Returns `{status, message, counts}`, `counts` keyed `character`, `identity`. |
 | `GET`    | `/calculate/check-cover-image`       | Report on missing and orphaned cover images. Optional query param `entry_type`.             |
 | `POST`   | `/calculate/set-cover-image-fields`  | Populate `cover_image_file` fields for entries whose file already exists in storage.        |
 | `POST`   | `/calculate/download-missing-covers` | Re-download missing cover images - the cover only, from each type's cover sources in order ([external-sources/cover-images.md](external-sources/cover-images.md#download-missing-covers)); no other field is written. Body: `{system_ids?: string[]}`. Skips, and counts, an entry with no source id; skips an entry whose cover attachment points at an uploaded `image` (`uploaded_by` set) rather than re-fetching over it — an uploaded file cannot be re-fetched by anything, so overwriting the reference would destroy it. Response: `{status, message}`, with a `skipped_uploads` count folded into `message` when non-zero. |
-| `DELETE` | `/calculate/delete-orphaned-covers`  | Delete orphaned cover image files from storage. Returns `{deleted_count}`.                  |
+| `DELETE` | `/calculate/delete-orphaned-covers`  | Delete orphaned cover image files from storage, each asked once more whether anything names it. Returns `{deleted_count}`. |
 | `GET`    | `/check/uncast-characters`           | Every character with no casting, sorted by display name: `{status, count, characters: [{system_id, public_id, name, identity_count, has_photo}]}`. Read-only, logs nothing. |
-| `POST`   | `/calculate/remove-uncast-characters` | Body `{system_ids: uuid[]}` (required). Deletes each listed character that is **still** uncast, with its identities, image attachments and own downloaded portraits; a character cast since the list was drawn is skipped. Returns `{status, message, removed_count, skipped_count}`; logged `Calculate` / `Remove Uncast Characters`. See [credits-and-tags.md](systems/credits-and-tags.md#mal-a-characters-link-and-a-cast-import). |
+| `POST`   | `/calculate/remove-uncast-characters` | Body `{system_ids: uuid[]}` (required). Deletes each listed character that is **still** uncast, with its identities, image attachments and own downloaded portraits (each file kept while anything else uses it), and logs each to `deleted_record` as type `Character`; a character cast since the list was drawn is skipped. Returns `{status, message, removed_count, skipped_count}`; logged `Calculate` / `Remove Uncast Characters`. See [credits-and-tags.md](systems/credits-and-tags.md#mal-a-characters-link-and-a-cast-import). |
 | `GET`    | `/check/free-games-with-list-price`  | Every game and h-game the **caller** holds a copy of with `acquisition = 'Free'` whose list price (`price_original_us` / `_jp` / `_tw`) is not exactly 0 in all three regions — NULL counts as not 0. By name: `{status, count, entries: [{system_id, public_id, media_type, name, price_original_us, price_original_jp, price_original_tw, storefronts}]}`, prices as decimal strings or `null`, `storefronts` the caller's Free copies' storefronts. Read-only, logs nothing. See [business-rules.md](business-rules.md#a-list-price-and-the-copies-held). |
 | `POST`   | `/calculate/zero-free-games-list-price` | Body `{system_ids: uuid[]}` (required). Sets all three `price_original_*` to 0 on each listed game or h-game that **still** qualifies for the check above; one that no longer does is skipped. Returns `{status, message, updated_count, skipped_count}`; logged `Calculate` / `Zero Free Games' List Price`. |
 | `GET`    | `/check/bought-copies-without-list-price` | Every copy the **caller** holds with `acquisition = 'Bought'` whose game or h-game has no list price in any region (all three `price_original_*` NULL or 0), one row per copy, by name: `{status, count, copies: [{copy_id, system_id, public_id, media_type, name, storefront, copy_format, price_paid, price_currency}]}`, `price_paid` a decimal string or `null`. Read-only, logs nothing. |
-| `GET`    | `/check/entries-without-franchise`   | Every entry, of all twelve types, whose `franchise_id` is NULL - which an entry gets only when its franchise is deleted with Cascade Delete unticked ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)). Sorted by media type, then by name: `{count, entries: [{system_id, public_id, media_type, name}]}`, `media_type` the hyphenated owner type and `name` the entry's `media.display_name`. A gated type's entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`), so the answer never says such an entry exists. Read-only, logs nothing. `find_entries_without_franchise` in `app/services/domain/entries_without_franchise.py`. |
-| `GET`    | `/check/duplicates`                  | Find and report all duplicate entries across all tables. Returns grouped clusters.          |
+| `GET`    | `/check/without-franchise`           | Every media entry, of all twelve types, and every series whose `franchise_id` is NULL ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)). `{entry_count, series_count, entries: [{system_id, public_id, media_type, name}], series: [{system_id, public_id, name}]}`: media entries sorted by media type, then by name, `media_type` the hyphenated owner type and `name` the media entry's `media.display_name`; series sorted by name. A gated type's media entries, and a series carrying a label the caller's mode hides, are left out and not counted, so the answer never says such a record exists. Read-only, logs nothing. `find_without_franchise` in `app/services/domain/structure_checks.py`. |
+| `GET`    | `/check/franchises-without-type`     | Every franchise whose `franchise_type` is NULL or nothing but spaces and commas, by name: `{count, franchises: [{system_id, public_id, name}]}`. A franchise carrying a label the caller's mode hides is left out. Read-only, logs nothing. `find_franchises_without_type`. |
+| `GET`    | `/check/empty-groups`                | Every franchise and every series no media entry points at, by name: `{franchise_count, series_count, franchises: [{system_id, public_id, name}], series: [...]}`. Gated groups left out as above. Read-only, deletes nothing, logs nothing. `find_empty_groups`. |
+| `GET`    | `/check/short-of-tier?tier=`         | Every media entry, of all twelve types, whose data completeness tier is below `tier` (`Complete`, `Temporarily complete`, `Sufficient` or `Minimum`; any other is **422**). Needs `manage.pipelines`. `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label}], marks}]}`, sorted by media type then name, `tier` the media entry's own and `missing` the fields it still needs for the asked tier. A tier ranks by the tier shown, so a media entry showing Temporarily complete is not short of Sufficient, and `Temporarily complete` lists only on-going Manga, Book and Comic. A gated type is left out, and not counted, for a caller whose access mode cannot see it (`unseeable_gated_types`). Read-only, logs nothing. `find_entries_short_of` in `app/services/domain/completeness.py`. |
+| `GET`    | `/check/duplicates`                  | Every duplicate group, one key per check: `franchise`, `series`, `collection`, `character`, the twelve media types (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`), `system_options`, `entities`. Each group is a list of rows carrying `system_id` and the columns its key was built from (an `entities` group is one `{kind, key, ids, names}`). A gated type the caller's access mode cannot see is left out: its key is absent. Read-only, logs nothing. `find_all_duplicates` in `app/services/domain/duplicates.py`; the rules are [business-rules.md](business-rules.md), section 9. |
 | `GET`    | `/check/alone-groups`                | Every franchise and series holding exactly one media entry (any of the twelve types), less those whose lone entry was marked reviewed: `{franchise: [...], series: [...]}`, each `{system_id, public_id, display_name, entry: {system_id, media_type, public_id, display_name}}`. |
 | `POST`   | `/check/alone-groups/{kind}/{system_id}/reviewed` | `kind` is `franchise` or `series` (422 otherwise). Records the group's current lone entry in `alone_reviewed_media_id`, so the group is listed again once that entry is replaced. Returns `{system_id, alone_reviewed_media_id}`; 404 for an unknown group, 409 when it no longer holds exactly one entry. |
 | `GET`    | `/check/music`                       | Every anime whose music is waiting: a song list or a song on Need, Pending or No Full Version. One row per anime with `system_id`, `public_id`, `anime_name_cn`, `anime_name_en`, `display_name`, the flagged `lists` (`[{kind, status}]`) and the flagged `songs` (`[{section, title, status, locator}]`). **Per caller**: the songs and lists are catalogue rows, but each status is the caller's own note mark, so only the caller's own statuses list an anime, and a caller without the `music_status` feature is listed nothing. |
@@ -2757,10 +2814,11 @@ requiring an unscoped mode existed, and refused requests without changing a
 byte of output.
 
 The mode is consulted for what a REPORT names, never for whether a route
-runs: `/check/entries-without-franchise`, and the count of the same entries
-in `/calculate/all`'s answer, leave out a gated type the caller's mode cannot
-see, so a list read by a narrowed session does not name entries it hides
-everywhere else. Every derivation still runs over the whole database.
+runs: the three structure checks (`/check/without-franchise`,
+`/check/franchises-without-type`, `/check/empty-groups`), and the counts of
+the same records in `/calculate/all`'s answer, leave out a gated record the
+caller's mode cannot see, so a list read by a narrowed session does not name
+records it hides everywhere else. Every derivation still runs over the whole database.
 
 Both gates are at **router** level, not per handler, because most of
 `data_control.py`'s routes are registered in a loop over `PIPELINES` rather

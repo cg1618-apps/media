@@ -147,6 +147,9 @@ def every_tab(db_session):
     # search again for a game this one already found nothing for.
     for media_type in ("game", "h-game"):
         entries[media_type].hltb_missed_at = datetime(2026, 12, 1, 8, 30, 0)
+    # And the Does not exist marks, on every type's tab.
+    for entry in entries.values():
+        entry.field_marks = {"release_date": "does_not_exist"}
     anime = entries["anime"]
     db.query(models.Media).filter_by(system_id=anime.system_id).update(
         {"franchise_id": franchise.system_id, "series_id": series.system_id}

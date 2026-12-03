@@ -33,9 +33,6 @@ class SystemOption(Base):
     """
 
     __tablename__ = "system_option"
-    __table_args__ = (
-        UniqueConstraint("category", "value", name="uq_system_option_value"),
-    )
 
     system_id = Column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True
@@ -46,6 +43,18 @@ class SystemOption(Base):
     remark = Column(Text, nullable=True)
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
+
+    # One value per category, ignoring case and surrounding spaces: "Netflix"
+    # and " netflix" are one value, as uq_system_option_alias_normalised
+    # treats an alias.
+    __table_args__ = (
+        Index(
+            "uq_system_option_value_normalised",
+            category,
+            func.lower(func.btrim(value)),
+            unique=True,
+        ),
+    )
 
     scopes = relationship(
         "SystemOptionScope",
@@ -65,6 +74,12 @@ class SystemOption(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+
+    @classmethod
+    def value_matches(cls, value: str):
+        """The filter clause for "this row's value names `value`", compared
+        as uq_system_option_value_normalised compares it."""
+        return func.lower(func.btrim(cls.value)) == func.lower(func.btrim(value))
 
 
 class SystemOptionScope(Base):
@@ -260,7 +275,8 @@ class SourceValue(Base):
     app/services/domain/aliases.py), whether or not the value resolves: a
     value no alias resolves is what "pending" means, and the Alias Review
     page is a view over these rows. A later fetch bumps last_seen_at; a value
-    the source stops returning is kept as the record of what it once said.
+    the source stops returning is kept. Once none of a media entry's values is
+    pending, Fill deletes them all (clear_settled_source_values).
 
     `value` is stored trimmed, as the source spelled it; the unique index
     compares it ignoring case, as the alias table does.

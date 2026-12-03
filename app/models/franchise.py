@@ -107,18 +107,6 @@ class Franchise(Base, NameFallbackMixin):
         "Collection", back_populates="franchises", foreign_keys=[collection_id]
     )
 
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.franchise_name_cn),
-            ("EN", self.franchise_name_en),
-            ("Alt", self.franchise_name_alt),
-            ("roman", self.franchise_name_roman),
-            ("JP", self.franchise_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")
-
-
 
 class FranchiseRelation(Base):
     """
@@ -263,17 +251,6 @@ class Series(Base, NameFallbackMixin):
             "jp": self.series_name_jp,
             "alt": self.series_name_alt,
         }
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.series_name_cn),
-            ("EN", self.series_name_en),
-            ("Alt", self.series_name_alt),
-            ("roman", self.series_name_roman),
-            ("JP", self.series_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")
 
 
 class SeriesRelation(Base):

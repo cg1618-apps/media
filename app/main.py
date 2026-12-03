@@ -33,6 +33,7 @@ from app.routers import (
     character_identity,
     collection,
     comic,
+    completeness,
     constants,
     content_labels,
     covers,
@@ -355,6 +356,7 @@ app.include_router(character_identity.router)
 app.include_router(publisher.router)
 app.include_router(studio.router)
 app.include_router(credits.router)
+app.include_router(completeness.router)
 app.include_router(casting.router)
 app.include_router(roles.router)
 app.include_router(access_modes.router)

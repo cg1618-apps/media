@@ -171,6 +171,11 @@ class HGame(Base, NameFallbackMixin):
     # Favourite-grid slot per grid key, as on Game.
     type_slots = Column(JSONB, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
 
@@ -204,14 +209,3 @@ class HGame(Base, NameFallbackMixin):
             "jp": self.h_game_name_jp,
             "alt": self.h_game_name_alt,
         }
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.h_game_name_cn),
-            ("EN", self.h_game_name_en),
-            ("Alt", self.h_game_name_alt),
-            ("Roman", self.h_game_name_roman),
-            ("JP", self.h_game_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

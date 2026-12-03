@@ -26,6 +26,8 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.database import get_taipei_now
+from app.services.domain.aliases import clear_settled_source_values
+from app.services.domain.completeness import clear_filled_marks
 from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
 
@@ -213,6 +215,12 @@ async def run_fill(
                 spec.extract_id(entry)
             db.commit()
 
+        # Before selecting: a media entry whose recorded values are all
+        # mapped or blocked by now has them cleared, so its tag fields alone
+        # decide whether its source is asked again (needs_source_values).
+        clear_settled_source_values(db, spec.key)
+        db.commit()
+
         queue = [e for e in entries if spec.fill_eligible(db, e)]
         total = len(queue)
         if spec.prime and queue:
@@ -235,6 +243,7 @@ async def run_fill(
             try:
                 with collecting() as report:
                     await run_in_threadpool(spec.fill, db, entry)
+                clear_filled_marks(db, spec.key, entry)
                 db.commit()
                 tally.fetched(name, report)
             except Exception as e:  # one bad entry must not end the run
@@ -353,6 +362,7 @@ async def run_replace(
             try:
                 with collecting() as report:
                     await run_in_threadpool(spec.replace, db, entry, True)
+                clear_filled_marks(db, spec.key, entry)
                 db.commit()
                 tally.fetched(name, report)
             except Exception as e:
@@ -430,6 +440,7 @@ async def run_replace_single(
         with collecting() as report:
             if spec.replace:
                 await run_in_threadpool(spec.replace, db, entry, False)
+        clear_filled_marks(db, spec.key, entry)
         db.commit()
         for fn in spec.single_after:
             fn(db)

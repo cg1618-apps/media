@@ -103,7 +103,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
     />
   );
   const num = (key, label, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         type="number"
@@ -117,7 +117,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
     </Field>
   );
   const text = (key, label, placeholder, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <input
         className={inputCls}
         aria-label={label}
@@ -128,7 +128,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
     </Field>
   );
   const select = (key, label, values, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <select
         className={selectCls}
         aria-label={label}
@@ -141,7 +141,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
   );
   // "" / "true" / "false": the form's tristate for a nullable boolean.
   const tristate = (key, label, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <select
         className={selectCls}
         aria-label={label}
@@ -155,7 +155,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
     </Field>
   );
   const choices = (key, label, options, hint) => (
-    <Field label={label} hint={hint}>
+    <Field markKey={key} label={label} hint={hint}>
       <ChoiceChips
         label={label}
         options={options}
@@ -171,7 +171,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Playing Status">
+        <Field markKey="playing_status" label="Playing Status">
           <select
             className={selectCls}
             aria-label="Playing Status"
@@ -203,7 +203,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         {select("game_type", "Game Type", GAME_TYPES)}
         {/* A base game only makes sense for a DLC, expansion or bundle -
             ck_h_game_base_no_parent rejects one on a Base Game row. */}
-        <Field
+        <Field markKey="base_game_id"
           label="Base Game"
           hint={f.game_type === "Base Game" ? "Base games have no parent" : "The h-game this hangs off"}
         >
@@ -224,7 +224,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {select("release_status", "Release Status", GAME_RELEASE_STATUSES)}
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date"
           label="Release Date"
           value={f.release_date}
           onChange={(v) => u("release_date", v)}
@@ -247,14 +247,14 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
 
       <SectionHeader icon="fa-tags" title="Genres" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Genre">
+        <Field markKey="h_game_genre" label="Genre">
           {tagField(
             "h_game_genre",
             { kind: "option", category: "H Game Genre", scope: "h-game" },
             "Select or type genre..."
           )}
         </Field>
-        <Field label="Theme">
+        <Field markKey="h_game_theme" label="Theme">
           {tagField(
             "h_game_theme",
             { kind: "option", category: "H Game Theme", scope: "h-game" },
@@ -263,21 +263,21 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         </Field>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field label="Genre Plot">
+        <Field markKey="h_genre_plot" label="Genre Plot">
           {tagField(
             "h_genre_plot",
             { kind: "option", category: "H Genre Plot", scope: "h-game" },
             "Select or type genre..."
           )}
         </Field>
-        <Field label="Genre Appearance">
+        <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField(
             "h_genre_appearance",
             { kind: "option", category: "H Genre Appearance", scope: "h-game" },
             "Select or type genre..."
           )}
         </Field>
-        <Field label="Genre Relation">
+        <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField(
             "h_genre_relation",
             { kind: "option", category: "H Genre Relation", scope: "h-game" },
@@ -307,7 +307,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Developer" hint="A studio row, quick-created if new">
+        <Field markKey="studio" label="Developer" hint="A studio row, quick-created if new">
           {tagField("studio", { kind: "studio" }, "Select or type developer...")}
         </Field>
       </div>
@@ -326,7 +326,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
       {canOwnCopies && (
         <>
           <SectionHeader icon="fa-box-open" title="Copies" />
-          <Field
+          <Field markKey="copies"
             label="Copies"
             hint="One row per copy owned or wanted — Ownership on the entry is derived from these"
           >
@@ -337,7 +337,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field
+        <Field markKey="igdb_id"
           label="IGDB ID"
           hint="Fill pulls genres, themes, the developer, time-to-beat and the parent game from it"
         >
@@ -354,7 +354,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         {text("igdb_link", "IGDB Link", "https://www.igdb.com/games/...")}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Steam AppID" hint="Steam fills prices and achievements from it">
+        <Field markKey="steam_appid" label="Steam AppID" hint="Steam fills prices and achievements from it">
           <input
             type="number"
             min="0"

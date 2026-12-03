@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -129,7 +129,7 @@ stays one request.
 |---|---|---|---|
 | `name` | `name` | nothing | Mapped but **never written**: `game_name_en` is the entry's identity and often a deliberate shorthand. |
 | `summary` | `summary` | nothing | Mapped but **not stored** — `games` has no summary column by design; a synopsis belongs in the entry's notes, written by hand. |
-| `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only |
+| `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only, and a stored date short of a day is completed when it agrees ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)) |
 | `url` | `igdb_link` | `games.igdb_link` | fill-only |
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
 | `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped, logged, and reported as a warning on the entry: `IGDB: '<name>' matches no studio; not credited` or `IGDB: '<name>' matches several studios; not credited` |
@@ -229,9 +229,11 @@ columns are not in it: they are HowLongToBeat's, under a clause of their own
 (`has_missing_values_hltb`, see [HowLongToBeat](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
 Including the genre/theme/mode tags would leave a game whose genre has no alias
 yet permanently "needs filling", re-requested on every single run. What
-selects a complete game once more is the separate clause that IGDB's values
-were never recorded for it (`has_source_values(db, id, "igdb")`), which the
-first Fill clears.
+selects a complete game once more is the separate clause that its Game Genre,
+Game Theme, Game Mode and Game Platform are all empty and no IGDB value is
+recorded for it (`needs_source_values(db, id, "game", "igdb")`). A game with a
+value pending review stays out until it is settled, and Fill then clears the
+settled values, so a game whose fields an alias filled is not asked again.
 
 `parent_game` is why IGDB was chosen over RAWG: when the parent game is already
 in the database (matched on `igdb_id`, excluding the row itself), Fill sets

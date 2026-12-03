@@ -1,8 +1,9 @@
 """
 Order resolution.
 
-An order_item stores only (media_type, entry_id) - no foreign key can span
-the eight media tables. This module turns those pairs into display data.
+An order_item points at its media entry by `media_id`, read as the
+(media_type, entry_id) pair (app/models/__init__.py). This module turns those
+pairs into display data.
 
 Resolution happens on the backend rather than in the page because a
 collection-scoped order spans franchises, so the frontend has no reason to
@@ -31,6 +32,7 @@ from app.models import (
     Movies,
     TVShows,
 )
+from app.services.domain.display_name import title_sort_key
 from app.utils import release_date
 
 # Slug -> model. Slugs mirror frontend/src/config/mediaRegistry.js and the
@@ -226,7 +228,7 @@ def resolve_items(
     Enriches order_item rows with their referenced entry's display data.
 
     Issues at most one query per media type present (never one per item), so a
-    200-step guide still costs eight queries. Items whose entry_id no longer
+    200-step guide costs at most one query per media type. Items whose entry_id no longer
     resolves - the entry was deleted, or the media_type is unknown - come back
     with missing=True rather than being dropped, so the admin can see and
     remove the broken step.
@@ -291,12 +293,12 @@ def list_candidate_entries(
     viewer=None,
 ) -> List[Dict[str, Any]]:
     """
-    Every entry belonging to the given franchises, flattened across the eight
+    Every entry belonging to the given franchises, flattened across the twelve
     media tables into one pickable list.
 
     Backs the admin editor's entry picker. A collection-owned order spans
     several franchises, so doing this client-side would mean one request per
-    franchise per media type - eight queries total is cheaper by far.
+    franchise per media type - one query per media type is cheaper by far.
 
     `series_ids` narrows to the middle tier instead. Note anime_movies has no
     series_id column, so that type is simply absent from a series-scoped
@@ -355,6 +357,9 @@ def list_candidate_entries(
                     # API response by the response model.
                     "release_key": release_sort_key(row, media_type),
                     "display_name": row.display_name,
+                    # The title sort's name (the sort order), for the two
+                    # sorts below; not part of OrderCandidate.
+                    "sort_name": row.sort_name,
                     # Human-readable, at whatever precision the entry stores.
                     "release_display": release_display(row, media_type),
                     # Like release_key: carried for build_release_items, not
@@ -378,7 +383,7 @@ def list_candidate_entries(
                 }
             )
 
-    candidates.sort(key=lambda c: (c["media_type"], (c["display_name"] or "")))
+    candidates.sort(key=lambda c: (c["media_type"], title_sort_key(c["sort_name"])))
     return candidates
 
 
@@ -434,7 +439,7 @@ def build_release_items(
 
     # Sorted on the key list_candidate_entries already computed - no second
     # pass over the media tables.
-    candidates.sort(key=lambda c: (c["release_key"], c["display_name"] or ""))
+    candidates.sort(key=lambda c: (c["release_key"], title_sort_key(c["sort_name"])))
 
     items = []
     for index, c in enumerate(candidates, start=1):
@@ -483,18 +488,3 @@ def entry_exists(db: Session, media_type: str, entry_id: UUID) -> bool:
         db.query(model.system_id).filter(model.system_id == entry_id).first()
         is not None
     )
-
-
-def get_entry_franchise_id(
-    db: Session, media_type: str, entry_id: UUID
-) -> Optional[UUID]:
-    """Returns the franchise an entry belongs to, or None if it doesn't resolve."""
-    model = MEDIA_TYPE_MODELS.get(media_type)
-    if model is None:
-        return None
-    row = (
-        db.query(Media.franchise_id)
-        .filter(Media.system_id == entry_id)
-        .first()
-    )
-    return row[0] if row else None

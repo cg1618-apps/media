@@ -40,7 +40,7 @@ def media_entity_ref_filter(model, ref: str):
     """
     A clause selecting the media entry this reference names.
 
-    The nine media types keep their public_id on `media`, so a public_id
+    The twelve media types keep their public_id on `media`, so a public_id
     reference resolves through a subquery against it. The eight non-media
     entities (person, studio, publisher, character, order_list and the
     three grouping tiers) still hold their own public_id and keep using

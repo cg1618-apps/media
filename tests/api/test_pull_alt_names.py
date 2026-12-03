@@ -48,11 +48,12 @@ def test_a_series_row_naming_its_franchise_by_an_alt_fragment_resolves(
     assert _series_named(db_session, "Bebop Movies").franchise_id == franchise.system_id
 
 
-def test_a_series_row_naming_no_fragment_is_skipped(db_session, sheet, franchise):
+def test_a_series_row_naming_no_fragment_keeps_no_franchise(db_session, sheet, franchise):
     # Mirror: the franchise exists, and its whole alt value is the name given.
+    # The series still restores, without a franchise.
     sheet(["series_name_en", "franchise_id"], [["Bebop Movies", "CB, Space Cowboys"]])
     pull.execute_pull_specific(db_session, "Series", log_action=False)
-    assert _series_named(db_session, "Bebop Movies") is None
+    assert _series_named(db_session, "Bebop Movies").franchise_id is None
 
 
 def test_a_franchise_row_naming_its_collection_by_an_alt_fragment_resolves(

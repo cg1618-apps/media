@@ -16,15 +16,18 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
-from app.services.domain import resolve_series_parent_hierarchy
 from app.services.domain.content_labels import attach_group_content_labels
+from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.group_counts import attach_entry_counts
+from app.services.domain.hierarchy import SERIES_ALL_NAME_FIELDS, series_name_clash
 from app.services.domain.peer_relation import SERIES_RELATIONS
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import apply_series_visibility, series_visible
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_order import sort_name_expression
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +73,7 @@ def get_all_series(
         )
 
     rows = (
-        query.order_by(models.Series.series_name_en).limit(limit).offset(offset).all()
+        query.order_by(sort_name_expression(models.Series), models.Series.system_id).limit(limit).offset(offset).all()
     )
     attach_entry_counts(db, rows, models.Media.series_id, viewer)
     attach_group_content_labels(db, "series", rows)
@@ -166,6 +169,46 @@ def put_related_series(
 # ==========================================
 
 
+def _check_series_write(db: Session, data: dict, stored=None) -> None:
+    """
+    422 unless the series, as the write will leave it - `data` over the
+    `stored` row's values - keeps at least one name, sits in a franchise that
+    exists and shares no name with another series of that franchise
+    (hierarchy.series_name_clash).
+    Judged on the result, so a PATCH that leaves a franchise-less series
+    without one is refused too. Checked before anything is applied, so a
+    refusal leaves the row untouched.
+
+    The franchise is named by its id; a series is never given a franchise by
+    name. A PATCH body is not validated, so an id arrives as a string: it is
+    parsed here, in `data`, and anything that is not an id is refused.
+    """
+    if not has_a_name_after_write(models.Series, data, stored):
+        raise HTTPException(status_code=422, detail=group_nameless_message("series"))
+    raw = data["franchise_id"] if "franchise_id" in data else getattr(stored, "franchise_id", None)
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        raise HTTPException(status_code=422, detail="A series needs a franchise.")
+    try:
+        franchise_id = raw if isinstance(raw, uuid.UUID) else uuid.UUID(str(raw))
+    except ValueError:
+        raise HTTPException(
+            status_code=422, detail="A series names its franchise by the franchise's id."
+        )
+    if db.get(models.Franchise, franchise_id) is None:
+        raise HTTPException(status_code=422, detail="Franchise not found.")
+    if "franchise_id" in data:
+        data["franchise_id"] = franchise_id
+    after = {
+        field: data[field] if field in data else getattr(stored, field, None)
+        for field in SERIES_ALL_NAME_FIELDS
+    }
+    after["franchise_id"] = franchise_id
+    after["system_id"] = getattr(stored, "system_id", None)
+    clash = series_name_clash(db, after)
+    if clash:
+        raise HTTPException(status_code=422, detail=clash)
+
+
 @router.post(
     "/", response_model=schemas.SeriesResponse, status_code=201, summary="Create Series"
 )
@@ -175,17 +218,11 @@ def create_series(
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """
-    Creates a new Series.
-    Smartly resolves or auto-creates its parent Franchise if missing.
-    """
+    """Creates a new Series under the franchise it names (required)."""
     payload = series_in.model_dump()
+    _check_series_write(db, payload)
     new_series = models.Series(**payload)
     new_series.system_id = uuid.uuid4()
-
-    new_series.franchise_id = resolve_series_parent_hierarchy(
-        db, new_series.franchise_id, new_series.names_dict
-    )
 
     db.add(new_series)
     db.commit()
@@ -206,7 +243,7 @@ def update_series(
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Fully updates a Series' metadata and smartly resolves hierarchy changes."""
+    """Fully updates a Series' metadata; it must keep a franchise."""
     db_series = (
         db.query(models.Series).filter(models.Series.system_id == system_id).first()
     )
@@ -214,12 +251,9 @@ def update_series(
         raise HTTPException(status_code=404, detail="Series not found.")
 
     update_data = series_in.model_dump(exclude_unset=True)
+    _check_series_write(db, update_data, db_series)
     for key, value in update_data.items():
         setattr(db_series, key, value)
-
-    db_series.franchise_id = resolve_series_parent_hierarchy(
-        db, db_series.franchise_id, db_series.names_dict
-    )
 
     db.commit()
     db.refresh(db_series)
@@ -248,25 +282,8 @@ def patch_series(
     if not db_series or not series_visible(db, viewer, db_series.system_id):
         raise HTTPException(status_code=404, detail="Series not found.")
 
-    # A PATCH body is not validated, so franchise_id arrives as a string, and
-    # the resolver reads a string as a franchise NAME: an id would match no
-    # name and create a franchise called after it. Parse it first, as the
-    # entry routers do (_factory._apply_owned_links), and resolve only when
-    # the body names a franchise, so a PATCH that does not touch it never
-    # creates one.
-    names_franchise = "franchise_id" in payload
-    if isinstance(payload.get("franchise_id"), str):
-        try:
-            payload["franchise_id"] = uuid.UUID(payload["franchise_id"])
-        except ValueError:
-            pass
-
+    _check_series_write(db, payload, db_series)
     apply_column_patch(db_series, payload)
-
-    if names_franchise:
-        db_series.franchise_id = resolve_series_parent_hierarchy(
-            db, db_series.franchise_id, db_series.names_dict
-        )
 
     db.commit()
     db.refresh(db_series)
@@ -302,3 +319,18 @@ def delete_series(
     db.commit()
 
     return {"status": "success", "message": "Series deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Series Into This One")
+def merge_series(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this series and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "series", system_id, payload.source_id)

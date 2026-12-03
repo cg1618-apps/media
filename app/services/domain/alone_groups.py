@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Franchise, Media, Series
+from app.services.domain.display_name import title_sort_key
 
 # kind -> (tier model, the media column pointing at it)
 _TIERS = {
@@ -62,7 +63,7 @@ def _entry(media: Media) -> dict:
 def find_alone_groups(db: Session) -> dict:
     """
     {"franchise": [...], "series": [...]}: every group with exactly one entry
-    whose lone entry is not the one recorded as reviewed, by display name.
+    whose lone entry is not the one recorded as reviewed, by sort name.
     """
     report = {}
     for kind, (model, column) in _TIERS.items():
@@ -73,12 +74,13 @@ def find_alone_groups(db: Session) -> dict:
                 "system_id": group.system_id,
                 "public_id": group.public_id,
                 "display_name": group.display_name,
+                "sort_name": group.sort_name,
                 "entry": _entry(lone[group.system_id]),
             }
             for group in groups
             if group.alone_reviewed_media_id != lone[group.system_id].system_id
         ]
-        rows.sort(key=lambda r: (r["display_name"] or "").lower())
+        rows.sort(key=lambda r: title_sort_key(r["sort_name"]))
         report[kind] = rows
     return report
 

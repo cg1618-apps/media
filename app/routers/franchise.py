@@ -17,13 +17,15 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_franchise_content_labels
+from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.gated_labels import ensure_franchise_labels
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import (
     check_franchise_entries_family,
-    check_franchise_type_family,
+    check_franchise_types,
 )
 from app.services.domain.peer_relation import FRANCHISE_RELATIONS
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import (
     apply_franchise_visibility,
@@ -32,24 +34,30 @@ from app.services.rbac.enforcement import (
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_order import sort_name_expression
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/franchise", tags=["Franchise Management"])
 
 
-def _check_type_family(db: Session, franchise_id, data: dict) -> None:
+def _check_type_family(db: Session, franchise, data: dict) -> None:
     """
-    422 when a written franchise_type spans two families, or - for an existing
-    franchise - is another family than an entry it holds. Checked before the
-    payload is applied. See FRANCHISE_FAMILY_FOR_TYPE.
+    422 unless the franchise_type the write leaves - the body's when it
+    carries one, else the stored one - names at least one of the twelve
+    franchise types and nothing else, all of one family, and - for an
+    existing franchise - the family of every entry it holds. Checked before
+    the payload is applied. See check_franchise_types and
+    FRANCHISE_FAMILY_FOR_TYPE.
     """
-    if "franchise_type" not in data:
-        return
+    if "franchise_type" in data:
+        franchise_type = data["franchise_type"]
+    else:
+        franchise_type = getattr(franchise, "franchise_type", None)
     try:
-        check_franchise_type_family(data["franchise_type"])
-        if franchise_id is not None:
-            check_franchise_entries_family(db, franchise_id, data["franchise_type"])
+        check_franchise_types(franchise_type)
+        if franchise is not None and "franchise_type" in data:
+            check_franchise_entries_family(db, franchise.system_id, franchise_type)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -98,7 +106,7 @@ def get_all_franchises(
         )
 
     rows = (
-        query.order_by(models.Franchise.franchise_name_en)
+        query.order_by(sort_name_expression(models.Franchise), models.Franchise.system_id)
         .limit(limit)
         .offset(offset)
         .all()
@@ -198,6 +206,14 @@ def put_related_franchises(
 # ==========================================
 
 
+def _check_names(data: dict, stored=None) -> None:
+    """422 when the write would leave the franchise with no name - judged
+    on the result, `data` over the `stored` row, so a partial update may not
+    clear the last name. Checked before anything is applied."""
+    if not has_a_name_after_write(models.Franchise, data, stored):
+        raise HTTPException(status_code=422, detail=group_nameless_message("franchise"))
+
+
 @router.post("/", response_model=schemas.FranchiseResponse, summary="Create Franchise")
 def create_franchise(
     payload: schemas.FranchiseCreate,
@@ -208,6 +224,7 @@ def create_franchise(
     """Creates a new Franchise. Does NOT trigger a background Google Sheets backup in V2."""
     # Outside the try: its blanket except turns everything into a 500.
     _check_type_family(db, None, payload.model_dump(exclude_unset=True))
+    _check_names(payload.model_dump(exclude_unset=True))
     try:
         # Build from the validated payload rather than field-by-field. The previous
         # explicit form silently dropped cover_entry_id, type_covers, type_slots
@@ -261,7 +278,8 @@ def update_franchise(
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
     update_data = payload.model_dump(exclude_unset=True)
-    _check_type_family(db, db_franchise.system_id, update_data)
+    _check_type_family(db, db_franchise, update_data)
+    _check_names(update_data, db_franchise)
     for key, value in update_data.items():
         setattr(db_franchise, key, value)
 
@@ -295,7 +313,8 @@ def patch_franchise(
     if not db_franchise or not franchise_visible(db, viewer, db_franchise.system_id):
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
-    _check_type_family(db, db_franchise.system_id, payload)
+    _check_type_family(db, db_franchise, payload)
+    _check_names(payload, db_franchise)
     apply_column_patch(db_franchise, payload)
 
     db_franchise.updated_at = get_taipei_now()
@@ -337,3 +356,18 @@ def delete_franchise(
     db.commit()
 
     return {"status": "success", "message": "Franchise deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Franchise Into This One")
+def merge_franchise(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this franchise and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "franchise", system_id, payload.source_id)

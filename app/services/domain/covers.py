@@ -15,6 +15,8 @@ one is tried. Does not commit.
 import logging
 from typing import Callable, Optional
 
+from sqlalchemy.orm import object_session
+
 from app.services.domain.autofill import (
     autofill_cover_from_steam,
     autofill_cover_from_steam_header,
@@ -22,7 +24,7 @@ from app.services.domain.autofill import (
 )
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import fetch_dlsite_product
-from app.services.integrations.image_manager import download_cover_image
+from app.services.integrations.image_manager import download_cover_image, download_stem
 from app.services.integrations.openlibrary import fetch_openlibrary_work
 from app.services.integrations.tenrai import (
     fetch_tenrai_anime_data,
@@ -125,7 +127,10 @@ def _from_url(source: str, url_of: Callable) -> Callable:
     def fetch(entry, owner_type: str) -> None:
         url = url_of(entry)
         if url:
-            key = download_cover_image(url, owner_type, str(entry.system_id))
+            # A fresh file name when another record uses this entry's file,
+            # as every autofill download does (autofill._download_cover).
+            stem = download_stem(object_session(entry), owner_type, entry.system_id)
+            key = download_cover_image(url, owner_type, stem)
             if key:
                 entry.cover_image_file = key
 

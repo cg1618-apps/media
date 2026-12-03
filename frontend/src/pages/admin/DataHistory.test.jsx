@@ -1,6 +1,7 @@
 // DataHistory's deleted-records table: a tombstone keeps the type label it was
 // written under, so a book deleted before Novel became Book still reads
 // "Novel" and must get the same franchise/series detail as one labelled "Book".
+// A character identity's tombstone carries its character's name in `category`.
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,13 @@ const DELETED = [
     name_cn: "新書",
     franchise_cn: "New Franchise",
     series_cn: "New Series",
+  },
+  {
+    id: 3,
+    timestamp: "2026-11-03T10:00:00Z",
+    type: "Character Identity",
+    name_cn: "Disguise",
+    category: "Yuki",
   },
 ];
 
@@ -47,5 +55,19 @@ describe("DataHistory - deleted records", () => {
     expect(screen.getByText("Series: Old Series")).toBeInTheDocument();
     expect(screen.getByText("Franchise: New Franchise")).toBeInTheDocument();
     expect(screen.getByText("Series: New Series")).toBeInTheDocument();
+  });
+
+  it("shows a deleted identity's character", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => ok(String(url).startsWith("/api/system/deleted") ? DELETED : [])),
+    );
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <DataHistory />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Character: Yuki")).toBeInTheDocument();
   });
 });

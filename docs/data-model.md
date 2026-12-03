@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -131,10 +131,13 @@ deleting a group leaves its members in place and simply ungrouped.
   sorting (see [options.md - Fixed constants](options.md#fixed-constants)).
 - **Names and `NameFallbackMixin`.** Every grouping tier and media entry
   mixes in `NameFallbackMixin` (`app/models/base.py`). Each declares
-  `_name_fields`, the list of its name columns, and a `display_name`
-  property that returns the first non-empty name in a fixed language order
-  (CN → EN → Alt → roman → JP for every type except `comic`, which leads with
-  EN). Every `*_alt` name column holds a comma-separated list of names; every
+  `_name_fields`, the list of its name columns; the mixin's `display_name`
+  and `sort_name` properties return the first non-empty name in the display
+  order (CN → EN → Roman → Alt → JP → KR; a `comic` uses the sort order) and
+  the sort order (EN → Roman → CN → Alt → JP → KR), both defined in
+  `app/utils/name_order.py` (see
+  [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)).
+  Every `*_alt` name column holds a comma-separated list of names; every
   other name column holds one (see [business-rules.md](business-rules.md),
   section 10). `get_all_names()` returns the lower-cased set of all non-empty
   names, each alt fragment a name of its own, and is what duplicate detection
@@ -144,7 +147,10 @@ deleting a group leaves its members in place and simply ungrouped.
   to one in code, at every way in: the write routes answer 422, Pull skips
   the row, and the `media` sync's flush hook raises
   ([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
-  A grouping tier has no such rule.
+  A collection, franchise or series is held to one the same way: the write
+  routes answer 422, Pull skips the row, and a flush listener
+  (`app/models/group_names.py`) raises
+  ([business-rules.md](business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name)).
 - **No DB enums.** Vocabulary columns (`watching_status`, `relation_type`,
   `plan_next.kind`, `media_credit.role`, ...) are plain `String`s validated
   in the API layer against the registries in [`options.md`](options.md), so
@@ -165,7 +171,7 @@ stats. Model: `Collection` (`app/models/collection.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `collection_name_en` | String | yes | | |
-| `collection_name_cn` | String | yes | | Leads `display_name` |
+| `collection_name_cn` | String | yes | | Leads `display_name` (the display order) |
 | `collection_name_roman` | String | yes | | |
 | `collection_name_jp` | String | yes | | |
 | `collection_name_alt` | String | yes | | |
@@ -187,7 +193,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection buckets under each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
-| `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name`. |
+| `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
 | `type_covers` | JSONB | yes | | Per-franchise-type cover choice (dict), keyed by the franchise type (`Anime`, `Manga`, `Book`, ...). |
@@ -281,6 +287,7 @@ FK up to [the `media` supertable](#the-media-supertable).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, and the FK up to `media` |
 | `media_type` | String | no | per table | Constant discriminator, pinned by `ck_<table>_media_type` |
+| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)). Not part of the entry's API response - `/api/completeness` reads and writes it. |
 | `created_at` / `updated_at` | DateTime | yes | now | Catalogue timestamps. The list row has its own pair. |
 
 **Four columns are NOT here any more.** `public_id`, `cover_image_file`,
@@ -651,7 +658,7 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `game_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | `display_name` order CN -> EN -> Alt -> Roman -> JP |
+| `game_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP |
 | `game_type` | String | yes | | GAME_TYPES (Base Game / DLC / Expansion / Bundle) |
 | `is_main` | String | yes | | GAME_IS_MAIN (Main / Remake / Remaster) - the game types' own vocabulary, not the shared IS_MAIN the other types' `is_main` reads. A plain label, independent of `game_type` and of the `remake` / `remaster` relation kinds; nothing derives or syncs it. Part of the duplicate key, because a remake usually shares its original's name |
 | `base_game_id` | UUID | yes | | Self-FK `games.system_id` ON DELETE **SET NULL** - deleting a base game must not delete the DLC rows bought separately. Deliberately nullable even for a DLC: a DLC is often entered before its base game exists, and a link filled in later beats a write that fails on entry order. |
@@ -692,7 +699,7 @@ Deliberately **not** a `media_source` row. "Where can I watch this" and "which
 storefront do I own this on" look alike at one field, but a copy carries six
 more (ownership, format, acquisition, price paid, currency, date) and at that
 size it is a purchase record, not a source. Putting it on `media_source` would
-mean six columns meaning nothing for the other eight media types. And
+mean six columns meaning nothing for the other eleven media types. And
 `game_id` is a real foreign key rather than the polymorphic `(media_type,
 entry_id)` pair the other child tables use. It points at `media.system_id`,
 which every entry shares with its detail row, so one FK covers game and h-game
@@ -705,7 +712,7 @@ joined on its own table's `system_id`.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE (`game_copy_game_id_fkey`), indexed (`ix_game_copy_game`). A game's or an h-game's id |
-| `user_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed (`ix_game_copy_user`). Whose purchase this is. A copy is a purchase record, not a fact about the game, so two people own two rows for the same edition - and `uq_game_copy_row` leads with this column. |
+| `user_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed (`ix_game_copy_user`). Whose purchase this is. A copy is a purchase record, not a fact about the game, so two people own two rows for the same edition. |
 | `storefront` | String | yes | | GAME_STOREFRONTS (Steam / Nintendo eShop / PlayStation Store / Xbox Store / GOG / Epic Games Store / Physical Store / Other) |
 | `ownership` | String | yes | | GAME_OWNERSHIP_KINDS (Owned / Wishlist / Subscription / Not Owned). Whether I have it, not how I got it: a copy claimed for nothing is `Owned` with `acquisition` `Free` |
 | `copy_format` | String | yes | | GAME_COPY_FORMATS (Digital / Physical / Key Card). A key card is a boxed copy holding only a download code |
@@ -720,11 +727,10 @@ joined on its own table's `system_id`.
 | `position` | Integer | **no** | `0` (server default too) | Order within the game |
 | `created_at` | DateTime | yes | now | No `updated_at` |
 
-Constraint: `uq_game_copy_row` UNIQUE (`user_id`, `game_id`, `storefront`,
-`copy_format`) - one game can be Digital-on-Steam and Physical-on-Switch
-without colliding, but the same edition cannot be bought twice on the same
-store by the same person. `user_id` leads: two accounts can each own Hollow
-Knight, Digital, on Steam.
+Nothing makes a copy unique beyond its `system_id`: one account may hold
+several copies of a game on one storefront and format - a gift copy beside its
+own, two Digital-on-Steam rows - and two accounts each hold their own rows for
+the same edition. Pull matches a Game Copy row by its `system_id` only.
 
 On the read side, `attach_own_copies` narrows a game's or an h-game's
 `copies` (`COPY_OWNER_TYPES`) to the acting user's rows before the response is
@@ -852,7 +858,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `h_comic_name_en` / `_cn` / `_alt` | String | yes | | Both regions. `display_name` order CN -> EN -> Alt -> JP -> KR |
+| `h_comic_name_en` / `_cn` / `_alt` | String | yes | | Both regions. `display_name` in the display order, CN -> EN -> Alt -> JP -> KR |
 | `h_comic_name_jp` | String | yes | | The JP name |
 | `h_comic_name_kr` | String | yes | | The KR name |
 | `region` | String | yes | | H_COMIC_REGIONS (JP / KR). Required by the write schemas and checked again by the tracker PATCH (422); nullable here so a Pull row with a blank cell restores rather than fails the tab |
@@ -895,7 +901,7 @@ CHECK, matching `games`; they are checked on every write path
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt` | String | yes | | `display_name` order CN -> EN -> Alt -> Roman -> JP, as `games` |
+| `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP, as `games` |
 | `series_number` | Integer | yes | | The entry's position in its series |
 | `playstyle` | String | yes | | H_GAME_PLAYSTYLES (ADV / VN / RPG / SLG / ACT / Other) |
 | `game_type` | String | yes | | GAME_TYPES |
@@ -953,7 +959,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `hentai_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Anime's five. `display_name` order CN -> EN -> Alt -> roman -> JP |
+| `hentai_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Anime's five. `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP |
 | `source_material` | String | yes | | HENTAI_SOURCE_MATERIALS (Original / Manga / Novel / Game): what the entry adapts |
 | `originality` | String | yes | | H_COMIC_ORIGINALITY (原版 / 同人) |
 | `series_number` | Integer | yes | | The entry's position in its series |
@@ -1026,9 +1032,9 @@ once already (`TV.jsx`/`Cartoon.jsx` read `original_source`, which is
 
 Two tables, and the reason there are two.
 
-`user_media_list` is **one wide, null-heavy table** rather than ten per-type
-ones. That was the accepted trade and it is not worth relitigating: ten
-tables would mean ten models, ten migrations, ten joins in every list
+`user_media_list` is **one wide, null-heavy table** rather than twelve per-type
+ones. That was the accepted trade and it is not worth relitigating: twelve
+tables would mean twelve models, twelve migrations, twelve joins in every list
 query, and a `media_type` switch at every call site - to buy column-level
 tidiness on a table nobody queries by column. One table means one join, one
 service (`app/services/domain/user_list.py`), and `LIST_FIELDS` as the single
@@ -1179,9 +1185,9 @@ on each row as `my_rating` and the tier's `collection_expectation` /
 `franchise_expectation` / `series_expectation`, one query per page; they are
 plain class attributes defaulted to `None` (`app/models/__init__.py`), not
 columns, so they cannot be filtered or sorted on in SQL. A merge of two
-characters, people, studios or publishers moves the loser's rows to the
-survivor for every account that has none there (`merge_user_ratings`); the
-survivor's own rating wins.
+characters, people, studios, publishers, collections, franchises or series
+moves the loser's rows to the survivor for every account that has none there
+(`merge_user_ratings`); the survivor's own rating wins.
 
 ### `user_favorite`
 
@@ -1241,10 +1247,10 @@ One human credited on a media entry (Tier 3 entity - see
 | `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`, `app/utils/content_rating.py`). Hides the person from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank or unknown cell as `normal`. A person's content labels, which hide them the same way, are rows of [`person_content_label`](#person_content_label) |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraints: `uq_person_name` UNIQUE (`name_en`, `name_cn`, `name_jp`,
-`name_alt`) **NULLS NOT DISTINCT** - three of the four are NULL on a typical
-row and Postgres treats NULLs as distinct by default, so without this the
-constraint is inert; `ck_person_has_a_name` requires at least one name.
+Constraint: `ck_person_has_a_name` requires at least one name. The names are
+**not unique**: two people may share all four, as two studios or two
+publishers may. Find Duplicates lists such a pair ([business-rules.md
+section 9](business-rules.md#9-duplicate-detection-duplicatespy-apputilsclusteringpy)) and Merge joins it.
 Relationship: `roles` (cascade delete-orphan).
 
 A person's 備註 remarks are not a column: they are `note` rows of the
@@ -1410,14 +1416,9 @@ is known by whichever names it is known by, and requiring a specific one would
 force a made-up value. Which one is shown is data, not a hard-coded chain -
 see [business-rules.md section 10a](business-rules.md#10a-studio-display-names-modelsstaffpy-libnamingjs).
 
-Constraints:
+Constraints (the names are not unique: Find Duplicates and Merge handle two
+studios sharing them):
 
-- `uq_studio_name` UNIQUE (`name_en`, `name_cn`, `name_jp`, `name_alt`)
-  **NULLS NOT DISTINCT**. Load-bearing: three of the four columns are NULL on
-  a typical row, and Postgres treats two NULLs as distinct by default, so
-  without it the constraint is inert and two studios with the same
-  `name_en` commit cleanly. Same lesson as `uq_person_name` and
-  `uq_media_credit_row`.
 - `ck_studio_has_a_name` CHECK `num_nonnulls(name_en, name_cn, name_jp,
   name_alt) >= 1`. Mirrored in `StudioBase` (`app/schemas/staff.py`) so a
   nameless studio is a 422 from the API rather than a 500 surfacing the
@@ -1474,12 +1475,9 @@ Relationship: `scopes` -> [`publisher_scope`](#publisher_scope) (cascade
 `all, delete-orphan`, `passive_deletes=True`), the one place the shape departs
 from `studio`.
 
-Constraints:
+Constraints (the names are not unique: Find Duplicates and Merge handle two
+publishers sharing them):
 
-- `uq_publisher_name` UNIQUE (`name_en`, `name_cn`, `name_jp`, `name_alt`)
-  **NULLS NOT DISTINCT** - load-bearing for the same reason as
-  `uq_studio_name`: three of the four columns are NULL on a typical row, and
-  without it the constraint is inert.
 - `ck_publisher_has_a_name` CHECK `num_nonnulls(name_en, name_cn, name_jp,
   name_alt) >= 1`. Mirrored in `PublisherBase` (`app/schemas/publisher.py`) so
   a nameless publisher is a 422, not a 500.
@@ -1564,11 +1562,10 @@ with one intentional deviation - see the constraints note below.
 
 Constraint: `ck_character_has_a_name` CHECK `num_nonnulls(name_en, name_cn,
 name_jp, name_alt) >= 1`. **Deliberately no unique constraint on the name
-columns**, unlike `uq_person_name` and `uq_studio_name` (Decision G of the
-design spec). `uq_person_name` works because a human's full name is nearly
-unique; character names are not - "Yuki" and "Ichika" recur across unrelated
-works - and under Decision C a character has no owning franchise to scope a
-uniqueness rule to, so any such constraint here would refuse legitimate rows.
+columns**, as on `person`, `studio` and `publisher`: character names recur
+across unrelated works - "Yuki" and "Ichika" - and a character has no owning
+franchise to scope a uniqueness rule to, so any such constraint here would
+refuse legitimate rows.
 Duplicates are instead caught by the name-match search the cast editor's
 character combobox runs (listing existing matches together with the entries
 they already appear in) and fixed afterwards by `POST
@@ -1668,7 +1665,7 @@ the casting, because one character may have several seiyuu in one entry.
 | `character_id` | UUID | no | | FK `character.system_id` **ON DELETE CASCADE**, indexed |
 | `media_type` | String | no | | Hyphenated key: one of `CASTING_MEDIA_TYPES` (`anime`, `anime-movie`, `manga`, `book`, `h-comic`, `hentai`, `game`) |
 | `identity_id` | UUID | yes | | NULL is the **main identity** (the character itself); otherwise one of *this character's* [`character_identity`](#character_identity) rows, enforced by `fk_casting_identity`. Indexed |
-| `entry_id` | UUID | no | | FK-less - see [Cross-table references](#cross-table-references-without-foreign-keys) |
+| `entry_id` | UUID | no | | With `media_type`, a composite FK onto `media` (`fk_casting_media`, below) |
 | `role` | String | yes | | Optional: one of `CHARACTER_ROLES` (`Main`, `Core`, `Important Supporting`, `Supporting`, `Other`), or NULL for no role recorded - what the character is in this entry. A blank value from the API or a Sheets cell is stored as NULL. Fills a NULL `character.role`; never written from it |
 | `position` | Integer | no | `0` (server default too) | Display / drag-reorder order |
 | `photo_file` | String | yes | | Storage key: this character as she appears in this entry, usually a library image (`library/<checksum>.jpg`) set through the cast editor's picker. NULL stays NULL in the row; readers display the row's identity's `photo_file` when it names one with a photo, then `character.photo_file` (the cast response's `display_photo_file`, resolved at read time). Not an attachment - castings are re-inserted on every cast save, so their ids cannot own one - so the image library reads this column itself when it asks whether an image is in use. |
@@ -1702,6 +1699,11 @@ Constraints and indexes:
   is what `character_casting_voice`'s composite FK references.
 - `ix_character_casting_entry` (`media_type`, `entry_id`) - the cast-list
   query.
+- `fk_casting_media` FOREIGN KEY (`entry_id`, `media_type`) -> `media`
+  (`system_id`, `media_type`) **ON DELETE CASCADE**, the shape
+  `fk_media_relation_from` has: whatever path deletes a media entry (Delete,
+  Clean Orphans) deletes its cast rows, and their voices go with them by
+  `fk_casting_voice_casting`. The character and the seiyuu are kept.
 
 `character_id` is `ON DELETE CASCADE`: deleting the character genuinely
 removes their castings (identity rows included), and `POST /api/character/{id}/merge` (repoint then
@@ -2053,6 +2055,17 @@ the storage key itself, because its rows are re-inserted on every cast save
 and so have no lasting id to attach to. An image is in use when it has an
 attachment **or** a cast row names its `storage_key`.
 
+A stored **file** is in use when anything names it: a record's image column
+(`media.cover_image_file`, the entity `photo_file` / `logo_file` columns,
+`book_unit.cover_image_file`, `quote.image_file`, `meme.image_file`), a cast
+photo, or an attachment of the `image` row whose `storage_key` names it. A
+download has two spellings - `<owner_type>/<stem>.jpg` in a column,
+`covers/<owner_type>/<stem>.jpg` as a storage key - and both count. Every path
+that deletes a file asks first (`app/services/integrations/image_usage.py`,
+`file_in_use`) and keeps a file in use, and a cover download for an owner
+whose own file another record uses writes a new
+`<owner_type>/<id>-<suffix>.jpg` and points only that owner at it.
+
 A **downloaded** image (`uploaded_by` NULL) is not library content in the same
 sense: its file is keyed on the owner it was downloaded for, and the next
 download for that owner overwrites it in place. So it lives only as long as an
@@ -2094,7 +2107,7 @@ string, not a migration. Model: `ImageAttachment`.
 | `system_id` | UUID | no | uuid4 | PK |
 | `image_id` | UUID | no | | FK `image.system_id` ON DELETE CASCADE, indexed |
 | `owner_type` | String | no | | Hyphenated for media types (`anime-movie`, `tv-show`, matching `app/utils/media_resolver.py`), plain for the rest: `staff`, `character`, `character-identity`, `publisher`, `studio`, `quote`, `meme`, and `book-unit` for a book unit's cover |
-| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so nothing in the database stops an attachment outliving its owner; the manager page's `unused` filter is what finds those |
+| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so nothing in the database stops an attachment outliving its owner. The delete code removes them: deleting a media entry, a studio, a publisher or an uncast character deletes its attachments (`app/services/domain/image_release.py`) |
 | `role` | String | no | `"cover"` | What the image is for: `cover` for every media/entity owner, `quote`/`quote-image`-shaped roles for quote and meme (see `app/routers/images.py`'s `NON_COVER_ROLE_OWNERS`), and `work` for a picture in a person's gallery of works (below) |
 | `position` | Integer | no | `0` | Order within one owner's role. 0 for every single-image role; a `work` gallery numbers its pictures 0, 1, 2 … with no gaps |
 | `caption` | String | yes | | What a gallery picture shows. NULL for every single-image role, and for an uncaptioned picture |
@@ -2425,9 +2438,14 @@ live here. Model: `SystemOption` (`app/models/system.py`).
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraint: `uq_system_option_value` UNIQUE (`category`, `value`) - exact
-match only; the case-insensitive duplicate check lives in
-`find_duplicate_system_options`.
+Index: `uq_system_option_value_normalised` UNIQUE (`category`,
+`lower(btrim(value))`) - one value per category, ignoring case and surrounding
+spaces, so `Netflix` and ` netflix` cannot both be values of one category. The
+options routes check it first and answer a clash with a 400 (`This option
+already exists.`); `SystemOption.value_matches` is the comparison every lookup
+uses. A database holding two values of one category that differ only in case
+or surrounding spaces cannot take the index: revision `u1q2relaxed3` aborts
+before building it and names each group, to be merged or renamed first.
 
 ### `system_option_scope`
 
@@ -2485,11 +2503,13 @@ something the vocabulary deliberately does not take. The third sibling of
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
 | `option_id` | UUID | yes | | FK `system_option` ON DELETE CASCADE, indexed. Set: a **mapped** alias, the source's value resolves to this option. NULL: a **block**, the value resolves to nothing on the row's types |
-| `source` | String | no | | One of `ALIAS_SOURCES`: `igdb`, `mal`, `tmdb` |
+| `source` | String | no | | One of `ALIAS_ROW_SOURCES`: `all`, `igdb`, `mal`, `tmdb`. `all` names no source: the row is read for a value of every source, after that source's own rows. Which sources a row may name depends on its option's category (`ALIAS_CATEGORY_SOURCES`, [systems/aliases.md](systems/aliases.md#sources-and-media-types-by-category)) |
 | `value` | String | no | | The source's string, e.g. `Role-playing (RPG)` or `Fantasy`; stored trimmed |
 
 Indexes: `uq_system_option_alias_normalised` UNIQUE (`option_id`, `source`,
-`lower(btrim(value))`) - one mapped row per option, source and value;
+`lower(btrim(value))`) - one mapped row per option, source and value, `all`
+counting as a source of its own, so one option may carry `Action` for `all`
+and for `mal`;
 `uq_system_option_alias_blocked` UNIQUE (`source`, `lower(btrim(value))`)
 WHERE `option_id IS NULL` - one block per source and value, since NULLs never
 collide in the first index; `ix_system_option_alias_lookup` (`source`,
@@ -2513,13 +2533,13 @@ Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire
 format, resolved through this table on the way in by
 `resolve_source_value(db, source, kind, value, media_type)`
-(`app/services/domain/aliases.py`): a block covering the entry's type wins,
-otherwise every mapped row covering the type whose option's category the
-value's kind may land in and the type has a field for. A value may be blocked
+(`app/services/domain/aliases.py`): of the value's rows covering the entry's
+type, the source's own are the whole answer when there is any, and the `all`
+rows are read only when there is none; of those, a block wins, otherwise
+every mapped row whose option's category the value's kind may land in and
+the type has a field for. A value may be blocked
 on one type and mapped on another, never both on one type - every write that
-could make it so is a 422. `resolve_option_aliases(db, category, source,
-value)` (`app/routers/options.py`) is the older category-scoped lookup over
-mapped rows, kept for its tests.
+could make it so is a 422.
 
 **Unlike its two siblings, absence is not permissive.** A value with no scope
 rows is offered everywhere; a source value with no alias row simply cannot be
@@ -2567,8 +2587,12 @@ by `record_source_values` (`app/services/domain/aliases.py`).
 Indexes: `uq_source_value_normalised` UNIQUE (`media_id`, `source`, `kind`,
 `lower(btrim(value))`); `ix_source_value_lookup` (`source`,
 `lower(btrim(value))`). A later fetch bumps `last_seen_at`; a value it no
-longer returns is kept. Backed up and restored through the `Source Value`
-tab, matched by its natural key.
+longer returns is kept. Fill deletes every row of a media entry once none of
+its values is pending - each mapped or blocked for its type
+(`clear_settled_source_values`, [systems/aliases.md](systems/aliases.md#settled-values-are-cleared)) -
+so the rows that stay are those of media entries with a value still waiting
+on review, and of media entries fetched since the last Fill. Backed up and
+restored through the `Source Value` tab, matched by its natural key.
 
 ### `system_configs`
 
@@ -2998,17 +3022,21 @@ operation's `parent_id` naming the run.
 
 ### `deleted_record`
 
-Tombstone written by `app/utils/data_control_utils.py` when an entry is
-deleted. Model: `DeletedRecord`.
+Tombstone written by `app/utils/data_control_utils.py`'s
+`log_deleted_record` when a group (collection, franchise, series), a media
+entry or an entity (person, character, character identity, studio,
+publisher) is deleted - by its Delete, a merge's loser, Remove Uncast or
+Clean Orphans. Nothing else writes one. The Data History page lists them.
+Model: `DeletedRecord`.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
-| `type` | String | no | | Entry type deleted |
+| `type` | String | no | | What was deleted: `Collection`, `Franchise`, `Series`, a media type's label (`Anime`, `TV Show`, …), `Person`, `Character`, `Character Identity`, `Studio` or `Publisher`. No other kind is ever stored |
 | `franchise_type` | String | yes | | |
 | `franchise_cn` | String | yes | | Parent franchise name at deletion time |
 | `series_cn` | String | yes | | |
-| `category` | String | yes | | Sub-category of the deleted row (e.g. airing type) |
+| `category` | String | yes | | A character identity's character name; NULL otherwise |
 | `name_cn` / `name_en` | String | yes | | |
 | `timestamp` | DateTime | yes | now | |
 
@@ -3068,7 +3096,8 @@ the `media` row already under that id rather than colliding with it, which is
 what lets Pull restore the `Media` tab before the twelve entry tabs.
 
 **`display_name` is denormalized.** It is derived from the detail row's
-`*_name_*` columns, CN first, by the single producer
+`*_name_*` columns, in the type's display order (CN, EN, Roman, Alt, JP, KR;
+a Comic EN first), by the single producer
 `compute_display_name` in `app/services/domain/display_name.py`. Every entry
 has at least one name, so there is no placeholder: an entry with none makes
 `sync_media_row` raise a `ValueError` and fails the flush
@@ -3093,7 +3122,7 @@ type added without them.
 
 ## Cross-table references without foreign keys
 
-Ten entry tables each have their own `system_id` space, so a bare UUID would
+Twelve entry tables each have their own `system_id` space, so a bare UUID would
 be ambiguous — except that the `media` supertable makes a media entry's id
 unique across all twelve, and six tables hold a real `media_id` FK instead of a
 pair. `media_relation` keeps its two pairs, but each is a composite FK onto
@@ -3110,10 +3139,11 @@ from whichever column is set, so the API shape is the pair even though the
 storage is not; being properties rather than columns, they are absent from the
 Google Sheets row.
 
-What still stores a **(type, id) pair** with no FK are `character_casting` and
-`character_casting_voice`, and `user_request`, whose target may be an entry, a
-tier or an entity. `media_relation` stores pairs too, but each is a composite
-FK onto `media(system_id, media_type)`. They resolve at read time through
+What still stores a **(type, id) pair** with no FK is `user_request`, whose
+target may be an entry, a tier or an entity. `media_relation` and
+`character_casting` store pairs too, but each is a composite FK onto
+`media(system_id, media_type)`, and `character_casting_voice`'s pair is a
+composite FK onto its casting. They resolve at read time through
 `app/utils/media_resolver.py`:
 
 | Registry | Keys | Still used by |
@@ -3126,9 +3156,9 @@ FK onto `media(system_id, media_type)`. They resolve at read time through
 `resolve_entries()` issues at most one query per involved table. A pair whose
 row does not exist resolves to `missing=True` rather than vanishing, so a
 dangling reference stays visible and fixable in the admin pages. Consequence:
-**deleting an entry does not cascade** to `character_casting`,
-`character_casting_voice` or `user_request`. Every other table listed below,
-`media_relation` included, cascades in the database.
+**deleting an entry does not cascade** to `user_request`. Every other table
+listed below, `media_relation` and `character_casting` included, cascades in
+the database.
 
 ### `note`, `quote` and `meme`: who wrote it
 

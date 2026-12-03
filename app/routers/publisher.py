@@ -28,10 +28,10 @@ from app.services.domain.credits import (
     credit_summaries,
     find_publisher,
 )
+from app.services.domain.image_release import release_owner_images
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.peer_relation import COMPANY_RELATIONS
 from app.services.domain.user_rating import ratings_by_owner
-from app.services.integrations.image_manager import delete_cover_image
 from app.services.rbac.resolver import (
     Viewer,
     require_manage_catalog,
@@ -45,6 +45,7 @@ from app.services.rbac.shared_visibility import (
     without_hidden_scopes,
 )
 from app.utils.content_rating import check_content_rating, without_unset_rating
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.name_normalize import names_of
 
@@ -442,19 +443,25 @@ def delete_publisher(
     """
     Permanently deletes a publisher. Its credits cascade away with it - see
     the merge endpoint for the correct fix when this publisher is a duplicate.
+
+    Its logo goes with it (image_release.release_owner_images): the
+    attachment, and the downloaded file unless anything else uses it. An
+    uploaded logo stays in the library.
     """
     publisher = db.get(models.Publisher, system_id)
     if publisher is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
 
+    released = release_owner_images(
+        db,
+        [("publisher", publisher.system_id, publisher.logo_file)],
+        keep_uploads=True,
+    )
+    log_deleted_record(db, publisher, "Publisher")
     db.delete(publisher)
     db.commit()
-
-    # Studio's delete path never does this, so a deleted studio leaks its logo
-    # (cleanup exists only for media entries: _factory.py:31,
-    # calculation.py:278). Publisher does not inherit that gap.
-    delete_cover_image("publisher", str(system_id))
+    released.delete()
 
     return {"status": "success", "message": "Publisher deleted successfully."}
 
@@ -485,7 +492,7 @@ def merge_publisher(
         require_visible_shared(db, admin, models.Publisher, publisher_id, NOT_FOUND)
 
     # media_id alone identifies the entry - it is globally unique across the
-    # nine media tables, which is what the supertable bought.
+    # twelve media tables, which is what the supertable bought.
     held = {
         (c.media_id, c.role)
         for c in db.query(models.MediaCredit).filter_by(publisher_id=system_id).all()

@@ -35,7 +35,7 @@ class Meme(Base):
     in a specific work.
 
     The owner is four nullable foreign keys with a CHECK that exactly one is
-    set: `media_id` for any of the nine media types, and one column each for
+    set: `media_id` for any of the twelve media types, and one column each for
     collection, franchise and series. No single FK can span them, because
     `media.system_id` cannot hold a franchise id. `owner_type` and `owner_id`
     survive as read-only Python properties derived from whichever column is

@@ -1,7 +1,8 @@
 """
 Merging fills the survivor's blanks from the record merged into it.
 
-Every merge (character, person, studio, publisher) repoints the loser's links
+Every merge (character, person, studio, publisher, and a media entry's -
+app/services/domain/record_merge.py) repoints the loser's links
 onto the survivor and then deletes the loser. Without this module the loser's
 own columns went with it: a survivor with no English name stayed without one
 even when the duplicate had it. So before the delete, every column the
@@ -19,14 +20,14 @@ key, content-addressed and owned by nobody) is simply shared.
 
 from typing import Optional
 
-from fastapi import HTTPException
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
 from app.services.domain.entity_remarks import move_entity_notes
 from app.services.domain.user_rating import merge_user_ratings
 from app.services.integrations import image_manager
+from app.utils.data_control_utils import ENTITY_LABELS, log_deleted_record
+from app.utils.media_resolver import MEDIA_TYPE_KEYS
 
 # Never copied: identity and bookkeeping, not facts about the thing.
 _NEVER_FILLED = frozenset({"system_id", "public_id", "created_at", "updated_at"})
@@ -38,6 +39,9 @@ IMAGE_COLUMNS: dict[str, tuple[str, str]] = {
     "staff": ("photo_file", "photo_focus"),
     "studio": ("logo_file", "logo_focus"),
     "publisher": ("logo_file", "logo_focus"),
+    # A media entry's cover lives on `media` and reaches the entry through
+    # an association proxy, under the same names for every type.
+    **{media_type: ("cover_image_file", "cover_image_focus") for media_type in MEDIA_TYPE_KEYS},
 }
 
 # A casting's own photo, filled the same way when both characters are cast in
@@ -122,7 +126,10 @@ def merge_fill(db: Session, owner_type: str, keep, drop) -> Optional[tuple[str, 
 
     rename = None
     if image_manager.is_own_download(key, owner_type, str(drop.system_id)):
-        old = image_manager.cover_key(owner_type, str(drop.system_id))
+        # The key it holds - a suffixed download included - unless that is
+        # the bare flat-layout name, which names no file; then its own key.
+        held = image_manager.own_download_keys(owner_type, str(drop.system_id), key)
+        old = held[-1]
         new = image_manager.cover_key(owner_type, str(keep.system_id))
         # A backfilled `image` row names the file by its static/-relative
         # key, so it follows the rename too.
@@ -172,32 +179,19 @@ def finish_merge(db: Session, owner_type: str, keep, drop) -> None:
     the same reason), delete the loser, fill the
     survivor's blanks from it, commit, and rename a carried picture.
 
-    The loser is deleted and FLUSHED before the fill. Person, studio and
-    publisher are unique on their four names together, and filling the
-    survivor can give it exactly the loser's names - keep "A", drop "A" and
-    "B" - which collides while the loser still exists, because the unit of
-    work runs updates before deletes. Its columns stay readable on the
-    deleted instance until the commit.
-
-    A fill that gives the survivor the names of some THIRD record is a real
-    clash, and a 409 naming it, with nothing changed.
+    The loser is deleted and flushed before the fill; its columns stay
+    readable on the deleted instance until the commit. Names are not unique,
+    so a fill that gives the survivor the names of another record is no
+    clash: Find Duplicates lists the pair.
     """
     merge_user_ratings(db, owner_type, keep.system_id, drop.system_id)
     # Its notes too - the remark list, resources and personal notes - which
     # the delete would also cascade away.
     move_entity_notes(db, owner_type, keep.system_id, drop.system_id)
+    # The loser is a deleted record like any other, in Data History.
+    log_deleted_record(db, drop, ENTITY_LABELS[owner_type])
     db.delete(drop)
     db.flush()
     rename = merge_fill(db, owner_type, keep, drop)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Merging would give this record the same names as another "
-                "one. Merge that one too, or change a name first."
-            ),
-        )
+    db.commit()
     rename_cover_file(rename)

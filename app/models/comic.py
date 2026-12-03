@@ -11,10 +11,11 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.database import Base, get_taipei_now
 from app.models.base import NameFallbackMixin
+from app.utils.name_order import display_order_for
 
 
 class Comic(Base, NameFallbackMixin):
@@ -52,6 +53,9 @@ class Comic(Base, NameFallbackMixin):
         "comic_name_cn",
         "comic_name_alt",
     ]
+    # A Comic displays in sort order, EN first: Western comics are known by
+    # their English titles (app/utils/name_order.py).
+    _name_display_order = display_order_for("comic")
 
     system_id = Column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True
@@ -83,14 +87,10 @@ class Comic(Base, NameFallbackMixin):
     comicvine_id = Column(Integer, nullable=True)
     comicvine_link = Column(String, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("EN", self.comic_name_en),
-            ("CN", self.comic_name_cn),
-            ("Alt", self.comic_name_alt),
-        ]
-        return self.get_fallback_name(sequence, "EN")

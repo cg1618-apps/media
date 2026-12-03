@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -76,6 +76,17 @@ Steps, for each tab in `SHEET_TABS` order ([the tab list](#the-tab-list)):
 3. If the tab has a `media_type` (the twelve entry tabs), the credit and tag link columns are appended **after** the plain columns: `sheet_link_headers(media_type)` gives the legacy header names (studio, director, genre_main, ...) and `sheet_link_rows(db, media_type, rows)` fills them in a fixed number of queries. Each cell is a **JSON list** (`sheet_list_cell` in `app/utils/name_normalize.py`): a credit as `{"name": ..., "remark": ...}`, so the credit's remark travels, a tag as its value - `[{"name": "MAPPA", "remark": null}]`, `["Action", "Comedy"]`, `[]` for none. A name holding a comma stays one name. The `Character` tab's `appearance` and `trait` cells are JSON lists of values the same way. Pull matches these by header name, never by position, so appending them is safe.
 4. `bulk_overwrite_sheet(tab.name, [headers] + matrix)` (`app/services/integrations/sheets.py`): **write first, trim after**. It updates from `A1` with `USER_ENTERED`, then `batch_clear`s only the cells beyond the new data (rows below, columns to the right). A failed write therefore leaves the previous backup intact rather than a blank tab. **Two refusals.** An empty matrix raises `ValueError`, and a **header-only** write over a tab that already has data raises `WouldBlankTab` before writing anything. The second is the one that matters: Backup always calls this as `[headers] + matrix`, which is never falsy, so an **empty table** arrives as a header-only write, and written and trimmed it would erase every row beneath the header - the shape of a Backup run against the wrong database (an empty worktree database, the wrong `DATABASE_URL`). An empty *table* is not by itself wrong — `Character`, `Character Identity`, `Character Casting` and `Media Content Label` can be legitimately empty — so the rule is not “refuse every header-only write” but **“refuse to blank a tab that currently has data”**, probed with one small read and only when the matrix has no data rows. The probe asks whether any **cell** in the first data row holds a value, not merely whether the API returned something: gspread answers an empty cell with `[[]]`, which is truthy, so a bare truthiness check would refuse every legitimately empty tab. Backup catches `WouldBlankTab`: that one tab is **skipped** and keeps its older copy, the rest are backed up, and the run reports it.
 
+**The Does not exist marks travel as one column per entry tab.** Each of the
+twelve entry tables has a `field_marks` column, so it is one of the plain
+columns of step 2: a media entry's marks are one cell holding the JSON object,
+`{"mal_link": "does_not_exist"}`, and a media entry with none has a blank cell.
+Pull reads it back through `_field_marks_from_sheet` (`app/utils/formatter.py`)
+in every entry tab's parser: the object's `"does_not_exist"` pairs are restored
+as they are, and a blank cell, or one a hand edit left holding anything other
+than an object, restores as no marks rather than refusing the row. Pull writes
+them verbatim - it does not drop a mark whose field the row also fills
+([business-rules.md](../business-rules.md#the-does-not-exist-mark)).
+
 After the last tab, `delete_unlisted_tabs` deletes every tab of the backup
 sheet (`GOOGLE_SHEET_ID`, never the pull sheet) that is neither in
 `SHEET_TABS` nor `Backup Info` - a tab under a title the registry no longer
@@ -135,8 +146,7 @@ cell - an entry tab's credit and tag cells name `Person`, `Studio`,
 `Publisher` and `System Options`, and the Character tab's tag cells `System
 Options`. `tests/api/test_sheet_restore_order.py` holds the declarations to
 the models: every foreign key onto another tab's table is declared, nothing
-else is except those cell links and a casting's FK-less `(media_type,
-entry_id)` pair, every declared parent restores first, and every column a
+else is except those cell links, every declared parent restores first, and every column a
 link names is one Backup writes. The one foreign key left undeclared is
 `collection.cover_franchise_id`, which points forward (collection and
 franchise cite each other). The area Pull reads the same declarations
@@ -477,6 +487,10 @@ skipped and named in `unresolved_refs`, and an empty order is skipped.
 here are skipped and named in `unresolved_refs`
 (`_missing_relation_endpoint`): both ends are foreign keys onto `media`, so
 writing one would roll back every relation in the tab at its commit.
+**`Character Casting`** and **`Character Casting Voice`** rows whose
+`(media_type, entry_id)` names no media entry here are skipped and named in
+`unresolved_refs` the same way (`_missing_cast_entry`): a cast row's pair is
+`fk_casting_media` onto `media`, and a voice's is a key onto its cast row.
 
 **The Note tab's owner columns** are every owner column of `note`, the five
 entity columns (`studio_id`, `publisher_id`, `person_id`, `character_id`,
@@ -979,21 +993,30 @@ Returns a status dict; the route streams it as the last event, `"status": "error
    - **Header filter**: keep only keys that were in the sheet's header row. Parsers emit their full key set, so without this a sheet predating a migration would null the new column on every Pull. A blank cell under a present header is kept and still means "clear this value".
    - **Image focal points** travel with their images: `cover_image_focus` on the `Media` tab (the entry parsers name it too, beside `cover_image_file`), `photo_focus` on `Person`, `Character` and `Character Casting`, `logo_focus` on `Studio` and `Publisher`. Backup writes them with no code of its own — they are table columns. Pull checks each cell against the API's rule (`coerce_image_focus`: `"X% Y%"` with whole numbers 0-100, optionally followed by a zoom or `fit`) and restores a blank or malformed cell as NULL — centred — rather than refusing the row, the way `gender` and `my_rating` fold an unknown value. See [data-model.md](../data-model.md#image-focal-points).
    - **Link columns read from the row**: for entry tabs, each credit role and tag field header (`sheet_column_for(media_type, key)`) the sheet carries is read straight from the raw row into `pending_credits` / `pending_tags`, whatever the tab's parser emits, and dropped from the payload - they are not columns on the model. A cell whose trimmed text starts with `[` and parses as a JSON list is read as one (`named_items_from_cell`): a credit's `{"name", "remark"}` objects give its names and remarks, and `replace_credits(..., remarks=...)` stores each remark on its credit. Any other cell is an older sheet's comma-joined names, split by `split_names`, and its credits are written without remarks. A header the sheet lacks leaves those links as they are; a present but empty cell (or `[]`) clears them.
-   - **An entry row needs a name.** On the twelve entry tabs, a row that would leave the entry with no name - every name cell blank after trimming, in the type's `_name_fields`, EN, CN and Alt on movie, TV show, cartoon and comic, those plus Romaji and JP on the other AniManga and game types, and KR in place of Romaji on h-comic - is skipped and reported, never stored (`_row_is_nameless`). Every entry needs at least one name ([business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)), and Pull is not lenient about it: the row is neither inserted, which the flush would refuse and so roll back the whole tab, nor allowed to blank the names of the entry already stored under its `system_id` - that entry keeps the names it has. The row is judged the way the write routes judge a write (`names_after_write`): its own cell for each name column the sheet carries, and the stored entry's value for one it does not. Backup writes every name column, so on a tab it wrote the cells decide alone; a narrow tab that carries no name column only updates the entry stored under the row's `system_id`, whose names stay, and is skipped only when no entry is stored under that id - it would be a new entry with no name. It runs before parent resolution below, so no franchise is created for a row that is not stored. The line reads `<tab>: row <n> (<system_id>) has no name; row skipped`, counts in `rows_skipped`, logs the tab `Partial`, and makes Pull All answer `warning`.
-   - **Parent resolution** (names in the sheet → UUIDs):
+   - **An entry row needs a name.** On the twelve entry tabs, a row that would leave the entry with no name - every name cell blank after trimming, in the type's `_name_fields`, EN, CN and Alt on movie, TV show, cartoon and comic, those plus Romaji and JP on the other AniManga and game types, and KR in place of Romaji on h-comic - is skipped and reported, never stored (`_row_is_nameless`). Every entry needs at least one name ([business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)), and Pull is not lenient about it: the row is neither inserted, which the flush would refuse and so roll back the whole tab, nor allowed to blank the names of the entry already stored under its `system_id` - that entry keeps the names it has. The row is judged the way the write routes judge a write (`names_after_write`): its own cell for each name column the sheet carries, and the stored entry's value for one it does not. Backup writes every name column, so on a tab it wrote the cells decide alone; a narrow tab that carries no name column only updates the entry stored under the row's `system_id`, whose names stay, and is skipped only when no entry is stored under that id - it would be a new entry with no name. It runs before parent resolution below, so no franchise is created for a row that is not stored. The line reads `<tab>: row <n> (<system_id>) has no name; row skipped`, counts in `rows_skipped`, logs the tab `Partial`, and makes Pull All answer `warning`. The Collection, Franchise and Series tabs follow the same rule over their five name columns (EN, CN, Romaji, JP, Alt): a row that would leave its group with no name is skipped and reported with the same line ([business-rules.md](../business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name)).
+   - **Parent resolution** (names in the sheet → UUIDs). One rule for
+     every group cell, the write routes' own
+     ([business-rules.md](../business-rules.md#12-hierarchy-resolution-hierarchypy)),
+     and nothing done silently: a group created because a name matched none
+     is reported in `created_entities`, and a link left empty is reported
+     in `empty_links`.
 
-     | Tab | How |
+     | Cell | How |
      |---|---|
-     | `TV Shows`, `Cartoons`, `Manga`, `Book`, `Comic`, `Movies`, `Game`, `H-Comic`, `Hentai`, `H-Game` | `resolve_*_parent_hierarchy(db, franchise, series, name_fields)` — auto-creates the franchise if missing (type `Game` for a game, `H-Comic` - labelled `h-comic` - for an h-comic, `Hentai` - labelled `hentai` - for a hentai, `H-Game` - labelled `h-game` - for an h-game), looks up the series. A name matches only a franchise of the entry's own family: an h-comic, hentai or h-game name only an `H-Comic` / `Hentai` / `H-Game` franchise, every other type's name only a franchise holding none of them |
-     | `Anime Movie` | `resolve_anime_movie_parent_hierarchy(db, franchise, name_fields)` when `franchise_id` is `None` or a string (auto-creates the franchise; no series) |
-     | any other tab with a string `franchise_id` | look up `Franchise` by en/cn/jp/alt name; **not found → row skipped and reported** |
-     | string `collection_id` | look up `Collection` by any of its five names; not found → set to `None`, row kept (collection is optional) |
-     | string `series_id` | look up `Series` by en/cn/alt name; **not found → row skipped and reported** |
+     | an entry tab's `franchise_id` (all twelve, `Anime` included) | `resolve_franchise` - a name matches only a franchise of the media entry's own family; a blank cell falls back to the media entry's own names. None matching → a franchise is created, typed for the media type (`Anime` for an anime, `Anime Movie` for an anime movie, `H-Comic` - labelled `h-comic` - for an h-comic, and so on) and reported (`<tab>: franchise 'X' created (Type)`). Two or more matching → left empty and reported |
+     | an entry tab's `series_id` | `resolve_series` within the franchise just resolved (on a tab without a franchise cell, the stored media entry's). A name matching none → a series is created under the franchise, named from the row's own names as a new franchise is (the text alone when the row carries none), and reported (`<tab>: series 'Name' created for 'text'`); two or more, a series id of another franchise, or no franchise → left empty and reported. `Anime Movie` has no series |
+     | the `Series` tab's `franchise_id` | a uuid passes through; a name matching exactly one franchise is used; blank, unknown or matching two or more → the series restores **without a franchise**, reported, and none is created |
+     | any other tab's string `franchise_id` | exactly one franchise by en/cn/jp/alt name; none or several → **row skipped and reported** |
+     | string `collection_id` | exactly one `Collection` by any of its five names; none or several → set to `None`, row kept and reported (collection is optional) |
+     | any other tab's string `series_id` | exactly one `Series` by en/cn/alt name; none or several → **row skipped and reported** |
 
-     The three lookups above go through `find_by_names` (`hierarchy.py`), as the resolvers do: exact and case-insensitive, with an `*_alt` column matching on any one of its comma-separated fragments - never on its whole value.
+     Every lookup goes through `find_all_by_names` (`hierarchy.py`): exact and case-insensitive, with an `*_alt` column matching on any one of its comma-separated fragments - never on its whole value.
 
-   - **Every skipped row is reported.** A row Pull cannot store is skipped rather than allowed to fail the tab's single commit, and named in the tab's `unresolved_refs`: an entry row with no name, an unknown user, role or entry, a franchise or series name that matches nothing, a cited uuid no parent tab translates (`DERIVED_IDENTITY_PARENTS`), and a `Media Source` option `(category, value)` this database lacks. A tab that skipped any logs its row `Partial`, with the lines in `error_message`.
+     Two checks guard what a row stores. A `Franchise` row whose type names anything outside the twelve franchise types (`check_franchise_types`; the retired `ACG` is allowed and split after the entries) is skipped and reported; a blank type restores untyped, listed by the Control Center's Franchises Without a Type check. A `Series` row sharing a name with another series of its franchise (`series_name_clash`) is skipped and reported.
+
+   - **Every skipped row is reported.** A row Pull cannot store is skipped rather than allowed to fail the tab's single commit, and named in the tab's `unresolved_refs`: an entry row with no name, an unknown user, role or entry, a franchise or series name on a non-entry tab that matches none or several, a franchise typed outside the twelve, a series sharing a name in its franchise, a cited uuid no parent tab translates (`DERIVED_IDENTITY_PARENTS`), and a `Media Source` option `(category, value)` this database lacks. A tab that skipped any logs its row `Partial`, with the lines in `error_message`.
    - **Primary key field**: the tab's model's own primary-key column (`_primary_key_column`) - `id` for the autoincrement integer tabs (`System Configs`, `Person Role`, `Publisher Scope`, `System Option Scope`, `System Option Usage`, `System Option Alias`, `Source Value`) and for `Users` (`users.id` is a uuid, but it is spelled `id`), `system_id` for everything else - except `Seasonal`, whose key is `(user_id, seasonal)` and whose rows are matched on `seasonal`. On a tab whose integer id is minted per database (`DERIVED_IDENTITY_MINTED_PK`) the sheet's id is dropped and the row is matched by natural key, so a match keeps its local id and a new row takes the next one from the sequence.
+   - **A uuid unknown here** is matched by natural key on the tabs `DERIVED_IDENTITY_KEYS` names, keeping the local uuid. `System Options` matches `(category, value)` ignoring case and surrounding spaces, as `uq_system_option_value_normalised` does, so a sheet's ` netflix` updates the local `Netflix`. `Person`, `Studio` and `Publisher` match on their four names, which are not unique, so the match pairs one sheet row with one local row (`_match_name_twin`): the first local row of the same names, lowest public id first, that the sheet does not carry under its own uuid and that no earlier sheet row has taken. Two namesakes therefore stay two on either side; a sheet namesake left with no local row to pair with is inserted under its own uuid. A child tab translating a cited uuid through these tabs pairs them the same way (`_name_uuid_map`). `Game Copy` is matched by its `system_id` only: one account may hold several copies of a game on one storefront and format, so a copy under an unknown uuid is a copy of its own and is inserted.
    - **Id-less matching**: when the PK cell is blank the row is matched to an existing local row by a natural key so a re-import updates instead of duplicating:
 
      | Tab | Matched on |
@@ -1117,17 +1140,20 @@ restoring them needs admin.authz."`
 
 - the [marker](#pull-restore-from-google-sheets) could not vouch for the sheet;
 - a row did not restore (`unresolved_refs`);
+- a franchise, series or collection link was left empty and the row restored
+  without it (`empty_links`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
 
-A name a credit cell created because it matched nothing (`created_entities`)
-is reported in the result and `details_json` but is not a warning: creating
-the studio the sheet names is the restore working.
+A name a credit cell created because it matched nothing, and a franchise or
+series a group cell created the same way (`created_entities`), is reported in
+the result and `details_json` but is not a warning: creating what the sheet
+names is the restore working.
 
 | Outcome | Master log row | Last event |
 |---|---|---|
 | every tab restored, nothing to warn about | `Pull` / `Pull All` / `Success`, totals, `details_json` = `{"pulled": {tab: processed}, ...}` | `{"status": "success", "message": "Pull complete.", "tabs": [...], "details": {...}, "warnings": [], ...}` |
-| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
+| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, empty link, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "empty_links": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
 | the last Backup did not complete | `Failed` | `IncompleteBackup` raised; `{"status": "error", "message"}` |
 | one or more tabs unreadable | `Failed`, `error_message` = `"Pull All incomplete. Tabs not pulled: ..."`, `details_json` = `{"pulled": ..., "unread": ...}` | `SheetsUnavailableError` raised; `{"status": "error", "message"}` |
 | any other error | `Failed` with the message - the session is rolled back first, so a flush that failed mid-tab cannot take the audit row down with it | re-raised; `{"status": "error", "message"}` |

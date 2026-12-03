@@ -173,7 +173,7 @@ def sync_media_row(session: Session, entry) -> None:
         # or it was constructed with an explicit system_id - Pull does that -
         # which overrode the one `init` minted. In the second case a parent row
         # for that id may already exist, and adopting it is the whole point:
-        # Pull restores the Media tab BEFORE the nine entry tabs, so the parent
+        # Pull restores the Media tab BEFORE the twelve entry tabs, so the parent
         # is usually already there when the detail row arrives.
         existing = session.get(Media, entry.system_id)
         if existing is not None:
@@ -229,7 +229,7 @@ def sync_media_row(session: Session, entry) -> None:
 @event.listens_for(Session, "before_flush")
 def _sync_media_rows(session: Session, flush_context, instances):  # noqa: ARG001
     """
-    One listener for all nine types, rather than nine mapper events.
+    One listener for all twelve types, rather than twelve mapper events.
 
     before_flush, not after_insert: the parent row has to be INSERTed before
     the child, so it must be in the session as an object while there is still

@@ -9,7 +9,7 @@ import FollowedOrderPanel from "../../components/tracker/FollowedOrderPanel";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
 import { useViewScope } from "../../hooks/useViewScope";
-import { getCoverUrl, FALLBACK_SVG } from "../../utils/media";
+import { getCoverUrl, FALLBACK_SVG, getDisplayName } from "../../utils/media";
 import RelationsSection from "../../components/tracker/RelationsSection";
 import { endpoints } from "../../api/endpoints";
 import MarkReleaseButton from "../../components/tracker/MarkReleaseButton";
@@ -133,7 +133,7 @@ export default function Anime() {
 
   // The heading's title, which the browser tab shows too.
   const titleMain = anime
-    ? anime.anime_name_cn || anime.anime_name_en || anime.anime_name_roman || "Unknown"
+    ? getDisplayName(anime, "anime") || "Unknown"
     : null;
   usePageTitle(loading || error ? null : titleMain);
 
@@ -186,12 +186,10 @@ export default function Anime() {
       .join(" ") || null;
 
   const franchiseName = franchise
-    ? franchise.franchise_name_cn ||
-      franchise.franchise_name_en ||
-      franchise.franchise_name_roman
+    ? getDisplayName(franchise, "franchise", "")
     : null;
   const seriesName = series
-    ? series.series_name_cn || series.series_name_en || series.series_name_alt
+    ? getDisplayName(series, "series", "")
     : null;
 
   // The season names the JP broadcast, so its year is the JP date's.

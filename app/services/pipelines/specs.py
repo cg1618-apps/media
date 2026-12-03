@@ -117,7 +117,7 @@ from app.services.domain import (
     needs_igdb_id_lookup,
     tv_show_post_processing,
 )
-from app.services.domain.aliases import has_source_values
+from app.services.domain.aliases import needs_source_values
 from app.services.fetch_report import fetch_warning
 from app.services.integrations.anilist import (
     ANIME,
@@ -285,7 +285,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime(e)
             or has_missing_values_anilist(db, e)
-            or not has_source_values(db, e.system_id, "mal")
+            or needs_source_values(db, e.system_id, "anime", "mal")
         ),
         fill=_fill_anime,
         prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
@@ -311,7 +311,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime_movie(e)
             or has_missing_values_anilist(db, e)
-            or not has_source_values(db, e.system_id, "mal")
+            or needs_source_values(db, e.system_id, "anime-movie", "mal")
         ),
         fill=_fill_anime_movie,
         prime=lambda db, entries: prime_anilist_cache(entries, ANIME),
@@ -336,7 +336,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_imdb_id,
         fill_eligible=lambda db, e: e.imdb_id is not None and (
             has_missing_values_movie(db, e)
-            or not has_source_values(db, e.system_id, "tmdb")
+            or needs_source_values(db, e.system_id, "movie", "tmdb")
         ),
         fill=lambda db, e: autofill_movie_from_imdb(
             e, db, force_replace_ratings=False, additive_tags=False
@@ -349,7 +349,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_imdb_id,
         fill_eligible=lambda db, e: e.imdb_id is not None and (
             has_missing_values_tv_show(e)
-            or not has_source_values(db, e.system_id, "tmdb")
+            or needs_source_values(db, e.system_id, "tv-show", "tmdb")
         ),
         fill=lambda db, e: autofill_tv_show_from_imdb(
             e, db, force_replace_ratings=False, additive_tags=False
@@ -367,7 +367,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         # anything else) routed by what TMDB's Find returns.
         fill_eligible=lambda db, e: e.imdb_id is not None and (
             has_missing_values_cartoon(e)
-            or not has_source_values(db, e.system_id, "tmdb")
+            or needs_source_values(db, e.system_id, "cartoon", "tmdb")
         ),
         fill=lambda db, e: autofill_cartoon_from_imdb(
             e, db, force_replace_ratings=False, additive_tags=False
@@ -385,7 +385,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_manga(e)
             or has_missing_values_anilist(db, e)
-            or not has_source_values(db, e.system_id, "mal")
+            or needs_source_values(db, e.system_id, "manga", "mal")
         ),
         fill=_fill_manga,
         prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
@@ -420,7 +420,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                     or (e.mal_id is not None and has_missing_values_anilist(db, e))
                     or (
                         e.mal_id is not None
-                        and not has_source_values(db, e.system_id, "mal")
+                        and needs_source_values(db, e.system_id, "book", "mal")
                     )
                 )
             )
@@ -477,15 +477,15 @@ PIPELINES: dict[str, PipelineSpec] = {
         # still spends its IGDB request. That is accepted rather than gated:
         # has_missing_values_game reads columns only, and gating IGDB on it
         # would also skip the credit/tag/Steam-pair writes that legitimately
-        # still run once the columns are full. A fifth reason: IGDB's
-        # genres, themes, modes and platforms were never recorded for it
-        # (has_source_values), so the first Fill records every linked game.
+        # still run once the columns are full. A fifth reason: its four
+        # IGDB tag fields are empty and no IGDB value is recorded for it
+        # (needs_source_values), so a game without genres is asked once.
         fill_eligible=lambda db, e: (
             (
                 e.igdb_id is not None
                 and (
                     has_missing_values_game(e)
-                    or not has_source_values(db, e.system_id, "igdb")
+                    or needs_source_values(db, e.system_id, "game", "igdb")
                 )
             )
             or needs_igdb_id_lookup(e)

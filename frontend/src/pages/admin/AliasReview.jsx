@@ -25,7 +25,12 @@ import {
   useMapAlias,
   useNewOptionAlias,
 } from "../../api/mutations/useAliasReview";
-import { AliasTypePicker, orderedTypes, typesLabel } from "../../components/forms/AliasPicker";
+import {
+  AliasTypePicker,
+  aliasTypesFor,
+  orderedTypes,
+  typesLabel,
+} from "../../components/forms/AliasPicker";
 import { inputCls } from "../../components/forms/FormField";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
 import ConfirmModal from "../../components/modals/ConfirmModal";
@@ -38,6 +43,8 @@ import {
   defaultCategory,
   pendingSections,
   previewLines,
+  reviewSourcesFor,
+  SOURCE_LABELS,
 } from "../../lib/aliasReview";
 import { formatRequestDate } from "../../lib/requests";
 
@@ -53,7 +60,10 @@ function startingTypes(action, group) {
 }
 
 function ActionForm({ action, group, options, form, setForm }) {
-  const categories = categoriesForKind(group.kind);
+  const categories = categoriesForKind(group.kind, group.source);
+  // A block is per value, on any type; an alias only on the types its
+  // category is on, and a category on one type has none to choose.
+  const mediaTypes = action === "block" ? undefined : aliasTypesFor(form.category);
   const inCategory = options.filter((o) => o.category === form.category);
 
   function toggleOption(id) {
@@ -72,11 +82,38 @@ function ActionForm({ action, group, options, form, setForm }) {
             className={inputCls}
             aria-label="Category"
             value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value, optionIds: [] })}
+            onChange={(e) => {
+              const allowed = aliasTypesFor(e.target.value);
+              const sources = reviewSourcesFor(e.target.value, group.source);
+              setForm({
+                ...form,
+                category: e.target.value,
+                source: sources.includes(form.source) ? form.source : sources[0],
+                optionIds: [],
+                mediaTypes: form.mediaTypes.filter((t) => allowed.includes(t)),
+              });
+            }}
           >
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {action !== "block" && (
+        <label className="block">
+          <Eyebrow as="span">Source</Eyebrow>
+          <select
+            className={inputCls}
+            aria-label="Source"
+            value={form.source}
+            onChange={(e) => setForm({ ...form, source: e.target.value })}
+          >
+            {reviewSourcesFor(form.category, group.source).map((s) => (
+              <option key={s} value={s}>
+                {SOURCE_LABELS[s] ?? s}
               </option>
             ))}
           </select>
@@ -118,13 +155,18 @@ function ActionForm({ action, group, options, form, setForm }) {
       )}
 
       <div>
-        <Eyebrow>{action === "block" ? "Blocked on" : "Media types"}</Eyebrow>
-        <AliasTypePicker
-          types={form.mediaTypes}
-          onChange={(types) => setForm({ ...form, mediaTypes: types })}
-          label="Action media types"
-          allowEmpty={action !== "block"}
-        />
+        {(mediaTypes === undefined || mediaTypes.length > 1) && (
+          <>
+            <Eyebrow>{action === "block" ? "Blocked on" : "Media types"}</Eyebrow>
+            <AliasTypePicker
+              types={form.mediaTypes}
+              onChange={(types) => setForm({ ...form, mediaTypes: types })}
+              label="Action media types"
+              allowEmpty={action !== "block"}
+              mediaTypes={mediaTypes}
+            />
+          </>
+        )}
         {group.blocked_types.length > 0 && (
           <p className="text-xs text-text-faint mt-1">
             Blocked on {group.blocked_types.join(", ")}
@@ -218,12 +260,14 @@ export default function AliasReview() {
   const [preview, setPreview] = useState(null);
 
   function open(action, group) {
+    const category = defaultCategory(group.kind, group.media_types);
     setPreview(null);
     setActive({
       action,
       group,
       form: {
-        category: defaultCategory(group.kind, group.media_types),
+        category,
+        source: reviewSourcesFor(category, group.source)[0],
         optionIds: [],
         optionValue: group.value,
         mediaTypes: startingTypes(action, group),
@@ -237,7 +281,7 @@ export default function AliasReview() {
       return [
         mapAlias,
         {
-          source: group.source,
+          source: form.source,
           kind: group.kind,
           value: group.value,
           option_ids: form.optionIds,
@@ -250,7 +294,7 @@ export default function AliasReview() {
       return [
         newOption,
         {
-          source: group.source,
+          source: form.source,
           kind: group.kind,
           value: group.value,
           category: form.category,

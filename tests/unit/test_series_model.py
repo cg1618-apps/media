@@ -9,7 +9,7 @@ from app.models.franchise import Series
 
 
 class TestSeriesDisplayName:
-    """Fallback order mirrors Franchise: CN -> EN -> Alt -> roman -> JP."""
+    """The display order: CN -> EN -> Roman -> Alt -> JP."""
 
     def test_prefers_cn(self):
         s = Series(series_name_cn="中文", series_name_en="English")
@@ -19,13 +19,13 @@ class TestSeriesDisplayName:
         s = Series(series_name_en="English", series_name_alt="Alt")
         assert s.display_name == "English"
 
-    def test_falls_back_to_alt(self):
+    def test_falls_back_to_roman_before_alt(self):
         s = Series(series_name_alt="Alt", series_name_roman="Roman")
-        assert s.display_name == "Alt"
-
-    def test_falls_back_to_roman(self):
-        s = Series(series_name_roman="Roman", series_name_jp="日本語")
         assert s.display_name == "Roman"
+
+    def test_falls_back_to_alt_before_jp(self):
+        s = Series(series_name_alt="Alt", series_name_jp="日本語")
+        assert s.display_name == "Alt"
 
     def test_falls_back_to_jp(self):
         s = Series(series_name_jp="日本語")

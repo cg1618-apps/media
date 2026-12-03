@@ -14,6 +14,7 @@ import {
 import ComboBox from "../../components/forms/ComboBox";
 import MultiSelect from "../../components/forms/MultiSelect";
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import SourcesEditor from "../../components/forms/SourcesEditor";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryNameFields from "../../components/forms/EntryNameFields";
@@ -26,7 +27,7 @@ import {
   selectCls,
 } from "../../components/forms/FormField";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { ANIME_STUDIO_SOURCE } from "../../config/formFields/fieldMeta";
 import {
@@ -52,7 +53,7 @@ const acceptsBookFranchise = (type) =>
 
 function NumberInput({ f, u, name, label, hint, placeholder = "0" }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field markKey={name} label={label} hint={hint}>
       <input
         className={inputCls}
         type="number"
@@ -68,7 +69,7 @@ function NumberInput({ f, u, name, label, hint, placeholder = "0" }) {
 
 function SelectInput({ f, u, name, label, options }) {
   return (
-    <Field label={label}>
+    <Field markKey={name} label={label}>
       <select
         className={selectCls}
         value={f[name] ?? ""}
@@ -120,7 +121,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
   const volumes = countsVolumes(f);
 
   const progressDisplay = (
-    <Field label="Progress Display" hint="Which tracker to show on the card">
+    <Field markKey="progress_display" label="Progress Display" hint="Which tracker to show on the card">
       <select
         className={selectCls}
         value={f.progress_display ?? ""}
@@ -153,7 +154,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Reading Status">
+        <Field markKey="reading_status" label="Reading Status">
           <select
             className={selectCls}
             value={f.reading_status ?? ""}
@@ -207,7 +208,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
         <SelectInput f={f} u={u} name="region" label="Region" options={BOOK_REGIONS} />
         <SelectInput f={f} u={u} name="type" label="Type" options={BOOK_TYPES} />
         <SelectInput f={f} u={u} name="is_main" label="Is Main" options={IS_MAIN} />
-        <Field label="Version">
+        <Field markKey="version" label="Version">
           <input
             className={inputCls}
             value={f.version ?? ""}
@@ -224,17 +225,17 @@ export function BookFormBody({ f, u, sources, ownerId }) {
           label="Serialization Status"
           options={SERIALIZATION_STATUSES}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_jp"
           label="Release Date JP"
           value={f.release_date_jp}
           onChange={(v) => u("release_date_jp", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_tw"
           label="Release Date TW"
           value={f.release_date_tw}
           onChange={(v) => u("release_date_tw", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="end_date"
           label="End Date"
           value={f.end_date}
           onChange={(v) => u("end_date", v)}
@@ -253,7 +254,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Author">
+        <Field markKey="author" label="Author">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "person",
@@ -265,7 +266,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
             placeholder="Select or type author..."
           />
         </Field>
-        <Field label="Illustrator">
+        <Field markKey="illustrator" label="Illustrator">
           <MultiSelect
             options={getSourceValues(sources, {
               kind: "person",
@@ -279,7 +280,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
         </Field>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Publisher TW">
+        <Field markKey="publisher_tw" label="Publisher TW">
           <ComboBox
             items={publisherItems}
             selectedId={
@@ -295,7 +296,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
         </Field>
         {/* The studio that animated the adaptation, as on a manga: a plain
             column, offered the anime studios. */}
-        <Field label="Anime Studio">
+        <Field markKey="anime_studio" label="Anime Studio">
           <MultiSelect
             options={getSourceValues(sources, ANIME_STUDIO_SOURCE)}
             idleOptions={getIdleSourceValues(sources, ANIME_STUDIO_SOURCE)}
@@ -310,25 +311,29 @@ export function BookFormBody({ f, u, sources, ownerId }) {
           in a book), saved through PUT /api/casting/book/{id} separately
           from the entry's own payload - on Add once the entry exists. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="book"
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-        value={f.cast}
-        onChange={(v) => u("cast", v)}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="book"
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+          value={f.cast}
+          onChange={(v) => u("cast", v)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-book-open" title="Units" />
-      <BookUnitsEditor
-        items={f.units}
-        bookType={f.type}
-        onChange={(val) => u("units", val)}
-      />
+      <MarkableBlock markKey="units">
+        <BookUnitsEditor
+          items={f.units}
+          bookType={f.type}
+          onChange={(val) => u("units", val)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="MAL ID">
+        <Field markKey="mal_id" label="MAL ID">
           <input
             className={inputCls}
             type="number"
@@ -338,7 +343,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
             placeholder="12345"
           />
         </Field>
-        <Field label="MAL Link">
+        <Field markKey="mal_link" label="MAL Link">
           <input
             className={inputCls}
             type="url"
@@ -352,7 +357,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
           whenever it is set (Fill re-derives the id from it), but a stale id
           left by a cleared link can only be removed here. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Open Library ID">
+        <Field markKey="openlibrary_id" label="Open Library ID">
           <input
             className={inputCls}
             value={f.openlibrary_id ?? ""}
@@ -360,7 +365,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
             placeholder="OL5738148W"
           />
         </Field>
-        <Field label="Open Library Link">
+        <Field markKey="openlibrary_link" label="Open Library Link">
           <input
             className={inputCls}
             type="url"
@@ -370,7 +375,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
           />
         </Field>
       </div>
-      <Field label="Serialization Platform">
+      <Field markKey="serialization_platform" label="Serialization Platform">
         <MultiSelect
           options={getSourceValues(sources, {
             kind: "option",
@@ -418,7 +423,7 @@ export default function BookAddTab({
           n.book_name_jp,
           n.book_name_alt,
         ]}
-        title={(n) => n.book_name_cn || n.book_name_en}
+        title={(n) => getDisplayName(n, "book")}
         franchises={allFranchises}
         badge={(n) => n.region}
         onPick={applyBookEntryAutofill}

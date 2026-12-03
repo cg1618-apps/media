@@ -11,7 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.database import Base, get_taipei_now
 from app.models.base import NameFallbackMixin
@@ -99,16 +99,10 @@ class Hentai(Base, NameFallbackMixin):
     anidb_id = Column(Integer, nullable=True)
     anidb_link = Column(String, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.hentai_name_cn),
-            ("EN", self.hentai_name_en),
-            ("Alt", self.hentai_name_alt),
-            ("roman", self.hentai_name_roman),
-            ("JP", self.hentai_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

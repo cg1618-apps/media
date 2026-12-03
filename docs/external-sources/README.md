@@ -1,6 +1,6 @@
 # External sources
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 ## What this is for
 
@@ -8,7 +8,7 @@ The app never asks you to type metadata that a public database already knows. El
 
 **In the app**: the same coverage — every field each service writes, and whether it fills or replaces it — is served to admins at `GET /api/constants/external-apis` and rendered on the read-only **External APIs** page (`/external-apis`). That catalog lives in `app/services/integrations/catalog.py`; it is hand-authored against these pages and the autofill code, and `tests/api/test_external_api_catalog.py` guards it from drifting (media keys against `PIPELINES`, column names against the model). These pages keep the mapping rules — how MAL's `aired.string` becomes a date, how a placeholder cover is spotted — that the catalog does not carry.
 
-Thirteen fields are overwritten: `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank`, `anilist_popularity_rank`, plus games' `metacritic_score`, `hours_played` and `achievements_earned` (Steam) and `hltb_main`, `hltb_main_extra` and `hltb_completionist` (HowLongToBeat). All thirteen are overwritten by Replace only (the bulk Replace, **Autofill & update**, the Add save and **Save & Replace**); Fill writes them only when empty. The IMDb two have a further condition outside the bulk Replace: OMDb is asked only while one of them is empty, so the single Replace refreshes them only then ([TMDB and OMDb](tmdb-omdb.md#when-each-source-is-asked)). A HowLongToBeat time of 0 is "no data" and is never written, so Replace never blanks a stored time ([HowLongToBeat](howlongtobeat.md)). Everything else is fill-only, written only when the column is `None` (or, for the two progress columns, guarded further — see [Steam](steam.md)), with one conditional: an anime movie's `release_type`, written only over the `Cinema` default and never by the bulk Replace ([Tenrai](tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). A fetched `None` never blanks a real AniList score or rank, because AniList can resolve an id to a stub record with nothing in it — see [AniList](anilist.md).
+Thirteen fields are overwritten: `mal_rating`, `mal_rank`, `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank`, `anilist_popularity_rank`, plus games' `metacritic_score`, `hours_played` and `achievements_earned` (Steam) and `hltb_main`, `hltb_main_extra` and `hltb_completionist` (HowLongToBeat). All thirteen are overwritten by Replace only (the bulk Replace, **Autofill & update**, the Add save and **Save & Replace**); Fill writes them only when empty. The IMDb two have a further condition outside the bulk Replace: OMDb is asked only while one of them is empty, so the single Replace refreshes them only then ([TMDB and OMDb](tmdb-omdb.md#when-each-source-is-asked)). A HowLongToBeat time of 0 is "no data" and is never written, so Replace never blanks a stored time ([HowLongToBeat](howlongtobeat.md)). Everything else is fill-only, written only when the column is `None` (or, for the two progress columns, guarded further — see [Steam](steam.md)), with one conditional: an anime movie's `release_type`, written only over the `Cinema` default and never by the bulk Replace ([Tenrai](tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). A date short of a day (`2020`, `2020-05`) counts as empty too, but only for a fuller date that agrees with it: the source's date completes it when the year and any stored month match, and nothing ever makes a date less complete ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). A fetched `None` never blanks a real AniList score or rank, because AniList can resolve an id to a stub record with nothing in it — see [AniList](anilist.md).
 
 A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in code or tests is a stale name for the same thing, not a second client.
 
@@ -161,7 +161,8 @@ TMDB's `genres` on movie, TV show and cartoon
 ([TMDB](tmdb-omdb.md#genres--map_tmdb_source_values)), and IGDB's genres,
 themes, game modes and platforms on a game ([IGDB](igdb.md)). Each value is
 recorded against the entry (`source_value`) and resolved through
-`system_option_alias` for the entry's own type; what it resolves to is
+`system_option_alias` for the entry's own type - the source's own aliases
+first, then the All aliases, which serve every source; what it resolves to is
 tagged - only into a blank field in Fill, beside what is there in Replace -
 and a value nothing resolves is pending on the Alias Review page. The gated
 types record and tag nothing. No other source is read for these: Comic

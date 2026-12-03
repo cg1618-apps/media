@@ -2,6 +2,7 @@
 import EntryNameFields from "../../components/forms/EntryNameFields";
 import MyRatingFields from "../../components/forms/MyRatingFields";
 import { getDisplayName } from "../../utils/media";
+import { compareTitles, getSortName } from "../../lib/naming";
 import {
   Field,
   SectionHeader,
@@ -21,9 +22,7 @@ export default function CollectionModifyTab({
   const memberFranchises = (allFranchises || [])
     .filter((f) => f.collection_id === collectionId)
     .sort((a, b) =>
-      getDisplayName(a, "franchise").localeCompare(
-        getDisplayName(b, "franchise"),
-      ),
+      compareTitles(getSortName(a, "franchise"), getSortName(b, "franchise")),
     );
 
   return (

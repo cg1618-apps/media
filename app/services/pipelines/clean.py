@@ -23,8 +23,8 @@ from app.services.integrations.sheets import (
     get_all_raw_rows,
 )
 
-# The thirteen tabs in scope, in scan order: the three grouping tiers, the entry
-# spine, then the nine detail tabs.
+# The sixteen tabs in scope, in scan order: the three grouping tiers, the entry
+# spine, then the twelve detail tabs.
 #
 # Everything else in SHEET_TABS is deliberately absent (Decision 2). The
 # vocabulary and entity tabs (System Options, Person, Studio, Publisher,
@@ -249,14 +249,34 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
         model = getattr(models, model_name)
         return db.query(model).filter(model.media_id == media_id).count()
 
+    deleted = {key: count(name) for key, name in _CASCADED}
+    # Cast rows and image attachments name their entry by a (type, id) pair,
+    # not by media_id: cast rows cascade through fk_casting_media, and the
+    # attachments are deleted by the delete itself (image_release).
+    deleted["cast_rows"] = (
+        db.query(models.CharacterCasting)
+        .filter(
+            models.CharacterCasting.media_type == media_row.media_type,
+            models.CharacterCasting.entry_id == media_id,
+        )
+        .count()
+    )
+    deleted["image_attachments"] = (
+        db.query(models.ImageAttachment)
+        .filter(
+            models.ImageAttachment.owner_type == media_row.media_type,
+            models.ImageAttachment.owner_id == media_id,
+        )
+        .count()
+    )
     return {
-        "deleted": {key: count(name) for key, name in _CASCADED},
+        "deleted": deleted,
         "detached": {key: count(name) for key, name in _DETACHED},
     }
 
 
 # Tier tab -> (models attribute, column prefix). Every prefix here was read off
-# the model rather than derived from the tab name: this codebase has nine entry
+# the model rather than derived from the tab name: this codebase has twelve entry
 # prefixes and one of them is `tv_`, not `tv_show_`.
 _TIER_TABS: tuple[tuple[str, str, str], ...] = (
     ("Collection", "Collection", "collection"),
@@ -315,7 +335,7 @@ def _detail_name(detail, suffix: str):
     The detail row's name column for a given suffix, whatever its prefix is.
 
     Derived from __table__.columns rather than from a hand-written map, because
-    the nine prefixes are irregular and a map would be one more place to get
+    the twelve prefixes are irregular and a map would be one more place to get
     `tv_name_en` wrong.
     """
     if detail is None:
@@ -431,8 +451,7 @@ def scan_orphans(db) -> dict:
                     "public_id": row.public_id,
                     "media_type": None,
                     "label": tab,
-                    "display_name": getattr(row, prefix + "_name_en", None)
-                    or getattr(row, prefix + "_name_cn", None),
+                    "display_name": row.display_name or None,
                     "name_en": getattr(row, prefix + "_name_en", None),
                     "name_cn": getattr(row, prefix + "_name_cn", None),
                     "created_at": _iso(getattr(row, "created_at", None)),
@@ -515,6 +534,7 @@ def apply_clean(db, items: list[dict]) -> dict:
     """
     import json
 
+    from app.services.domain.image_release import release_media_entry_images
     from app.utils.data_control_utils import log_data_control, log_deleted_record
 
     report = scan_orphans(db)
@@ -526,6 +546,7 @@ def apply_clean(db, items: list[dict]) -> dict:
 
     per_tab: dict[str, int] = {}
     skipped: list[dict] = []
+    released = []
     deleted = 0
 
     for tab in _DELETE_ORDER:
@@ -561,11 +582,22 @@ def apply_clean(db, items: list[dict]) -> dict:
             # together.
             if entry_type:
                 log_deleted_record(db, loggable, entry_type)
+            if tab == "Media":
+                # A media entry deleted here is deleted as Delete deletes one:
+                # its image attachments and cover file go too, each only while
+                # nothing else uses it. The files go after the commit.
+                released.append(
+                    release_media_entry_images(
+                        db, row.media_type, row.system_id, row.cover_image_file
+                    )
+                )
             db.delete(row)
             deleted += 1
             per_tab[tab] = per_tab.get(tab, 0) + 1
 
     db.commit()
+    for files in released:
+        files.delete()
 
     # After the commit, because log_data_control commits on its own.
     log_data_control(

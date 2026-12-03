@@ -6,6 +6,7 @@
 // boxes on top: EntryAutofillSearch copies fields from an anime already in
 // the catalogue, the MAL search links the new entry to its MAL record.
 import CastEditor from "../../components/forms/CastEditor";
+import { MarkableBlock } from "../../components/forms/FieldMark";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import EntryNameFields from "../../components/forms/EntryNameFields";
@@ -22,7 +23,7 @@ import {
   inputCls,
   selectCls,
 } from "../../components/forms/FormField";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { WEEKDAYS } from "../../config/weekdays";
 import { broadcastTimeOptions } from "../../config/broadcastTimes";
@@ -54,8 +55,10 @@ const ROW4 = "grid grid-cols-1 md:grid-cols-4 gap-4";
  * the only difference between the two pages inside the body.
  */
 export function AnimeFormBody({ f, u, sources, ownerId }) {
+  // Season and Part are one field of the completeness table, season_part;
+  // its Does not exist mark sits on Season.
   const select = (key, label, options, text = (v) => v) => (
-    <Field label={label}>
+    <Field markKey={key === "season_num" ? "season_part" : key} label={label}>
       <select
         className={selectCls}
         aria-label={label}
@@ -72,7 +75,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const count = (key, label, attrs) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <input
         className={inputCls}
         type="number"
@@ -87,7 +90,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
     </Field>
   );
   const tags = (key, label, source, placeholder, attrs) => (
-    <Field label={label}>
+    <Field markKey={key} label={label}>
       <MultiSelect
         options={getSourceValues(sources, source)}
         value={f[key]}
@@ -107,7 +110,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-chart-bar" title="My Tracker" />
       <div className={ROW2}>
-        <Field label="Watching Status">
+        <Field markKey="watching_status" label="Watching Status">
           <select
             className={selectCls}
             aria-label="Watching Status"
@@ -122,7 +125,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
       <div className={ROW3}>
         {count("ep_fin", "EP Finished")}
         {count("ep_total", "EP Total")}
-        <Field label="Paused at">
+        <Field markKey="time_fin" label="Paused at">
           <input
             className={inputCls}
             type="text"
@@ -150,7 +153,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
         {select("is_main", "Main / Spinoff", IS_MAIN)}
         {/* ANIME_ORIGINAL_OR_REMAKE has no blank: the column is never
             empty, and an anime that says nothing is the original. */}
-        <Field label="Original / Remake">
+        <Field markKey="original_or_remake" label="Original / Remake">
           <select
             className={selectCls}
             aria-label="Original / Remake"
@@ -169,7 +172,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
       </div>
       <div className={ROW3}>
         {/* Text: specials are numbered 17.5A, 17.5B. */}
-        <Field label="EP Special">
+        <Field markKey="ep_special" label="EP Special">
           <input
             className={inputCls}
             type="text"
@@ -189,12 +192,12 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
       {/* The season belongs to the JP broadcast; its year is the JP date's. */}
       <div className={ROW3}>
         {select("release_season", "Release Season", RELEASE_SEASONS)}
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_jp"
           label="Release Date JP"
           value={f.release_date_jp}
           onChange={(v) => u("release_date_jp", v)}
         />
-        <ReleaseDateInput
+        <ReleaseDateInput markKey="release_date_tw"
           label="Release Date TW"
           value={f.release_date_tw}
           onChange={(v) => u("release_date_tw", v)}
@@ -249,18 +252,20 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
       {/* Cast: character/seiyuu/role rows, saved separately via
           PUT /api/casting/anime/{id} - never part of the entry payload. */}
       <SectionHeader icon="fa-users" title="Cast" />
-      <CastEditor
-        mediaType="anime"
-        franchiseId={f.franchise_id}
-        malLink={f.mal_link}
-        entryId={ownerId}
-        value={f.cast}
-        onChange={(rows) => u("cast", rows)}
-      />
+      <MarkableBlock markKey="cast">
+        <CastEditor
+          mediaType="anime"
+          franchiseId={f.franchise_id}
+          malLink={f.mal_link}
+          entryId={ownerId}
+          value={f.cast}
+          onChange={(rows) => u("cast", rows)}
+        />
+      </MarkableBlock>
 
       <SectionHeader icon="fa-external-link-alt" title="Links & Sources" />
       <div className={ROW2}>
-        <Field label="MAL ID">
+        <Field markKey="mal_id" label="MAL ID">
           <input
             className={inputCls}
             type="number"
@@ -270,7 +275,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
             placeholder="e.g. 5114"
           />
         </Field>
-        <Field label="MAL Link">
+        <Field markKey="mal_link" label="MAL Link">
           <input
             className={inputCls}
             type="url"
@@ -349,7 +354,7 @@ export default function AnimeAddTab({
           a.anime_name_jp,
           a.anime_name_alt,
         ]}
-        title={(a) => a.anime_name_cn || a.anime_name_en}
+        title={(a) => getDisplayName(a, "anime")}
         franchises={allFranchises}
         badge={(a) => a.airing_type}
         onPick={applyAnimeEntryAutofill}

@@ -82,14 +82,10 @@ class Movies(Base, NameFallbackMixin):
     # ever appear in it.
     type_slots = Column(JSONB, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.movie_name_cn),
-            ("EN", self.movie_name_en),
-            ("Alt", self.movie_name_alt),
-        ]
-        return self.get_fallback_name(sequence, "CN")

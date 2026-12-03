@@ -98,6 +98,22 @@ describe("AliasReview", () => {
     expect(screen.getByRole("link", { name: "Frieren" })).toHaveAttribute("href", "/anime/a1");
   });
 
+  it("maps with source All unless the value's own source is chosen", async () => {
+    renderPage();
+    const fantasy = (await screen.findAllByTestId("alias-pending-row"))[0];
+    fireEvent.click(within(fantasy).getByRole("button", { name: "Map" }));
+    const source = await screen.findByRole("combobox", { name: "Source" });
+    expect(within(source).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "All",
+      "MAL",
+    ]);
+    fireEvent.change(source, { target: { value: "mal" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][1].body).source).toBe("mal");
+  });
+
   it("previews a map before it writes, then confirms it", async () => {
     renderPage();
     const fantasy = (await screen.findAllByTestId("alias-pending-row"))[0];
@@ -108,7 +124,7 @@ describe("AliasReview", () => {
     expect(await screen.findByText("2 tags are added to 2 entries.")).toBeInTheDocument();
     expect(posts()).toHaveLength(1);
     expect(JSON.parse(posts()[0][1].body)).toEqual({
-      source: "mal",
+      source: "all",
       kind: "genre",
       value: "Fantasy",
       option_ids: ["o1"],

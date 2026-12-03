@@ -34,19 +34,8 @@ from app.models import (
     TVShows,
     User,
 )
-from app.services.domain import (
-    resolve_anime_movie_parent_hierarchy,
-    resolve_book_parent_hierarchy,
-    resolve_cartoon_parent_hierarchy,
-    resolve_comic_parent_hierarchy,
-    resolve_game_parent_hierarchy,
-    resolve_h_comic_parent_hierarchy,
-    resolve_h_game_parent_hierarchy,
-    resolve_hentai_parent_hierarchy,
-    resolve_manga_parent_hierarchy,
-    resolve_movie_parent_hierarchy,
-    resolve_tv_show_parent_hierarchy,
-)
+from app.models.group_names import GROUP_MODELS
+from app.registry import MEDIA_REGISTRY
 from app.services.domain.aliases import replace_alias_types
 from app.services.domain.character_tags import (
     character_tag_sheet_headers,
@@ -76,7 +65,21 @@ from app.services.domain.h_comic import (
     enforce_h_comic_invariants,
     normalize_group_order,
 )
-from app.services.domain.hierarchy import find_by_names, split_acg_franchise_types
+from app.services.domain.hierarchy import (
+    FRANCHISE_NAME_COLUMNS,
+    FRANCHISE_TYPE_VALUES,
+    RETIRED_ACG_TYPE,
+    SERIES_ALL_NAME_FIELDS,
+    SERIES_NAME_COLUMNS,
+    HierarchyError,
+    PullLinks,
+    check_franchise_types,
+    find_all_by_names,
+    resolve_franchise,
+    resolve_series,
+    series_name_clash,
+    split_acg_franchise_types,
+)
 from app.services.domain.highlight_group_order import GROUP_ORDER_TYPES
 from app.services.domain.label_tags import LABEL_FIELD_TYPES, reconcile_label_tags
 from app.services.domain.legacy_personal import (
@@ -161,6 +164,26 @@ _FINDERS = {
 # apply step below: a tab absent here has no link columns to restore.
 MEDIA_TYPE_FOR_TAB = _MEDIA_TYPE_FOR_TAB
 
+# Each media type's registry spec, for the entry's name columns the franchise
+# lookup reads and whether the type has a series.
+_SPEC_FOR_MEDIA_TYPE = {spec.owner_type: spec for spec in MEDIA_REGISTRY.values()}
+
+# A Pull restores a franchise typed with the retired ACG type too: it is split
+# once the entries are in (split_acg_franchise_types).
+_PULL_FRANCHISE_TYPES = FRANCHISE_TYPE_VALUES | {RETIRED_ACG_TYPE}
+
+
+def _stored_franchise_id(db: Session, payload: dict):
+    """The franchise of the entry stored under the row's system_id, for a
+    narrow tab that carries a series cell but no franchise cell."""
+    try:
+        system_id = uuid.UUID(str(payload.get("system_id")))
+    except ValueError:
+        return None
+    return (
+        db.query(Media.franchise_id).filter(Media.system_id == system_id).scalar()
+    )
+
 
 # Tabs after which the h-comic variant rule is re-established (see
 # app/services/domain/h_comic.py): every tab that writes an h-comic row or a
@@ -220,10 +243,11 @@ TABS_IN_ORDER = TAB_NAMES
 # a sheet backed up from one of them is full of uuids the other has never seen.
 #
 # Resolving such a row by system_id alone misses every time, and the INSERT
-# that follows collides with the UNIQUE constraint the same logical row already
-# occupies - which rolls back the whole tab. So for these tabs the sheet's uuid
-# is only a hint; what actually identifies the row across databases is the
-# natural key its UNIQUE constraint already names. Same reasoning, and the same
+# that follows either collides with the unique constraint the same logical row
+# already occupies - which rolls back the whole tab - or, where nothing is
+# unique (person, studio and publisher names), quietly adds a second copy. So
+# for these tabs the sheet's uuid is only a hint; what actually identifies the
+# row across databases is its natural key. Same reasoning, and the same
 # keep-the-local-uuid handling, as the Note one-row block further down.
 # ---------------------------------------------------------------------------
 
@@ -237,12 +261,13 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
     # merely unknown, so trying it first is free and correctly follows a
     # username RENAMED in the sheet to the row that already holds it.
     "Users": ("username",),  # users.username is UNIQUE
-    "System Options": ("category", "value"),  # uq_system_option_value
-    "Person": ("name_en", "name_cn", "name_jp", "name_alt"),  # uq_person_name
-    "Studio": ("name_en", "name_cn", "name_jp", "name_alt"),  # uq_studio_name
-    "Publisher": (
-        "name_en", "name_cn", "name_jp", "name_alt",
-    ),  # uq_publisher_name
+    # uq_system_option_value_normalised; see _NORMALISED_KEY_COLUMNS
+    "System Options": ("category", "value"),
+    # Not unique: two people (studios, publishers) may share all four names,
+    # so these are matched as twins - see NAME_IDENTITY_TABS.
+    "Person": ("name_en", "name_cn", "name_jp", "name_alt"),
+    "Studio": ("name_en", "name_cn", "name_jp", "name_alt"),
+    "Publisher": ("name_en", "name_cn", "name_jp", "name_alt"),
     "System Option Scope": ("option_id", "scope"),  # uq_system_option_scope
     "System Option Usage": ("option_id", "usage"),  # uq_system_option_usage
     # A block's option_id is NULL, which the match compares as IS NULL - so a
@@ -384,14 +409,9 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "user_id",
         "media_id",
     ),  # uq_user_highlight_group_order
-    # The Steam import mints these locally, so the same purchase carries a
-    # different system_id on each machine while the natural key is identical.
-    # game_id is a real entry uuid and is the same everywhere, so no parent
-    # translation is needed - only the fallback match. user_id joined the key
-    # in Task 19 and is resolved below, not read from the sheet.
-    "Game Copy": (
-        "user_id", "game_id", "storefront", "copy_format",
-    ),  # uq_game_copy_row
+    # Game Copy is not here: one account may hold several copies of a game on
+    # one storefront and format, so a copy has no natural key and a sheet row
+    # is matched by its id only - an unknown id is a copy of its own.
     # Marks are written through the page on each machine, so the same
     # person's mark on the same node carries a different system_id here and
     # there. user_id is resolved below, as Game Copy's is, and node_id /
@@ -985,7 +1005,8 @@ def _fold_one_row_ost(payload: dict) -> None:
 
 def _row_is_nameless(db: Session, model, payload: dict) -> bool:
     """
-    True when restoring the row would leave the entry with no name
+    True when restoring the row would leave the media entry or group with
+    no name
     (display_name.is_a_name: a string, not blank once trimmed), judged as the
     write routes judge it (names_after_write): the row's cell for each name
     column the sheet carries, and the stored entry's value under the row's
@@ -1036,6 +1057,34 @@ def _missing_relation_endpoint(db: Session, payload: dict):
                 "is unknown here"
             )
     return None
+
+
+def _missing_cast_entry(db: Session, tab_name: str, payload: dict):
+    """
+    A Character Casting or Character Casting Voice row whose (media_type,
+    entry_id) names no media entry here.
+
+    A cast row's pair is a foreign key onto media(system_id, media_type)
+    (fk_casting_media), and a voice's is one onto its cast row, so such a row
+    would raise at the tab's single commit and roll back every row the sheet
+    carries. That happens to a sheet backed up from a database that still
+    held cast rows of deleted media entries, or naming a media entry the
+    other machine has and this one does not. Returns a one-line reason, or
+    None.
+    """
+    media_type = payload.get("media_type")
+    entry_id = payload.get("entry_id")
+    exists = (
+        entry_id is not None
+        and db.query(Media.system_id)
+        .filter(Media.system_id == entry_id, Media.media_type == media_type)
+        .first()
+        is not None
+    )
+    if exists:
+        return None
+    logger.warning("%s: no %s entry %s; row skipped.", tab_name, media_type, entry_id)
+    return f"{tab_name}: its media entry ({media_type}, {entry_id}) is unknown here"
 
 
 def _resolve_owner_columns(db: Session, tab_name: str, payload: dict):
@@ -1109,8 +1158,50 @@ def _match_by_natural_key(db: Session, tab_name: str, payload: dict):
 # match must too: an exact match would miss the local row, INSERT, and the
 # index would roll back the whole tab.
 _NORMALISED_KEY_COLUMNS: frozenset[tuple[str, str]] = frozenset(
-    {("System Option Alias", "value"), ("Source Value", "value")}
+    {
+        ("System Options", "value"),
+        ("System Option Alias", "value"),
+        ("Source Value", "value"),
+    }
 )
+
+
+# The derived-identity tabs whose natural key is not unique: two people,
+# studios or publishers may share all four names, here or in the sheet.
+# _match_by_natural_key would hand every namesake the same local row and so
+# fold two of them into one; these pair one sheet row with one local row
+# instead (_match_name_twin).
+NAME_IDENTITY_TABS: frozenset[str] = frozenset({"Person", "Studio", "Publisher"})
+
+
+def _match_name_twin(
+    db: Session, tab_name: str, payload: dict, sheet_ids: set, claimed: set
+):
+    """
+    The local row a sheet person, studio or publisher is a copy of under
+    another uuid, or None.
+
+    The first local row (lowest public id) holding the same four names - a
+    NULL compares as IS NULL - that the sheet does not carry under its own
+    uuid (that row is its own sheet copy's match) and that no earlier sheet
+    row has already taken. So two namesakes stay two on either side, as
+    _match_note_twin keeps two identical notes, and a sheet namesake with no
+    local row left to pair with is inserted under its own uuid.
+    """
+    key_cols = DERIVED_IDENTITY_KEYS[tab_name]
+    if any(col not in payload for col in key_cols):
+        return None
+    Model = TAB_MODELS[tab_name]
+    candidates = (
+        db.query(Model)
+        .filter(*(getattr(Model, col) == payload[col] for col in key_cols))
+        .order_by(Model.public_id, Model.system_id)
+        .all()
+    )
+    for local in candidates:
+        if local.system_id not in sheet_ids and local.system_id not in claimed:
+            return local
+    return None
 
 
 def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
@@ -1139,6 +1230,8 @@ def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
     headers, parser = matrix[0], TAB_PARSERS[parent_tab]
     if parent_tab == "Note":
         return _note_uuid_map(db, headers, matrix[1:])
+    if parent_tab in NAME_IDENTITY_TABS:
+        return _name_uuid_map(db, parent_tab, headers, matrix[1:])
     for row in matrix[1:]:
         if not row or not any(row):
             continue
@@ -1149,6 +1242,38 @@ def _foreign_uuid_map(db: Session, parent_tab: str) -> dict[str, object]:
             continue
         local = _match_by_natural_key(db, parent_tab, payload)
         if local is not None:
+            mapping[str(sheet_uuid)] = local.system_id
+    return mapping
+
+
+def _name_uuid_map(
+    db: Session, parent_tab: str, headers: list, data_rows: list
+) -> dict[str, object]:
+    """
+    {sheet uuid: local uuid} for a person, studio or publisher tab's rows
+    whose uuid this database does not hold, paired exactly as restoring the
+    tab pairs them (_match_name_twin, in sheet order). A namesake with no
+    local row left to pair with maps to nothing, so a row citing it is
+    skipped and reported rather than pointed at somebody else.
+    """
+    parser = TAB_PARSERS[parent_tab]
+    Model = TAB_MODELS[parent_tab]
+    sheet_ids = _sheet_ids(headers, data_rows)
+    claimed: set = set()
+    mapping: dict[str, object] = {}
+    for row in data_rows:
+        if not row or not any(row):
+            continue
+        raw = parse_row_to_dict(headers, row)
+        payload = {k: v for k, v in parser(raw).items() if k in raw}
+        sheet_uuid = payload.get("system_id")
+        if not sheet_uuid:
+            continue
+        if db.query(Model.system_id).filter(Model.system_id == sheet_uuid).first():
+            continue
+        local = _match_name_twin(db, parent_tab, payload, sheet_ids, claimed)
+        if local is not None:
+            claimed.add(local.system_id)
             mapping[str(sheet_uuid)] = local.system_id
     return mapping
 
@@ -1413,6 +1538,11 @@ def execute_pull_specific(
     # restore, so it is reported rather than only logged. execute_pull_all
     # folds these into the Pull All audit row.
     unresolved_refs: list[str] = []
+    # What the franchise, series and collection lookups did: each group
+    # created from a name that matched none (reported with created_entities)
+    # and each link left empty - a name matching none or several records, a
+    # series the entry's franchise cannot hold - reported as a warning.
+    links = PullLinks(tab_name)
     # Rows that had to be filed under the installation owner while there is
     # none (installation_owner_id() answered None). Counted apart from
     # rows_skipped and reported by name, so "nobody to file under" is never
@@ -1446,6 +1576,11 @@ def execute_pull_specific(
     # carries, and which local rows an earlier sheet row has already claimed.
     note_sheet_ids = _sheet_ids(headers, data_rows) if tab_name == "Note" else set()
     claimed_note_twins: set = set()
+    # The same pair for a person, studio or publisher (see _match_name_twin).
+    name_sheet_ids = (
+        _sheet_ids(headers, data_rows) if tab_name in NAME_IDENTITY_TABS else set()
+    )
+    claimed_name_twins: set = set()
 
     for row_index, row in enumerate(data_rows):
         if not row or not any(row):
@@ -1689,6 +1824,15 @@ def execute_pull_specific(
                 rows_skipped += 1
                 continue
 
+        # So is a cast row, or a voice, of a media entry this database does
+        # not hold.
+        if tab_name in ("Character Casting", "Character Casting Voice"):
+            unresolved = _missing_cast_entry(db, tab_name, clean_header_dict)
+            if unresolved is not None:
+                unresolved_refs.append(unresolved)
+                rows_skipped += 1
+                continue
+
         # Note and Meme alone carry the pre-m5b1notefks (owner_type, owner_id)
         # pair their parsers rename to _legacy_*; Quote never had one.
         if tab_name in ("Note", "Meme"):
@@ -1743,15 +1887,16 @@ def execute_pull_specific(
                 continue
             clean_header_dict["author_id"] = author_id
 
-        # A copy row belongs to whoever bought it (Task 19). The sheet holds
-        # one person's collection, so every row it restores is filed under the
+        # A copy row belongs to whoever bought it. The sheet holds one
+        # person's collection, so every row it restores is filed under the
         # installation owner (installation_owner_id - not whoever runs the
         # Pull) - and a stale user_id that a Backup did write is ignored
         # rather than trusted, because it names a uuid from whichever database
-        # wrote it. Runs before the natural-key match, which keys on user_id.
+        # wrote it.
         #
         # A Game Choice Mark is personal in the same way and restored the same
         # way: the installation owner holds every mark the sheet carries.
+        # Runs before the mark's natural-key match, which keys on user_id.
         if tab_name in ("Game Copy", "Game Choice Mark"):
             owner = installation_owner_id(db)
             if owner is None:
@@ -1771,14 +1916,17 @@ def execute_pull_specific(
         # cell clears them.
         media_type = MEDIA_TYPE_FOR_TAB.get(tab_name)
 
-        # Every entry needs at least one name, and Pull is not lenient about
-        # it: an entry-tab row that would leave its entry with no name
-        # (_row_is_nameless) is skipped and reported - never inserted (the flush would
-        # refuse it and roll back the whole tab) and never allowed to blank
-        # the names of an entry stored under its id. Checked here, before the
-        # parent hierarchy below resolves - and may create - a franchise for
-        # a row that is not going to be stored.
-        if media_type and _row_is_nameless(db, Model, clean_header_dict):
+        # Every media entry, collection, franchise and series needs at least
+        # one name, and Pull is not lenient about it: a row that would leave
+        # its record with no name (_row_is_nameless) is skipped and reported -
+        # never inserted (the flush would refuse it and roll back the whole
+        # tab) and never allowed to blank the names of a record stored under
+        # its id. Checked here, before the parent hierarchy below resolves -
+        # and may create - a franchise for a row that is not going to be
+        # stored.
+        if (media_type or Model in GROUP_MODELS) and _row_is_nameless(
+            db, Model, clean_header_dict
+        ):
             unresolved_refs.append(
                 f"{tab_name}: row {row_index + 2} "
                 f"({clean_header_dict.get('system_id') or 'no system_id'}) "
@@ -1878,178 +2026,84 @@ def execute_pull_specific(
             rows_skipped += 1
             continue
 
-        # Resolve String Foreign Keys -> Actual UUIDs
-        # TV Show uses resolve_tv_show_parent_hierarchy (auto-creates franchise, looks up series)
-        if tab_name == "TV Shows" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("tv_name_en"),
-                "cn": clean_header_dict.get("tv_name_cn"),
-                "alt": clean_header_dict.get("tv_name_alt"),
+        # Resolve the group cells -> UUIDs, by the one rule of hierarchy.py.
+        # An entry tab's franchise cell is a name in the entry's family (blank:
+        # the entry's own names), created typed for the media type when none
+        # matches; its series cell a name within that franchise, created under
+        # it when none matches. A name matching two or more records leaves the
+        # link empty, and every created group and empty link is reported
+        # (`links`). Anime movie has no series.
+        if media_type and (
+            "franchise_id" in clean_header_dict or "series_id" in clean_header_dict
+        ):
+            spec = _SPEC_FOR_MEDIA_TYPE[media_type]
+            # The row's own names: a franchise or series created for it is
+            # named from them.
+            names = {
+                key: clean_header_dict.get(column)
+                for key, column in spec.hierarchy_names.items()
             }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_tv_show_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Cartoon uses resolve_cartoon_parent_hierarchy (auto-creates franchise with type "Cartoon", looks up series)
-        elif tab_name == "Cartoons" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("cartoon_name_en"),
-                "cn": clean_header_dict.get("cartoon_name_cn"),
-                "alt": clean_header_dict.get("cartoon_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_cartoon_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Manga uses resolve_manga_parent_hierarchy (auto-creates franchise with type "Manga", looks up series)
-        elif tab_name == "Manga" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("manga_name_en"),
-                "cn": clean_header_dict.get("manga_name_cn"),
-                "roman": clean_header_dict.get("manga_name_roman"),
-                "jp": clean_header_dict.get("manga_name_jp"),
-                "alt": clean_header_dict.get("manga_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_manga_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Book uses resolve_book_parent_hierarchy (auto-creates franchise with type "Book", looks up series)
-        elif tab_name == "Book" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("book_name_en"),
-                "cn": clean_header_dict.get("book_name_cn"),
-                "roman": clean_header_dict.get("book_name_roman"),
-                "jp": clean_header_dict.get("book_name_jp"),
-                "alt": clean_header_dict.get("book_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_book_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Comic uses resolve_comic_parent_hierarchy (auto-creates franchise with type "Comic", looks up series)
-        elif tab_name == "Comic" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("comic_name_en"),
-                "cn": clean_header_dict.get("comic_name_cn"),
-                "alt": clean_header_dict.get("comic_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_comic_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Game uses resolve_game_parent_hierarchy (auto-creates franchise with
-        # type "Game", looks up series)
-        elif tab_name == "Game" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("game_name_en"),
-                "cn": clean_header_dict.get("game_name_cn"),
-                "roman": clean_header_dict.get("game_name_roman"),
-                "jp": clean_header_dict.get("game_name_jp"),
-                "alt": clean_header_dict.get("game_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_game_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # H-Comic uses resolve_h_comic_parent_hierarchy, which matches and
-        # auto-creates ONLY franchises of the restricted family (and labels them)
-        elif tab_name == "H-Comic" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("h_comic_name_en"),
-                "cn": clean_header_dict.get("h_comic_name_cn"),
-                "jp": clean_header_dict.get("h_comic_name_jp"),
-                "alt": clean_header_dict.get("h_comic_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_h_comic_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Hentai uses resolve_hentai_parent_hierarchy, which matches and
-        # auto-creates ONLY franchises of the restricted family (and labels them)
-        elif tab_name == "Hentai" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("hentai_name_en"),
-                "cn": clean_header_dict.get("hentai_name_cn"),
-                "roman": clean_header_dict.get("hentai_name_roman"),
-                "jp": clean_header_dict.get("hentai_name_jp"),
-                "alt": clean_header_dict.get("hentai_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_hentai_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # H-Game uses resolve_h_game_parent_hierarchy, which matches and
-        # auto-creates ONLY franchises of the restricted family (and labels them)
-        elif tab_name == "H-Game" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("h_game_name_en"),
-                "cn": clean_header_dict.get("h_game_name_cn"),
-                "roman": clean_header_dict.get("h_game_name_roman"),
-                "jp": clean_header_dict.get("h_game_name_jp"),
-                "alt": clean_header_dict.get("h_game_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_h_game_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Movie uses resolve_movie_parent_hierarchy (auto-creates franchise, looks up series)
-        elif tab_name == "Movies" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            sid = clean_header_dict.get("series_id")
-            name_fields = {
-                "en": clean_header_dict.get("movie_name_en"),
-                "cn": clean_header_dict.get("movie_name_cn"),
-                "alt": clean_header_dict.get("movie_name_alt"),
-            }
-            clean_header_dict["franchise_id"], clean_header_dict["series_id"] = (
-                resolve_movie_parent_hierarchy(db, fid, sid, name_fields)
-            )
-        # Anime Movie uses resolve_anime_movie_parent_hierarchy (auto-creates franchise if missing)
-        elif tab_name == "Anime Movie" and "franchise_id" in clean_header_dict:
-            fid = clean_header_dict.get("franchise_id")
-            if fid is None or isinstance(fid, str):
-                name_fields = {
-                    "en": clean_header_dict.get("anime_movie_name_en"),
-                    "cn": clean_header_dict.get("anime_movie_name_cn"),
-                    "roman": clean_header_dict.get("anime_movie_name_roman"),
-                    "jp": clean_header_dict.get("anime_movie_name_jp"),
-                    "alt": clean_header_dict.get("anime_movie_name_alt"),
-                }
-                clean_header_dict["franchise_id"] = (
-                    resolve_anime_movie_parent_hierarchy(db, fid, name_fields)
+            if "franchise_id" in clean_header_dict:
+                franchise_id = resolve_franchise(
+                    db, clean_header_dict["franchise_id"], names, media_type, links
                 )
+                clean_header_dict["franchise_id"] = franchise_id
+            else:
+                franchise_id = _stored_franchise_id(db, clean_header_dict)
+            if spec.has_series and "series_id" in clean_header_dict:
+                try:
+                    clean_header_dict["series_id"] = resolve_series(
+                        db, clean_header_dict["series_id"], franchise_id, links, names
+                    )
+                except HierarchyError as exc:
+                    links.add_empty(
+                        f"row {row_index + 2}: {exc} Series left empty"
+                    )
+                    clean_header_dict["series_id"] = None
+        elif tab_name == "Series" and "franchise_id" in clean_header_dict:
+            # A series keeps its row when its franchise cannot be found: it
+            # stays without one, listed by the Media Entries and Series Without a
+            # franchise check, and no franchise is created for it.
+            cell = clean_header_dict["franchise_id"]
+            if cell is None or (isinstance(cell, str) and not cell.strip()):
+                links.add_empty(
+                    f"row {row_index + 2}: blank franchise; series kept without one"
+                )
+                clean_header_dict["franchise_id"] = None
+            elif isinstance(cell, str):
+                found = find_all_by_names(db, Franchise, FRANCHISE_NAME_COLUMNS, [cell])
+                if len(found) == 1:
+                    clean_header_dict["franchise_id"] = found[0].system_id
+                else:
+                    links.add_empty(
+                        f"row {row_index + 2}: franchise {cell.strip()!r} "
+                        + (
+                            f"matches {len(found)} franchises"
+                            if found
+                            else "is unknown here"
+                        )
+                        + "; series kept without one"
+                    )
+                    clean_header_dict["franchise_id"] = None
         elif "franchise_id" in clean_header_dict and isinstance(
             clean_header_dict["franchise_id"], str
         ):
             fname = clean_header_dict["franchise_id"]
             if fname.strip():
-                fran = find_by_names(
-                    db,
-                    Franchise,
-                    (
-                        Franchise.franchise_name_en,
-                        Franchise.franchise_name_cn,
-                        Franchise.franchise_name_jp,
-                        Franchise.franchise_name_alt,
-                    ),
-                    [fname],
-                )
-                if fran:
-                    clean_header_dict["franchise_id"] = fran.system_id
+                found = find_all_by_names(db, Franchise, FRANCHISE_NAME_COLUMNS, [fname])
+                if len(found) == 1:
+                    clean_header_dict["franchise_id"] = found[0].system_id
                 else:
-                    logger.warning("Could not resolve franchise FK for: %s. Skipping row.", fname)
+                    problem = (
+                        f"matches {len(found)} franchises" if found else "is unknown here"
+                    )
+                    logger.warning(
+                        "Could not resolve franchise FK for: %s (%s). Skipping row.",
+                        fname,
+                        problem,
+                    )
                     unresolved_refs.append(
-                        f"{tab_name}: franchise {fname!r} is unknown here; row skipped"
+                        f"{tab_name}: franchise {fname!r} {problem}; row skipped"
                     )
                     rows_skipped += 1
                     continue
@@ -2058,9 +2112,9 @@ def execute_pull_specific(
             clean_header_dict["collection_id"], str
         ):
             cname = clean_header_dict["collection_id"].strip()
-            resolved = None
+            found = []
             if cname:
-                resolved = find_by_names(
+                found = find_all_by_names(
                     db,
                     Collection,
                     (
@@ -2072,32 +2126,41 @@ def execute_pull_specific(
                     ),
                     [cname],
                 )
-                if not resolved:
-                    logger.warning(
-                        "Could not resolve collection FK for: %s. Leaving franchise uncollected.",
-                        cname,
+                if len(found) != 1:
+                    links.add_empty(
+                        f"row {row_index + 2}: collection {cname!r} "
+                        + (
+                            f"matches {len(found)} collections"
+                            if found
+                            else "is unknown here"
+                        )
+                        + "; kept with no collection"
                     )
             # Deliberately does NOT skip the row: Collection is an optional tier,
             # so an unknown name must not drop an otherwise valid franchise.
-            clean_header_dict["collection_id"] = resolved.system_id if resolved else None
+            clean_header_dict["collection_id"] = (
+                found[0].system_id if len(found) == 1 else None
+            )
 
         if "series_id" in clean_header_dict and isinstance(
             clean_header_dict["series_id"], str
         ):
             sname = clean_header_dict["series_id"]
             if sname.strip():
-                series = find_by_names(
-                    db,
-                    Series,
-                    (Series.series_name_en, Series.series_name_cn, Series.series_name_alt),
-                    [sname],
-                )
-                if series:
-                    clean_header_dict["series_id"] = series.system_id
+                found = find_all_by_names(db, Series, SERIES_NAME_COLUMNS, [sname])
+                if len(found) == 1:
+                    clean_header_dict["series_id"] = found[0].system_id
                 else:
-                    logger.warning("Could not resolve series FK for: %s. Skipping row.", sname)
+                    problem = (
+                        f"matches {len(found)} series" if found else "is unknown here"
+                    )
+                    logger.warning(
+                        "Could not resolve series FK for: %s (%s). Skipping row.",
+                        sname,
+                        problem,
+                    )
                     unresolved_refs.append(
-                        f"{tab_name}: series {sname!r} is unknown here; row skipped"
+                        f"{tab_name}: series {sname!r} {problem}; row skipped"
                     )
                     rows_skipped += 1
                     continue
@@ -2121,7 +2184,7 @@ def execute_pull_specific(
                         db.query(SystemOption)
                         .filter(
                             SystemOption.category == category,
-                            SystemOption.value == value,
+                            SystemOption.value_matches(value),
                         )
                         .first()
                     )
@@ -2574,6 +2637,14 @@ def execute_pull_specific(
             # The sheet's id is meaningless here, including when it "matches".
             clean_header_dict.pop(pk_field, None)
             existing = _match_by_natural_key(db, tab_name, clean_header_dict)
+        elif existing is None and tab_name in NAME_IDENTITY_TABS:
+            twin = _match_name_twin(
+                db, tab_name, clean_header_dict, name_sheet_ids, claimed_name_twins
+            )
+            if twin is not None:
+                clean_header_dict.pop(pk_field, None)
+                claimed_name_twins.add(twin.system_id)
+                existing = twin
         elif existing is None and tab_name in DERIVED_IDENTITY_KEYS:
             local_row = _match_by_natural_key(db, tab_name, clean_header_dict)
             if local_row is not None:
@@ -2592,7 +2663,7 @@ def execute_pull_specific(
             # Media List tab carries them, and an entry with no list row reads
             # back as user_list.DEFAULT_STATUS anyway.
             #
-            # The seven tabs are the ones that had a status default to lose,
+            # These ten tabs are the ones that had a status default to lose,
             # unchanged. Book and Comic were never in this branch and are not
             # added here - whether they need a timestamp stamp is a separate
             # question from confining the pipelines.
@@ -2631,7 +2702,7 @@ def execute_pull_specific(
         # keeps its old headers until the next Backup overwrites them. Step 0
         # added this for the denormalised display_name it writes on purpose;
         # step 1's move of the personal columns (watching_status, my_rating,
-        # ep_fin, ...) off the nine detail models is the second wave. Which
+        # ep_fin, ...) off the detail models is the second wave. Which
         # of those headers are UNEXPECTED is decided once per tab, above -
         # see unexpected_headers.
         # An old sheet's rating / expectation / unit remark, held aside: they
@@ -2648,6 +2719,49 @@ def execute_pull_specific(
         )
 
         clean_header_dict = drop_non_columns(Model, clean_header_dict)
+
+        # A franchise's types: the twelve franchise types only, of one family
+        # (hierarchy.check_franchise_types). Blank is allowed here alone - the
+        # row restores untyped and shows in the Franchises without a type
+        # check - and so is the retired ACG type, split after the entries.
+        if tab_name == "Franchise" and "franchise_type" in clean_header_dict:
+            try:
+                check_franchise_types(
+                    clean_header_dict["franchise_type"],
+                    required=False,
+                    allowed=_PULL_FRANCHISE_TYPES,
+                )
+            except ValueError as exc:
+                unresolved_refs.append(
+                    f"Franchise: row {row_index + 2}: {exc} Row skipped"
+                )
+                rows_skipped += 1
+                continue
+
+        # A series shares no name with another series of its franchise
+        # (hierarchy.series_name_clash), judged on the row as it will be
+        # stored. Flushed first, so the series this tab restored before it
+        # count.
+        if tab_name == "Series":
+            db.flush()
+            after = {
+                field: clean_header_dict[field]
+                if field in clean_header_dict
+                else getattr(existing, field, None)
+                for field in ("franchise_id", *SERIES_ALL_NAME_FIELDS)
+            }
+            after["system_id"] = (
+                existing.system_id
+                if existing is not None
+                else clean_header_dict.get("system_id")
+            )
+            clash = series_name_clash(db, after)
+            if clash:
+                unresolved_refs.append(
+                    f"Series: row {row_index + 2}: {clash} Row skipped"
+                )
+                rows_skipped += 1
+                continue
 
         # UPSERT LOGIC
         if existing is not None:
@@ -2756,6 +2870,7 @@ def execute_pull_specific(
         if processed % 50 == 0:
             db.flush()
 
+    created_entities.extend(links.created)
     if owner_missing:
         # Named rather than folded into rows_skipped: these rows are fine and
         # will restore once an owner exists (the Users tab's
@@ -2823,7 +2938,7 @@ def execute_pull_specific(
 
     logger.info("Successfully pulled and upserted %s records from '%s'.", processed, tab_name)
     if log_action:
-        tab_warnings = unresolved_refs + credit_conflicts
+        tab_warnings = unresolved_refs + credit_conflicts + links.empty
         _log(
             db,
             "Pull",
@@ -2845,6 +2960,7 @@ def execute_pull_specific(
         "credit_conflicts": credit_conflicts,
         "created_entities": created_entities,
         "unresolved_refs": unresolved_refs,
+        "empty_links": links.empty,
     }
 
 
@@ -2904,6 +3020,7 @@ def _warning_lines(
     unresolved_refs: list[str],
     credit_conflicts: list[str],
     skipped_tabs: list[str],
+    empty_links: tuple = (),
 ) -> list[str]:
     """One line per kind of warning, counted."""
     lines = []
@@ -2913,6 +3030,11 @@ def _warning_lines(
         lines.append(
             f"{len(unresolved_refs)} unresolved reference(s); those rows did "
             "not restore"
+        )
+    if empty_links:
+        lines.append(
+            f"{len(empty_links)} franchise, series or collection link(s) left "
+            "empty; those rows restored without them"
         )
     if credit_conflicts:
         lines.append(
@@ -2946,14 +3068,16 @@ def _run_pull(
 
     Answers status "success", or "warning" - "completed with warnings" -
     when the marker could not vouch for the sheet, a row did not restore
-    (unresolved_refs), a link was ambiguous (credit_conflicts) or a tab was
+    (unresolved_refs), a franchise, series or collection link was left empty
+    (empty_links), a link was ambiguous (credit_conflicts) or a tab was
     skipped for want of admin.authz (skipped_tabs). The log row says Success
     or Partial accordingly. A tab that could not be read, or any other error,
     fails the run: the row says Failed and the error is raised.
 
-    A name a credit cell creates because it matched nothing
-    (created_entities) is reported but is not a warning: creating a studio
-    the sheet names is the restore working.
+    A name a credit cell creates because it matched nothing, and a franchise
+    or series a group cell creates the same way (created_entities), is
+    reported but is not a warning: creating what the sheet names is the
+    restore working.
     """
     started_at = get_taipei_now()
     # The id of the row each tab logs, linked to the run's own row once it
@@ -2978,6 +3102,7 @@ def _run_pull(
     credit_conflicts: list[str] = []
     created_entities: list[str] = []
     unresolved_refs: list[str] = []
+    empty_links: list[str] = []
     skipped_tabs: list[str] = []
     # The rows each tab kept, for the area filters of the tabs after it.
     kept: dict[str, list[dict]] = {}
@@ -3017,6 +3142,7 @@ def _run_pull(
             credit_conflicts.extend(res.get("credit_conflicts", []))
             created_entities.extend(res.get("created_entities", []))
             unresolved_refs.extend(res.get("unresolved_refs", []))
+            empty_links.extend(res.get("empty_links", []))
             skipped_tabs.extend(res.get("skipped_tabs", []))
 
         # A sheet backed up before the AniManga split may still type a
@@ -3062,12 +3188,13 @@ def _run_pull(
         raise SheetsUnavailableError(summary)
 
     warnings = _warning_lines(
-        marker_warning, unresolved_refs, credit_conflicts, skipped_tabs
+        marker_warning, unresolved_refs, credit_conflicts, skipped_tabs, empty_links
     )
     details = {
         "pulled": results,
         "warnings": warnings,
         "unresolved_refs": unresolved_refs,
+        "empty_links": empty_links,
         "credit_conflicts": credit_conflicts,
         "skipped_tabs": skipped_tabs,
         "created_entities": created_entities,
@@ -3077,7 +3204,7 @@ def _run_pull(
         message = "Pull completed with warnings: " + "; ".join(warnings) + "."
         # The audit row is where the individual rows reach a human.
         error_message = "; ".join(
-            [message, *unresolved_refs, *credit_conflicts, *skipped_tabs]
+            [message, *unresolved_refs, *empty_links, *credit_conflicts, *skipped_tabs]
         )
         logger.warning(error_message)
     else:
@@ -3110,6 +3237,7 @@ def _run_pull(
         "credit_conflicts": credit_conflicts,
         "created_entities": created_entities,
         "unresolved_refs": unresolved_refs,
+        "empty_links": empty_links,
         "skipped_tabs": skipped_tabs,
     }
 

@@ -40,6 +40,7 @@ import IdentityDeleteTab from "../modify-tabs/IdentityDeleteTab";
 import RecordSummaryCard, {
   RecordSummaryOption,
 } from "../../components/info/RecordSummaryCard";
+import RecordMerge from "../../components/forms/RecordMerge";
 
 
 import { eyebrowCls } from "../../components/ui/primitives";
@@ -50,72 +51,40 @@ function getClean(str) {
 function getDisplayTitle(item, type) {
   if (type === "anime")
     return (
-      item.anime_name_cn ||
-      item.anime_name_en ||
-      item.anime_name_roman ||
-      item.anime_name_jp ||
-      "Unknown"
+      getDisplayName(item, "anime") || "Unknown"
     );
   if (type === "anime-movie")
     return (
-      item.anime_movie_name_cn ||
-      item.anime_movie_name_en ||
-      item.anime_movie_name_roman ||
-      item.anime_movie_name_jp ||
-      "Unknown"
+      getDisplayName(item, "anime-movie") || "Unknown"
     );
   if (type === "movie")
     return (
-      item.movie_name_cn ||
-      item.movie_name_en ||
-      item.movie_name_alt ||
-      "Unknown"
+      getDisplayName(item, "movie") || "Unknown"
     );
   if (type === "tv-show")
-    return item.tv_name_cn || item.tv_name_en || item.tv_name_alt || "Unknown";
+    return getDisplayName(item, "tv-show") || "Unknown";
   if (type === "cartoon")
     return (
-      item.cartoon_name_cn ||
-      item.cartoon_name_en ||
-      item.cartoon_name_alt ||
-      "Unknown"
+      getDisplayName(item, "cartoon") || "Unknown"
     );
   if (type === "manga")
     return (
-      item.manga_name_cn ||
-      item.manga_name_en ||
-      item.manga_name_roman ||
-      item.manga_name_jp ||
-      item.manga_name_alt ||
-      "Unknown"
+      getDisplayName(item, "manga") || "Unknown"
     );
   if (type === "book")
     return (
-      item.book_name_cn ||
-      item.book_name_en ||
-      item.book_name_roman ||
-      item.book_name_jp ||
-      item.book_name_alt ||
-      "Unknown"
+      getDisplayName(item, "book") || "Unknown"
     );
   if (type === "comic")
     return (
-      item.comic_name_en ||
-      item.comic_name_cn ||
-      item.comic_name_alt ||
-      "Unknown"
+      getDisplayName(item, "comic") || "Unknown"
     );
   if (type === "h-comic") return getDisplayName(item, "h-comic");
   if (type === "h-game") return getDisplayName(item, "h-game");
   if (type === "hentai") return getDisplayName(item, "hentai");
   if (type === "game")
     return (
-      item.game_name_cn ||
-      item.game_name_en ||
-      item.game_name_roman ||
-      item.game_name_jp ||
-      item.game_name_alt ||
-      "Unknown"
+      getDisplayName(item, "game") || "Unknown"
     );
   // An alias row has no name of its own; the conversion IS the identity, so
   // the modal shows the arrow rather than either half alone.
@@ -130,26 +99,15 @@ function getDisplayTitle(item, type) {
     return item.display_name || "Unknown";
   if (type === "collection")
     return (
-      item.collection_name_cn ||
-      item.collection_name_en ||
-      item.collection_name_roman ||
-      item.collection_name_jp ||
-      item.collection_name_alt ||
-      "Unknown"
+      getDisplayName(item, "collection", "Unknown")
     );
   if (type === "franchise")
     return (
-      item.franchise_name_cn ||
-      item.franchise_name_en ||
-      item.franchise_name_roman ||
-      "Unknown"
+      getDisplayName(item, "franchise", "Unknown")
     );
   if (type === "series")
     return (
-      item.series_name_cn ||
-      item.series_name_en ||
-      item.series_name_alt ||
-      "Unknown"
+      getDisplayName(item, "series", "Unknown")
     );
   return item.value || "Unknown";
 }
@@ -309,6 +267,16 @@ function TierOwnedNote() {
       Its memes, notes and orders are deleted with it.
     </div>
   );
+}
+
+// "3 media entries and 1 series", leaving out a count of 0.
+function leftWithoutFranchise(entryCount, seriesCount) {
+  const parts = [];
+  if (entryCount > 0) {
+    parts.push(`${entryCount} media ${entryCount === 1 ? "entry" : "entries"}`);
+  }
+  if (seriesCount > 0) parts.push(`${seriesCount} series`);
+  return parts.join(" and ");
 }
 
 export default function Delete() {
@@ -502,6 +470,42 @@ export default function Delete() {
     return s ? getDisplayTitle(s, "series") : "Unknown";
   }
 
+  // The Merge action under a selected media entry, collection, franchise or
+  // series (components/forms/RecordMerge.jsx). Keyed by the record, so picking
+  // another one starts the merge afresh.
+  function mergePanel(type, record, clear) {
+    return (
+      <RecordMerge
+        key={record.system_id}
+        type={type}
+        record={record}
+        items={db[type]}
+        title={(item) => getDisplayTitle(item, type)}
+        renderPicker={({ placeholder, items, onSelect }) => (
+          <SearchBox
+            placeholder={placeholder}
+            items={items}
+            type={type}
+            onSelect={onSelect}
+            renderItem={(item) => (
+              <RecordSummaryOption
+                type={type}
+                record={item}
+                title={getDisplayTitle(item, type)}
+              />
+            )}
+          />
+        )}
+        onMerged={async () => {
+          clear(null);
+          showToast("success", "Merged - the duplicate is deleted.");
+          await Promise.all([loadDb(), reloadLoaded()]);
+        }}
+        onError={(message) => showToast("error", message || "Merge failed")}
+      />
+    );
+  }
+
   // entriesIn() counts across every media type, and the modal uses those
   // counts to decide whether to offer deleting a now-orphaned franchise or
   // series. An undercount would offer to delete a franchise that still holds
@@ -602,8 +606,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge people");
       }
@@ -663,8 +666,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge characters");
       }
@@ -698,8 +700,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge publishers");
       }
@@ -730,8 +731,7 @@ export default function Delete() {
         },
       );
       if (!res.ok) {
-        // A 409 says the merge would give the survivor another record's
-        // names; the server's message says what to do about it.
+        // A refused merge carries the server's message.
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Failed to merge studios");
       }
@@ -1298,6 +1298,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("anime", selectedAnime, setSelectedAnime)}
             </div>
           )}
         </div>
@@ -1355,6 +1356,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("anime-movie", selectedAnimeMovie, setSelectedAnimeMovie)}
             </div>
           )}
         </div>
@@ -1415,6 +1417,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("movie", selectedMovie, setSelectedMovie)}
             </div>
           )}
         </div>
@@ -1475,6 +1478,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("tv-show", selectedTvShow, setSelectedTvShow)}
             </div>
           )}
         </div>
@@ -1535,6 +1539,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("cartoon", selectedCartoon, setSelectedCartoon)}
             </div>
           )}
         </div>
@@ -1595,6 +1600,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("manga", selectedManga, setSelectedManga)}
             </div>
           )}
         </div>
@@ -1658,6 +1664,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("book", selectedBook, setSelectedBook)}
             </div>
           )}
         </div>
@@ -1719,6 +1726,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("comic", selectedComic, setSelectedComic)}
             </div>
           )}
         </div>
@@ -1789,6 +1797,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("game", selectedGame, setSelectedGame)}
             </div>
           )}
         </div>
@@ -1851,6 +1860,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("h-comic", selectedHComic, setSelectedHComic)}
             </div>
           )}
         </div>
@@ -1921,6 +1931,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("h-game", selectedHGame, setSelectedHGame)}
             </div>
           )}
         </div>
@@ -1981,6 +1992,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("hentai", selectedHentai, setSelectedHentai)}
             </div>
           )}
         </div>
@@ -2039,6 +2051,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("collection", selectedCollection, setSelectedCollection)}
             </div>
           )}
         </div>
@@ -2096,6 +2109,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("franchise", selectedFranchise, setSelectedFranchise)}
             </div>
           )}
         </div>
@@ -2152,6 +2166,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("series", selectedSeries, setSelectedSeries)}
             </div>
           )}
         </div>
@@ -3073,14 +3088,15 @@ export default function Delete() {
                   </label>
                 )}
 
-              {/* Every entry belongs to a franchise; a franchise deleted
-                  without cascade is the one way an entry loses it. Say how
-                  many will, and where to find them afterwards. */}
+              {/* Every media entry and series belongs to a franchise; a
+                  franchise deleted without cascade leaves its own without
+                  one. Say how many, and where to find them afterwards. */}
               {modal.type === "franchise" &&
                 !cascadeChecked &&
-                modalMembers.entryCount > 0 && (
+                (modalMembers.entryCount > 0 ||
+                  modalMembers.series.length > 0) && (
                   <p className="text-xs text-text-muted bg-surface-2 border border-border rounded-xl p-3">
-                    {`${modalMembers.entryCount} entr${modalMembers.entryCount !== 1 ? "ies" : "y"} will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center.`}
+                    {`${leftWithoutFranchise(modalMembers.entryCount, modalMembers.series.length)} will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center.`}
                   </p>
                 )}
 

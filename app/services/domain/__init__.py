@@ -154,7 +154,6 @@ from app.services.domain.hierarchy import (
     resolve_hentai_parent_hierarchy,
     resolve_manga_parent_hierarchy,
     resolve_movie_parent_hierarchy,
-    resolve_series_parent_hierarchy,
     resolve_tv_show_parent_hierarchy,
 )
 from app.services.domain.options_extraction import (
@@ -165,7 +164,6 @@ from app.services.domain.order import (
     VALID_ORDER_MEDIA_TYPES,
     entry_exists,
     first_section_break,
-    get_entry_franchise_id,
     list_candidate_entries,
     resolve_items,
     sort_items_by_reading_order,
@@ -219,7 +217,6 @@ __all__ = [
     "replace_casting",
     "fill_character_roles",
     "CastingValidationError",
-    "resolve_series_parent_hierarchy",
     "resolve_anime_parent_hierarchy",
     "resolve_anime_movie_parent_hierarchy",
     "resolve_movie_parent_hierarchy",
@@ -316,7 +313,6 @@ __all__ = [
     "sort_items_by_reading_order",
     "list_candidate_entries",
     "entry_exists",
-    "get_entry_franchise_id",
     "derive_ep_previous_anime",
     "derive_season_1_anime",
     "derive_season_1_tv_show",

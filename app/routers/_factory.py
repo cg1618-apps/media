@@ -18,20 +18,26 @@ from app.dependencies import get_db
 from app.models.media import Media
 from app.models.user_media_list import UserMediaList
 from app.routers._patching import apply_column_patch
+from app.schemas import MergeRequest
+from app.schemas.duplicates import NameMatch, NameMatchRequest
 from app.schemas.image_focus import coerce_image_focus
+from app.services.domain.completeness import clear_filled_marks
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
+from app.services.domain.duplicates import find_name_matches
 from app.services.domain.entry_fields import attach_entry_list_fields
 from app.services.domain.game_copies import attach_own_copies
 from app.services.domain.h_comic import attach_animation_status
-from app.services.domain.hierarchy import check_entry_franchise_family
+from app.services.domain.hierarchy import HierarchyError, check_entry_franchise_family
 from app.services.domain.highlight_group_order import attach_group_orders
+from app.services.domain.image_release import release_media_entry_images
 from app.services.domain.plan_next import (
     attach_plan_flag,
     pop_plan_flag,
     set_entry_flag,
 )
+from app.services.domain.record_merge import merge_media_entries
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
@@ -46,7 +52,6 @@ from app.services.domain.user_list import (
     split_list_payload,
     write_list_payload,
 )
-from app.services.integrations.image_manager import delete_cover_image
 from app.services.rbac.enforcement import apply_entry_visibility, entry_visible
 from app.services.rbac.field_gate import gate
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog, viewer_user_id
@@ -149,11 +154,14 @@ def make_media_router(spec) -> APIRouter:
 
         A PATCH body is not validated, so an id arrives as a string; the
         resolver reads a string as a name, so a UUID string is parsed first.
+        A name is handed to the resolver, never written to the entry: the
+        media row's columns hold ids only.
         """
         links = [f for f in MEDIA_OWNED_FIELDS if spec.has_series or f != "series_id"]
         present = [f for f in links if f in payload]
         if not present:
             return
+        refs = {}
         for field in present:
             value = payload.pop(field)
             if isinstance(value, str):
@@ -161,14 +169,32 @@ def make_media_router(spec) -> APIRouter:
                     value = uuid.UUID(value)
                 except ValueError:
                     pass
-            setattr(entry, field, value)
-        _resolve_parents(db, entry)
+            refs[field] = value
+        _resolve_parents(db, entry, refs)
 
-    def _resolve_parents(db: Session, entry) -> None:
-        series_id = getattr(entry, "series_id", None) if spec.has_series else None
-        franchise_id, series_id = spec.resolve_hierarchy(
-            db, entry.franchise_id, series_id, _names(entry)
+    def _resolve_parents(db: Session, entry, refs: Optional[dict] = None) -> None:
+        """
+        The entry's franchise, then its series within that franchise
+        (hierarchy.py), from `refs` - a PATCH body's franchise_id / series_id
+        - over the entry's own. A series of another franchise, or a series
+        name the franchise cannot settle, is a 422; rolled back first, so a
+        franchise or series the resolution created goes with the refused
+        write.
+        """
+        refs = refs or {}
+        franchise_ref = refs.get("franchise_id", entry.franchise_id)
+        series_ref = (
+            refs.get("series_id", getattr(entry, "series_id", None))
+            if spec.has_series
+            else None
         )
+        try:
+            franchise_id, series_id = spec.resolve_hierarchy(
+                db, franchise_ref, series_ref, _names(entry)
+            )
+        except HierarchyError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         entry.franchise_id = franchise_id
         if spec.has_series:
             entry.series_id = series_id
@@ -355,6 +381,21 @@ def make_media_router(spec) -> APIRouter:
         entry = _get_or_404(db, entry_id, viewer)
         return _read_gates(viewer, _finish(db, entry, viewer))
 
+    @router.post("/name-matches", response_model=List[NameMatch],
+                 summary=f"{spec.label} Entries Sharing a Name")
+    def name_matches(
+        payload: NameMatchRequest,
+        db: Session = Depends(get_db),
+        admin: Viewer = Depends(require_manage_catalog),
+        viewer: Viewer = Depends(get_viewer),
+    ):
+        # The Add and Modify pages' duplicate warning: read-only, refuses
+        # nothing, and compares names alone (duplicates.find_name_matches).
+        return find_name_matches(
+            db, spec.model, spec.owner_type, payload.names, viewer,
+            exclude_id=payload.exclude_id,
+        )
+
     # ------------------------------------------------------------------
     # Protected write (admin only)
     # ------------------------------------------------------------------
@@ -440,6 +481,8 @@ def make_media_router(spec) -> APIRouter:
         _resolve_parents(db, entry)
         if spec.pre_commit_hook:
             spec.pre_commit_hook(db, entry)
+        # A value typed into a field marked Does not exist clears the mark.
+        clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
@@ -476,6 +519,7 @@ def make_media_router(spec) -> APIRouter:
             )
 
         _write_list(db, entry, personal, viewer, complete_on_total=True)
+        clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
@@ -511,6 +555,40 @@ def make_media_router(spec) -> APIRouter:
         # echoes back the caller's own row, not the first admin's.
         return _finish(db, entry, viewer)
 
+    @router.post("/{entry_id}/merge", summary=f"Merge Another {spec.label} Into This One")
+    def merge(
+        entry_id: str,
+        payload: MergeRequest,
+        db: Session = Depends(get_db),
+        admin: Viewer = Depends(require_manage_catalog),
+    ):
+        """
+        Merge media entry `source_id` into this one and delete it: the fix
+        for a duplicate. Only two media entries of one type merge. What
+        moves is app/services/domain/record_merge.py (merge_media_entries).
+        400 into itself; 404 either missing or hidden from the editor; 422
+        a media entry of another type.
+        """
+        keep = _get_or_404(db, entry_id, admin)
+        if keep.system_id == payload.source_id:
+            raise HTTPException(
+                status_code=400, detail="Cannot merge a media entry into itself."
+            )
+        source = db.get(Media, payload.source_id)
+        if source is None or not entry_visible(
+            db, admin, source.media_type, source.system_id
+        ):
+            raise HTTPException(status_code=404, detail=not_found)
+        if source.media_type != spec.owner_type:
+            raise HTTPException(
+                status_code=422,
+                detail="Only two media entries of one type merge.",
+            )
+        drop = db.get(spec.model, payload.source_id)
+        keep_id = keep.system_id
+        merge_media_entries(db, spec.model, spec.owner_type, spec.label, keep, drop)
+        return {"status": "success", "system_id": str(keep_id)}
+
     @router.delete("/{entry_id}", summary=f"Delete {spec.label}")
     def delete(
         entry_id: str,
@@ -518,20 +596,21 @@ def make_media_router(spec) -> APIRouter:
         admin: Viewer = Depends(require_manage_catalog),
     ):
         entry = _get_or_404(db, entry_id, admin)
-        if entry.cover_image_file:
-            # The resolved row's own UUID, never entry_id: that is the raw URL
-            # segment and may be a public_id, which would build a storage key
-            # no blob matches and orphan the cover silently.
-            delete_cover_image(spec.owner_type, str(entry.system_id))
+        # The resolved row's own UUID, never entry_id: that is the raw URL
+        # segment and may be a public_id, which would build a storage key no
+        # file matches and orphan the cover silently. Its attachments go, the
+        # images and files only while nothing else uses them.
+        released = release_media_entry_images(
+            db, spec.owner_type, entry.system_id, entry.cover_image_file
+        )
         log_deleted_record(db, entry, spec.label)
-        # plan_next needs no cleanup call either: fk_plan_next_media_type
-        # cascades from the media row, which the entry's own AFTER DELETE
-        # trigger removes.
-        # media_credit, media_tag and media_source need no cleanup call:
-        # each has a media_id FK that cascades from the media row, which the
+        # plan_next, media_relation, character_casting (and its voices),
+        # media_credit, media_tag and media_source need no cleanup call: each
+        # has a foreign key that cascades from the media row, which the
         # entry's own AFTER DELETE trigger removes.
         db.delete(entry)
         db.commit()
+        released.delete()
         return {"status": "success", "message": f"{spec.label} entry deleted successfully."}
 
     return router

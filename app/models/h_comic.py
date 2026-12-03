@@ -11,7 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.database import Base, get_taipei_now
 from app.models.base import NameFallbackMixin
@@ -107,16 +107,10 @@ class HComic(Base, NameFallbackMixin):
     mal_id = Column(Integer, nullable=True)
     mal_link = Column(String, nullable=True)
 
+    # The fields marked Does not exist, and only those:
+    # {"mal_link": "does_not_exist"}. NULL is none. Counted as filled by the
+    # data completeness tier (app/services/domain/completeness.py).
+    field_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.h_comic_name_cn),
-            ("EN", self.h_comic_name_en),
-            ("Alt", self.h_comic_name_alt),
-            ("JP", self.h_comic_name_jp),
-            ("KR", self.h_comic_name_kr),
-        ]
-        return self.get_fallback_name(sequence, "CN")

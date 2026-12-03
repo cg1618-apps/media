@@ -17,6 +17,8 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_group_content_labels
+from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
+from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import (
     apply_collection_visibility,
@@ -25,6 +27,7 @@ from app.services.rbac.enforcement import (
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_order import sort_name_expression
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +71,7 @@ def get_all_collections(
         )
 
     rows = (
-        query.order_by(models.Collection.collection_name_en)
+        query.order_by(sort_name_expression(models.Collection), models.Collection.system_id)
         .limit(limit)
         .offset(offset)
         .all()
@@ -106,6 +109,14 @@ def get_collection_by_id(
 # ==========================================
 
 
+def _check_names(data: dict, stored=None) -> None:
+    """422 when the write would leave the collection with no name - judged
+    on the result, `data` over the `stored` row, so a partial update may not
+    clear the last name. Checked before anything is applied."""
+    if not has_a_name_after_write(models.Collection, data, stored):
+        raise HTTPException(status_code=422, detail=group_nameless_message("collection"))
+
+
 @router.post(
     "/", response_model=schemas.CollectionResponse, summary="Create Collection"
 )
@@ -116,10 +127,12 @@ def create_collection(
     viewer: Viewer = Depends(get_viewer),
 ):
     """Creates a new Collection."""
+    # Build from the validated payload rather than field-by-field, so newly
+    # added schema fields persist automatically instead of being dropped.
+    data = payload.model_dump(exclude_unset=True)
+    # Outside the try: its blanket except turns everything into a 500.
+    _check_names(data)
     try:
-        # Build from the validated payload rather than field-by-field, so newly
-        # added schema fields persist automatically instead of being dropped.
-        data = payload.model_dump(exclude_unset=True)
         new_collection = models.Collection(
             **data,
             system_id=uuid.uuid4(),
@@ -168,6 +181,7 @@ def update_collection(
         raise HTTPException(status_code=404, detail="Collection not found.")
 
     update_data = payload.model_dump(exclude_unset=True)
+    _check_names(update_data, db_collection)
     for key, value in update_data.items():
         setattr(db_collection, key, value)
 
@@ -205,6 +219,7 @@ def patch_collection(
     ):
         raise HTTPException(status_code=404, detail="Collection not found.")
 
+    _check_names(payload, db_collection)
     apply_column_patch(db_collection, payload)
 
     db_collection.updated_at = get_taipei_now()
@@ -246,3 +261,18 @@ def delete_collection(
     db.commit()
 
     return {"status": "success", "message": "Collection deleted successfully."}
+
+
+@router.post("/{system_id}/merge", summary="Merge Another Collection Into This One")
+def merge_collection(
+    system_id: str,
+    payload: schemas.MergeRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Merge `source_id` into this collection and delete it: the fix for a
+    duplicate. What moves, and what is refused, is
+    app/services/domain/record_merge.py (merge_groups).
+    """
+    return merge_group_request(db, admin, "collection", system_id, payload.source_id)

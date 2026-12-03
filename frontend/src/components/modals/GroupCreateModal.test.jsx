@@ -90,6 +90,21 @@ describe("GroupCreateModal", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("will not confirm a franchise with no type ticked", async () => {
+    // The Series tab's franchise: no type implied, none ticked to start.
+    const user = userEvent.setup();
+    const { onConfirm } = mount({ group: { names: NAMES, types: [], lockedTypes: [] } });
+    for (const type of OFFERED) {
+      expect(screen.getByRole("checkbox", { name: type })).not.toBeChecked();
+    }
+    expect(screen.getByText("Tick at least one franchise type.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create and proceed" })).toBeDisabled();
+    // The mirror: one type ticked, and it confirms.
+    await user.click(screen.getByRole("checkbox", { name: "Manga" }));
+    await user.click(screen.getByRole("button", { name: "Create and proceed" }));
+    expect(onConfirm).toHaveBeenCalledWith({ names: NAMES, types: ["Manga"] });
+  });
+
   it("cancels without handing anything back", async () => {
     const user = userEvent.setup();
     const { onConfirm, onCancel } = mount();

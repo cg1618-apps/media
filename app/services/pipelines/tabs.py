@@ -197,7 +197,7 @@ def _media_display_name(row: Any, db: Session) -> str:
     """
     The entry's name as `media` stores it, for the human reading the sheet.
 
-    The nine entry tabs lose their cover, parents and public_id to `media` in
+    The entry tabs lose their cover, parents and public_id to `media` in
     Phase C, which makes their rows hard to identify by eye. This appends the
     one derived column that names the row. It is written on Backup and dropped
     on Pull (drop_non_columns in pull.py) - display_name is not a column of any
@@ -604,8 +604,8 @@ SHEET_TABS: tuple[SheetTab, ...] = (
     # author_id is dropped for `username`, the way the per-user tabs drop
     # user_id; Pull resolves it back (pull.py). Same for Meme and Note.
     SheetTab("Quote", models.Quote, f.parse_quote_from_sheet, **AUTHOR_BY_USERNAME, parents=(BY_USERNAME, L("media_id", "Media"))),
-    # After every media tab: a casting reaches its entry by the FK-less
-    # (media_type, entry_id) pair, so each entry must already exist.
+    # After every media tab: a casting reaches its entry by the composite
+    # (media_type, entry_id) key fk_casting_media, so each entry must exist.
     SheetTab(
         "Character Casting",
         models.CharacterCasting,

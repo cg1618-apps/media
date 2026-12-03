@@ -63,7 +63,11 @@ export default function OptionsModifyTab({
           is read-only on this form, so an option that cannot carry aliases
           never can — there is nothing to disable, only to omit. */}
       {categoryHasAliases(editingItem.category) && (
-        <AliasPicker aliases={optAliases} setAliases={setOptAliases} />
+        <AliasPicker
+          aliases={optAliases}
+          setAliases={setOptAliases}
+          category={editingItem.category}
+        />
       )}
     </>
   );

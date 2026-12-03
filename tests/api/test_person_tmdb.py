@@ -194,18 +194,17 @@ def test_a_male_person_is_written_as_male(db_session, calls):
     assert person.gender == "男"
 
 
-def test_autofill_skips_the_name_when_it_would_collide(db_session, calls, caplog):
+def test_autofill_fills_a_name_another_person_already_holds(db_session, calls):
     """The filled tuple (Kana Hanazawa (TMDB), -, 花澤香菜, -) already belongs
-    to another row, so the name is skipped - uq_person_name would refuse the
-    commit - but the gender and the photo still land."""
+    to another row. Names are not unique, so the name lands anyway, with the
+    gender and the photo; Find Duplicates lists the pair."""
     db_session.add(models.Person(name_en="Kana Hanazawa (TMDB)", name_jp="花澤香菜"))
     person = _person(db_session, name_jp="花澤香菜", imdb_id="nm2017929")
     autofill_person_from_tmdb(person, db_session)
-    assert person.name_en is None
+    assert person.name_en == "Kana Hanazawa (TMDB)"
     assert person.gender == "女"
     assert person.photo_file == f"staff/{person.system_id}.jpg"
-    assert "collide" in caplog.text
-    db_session.flush()  # and the row is still writable
+    db_session.flush()  # and the row is writable
 
 
 def test_autofill_without_an_imdb_id_fetches_nothing(db_session, calls):

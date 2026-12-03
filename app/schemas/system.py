@@ -155,7 +155,8 @@ class SystemOptionCreate(SystemOptionBase):
         there unless it failed its own validation, in which case the request is
         already rejected and this check is moot.
         """
-        from app.utils.source_fields import ALIAS_CATEGORIES, ALIAS_SOURCES
+        from app.services.domain.aliases import alias_rule_errors
+        from app.utils.source_fields import ALIAS_CATEGORIES, ALIAS_ROW_SOURCES
 
         category = (info.data or {}).get("category")
         if v and category is not None and category not in ALIAS_CATEGORIES:
@@ -164,12 +165,22 @@ class SystemOptionCreate(SystemOptionBase):
                 "Expected any of: " + ", ".join(ALIAS_CATEGORIES)
             )
 
-        unknown = [a.source for a in v if a.source not in ALIAS_SOURCES]
+        unknown = [a.source for a in v if a.source not in ALIAS_ROW_SOURCES]
         if unknown:
             raise ValueError(
                 "Not alias sources: " + ", ".join(unknown)
-                + ". Expected any of: " + ", ".join(ALIAS_SOURCES)
+                + ". Expected any of: " + ", ".join(ALIAS_ROW_SOURCES)
             )
+        # Which sources and media types the category takes: the same rule
+        # the review page's Map and New option apply.
+        if category is not None:
+            errors = [
+                message
+                for alias in v
+                for message in alias_rule_errors(category, alias.source, alias.media_types)
+            ]
+            if errors:
+                raise ValueError(" ".join(dict.fromkeys(errors)))
         kept: dict[tuple[str, str], str] = {}
         unique: list[SystemOptionAliasIO] = []
         for alias in v:

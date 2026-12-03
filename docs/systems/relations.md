@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-11-26
+Last verified: 2026-12-02
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -10,7 +10,7 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the seven media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the anime sequel chains of an Anime franchise that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the anime sequel chains of an Anime franchise that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
 
 Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
@@ -86,7 +86,7 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 | PATCH `kind` | Re-runs normalization: switching Sequel → Prequel flips the stored endpoints rather than inventing a stored `prequel` | `update_relation` |
 | PATCH `swap: true` | Trades endpoints directly, keeping the kind — the only way to turn around a kind with no second name (Adaptation, Spin-off). Swap and re-kind go through one normalization; swapping a symmetric kind is a no-op, not an error | `update_relation` |
 | Repointing | Not supported — delete and re-add | `app/schemas/media_relation.py` `MediaRelationUpdate` |
-| Delete | Row logged to the deleted-record log (`log_deleted_record(db, row, "Media Relation")`) then removed in one commit; entries untouched | `delete_relation`, `reset_scope` |
+| Delete | Row removed in one commit, not recorded in Data History; entries untouched | `delete_relation`, `reset_scope` |
 | Entry deleted | Every relation touching it goes with it, from both ends, by the two foreign keys; not written to the deleted-record log (the entry is) | `fk_media_relation_from`, `fk_media_relation_to` |
 
 ### Read rules — `relations_for_entry` in `app/services/domain/media_relation.py`
@@ -120,7 +120,7 @@ It returns `relations_created`, `franchises_seeded` and `groups_skipped_tied`, w
 
 - Candidate nodes come from `list_candidate_entries` (`app/services/domain/order.py`) for the franchise ids, or `series_ids` for a series scope. **Every in-scope entry is a node, connected or not** — you cannot drag a line from a node that is not drawn.
 - Candidates are narrowed by `filter_visible_pairs(db, viewer, …)` first; hidden entries are not nodes.
-- Rows are loaded by id at either end, then re-checked against `(type, id)` because SQL cannot express the type discriminator across seven tables.
+- Rows are loaded by id at either end, then re-checked against `(type, id)` because SQL cannot express the type discriminator across twelve tables.
 - Endpoints outside the scope become **ghost nodes** (`in_scope: false`), resolved in one batch via `resolve_entries`; `missing` is always false for a relation's endpoint (see the foreign keys above). Ghosts the viewer may not see are dropped **with every edge touching them**, so an edge label alone can never reveal a hidden entry.
 - Node key is `"{media_type}:{entry_id}"` (`_node_key`), type-qualified because each table has its own id space.
 - `anime_movie` has no `series_id`, so an anime movie only ever appears on a series graph as a ghost.
@@ -137,7 +137,7 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 | `GET /graph` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `RelationGraphResponse` `{nodes, edges}`. Node: `key, media_type, entry_id, in_scope, missing, display_name, search_names, cover_image_file, cover_image_focus, franchise_id, nav_path, type_label`. Edge: `system_id, from, to, relation_type, label, inverse_label, family, remark` (`from`/`to` are node keys). A collection's hidden member franchises are skipped | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer (`visible_scope`), worded as for a missing one |
 | `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self or duplicate; `422` malformed body |
 | `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization |
-| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), all logged to the deleted-record log, one commit. Not undoable on the page | `400` if not exactly one scope |
+| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), one commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
 | `DELETE /{system_id}` | admin | — | `{status, message}` | `404` |
 
 `DELETE /scope` is declared before `DELETE /{system_id}` on purpose: otherwise a reset would be routed as a delete of the relation with id `"scope"`.
@@ -182,7 +182,7 @@ Four handles in two groups: left/right = `timeline` (sequel/prequel only), top/b
 | Missing node | Endpoint whose row is gone: red border/background with a `fa-link-slash` icon (`components/relations/RelationNode.jsx`). Defensive only — the foreign keys keep a stored relation from naming a deleted entry |
 | Undo | `undoLast` replays the inverse request recorded for the last write (see below); a failure drops the entry |
 | Tidy | Clears `positionsRef` and refetches, so `layoutGraph` recomputes everything from scratch |
-| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone — recovery is the deleted-record log |
+| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone; there is no recovery |
 | Fullscreen | Class swap on the wrapper |
 | Dark mode | `colorMode={theme}` on `<ReactFlow>` from `useThemeOrLight()` (`contexts/ThemeContext`) |
 

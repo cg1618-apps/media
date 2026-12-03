@@ -30,7 +30,15 @@ from app.database import get_taipei_now
 from app.services.domain.credits import replace_tags, tag_values
 from app.services.rbac.gated_types import gated_types
 from app.utils.credit_roles import TAG_FIELDS
-from app.utils.source_fields import ALIAS_CATEGORIES, alias_categories_for_kind
+from app.utils.media_resolver import MEDIA_TYPE_KEYS
+from app.utils.source_fields import (
+    ALIAS_CATEGORIES,
+    ALIAS_CATEGORY_SOURCES,
+    ALL_SOURCE,
+    GAME_SOURCE_VALUE_FILL_CATEGORIES,
+    SOURCE_VALUE_FILL_CATEGORIES,
+    alias_categories_for_kind,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +60,50 @@ def alias_fields(media_type: str) -> dict[str, str]:
         if spec.category in ALIAS_CATEGORIES and media_type in spec.media_types:
             out.setdefault(spec.category, spec.key)
     return out
+
+
+def alias_media_types(category: str) -> tuple[str, ...]:
+    """
+    The media types an alias of `category` may be limited to: every ungated
+    type with a field of that category, in key order. Genre Main and Genre
+    Sub are on every ungated type but game, Label on all of them, and the
+    four game categories on game alone - so a game category's alias has no
+    type to choose.
+    """
+    gated = gated_types()
+    return tuple(
+        t
+        for t in MEDIA_TYPE_KEYS
+        if t not in gated
+        and any(
+            spec.category == category and t in spec.media_types
+            for spec in TAG_FIELDS.values()
+        )
+    )
+
+
+def alias_rule_errors(category: str, source: str, media_types) -> list[str]:
+    """
+    Why an alias of `source` limited to `media_types` may not sit on an
+    option of `category` - empty when it may. The sources each category
+    takes are ALIAS_CATEGORY_SOURCES; the types it may be limited to are
+    alias_media_types (none is always allowed: every type the category is
+    on). Every alias write - the option form and the review page - asks this
+    and answers a refusal with a 422.
+    """
+    errors = []
+    sources = ALIAS_CATEGORY_SOURCES.get(category)
+    if sources is not None and source not in sources:
+        errors.append(
+            f"{category} aliases take the sources {', '.join(sources)}; not {source}."
+        )
+    allowed = alias_media_types(category)
+    wrong = [t for t in media_types or () if t not in allowed]
+    if wrong:
+        errors.append(
+            f"{category} aliases cover only {', '.join(allowed)}; not {', '.join(wrong)}."
+        )
+    return errors
 
 
 def records_source_values(media_type: str) -> bool:
@@ -82,7 +134,8 @@ class Resolution:
 def aliases_named(
     db: Session, source: str, value: str
 ) -> list[models.SystemOptionAlias]:
-    """Every alias row of `source` naming `value`, mapped and blocked."""
+    """Every alias row of `source` or of All naming `value`, mapped and
+    blocked - what resolve_rows chooses between."""
     return (
         db.query(models.SystemOptionAlias)
         .options(
@@ -90,7 +143,7 @@ def aliases_named(
             selectinload(models.SystemOptionAlias.option),
         )
         .filter(
-            models.SystemOptionAlias.source == source,
+            models.SystemOptionAlias.source.in_((source, ALL_SOURCE)),
             models.SystemOptionAlias.value_matches(value),
         )
         .all()
@@ -101,18 +154,23 @@ def resolve_rows(
     rows: Iterable[models.SystemOptionAlias], kind: str, media_type: str
 ) -> Resolution:
     """
-    Resolve one value from the alias rows that name it - the pure half of
-    resolve_source_value, so the review page can resolve many values from
-    one query.
+    Resolve one value from the alias rows that name it - its source's and
+    All's - the pure half of resolve_source_value, so the review page can
+    resolve many values from one query.
 
-    A block covering the type wins outright. Otherwise every mapped row
-    covering the type contributes its option, kept only when the option's
+    The source's own rows come first: when any of them - mapped or a block -
+    covers the type, they are the whole answer, and the All rows are not
+    read. Only where the source has no row for the type do the All rows
+    apply. Of the rows that apply, a block wins outright. Otherwise every
+    mapped row contributes its option, kept only when the option's
     category is one this kind may land in (a mode only in Game Mode, a
     platform only in Game Platform, a genre or theme in any other alias
     category) and one the type has a field for.
     """
-    rows = list(rows)
-    if any(r.option_id is None and r.covers(media_type) for r in rows):
+    rows = [r for r in rows if r.covers(media_type)]
+    own = [r for r in rows if r.source != ALL_SOURCE]
+    rows = own or rows
+    if any(r.option_id is None for r in rows):
         return Resolution(blocked=True)
     allowed = set(alias_categories_for_kind(kind))
     fields = alias_fields(media_type)
@@ -120,7 +178,6 @@ def resolve_rows(
         (r.option, r)
         for r in rows
         if r.option is not None
-        and r.covers(media_type)
         and r.option.category in allowed
         and r.option.category in fields
     ]
@@ -260,9 +317,7 @@ def record_source_values(
 
 
 def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
-    """Whether any value of `source` has been recorded for the entry - what
-    makes Fill fetch an entry whose columns are otherwise complete, so the
-    first Fill after the rework records every linked entry once."""
+    """Whether any value of `source` is recorded for the media entry."""
     return (
         db.query(models.SourceValue.id)
         .filter(
@@ -272,6 +327,98 @@ def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
         .first()
         is not None
     )
+
+
+def source_value_fields(media_type: str) -> list[str]:
+    """The tag fields Fill reads before asking a source for a media entry's
+    genres: a game's four IGDB fields, every other type's Genre Main, Genre
+    Sub and Label - those of them the type has."""
+    categories = (
+        GAME_SOURCE_VALUE_FILL_CATEGORIES
+        if media_type == "game"
+        else SOURCE_VALUE_FILL_CATEGORIES
+    )
+    fields = alias_fields(media_type)
+    return [fields[c] for c in categories if c in fields]
+
+
+def needs_source_values(db: Session, media_id: UUID, media_type: str, source: str) -> bool:
+    """
+    Fill's reason to ask `source` for a media entry's genres: every field
+    source values fill is empty (source_value_fields) AND no value of the
+    source is recorded for it.
+
+    A field holding any tag - set by hand or by an alias - means the media
+    entry has its genres. A recorded value means the source has been asked
+    and something is waiting on review; once every one is mapped or blocked,
+    Fill clears them (clear_settled_source_values), and the fields decide
+    alone. So a media entry whose source returns nothing, or only blocked
+    values, is asked again on every Fill.
+    """
+    if any(tag_values(db, media_id, key) for key in source_value_fields(media_type)):
+        return False
+    return not has_source_values(db, media_id, source)
+
+
+def clear_settled_source_values(db: Session, media_type: str) -> int:
+    """
+    Delete the source values of every media entry of `media_type` none of
+    whose values is pending any more - each one mapped or blocked for its
+    type. A media entry with one pending value keeps them all. Returns how
+    many rows went.
+
+    Run by Fill before it selects (app/services/pipelines/runner.py), which
+    is the one reader the rows' presence matters to: whatever settled the
+    values - the review page, the option form, a Pull - Fill sees it at the
+    moment it decides. A value settled after its media entry was cleared
+    reaches that media entry through Replace.
+    """
+    rows = (
+        db.query(
+            models.SourceValue.id,
+            models.SourceValue.media_id,
+            models.SourceValue.source,
+            models.SourceValue.kind,
+            models.SourceValue.value,
+        )
+        .filter(models.SourceValue.media_type == media_type)
+        .all()
+    )
+    if not rows:
+        return 0
+    aliases: dict[tuple[str, str], list] = {}
+    for alias in db.query(models.SystemOptionAlias).options(
+        selectinload(models.SystemOptionAlias.types),
+        selectinload(models.SystemOptionAlias.option),
+    ):
+        aliases.setdefault((alias.source, normalise(alias.value)), []).append(alias)
+
+    pending_cache: dict[tuple[str, str, str], bool] = {}
+    ids_by_entry: dict[UUID, list[int]] = {}
+    unsettled: set[UUID] = set()
+    for row_id, media_id, source, kind, value in rows:
+        ids_by_entry.setdefault(media_id, []).append(row_id)
+        key = (source, kind, normalise(value))
+        if key not in pending_cache:
+            candidates = aliases.get((source, key[2]), []) + aliases.get(
+                (ALL_SOURCE, key[2]), []
+            )
+            pending_cache[key] = resolve_rows(candidates, kind, media_type).pending
+        if pending_cache[key]:
+            unsettled.add(media_id)
+
+    settled = [
+        row_id
+        for media_id, ids in ids_by_entry.items()
+        if media_id not in unsettled
+        for row_id in ids
+    ]
+    if settled:
+        db.query(models.SourceValue).filter(models.SourceValue.id.in_(settled)).delete(
+            synchronize_session=False
+        )
+        db.flush()
+    return len(settled)
 
 
 def sync_option_aliases(db: Session, option_id: UUID, aliases) -> None:
