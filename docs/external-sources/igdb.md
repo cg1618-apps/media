@@ -229,9 +229,11 @@ columns are not in it: they are HowLongToBeat's, under a clause of their own
 (`has_missing_values_hltb`, see [HowLongToBeat](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
 Including the genre/theme/mode tags would leave a game whose genre has no alias
 yet permanently "needs filling", re-requested on every single run. What
-selects a complete game once more is the separate clause that IGDB's values
-were never recorded for it (`has_source_values(db, id, "igdb")`), which the
-first Fill clears.
+selects a complete game once more is the separate clause that its Game Genre,
+Game Theme, Game Mode and Game Platform are all empty and no IGDB value is
+recorded for it (`needs_source_values(db, id, "game", "igdb")`). A game with a
+value pending review stays out until it is settled, and Fill then clears the
+settled values, so a game whose fields an alias filled is not asked again.
 
 `parent_game` is why IGDB was chosen over RAWG: when the parent game is already
 in the database (matched on `igdb_id`, excluding the row itself), Fill sets

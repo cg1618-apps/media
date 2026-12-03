@@ -24,9 +24,11 @@ Why:
   alias edited anywhere - the review page, the option form, a Pull - changes
   what is pending with nothing to keep in step.
 - **Values a source stops returning are kept.** A later fetch only bumps
-  `last_seen_at`. The row is the record of what the source said, and a value
-  it dropped is harmless: it tags nothing it did not tag before, and at worst
-  lingers as pending until blocked.
+  `last_seen_at`. A value it dropped is harmless: it tags nothing it did not
+  tag before, and at worst lingers as pending until blocked. What does delete
+  rows is settlement - once every value of an entry is mapped or blocked,
+  Fill clears them; why is
+  [2026-12-03-settled-source-values-are-cleared.md](2026-12-03-settled-source-values-are-cleared.md).
 
 Rejected:
 

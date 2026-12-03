@@ -213,10 +213,11 @@ under Replace (the bulk Replace, the Autofill button, the Add page's save,
 Save & Replace). A value no alias resolves is pending on the Alias Review
 page; none is stored raw.
 
-**TMDB is asked when its genres were never recorded.** Outside the bulk
-Replace, TMDB is asked only while it has an empty field to fill; an entry
-with no `tmdb` source value counts as having one (`_movie_needs_tmdb`, and
-the `has_source_values` clause in `_autofill_season_entry`). Fill also selects
-such an entry (`fill_eligible`), so the first Fill records the genres of
-every movie, TV show and cartoon with an IMDb id once, and later Fills fall
-back to the column checks.
+**TMDB is asked for a media entry without genres.** Outside the bulk
+Replace, TMDB is asked only while it has an empty field to fill; a media
+entry whose Genre Main, Genre Sub and Label are all empty and that has no
+`tmdb` source value counts as having one (`needs_source_values`, in
+`_movie_needs_tmdb` and `_autofill_season_entry`). Fill also selects such a
+media entry (`fill_eligible`), so the first Fill records the genres of every
+movie, TV show and cartoon with an IMDb id and empty genre fields; once its
+values are settled and cleared, its filled fields keep it out.

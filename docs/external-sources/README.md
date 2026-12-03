@@ -161,7 +161,8 @@ TMDB's `genres` on movie, TV show and cartoon
 ([TMDB](tmdb-omdb.md#genres--map_tmdb_source_values)), and IGDB's genres,
 themes, game modes and platforms on a game ([IGDB](igdb.md)). Each value is
 recorded against the entry (`source_value`) and resolved through
-`system_option_alias` for the entry's own type; what it resolves to is
+`system_option_alias` for the entry's own type - the source's own aliases
+first, then the All aliases, which serve every source; what it resolves to is
 tagged - only into a blank field in Fill, beside what is there in Replace -
 and a value nothing resolves is pending on the Alias Review page. The gated
 types record and tag nothing. No other source is read for these: Comic

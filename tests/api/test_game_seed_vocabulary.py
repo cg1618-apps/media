@@ -112,12 +112,14 @@ def test_game_platform_offers_the_main_platforms_then_the_specific_ones(db_sessi
 
 
 def test_one_igdb_platform_resolves_to_the_family_and_the_console(db_session):
-    from app.routers.options import resolve_option_aliases
+    from app.services.domain.aliases import resolve_source_value
 
-    found = resolve_option_aliases(db_session, "Game Platform", "igdb", "Nintendo Switch")
-    assert [o.value for o in found] == ["Nintendo", "Switch"]
-    found = resolve_option_aliases(db_session, "Game Platform", "igdb", "Xbox")
-    assert [o.value for o in found] == ["Xbox", "Original Xbox"]
+    def resolve(value):
+        found = resolve_source_value(db_session, "igdb", "platform", value, "game")
+        return [option.value for option, _ in found.hits]
+
+    assert resolve("Nintendo Switch") == ["Nintendo", "Switch"]
+    assert resolve("Xbox") == ["Xbox", "Original Xbox"]
 
 
 def test_seeding_twice_is_a_no_op(db_session):

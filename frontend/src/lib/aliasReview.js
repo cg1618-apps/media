@@ -1,7 +1,15 @@
 // The Alias Review page's pure helpers: which categories a value of each
 // kind may land in, how the pending list is grouped, and how an action's
 // preview reads in its confirm dialog.
-import { ALIAS_CATEGORIES, typesLabel } from "../components/forms/AliasPicker";
+import {
+  ALIAS_CATEGORIES,
+  ALL_SOURCE,
+  SOURCE_LABELS,
+  aliasSourcesFor,
+  typesLabel,
+} from "../components/forms/AliasPicker";
+
+export { SOURCE_LABELS };
 
 // Mirrors KIND_ONLY_CATEGORIES in app/utils/source_fields.py: a mode or a
 // platform lands in its own category and no other.
@@ -12,9 +20,25 @@ const KIND_ONLY_CATEGORIES = {
 
 const RESERVED = new Set(Object.values(KIND_ONLY_CATEGORIES).flat());
 
-/** The alias categories a source value of `kind` may be mapped into. */
-export function categoriesForKind(kind) {
-  return KIND_ONLY_CATEGORIES[kind] ?? ALIAS_CATEGORIES.filter((c) => !RESERVED.has(c));
+/**
+ * The alias categories a source value of `kind` may be mapped into; with a
+ * `source`, only those that take it (an IGDB value never lands in Genre
+ * Main, a MAL one never in a game category).
+ */
+export function categoriesForKind(kind, source) {
+  const categories =
+    KIND_ONLY_CATEGORIES[kind] ?? ALIAS_CATEGORIES.filter((c) => !RESERVED.has(c));
+  return source ? categories.filter((c) => aliasSourcesFor(c).includes(source)) : categories;
+}
+
+/**
+ * The sources a Map or New option of a `source` value may write into
+ * `category`: All first, which is the default, then the value's own source,
+ * each only where the category takes it.
+ */
+export function reviewSourcesFor(category, source) {
+  const allowed = aliasSourcesFor(category);
+  return [ALL_SOURCE, source].filter((s, i, list) => allowed.includes(s) && list.indexOf(s) === i);
 }
 
 /**
@@ -31,8 +55,6 @@ export function defaultCategory(kind, mediaTypes) {
   return "Genre Main";
 }
 
-// What each source is called on the page.
-export const SOURCE_LABELS = { mal: "MAL", tmdb: "TMDB", igdb: "IGDB" };
 
 /**
  * The pending list as sections, one per (source, kind), in the order the API

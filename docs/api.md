@@ -1748,9 +1748,16 @@ editor cannot see.
 **Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](options.md#game-platform-families-and-consoles). A body sending it back is ignored.
 
 **Validation.** `scopes` must be `MEDIA_TYPE_KEYS`, `usages` must be
-`OPTION_USAGES`, each alias `source` must be `ALIAS_SOURCES`
-(`app/utils/source_fields.py` — `igdb`, `mal`, `tmdb`) and each alias
-`media_types` entry a `MEDIA_TYPE_KEYS` key (kept once each, in key order). A
+`OPTION_USAGES`, each alias `source` must be `ALIAS_ROW_SOURCES`
+(`app/utils/source_fields.py` — `all`, `igdb`, `mal`, `tmdb`) and each alias
+`media_types` entry a `MEDIA_TYPE_KEYS` key (kept once each, in key order).
+The category narrows both (`ALIAS_CATEGORY_SOURCES`, `alias_media_types`):
+`Genre Main` and `Genre Sub` take `all`, `mal` and `tmdb` and any type but
+`game`; `Label` takes all four sources and any ungated type; `Game Genre`,
+`Game Theme`, `Game Mode` and `Game Platform` take `igdb` alone and no type
+but `game` (none is the editor's choice). Anything else is a 422 naming the
+category, what it takes and what was sent (`Genre Main aliases take the
+sources all, mal, tmdb; not igdb.`). A
 non-empty `aliases` list is rejected unless `category` is in
 `ALIAS_CATEGORIES` (`Game Genre`, `Game Theme`, `Game Mode`, `Game Platform`,
 `Genre Main`, `Genre Sub`, `Label` — the categories a source value resolves
@@ -1797,11 +1804,19 @@ the same shape: `ReviewResult` (`{source, value, kind, media_types, options:
 category, option_value, from_types, to_types, deleted}], entries, tags_added,
 tags_removed}`). `kind` is null on a block, which is per value, not per kind.
 
+`source` is any of `ALIAS_ROW_SOURCES`, `all` included. A `/map` or
+`/new-option` with `all` tags the media entries that recorded the value under
+any source, except one whose own source has an alias row or a block of the
+value covering its type; a `/block` or `/unblock` with `all` writes the
+value's All block.
+
 **Refusals** are 422 with the reason as `detail`: an unknown source, kind or
 media type (gated types are not among them); a blank value; no option or a
 missing one; an option category the kind may not land in (a `mode` only in
 Game Mode, a `platform` only in Game Platform, a `genre` or `theme` in the
-other alias categories); a category that carries no aliases; a `/new-option`
+other alias categories); a source or media type the option's category does
+not take, as the option form refuses it (`Game Genre aliases take the sources
+igdb; not mal.`); a category that carries no aliases; a `/new-option`
 value the category already holds, ignoring case; a `/map` or `/new-option`
 covering a type the value is blocked on; a `/block` with no type; an
 `/unblock` of a value that is not blocked.

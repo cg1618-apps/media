@@ -275,7 +275,8 @@ class SourceValue(Base):
     app/services/domain/aliases.py), whether or not the value resolves: a
     value no alias resolves is what "pending" means, and the Alias Review
     page is a view over these rows. A later fetch bumps last_seen_at; a value
-    the source stops returning is kept as the record of what it once said.
+    the source stops returning is kept. Once none of a media entry's values is
+    pending, Fill deletes them all (clear_settled_source_values).
 
     `value` is stored trimmed, as the source spelled it; the unique index
     compares it ignoring case, as the alias table does.

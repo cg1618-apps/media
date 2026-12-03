@@ -713,15 +713,25 @@ a field Fill or Replace fills loses its mark.
 | Character   | `mal_link, name_en, name_jp, photo_file` (`CHARACTER_FIELDS_TO_FILL`)                                                    | A non-media type. The spec additionally requires `mal_id`; `apply_extract_mal_id_character` derives it from a pasted character URL first, on Fill and on every character write. `name_cn` is absent on purpose: MAL carries no Chinese name, so listing it would leave every character permanently missing. `name_alt` is not checked either: a character missing only its nicknames is not fetched, though a fill that runs for another gap still writes them. Only the character row is checked - an identity has no MAL link to fill from. |
 | Game        | `igdb_link, release_date, cover_image_file` (`GAME_FIELDS_TO_FILL`)                                | Four clauses, ORed rather than gated together: the IGDB clause above requires `igdb_id` set; `needs_igdb_id_lookup(e)` admits an entry with a public IGDB link and no `igdb_id`, so its id can be looked up by the slug; `has_missing_values_hltb(db, e)` admits one whose HowLongToBeat row or any of `hltb_main`, `hltb_main_extra`, `hltb_completionist` is empty, that has a Latin name, and whose last search did not miss (`hltb_missed_at` is `NULL`) - the times are HowLongToBeat's, not IGDB's, so they are not in the column list; the Steam clause is separate and ignores this column list entirely — `has_missing_values_game_steam(e)` is true when `steam_appid` is set and Steam has written **nothing at all** yet (`metacritic_score`, `price_original_us` and `achievements_total` all `None`). Deliberately not folded into the column list above: a free game has no price, an obscure one no Metacritic score, and many have no achievements, so testing those individually would leave such an entry eligible forever. `steam_appid` itself is written by IGDB, not typed in or picked directly — pasting a `store.steampowered.com/app/<id>` link into `steam_link` and running `apply_extract_steam_appid` (section 2) is the only hand-typed path onto it. Refreshing columns Steam already filled is Replace's job, not Fill's — see [external-sources/README.md](external-sources/steam.md). A missing cover counts only through the IGDB clause: a game linked to Steam alone whose Steam columns are filled is not queued for its cover alone; Replace, which selects every entry with a `steam_appid`, still fetches it. |
 
-**The source-value gap.** An entry a source has never had its genres
-recorded for is also Fill-eligible, whatever its columns say: anime, anime
-movie and manga with a `mal_id`, a MAL-linked book with a `mal_id`, a movie,
-TV show or cartoon with an `imdb_id` (TMDB), and a game with an `igdb_id`,
-each while `has_source_values(db, entry.system_id, source)` finds no
-`source_value` row of that source. The first Fill records every such entry
-once and the gap closes; an entry whose source returns no genre at all
-records nothing and stays eligible. The gated types have no such clause:
-they record nothing. See [systems/aliases.md](systems/aliases.md).
+**The genre gap.** A media entry without genres is also Fill-eligible,
+whatever its columns say: anime, anime movie and manga with a `mal_id`, a
+MAL-linked book with a `mal_id`, a movie, TV show or cartoon with an `imdb_id`
+(TMDB), and a game with an `igdb_id`, each while
+`needs_source_values(db, entry.system_id, media_type, source)` holds - every
+field source values fill is empty (Genre Main, Genre Sub and Label; on a game
+Game Genre, Game Theme, Game Mode and Game Platform) **and** no `source_value`
+row of that source is recorded for it. A tag in any of those fields, set by
+hand or by an alias, keeps the media entry out; so does a recorded value still
+pending review. Fill clears a media entry's source values once every one is
+mapped or blocked (`clear_settled_source_values`, before it selects), so after
+the review the fields decide alone. The flow is two Fills: the first records
+the values and tags what already resolves, the owner settles the rest, and the
+next one clears the settled rows and skips the media entry, whose fields now
+hold its genres. A media entry whose source returns no genre, or only blocked
+ones, records nothing that stays and is asked again on every Fill - accepted.
+A value remapped or unblocked after its media entry was cleared reaches it only
+through Replace. The gated types have no such clause: they record nothing.
+See [systems/aliases.md](systems/aliases.md).
 
 **The AniList gap.** On anime, anime movie, manga and book (book's MAL branch), an entry with a `mal_id` is also Fill-eligible while `has_missing_values_anilist(db, entry)` is true: `anilist_rating`, `anilist_rank` or `anilist_popularity_rank` is `None`, or it has no AniList `reference` row in `media_source`. An unreleased entry - `airing_status` `Not Yet Aired`, `release_status` `Not Released`, `serialization_status` `未出` - is exempt from all four, as from its MAL rating and rank. An entry AniList has no record of, or no all-time rank for, is therefore picked by every Fill - accepted ([open-items.md](open-items.md)).
 

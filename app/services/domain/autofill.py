@@ -33,7 +33,7 @@ from app.models import (
     Studio,
     TVShows,
 )
-from app.services.domain.aliases import has_source_values, record_source_values
+from app.services.domain.aliases import needs_source_values, record_source_values
 from app.services.domain.anime_movie import sync_ona_release_date
 from app.services.domain.credits import (
     credit_existing,
@@ -940,8 +940,8 @@ def _autofill_season_entry(
     Type: a series gets the season's and the show's ratings, anything else
     the title's.
 
-    TMDB is also asked when its genres have never been recorded for the
-    entry, and whatever it answers has its genres - the show's, on every
+    TMDB is also asked while the entry's genre fields are empty and no TMDB
+    value is recorded for it (needs_source_values), and whatever it answers has its genres - the show's, on every
     path - recorded and tagged through the alias layer (_record_tmdb_values).
     """
     kind = path
@@ -949,7 +949,7 @@ def _autofill_season_entry(
         always_fetch
         or _any_blank(entry, _TMDB_FIELDS[path])
         or _cover_missing(entry, owner_type)
-        or (db is not None and not has_source_values(db, entry.system_id, "tmdb"))
+        or (db is not None and needs_source_values(db, entry.system_id, owner_type, "tmdb"))
     ):
         tmdb_raw = fetch_tmdb_title(entry.imdb_id)
         if tmdb_raw is not None:
@@ -978,14 +978,14 @@ def _autofill_season_entry(
 def _movie_needs_tmdb(db, movie: Movies) -> bool:
     """A TMDB-filled movie field is empty: length, US release date, director
     credit, the cover file - or the status is Not Released, which counts as
-    unfilled because TMDB's date is what moves it on - or TMDB's genres have
-    never been recorded for it (has_source_values)."""
+    unfilled because TMDB's date is what moves it on - or its genre fields
+    are empty and no TMDB value is recorded for it (needs_source_values)."""
     return (
         _any_blank(movie, ("length_min", "release_date_usa"))
         or movie.release_status in (None, "Not Released")
         or not credit_names(db, movie.system_id, "director")
         or _cover_missing(movie, "movie")
-        or (db is not None and not has_source_values(db, movie.system_id, "tmdb"))
+        or (db is not None and needs_source_values(db, movie.system_id, "movie", "tmdb"))
     )
 
 
