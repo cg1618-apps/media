@@ -1420,14 +1420,20 @@ caller (404 otherwise, as for a missing one). Never a record into itself
 (400). A media entry only into one of the same type; a franchise only into
 one of the same family (restricted = H-Comic, Hentai, H-Game; mainstream =
 every other type, and an untyped franchise), and only when the two type lists
-together hold nothing but franchise types; a series only into one of the
-same franchise. A refusal (422) changes nothing.
+together hold nothing but franchise types, and only when no series of the
+loser shares a name with a series of the survivor (any name, each Alt piece,
+ignoring case - the rule that keeps series names unique within a franchise);
+the refusal names each clashing pair, "Series 'X' (loser) and 'X' (survivor)
+share a name; merge those series first." A series only into one of the same
+franchise. A refusal (422) changes nothing.
 
 **The survivor's own fields.** Every field the survivor leaves blank is
 filled from the loser's, names included; a filled field is never
 overwritten. A media entry's franchise and series are blanks like any other,
 and the loser's series is taken only when it sits in the survivor's
-franchise. A media entry's cover comes with its focus when the survivor has
+franchise. A series' name is not filled when another series of its franchise
+already holds it; an Alt list is filled with the pieces nobody else holds.
+A media entry's cover comes with its focus when the survivor has
 none, a downloaded one renamed onto the survivor's own key.
 
 **What moves from a media entry.**

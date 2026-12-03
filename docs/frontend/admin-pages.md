@@ -1121,7 +1121,8 @@ choice graph) keeps the survivor's, and on a franchise that its types join
 the survivor's.
 Confirm sends `POST <type>/{target}/merge` with the selected record as
 `source_id` ([business-rules.md](../business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy));
-a refused merge shows the server's message, and a merge that succeeds clears
+a refused merge shows the server's message in the dialog, under the Confirm
+Merge row, and as a toast, and a merge that succeeds clears
 the selection and reloads the lists.
 
 **Person tab (Entity).** `PersonAddTab.jsx`. Two `ExternalSearchBox`es sit

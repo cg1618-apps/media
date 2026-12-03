@@ -39,6 +39,15 @@ too, so its types are both lists combined, the survivor's first. The
 same-family rule means the combined list never mixes families, and a list
 holding anything that is not a franchise type is refused rather than stored.
 
+## Series names stay unique within a franchise
+
+Group names may repeat, except that two series of one franchise never share a
+name. A franchise merge that would bring two such series together is refused,
+naming each pair, rather than merging them silently: which of the two
+survives is the editor's choice, made with a series merge first. A series
+merge simply leaves unfilled a name another series of the franchise holds,
+since the rest of the merge is still right.
+
 ## Rows that are one set per record
 
 A Needs Work mark, a book's units and a game's choice graph only make sense as

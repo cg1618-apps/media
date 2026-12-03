@@ -741,3 +741,60 @@ def test_a_cover_the_survivor_takes_is_renamed_not_deleted(
     assert key not in deleted
     db_session.expire_all()
     assert db_session.get(models.Anime, keep.system_id).cover_image_file == f"anime/{keep.system_id}.jpg"
+
+
+# ---------------------------------------------------------------------------
+# Series names stay unique within a franchise
+# ---------------------------------------------------------------------------
+
+
+def test_a_franchise_merge_whose_series_share_a_name_is_refused_with_each_pair(
+    owner_client, db_session
+):
+    keep = _franchise(db_session)
+    drop = _franchise(db_session)
+    _series(db_session, keep, series_name_en="Arc One")
+    _series(db_session, keep, series_name_en="Arc Two", series_name_alt="Second, Two")
+    moving = _series(db_session, drop, series_name_en="arc one")
+    _series(db_session, drop, series_name_cn="二", series_name_alt="TWO")
+
+    response = _merge(owner_client, "franchise", keep.system_id, drop.system_id)
+
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert "Series 'arc one' (loser) and 'Arc One' (survivor) share a name" in detail
+    assert "Series '二' (loser) and 'Arc Two' (survivor) share a name" in detail
+    db_session.expire_all()
+    assert db_session.get(models.Franchise, drop.system_id) is not None
+    assert db_session.get(models.Series, moving.system_id).franchise_id == drop.system_id
+
+
+def test_a_franchise_merge_whose_series_names_differ_moves_them(owner_client, db_session):
+    keep = _franchise(db_session)
+    drop = _franchise(db_session)
+    _series(db_session, keep, series_name_en="Arc One")
+    moving = _series(db_session, drop, series_name_en="Arc Three")
+
+    _ok(_merge(owner_client, "franchise", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    assert db_session.get(models.Series, moving.system_id).franchise_id == keep.system_id
+
+
+def test_a_series_merge_does_not_fill_a_name_another_series_of_the_franchise_holds(
+    owner_client, db_session
+):
+    home = _franchise(db_session)
+    _series(db_session, home, series_name_en="Taken")
+    keep = _series(db_session, home, series_name_cn="甲", series_name_en=None)
+    drop = _series(
+        db_session, home, series_name_en="taken", series_name_jp="Free", series_name_alt="Taken, Spare"
+    )
+
+    _ok(_merge(owner_client, "series", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    merged = db_session.get(models.Series, keep.system_id)
+    assert merged.series_name_en is None
+    assert merged.series_name_jp == "Free"
+    assert merged.series_name_alt == "Spare"

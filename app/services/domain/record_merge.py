@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services.domain.entity_remarks import move_notes
 from app.services.domain.hierarchy import (
+    SERIES_ALL_NAME_FIELDS,
     check_franchise_types,
     franchise_families,
     franchise_type_tokens,
@@ -46,6 +47,7 @@ from app.services.domain.media_relation import find_duplicate, normalize_relatio
 from app.services.domain.merge_fill import (
     absorb_casting,
     fill_blank_columns,
+    is_blank,
     merge_fill,
     rename_cover_file,
 )
@@ -58,6 +60,7 @@ from app.services.rbac.enforcement import (
 )
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_normalize import is_alt_field, names_of, split_names
 
 
 class MergeRefused(ValueError):
@@ -429,10 +432,66 @@ _GROUP_LABEL_MODELS = {
 }
 
 
-def check_group_merge(tier: str, keep, drop) -> None:
+def _series_names(series) -> set[str]:
+    """Every name a series answers to, each Alt piece, lowercased."""
+    return {name.lower() for name in names_of(series, SERIES_ALL_NAME_FIELDS)}
+
+
+def series_name_clashes(db: Session, keep_id, drop_id) -> list[str]:
+    """
+    One sentence per pair of a loser franchise's series and a survivor
+    franchise's series that share a name (hierarchy.series_name_clash's
+    rule: any name, each Alt piece, ignoring case).
+    """
+    kept = [
+        (s, _series_names(s))
+        for s in db.query(models.Series).filter_by(franchise_id=keep_id).all()
+    ]
+    clashes = []
+    for moving in db.query(models.Series).filter_by(franchise_id=drop_id).all():
+        names = _series_names(moving)
+        for other, other_names in kept:
+            if names & other_names:
+                clashes.append(
+                    f"Series '{moving.display_name}' (loser) and "
+                    f"'{other.display_name}' (survivor) share a name; "
+                    "merge those series first."
+                )
+    return clashes
+
+
+def _fill_series_names(db: Session, keep, drop) -> None:
+    """
+    A series merge's name fill: each name the survivor leaves blank is filled
+    from the loser's unless another series of the franchise already holds it
+    (an Alt list keeps the pieces nobody else holds). The rest of the fill is
+    fill_blank_columns'.
+    """
+    taken = set()
+    for other in db.query(models.Series).filter(
+        models.Series.franchise_id == keep.franchise_id,
+        models.Series.system_id.notin_([keep.system_id, drop.system_id]),
+    ):
+        taken |= _series_names(other)
+    if keep.franchise_id is None:
+        taken = set()
+    for field in SERIES_ALL_NAME_FIELDS:
+        value = getattr(drop, field)
+        if not is_blank(getattr(keep, field)) or is_blank(value):
+            continue
+        if is_alt_field(field):
+            pieces = [p for p in split_names(value) if p.lower() not in taken]
+            setattr(keep, field, ", ".join(pieces) or None)
+        elif value.strip().lower() not in taken:
+            setattr(keep, field, value)
+
+
+def check_group_merge(db: Session, tier: str, keep, drop) -> None:
     """
     MergeRefused when the two groups may not merge: a franchise only into
-    one of the same family (R1), a series only within one franchise.
+    one of the same family (R1), with franchise types only, and no series of
+    the loser sharing a name with one of the survivor's; a series only within
+    one franchise.
     """
     if tier == "franchise":
         if franchise_families(keep.franchise_type) != franchise_families(drop.franchise_type):
@@ -443,6 +502,9 @@ def check_group_merge(tier: str, keep, drop) -> None:
             check_franchise_types(combined_franchise_type(keep, drop), required=False)
         except ValueError as exc:
             raise MergeRefused(str(exc)) from exc
+        clashes = series_name_clashes(db, keep.system_id, drop.system_id)
+        if clashes:
+            raise MergeRefused(" ".join(clashes))
     if tier == "series" and keep.franchise_id != drop.franchise_id:
         raise MergeRefused("A series merges only into a series of the same franchise.")
 
@@ -519,7 +581,9 @@ def merge_groups(db: Session, tier: str, keep, drop) -> None:
     # one field combined rather than filled.
     if tier == "franchise":
         keep.franchise_type = combined_franchise_type(keep, drop)
-    fill_blank_columns(keep, drop)
+    if tier == "series":
+        _fill_series_names(db, keep, drop)
+    fill_blank_columns(keep, drop, skip=SERIES_ALL_NAME_FIELDS if tier == "series" else ())
     log_deleted_record(db, drop, GROUP_LABELS[tier])
     db.flush()
     db.expire(drop)
@@ -554,7 +618,7 @@ def merge_group_request(db: Session, viewer, tier: str, keep_ref, source_id: UUI
         if record is None or not visible(db, viewer, record.system_id):
             raise HTTPException(status_code=404, detail=not_found)
     try:
-        check_group_merge(tier, keep, drop)
+        check_group_merge(db, tier, keep, drop)
     except MergeRefused as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     keep_id = keep.system_id

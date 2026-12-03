@@ -72,11 +72,14 @@ export default function RecordMerge({ type, record, items, title, renderPicker, 
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState(null);
   const [merging, setMerging] = useState(false);
+  // A refused merge's reason, from the server, shown until the next try.
+  const [refusal, setRefusal] = useState(null);
   const label = mergeLabel(type);
   const noun = GROUP_LABELS[type] ? label.toLowerCase() : "media entry";
 
   async function confirm() {
     setMerging(true);
+    setRefusal(null);
     try {
       await fetchJson(endpoints.resource(type).merge(target.system_id), {
         method: "POST",
@@ -86,6 +89,7 @@ export default function RecordMerge({ type, record, items, title, renderPicker, 
       setTarget(null);
       await onMerged();
     } catch (e) {
+      setRefusal(e.message);
       onError(e.message);
     } finally {
       setMerging(false);
@@ -110,7 +114,10 @@ export default function RecordMerge({ type, record, items, title, renderPicker, 
       {renderPicker({
         placeholder: `Search ${label.toLowerCase()} to merge into...`,
         items: mergeCandidates(type, record, items),
-        onSelect: setTarget,
+        onSelect: (item) => {
+          setTarget(item);
+          setRefusal(null);
+        },
       })}
       {target && (
         <>
@@ -139,6 +146,11 @@ export default function RecordMerge({ type, record, items, title, renderPicker, 
               {merging ? "Merging..." : "Confirm Merge"}
             </button>
           </div>
+          {refusal && (
+            <p role="alert" className="text-xs text-danger bg-danger/10 border border-danger/40 rounded-xl p-3">
+              {refusal}
+            </p>
+          )}
         </>
       )}
       <button

@@ -105,6 +105,7 @@ describe("RecordMerge", () => {
     expect(options.method).toBe("POST");
     expect(JSON.parse(options.body)).toEqual({ source_id: "loser" });
     expect(onMerged).toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reports a refused merge with the server's message", async () => {
@@ -123,6 +124,7 @@ describe("RecordMerge", () => {
     await user.click(screen.getByRole("button", { name: /confirm merge/i }));
 
     expect(onError).toHaveBeenCalledWith("Refused here.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Refused here.");
     expect(onMerged).not.toHaveBeenCalled();
   });
 });
