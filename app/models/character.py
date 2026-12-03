@@ -321,7 +321,9 @@ class CharacterCasting(Base):
     (a child and an adult voice, a recast mid-season), and one seiyuu may
     voice several characters, which is simply one person on several castings.
 
-    The entry endpoint is a FK-less (media_type, entry_id) pair.
+    The media entry is the (media_type, entry_id) pair, a composite foreign
+    key onto media (fk_casting_media), ON DELETE CASCADE: deleting a media
+    entry deletes its cast rows, and their voices with them.
     """
 
     __tablename__ = "character_casting"
@@ -355,6 +357,14 @@ class CharacterCasting(Base):
             "system_id", "media_type", "entry_id", name="uq_character_casting_entry"
         ),
         Index("ix_character_casting_entry", "media_type", "entry_id"),
+        # The shape fk_media_relation_from has: the type is part of the key,
+        # so an anime id can never be cast as a manga.
+        ForeignKeyConstraint(
+            ["entry_id", "media_type"],
+            ["media.system_id", "media.media_type"],
+            ondelete="CASCADE",
+            name="fk_casting_media",
+        ),
     )
 
     system_id = Column(

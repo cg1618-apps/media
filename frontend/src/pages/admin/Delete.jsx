@@ -312,6 +312,16 @@ function TierOwnedNote() {
   );
 }
 
+// "3 media entries and 1 series", leaving out a count of 0.
+function leftWithoutFranchise(entryCount, seriesCount) {
+  const parts = [];
+  if (entryCount > 0) {
+    parts.push(`${entryCount} media ${entryCount === 1 ? "entry" : "entries"}`);
+  }
+  if (seriesCount > 0) parts.push(`${seriesCount} series`);
+  return parts.join(" and ");
+}
+
 export default function Delete() {
   const { showToast } = useToast();
   const [tab, setTab] = useState("anime");
@@ -3121,14 +3131,15 @@ export default function Delete() {
                   </label>
                 )}
 
-              {/* Every entry belongs to a franchise; a franchise deleted
-                  without cascade is the one way an entry loses it. Say how
-                  many will, and where to find them afterwards. */}
+              {/* Every media entry and series belongs to a franchise; a
+                  franchise deleted without cascade leaves its own without
+                  one. Say how many, and where to find them afterwards. */}
               {modal.type === "franchise" &&
                 !cascadeChecked &&
-                modalMembers.entryCount > 0 && (
+                (modalMembers.entryCount > 0 ||
+                  modalMembers.series.length > 0) && (
                   <p className="text-xs text-text-muted bg-surface-2 border border-border rounded-xl p-3">
-                    {`${modalMembers.entryCount} entr${modalMembers.entryCount !== 1 ? "ies" : "y"} will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center.`}
+                    {`${leftWithoutFranchise(modalMembers.entryCount, modalMembers.series.length)} will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center.`}
                   </p>
                 )}
 

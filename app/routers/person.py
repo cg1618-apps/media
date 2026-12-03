@@ -48,6 +48,7 @@ from app.services.domain.credit_counts import person_role_counts
 from app.services.domain.credits import find_person
 from app.services.domain.derivation import apply_extract_person_ids
 from app.services.domain.entity_photos import EntityMedia, person_media
+from app.services.domain.image_release import PERSON_OWNER, release_owner_images
 from app.services.domain.membership import (
     clubs_of,
     members_of,
@@ -89,6 +90,7 @@ from app.utils.credit_roles import (
     credit_label,
     legal_scopes,
 )
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_person_gender
 from app.utils.media_resolver import MEDIA_TABLES
@@ -986,6 +988,11 @@ def delete_person(
     with 409: the admin agreed to a specific number, and a count that moved
     underneath them - another session crediting or casting this person while
     the dialog was open - is not what they agreed to.
+
+    Their images go with them: the gallery of works, every uploaded picture
+    in it included, and their photo (image_release.release_owner_images) -
+    the attachment, and the downloaded file unless anything else uses it. An
+    uploaded photo stays in the library.
     """
     person = db.get(models.Person, system_id)
     if person is None:
@@ -1008,10 +1015,15 @@ def delete_person(
     # Their gallery of works goes with them: its attachments name the person
     # without a foreign key, so nothing cascades to them.
     dropped = person_work_images.remove_all(db, system_id)
+    released = release_owner_images(
+        db, [(PERSON_OWNER, person.system_id, person.photo_file)], keep_uploads=True
+    )
+    log_deleted_record(db, person, "Person")
     db.delete(person)
     db.commit()
     for keys in dropped:
         image_library.delete_file(*keys)
+    released.delete()
 
     return {"status": "success", "message": "Person deleted successfully."}
 

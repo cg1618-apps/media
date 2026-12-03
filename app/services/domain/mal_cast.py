@@ -235,7 +235,12 @@ def _seiyuu_for(
 
 
 def download_portraits(portraits: list[tuple[str, str]]) -> None:
-    """Fetch the portraits mal_cast_rows deferred. Run after the response."""
+    """
+    Fetch the portraits mal_cast_rows deferred. Run after the response.
+
+    Straight to the character's own key, with no download_stem check: each is
+    a character minted in that request, whose file nothing else can name.
+    """
     for url, system_id in portraits:
         download_cover_image(url, "character", system_id)
 

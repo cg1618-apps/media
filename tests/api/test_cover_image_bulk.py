@@ -124,6 +124,8 @@ def test_a_casting_override_photo_is_never_orphaned(db_session, monkeypatch):
     storage under the character folder and is referenced from that column."""
     character_id = uuid.uuid4()
     db_session.add(models.Character(system_id=character_id, name_en="Yuki"))
+    anime = models.Anime(system_id=uuid.uuid4(), anime_name_en="Cast In")
+    db_session.add(anime)
     db_session.flush()
 
     override = cover_key("character", str(uuid.uuid4()))
@@ -131,7 +133,7 @@ def test_a_casting_override_photo_is_never_orphaned(db_session, monkeypatch):
         models.CharacterCasting(
             character_id=character_id,
             media_type="anime",
-            entry_id=uuid.uuid4(),
+            entry_id=anime.system_id,
             photo_file=override,
         )
     )

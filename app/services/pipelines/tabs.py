@@ -604,8 +604,8 @@ SHEET_TABS: tuple[SheetTab, ...] = (
     # author_id is dropped for `username`, the way the per-user tabs drop
     # user_id; Pull resolves it back (pull.py). Same for Meme and Note.
     SheetTab("Quote", models.Quote, f.parse_quote_from_sheet, **AUTHOR_BY_USERNAME, parents=(BY_USERNAME, L("media_id", "Media"))),
-    # After every media tab: a casting reaches its entry by the FK-less
-    # (media_type, entry_id) pair, so each entry must already exist.
+    # After every media tab: a casting reaches its entry by the composite
+    # (media_type, entry_id) key fk_casting_media, so each entry must exist.
     SheetTab(
         "Character Casting",
         models.CharacterCasting,

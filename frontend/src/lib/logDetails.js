@@ -9,6 +9,7 @@ const SECTIONS = [
   ["failed", "Failed entries"],
   ["unread", "Tabs not read"],
   ["unresolved_refs", "Unresolved references"],
+  ["empty_links", "Links left empty"],
   ["credit_conflicts", "Ambiguous links skipped"],
   ["created_entities", "Created from the sheet"],
   ["skipped_tabs", "Skipped tabs"],

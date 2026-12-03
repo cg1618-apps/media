@@ -291,6 +291,16 @@ export const endpoints = {
     tmdbImdbId: (ref) => `/api/person/tmdb-imdb-id?ref=${encodeURIComponent(ref)}`,
   },
 
+  // A media entry's data completeness tier and its Does not exist marks
+  // (app/routers/completeness.py). The field tables stay on the server.
+  completeness: {
+    get: (mediaType, entryId) => `/api/completeness/${mediaType}/${entryId}`,
+    preview: (mediaType, entryId) =>
+      `/api/completeness/${mediaType}/${entryId}/preview`,
+    marks: (mediaType, entryId) =>
+      `/api/completeness/${mediaType}/${entryId}/marks`,
+  },
+
   credits: {
     get: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
     update: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
@@ -579,8 +589,12 @@ export const endpoints = {
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
     checkRemarks: () => "/api/data-control/check/remarks",
-    checkEntriesWithoutFranchise: () =>
-      "/api/data-control/check/entries-without-franchise",
+    checkShortOfTier: (tier) =>
+      `/api/data-control/check/short-of-tier?tier=${encodeURIComponent(tier)}`,
+    checkWithoutFranchise: () => "/api/data-control/check/without-franchise",
+    checkFranchisesWithoutType: () =>
+      "/api/data-control/check/franchises-without-type",
+    checkEmptyGroups: () => "/api/data-control/check/empty-groups",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

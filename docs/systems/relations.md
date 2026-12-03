@@ -86,7 +86,7 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 | PATCH `kind` | Re-runs normalization: switching Sequel → Prequel flips the stored endpoints rather than inventing a stored `prequel` | `update_relation` |
 | PATCH `swap: true` | Trades endpoints directly, keeping the kind — the only way to turn around a kind with no second name (Adaptation, Spin-off). Swap and re-kind go through one normalization; swapping a symmetric kind is a no-op, not an error | `update_relation` |
 | Repointing | Not supported — delete and re-add | `app/schemas/media_relation.py` `MediaRelationUpdate` |
-| Delete | Row logged to the deleted-record log (`log_deleted_record(db, row, "Media Relation")`) then removed in one commit; entries untouched | `delete_relation`, `reset_scope` |
+| Delete | Row removed in one commit, not recorded in Data History; entries untouched | `delete_relation`, `reset_scope` |
 | Entry deleted | Every relation touching it goes with it, from both ends, by the two foreign keys; not written to the deleted-record log (the entry is) | `fk_media_relation_from`, `fk_media_relation_to` |
 
 ### Read rules — `relations_for_entry` in `app/services/domain/media_relation.py`
@@ -137,7 +137,7 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 | `GET /graph` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `RelationGraphResponse` `{nodes, edges}`. Node: `key, media_type, entry_id, in_scope, missing, display_name, search_names, cover_image_file, cover_image_focus, franchise_id, nav_path, type_label`. Edge: `system_id, from, to, relation_type, label, inverse_label, family, remark` (`from`/`to` are node keys). A collection's hidden member franchises are skipped | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer (`visible_scope`), worded as for a missing one |
 | `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self or duplicate; `422` malformed body |
 | `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization |
-| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), all logged to the deleted-record log, one commit. Not undoable on the page | `400` if not exactly one scope |
+| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), one commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
 | `DELETE /{system_id}` | admin | — | `{status, message}` | `404` |
 
 `DELETE /scope` is declared before `DELETE /{system_id}` on purpose: otherwise a reset would be routed as a delete of the relation with id `"scope"`.
@@ -182,7 +182,7 @@ Four handles in two groups: left/right = `timeline` (sequel/prequel only), top/b
 | Missing node | Endpoint whose row is gone: red border/background with a `fa-link-slash` icon (`components/relations/RelationNode.jsx`). Defensive only — the foreign keys keep a stored relation from naming a deleted entry |
 | Undo | `undoLast` replays the inverse request recorded for the last write (see below); a failure drops the entry |
 | Tidy | Clears `positionsRef` and refetches, so `layoutGraph` recomputes everything from scratch |
-| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone — recovery is the deleted-record log |
+| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone; there is no recovery |
 | Fullscreen | Class swap on the wrapper |
 | Dark mode | `colorMode={theme}` on `<ReactFlow>` from `useThemeOrLight()` (`contexts/ThemeContext`) |
 

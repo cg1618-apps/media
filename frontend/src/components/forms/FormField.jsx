@@ -1,18 +1,41 @@
 // Frontend: form component file for FormField.
+import { useFieldMark } from "../../contexts/CompletenessContext";
+import { MarkButton, MarkedValue } from "./FieldMark";
+
 export const inputCls =
   "w-full border border-border rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand bg-surface";
 export const selectCls =
   "w-full border border-border rounded-lg px-3 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-brand bg-surface";
 
-export function Field({ label, required, half, hint, children }) {
+/**
+ * One labelled field. `markKey` is the field's key in the media type's data
+ * completeness table (the form key, e.g. "mal_link"): on Modify, a field of
+ * the table that is blank and needed draws a Does not exist button beside its
+ * label, and a marked one shows its mark, greyed, in place of the input.
+ * Anywhere else, or for a key outside the table, it changes nothing.
+ */
+export function Field({ label, required, half, hint, markKey, children }) {
+  const mark = useFieldMark(markKey);
+  const labelEl = (
+    <label className="block text-[10px] font-bold text-text-faint mb-1">
+      {label}
+      {required && <span className="text-danger ml-0.5">*</span>}
+    </label>
+  );
   return (
     <div className={half ? "" : ""}>
-      <label className="block text-[10px] font-bold text-text-faint mb-1">
-        {label}
-        {required && <span className="text-danger ml-0.5">*</span>}
-      </label>
-      {children}
-      {hint && <p className="text-[10px] text-text-faint mt-0.5">{hint}</p>}
+      {mark ? (
+        <div className="flex items-start justify-between gap-2">
+          {labelEl}
+          <MarkButton mark={mark} />
+        </div>
+      ) : (
+        labelEl
+      )}
+      {mark?.marked ? <MarkedValue label={mark.label} /> : children}
+      {hint && !mark?.marked && (
+        <p className="text-[10px] text-text-faint mt-0.5">{hint}</p>
+      )}
     </div>
   );
 }

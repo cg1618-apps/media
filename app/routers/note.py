@@ -75,7 +75,6 @@ from app.services.rbac.shared_visibility import (
     identity_visible,
     shared_record_visible,
 )
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.media_resolver import (
     ENTITY_TABLES,
     MEDIA_TABLES,
@@ -1229,9 +1228,6 @@ def delete_note(
     # section's top level before the parent_id CASCADE takes the catalogue
     # subtree.
     _rehome_personal_descendants(db, db_note)
-
-    # Stage the deleted record log before actually deleting
-    log_deleted_record(db, db_note, "Note")
 
     db.delete(db_note)
     db.commit()

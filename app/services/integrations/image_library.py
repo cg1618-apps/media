@@ -23,13 +23,14 @@ import io
 import logging
 import os
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional
 
 from PIL import Image as PILImage
 from PIL import UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.integrations import image_usage
 
 logger = logging.getLogger(__name__)
 
@@ -220,17 +221,34 @@ def delete_file(storage_key: str, thumb_key: str) -> None:
             logger.error("Failed to delete library image %s: %s", key, exc)
 
 
-def drop_if_unused_download(db: Session, image) -> Optional[tuple[str, str]]:
+def _drop(db: Session, image, ignoring) -> Optional[tuple[str, str]]:
+    """
+    Delete the image row, returning its file keys to remove after the commit
+    - or None when something other than the `ignoring` owners still names
+    the file (another record's image column, an attachment of another row of
+    the same bytes, a cast photo), which keeps the file.
+    """
+    keys = (image.storage_key, image.thumb_key)
+    db.delete(image)
+    if image_usage.file_in_use(db, image.storage_key, ignoring):
+        return None
+    return keys
+
+
+def drop_if_unused_download(
+    db: Session, image, ignoring: Iterable[tuple[str, object]] = ()
+) -> Optional[tuple[str, str]]:
     """
     Delete a DOWNLOADED image once nothing is attached to it, returning the
-    file keys to remove after the commit.
+    file keys to remove after the commit - None when the row stays, or when
+    the file is still used by something other than the `ignoring` owners
+    (the owner being cleared or deleted, whose column may still name it).
 
     An uploaded image stays in the library when its last use goes: that is
     what the library is for. A downloaded one cannot be reused safely - its
     file is `covers/<owner_type>/<id>.jpg`, keyed on the owner it was fetched
-    for, so the next download for that owner overwrites it in place. Left in
-    the library it becomes an "unused" image that aliases the owner's live
-    cover, and deleting it from there deletes that cover.
+    for. Left in the library it becomes an "unused" image that aliases the
+    owner's cover, and deleting it from there deletes that cover.
 
     Lives here rather than in the images router so a service that deletes an
     image's owner can release it the same way the Remove button does.
@@ -245,21 +263,21 @@ def drop_if_unused_download(db: Session, image) -> Optional[tuple[str, str]]:
     )
     if still_used is not None:
         return None
-    keys = (image.storage_key, image.thumb_key)
-    db.delete(image)
-    return keys
+    return _drop(db, image, ignoring)
 
 
-def drop_if_unused(db: Session, image) -> Optional[tuple[str, str]]:
+def drop_if_unused(
+    db: Session, image, ignoring: Iterable[tuple[str, object]] = ()
+) -> Optional[tuple[str, str]]:
     """
     Delete an image, uploaded or downloaded, once nothing uses it - no
     attachment and no cast row naming its key - returning the file keys to
-    remove after the commit.
+    remove after the commit, or None when the row or the file stays.
 
     For a use whose pictures are its own rather than the library's: a
-    person's gallery of works. Removing a picture from the gallery removes
-    the file, unless the same bytes (one row, by checksum) are also some
-    other owner's image.
+    person's gallery of works, and a deleted media entry's cover. Removing a
+    picture there removes the file, unless the same bytes (one row, by
+    checksum) are also some other owner's image.
     """
     if image is None:
         return None
@@ -276,6 +294,4 @@ def drop_if_unused(db: Session, image) -> Optional[tuple[str, str]]:
     )
     if attached is not None or cast is not None:
         return None
-    keys = (image.storage_key, image.thumb_key)
-    db.delete(image)
-    return keys
+    return _drop(db, image, ignoring)

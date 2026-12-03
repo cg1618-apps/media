@@ -41,6 +41,7 @@ from app.services.domain.character_tags import (
     write_character_tags,
 )
 from app.services.domain.derivation import apply_extract_mal_id_character
+from app.services.domain.image_release import character_owners, release_owner_images
 from app.services.domain.merge_fill import absorb_casting, finish_merge
 from app.services.fetch_report import collecting
 from app.services.integrations.tenrai import search_mal_characters
@@ -55,6 +56,7 @@ from app.services.rbac.shared_visibility import (
     require_visible_shared,
 )
 from app.utils.character_roles import check_character_role
+from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_gender
 
@@ -455,6 +457,11 @@ def delete_character(
     admin agreed to destroy a specific amount of casting history, and a count
     that moved underneath them - another session casting this character while
     the dialog was open - is not what they agreed to.
+
+    Its images, and its identities', go with it
+    (image_release.release_owner_images): each attachment, and each
+    downloaded file unless anything else uses it. An uploaded picture stays
+    in the library.
     """
     character = db.get(models.Character, system_id)
     if character is None:
@@ -473,8 +480,11 @@ def delete_character(
             ),
         )
 
+    released = release_owner_images(db, character_owners(character), keep_uploads=True)
+    log_deleted_record(db, character, "Character")
     db.delete(character)
     db.commit()
+    released.delete()
 
     return {"status": "success", "message": "Character deleted successfully."}
 

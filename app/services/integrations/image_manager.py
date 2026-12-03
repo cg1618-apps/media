@@ -19,11 +19,13 @@ import logging
 import os
 import shutil
 import tempfile
+import uuid
 from typing import Optional
 
 import requests
 from PIL import Image as PILImage
 
+from app.services.integrations import image_usage
 from app.services.integrations.image_library import THUMB_EDGE, thumbnail_jpeg
 from app.utils.media_resolver import MEDIA_TYPE_KEYS
 
@@ -240,23 +242,70 @@ def cover_image_exists(owner_type: str, system_id: str) -> bool:
 
 def is_own_download(current_key: Optional[str], owner_type: str, system_id: str) -> bool:
     """
-    Whether `current_key` names the file downloaded FOR this owner.
+    Whether `current_key` names a file downloaded FOR this owner.
 
-    Three spellings mean the owner's own download: `<owner_type>/<id>.jpg`,
-    which a download writes; `covers/<owner_type>/<id>.jpg`, which is the
-    storage key of a backfilled `image` row and lands in the column when that
-    row is attached; and the bare `<id>.jpg` of the flat layout, which a Pull
-    can still bring in. No file ever answers to the bare spelling - the root
-    is not an owner folder - but it is named after this owner's own id, so it
-    cannot be an upload or another entry's file, and the next download
-    replaces it with the canonical key.
+    The owner's own download is `<owner_type>/<id>.jpg`, or
+    `<owner_type>/<id>-<suffix>.jpg` when that file was in use by another
+    record at download time (`download_stem`). Each has a second spelling,
+    `covers/<owner_type>/...`, the storage key of a backfilled `image` row,
+    which lands in the column when that row is attached. The bare `<id>.jpg`
+    of the flat layout, which a Pull can still bring in, counts too: no file
+    ever answers to it - the root is not an owner folder - but it is named
+    after this owner's own id, so it cannot be an upload or another entry's
+    file, and the next download replaces it with a real key.
     Anything else - a `library/` upload, another entry's download - is not
     this owner's and must never be overwritten by one of its downloads.
     """
     if not current_key:
         return False
-    key = cover_key(owner_type, str(system_id))
-    return current_key in (key, f"covers/{key}", f"{system_id}.jpg")
+    sid = str(system_id)
+    bare = current_key.removeprefix(image_usage.COVERS_PREFIX)
+    if bare == f"{sid}.jpg":
+        return True
+    folder, _, name = bare.partition("/")
+    if folder != owner_type:
+        return False
+    return name == f"{sid}.jpg" or (
+        name.startswith(f"{sid}-") and name.endswith(".jpg") and "/" not in name
+    )
+
+
+def own_download_keys(
+    owner_type: str, system_id: str, current_key: Optional[str]
+) -> list[str]:
+    """
+    The cover keys that are this owner's own downloads: `<owner_type>/<id>.jpg`,
+    and the suffixed key its column holds when its download went there. What
+    deleting the owner, or clearing its image, deletes - each only while
+    nothing else uses it.
+    """
+    keys = [cover_key(owner_type, str(system_id))]
+    if is_own_download(current_key, owner_type, system_id):
+        bare = current_key.removeprefix(image_usage.COVERS_PREFIX)
+        if "/" in bare and bare not in keys:
+            keys.append(bare)
+    return keys
+
+
+def download_stem(db, owner_type: str, system_id) -> str:
+    """
+    The file name, without `.jpg`, a cover download for this owner writes.
+
+    The owner's id - `<owner_type>/<id>.jpg` - unless another record uses
+    that file: another record's image column, an image attachment or a cast
+    photo (image_usage.file_in_use). Then a fresh `<id>-<suffix>` name, so
+    the download never changes the other record's picture; only this owner
+    is pointed at the new file. `db` None skips the check, for an owner
+    minted in the same request, whose key nothing else can name yet.
+    """
+    sid = str(system_id)
+    if db is None:
+        return sid
+    if not image_usage.file_in_use(
+        db, cover_key(owner_type, sid), ignoring=[(owner_type, sid)]
+    ):
+        return sid
+    return f"{sid}-{uuid.uuid4().hex[:8]}"
 
 
 def cover_needs_download(
@@ -285,7 +334,11 @@ def download_cover_image(
     Downloads an image from a remote URL and saves it to disk, returning the
     storage key to record on the row.
 
-    ALWAYS fetches, overwriting whatever file is already at the owner's key.
+    `system_id` is the file's stem: callers pass `download_stem(...)`, the
+    owner's id unless another record uses the owner's file, so a download
+    never rewrites a picture another record shows.
+
+    ALWAYS fetches, overwriting whatever file is already at that key.
     Callers download only when the owner needs a cover (`cover_needs_download`),
     so a file already sitting there is a leftover - typically the cover of the
     external id the entry pointed at before, cleared from the entry and now
@@ -357,10 +410,22 @@ def move_cover_image(old_key: str, new_key: str) -> None:
         logger.error("Maintenance Error: Failed to move thumbnail of %s: %s", old_key, e)
 
 
+def delete_cover_file(key: str) -> None:
+    """
+    Removes the cover at `key` (`<owner_type>/<stem>.jpg`, with or without
+    the `covers/` prefix) through `delete_cover_image`.
+    """
+    owner_type, _, filename = key.removeprefix(image_usage.COVERS_PREFIX).partition("/")
+    stem = filename[:-4] if filename.endswith(".jpg") else filename
+    delete_cover_image(owner_type, stem)
+
+
 def delete_cover_image(owner_type: str, system_id: str) -> None:
     """
     Permanently removes an image, and its cached thumbnail, from storage.
-    Typically called via BackgroundTasks during a record deletion.
+    `system_id` is the file's stem: the owner's id, or a suffixed download
+    name. Does not ask whether anything still uses the file - callers ask
+    image_usage.file_in_use first, and call this after their commit.
     """
     if not system_id:
         return

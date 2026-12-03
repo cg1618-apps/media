@@ -69,11 +69,11 @@ def test_delete_by_public_id_removes_the_cover_under_its_system_id(
     of the UUID, no blob matches, and the real cover is orphaned silently -
     deleting by UUID still worked, so nothing failed loudly.
     """
-    from app.routers import _factory
+    from app.services.integrations import image_manager
 
     seen = []
     monkeypatch.setattr(
-        _factory, "delete_cover_image", lambda owner, ref: seen.append((owner, ref))
+        image_manager, "delete_cover_image", lambda owner, ref: seen.append((owner, ref))
     )
 
     entry = media_entry_for("/api/anime")

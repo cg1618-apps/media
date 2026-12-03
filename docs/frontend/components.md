@@ -131,6 +131,15 @@ toggled inside a hub does not update the library cache until it goes stale.
   `usePageTitle` does nothing outside a provider, so a page rendered alone in
   a test needs no wrapper; a test of the title mounts `PageTitleProvider`
   inside its router.
+- **`CompletenessContext`** — the Does not exist marks of the media entry
+  open on Modify, provided around the editor card from
+  `hooks/useCompleteness.js`. `useFieldMark(key)` returns
+  `{key, label, marked, toggle}`, or `null` - draw nothing - with no
+  provider, for a key outside the type's table, for a field whose condition
+  the media entry does not meet, and for a field that holds a value and is
+  not marked. `Field` (`markKey`), `MarkableBlock` and `SourcesEditor` read
+  it, so the Add page and every non-entry form draw exactly as without it.
+  See [admin-pages.md](admin-pages.md#modify-modifyjsx).
 - **`RestrictedPrefillContext`** — the form-defaults config, provided by the
   Add and Modify pages, so the Sources editors deep inside each tab prefill
   the names picked on `/defaults`. `usePrefillPicks(mediaType)` returns the
@@ -648,7 +657,12 @@ columns.
   site's 12 px icon.
 - **`components/forms`** — `FormField` (`Field`, the input classes, and
   `SectionHeader`, which carries its title as `data-form-section` so a test
-  can read a form's section order), `ComboBox` (`onSelect(id, label)`;
+  can read a form's section order; a `Field` given `markKey` draws the
+  field's Does not exist button beside its label and, while marked, the
+  greyed mark in place of its input and hint - see `CompletenessContext`),
+  `FieldMark` (`MarkButton`, `MarkedValue` and `MarkableBlock`, the mark for
+  a block that is not one `Field`: Cast, Units), `CompletenessTier` (Modify's
+  tier on Save), `ComboBox` (`onSelect(id, label)`;
   `disabled` makes the input inert and opens no list, `ariaLabel` names the input and `clearLabel` (default "Clear") names the clear button(s); `rankMatches` orders what the typed text matches exact, then prefix, then
   contains, each tier in the order `items` came in — off by default, where
   matches keep the order of `items`; ten results at most, not counting an
@@ -1433,7 +1447,7 @@ functions `tagsForLabels`, `labelsForTags`, `applyLabelEdit` and
 | `clipboardImage.js` | copy an image to the clipboard (quotes/memes); `copyTextToClipboard(text)` for plain text (a quote line, `OnceLinkModal`'s link) |
 | `newPassword.js` | `newPasswordProblem(password, again)`: the message for what is wrong with a new password typed twice, or `null` - empty, more than `MAX_PASSWORD_BYTES` (72) UTF-8 bytes, or the two differ. The server's only two checks, repeated so `/reset` and Settings → Password can answer before a round trip; there is no minimum length, and the server stays authoritative |
 | `resourceTree.js` | The Resources tree's move arithmetic, pure: `findNode`, `parentIdOf`, `childrenOf`, `countDescendants`, `countByKind`, `flattenGroups`, `canDropInto` (refuses a group into itself or any descendant, and an item as a parent), `moveAmongSiblings` and `moveInto` (each returns the reorder body `{parent_id, ordered_ids}` - the complete new child list - or `null`), and `applyReorder` for the optimistic cache update |
-| `groupQuickCreate.js` | The names and types a franchise or series created from an entry's save is given: `entryGroupNames(form, prefix, keys)` (the entry's `<prefix>_name_<key>`, "" for any key not in `keys`), `SERIES_AUTOFILL_KEYS` (EN, CN, Alt), `hasAnyName`, `franchiseCreateBody` / `seriesCreateBody` (trimmed names, blank as `null`, types comma-joined), `offeredFranchiseTypes(visible, implied)` (the implied type's family only) and `orderTypes` |
+| `groupQuickCreate.js` | The names and types a franchise or series created from an entry's save is given: `entryGroupNames(form, prefix, keys)` (the entry's `<prefix>_name_<key>`, "" for any key not in `keys`; a new franchise and a new series both take all five), `hasAnyName`, `franchiseCreateBody` / `seriesCreateBody` (trimmed names, blank as `null`, types comma-joined), `offeredFranchiseTypes(visible, implied)` (the implied type's family only) and `orderTypes` |
 | `gatedTypes.js` | The gated-type question - see [Gated media types](#gated-media-types). `GATED_TYPES`, `canSeeGatedType`, the list filters, and `REQUIRED_LABEL_FOR_TYPE` (mirrors the backend's) with `requiredLabelsForType` / `requiredLabelsForFranchiseType`. `FRANCHISE_FAMILY_FOR_TYPE` mirrors the backend's franchise families - `H-Comic`, `Hentai` and `H-Game` are one family, `RESTRICTED_FAMILY` (`restricted`) - and `inFranchiseFamily(franchiseType, family)` asks whether a comma-joined `franchise_type` names a type of it |
 | `hComicAnimation.js` | An h-comic's animation status, hand-set or derived. `isDerivedAnimationStatus(entry)` (`animation_status_source === "derived"`: a hentai adapts it) and `adaptingHentai(rows)` (the stored, reverse-direction `adaptation` rows of a relation card whose far end is a hentai, as their `other` endpoints) |
 | `hComicRegion.js` | Which h-comic fields a region uses, the bookUnits pattern for a variant-dependent form. `REGION_ONLY_FIELDS` (JP: `h_comic_name_jp`, originality, animation status, series number, page total and `page_fin`; KR: `h_comic_name_kr`, chapter total, `ch_behind`, `ch_fin`, author, official source, `highlight_group_order` - the catalogue and reader columns mirror the server's `REGION_CLEARS` / `LIST_REGION_CLEARS`), `showsField(region, field)` (a region-only field shows on its region and on none while the region is unset), `clearedForRegion(form)` (blanks the other region's fields before a save; names are kept, and the KR-only author and official source - credits the server does not clear - are cleared here), `progressFor(entry)` (pages on JP, chapters on KR) |

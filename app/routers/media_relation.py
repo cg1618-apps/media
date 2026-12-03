@@ -35,7 +35,6 @@ from app.services.rbac.enforcement import (
     visible_scope,
 )
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.media_resolver import MEDIA_TABLES
 from app.utils.relation_kinds import (
     ACCEPTED_INPUT_KINDS,
@@ -468,9 +467,8 @@ def reset_scope(
 
     One commit for the lot, rather than the page firing N deletes: a failure
     halfway through that loop leaves a half-reset scope and no way to tell
-    which half. Every row is written to the deleted-record log first, which is
-    where a reset pressed by mistake is recovered from - it is deliberately
-    not undoable on the page.
+    which half. A reset is not recorded in Data History and is not undoable
+    on the page.
     """
     _require_one_scope(franchise_id, collection_id, series_id)
 
@@ -522,8 +520,6 @@ def reset_scope(
         _validate_endpoint(db, row.from_type, row.from_id, admin, visible)
         _validate_endpoint(db, row.to_type, row.to_id, admin, visible)
     for row in rows:
-        # Does not commit - the single commit below covers the whole reset.
-        log_deleted_record(db, row, "Media Relation")
         db.delete(row)
     db.commit()
 
@@ -545,10 +541,6 @@ def delete_relation(
     row = _get_relation_or_404(db, system_id)
     _validate_endpoint(db, row.from_type, row.from_id, admin)
     _validate_endpoint(db, row.to_type, row.to_id, admin)
-    # Signature is (db, entry, entry_type), and it deliberately does not
-    # commit - the delete below commits both together, as order.py:904
-    # does.
-    log_deleted_record(db, row, "Media Relation")
     db.delete(row)
     db.commit()
     return {"status": "success", "message": "Relation deleted."}

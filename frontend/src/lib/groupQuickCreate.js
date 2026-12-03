@@ -2,8 +2,8 @@
 //
 // When an Add or Modify form names a franchise or a series that does not
 // exist, the save offers to create it (useGroupQuickCreate). The names it
-// offers are the entry's own: a franchise takes all five of the entry's
-// names, a series its EN, CN and Alt names. The owner may edit them in the
+// offers are the entry's own: a franchise and a series each take every name
+// the entry has - EN, CN, Roman, JP and Alt. The owner may edit them in the
 // confirmation before anything is written, and may give the franchise more
 // franchise types than the one the entry's media type implies - only types
 // of the same family, since the server refuses a franchise_type that spans
@@ -12,9 +12,6 @@ import { FRANCHISE_FAMILY_FOR_TYPE } from "./gatedTypes";
 
 // Every name a franchise and a series carry, in the order the forms show them.
 export const GROUP_NAME_KEYS = ["en", "cn", "roman", "jp", "alt"];
-
-// The entry names a new series is filled from.
-export const SERIES_AUTOFILL_KEYS = ["en", "cn", "alt"];
 
 /**
  * The `{ en, cn, roman, jp, alt }` names a group is filled from: `form`'s

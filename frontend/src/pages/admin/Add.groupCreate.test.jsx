@@ -127,6 +127,20 @@ describe("Add page — quick-creating the franchise and series", () => {
     expect(bodyOf("/api/anime/")).toMatchObject({ franchise_id: "f-new", series_id: "s-new" });
   });
 
+  it("fills the new series from every name the entry has, as the franchise", async () => {
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(screen.queryByText(/loading/i)).not.toBeInTheDocument());
+    await user.type(screen.getByPlaceholderText("Romanized title"), "Tesuto");
+    await user.type(screen.getByPlaceholderText("Japanese title"), "テスト");
+    const franchiseDialog = await fillAnimeWithNewGroups(user);
+    await confirmIn(user, franchiseDialog);
+    const seriesDialog = await screen.findByRole("dialog", { name: "Create new series" });
+    expect(within(seriesDialog).getByLabelText("Series name EN")).toHaveValue("Test Anime");
+    expect(within(seriesDialog).getByLabelText("Series name Roman")).toHaveValue("Tesuto");
+    expect(within(seriesDialog).getByLabelText("Series name JP")).toHaveValue("テスト");
+  });
+
   it("creates nothing when cancelled", async () => {
     const user = userEvent.setup();
     mount();

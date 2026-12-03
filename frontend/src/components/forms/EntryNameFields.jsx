@@ -61,7 +61,7 @@ export default function EntryNameFields({
     const key = keyOf(suffix);
     const text = `${label} Name ${NAME_LABELS[suffix]}`;
     return (
-      <Field key={key} label={text}>
+      <Field key={key} label={text} markKey={key}>
         <input
           className={inputCls}
           aria-label={text}

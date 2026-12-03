@@ -29,7 +29,7 @@ from app.schemas.image import (
     ImageListOut,
     ImageOut,
 )
-from app.services.integrations import image_library, image_manager
+from app.services.integrations import image_library, image_manager, image_usage
 from app.services.rbac.enforcement import book_unit_visible, entry_visible
 from app.services.rbac.resolver import Viewer, require_manage_images, viewer_user_id
 from app.services.rbac.shared_visibility import (
@@ -161,6 +161,18 @@ def mirror_to_owner_column(db, owner_type, owner_id, role, storage_key):
         if focus_column and getattr(row, column) != storage_key:
             setattr(row, focus_column, None)
         setattr(row, column, storage_key)
+
+
+def _owner_image_key(db, owner_type, owner_id) -> Optional[str]:
+    """The key the owner's mirror column holds, or None."""
+    if owner_type in MEDIA_TABLES:
+        row = db.get(models.Media, owner_id)
+        return row.cover_image_file if row is not None else None
+    model, column = _ENTITY_MODELS.get(owner_type), MIRROR_COLUMNS.get(owner_type)
+    if model is None or column is None:
+        return None
+    row = db.get(model, owner_id)
+    return getattr(row, column) if row is not None else None
 
 
 def _cast_photo_keys(db):
@@ -610,8 +622,10 @@ def clear_owner_image(
       * the attachment, if there is one - an uploaded image stays in the
         library, a downloaded one is deleted (`image_library.drop_if_unused_download`);
       * the mirror column (`cover_image_file` and friends);
-      * the file downloaded for this owner, `covers/<owner_type>/<id>.jpg`,
-        unless an image row attached somewhere else still points at it.
+      * the file downloaded for this owner, `covers/<owner_type>/<id>.jpg`
+        (or the suffixed name its column holds), unless anything else uses
+        it - another record's image column, an attachment, a cast photo
+        (image_usage.file_in_use).
 
     The file matters as much as the column. Left on disk, Set Cover Image
     Fields would stamp it straight back onto the cleared column, and it is the
@@ -623,6 +637,8 @@ def clear_owner_image(
     _require_reachable_owner(db, admin, owner_type, owner_id)
 
     to_delete: list[tuple[str, str]] = []
+    this_owner = [(owner_type, owner_id)]
+    current_key = _owner_image_key(db, owner_type, owner_id)
 
     attachment = (
         db.query(models.ImageAttachment)
@@ -637,28 +653,26 @@ def clear_owner_image(
     if attachment is not None:
         image = db.get(models.Image, attachment.image_id)
         db.delete(attachment)
-        dropped = image_library.drop_if_unused_download(db, image)
+        dropped = image_library.drop_if_unused_download(db, image, this_owner)
         if dropped:
             to_delete.append(dropped)
 
     mirror_to_owner_column(db, owner_type, owner_id, role, None)
 
-    delete_own_download = False
+    own_downloads: list[str] = []
     if role == "cover" and owner_type in image_manager.COVER_OWNERS:
-        key = image_manager.cover_key(owner_type, str(owner_id))
-        db.flush()
-        delete_own_download = (
-            db.query(models.Image)
-            .filter(models.Image.storage_key == f"covers/{key}")
-            .first()
-            is None
-        )
+        for key in image_manager.own_download_keys(owner_type, owner_id, current_key):
+            if image_usage.file_in_use(db, key, this_owner):
+                continue
+            for stale in image_usage.stale_download_rows(db, key):
+                db.delete(stale)
+            own_downloads.append(key)
 
     db.commit()
     for keys in to_delete:
         image_library.delete_file(*keys)
-    if delete_own_download:
-        image_manager.delete_cover_image(owner_type, str(owner_id))
+    for key in own_downloads:
+        image_manager.delete_cover_file(key)
     return Response(status_code=204)
 
 
@@ -671,7 +685,10 @@ def delete_image(
 ):
     """
     Remove the image and its file. Refuses while anything still uses it, unless
-    forced - deleting an attached image is a decision, not a tidy-up.
+    forced - deleting an attached image is a decision, not a tidy-up. A forced
+    delete clears every attachment's mirror column and every cast photo naming
+    it; the file itself is still kept while another record's image column
+    names it without an attachment (image_usage.file_in_use).
     """
     image = db.get(models.Image, image_id)
     if image is None:
@@ -713,6 +730,8 @@ def delete_image(
 
     storage_key, thumb_key = image.storage_key, image.thumb_key
     db.delete(image)  # attachments cascade
+    keep_file = image_usage.file_in_use(db, storage_key)
     db.commit()
-    image_library.delete_file(storage_key, thumb_key)
+    if not keep_file:
+        image_library.delete_file(storage_key, thumb_key)
     return Response(status_code=204)

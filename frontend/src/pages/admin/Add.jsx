@@ -32,7 +32,7 @@ import {
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
 import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
-import { entryGroupNames, SERIES_AUTOFILL_KEYS } from "../../lib/groupQuickCreate";
+import { entryGroupNames } from "../../lib/groupQuickCreate";
 import CollectionAddTab, {
   defaultCollection,
 } from "../add-tabs/CollectionAddTab";
@@ -748,7 +748,7 @@ export default function Add() {
         ? { names: entryGroupNames(af, "anime"), type: "Anime" }
         : null,
       series: !seriesId && af.series_text.trim()
-        ? { names: entryGroupNames(af, "anime", SERIES_AUTOFILL_KEYS), text: af.series_text }
+        ? { names: entryGroupNames(af, "anime"), text: af.series_text }
         : null,
     });
     if (!groups) return;
@@ -1358,7 +1358,7 @@ export default function Add() {
       franchiseId,
       update: uam,
       franchise: !franchiseId
-        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime" }
+        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime Movie" }
         : null,
     });
     if (!groups) return;
@@ -1425,7 +1425,7 @@ export default function Add() {
         ? { names: entryGroupNames(mf, "movie"), type: "Movie" }
         : null,
       series: !seriesId && mf.series_text.trim()
-        ? { names: entryGroupNames(mf, "movie", SERIES_AUTOFILL_KEYS), text: mf.series_text }
+        ? { names: entryGroupNames(mf, "movie"), text: mf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1490,7 +1490,7 @@ export default function Add() {
         ? { names: entryGroupNames(tvf, "tv"), type: "TV" }
         : null,
       series: !seriesId && tvf.series_text.trim()
-        ? { names: entryGroupNames(tvf, "tv", SERIES_AUTOFILL_KEYS), text: tvf.series_text }
+        ? { names: entryGroupNames(tvf, "tv"), text: tvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1559,7 +1559,7 @@ export default function Add() {
         ? { names: entryGroupNames(cf, "cartoon"), type: "Cartoon" }
         : null,
       series: !seriesId && cf.series_text.trim()
-        ? { names: entryGroupNames(cf, "cartoon", SERIES_AUTOFILL_KEYS), text: cf.series_text }
+        ? { names: entryGroupNames(cf, "cartoon"), text: cf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1630,7 +1630,7 @@ export default function Add() {
         ? { names: entryGroupNames(mgf, "manga"), type: "Manga" }
         : null,
       series: !seriesId && mgf.series_text.trim()
-        ? { names: entryGroupNames(mgf, "manga", SERIES_AUTOFILL_KEYS), text: mgf.series_text }
+        ? { names: entryGroupNames(mgf, "manga"), text: mgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1700,7 +1700,7 @@ export default function Add() {
         ? { names: entryGroupNames(nvf, "book"), type: "Book" }
         : null,
       series: !seriesId && nvf.series_text.trim()
-        ? { names: entryGroupNames(nvf, "book", SERIES_AUTOFILL_KEYS), text: nvf.series_text }
+        ? { names: entryGroupNames(nvf, "book"), text: nvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1786,7 +1786,7 @@ export default function Add() {
         ? { names: entryGroupNames(cmf, "comic"), type: "Comic" }
         : null,
       series: !seriesId && cmf.series_text.trim()
-        ? { names: entryGroupNames(cmf, "comic", SERIES_AUTOFILL_KEYS), text: cmf.series_text }
+        ? { names: entryGroupNames(cmf, "comic"), text: cmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1896,7 +1896,7 @@ export default function Add() {
         ? { names: entryGroupNames(gmf, "game"), type: "Game" }
         : null,
       series: !seriesId && gmf.series_text.trim()
-        ? { names: entryGroupNames(gmf, "game", SERIES_AUTOFILL_KEYS), text: gmf.series_text }
+        ? { names: entryGroupNames(gmf, "game"), text: gmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1975,7 +1975,7 @@ export default function Add() {
         ? { names: entryGroupNames(hcf, "h_comic"), type: H_COMIC_FRANCHISE_TYPE }
         : null,
       series: !seriesId && hcf.series_text.trim()
-        ? { names: entryGroupNames(hcf, "h_comic", SERIES_AUTOFILL_KEYS), text: hcf.series_text }
+        ? { names: entryGroupNames(hcf, "h_comic"), text: hcf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2051,7 +2051,7 @@ export default function Add() {
         ? { names: entryGroupNames(hgf, "h_game"), type: H_GAME_FRANCHISE_TYPE }
         : null,
       series: !seriesId && hgf.series_text.trim()
-        ? { names: entryGroupNames(hgf, "h_game", SERIES_AUTOFILL_KEYS), text: hgf.series_text }
+        ? { names: entryGroupNames(hgf, "h_game"), text: hgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2122,7 +2122,7 @@ export default function Add() {
         ? { names: entryGroupNames(htf, "hentai"), type: HENTAI_FRANCHISE_TYPE }
         : null,
       series: !seriesId && htf.series_text.trim()
-        ? { names: entryGroupNames(htf, "hentai", SERIES_AUTOFILL_KEYS), text: htf.series_text }
+        ? { names: entryGroupNames(htf, "hentai"), text: htf.series_text }
         : null,
     });
     if (!groups) return;
