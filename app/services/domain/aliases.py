@@ -30,7 +30,13 @@ from app.database import get_taipei_now
 from app.services.domain.credits import replace_tags, tag_values
 from app.services.rbac.gated_types import gated_types
 from app.utils.credit_roles import TAG_FIELDS
-from app.utils.source_fields import ALIAS_CATEGORIES, alias_categories_for_kind
+from app.utils.media_resolver import MEDIA_TYPE_KEYS
+from app.utils.source_fields import (
+    ALIAS_CATEGORIES,
+    ALIAS_CATEGORY_SOURCES,
+    ALL_SOURCE,
+    alias_categories_for_kind,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +58,50 @@ def alias_fields(media_type: str) -> dict[str, str]:
         if spec.category in ALIAS_CATEGORIES and media_type in spec.media_types:
             out.setdefault(spec.category, spec.key)
     return out
+
+
+def alias_media_types(category: str) -> tuple[str, ...]:
+    """
+    The media types an alias of `category` may be limited to: every ungated
+    type with a field of that category, in key order. Genre Main and Genre
+    Sub are on every ungated type but game, Label on all of them, and the
+    four game categories on game alone - so a game category's alias has no
+    type to choose.
+    """
+    gated = gated_types()
+    return tuple(
+        t
+        for t in MEDIA_TYPE_KEYS
+        if t not in gated
+        and any(
+            spec.category == category and t in spec.media_types
+            for spec in TAG_FIELDS.values()
+        )
+    )
+
+
+def alias_rule_errors(category: str, source: str, media_types) -> list[str]:
+    """
+    Why an alias of `source` limited to `media_types` may not sit on an
+    option of `category` - empty when it may. The sources each category
+    takes are ALIAS_CATEGORY_SOURCES; the types it may be limited to are
+    alias_media_types (none is always allowed: every type the category is
+    on). Every alias write - the option form and the review page - asks this
+    and answers a refusal with a 422.
+    """
+    errors = []
+    sources = ALIAS_CATEGORY_SOURCES.get(category)
+    if sources is not None and source not in sources:
+        errors.append(
+            f"{category} aliases take the sources {', '.join(sources)}; not {source}."
+        )
+    allowed = alias_media_types(category)
+    wrong = [t for t in media_types or () if t not in allowed]
+    if wrong:
+        errors.append(
+            f"{category} aliases cover only {', '.join(allowed)}; not {', '.join(wrong)}."
+        )
+    return errors
 
 
 def records_source_values(media_type: str) -> bool:
@@ -82,7 +132,8 @@ class Resolution:
 def aliases_named(
     db: Session, source: str, value: str
 ) -> list[models.SystemOptionAlias]:
-    """Every alias row of `source` naming `value`, mapped and blocked."""
+    """Every alias row of `source` or of All naming `value`, mapped and
+    blocked - what resolve_rows chooses between."""
     return (
         db.query(models.SystemOptionAlias)
         .options(
@@ -90,7 +141,7 @@ def aliases_named(
             selectinload(models.SystemOptionAlias.option),
         )
         .filter(
-            models.SystemOptionAlias.source == source,
+            models.SystemOptionAlias.source.in_((source, ALL_SOURCE)),
             models.SystemOptionAlias.value_matches(value),
         )
         .all()
@@ -101,18 +152,23 @@ def resolve_rows(
     rows: Iterable[models.SystemOptionAlias], kind: str, media_type: str
 ) -> Resolution:
     """
-    Resolve one value from the alias rows that name it - the pure half of
-    resolve_source_value, so the review page can resolve many values from
-    one query.
+    Resolve one value from the alias rows that name it - its source's and
+    All's - the pure half of resolve_source_value, so the review page can
+    resolve many values from one query.
 
-    A block covering the type wins outright. Otherwise every mapped row
-    covering the type contributes its option, kept only when the option's
+    The source's own rows come first: when any of them - mapped or a block -
+    covers the type, they are the whole answer, and the All rows are not
+    read. Only where the source has no row for the type do the All rows
+    apply. Of the rows that apply, a block wins outright. Otherwise every
+    mapped row contributes its option, kept only when the option's
     category is one this kind may land in (a mode only in Game Mode, a
     platform only in Game Platform, a genre or theme in any other alias
     category) and one the type has a field for.
     """
-    rows = list(rows)
-    if any(r.option_id is None and r.covers(media_type) for r in rows):
+    rows = [r for r in rows if r.covers(media_type)]
+    own = [r for r in rows if r.source != ALL_SOURCE]
+    rows = own or rows
+    if any(r.option_id is None for r in rows):
         return Resolution(blocked=True)
     allowed = set(alias_categories_for_kind(kind))
     fields = alias_fields(media_type)
@@ -120,7 +176,6 @@ def resolve_rows(
         (r.option, r)
         for r in rows
         if r.option is not None
-        and r.covers(media_type)
         and r.option.category in allowed
         and r.option.category in fields
     ]

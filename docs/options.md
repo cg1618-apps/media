@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 ## What this is for
 
@@ -978,8 +978,13 @@ and its cleanup, Fill and Replace, provenance and Backup / Pull - is
   `Game Platform` - and a genre or theme in any other alias category
   (`alias_categories_for_kind`, `app/utils/source_fields.py`).
 
-`source` must be one of `ALIAS_SOURCES` in `app/utils/source_fields.py` -
-`igdb`, `mal` and `tmdb`. The Steam sync writes columns only (prices,
+`source` must be one of `ALIAS_ROW_SOURCES` in `app/utils/source_fields.py` -
+`all`, `igdb`, `mal` and `tmdb`. **All** names no source: an All row is read
+for a value whatever source returned it, and a row of that source covering
+the media entry's type takes precedence over it, so a source-specific alias
+or block is an exception carved out of an All rule. The reasoning is
+[2026-12-03-alias-source-all.md](notes/decisions/2026-12-03-alias-source-all.md).
+The Steam sync writes columns only (prices,
 Metacritic score, playtime, achievements) with no tags or credits, so it
 never resolves a vocabulary value and `ALIAS_SOURCES` has no `steam` entry;
 validated for the same reason scopes are, since a typo'd source saves happily
@@ -1010,6 +1015,20 @@ code rather than an admin setting because an alias is only useful where a
 pipeline asks for one; opening a category means teaching a pipeline to read
 it. Left open, an admin could alias a value into `Comic Imprint` and watch it
 do nothing forever, with nothing to say why.
+
+**Each category takes its own sources and media types**
+(`ALIAS_CATEGORY_SOURCES` in `app/utils/source_fields.py`, `alias_media_types`
+in `app/services/domain/aliases.py`), and the option form and the review
+actions refuse anything else with a 422:
+
+| Category | Sources (the first is the editor's default) | Media types an alias may be limited to |
+| --- | --- | --- |
+| `Genre Main`, `Genre Sub` | All, MAL, TMDB | anime, anime-movie, movie, tv-show, cartoon, manga, book, comic |
+| `Label` | All, IGDB, MAL, TMDB | those eight and game |
+| `Game Genre`, `Game Theme`, `Game Mode`, `Game Platform` | IGDB | game alone, so the editor offers no choice |
+
+The types are the ungated types with a field of the category, so they follow
+`TAG_FIELDS`; none chosen covers every one of them.
 
 No seed aliases exist for MAL or TMDB: their values arrive as pending once
 Fill has recorded them, and are reviewed in one pass. The IGDB aliases

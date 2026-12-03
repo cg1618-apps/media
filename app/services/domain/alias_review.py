@@ -34,6 +34,7 @@ from app import models
 from app.services.domain.aliases import (
     add_alias_tags,
     alias_fields,
+    alias_rule_errors,
     normalise,
     resolve_rows,
 )
@@ -41,7 +42,8 @@ from app.services.rbac.gated_types import gated_types
 from app.utils.media_resolver import MEDIA_TABLES, MEDIA_TYPE_KEYS
 from app.utils.source_fields import (
     ALIAS_CATEGORIES,
-    ALIAS_SOURCES,
+    ALIAS_ROW_SOURCES,
+    ALL_SOURCE,
     SOURCE_VALUE_KINDS,
     alias_categories_for_kind,
 )
@@ -58,10 +60,34 @@ def ungated_types() -> tuple[str, ...]:
 
 
 def _check_source(source: str) -> None:
-    if source not in ALIAS_SOURCES:
+    if source not in ALIAS_ROW_SOURCES:
         raise AliasReviewError(
-            f"Not an alias source: {source}. Expected any of: " + ", ".join(ALIAS_SOURCES)
+            f"Not an alias source: {source}. Expected any of: "
+            + ", ".join(ALIAS_ROW_SOURCES)
         )
+
+
+def _check_alias_rules(source: str, categories: Iterable[str], media_types: list[str]) -> None:
+    """The option form's rule (aliases.alias_rule_errors): which sources and
+    media types an alias of each category takes."""
+    errors = [
+        message
+        for category in dict.fromkeys(categories)
+        for message in alias_rule_errors(category, source, media_types)
+    ]
+    if errors:
+        raise AliasReviewError(" ".join(errors))
+
+
+def _rows_for(
+    aliases: dict[tuple[str, str], list[models.SystemOptionAlias]], source: str, norm: str
+) -> list[models.SystemOptionAlias]:
+    """The alias rows resolve_rows chooses between for a value of `source`:
+    its own and All's."""
+    rows = list(aliases.get((source, norm), []))
+    if source != ALL_SOURCE:
+        rows += aliases.get((ALL_SOURCE, norm), [])
+    return rows
 
 
 def _check_kind(kind: str) -> None:
@@ -192,7 +218,7 @@ def pending_groups(db: Session) -> list[dict]:
         pending_key = (source, kind, norm, media_type)
         if pending_key not in resolved:
             resolved[pending_key] = resolve_rows(
-                aliases.get((source, norm), []), kind, media_type
+                _rows_for(aliases, source, norm), kind, media_type
             ).pending
         if not resolved[pending_key]:
             continue
@@ -309,10 +335,22 @@ def _targets(
     the category, whose type the alias covers and has a field for it. One
     per entry. `kind` is the kind being reviewed; the others are included
     because an alias, like a block, is not per kind.
+
+    An All alias reaches the value as recorded by every source, except on an
+    entry whose own source has a row of the value covering its type: that
+    row, not the All alias, resolves it there (aliases.resolve_rows).
     """
+    every_source = source == ALL_SOURCE
+    own_rows = _aliases_by_value(db) if every_source else {}
     seen: dict[UUID, tuple[UUID, str, str]] = {}
-    for media_id, media_type, _source, row_kind, _value, _seen in _recorded(db, source, value):
+    recorded = _recorded(db, None if every_source else source, value)
+    for media_id, media_type, row_source, row_kind, row_value, _seen in recorded:
         if media_id in seen:
+            continue
+        if every_source and any(
+            r.covers(media_type)
+            for r in own_rows.get((row_source, normalise(row_value)), [])
+        ):
             continue
         if category not in alias_categories_for_kind(row_kind):
             continue
@@ -465,6 +503,7 @@ def map_value(
     types = _check_types(media_types)
     options = _options(db, option_ids)
     _check_categories(kind, [o.category for o in options])
+    _check_alias_rules(source, [o.category for o in options], types)
     return _map(db, source, kind, value, options, types, preview)
 
 
@@ -494,6 +533,7 @@ def new_option(
             + ", ".join(ALIAS_CATEGORIES)
         )
     _check_categories(kind, [category])
+    _check_alias_rules(source, [category], types)
     existing = (
         db.query(models.SystemOption)
         .filter(

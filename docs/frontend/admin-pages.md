@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1229,8 +1229,15 @@ the only place a value's types are shown.
 Below the scope and usage pickers sits `forms/AliasPicker.jsx`, repeating
 `source` + external-value rows, each with a row of media type chips
 (`AliasTypePicker`) for the types the alias is limited to - none chosen reads
-*every type*. The sources are `ALIAS_SOURCES` (`igdb`, `mal`, `tmdb`) and the
-chips `ALIAS_MEDIA_TYPES`, the nine ungated types. Its hint says the opposite
+*every type*. It takes the option's `category`, and offers that category's
+sources and types alone (`ALIAS_CATEGORY_SOURCES` and `aliasTypesFor`,
+mirroring `app/utils/source_fields.py` and `alias_media_types`): All, MAL and
+TMDB with every ungated type but game on Genre Main and Genre Sub; All, IGDB,
+MAL and TMDB with the nine ungated types on Label; IGDB alone, and no chips,
+on the four game categories. A new row starts at the category's first
+source, All or IGDB. The sources read `All`, `IGDB`, `MAL`, `TMDB`
+(`SOURCE_LABELS`). A stored source the category does not take still shows on
+its row, so the row reads as it is; the server refuses saving it. Its hint says the opposite
 of the scope and usage pickers' on purpose: no scopes means *offered
 everywhere* and no usages means *every usage*, but no aliases means *nothing
 maps to this*. `cleanAliases` sends a row's types as `media_types` only when it
@@ -2085,12 +2092,14 @@ the **System** tab with a count badge. The rules behind every action are
   seen, and **Map**, **New option** and **Block**. Nothing pending reads
   *Nothing is pending*.
 - **The action form** opens in a dialog whose confirm reads **Preview**.
-  Map offers a category - the ones the value's kind may land in
-  (`categoriesForKind`), starting at `defaultCategory`: Game Genre or Game
+  Map offers a category - the ones the value's kind may land in and its
+  source may alias into (`categoriesForKind(kind, source)`), starting at `defaultCategory`: Game Genre or Game
   Theme for a value seen on games alone, Game Mode or Game Platform for a mode
   or a platform, Genre Main otherwise - and a checkbox per value of that
   category. New option offers the category and the new value, starting at the
-  source's spelling. Every form has the media type chips: Map and New option
+  source's spelling. Every form has the media type chips - on Map and New
+  option the chosen category's types (`aliasTypesFor`), and none on a game
+  category, which is on game alone: Map and New option
   start at none (*every type*) unless the value is blocked somewhere, when
   they start at the types it is pending on; Block starts at those types and
   needs at least one. A value blocked somewhere says on which types.

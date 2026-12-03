@@ -29,6 +29,31 @@ OPTION_USAGES: tuple[str, ...] = ("watch", "origin")
 # nothing.
 ALIAS_SOURCES: tuple[str, ...] = ("igdb", "mal", "tmdb")
 
+# system_option_alias.source only: an alias row naming no source in particular,
+# matched for a value of any source. Never a source_value.source - nothing is
+# fetched from "all". A row of the value's own source covering the media
+# entry's type is the whole answer for that type; only where the source has
+# none do the All rows apply (resolve_rows in app/services/domain/aliases.py).
+ALL_SOURCE = "all"
+
+# Every value system_option_alias.source may hold: All, then the sources.
+ALIAS_ROW_SOURCES: tuple[str, ...] = (ALL_SOURCE,) + ALIAS_SOURCES
+
+# The sources each alias category takes, in the order the alias editor offers
+# them; the first is the editor's default. The game categories are IGDB's
+# alone - only a game has them, and only IGDB fills a game. Genre Main and
+# Genre Sub take every source but IGDB, which fills no type with those fields.
+# Label is on every type, so every source may alias into it.
+ALIAS_CATEGORY_SOURCES: dict[str, tuple[str, ...]] = {
+    "Game Genre": ("igdb",),
+    "Game Theme": ("igdb",),
+    "Game Mode": ("igdb",),
+    "Game Platform": ("igdb",),
+    "Genre Main": (ALL_SOURCE, "mal", "tmdb"),
+    "Genre Sub": (ALL_SOURCE, "mal", "tmdb"),
+    "Label": (ALL_SOURCE, "igdb", "mal", "tmdb"),
+}
+
 # source_value.kind: which list of the source's record a value came from.
 # MAL's genres and explicit genres are both "genre", its themes "theme"; IGDB
 # has all four; TMDB has genres alone.

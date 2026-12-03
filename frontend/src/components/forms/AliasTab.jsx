@@ -145,7 +145,13 @@ export default function AliasTab({ options, onSaved, showToast }) {
           </select>
         </Field>
 
-        {selected && <AliasPicker aliases={aliases} setAliases={setAliases} />}
+        {selected && (
+          <AliasPicker
+            aliases={aliases}
+            setAliases={setAliases}
+            category={selected.category}
+          />
+        )}
 
         <button
           type="button"

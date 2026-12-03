@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -2497,11 +2497,13 @@ something the vocabulary deliberately does not take. The third sibling of
 |---|---|:-:|---|---|
 | `id` | Integer | no | autoincrement | PK |
 | `option_id` | UUID | yes | | FK `system_option` ON DELETE CASCADE, indexed. Set: a **mapped** alias, the source's value resolves to this option. NULL: a **block**, the value resolves to nothing on the row's types |
-| `source` | String | no | | One of `ALIAS_SOURCES`: `igdb`, `mal`, `tmdb` |
+| `source` | String | no | | One of `ALIAS_ROW_SOURCES`: `all`, `igdb`, `mal`, `tmdb`. `all` names no source: the row is read for a value of every source, after that source's own rows. Which sources a row may name depends on its option's category (`ALIAS_CATEGORY_SOURCES`, [systems/aliases.md](systems/aliases.md#sources-and-media-types-by-category)) |
 | `value` | String | no | | The source's string, e.g. `Role-playing (RPG)` or `Fantasy`; stored trimmed |
 
 Indexes: `uq_system_option_alias_normalised` UNIQUE (`option_id`, `source`,
-`lower(btrim(value))`) - one mapped row per option, source and value;
+`lower(btrim(value))`) - one mapped row per option, source and value, `all`
+counting as a source of its own, so one option may carry `Action` for `all`
+and for `mal`;
 `uq_system_option_alias_blocked` UNIQUE (`source`, `lower(btrim(value))`)
 WHERE `option_id IS NULL` - one block per source and value, since NULLs never
 collide in the first index; `ix_system_option_alias_lookup` (`source`,
@@ -2525,9 +2527,11 @@ Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire
 format, resolved through this table on the way in by
 `resolve_source_value(db, source, kind, value, media_type)`
-(`app/services/domain/aliases.py`): a block covering the entry's type wins,
-otherwise every mapped row covering the type whose option's category the
-value's kind may land in and the type has a field for. A value may be blocked
+(`app/services/domain/aliases.py`): of the value's rows covering the entry's
+type, the source's own are the whole answer when there is any, and the `all`
+rows are read only when there is none; of those, a block wins, otherwise
+every mapped row whose option's category the value's kind may land in and
+the type has a field for. A value may be blocked
 on one type and mapped on another, never both on one type - every write that
 could make it so is a 422. `resolve_option_aliases(db, category, source,
 value)` (`app/routers/options.py`) is the older category-scoped lookup over

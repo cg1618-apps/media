@@ -18,6 +18,12 @@ describe("categoriesForKind", () => {
     ]);
     expect(categoriesForKind("theme")).toEqual(categoriesForKind("genre"));
   });
+
+  it("offers only the categories that take the value's source", () => {
+    expect(categoriesForKind("genre", "mal")).toEqual(["Genre Main", "Genre Sub", "Label"]);
+    expect(categoriesForKind("genre", "igdb")).toEqual(["Game Genre", "Game Theme", "Label"]);
+    expect(categoriesForKind("mode", "igdb")).toEqual(["Game Mode"]);
+  });
 });
 
 describe("pendingSections", () => {
