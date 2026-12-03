@@ -43,6 +43,8 @@ import {
   defaultCategory,
   pendingSections,
   previewLines,
+  reviewSourcesFor,
+  SOURCE_LABELS,
 } from "../../lib/aliasReview";
 import { formatRequestDate } from "../../lib/requests";
 
@@ -82,9 +84,11 @@ function ActionForm({ action, group, options, form, setForm }) {
             value={form.category}
             onChange={(e) => {
               const allowed = aliasTypesFor(e.target.value);
+              const sources = reviewSourcesFor(e.target.value, group.source);
               setForm({
                 ...form,
                 category: e.target.value,
+                source: sources.includes(form.source) ? form.source : sources[0],
                 optionIds: [],
                 mediaTypes: form.mediaTypes.filter((t) => allowed.includes(t)),
               });
@@ -93,6 +97,23 @@ function ActionForm({ action, group, options, form, setForm }) {
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {action !== "block" && (
+        <label className="block">
+          <Eyebrow as="span">Source</Eyebrow>
+          <select
+            className={inputCls}
+            aria-label="Source"
+            value={form.source}
+            onChange={(e) => setForm({ ...form, source: e.target.value })}
+          >
+            {reviewSourcesFor(form.category, group.source).map((s) => (
+              <option key={s} value={s}>
+                {SOURCE_LABELS[s] ?? s}
               </option>
             ))}
           </select>
@@ -239,12 +260,14 @@ export default function AliasReview() {
   const [preview, setPreview] = useState(null);
 
   function open(action, group) {
+    const category = defaultCategory(group.kind, group.media_types);
     setPreview(null);
     setActive({
       action,
       group,
       form: {
-        category: defaultCategory(group.kind, group.media_types),
+        category,
+        source: reviewSourcesFor(category, group.source)[0],
         optionIds: [],
         optionValue: group.value,
         mediaTypes: startingTypes(action, group),
@@ -258,7 +281,7 @@ export default function AliasReview() {
       return [
         mapAlias,
         {
-          source: group.source,
+          source: form.source,
           kind: group.kind,
           value: group.value,
           option_ids: form.optionIds,
@@ -271,7 +294,7 @@ export default function AliasReview() {
       return [
         newOption,
         {
-          source: group.source,
+          source: form.source,
           kind: group.kind,
           value: group.value,
           category: form.category,

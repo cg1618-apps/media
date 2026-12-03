@@ -272,10 +272,14 @@ and its source may alias into, starting at Genre Main for a MAL or TMDB value
 and at Game Genre or Game Theme for a game's, and the media types the alias
 covers - the category's, none selected being every one, the default unless
 the value is blocked somewhere, when it starts at the types it is pending on.
-A game category's alias has no type to choose. The alias takes the value's own
-source; the API also takes `all`, which tags the media entries that recorded
-the value under any source, except one whose own source has a row of the
-value covering its type.
+A game category's alias has no type to choose. The form's **Source** starts
+at All wherever the category takes it, and offers the value's own source
+beside it where the category takes that: Genre Main and Genre Sub offer All
+and the MAL or TMDB value's source, Label offers All and the value's source,
+and a game category offers IGDB alone. An `all` alias tags the media entries
+that recorded the value under any source, except one whose own source has a
+row of the value covering its type; an alias of the value's own source tags
+only the media entries that source recorded it on.
 
 - **Refused** (422) when an option's category is not one the kind may land
   in, when the category does not take the source or a chosen type
@@ -298,7 +302,8 @@ value covering its type.
 ### New option
 
 Create a value in a chosen category and map to it (`new_option`). The form
-starts the value at the source's spelling. The option is created scoped to
+starts the value at the source's spelling and the source at All where the
+category takes it, as Map's does. The option is created scoped to
 the types of the recorded entries it will tag, then everything Map does
 follows. Refused when the category already holds a value of that spelling,
 ignoring case (Map is the action for that), when the category may not take

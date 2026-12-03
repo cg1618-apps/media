@@ -2097,7 +2097,12 @@ the **System** tab with a count badge. The rules behind every action are
   Theme for a value seen on games alone, Game Mode or Game Platform for a mode
   or a platform, Genre Main otherwise - and a checkbox per value of that
   category. New option offers the category and the new value, starting at the
-  source's spelling. Every form has the media type chips - on Map and New
+  source's spelling. Map and New option both offer a **Source**
+  (`reviewSourcesFor(category, source)`): All first, and the default, then
+  the value's own source, each only where the category takes it - a game
+  category offers IGDB alone. Changing the category keeps the chosen source
+  when the new category takes it and falls back to the first otherwise. Block
+  keeps the value's own source. Every form has the media type chips - on Map and New
   option the chosen category's types (`aliasTypesFor`), and none on a game
   category, which is on game alone: Map and New option
   start at none (*every type*) unless the value is blocked somewhere, when

@@ -3,6 +3,7 @@
 // preview reads in its confirm dialog.
 import {
   ALIAS_CATEGORIES,
+  ALL_SOURCE,
   SOURCE_LABELS,
   aliasSourcesFor,
   typesLabel,
@@ -28,6 +29,16 @@ export function categoriesForKind(kind, source) {
   const categories =
     KIND_ONLY_CATEGORIES[kind] ?? ALIAS_CATEGORIES.filter((c) => !RESERVED.has(c));
   return source ? categories.filter((c) => aliasSourcesFor(c).includes(source)) : categories;
+}
+
+/**
+ * The sources a Map or New option of a `source` value may write into
+ * `category`: All first, which is the default, then the value's own source,
+ * each only where the category takes it.
+ */
+export function reviewSourcesFor(category, source) {
+  const allowed = aliasSourcesFor(category);
+  return [ALL_SOURCE, source].filter((s, i, list) => allowed.includes(s) && list.indexOf(s) === i);
 }
 
 /**
