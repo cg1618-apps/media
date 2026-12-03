@@ -75,6 +75,7 @@
 
 - Current season: admin-set, else the calendar's [FB]
 - Pressing Set saves "\<CODE\> \<YEAR\>" (e.g. "WIN 2027")
+- Decided: Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year) and Set manually (pop-up with the season and year form) (P3)
 - Server checks only that a value was sent; any string stored
 - Read by everyone; the Plan page's future releases (P4) leaves out anime of earlier seasons
 

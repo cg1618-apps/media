@@ -270,6 +270,9 @@
     2. Saves the value (R6)
     3. Green toast "Current Season successfully updated!"
 - Not logged
+- Decided: the box shows the current season and two buttons
+    - Next: sets the season after the stored one (WIN → SPR → SUM → FAL → WIN of the next year)
+    - Set manually: a pop-up with today's form (season + year pickers, Set)
 
 ## Game price checks
 
