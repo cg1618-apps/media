@@ -3,6 +3,7 @@
 ## Links at the top of the Control Center
 
 - Data History, Review Queue, Clean Orphans; the last two are reached only from here
+- Decided: for now every check gets its own Control Center button, so the full set is visible; which also run from Calculate All, a save or another trigger is settled later
 
 ## Which Control Center runs fetch from external sources
 

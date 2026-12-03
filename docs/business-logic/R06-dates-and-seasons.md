@@ -84,7 +84,7 @@
 1. **Studio, publisher founded / defunct not checked on save**: bad shape fails as a database error; "2024-13" stored — decided: same date check as release dates
 2. **Two "not released" rules**: Future releases reads status only (no date fallback), orders read status then date — decided: Future releases gains the date fallback; details in P4
 3. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — decided: recount on the person's list change
-4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — decided: count every airing type (OVA included), so seasons and counts agree; rows of seasons no anime holds: open
+4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — decided: count every airing type (OVA included), so seasons and counts agree; a check removes a row whose season no anime holds, with zero counts and no rating; its own button for now (P3)
 5. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — decided: create the row on first rating
 6. **Current season: any string stored**, not logged — decided: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
 
