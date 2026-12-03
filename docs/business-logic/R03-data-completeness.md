@@ -11,7 +11,7 @@
 - Temporarily complete: Manga, Book and Comic only, while the Serialization Status is on-going (the 連載中 family, 停更, 可能更多, 未出); the other types have no such tier (it would equal Complete), so their tables leave the column out
 - Temporarily complete and Sufficient are not steps of one another: each needs fields the other doesn't; an entry meeting both shows Temporarily complete; a finished series goes from Sufficient to Complete
 - The tier is always computed, never set by hand
-- A date short of a day (year only, or year and month) counts as not filled, for every tier and the Data Completeness list; every date field (decided)
+- A media entry's date short of a day (year only, or year and month) counts as not filled, for every tier and the Data Completeness list, on every media entry date field; studio and publisher founded / defunct, book unit and game copy acquired dates unchanged; a partial date may take the Does not exist mark ("No day": no fuller date exists) and then counts as filled; the input stays, a complete date clears the mark (decided)
 
 ## Fields each tier needs
 
