@@ -23,7 +23,7 @@ import {
   inputCls,
   selectCls,
 } from "../../components/forms/FormField";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { ANIME_STUDIO_SOURCE } from "../../config/formFields/fieldMeta";
 import {
@@ -299,7 +299,7 @@ export default function MangaAddTab({
           m.manga_name_jp,
           m.manga_name_alt,
         ]}
-        title={(m) => m.manga_name_cn || m.manga_name_en}
+        title={(m) => getDisplayName(m, "manga")}
         franchises={allFranchises}
         badge={(m) => m.region}
         onPick={applyMangaEntryAutofill}

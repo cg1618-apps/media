@@ -23,6 +23,7 @@ from app.services.domain.h_comic import (
     check_region,
     check_usefulness,
 )
+from app.utils.name_order import display_order_for, first_name
 
 
 class HComicBase(BaseModel):
@@ -149,16 +150,12 @@ class HComicResponse(HComicBase, HComicLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.h_comic_name_cn,
-            self.h_comic_name_en,
-            self.h_comic_name_alt,
-            self.h_comic_name_jp,
-            self.h_comic_name_kr,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("h_comic_name_cn", "h_comic_name_en", "h_comic_name_alt", "h_comic_name_jp", "h_comic_name_kr"),
+            display_order_for("h-comic"),
+        )
 
 
 class HComicSheetSync(HComicCreate):

@@ -16,7 +16,7 @@ import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
 import StatusOptions from "../../components/ui/StatusOptions";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import {
   FILM_RELEASE_STATUSES,
   FILM_WATCHING_STATUSES,
@@ -252,7 +252,7 @@ export default function MovieAddTab({
       <EntryAutofillSearch
         items={allMovies}
         names={(m) => [m.movie_name_en, m.movie_name_cn, m.movie_name_alt]}
-        title={(m) => m.movie_name_cn || m.movie_name_en}
+        title={(m) => getDisplayName(m, "movie")}
         franchises={allFranchises}
         badge={(m) => m.movie_type}
         onPick={applyMovieEntryAutofill}

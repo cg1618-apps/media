@@ -44,6 +44,8 @@ class PlanNextRead(PlanNextBase):
     # missing rather than vanishing, so the admin page can show and fix it.
     missing: bool = True
     display_name: Optional[str] = None
+    # The target's name in the sort order, which the page sorts by.
+    sort_name: Optional[str] = None
     label: Optional[str] = None
     is_tier: bool = False
     cover_image_file: Optional[str] = None

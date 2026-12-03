@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SCHEDULE_DAYS } from "../../config/weekdays";
 import { MEDIA_CONFIG } from "../../config/mediaRegistry";
-import { getDisplayName } from "../../utils/media";
+import { compareTitles, getDisplayName, getSortName } from "../../lib/naming";
 import { Slip } from "../ui/primitives";
 
 /** Sunday-first, so getDay() indexes straight into SCHEDULE_DAYS. */
@@ -90,9 +90,7 @@ export default function WeeklySchedule({
     if (byDay[day]) byDay[day].push(item);
   });
   const byName = (a, b) =>
-    getDisplayName(a, a._media_type).localeCompare(
-      getDisplayName(b, b._media_type),
-    );
+    compareTitles(getSortName(a, a._media_type), getSortName(b, b._media_type));
   SCHEDULE_DAYS.forEach((d) =>
     byDay[d].sort((a, b) => {
       if (timeField) {

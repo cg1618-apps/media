@@ -1,5 +1,10 @@
 // Display-name resolution and name-field helpers.
 
+import {
+  DISPLAY_ORDER,
+  SORT_ORDER,
+  SORT_ORDER_DISPLAY_TYPES,
+} from "../config/nameOrder";
 import { NAMING_CONFIGS } from "../config/namingConfigs";
 import { showsField } from "./hComicRegion";
 
@@ -11,11 +16,13 @@ export function cleanString(str) {
 }
 
 // The type key -> name-column prefix, for the types whose key is not their
-// prefix. h-comic has a chain of its own below; h-game follows the generic
-// one, CN -> EN -> Alt -> Roman -> JP, which is HGameResponse.display_name's.
+// prefix. Both spellings of a key are taken: the routes use hyphens, the
+// registry underscores.
 const NAME_PREFIX = {
   "anime-movie": "anime_movie",
   "tv-show": "tv",
+  tv_show: "tv",
+  "h-comic": "h_comic",
   "h-game": "h_game",
 };
 
@@ -23,55 +30,39 @@ function namePrefix(type) {
   return NAME_PREFIX[type] || type;
 }
 
-// The grouping tiers above an entry. A franchise or collection may have no
-// name, so it reads as "Unknown Title" (series: "Unknown Series"). An entry
-// has no placeholder: every entry has at least one name - the server refuses
-// a write without one - so a nameless entry type reads as "", which only a
-// form's empty draft can produce.
-const GROUP_TYPES = new Set(["franchise", "collection"]);
+/** The order `type` displays its names in (config/nameOrder.js). */
+export function displayOrderFor(type) {
+  return SORT_ORDER_DISPLAY_TYPES.includes(type) ? SORT_ORDER : DISPLAY_ORDER;
+}
 
-export function getDisplayName(item, type) {
-  if (!item) return "";
+// The first of the item's names, taken in `order`, that is not blank once
+// trimmed; a name the type lacks is skipped. "" when it has none.
+function firstName(item, type, order) {
   const prefix = namePrefix(type);
-  if (type === "series") {
-    return (
-      item.series_name_cn ||
-      item.series_name_en ||
-      item.series_name_alt ||
-      "Unknown Series"
-    );
+  for (const key of order) {
+    const value = item[`${prefix}_name_${key}`];
+    if (typeof value === "string" && value.trim()) return value.trim();
   }
-  // EN first, matching Comic.display_name on the backend: Western comics are
-  // known by their English titles. Every other type here leads with CN. The
-  // naming card (NAMING_CONFIGS) still lists comic's names CN first.
-  if (type === "comic") {
-    return (
-      item.comic_name_en ||
-      item.comic_name_cn ||
-      item.comic_name_alt ||
-      ""
-    );
-  }
-  // HComicResponse.display_name's chain: CN, EN, Alt, then the region's own
-  // name. The key is hyphenated, so the generic prefix below cannot reach it.
-  if (type === "h-comic") {
-    return (
-      item.h_comic_name_cn ||
-      item.h_comic_name_en ||
-      item.h_comic_name_alt ||
-      item.h_comic_name_jp ||
-      item.h_comic_name_kr ||
-      ""
-    );
-  }
-  return (
-    item[`${prefix}_name_cn`] ||
-    item[`${prefix}_name_en`] ||
-    item[`${prefix}_name_alt`] ||
-    item[`${prefix}_name_roman`] ||
-    item[`${prefix}_name_jp`] ||
-    (GROUP_TYPES.has(type) ? "Unknown Title" : "")
-  );
+  return "";
+}
+
+// A nameless group's placeholder. The server refuses a group or a media
+// entry with no name, so only a form's empty draft reads as one; a media
+// entry has no placeholder and reads as "".
+const PLACEHOLDER = {
+  series: "Unknown Series",
+  franchise: "Unknown Title",
+  collection: "Unknown Title",
+};
+
+/**
+ * The name shown for a media entry, collection, franchise or series: the
+ * first filled name in its display order - CN, EN, Roman, Alt, JP, KR; a
+ * Comic's sort order. `fallback` replaces the placeholder of a nameless one.
+ */
+export function getDisplayName(item, type, fallback = PLACEHOLDER[type] ?? "") {
+  if (!item) return "";
+  return firstName(item, type, displayOrderFor(type)) || fallback;
 }
 
 // Each entry type's label as the server's refusal spells it (spec.label in
@@ -134,32 +125,11 @@ export function getNamingFields(item, type) {
   });
 }
 
+/** The name a media entry or group sorts by: the first filled name in the
+ * sort order - EN, Roman, CN, Alt, JP, KR. Latin names lead. */
 export function getSortName(item, type) {
   if (!item) return "";
-  const prefix = namePrefix(type);
-  if (type === "series") {
-    return (
-      item.series_name_en || item.series_name_cn || item.series_name_alt || ""
-    );
-  }
-  if (type === "h-comic") {
-    return (
-      item.h_comic_name_en ||
-      item.h_comic_name_cn ||
-      item.h_comic_name_alt ||
-      item.h_comic_name_jp ||
-      item.h_comic_name_kr ||
-      ""
-    );
-  }
-  return (
-    item[`${prefix}_name_en`] ||
-    item[`${prefix}_name_roman`] ||
-    item[`${prefix}_name_cn`] ||
-    item[`${prefix}_name_alt`] ||
-    item[`${prefix}_name_jp`] ||
-    ""
-  );
+  return firstName(item, type, SORT_ORDER);
 }
 
 // Shorten a name from the middle instead of the end: "beginning…end" keeps the

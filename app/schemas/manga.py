@@ -10,6 +10,7 @@ from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import MangaLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
+from app.utils.name_order import display_order_for, first_name
 
 
 class MangaBase(BaseModel):
@@ -89,16 +90,12 @@ class MangaResponse(MangaBase, MangaLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.manga_name_cn,
-            self.manga_name_en,
-            self.manga_name_alt,
-            self.manga_name_roman,
-            self.manga_name_jp,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("manga_name_cn", "manga_name_en", "manga_name_alt", "manga_name_roman", "manga_name_jp"),
+            display_order_for("manga"),
+        )
 
 
 class MangaSheetSync(MangaCreate):

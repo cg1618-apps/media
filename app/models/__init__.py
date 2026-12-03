@@ -36,6 +36,10 @@ from app.models.franchise import Franchise, FranchiseRelation, Series, SeriesRel
 from app.models.game import Game
 from app.models.game_choice import GameChoiceEdge, GameChoiceMark, GameChoiceNode
 from app.models.game_copy import GameCopy
+
+# Imported for its flush listener: a collection, franchise or series with no
+# name fails the flush, the backstop behind the write routes and Pull.
+from app.models.group_names import GROUP_MODELS  # noqa: F401
 from app.models.h_comic import HComic
 from app.models.h_game import HGame
 from app.models.hentai import Hentai

@@ -1656,7 +1656,7 @@ Two consequences worth knowing:
 
 ---
 
-## 10b. Entry names (`display_name.py`, `routers/_factory.py`)
+## 10b. Entry and group names (`display_name.py`, `name_order.py`, `routers/_factory.py`)
 
 ### Every entry needs at least one name
 
@@ -1717,11 +1717,85 @@ A database that already holds a nameless entry is refused by the migration
 type and public id, and each must be named (or deleted) first.
 
 Because no entry is nameless, nothing supplies a placeholder name for one.
-`media.display_name` is always the entry's own first name in the CN-first
-order (`compute_display_name`), and the SPA's `getDisplayName` answers `""`
-for an entry type with no name - only an empty form draft can produce it -
-while a franchise or collection with no name still reads "Unknown Title" and
-a series "Unknown Series": the grouping tiers are not under this rule.
+`media.display_name` is always the entry's own first name in its display
+order (`compute_display_name`; see [Which name is shown, and which sorted
+by](#which-name-is-shown-and-which-sorted-by)), and the SPA's
+`getDisplayName` answers `""` for an entry type with no name - only an empty
+form draft can produce it.
+
+### Every collection, franchise and series needs at least one name
+
+The same rule holds for the three groups. Each has five name columns - EN,
+CN, Romaji, JP, Alt (`collection_name_*`, `franchise_name_*`,
+`series_name_*`) - and at least one of them holds a name that is not blank
+once trimmed. The database has no CHECK; the rule is enforced at every way
+in:
+
+- **The write routes.** `POST`, `PUT` and `PATCH` on `/api/collection`,
+  `/api/franchise` and `/api/series` refuse a write whose *result* has no
+  name with **422** `"A collection needs at least one name."` (`"A franchise
+  ..."`, `"A series ..."`; `group_nameless_message`). Judged like the media
+  entry check (`has_a_name_after_write`, over `names_after_write`): the
+  body's value where it carries a column, the stored one where it does not,
+  so a partial update may not clear the last name. It runs before anything
+  is applied.
+- **Pull.** A Collection, Franchise or Series row that would leave its group
+  with no name is skipped and reported, exactly as an entry-tab row is
+  (`_row_is_nameless`).
+- **Groups made implicitly.** A franchise created from a media entry's names
+  is created only when the media entry carries one of EN, CN, Romaji, JP or
+  Alt; a series created from a typed name takes the media entry's names, or
+  the typed name when those are not to hand (`hierarchy.py`).
+- **Every other write.** A flush listener (`app/models/group_names.py`)
+  raises a `ValueError` for a collection, franchise or series with no name,
+  so a nameless group fails the flush whatever path built it - a merge, a
+  pipeline, a script.
+
+A database that already holds a nameless group is refused by the migration
+`g1n2amesord3` before it upgrades: its pre-check lists every nameless group
+by tier and public id, and each must be named (or deleted) first. Only an
+empty form draft can reach the SPA's "Unknown Title" (franchise, collection)
+and "Unknown Series" placeholders.
+
+### Which name is shown, and which sorted by
+
+A media entry, collection, franchise and series carry several names, and
+show and sort by one each: the first filled name in a fixed order, the
+type's missing names skipped. The two orders are defined once, in
+`app/utils/name_order.py`, and copied to the browser in
+`frontend/src/config/nameOrder.js` (`tests/unit/test_name_order.py` keeps the
+two in step):
+
+| Order | Languages | Used for |
+| --- | --- | --- |
+| Display order | CN, EN, Romaji, Alt, JP, KR | a detail page's title, the stored search name `media.display_name`, the collection, franchise and series pages, a series on a card or in a picker, the library's franchise column, every other place that names a media entry or a group |
+| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns, the review queue's single-entry groups and music block, the Control Center's media entries and series without a franchise, an order's candidates and its release order's same-date tie-break, the Plan page's rewatch rows, the Future Releases and seasonal tie-breaks |
+
+- **A Comic displays in the sort order**: EN first, since Western comics are
+  known by their English titles. Its stored search name is EN first too.
+- Movie, TV show, cartoon and comic have no Romaji or JP name; h-comic has no
+  Romaji, and only h-comic has a KR name. A name the type lacks is skipped.
+- A name is shown trimmed. An Alt name is a comma-separated list and is
+  shown whole.
+- Latin names lead the sort order, and titles collate as English
+  (`compareTitles`), so a list sorts the same whatever the browser's
+  language.
+- Server side, `NameFallbackMixin.display_name` and `.sort_name`
+  (`app/models/base.py`) read the model's `_name_fields` in these orders, the
+  response schemas' `display_name` does the same over their own fields, and
+  `sort_name_expression` is the SQL `ORDER BY` of `GET /api/collection/`,
+  `/api/franchise/` and `/api/series/`. A list built from `media` rows,
+  which carry only the display name, reads each type's detail rows for the
+  sort names (`media_sort_names`); `title_sort_key` compares them ignoring
+  case. In the browser, `getDisplayName` and
+  `getSortName` (`frontend/src/lib/naming.js`) are the only readers.
+- Placeholders: a nameless series reads "Unknown Series" on cards and in
+  pickers; the library's franchise column reads "Unknown"; an order with no
+  name reads "Untitled Order" and an order section "Untitled Section".
+
+The migration `g1n2amesord3` recomputes every stored search name in the
+display order; its downgrade recomputes them CN first, then each type's
+declared column order.
 
 ---
 

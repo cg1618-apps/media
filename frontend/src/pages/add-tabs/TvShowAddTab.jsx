@@ -16,7 +16,7 @@ import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
 import StatusOptions from "../../components/ui/StatusOptions";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import {
   AIRING_STATUSES,
   IS_MAIN,
@@ -264,7 +264,7 @@ export default function TvShowAddTab({
       <EntryAutofillSearch
         items={allTvShows}
         names={(t) => [t.tv_name_en, t.tv_name_cn, t.tv_name_alt]}
-        title={(t) => t.tv_name_cn || t.tv_name_en}
+        title={(t) => getDisplayName(t, "tv-show")}
         franchises={allFranchises}
         badge={(t) => t.region}
         onPick={applyTvShowEntryAutofill}

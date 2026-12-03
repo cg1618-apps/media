@@ -58,7 +58,9 @@ def _owner_of(db, owner_type):
     if names:
         setattr(row, names[0], f"Needs Work {owner_type}")
     if owner_type == "series":
-        franchise = models.Franchise(system_id=uuid.uuid4(), franchise_type="Anime")
+        franchise = models.Franchise(
+            system_id=uuid.uuid4(), franchise_type="Anime", franchise_name_en="Parent"
+        )
         db.add(franchise)
         db.flush()
         row.franchise_id = franchise.system_id

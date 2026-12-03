@@ -10,6 +10,7 @@ from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import ComicLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
+from app.utils.name_order import display_order_for, first_name
 
 
 class ComicBase(BaseModel):
@@ -75,16 +76,12 @@ class ComicResponse(ComicBase, ComicLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        # EN first: Western comics are known by their English titles. Every
-        # other entry type leads with CN.
-        for val in (
-            self.comic_name_en,
-            self.comic_name_cn,
-            self.comic_name_alt,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("comic_name_en", "comic_name_cn", "comic_name_alt"),
+            display_order_for("comic"),
+        )
 
 
 class ComicSheetSync(ComicCreate):

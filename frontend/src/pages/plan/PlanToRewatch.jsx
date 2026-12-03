@@ -8,6 +8,7 @@ import { REWATCH_TABS, scopesFor } from "../../config/planNextGroups";
 import { Eyebrow } from "../../components/ui/primitives";
 import { useAuth } from "../../contexts/AuthContext";
 import { visibleByType } from "../../lib/gatedTypes";
+import { comparePlanRowTitles } from "../../utils/planNext";
 import PlanNextCard from "./PlanNextCard";
 
 const SCOPE_LABELS = {
@@ -64,9 +65,7 @@ export default function PlanToRewatch({ id, planRows }) {
             .map((scope) => {
               const inScope = rows
                 .filter((row) => row.scope === scope)
-                .sort((a, b) =>
-                  (a.display_name || "").localeCompare(b.display_name || ""),
-                );
+                .sort(comparePlanRowTitles);
               if (inScope.length === 0) return null;
               return (
                 <div key={scope}>

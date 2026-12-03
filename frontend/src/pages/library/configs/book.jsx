@@ -11,7 +11,7 @@ import {
 } from "../../../components/layout/libraryColumns";
 import { releaseScore } from "../../../lib/releaseDate";
 import { getBookProgress } from "../../../utils/media";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import {
   BOOK_REGIONS,
   BOOK_SERIALIZATION_STATUSES,
@@ -25,20 +25,16 @@ import {
   vocabularyFilter,
 } from "../../../lib/libraryFilterDefs";
 
-function getTitle(n)   {
-  return n.book_name_cn || n.book_name_en || n.book_name_roman
-      || n.book_name_jp  || n.book_name_alt || "";
-}
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "book");
 // Release date sort score: the JP date, then the TW one, first-of-period for
 // the precision an entry does not carry.
 function getReleaseSortScore(n) {
   return releaseScore(n.release_date_jp || n.release_date_tw);
 }
 
-function getSortKey(n) {
-  return n.book_name_en || n.book_name_roman || n.book_name_cn
-      || n.book_name_jp  || n.book_name_alt  || "";
-}
+const getSortKey = (x) => getSortName(x, "book");
 
 // ---------------------------------------------------------------------------
 // Book library config

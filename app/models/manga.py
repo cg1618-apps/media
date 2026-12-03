@@ -111,14 +111,3 @@ class Manga(Base, NameFallbackMixin):
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.manga_name_cn),
-            ("EN", self.manga_name_en),
-            ("Alt", self.manga_name_alt),
-            ("roman", self.manga_name_roman),
-            ("JP", self.manga_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

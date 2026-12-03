@@ -15,6 +15,7 @@ feature, having no music status at all, is listed nothing.
 from sqlalchemy.orm import Session
 
 from app.models import Anime, Note, NoteMark
+from app.services.domain.display_name import title_sort_key
 from app.services.rbac import features
 from app.utils.note_sections import (
     MUSIC_STATUS_SECTION,
@@ -94,6 +95,7 @@ def find_flagged_music(db: Session, viewer) -> list[dict]:
                 "anime_name_cn": entry.anime_name_cn,
                 "anime_name_en": entry.anime_name_en,
                 "display_name": entry.display_name,
+                "sort_name": entry.sort_name,
                 "lists": [{"kind": n.kind, "status": v} for n, v in lists],
                 "songs": [
                     {
@@ -106,5 +108,5 @@ def find_flagged_music(db: Session, viewer) -> list[dict]:
                 ],
             }
         )
-    rows.sort(key=lambda r: (r["display_name"] or "").lower())
+    rows.sort(key=lambda r: title_sort_key(r["sort_name"]))
     return rows

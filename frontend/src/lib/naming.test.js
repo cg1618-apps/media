@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DISPLAY_ORDER,
+  SORT_ORDER,
+  SORT_ORDER_DISPLAY_TYPES,
+} from "../config/nameOrder";
+import {
   compareTitles,
+  displayOrderFor,
   displayPersonName,
   displayStudioName,
   entitySortName,
@@ -93,10 +99,10 @@ describe("displayPersonName", () => {
 });
 
 describe("hentai names", () => {
-  it("resolves the display name CN -> EN -> Alt -> roman -> JP, as the server does", () => {
+  it("resolves the display name CN -> EN -> Roman -> Alt -> JP", () => {
     expect(getDisplayName({ hentai_name_cn: "C", hentai_name_en: "E" }, "hentai")).toBe("C");
-    expect(getDisplayName({ hentai_name_alt: "A", hentai_name_roman: "R" }, "hentai")).toBe("A");
-    expect(getDisplayName({ hentai_name_jp: "J", hentai_name_roman: "R" }, "hentai")).toBe("R");
+    expect(getDisplayName({ hentai_name_alt: "A", hentai_name_roman: "R" }, "hentai")).toBe("R");
+    expect(getDisplayName({ hentai_name_jp: "J", hentai_name_alt: "A" }, "hentai")).toBe("A");
     expect(getDisplayName({ hentai_name_jp: "J" }, "hentai")).toBe("J");
   });
 
@@ -112,7 +118,7 @@ describe("hentai names", () => {
 });
 
 describe("h-comic names", () => {
-  it("resolves the display name CN -> EN -> Alt -> JP -> KR, as the server does", () => {
+  it("resolves the display name CN -> EN -> Alt -> JP -> KR", () => {
     expect(getDisplayName({ h_comic_name_en: "E", h_comic_name_kr: "K" }, "h-comic")).toBe("E");
     expect(getDisplayName({ h_comic_name_kr: "K" }, "h-comic")).toBe("K");
     expect(getDisplayName({ h_comic_name_cn: "C", h_comic_name_en: "E" }, "h-comic")).toBe("C");
@@ -143,9 +149,61 @@ describe("comic names", () => {
     ]);
   });
 
-  it("still displays and sorts by the English name, as the server does", () => {
+  it("displays and sorts by the English name: a Comic displays in sort order", () => {
     expect(getDisplayName(comic, "comic")).toBe("Batman");
     expect(getSortName(comic, "comic")).toBe("Batman");
+  });
+});
+
+// The names are chosen so the orders each replaced would pick another one:
+// the old display chains read Alt before Roman and JP, and the old sorts read
+// Alt before CN.
+describe("one display order and one sort order", () => {
+  it("are the server's (app/utils/name_order.py)", () => {
+    expect(DISPLAY_ORDER).toEqual(["cn", "en", "roman", "alt", "jp", "kr"]);
+    expect(SORT_ORDER).toEqual(["en", "roman", "cn", "alt", "jp", "kr"]);
+    expect(SORT_ORDER_DISPLAY_TYPES).toEqual(["comic"]);
+    expect(displayOrderFor("comic")).toBe(SORT_ORDER);
+    expect(displayOrderFor("series")).toBe(DISPLAY_ORDER);
+  });
+
+  it.each([
+    ["anime", { anime_name_roman: "Roman", anime_name_alt: "Alt" }, "Roman", "Roman"],
+    ["anime-movie", { anime_movie_name_jp: "JP", anime_movie_name_alt: "Alt" }, "Alt", "Alt"],
+    ["game", { game_name_roman: "Roman", game_name_alt: "Alt" }, "Roman", "Roman"],
+    ["movie", { movie_name_cn: "中", movie_name_alt: "Alt" }, "中", "中"],
+    ["tv-show", { tv_name_cn: "中", tv_name_alt: "Alt" }, "中", "中"],
+    ["cartoon", { cartoon_name_cn: "中", cartoon_name_alt: "Alt" }, "中", "中"],
+    ["book", { book_name_cn: "中", book_name_en: "EN" }, "中", "EN"],
+    ["comic", { comic_name_cn: "中", comic_name_en: "EN" }, "EN", "EN"],
+    ["h-comic", { h_comic_name_jp: "JP", h_comic_name_kr: "KR" }, "JP", "JP"],
+    [
+      "series",
+      { series_name_cn: "中", series_name_roman: "Roman", series_name_alt: "Alt" },
+      "中",
+      "Roman",
+    ],
+    ["franchise", { franchise_name_roman: "Roman", franchise_name_alt: "Alt" }, "Roman", "Roman"],
+    ["collection", { collection_name_jp: "JP", collection_name_alt: "Alt" }, "Alt", "Alt"],
+  ])("%s displays and sorts by its first filled name", (type, item, display, sort) => {
+    expect(getDisplayName(item, type)).toBe(display);
+    expect(getSortName(item, type)).toBe(sort);
+  });
+
+  it("skips blank names and trims the one it shows", () => {
+    expect(getDisplayName({ series_name_cn: "  ", series_name_en: " EN " }, "series")).toBe("EN");
+  });
+
+  it("takes either spelling of a type key", () => {
+    expect(getDisplayName({ tv_name_cn: "中" }, "tv_show")).toBe("中");
+    expect(getDisplayName({ anime_movie_name_cn: "中" }, "anime_movie")).toBe("中");
+  });
+
+  it("gives a nameless group its placeholder, or the fallback passed", () => {
+    expect(getDisplayName({}, "series")).toBe("Unknown Series");
+    expect(getDisplayName({}, "franchise")).toBe("Unknown Title");
+    expect(getDisplayName({}, "franchise", "Unknown")).toBe("Unknown");
+    expect(getDisplayName({}, "anime")).toBe("");
   });
 });
 

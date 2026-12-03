@@ -6,7 +6,7 @@ import {
   playButtonColumn,
 } from "../../../components/layout/libraryColumns";
 import { releaseScore } from "../../../lib/releaseDate";
-import { compareTitles, getSortName } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import {
   gameGenreFilters,
   labelFilter,
@@ -20,17 +20,8 @@ import {
 import { mainPlatformsFirst } from "../../../lib/gamePlatforms";
 import { GAME_IS_MAIN, GAME_RELEASE_STATUSES, GAME_TYPES } from "../../../config/fieldOptions";
 
-// CN leads, as everywhere but comic.
-function getTitle(g) {
-  return (
-    g.game_name_cn ||
-    g.game_name_en ||
-    g.game_name_alt ||
-    g.game_name_roman ||
-    g.game_name_jp ||
-    ""
-  );
-}
+// The library's title, in the display order (lib/naming.js).
+const getTitle = (x) => getDisplayName(x, "game");
 
 // Playtime reads as one decimal place — "32.5 h" — because half an hour is
 // the smallest difference worth showing and hours_played is a float.

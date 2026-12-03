@@ -10,7 +10,7 @@ import {
   readButtonColumn,
 } from "../../../components/layout/libraryColumns";
 import { releaseScore } from "../../../lib/releaseDate";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import { BOOK_SERIALIZATION_STATUSES, MANGA_REGIONS } from "../../../config/fieldOptions";
 import {
   genreFilters,
@@ -20,14 +20,10 @@ import {
   vocabularyFilter,
 } from "../../../lib/libraryFilterDefs";
 
-function getTitle(m)   {
-  return m.manga_name_cn || m.manga_name_en || m.manga_name_roman
-      || m.manga_name_jp  || m.manga_name_alt || "";
-}
-function getSortKey(m) {
-  return m.manga_name_en || m.manga_name_roman || m.manga_name_cn
-      || m.manga_name_jp  || m.manga_name_alt  || "";
-}
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "manga");
+const getSortKey = (x) => getSortName(x, "manga");
 
 // ---------------------------------------------------------------------------
 // Manga library config

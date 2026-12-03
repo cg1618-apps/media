@@ -30,14 +30,7 @@ export function novelsOnly(books) {
 }
 
 export function getDisplayName(f) {
-  return (
-    f.franchise_name_cn ||
-    f.franchise_name_en ||
-    f.franchise_name_roman ||
-    f.franchise_name_jp ||
-    f.franchise_name_alt ||
-    "—"
-  );
+  return getEntityName(f, "franchise", "—");
 }
 
 export function getEntryYear(entry) {

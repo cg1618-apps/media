@@ -15,7 +15,7 @@ import LazyImage from "../../../components/ui/LazyImage";
 import { BAHAMUT_VALUE } from "../../../lib/formatters";
 import { sourceIconUrl } from "../../../lib/sourceIcons";
 import { getBahaRow, isBaha } from "../../../utils/media";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import { ANIME_MOVIE_RELEASE_TYPES, FILM_RELEASE_STATUSES } from "../../../config/fieldOptions";
 import {
   exclusiveSourceFilter,
@@ -43,17 +43,11 @@ function getReleaseYearJp(releaseDate) {
   return parts[0] && /^\d{4}$/.test(parts[0]) ? parts[0] : parts[parts.length - 1];
 }
 
-function getTitle(m) {
-  return m.anime_movie_name_cn || m.anime_movie_name_en
-      || m.anime_movie_name_roman || m.anime_movie_name_jp
-      || m.anime_movie_name_alt  || "";
-}
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "anime-movie");
 
-function getSortKey(m) {
-  return m.anime_movie_name_en || m.anime_movie_name_roman
-      || m.anime_movie_name_alt || m.anime_movie_name_cn
-      || m.anime_movie_name_jp  || "";
-}
+const getSortKey = (x) => getSortName(x, "anime-movie");
 
 // ---------------------------------------------------------------------------
 // Anime Movie library config

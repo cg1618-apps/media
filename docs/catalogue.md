@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 ## What this is for
 
@@ -60,6 +60,15 @@ Two things hold for every entry in the catalogue, of every type:
   entries in one list on the Control Center ("Media Entries and Series
   Without a Franchise")
   and gives each a franchise again.
+
+A collection, franchise or series has at least one name too, in any of its
+five languages; one with none cannot be saved.
+
+Where a page shows one name for a media entry or a group, it is the first
+filled of Chinese, English, romanised, alternative, Japanese, Korean - except
+a Comic, which shows its English title first. Where a list is sorted by
+title, it sorts by the first filled of English, romanised, Chinese,
+alternative, Japanese, Korean, so Latin titles come first.
 
 ## Notes: yours or shared
 

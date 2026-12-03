@@ -11,6 +11,7 @@
 // group and has to see the same groups this section draws. Every card is
 // FutureReleaseCard, the one the Future releases page draws too.
 import { useMemo, useState } from "react";
+import { compareTitles, getSortName } from "../../lib/naming";
 import { releaseYear } from "../../lib/releaseDate";
 import { useAuth } from "../../contexts/AuthContext";
 import { useApiQuery } from "../../hooks/useApiQuery";
@@ -104,19 +105,6 @@ function getEntryYear(entry) {
   return "TBD";
 }
 
-function getEntryName(entry) {
-  if (entry._type === "anime")
-    return entry.anime_name_en || entry.anime_name_cn || "";
-  if (entry._type === "anime_movie")
-    return entry.anime_movie_name_en || entry.anime_movie_name_cn || "";
-  if (entry._type === "movie")
-    return entry.movie_name_en || entry.movie_name_cn || "";
-  if (entry._type === "tv_show")
-    return entry.tv_name_en || entry.tv_name_cn || "";
-  if (entry._type === "cartoon")
-    return entry.cartoon_name_en || entry.cartoon_name_cn || "";
-  return "";
-}
 
 /**
  * The section's filter and its year groups: `{ activeTab, setActiveTab, tab,
@@ -161,7 +149,7 @@ export function usePlanFuture({ allAnime, allAnimeMovies, allMovies, allTVShows,
       group.sort((a, b) => {
         const diff = TYPE_ORDER.indexOf(a._type) - TYPE_ORDER.indexOf(b._type);
         if (diff !== 0) return diff;
-        return getEntryName(a).localeCompare(getEntryName(b));
+        return compareTitles(getSortName(a, a._type), getSortName(b, b._type));
       });
     });
     const sortedYears = Object.keys(groups).sort((a, b) => {

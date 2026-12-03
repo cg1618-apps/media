@@ -27,7 +27,7 @@ import {
   selectCls,
 } from "../../components/forms/FormField";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { ANIME_STUDIO_SOURCE } from "../../config/formFields/fieldMeta";
 import {
@@ -423,7 +423,7 @@ export default function BookAddTab({
           n.book_name_jp,
           n.book_name_alt,
         ]}
-        title={(n) => n.book_name_cn || n.book_name_en}
+        title={(n) => getDisplayName(n, "book")}
         franchises={allFranchises}
         badge={(n) => n.region}
         onPick={applyBookEntryAutofill}

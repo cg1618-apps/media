@@ -13,6 +13,7 @@ from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
 from app.services.domain.game_copies import derive_game_ownership
 from app.services.domain.h_game import check_game_is_main
+from app.utils.name_order import display_order_for, first_name
 
 
 class GameCopyIO(BaseModel):
@@ -170,16 +171,12 @@ class GameResponse(GameBase, GameLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.game_name_cn,
-            self.game_name_en,
-            self.game_name_alt,
-            self.game_name_roman,
-            self.game_name_jp,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("game_name_cn", "game_name_en", "game_name_alt", "game_name_roman", "game_name_jp"),
+            display_order_for("game"),
+        )
 
 
 class GameSheetSync(GameCreate):

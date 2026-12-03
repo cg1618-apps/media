@@ -445,12 +445,7 @@ export default function SeriesPage() {
   // ── loading / error ───────────────────────────────────────────────────────
   // The heading's title, which the browser tab shows too.
   const mainTitle = series
-    ? series.series_name_cn ||
-      series.series_name_en ||
-      series.series_name_alt ||
-      series.series_name_roman ||
-      series.series_name_jp ||
-      "Unknown Series"
+    ? getDisplayName(series, "series", "Unknown Series")
     : null;
   usePageTitle(loading || error ? null : mainTitle);
 

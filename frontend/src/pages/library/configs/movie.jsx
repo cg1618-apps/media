@@ -8,7 +8,7 @@ import {
   planFlagColumn,
   watchButtonColumn,
 } from "../../../components/layout/libraryColumns";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import { FILM_RELEASE_STATUSES } from "../../../config/fieldOptions";
 import {
   exclusiveSourceFilter,
@@ -17,8 +17,10 @@ import {
   watchStatusFilter,
 } from "../../../lib/libraryFilterDefs";
 
-function getTitle(m)   { return m.movie_name_cn || m.movie_name_en || m.movie_name_alt || ""; }
-function getSortKey(m) { return m.movie_name_en || m.movie_name_alt || m.movie_name_cn || ""; }
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "movie");
+const getSortKey = (x) => getSortName(x, "movie");
 
 /** Year extracted from the last whitespace/dash segment of release_date_usa */
 function getReleaseSortScore(m) {
