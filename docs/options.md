@@ -1032,8 +1032,9 @@ The types are the ungated types with a field of the category, so they follow
 
 The MAL and TMDB aliases come from the owner's review of the values Fill
 recorded. Revision `a1l2iasetup3` applies that review as data: it creates the
-options the review adds, and 太空 (Genre Main) and 家庭 (Genre Sub) when a
-database lacks them; aliases each reviewed value to its option with source
+options the review adds, and 太空 (Genre Main), 家庭, 超級英雄 and 黑色幽默
+(Genre Sub), 有創意 and LGBTQ (Label) when a database lacks them, scoped as
+the review scopes them; aliases each reviewed value to its option with source
 All limited to the types the option is used on (Iyashikei to the one Genre
 Sub option `溫馨 / 療癒`, the slash part of its name); tags the media entries
 that recorded the value as the review page's Map does; sets the scope of

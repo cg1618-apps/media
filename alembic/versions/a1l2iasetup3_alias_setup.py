@@ -4,8 +4,9 @@ The owner's alias review of the MAL and TMDB genres and themes production
 has recorded, applied in one pass:
 
 - the options the review creates are created in their category, scoped as
-  the review scopes them, after the category's last value. 太空 and 家庭 are
-  created only when missing; when present they only gain their aliases;
+  the review scopes them, after the category's last value. 太空 and 家庭,
+  and the unaliased 超級英雄, 黑色幽默, 有創意 and LGBTQ, are created only
+  when missing; when present they are only aliased and rescoped;
 - every reviewed alias is added with source All, limited to the media types
   the option is used on. A value the review maps to two options is aliased
   to each;
@@ -199,6 +200,18 @@ SCOPE_ONLY: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         for o in ("3D動畫", "前情提要", "小劇場", "打破第4道牆", "會跳OP", "有無修版", "泡麵番", "腦洞大開", "電波")
     ),
     *(("Label", o, ("anime", "anime-movie")) for o in ("冷門神作", "意識流", "碎片化敘事", "非常規美術")),
+)
+
+
+# The review's unaliased options created when a database lacks them, with
+# their scope; every other unaliased one a database lacks is skipped.
+SCOPE_ONLY_CREATED = frozenset(
+    {
+        ("Genre Sub", "超級英雄"),
+        ("Genre Sub", "黑色幽默"),
+        ("Label", "有創意"),
+        ("Label", "LGBTQ"),
+    }
 )
 
 
@@ -463,6 +476,8 @@ def apply_alias_setup(bind) -> list[str]:
             if alias_id is not None:
                 _tag(bind, category, option, option_id, alias_id, value, types, report)
     for category, option, scope in review_scopes():
+        if (category, option) in SCOPE_ONLY_CREATED:
+            _ensure_option(bind, category, option, True, scope, report)
         option_id = bind.execute(_FIND_OPTION, {"category": category, "value": option}).scalar()
         if option_id is not None:
             _rewrite_scope(bind, category, option, option_id, scope, report)

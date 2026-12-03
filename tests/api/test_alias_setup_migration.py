@@ -207,10 +207,34 @@ def test_a_scope_already_as_reviewed_is_left_and_not_reported(db_session, revisi
 def test_a_reviewed_option_this_database_lacks_is_skipped_for_its_scope(
     db_session, revision, library
 ):
-    """超級英雄 has a scope and no alias, and is not one the review creates."""
+    """悲傷 has a scope and no alias, and is not one the review creates."""
     report = _run(db_session, revision)
-    assert _option_named(db_session, "Genre Sub", "超級英雄") is None
-    assert "SKIP  Genre Sub 超級英雄: no such option here; its scope is not set" in report
+    assert _option_named(db_session, "Genre Main", "悲傷") is None
+    assert "SKIP  Genre Main 悲傷: no such option here; its scope is not set" in report
+
+
+def test_the_four_unaliased_options_are_created_when_missing(db_session, revision, library):
+    """超級英雄, 黑色幽默, 有創意 and LGBTQ are created with the review's
+    scope, as 太空 and 家庭 are; the mirror is 悲傷 above, which is not."""
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Genre Sub", "超級英雄") == ["movie", "tv-show"]
+    assert _scopes(db_session, "Genre Sub", "黑色幽默") == ["tv-show"]
+    assert _scopes(db_session, "Label", "有創意") == ["anime"]
+    assert _scopes(db_session, "Label", "LGBTQ") == ["tv-show"]
+    assert "CREATE option Genre Sub 超級英雄, offered on movie, tv-show" in report
+    assert not any("SKIP" in line and "超級英雄" in line for line in report)
+
+
+def test_the_four_unaliased_options_already_held_are_only_rescoped(
+    db_session, revision, library
+):
+    _option(db_session, "Label", "LGBTQ", scopes=["movie"])
+    db_session.commit()
+    report = _run(db_session, revision)
+    assert db_session.query(models.SystemOption).filter_by(value="LGBTQ").count() == 1
+    assert _scopes(db_session, "Label", "LGBTQ") == ["tv-show"]
+    assert "SCOPE Label LGBTQ: movie -> tv-show" in report
+    assert not any(line.startswith("CREATE") and "LGBTQ" in line for line in report)
 
 
 def test_space_and_family_are_created_when_missing(db_session, revision, library):

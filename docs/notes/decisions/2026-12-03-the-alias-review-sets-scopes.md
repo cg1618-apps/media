@@ -17,8 +17,9 @@ review's Scope, so no tag can land outside it. A test holds that invariant
 over the revision's own tables.
 
 **It creates an option only where the review says to.** The (new) options,
-plus 太空 and 家庭, which the review names as existing but some databases do
-not hold. Any other listed option a database lacks is skipped and logged, with
+plus 太空, 家庭, 超級英雄, 黑色幽默, 有創意 and LGBTQ, which the review names
+as existing but some databases do not hold; the owner chose to create those
+six from the dry run. Any other listed option a database lacks is skipped and logged, with
 its aliases and scope. Rejected: creating every missing option. An option the
 review treats as existing and a database lacks is more likely a spelling or
 category drift than a value to invent, and the dry run is where the owner sees
