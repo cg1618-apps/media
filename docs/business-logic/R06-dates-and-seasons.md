@@ -53,7 +53,12 @@
 
 - Season / part field filled from the title, only while empty: "Season N", "Part N", "Cour N" taken out, title-cased
     - Title read from: Anime → EN name, else Roman; TV Show, Cartoon → EN name only
-- "Season 1" filled in for an entry that is its franchise's only season, only while the season / part field is empty: Anime (franchise's only TV anime), TV Show (franchise's only TV show), Cartoon (franchise's only TV cartoon)
+- Decided: season / part from the names, run by Calculate All; TV and ONA anime, TV Show and Cartoon of type TV
+    - Names read EN, then Roman, then CN; the first that matches is used
+    - EN, Roman: "Season N", "Nst / Nnd / Nrd / Nth Season" ("2nd Season"; not "Second Season") → Season N; "Part N", "Cour N" → Part N
+    - CN: 第N季 → Season N; 上半 → Part 1; 下半 → Part 2; 第N部分 → Part N; N as digits or Chinese numerals (一 → 1); no Chinese numeral conversion exists yet
+    - Stored as "Season N", "Part N" or "Season N Part M"
+- "Season 1" filled in for an entry that is its franchise's only season, only while the season / part field is empty: Anime (franchise's only TV anime), TV Show (franchise's only TV show), Cartoon (franchise's only TV cartoon). This feature is usually used for creating entry of a new franchise, meaning it should be the first season.
 - Sorting inside a series by season / part: missing number counts as 1 ("Part 2" = Season 1 Part 2; empty = Season 1 Part 1); Cour ignored
 
 ## Seasonal rows
@@ -77,10 +82,9 @@
 
 1. **Studio, publisher founded / defunct not checked on save**: bad shape fails as a database error; "2024-13" stored — rec: same date check as release dates
 2. **Two "not released" rules**: Future releases reads status only (no date fallback), orders read status then date — rec: one rule, the orders' one (touches A)
-3. **"Cour N" read from the title, ignored when ordering**: a Cour 2 entry sorts as Season 1 Part 1 — rec: Cour counts as Part
-4. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — rec: recount on read, or on the person's list change
-5. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — rec: seasons from counted airing types only; drop empty unrated rows of seasons no anime holds
-6. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — rec: create the row on first rating
-7. **Current season: any string stored**, not logged — rec: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
+3. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — rec: recount on read, or on the person's list change
+4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — rec: seasons from counted airing types only; drop empty unrated rows of seasons no anime holds
+5. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — rec: create the row on first rating
+6. **Current season: any string stored**, not logged — rec: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
 
 Corrected from the inventory: publisher dates are unchecked as well as studio; the season part comes from the Roman name only when the EN name is blank, not when EN has no match
