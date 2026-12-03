@@ -81,11 +81,11 @@
 
 ## Found while checking
 
-1. **Studio, publisher founded / defunct not checked on save**: bad shape fails as a database error; "2024-13" stored — rec: same date check as release dates
+1. **Studio, publisher founded / defunct not checked on save**: bad shape fails as a database error; "2024-13" stored — decided: same date check as release dates
 2. **Two "not released" rules**: Future releases reads status only (no date fallback), orders read status then date — rec: one rule, the orders' one (touches A)
-3. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — rec: recount on read, or on the person's list change
+3. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — decided: recount on the person's list change
 4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — rec: seasons from counted airing types only; drop empty unrated rows of seasons no anime holds
-5. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — rec: create the row on first rating
-6. **Current season: any string stored**, not logged — rec: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
+5. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — decided: create the row on first rating
+6. **Current season: any string stored**, not logged — decided: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
 
 Corrected from the inventory: publisher dates are unchecked as well as studio; the season part comes from the Roman name only when the EN name is blank, not when EN has no match
