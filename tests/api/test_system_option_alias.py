@@ -10,7 +10,13 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app import models
-from app.routers.options import resolve_option_aliases
+from app.services.domain.aliases import resolve_source_value
+
+
+def _resolve(db, kind, value):
+    """The option values IGDB's `value` of `kind` resolves to on a game."""
+    found = resolve_source_value(db, "igdb", kind, value, "game")
+    return [option.value for option, _ in found.hits]
 
 
 @pytest.fixture
@@ -28,20 +34,17 @@ def genre_option(db_session):
 
 
 def test_alias_resolves_to_the_chinese_value(db_session, genre_option):
-    found = resolve_option_aliases(db_session, "Game Genre", "igdb", "Role-playing (RPG)")
-    assert [o.value for o in found] == ["角色扮演"]
+    assert _resolve(db_session, "genre", "Role-playing (RPG)") == ["角色扮演"]
 
 
 def test_an_unknown_alias_resolves_to_nothing(db_session, genre_option):
-    assert resolve_option_aliases(db_session, "Game Genre", "igdb", "Roguelite") == []
+    assert _resolve(db_session, "genre", "Roguelite") == []
 
 
-def test_alias_lookup_is_scoped_to_its_category(db_session, genre_option):
-    """The same English string may mean different things in two vocabularies."""
-    assert (
-        resolve_option_aliases(db_session, "Game Theme", "igdb", "Role-playing (RPG)")
-        == []
-    )
+def test_alias_lookup_is_scoped_by_the_values_kind(db_session, genre_option):
+    """A platform lands only in Game Platform, so a genre's alias is not its."""
+    assert _resolve(db_session, "genre", "Role-playing (RPG)") == ["角色扮演"]
+    assert _resolve(db_session, "platform", "Role-playing (RPG)") == []
 
 
 def test_one_string_may_name_several_options_in_a_category(db_session):
@@ -57,8 +60,7 @@ def test_one_string_may_name_several_options_in_a_category(db_session):
             )
         )
     db_session.commit()
-    found = resolve_option_aliases(db_session, "Game Platform", "igdb", "Nintendo Switch")
-    assert [o.value for o in found] == ["Nintendo", "Switch"]
+    assert _resolve(db_session, "platform", "Nintendo Switch") == ["Nintendo", "Switch"]
 
 
 def test_one_option_may_carry_several_aliases(db_session, genre_option):
@@ -92,8 +94,7 @@ def test_the_lookup_ignores_case_and_surrounding_spaces(db_session):
     )
     db_session.commit()
 
-    found = resolve_option_aliases(db_session, "Game Genre", "igdb", "  Action ")
-    assert [o.value for o in found] == ["動作"]
+    assert _resolve(db_session, "genre", "  Action ") == ["動作"]
 
 
 def test_two_aliases_differing_only_in_case_are_rejected(db_session, genre_option):
@@ -155,7 +156,7 @@ def test_aliases_round_trip_through_the_options_api(owner_client, db_session):
 def test_an_unknown_alias_source_is_rejected(owner_client):
     """
     A typo'd source is the one alias mistake nothing else catches: the row
-    saves, and then resolve_option_aliases never matches it because Fill asks
+    saves, and then resolve_source_value never matches it because Fill asks
     for "igdb". Validated for the same reason scopes and usages are.
     """
     response = owner_client.post(

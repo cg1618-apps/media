@@ -2533,9 +2533,7 @@ rows are read only when there is none; of those, a block wins, otherwise
 every mapped row whose option's category the value's kind may land in and
 the type has a field for. A value may be blocked
 on one type and mapped on another, never both on one type - every write that
-could make it so is a 422. `resolve_option_aliases(db, category, source,
-value)` (`app/routers/options.py`) is the older category-scoped lookup over
-mapped rows, kept for its tests.
+could make it so is a 422.
 
 **Unlike its two siblings, absence is not permissive.** A value with no scope
 rows is offered everywhere; a source value with no alias row simply cannot be
