@@ -3,12 +3,12 @@
 The owner's alias review, copied from the external-sources doc, tab A16 (https://claude.ai/artifact/SfRHn2cB5xfn32iWN3aVtu), as of 2026-12-03. Values are MAL and TMDB genres and themes from production's `source_value` rows; the source of each value is in those rows.
 
 - Alias: the source values mapped to the option (comma-separated); blank = the option has no external alias
-- (new) after the option: the option does not exist yet; create it in that category; 太空 (Genre Main) and 家庭 (Genre Sub) are also created when missing
+- (new) after the option: the option does not exist yet; create it in that category; 太空 (Genre Main), 家庭, 超級英雄, 黑色幽默 (Genre Sub), 有創意, LGBTQ (Label) are also created with the review's scope when missing; any other missing option is skipped and logged
 - `溫馨 / 療癒` is one Genre Sub option (the slash is part of its name)
 - Scope: the migration sets every listed option's scope to it, existing options included; "Same as Usage" = scope equals Used on
 - pending: undecided, leave as is; block: block on the types in From
 - Game Genre, Game Theme, Game Mode, Game Platform: no change (IGDB aliases already in production)
-- Applied by one idempotent data migration (after the alias source "All" item): aliases and blocks with source All, aliases on the Used on media types; irreversible (rollback = the deploy's dump); dry-run list in the PR for the owner; runs on a gated deploy the owner approves
+- Applied by one idempotent data migration (after the alias source "All" item): aliases and blocks with source All, aliases on the Used on media types; irreversible (rollback = the deploy's dump); dry run approved by the owner: 68 aliases, 13 blocks, 24 new options, 28 scope rewrites; dry-run list in the PR for the owner; runs on a gated deploy the owner approves
 
 ## Genre Main (29)
 
