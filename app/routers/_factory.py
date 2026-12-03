@@ -28,7 +28,7 @@ from app.services.domain.duplicates import find_name_matches
 from app.services.domain.entry_fields import attach_entry_list_fields
 from app.services.domain.game_copies import attach_own_copies
 from app.services.domain.h_comic import attach_animation_status
-from app.services.domain.hierarchy import check_entry_franchise_family
+from app.services.domain.hierarchy import HierarchyError, check_entry_franchise_family
 from app.services.domain.highlight_group_order import attach_group_orders
 from app.services.domain.image_release import release_media_entry_images
 from app.services.domain.plan_next import (
@@ -152,11 +152,14 @@ def make_media_router(spec) -> APIRouter:
 
         A PATCH body is not validated, so an id arrives as a string; the
         resolver reads a string as a name, so a UUID string is parsed first.
+        A name is handed to the resolver, never written to the entry: the
+        media row's columns hold ids only.
         """
         links = [f for f in MEDIA_OWNED_FIELDS if spec.has_series or f != "series_id"]
         present = [f for f in links if f in payload]
         if not present:
             return
+        refs = {}
         for field in present:
             value = payload.pop(field)
             if isinstance(value, str):
@@ -164,14 +167,32 @@ def make_media_router(spec) -> APIRouter:
                     value = uuid.UUID(value)
                 except ValueError:
                     pass
-            setattr(entry, field, value)
-        _resolve_parents(db, entry)
+            refs[field] = value
+        _resolve_parents(db, entry, refs)
 
-    def _resolve_parents(db: Session, entry) -> None:
-        series_id = getattr(entry, "series_id", None) if spec.has_series else None
-        franchise_id, series_id = spec.resolve_hierarchy(
-            db, entry.franchise_id, series_id, _names(entry)
+    def _resolve_parents(db: Session, entry, refs: Optional[dict] = None) -> None:
+        """
+        The entry's franchise, then its series within that franchise
+        (hierarchy.py), from `refs` - a PATCH body's franchise_id / series_id
+        - over the entry's own. A series of another franchise, or a series
+        name the franchise cannot settle, is a 422; rolled back first, so a
+        franchise or series the resolution created goes with the refused
+        write.
+        """
+        refs = refs or {}
+        franchise_ref = refs.get("franchise_id", entry.franchise_id)
+        series_ref = (
+            refs.get("series_id", getattr(entry, "series_id", None))
+            if spec.has_series
+            else None
         )
+        try:
+            franchise_id, series_id = spec.resolve_hierarchy(
+                db, franchise_ref, series_ref, _names(entry)
+            )
+        except HierarchyError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         entry.franchise_id = franchise_id
         if spec.has_series:
             entry.series_id = series_id

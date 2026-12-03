@@ -186,8 +186,14 @@ describe("named endpoint groups", () => {
     expect(endpoints.completeness.marks("anime", "abc")).toBe(
       "/api/completeness/anime/abc/marks",
     );
-    expect(endpoints.dataControl.checkEntriesWithoutFranchise()).toBe(
-      "/api/data-control/check/entries-without-franchise",
+    expect(endpoints.dataControl.checkWithoutFranchise()).toBe(
+      "/api/data-control/check/without-franchise",
+    );
+    expect(endpoints.dataControl.checkFranchisesWithoutType()).toBe(
+      "/api/data-control/check/franchises-without-type",
+    );
+    expect(endpoints.dataControl.checkEmptyGroups()).toBe(
+      "/api/data-control/check/empty-groups",
     );
     expect(endpoints.dataControl.checkMusic()).toBe("/api/data-control/check/music");
     expect(endpoints.dataControl.checkAloneGroups()).toBe("/api/data-control/check/alone-groups");

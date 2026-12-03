@@ -44,15 +44,17 @@ from app.services.domain.alone_groups import (
     mark_alone_group_reviewed,
 )
 from app.services.domain.completeness import FIELD_TIERS, find_entries_short_of
-from app.services.domain.entries_without_franchise import (
-    find_entries_without_franchise,
-)
 from app.services.domain.game_price_checks import (
     find_bought_copies_without_list_price,
     find_free_games_with_list_price,
     zero_free_games_list_price,
 )
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.structure_checks import (
+    find_empty_groups,
+    find_franchises_without_type,
+    find_without_franchise,
+)
 from app.services.domain.uncast_characters import (
     find_uncast_characters,
     remove_uncast_characters,
@@ -533,15 +535,33 @@ def check_duplicates(
     return JSONResponse(content=find_all_duplicates(db, viewer))
 
 
-@router.get("/check/entries-without-franchise")
-def check_entries_without_franchise(
+# The catalogue-structure checks (services/domain/structure_checks.py).
+# Read-only and log nothing, like check/duplicates; a gated record is left out
+# for a session that cannot see it.
+
+
+@router.get("/check/without-franchise")
+def check_without_franchise(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # Read-only and logs nothing, like check/duplicates. Every entry whose
-    # franchise was deleted without cascade; a gated type's entries are left
-    # out for a session that cannot see the type.
-    return JSONResponse(content=find_entries_without_franchise(db, viewer))
+    return JSONResponse(content=find_without_franchise(db, viewer))
+
+
+@router.get("/check/franchises-without-type")
+def check_franchises_without_type(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_franchises_without_type(db, viewer))
+
+
+@router.get("/check/empty-groups")
+def check_empty_groups(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_empty_groups(db, viewer))
 
 
 @router.get("/check/short-of-tier")

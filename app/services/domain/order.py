@@ -484,18 +484,3 @@ def entry_exists(db: Session, media_type: str, entry_id: UUID) -> bool:
         db.query(model.system_id).filter(model.system_id == entry_id).first()
         is not None
     )
-
-
-def get_entry_franchise_id(
-    db: Session, media_type: str, entry_id: UUID
-) -> Optional[UUID]:
-    """Returns the franchise an entry belongs to, or None if it doesn't resolve."""
-    model = MEDIA_TYPE_MODELS.get(media_type)
-    if model is None:
-        return None
-    row = (
-        db.query(Media.franchise_id)
-        .filter(Media.system_id == entry_id)
-        .first()
-    )
-    return row[0] if row else None

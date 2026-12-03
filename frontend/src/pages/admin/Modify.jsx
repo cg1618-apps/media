@@ -46,7 +46,7 @@ import OptionValueGroups from "../../components/forms/OptionValueGroups";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
 import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
-import { entryGroupNames, SERIES_AUTOFILL_KEYS } from "../../lib/groupQuickCreate";
+import { entryGroupNames } from "../../lib/groupQuickCreate";
 import CollectionModifyTab from "../modify-tabs/CollectionModifyTab";
 import FranchiseModifyTab from "../modify-tabs/FranchiseModifyTab";
 import SeriesModifyTab from "../modify-tabs/SeriesModifyTab";
@@ -1499,7 +1499,7 @@ export default function Modify() {
         ? { names: entryGroupNames(af, "anime"), type: "Anime" }
         : null,
       series: !seriesId && af.series_text.trim()
-        ? { names: entryGroupNames(af, "anime", SERIES_AUTOFILL_KEYS), text: af.series_text }
+        ? { names: entryGroupNames(af, "anime"), text: af.series_text }
         : null,
     });
     if (!groups) return;
@@ -1642,7 +1642,7 @@ export default function Modify() {
       franchiseId,
       update: us,
       franchise: !franchiseId && sf.franchise_text.trim()
-        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: ["Anime"] }
+        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: [] }
         : null,
     });
     if (!groups) return;
@@ -1735,7 +1735,7 @@ export default function Modify() {
       franchiseId,
       update: uam,
       franchise: !franchiseId && amf.franchise_text.trim()
-        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime" }
+        ? { names: entryGroupNames(amf, "anime_movie"), type: "Anime Movie" }
         : null,
     });
     if (!groups) return;
@@ -1783,7 +1783,7 @@ export default function Modify() {
         ? { names: entryGroupNames(mmf, "movie"), type: "Movie" }
         : null,
       series: !seriesId && (mmf.series_text || "").trim()
-        ? { names: entryGroupNames(mmf, "movie", SERIES_AUTOFILL_KEYS), text: mmf.series_text }
+        ? { names: entryGroupNames(mmf, "movie"), text: mmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1835,7 +1835,7 @@ export default function Modify() {
         ? { names: entryGroupNames(tvmf, "tv"), type: "TV" }
         : null,
       series: !seriesId && (tvmf.series_text || "").trim()
-        ? { names: entryGroupNames(tvmf, "tv", SERIES_AUTOFILL_KEYS), text: tvmf.series_text }
+        ? { names: entryGroupNames(tvmf, "tv"), text: tvmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1887,7 +1887,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cmf, "cartoon"), type: "Cartoon" }
         : null,
       series: !seriesId && (cmf.series_text || "").trim()
-        ? { names: entryGroupNames(cmf, "cartoon", SERIES_AUTOFILL_KEYS), text: cmf.series_text }
+        ? { names: entryGroupNames(cmf, "cartoon"), text: cmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1937,7 +1937,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cmgf, "manga"), type: "Manga" }
         : null,
       series: !seriesId && (cmgf.series_text || "").trim()
-        ? { names: entryGroupNames(cmgf, "manga", SERIES_AUTOFILL_KEYS), text: cmgf.series_text }
+        ? { names: entryGroupNames(cmgf, "manga"), text: cmgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -1988,7 +1988,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cnvf, "book"), type: "Book" }
         : null,
       series: !seriesId && (cnvf.series_text || "").trim()
-        ? { names: entryGroupNames(cnvf, "book", SERIES_AUTOFILL_KEYS), text: cnvf.series_text }
+        ? { names: entryGroupNames(cnvf, "book"), text: cnvf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2055,7 +2055,7 @@ export default function Modify() {
         ? { names: entryGroupNames(ccmf, "comic"), type: "Comic" }
         : null,
       series: !seriesId && (ccmf.series_text || "").trim()
-        ? { names: entryGroupNames(ccmf, "comic", SERIES_AUTOFILL_KEYS), text: ccmf.series_text }
+        ? { names: entryGroupNames(ccmf, "comic"), text: ccmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2147,7 +2147,7 @@ export default function Modify() {
         ? { names: entryGroupNames(cgmf, "game"), type: "Game" }
         : null,
       series: !seriesId && (cgmf.series_text || "").trim()
-        ? { names: entryGroupNames(cgmf, "game", SERIES_AUTOFILL_KEYS), text: cgmf.series_text }
+        ? { names: entryGroupNames(cgmf, "game"), text: cgmf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2206,7 +2206,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chcf, "h_comic"), type: H_COMIC_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chcf.series_text || "").trim()
-        ? { names: entryGroupNames(chcf, "h_comic", SERIES_AUTOFILL_KEYS), text: chcf.series_text }
+        ? { names: entryGroupNames(chcf, "h_comic"), text: chcf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2263,7 +2263,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chgf, "h_game"), type: H_GAME_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chgf.series_text || "").trim()
-        ? { names: entryGroupNames(chgf, "h_game", SERIES_AUTOFILL_KEYS), text: chgf.series_text }
+        ? { names: entryGroupNames(chgf, "h_game"), text: chgf.series_text }
         : null,
     });
     if (!groups) return;
@@ -2314,7 +2314,7 @@ export default function Modify() {
         ? { names: entryGroupNames(chtf, "hentai"), type: HENTAI_FRANCHISE_TYPE }
         : null,
       series: !seriesId && (chtf.series_text || "").trim()
-        ? { names: entryGroupNames(chtf, "hentai", SERIES_AUTOFILL_KEYS), text: chtf.series_text }
+        ? { names: entryGroupNames(chtf, "hentai"), text: chtf.series_text }
         : null,
     });
     if (!groups) return;

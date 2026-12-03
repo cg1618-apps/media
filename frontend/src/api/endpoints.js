@@ -588,8 +588,10 @@ export const endpoints = {
     checkRemarks: () => "/api/data-control/check/remarks",
     checkShortOfTier: (tier) =>
       `/api/data-control/check/short-of-tier?tier=${encodeURIComponent(tier)}`,
-    checkEntriesWithoutFranchise: () =>
-      "/api/data-control/check/entries-without-franchise",
+    checkWithoutFranchise: () => "/api/data-control/check/without-franchise",
+    checkFranchisesWithoutType: () =>
+      "/api/data-control/check/franchises-without-type",
+    checkEmptyGroups: () => "/api/data-control/check/empty-groups",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

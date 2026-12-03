@@ -365,7 +365,14 @@ describe("Control Center Bought Copies Without a List Price", () => {
   });
 });
 
-describe("Control Center Entries Without a Franchise", () => {
+function answering(route, body) {
+  const base = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(async (url) =>
+    url === route ? { ok: true, json: async () => body } : base(url),
+  );
+}
+
+describe("Control Center Media Entries and Series Without a Franchise", () => {
   // The server already leaves out a gated type the session cannot see; the
   // h-comic row is load-bearing for the page's own filter behind it.
   const ORPHANS = [
@@ -373,21 +380,15 @@ describe("Control Center Entries Without a Franchise", () => {
     { system_id: "t1", public_id: 32, media_type: "tv-show", name: "Orphan Show" },
     { system_id: "h1", public_id: 33, media_type: "h-comic", name: "Hidden Orphan H" },
   ];
+  const SERIES = [{ system_id: "s1", public_id: 7, name: "Loose Series" }];
+  const ROUTE = "/api/data-control/check/without-franchise";
+  const BUTTON = /Media Entries and Series Without a Franchise/;
 
-  function withOrphans(entries) {
-    const base = fetchMock.getMockImplementation();
-    fetchMock.mockImplementation(async (url) =>
-      url === "/api/data-control/check/entries-without-franchise"
-        ? { ok: true, json: async () => ({ count: entries.length, entries }) }
-        : base(url),
-    );
-  }
-
-  it("lists each visible entry, linked to its Modify page", async () => {
-    withOrphans(ORPHANS);
+  it("lists each visible media entry and series, linked to its Modify page", async () => {
+    answering(ROUTE, { entries: ORPHANS, series: SERIES, entry_count: 3, series_count: 1 });
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+    fireEvent.click(screen.getByRole("button", { name: BUTTON }));
 
     const anime = await screen.findByRole("link", { name: "Orphan Anime" });
     expect(anime).toHaveAttribute("href", "/modify?id=a1&type=anime");
@@ -395,20 +396,95 @@ describe("Control Center Entries Without a Franchise", () => {
       "href",
       "/modify?id=t1&type=tv-show",
     );
-    expect(screen.getByText("2 entries without a franchise")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Loose Series" })).toHaveAttribute(
+      "href",
+      "/modify?id=s1&type=series",
+    );
+    expect(screen.getByText("2 media entries without a franchise")).toBeInTheDocument();
+    expect(screen.getByText("1 series without a franchise")).toBeInTheDocument();
     expect(screen.queryByText("Hidden Orphan H")).not.toBeInTheDocument();
     // Read only: nothing in the modal writes.
     expect(screen.queryByRole("button", { name: /Selected/ })).not.toBeInTheDocument();
   });
 
-  it("says so when every entry has a franchise", async () => {
-    withOrphans([]);
+  it("says so when every media entry and series has a franchise", async () => {
+    answering(ROUTE, { entries: [], series: [], entry_count: 0, series_count: 0 });
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /Entries Without a Franchise/ }));
+    fireEvent.click(screen.getByRole("button", { name: BUTTON }));
 
     expect(
-      await screen.findByText("Every entry belongs to a franchise."),
+      await screen.findByText("Every media entry and series belongs to a franchise."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Franchises Without a Type", () => {
+  const ROUTE = "/api/data-control/check/franchises-without-type";
+
+  it("lists each franchise, linked to its Modify page", async () => {
+    answering(ROUTE, {
+      count: 1,
+      franchises: [{ system_id: "f1", public_id: 4, name: "Untyped Saga" }],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Franchises Without a Type/ }));
+
+    expect(await screen.findByRole("link", { name: "Untyped Saga" })).toHaveAttribute(
+      "href",
+      "/modify?id=f1&type=franchise",
+    );
+    expect(screen.getByText("1 franchise without a type")).toBeInTheDocument();
+  });
+
+  it("says so when every franchise has a type", async () => {
+    answering(ROUTE, { count: 0, franchises: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Franchises Without a Type/ }));
+
+    expect(await screen.findByText("Every franchise has a type.")).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Empty Franchises and Series", () => {
+  const ROUTE = "/api/data-control/check/empty-groups";
+
+  it("lists each empty franchise and series, linked to its Modify page", async () => {
+    answering(ROUTE, {
+      franchise_count: 2,
+      series_count: 1,
+      franchises: [
+        { system_id: "f1", public_id: 4, name: "Hollow Saga" },
+        { system_id: "f2", public_id: 5, name: "Bare Saga" },
+      ],
+      series: [{ system_id: "s1", public_id: 7, name: "Hollow Series" }],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Empty Franchises and Series/ }));
+
+    expect(await screen.findByRole("link", { name: "Hollow Saga" })).toHaveAttribute(
+      "href",
+      "/modify?id=f1&type=franchise",
+    );
+    expect(screen.getByRole("link", { name: "Hollow Series" })).toHaveAttribute(
+      "href",
+      "/modify?id=s1&type=series",
+    );
+    expect(screen.getByText("2 franchises with no media entry")).toBeInTheDocument();
+    expect(screen.getByText("1 series with no media entry")).toBeInTheDocument();
+  });
+
+  it("says so when every franchise and series holds a media entry", async () => {
+    answering(ROUTE, { franchise_count: 0, series_count: 0, franchises: [], series: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Empty Franchises and Series/ }));
+
+    expect(
+      await screen.findByText("Every franchise and series holds a media entry."),
     ).toBeInTheDocument();
   });
 });

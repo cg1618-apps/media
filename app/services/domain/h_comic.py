@@ -53,7 +53,6 @@ from app.utils.constants import (
     H_COMIC_REGIONS,
     H_COMIC_USEFULNESS,
     AiringStatus,
-    FranchiseType,
     ReadStatus,
 )
 
@@ -253,21 +252,6 @@ def h_comic_counter(row, entry) -> tuple:
     if entry.region == H_COMIC_REGION_KR:
         return row.ch_fin, entry.ch_total
     return None, None
-
-
-# ---------------------------------------------------------------------------
-# The label
-# ---------------------------------------------------------------------------
-
-
-def franchise_types(franchise) -> list[str]:
-    """A franchise's comma-separated type list, as tokens."""
-    raw = (getattr(franchise, "franchise_type", None) or "").strip()
-    return [t.strip() for t in raw.split(",") if t.strip()]
-
-
-def is_h_comic_franchise(franchise) -> bool:
-    return FranchiseType.H_COMIC.value in franchise_types(franchise)
 
 
 # ---------------------------------------------------------------------------

@@ -48,13 +48,11 @@ from app.services.domain import (
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
 from app.services.domain.covers import download_missing_cover, has_cover_source
-from app.services.domain.entries_without_franchise import (
-    find_entries_without_franchise,
-)
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
 from app.services.domain.plan_next import derive_size_groups
+from app.services.domain.structure_checks import structure_counts
 from app.services.domain.user_list import (
     installation_owner_id,
     list_row,
@@ -746,11 +744,13 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
-    The report ends with how many entries are without a franchise
-    (`entries_without_franchise`), counted after the steps and scoped to
-    `viewer` the way the Control Center check of that name is, so the two
-    agree for the session that reads them; None counts every type. It is a
-    report, not a step: nothing is derived from it and it logs no row.
+    The report ends with the counts of the catalogue-structure checks
+    (structure_checks.structure_counts): media entries and series without a
+    franchise, franchises without a type, empty franchises and series -
+    counted after the steps and scoped to `viewer` the way the Control
+    Center checks are, so the two agree for the session that reads them;
+    None counts everything. They are a report, not a step: nothing is
+    derived from them and they log no row.
     """
     started_at = get_taipei_now()
     child_ids: list[int | None] = []
@@ -823,16 +823,50 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
-    without_franchise = find_entries_without_franchise(db, viewer)["count"]
-    if without_franchise:
-        message += (
-            f" {without_franchise} "
-            f"entr{'y' if without_franchise == 1 else 'ies'} without a franchise"
-            " - see Entries Without a Franchise."
-        )
+    counts = structure_counts(db, viewer)
+    message += structure_message(counts)
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
-        "entries_without_franchise": without_franchise,
+        **counts,
     }
+
+
+def _counted(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def structure_message(counts: dict) -> str:
+    """Calculate All's message lines for the structure checks that found
+    something, each naming the check to open; "" when none did."""
+    out = ""
+    entries = counts["entries_without_franchise"]
+    series = counts["series_without_franchise"]
+    if entries or series:
+        found = [
+            _counted(entries, "media entry", "media entries") if entries else None,
+            _counted(series, "series", "series") if series else None,
+        ]
+        out += (
+            f" {' and '.join(f for f in found if f)} without a franchise"
+            " - see Media Entries and Series Without a Franchise."
+        )
+    untyped = counts["franchises_without_type"]
+    if untyped:
+        out += (
+            f" {_counted(untyped, 'franchise', 'franchises')} without a type"
+            " - see Franchises Without a Type."
+        )
+    empty_f = counts["empty_franchises"]
+    empty_s = counts["empty_series"]
+    if empty_f or empty_s:
+        found = [
+            _counted(empty_f, "franchise", "franchises") if empty_f else None,
+            _counted(empty_s, "series", "series") if empty_s else None,
+        ]
+        out += (
+            f" {' and '.join(f for f in found if f)} with no media entry"
+            " - see Empty Franchises and Series."
+        )
+    return out

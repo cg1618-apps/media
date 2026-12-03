@@ -27,7 +27,6 @@ from app.models import (
 )
 from app.utils import release_date
 from app.utils.comicvine_utils import extract_comicvine_id
-from app.utils.constants import AnimeAiringType
 from app.utils.igdb_utils import extract_igdb_id
 from app.utils.openlibrary_utils import extract_openlibrary_id
 from app.utils.steam_utils import extract_steam_appid, steamdb_link_for
@@ -47,16 +46,6 @@ from app.utils.utils import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-_AIRING_TYPE_ORDER = {
-    AnimeAiringType.TV: 0,
-    AnimeAiringType.ONA: 1,
-    AnimeAiringType.SPECIAL: 2,
-    AnimeAiringType.OVA: 3,
-    AnimeAiringType.OAD: 4,
-}
-
 
 
 def apply_extract_mal_id_anime(anime: Anime) -> bool:

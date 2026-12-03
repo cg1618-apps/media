@@ -91,11 +91,14 @@ label reference and the RBAC pages — never the catalogue editors.
   Backup did not complete). Calculate All and the cover-image maintenance
   endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
-  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Entries Without a
-  Franchise, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
+  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
+  and Series Without a Franchise, Franchises Without a Type, Empty Franchises
+  and Series, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
   With a List Price and Bought Copies Without a List Price. Calculate All's
-  toast is the server's `message`, which ends "N entries without a franchise -
-  see Entries Without a Franchise." whenever the run counted any. **Sync
+  toast is the server's `message`, which ends with a line per structure
+  check that found something, naming the check to open ("2 media entries and
+  1 series without a franchise - see Media Entries and Series Without a
+  Franchise."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -138,24 +141,37 @@ label reference and the RBAC pages — never the catalogue editors.
   Both modals share `ListCheckModal`, run their fetch through `runCheck`,
   and leave out an h-game row for a session that may not see the type
   (`visibleByType`), so a hidden row is never ticked or posted.
-  **Entries Without a Franchise**, beside With Remarks, fetches
-  `endpoints.dataControl.checkEntriesWithoutFranchise`
-  (`GET /api/data-control/check/entries-without-franchise`) through the same
-  `runCheck` and opens `EntriesWithoutFranchiseModal`, a list-only
-  `ListCheckModal`: a count line ("2 entries without a franchise"), then one
-  row per entry of any of the twelve types whose franchise was deleted with
-  Cascade Delete unticked, its name linking to the entry's Modify page in a
-  new tab (`/modify?id=<system_id>&type=<media_type>`, the deep link Modify
-  opens straight into the editor) and its type label beside it. Saving the
-  entry there gives it a franchise again - the one picked, or one found or
-  created from the entry's names. With none, the modal says "Every entry
-  belongs to a franchise." Nothing in it writes, and the check writes no log
-  row. A gated type's rows are left out for a session that cannot see the
-  type twice over: the server does not list them, and the modal filters with
-  `visibleByType` like the two game checks. It is not part of Find
-  Duplicates, which compares media entries with no franchise with each other
-  but does not list them.
-  **Data Completeness**, after Entries Without a Franchise, opens a
+  Three structure checks sit beside With Remarks, each fetched through the
+  same `runCheck` and shown in a list-only `ListCheckModal` whose rows
+  (`StructureRows`) link to the record's Modify page in a new tab
+  (`/modify?id=<system_id>&type=<type>`, the deep link Modify opens straight
+  into the editor). Nothing in them writes, and the checks write no log of
+  their own.
+  - **Media Entries and Series Without a Franchise**
+    (`endpoints.dataControl.checkWithoutFranchise`, `GET
+    /api/data-control/check/without-franchise`, `WithoutFranchiseModal`): a
+    count line ("2 media entries without a franchise") and one row per media
+    entry of any of the twelve types, its type label beside it, then a count
+    line and one row per series (`type=series`). Saving a media entry there
+    gives it a franchise again - the one picked, or one found or created from
+    its names; a series needs one picked. With none of either, "Every media
+    entry and series belongs to a franchise."
+  - **Franchises Without a Type** (`checkFranchisesWithoutType`, `GET
+    /api/data-control/check/franchises-without-type`,
+    `FranchisesWithoutTypeModal`): one row per untyped franchise
+    (`type=franchise`). With none, "Every franchise has a type."
+  - **Empty Franchises and Series** (`checkEmptyGroups`, `GET
+    /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
+    then series, holding no media entry. With none, "Every franchise and
+    series holds a media entry."
+
+  A gated type's media entries are left out for a session that cannot see
+  the type twice over: the server does not list them, and the modal filters
+  with `visibleByType` like the two game checks. A franchise or series
+  carrying a label the session's mode hides is left out by the server. None
+  of the three is part of Find Duplicates, which compares media entries with
+  no franchise with each other but does not list them.
+  **Data Completeness**, after Empty Franchises and Series, opens a
   `ListCheckModal` holding `ShortOfTierList`
   (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
   Complete, Temporarily complete, Sufficient and Minimum (Complete first),
@@ -844,13 +860,13 @@ refused before either is asked ("That series belongs to another franchise"):
 
 - **The names that will be used, editable.** Each confirmation shows its
   group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
-  (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise from all five
-  of the entry's names, a series from its EN, CN and Alt. A name the entry's
+  (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise and a series
+  each from all five of the entry's names. A name the entry's
   type does not carry starts blank. Confirm stays disabled while the group
   has no name at all; names are trimmed and a blank one is sent as `null`.
   The series confirmation also quotes the text typed in the series box.
-- **The franchise's types.** The type the media type implies (Anime for anime
-  and anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
+- **The franchise's types.** The type the media type implies (Anime for anime,
+  Anime Movie for anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
   H-Game, Hentai) is ticked and cannot be unticked; any other franchise type
   of the same family may be ticked as well (`offeredFranchiseTypes`), since
   the server refuses a `franchise_type` spanning two families. Gated types
@@ -1714,7 +1730,7 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any entry, the dialog says "N entries will be left without a franchise. They show in the Entries Without a Franchise check on the Control Center." - N being the entries listed under it, of every type the session sees; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way an entry ends up without a franchise ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
+| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any media entry or series, the dialog says "N media entries and M series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center." - N being the media entries listed under it, of every type the session sees, and M its series, a count of 0 left out; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way a media entry ends up without a franchise outside a Pull ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
 | Series | **Cascade** over every entry listed under it, of every type; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no entry outside a series. |
 | Any media entry | **Orphan series** offer when it is the last entry of any type in its series; **orphan franchise** offer when it is the last entry of any type in the franchise and the franchise has no (remaining) series. |
 

@@ -818,46 +818,110 @@ function BoughtWithoutListPriceModal({ result, onClose }) {
   );
 }
 
-// Entries Without a Franchise: every entry whose franchise was deleted with
-// Cascade Delete unticked, each linked to its Modify page, where a franchise
-// is picked (or found by name and created) on save. Read only. The server
-// already leaves out a gated type the session cannot see; the page filters
-// the same way every other surface naming a gated type does.
-function EntriesWithoutFranchiseModal({ result, onClose }) {
+// The catalogue-structure checks: media entries and series without a
+// franchise, franchises without a type, franchises and series holding no
+// media entry. Read only; each row links to its Modify page, where the save
+// that fixes it is made. The server already leaves out a gated record the
+// session cannot see; media entries are filtered by type here too, the way
+// every other surface naming a gated type does.
+function StructureRows({ heading, rows, type }) {
+  if (rows.length === 0) return null;
+  return (
+    <div className="bg-surface-2 border border-border rounded-xl p-4">
+      <p className="text-sm font-bold text-text mb-2">{heading}</p>
+      <div className="max-h-80 overflow-y-auto space-y-1.5">
+        {rows.map((row) => {
+          const rowType = type ?? row.media_type;
+          return (
+            <div
+              key={row.system_id}
+              className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
+            >
+              <Link
+                to={`/modify?id=${row.system_id}&type=${rowType}`}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate hover:text-brand hover:underline"
+              >
+                {row.name}
+              </Link>
+              {!type && (
+                <span className="text-text-faint font-mono shrink-0">
+                  {ownerTypeLabel(row.media_type)}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function counted(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function WithoutFranchiseModal({ result, onClose }) {
   const auth = useAuth();
   const entries = visibleByType(auth, result.entries, (e) => e.media_type);
+  const series = result.series;
 
   return (
-    <ListCheckModal title="Entries Without a Franchise" onClose={onClose}>
-      {entries.length === 0 ? (
-        <AllClear message="Every entry belongs to a franchise." />
+    <ListCheckModal title="Media Entries and Series Without a Franchise" onClose={onClose}>
+      {entries.length === 0 && series.length === 0 ? (
+        <AllClear message="Every media entry and series belongs to a franchise." />
       ) : (
-        <div className="bg-surface-2 border border-border rounded-xl p-4">
-          <p className="text-sm font-bold text-text mb-2">
-            {entries.length} entr{entries.length !== 1 ? "ies" : "y"} without a
-            franchise
-          </p>
-          <div className="max-h-80 overflow-y-auto space-y-1.5">
-            {entries.map((e) => (
-              <div
-                key={e.system_id}
-                className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
-              >
-                <Link
-                  to={`/modify?id=${e.system_id}&type=${e.media_type}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="truncate hover:text-brand hover:underline"
-                >
-                  {e.name}
-                </Link>
-                <span className="text-text-faint font-mono shrink-0">
-                  {ownerTypeLabel(e.media_type)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <>
+          <StructureRows
+            heading={`${counted(entries.length, "media entry", "media entries")} without a franchise`}
+            rows={entries}
+          />
+          <StructureRows
+            heading={`${counted(series.length, "series", "series")} without a franchise`}
+            rows={series}
+            type="series"
+          />
+        </>
+      )}
+    </ListCheckModal>
+  );
+}
+
+function FranchisesWithoutTypeModal({ result, onClose }) {
+  return (
+    <ListCheckModal title="Franchises Without a Type" onClose={onClose}>
+      {result.franchises.length === 0 ? (
+        <AllClear message="Every franchise has a type." />
+      ) : (
+        <StructureRows
+          heading={`${counted(result.franchises.length, "franchise", "franchises")} without a type`}
+          rows={result.franchises}
+          type="franchise"
+        />
+      )}
+    </ListCheckModal>
+  );
+}
+
+function EmptyGroupsModal({ result, onClose }) {
+  return (
+    <ListCheckModal title="Empty Franchises and Series" onClose={onClose}>
+      {result.franchises.length === 0 && result.series.length === 0 ? (
+        <AllClear message="Every franchise and series holds a media entry." />
+      ) : (
+        <>
+          <StructureRows
+            heading={`${counted(result.franchises.length, "franchise", "franchises")} with no media entry`}
+            rows={result.franchises}
+            type="franchise"
+          />
+          <StructureRows
+            heading={`${counted(result.series.length, "series", "series")} with no media entry`}
+            rows={result.series}
+            type="series"
+          />
+        </>
       )}
     </ListCheckModal>
   );
@@ -992,6 +1056,8 @@ export default function Admin() {
   const [freeListPriceZeroing, setFreeListPriceZeroing] = useState(false);
   const [boughtNoListPriceResult, setBoughtNoListPriceResult] = useState(null);
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
+  const [untypedResult, setUntypedResult] = useState(null);
+  const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
   const [completenessOpen, setCompletenessOpen] = useState(false);
 
   const loadSeason = useCallback(async () => {
@@ -1368,9 +1434,21 @@ export default function Admin() {
         </ListCheckModal>
       )}
       {noFranchiseResult && (
-        <EntriesWithoutFranchiseModal
+        <WithoutFranchiseModal
           result={noFranchiseResult}
           onClose={() => setNoFranchiseResult(null)}
+        />
+      )}
+      {untypedResult && (
+        <FranchisesWithoutTypeModal
+          result={untypedResult}
+          onClose={() => setUntypedResult(null)}
+        />
+      )}
+      {emptyGroupsResult && (
+        <EmptyGroupsModal
+          result={emptyGroupsResult}
+          onClose={() => setEmptyGroupsResult(null)}
         />
       )}
       {coverCheckOpen && coverCheckResult && (
@@ -1749,7 +1827,7 @@ export default function Admin() {
             onClick={() =>
               runCheck(
                 "nofranchise",
-                endpoints.dataControl.checkEntriesWithoutFranchise(),
+                endpoints.dataControl.checkWithoutFranchise(),
                 setNoFranchiseResult,
               )
             }
@@ -1760,7 +1838,43 @@ export default function Admin() {
             {calcLoading.nofranchise ? (
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
-              "Entries Without a Franchise"
+              "Media Entries and Series Without a Franchise"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "untyped",
+                endpoints.dataControl.checkFranchisesWithoutType(),
+                setUntypedResult,
+              )
+            }
+            disabled={!!calcLoading.untyped}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-tag text-lg"></i>
+            {calcLoading.untyped ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Franchises Without a Type"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "emptygroups",
+                endpoints.dataControl.checkEmptyGroups(),
+                setEmptyGroupsResult,
+              )
+            }
+            disabled={!!calcLoading.emptygroups}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-box-open text-lg"></i>
+            {calcLoading.emptygroups ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Empty Franchises and Series"
             )}
           </button>
           {/* Media entries short of a data completeness tier, with the

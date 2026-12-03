@@ -1365,7 +1365,7 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `system_options`  | all options                            | `(category lower, value lower)`                                             | always — `uq_system_option_value_normalised` already refuses `Netflix` beside ` netflix`, so a group here differs only in whitespace `btrim` keeps (a tab, a full-width space) |
 | `entities`        | persons, studios, publishers (scanned separately) | none                                                                        | any overlap between the two rows' `get_all_names()` sets, normalised (section 10). The fields are the model's `_name_fields`: all four of `name_en` / `name_cn` / `name_jp` / `name_alt`, for a person as for a studio, with `name_alt` split into its fragments |
 
-The Control Center's **Entries Without a Franchise** check (section 12,
+The Control Center's **Media Entries and Series Without a Franchise** check (section 12,
 "Every entry belongs to a franchise") is a separate list, which Find
 Duplicates neither runs nor replaces. Results are returned as
 `find_all_duplicates(db, viewer)` from `GET
@@ -1689,7 +1689,12 @@ cells.
    (below). The match is exact and case-insensitive (`find_by_names`) - a
    name is never a pattern, so `%` and `_` in it are literal - and
    `franchise_name_alt` matches when the name is any one of its
-   comma-separated fragments (section 10).
+   comma-separated fragments (section 10). A name matching two or more
+   franchises - typed, or found by the entry's own names (step 3) - is
+   refused on a write route (422, "The name 'X' matches N franchises; pick
+   one from the list."), so the form picks one by id; a Pull leaves the link
+   empty and reports it in `empty_links`
+   ([google-sheets.md](external-sources/google-sheets.md)).
 3. A blank cell falls back to the entry's own titles (`en, cn, roman, jp,
    alt`, stripped, the entry's own alt list split into its names), looked up
    the same way.
@@ -1699,7 +1704,8 @@ cells.
 
 | Media type                       | Auto-created `franchise_type` |
 | -------------------------------- | ----------------------------- |
-| anime, anime-movie, series       | `Anime`                       |
+| anime                            | `Anime`                       |
+| anime-movie                      | `Anime Movie`                 |
 | movie                            | `Movie`                       |
 | tv-show                          | `TV`                          |
 | cartoon                          | `Cartoon`                     |
@@ -1722,9 +1728,8 @@ Within the restricted family the three types match one another: an h-comic
 and its hentai adaptation resolve to the same franchise, and an h-game whose
 name matches an existing `H-Comic` or `Hentai` franchise attaches to it
 rather than creating an `H-Game` one - so one doujin franchise collects
-fan-made h-comics, hentai and h-games. A series
-is exempt: it names its parent whatever the family. Three rules close the
-other ways in:
+fan-made h-comics, hentai and h-games. A series names its franchise by id
+(below), so no lookup runs for it. Three rules close the other ways in:
 
 - a franchise whose type list spans two families is refused (422) by the
   franchise endpoints (`check_franchise_type_family`);
@@ -1740,7 +1745,7 @@ A franchise gets the content label of each gated type its type list names - a
 (`app/services/domain/gated_labels.py`).
 
 Anime and manga franchises have a type each, matching the media types: an
-anime, an anime movie and a series stamp `Anime`, a manga stamps `Manga`, and a
+anime stamps `Anime`, an anime movie `Anime Movie`, a manga `Manga`, and a
 franchise holding both carries both (`"Anime, Manga"`). Every type in the table
 is one the `FRANCHISE_TYPES` dropdown offers. Together `Anime` and `Manga` are
 the **AniManga** group (`ANIMANGA_FRANCHISE_TYPES`,
@@ -1772,6 +1777,21 @@ accepted, and only the family rule above is enforced. The franchise hub lists an
 franchise, anime movies on an `Anime` or `Anime Movie` one, manga on a `Manga`
 one, and books on a `Book`, `Anime` or `Manga` one.
 
+**A franchise's type is one or more of the twelve** (`FranchiseType`,
+`app/utils/constants.py`): `Anime`, `Anime Movie`, `Movie`, `TV`,
+`Cartoon`, `Manga`, `Book`, `Comic`, `Game`, `H-Comic`, `Hentai` and
+`H-Game` - the types of the table above, one per media type. Every franchise create, `PUT` and `PATCH` is judged on the type
+list it leaves (`check_franchise_types`, `hierarchy.py`, called from
+`app/routers/franchise.py`): a token outside the twelve is refused (422),
+and so is a franchise left with no type at all ("A franchise needs at least
+one type.") or with types of two families. The Series tab's new-franchise
+dialog starts with no type ticked and will not confirm until one is. A Pull
+is the one way an untyped franchise comes in: a Franchise row with a blank
+type cell restores untyped, and a row naming any type outside the twelve -
+other than the retired `ACG`, below - is skipped and reported in
+`unresolved_refs`. The Control Center's **Franchises Without a Type** check
+lists every untyped franchise (below).
+
 `ACG` is not a franchise type. An older sheet backup's Franchise tab may
 still carry it, and Pull splits it (`split_acg_franchise_types`,
 `app/services/domain/hierarchy.py`) by what each franchise holds: `Anime` for
@@ -1780,8 +1800,7 @@ a franchise with any anime or anime movie, `Manga` for one with any manga,
 list: the replacement takes the `ACG` token's place, other tokens keep their
 order and the separators their spacing, and a type the value already names is
 not listed twice - `"Game, ACG"` holding a manga becomes `"Game, Manga"`,
-`"ACG, Manga"` holding both becomes `"Anime, Manga"`. `Anime Movie` is its own
-type and is left alone. A `type_covers` choice filed under `ACG` moves to the
+`"ACG, Manga"` holding both becomes `"Anime, Manga"`. A `type_covers` choice filed under `ACG` moves to the
 type of the entry it names. A `Novel` token from a sheet older than the Book
 type is read as `Book` the same way, token-wise and never listed twice, and a
 `type_covers` choice under `Novel` moves to `Book` (`legacy_names.py`, see
@@ -1790,15 +1809,63 @@ type is read as `Book` the same way, token-wise and never listed twice, and a
 it once, after every tab; pulling the Franchise tab alone runs it against the
 entries already in the database.
 
-**Series** (`resolve_series`): a UUID passes through; a non-empty string is
-looked up the same way across `series_name_en/cn/alt`, each fragment of
-`series_name_alt` a name of its own; not found →
-`None` with a warning. **A series is never auto-created.**
+**Series** (`resolve_series(db, series_id, franchise_id)`): a media
+entry's series sits within the media entry's franchise.
 
-`resolve_<type>_parent_hierarchy(db, franchise_id, series_id, names)` bundles
-the two; `resolve_anime_movie_parent_hierarchy` is franchise-only (the table has
-no `series_id`); `resolve_series_parent_hierarchy` resolves a Series row's
-parent franchise from the series' own names.
+- A UUID names the series. It must exist and belong to that franchise:
+  otherwise "Series not found." or "That series belongs to another
+  franchise."
+- A non-empty string names a series **within the franchise**, matched the
+  same way across `series_name_en/cn/alt`, each fragment of
+  `series_name_alt` a name of its own. One match is used; two or more are
+  refused ("matches N series in the franchise"); none creates a series under
+  the franchise, named the way a new franchise is: every name field - EN,
+  CN, Roman, JP, Alt - from the media entry's own names, as its type has
+  them (on a Pull row that carries none of them, the text alone as EN). It
+  is refused when one of those names clashes with a sibling's (below). The
+  typed text is not stored unless it is one of the media entry's names, so a
+  later save or Pull typing the same text finds the new series only then;
+  otherwise it matches nothing again and creates another series, named from
+  that media entry - or, for the same media entry, is refused as a clash.
+- A name with no franchise to look in is refused.
+
+On the write routes a refusal is a 422 (`HierarchyError`, raised to the
+router factory's `_resolve_parents`). On a Pull the series is left empty
+and the reason reported in `empty_links`.
+
+`resolve_<type>_parent_hierarchy(db, franchise_id, series_id, names)`
+resolves the franchise and then the series within it;
+`resolve_anime_movie_parent_hierarchy` is franchise-only (the table has no
+`series_id`).
+
+### Every series belongs to a franchise, under a name of its own
+
+A series names its franchise by id, and no franchise is ever found or
+created from a series' own names. The series routes - create, `PUT` and
+`PATCH` - judge the series the write leaves (`_check_series_write`,
+`app/routers/series.py`) before applying anything, and refuse it (422) when:
+
+- it has no franchise ("A series needs a franchise.");
+- its franchise is given by anything but an id ("A series names its
+  franchise by the franchise's id."), or names none that exists;
+- it shares a name with another series of the same franchise
+  (`series_name_clash`, `hierarchy.py`): any of its EN, CN, Roman and JP
+  names and the fragments of its Alt, compared ignoring case, against every
+  name of every other series of that franchise ("Another series in this
+  franchise is already named 'X'."). The same name in two franchises is
+  allowed.
+
+A series left without a franchise - by a franchise deleted with Cascade
+Delete unticked, or by a Pull - is fixed by a save that names one. A Pull
+restores a Series row whose franchise cell is blank, unknown or names two or
+more franchises, without a franchise, creating none, and reports it in
+`empty_links`; a Series row sharing a name with a sibling is skipped and
+reported in `unresolved_refs`.
+
+Revision `c1a2tstruct3` refuses to upgrade a database holding a franchise
+typed outside the twelve, or two series of one franchise sharing a name,
+and lists each by public id, so a database reaches these rules already
+keeping them.
 
 ### Every entry belongs to a franchise
 
@@ -1818,27 +1885,50 @@ ticked. Unticked, the entries are kept and `media.franchise_id`'s
 series is left without a franchise the same way. That delete behaviour is
 deliberate and stays: an admin who wants the entries kept gets exactly that.
 
-What makes such an entry findable again:
+What makes such a media entry or series findable again:
 
 - the Delete page's franchise dialog, with Cascade Delete unticked, says how
-  many entries the delete will leave without a franchise and where they will
-  show;
-- the Control Center's **Entries Without a Franchise** check
-  (`GET /api/data-control/check/entries-without-franchise`,
-  `find_entries_without_franchise` in
-  `app/services/domain/entries_without_franchise.py`) lists every entry of
-  every type whose `franchise_id` is NULL, by type and then name, each linked
-  to its Modify page. Read-only, it writes no log row. A gated type's entries
-  are left out for a session whose access mode cannot see the type, so the
-  list never names an entry the session cannot see anywhere else. It is a
-  check of its own, separate from Find Duplicates (section 9), whose
-  per-type finders skip these entries;
-- Calculate All's report carries the same count, scoped the same way
-  (`entries_without_franchise`; see [data-actions.md](data-actions.md)).
+  many media entries and series the delete will leave without a franchise
+  and where they will show;
+- the Control Center's **Media Entries and Series Without a Franchise**
+  check (`GET /api/data-control/check/without-franchise`,
+  `find_without_franchise` in `app/services/domain/structure_checks.py`)
+  lists every media entry of every type, by type and then name, and every
+  series, by name, whose `franchise_id` is NULL, each linked to its Modify
+  page. Read-only, it writes no log row. A gated type's media entries are
+  left out for a session whose access mode cannot see the type, and a
+  series carrying a label the mode hides is left out the same way, so the
+  list never names a record the session cannot see anywhere else. It is a
+  check of its own, separate from Find Duplicates (section 9), which
+  compares these media entries with each other but does not list them;
+- Calculate All's report carries the same counts, scoped the same way
+  (`entries_without_franchise`, `series_without_franchise`; see
+  [data-actions.md](data-actions.md)).
 
 Saving such an entry on Modify gives it a franchise again: a franchise picked
 or typed in the form is used, and a blank one is found or created from the
 entry's own names (steps 3 and 4 above).
+
+### Franchises without a type, and empty franchises and series
+
+Two more Control Center checks list what the catalogue's structure leaves
+loose. Each is read-only, writes no log row, links every row to its Modify
+page, and leaves out a franchise or series carrying a label the session's
+access mode hides (`apply_franchise_visibility` /
+`apply_series_visibility`):
+
+- **Franchises Without a Type** (`GET
+  /api/data-control/check/franchises-without-type`,
+  `find_franchises_without_type`): every franchise whose `franchise_type` is
+  NULL or nothing but spaces and commas, by name. Only a Pull leaves one;
+  saving it on Modify needs a type.
+- **Empty Franchises and Series** (`GET /api/data-control/check/empty-groups`,
+  `find_empty_groups`): every franchise and every series no media entry
+  points at, by name. A media entry leaving a franchise or series leaves it
+  in place, and nothing deletes one automatically - nor does this check.
+
+Calculate All's report counts both (`franchises_without_type`,
+`empty_franchises`, `empty_series`).
 
 ---
 
@@ -2047,11 +2137,9 @@ relying on any of them - a symbol acquires a caller.
 
 | Symbol                                   | Where                                   | Status                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `_AIRING_TYPE_ORDER`                     | `derivation.py`                         | Defined (TV < ONA < Special < OVA < OAD); no reference anywhere. A leftover of the retired order derivation.                                                            |
 | `MONTH_MAP`                              | `app/utils/utils.py`                    | `"JAN" → "01"` map; no reference. Superseded by `release_date._MONTH_ABBREVIATIONS`.                                                                                          |
 | `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
-| `get_entry_franchise_id`                 | `order.py`                        | Exported from `app/services/domain/__init__.py` but never called.                                                                                                             |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |
 

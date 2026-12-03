@@ -194,17 +194,19 @@ def test_creating_an_entry_with_a_remark_writes_no_note(
 
 
 @pytest.mark.parametrize(
-    "owner_type, column, name_field",
+    "owner_type, column, name_field, extra",
     [
-        ("collection", "collection_id", "collection_name_en"),
-        ("franchise", "franchise_id", "franchise_name_en"),
+        ("collection", "collection_id", "collection_name_en", {}),
+        # A franchise needs at least one type (R1).
+        ("franchise", "franchise_id", "franchise_name_en", {"franchise_type": "Anime"}),
     ],
 )
 def test_creating_a_group_with_a_remark_writes_no_note(
-    owner_client, db_session, owner_type, column, name_field
+    owner_client, db_session, owner_type, column, name_field, extra
 ):
     res = owner_client.post(
-        f"/api/{owner_type}/", json={name_field: "Remarked", "remark": "hub remark"}
+        f"/api/{owner_type}/",
+        json={name_field: "Remarked", "remark": "hub remark", **extra},
     )
     assert res.status_code in (200, 201), res.text
     body = res.json()

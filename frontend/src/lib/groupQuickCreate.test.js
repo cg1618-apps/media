@@ -8,7 +8,6 @@ import {
   hasAnyName,
   offeredFranchiseTypes,
   orderTypes,
-  SERIES_AUTOFILL_KEYS,
   seriesCreateBody,
 } from "./groupQuickCreate";
 
@@ -27,16 +26,6 @@ describe("entryGroupNames", () => {
       cn: "葬送的芙莉蓮",
       roman: "Sousou no Frieren",
       jp: "葬送のフリーレン",
-      alt: "",
-    });
-  });
-
-  it("fills a series from the EN, CN and Alt names only", () => {
-    expect(entryGroupNames(FORM, "anime", SERIES_AUTOFILL_KEYS)).toEqual({
-      en: "Frieren",
-      cn: "葬送的芙莉蓮",
-      roman: "",
-      jp: "",
       alt: "",
     });
   });

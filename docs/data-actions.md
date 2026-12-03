@@ -280,21 +280,26 @@ The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`,
 
 `run_sync` is the same Sync, Sync Cast and Sync Display Names in one call, for a caller that wants every sync and no log.
 
-Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "entries_without_franchise": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
+Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "entries_without_franchise": 0, "series_without_franchise": 0, "franchises_without_type": 0, "empty_franchises": 0, "empty_series": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
 
-**Entries without a franchise.** After the steps, the run counts the entries
-whose `franchise_id` is NULL (`find_entries_without_franchise`,
-`app/services/domain/entries_without_franchise.py`) into
-`entries_without_franchise`. An entry has no franchise only when its
-franchise was deleted with Cascade Delete unticked
+**Catalogue structure.** After the steps, the run counts what the three
+structure checks of section 9 list (`structure_counts`,
+`app/services/domain/structure_checks.py`): `entries_without_franchise` and
+`series_without_franchise`, `franchises_without_type`, and
+`empty_franchises` and `empty_series`. A media entry or series has no
+franchise only when its franchise was deleted with Cascade Delete unticked
+or a Pull could not find one
 ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
-When the count is not 0 the message ends `N entr(y/ies) without a franchise -
-see Entries Without a Franchise.`, naming the Control Center check that lists
-them (section 9); at 0 the message says nothing about it. The count is scoped
-to the caller exactly as that check is - the route passes its viewer, and a
-gated type the caller's access mode cannot see is not counted - so the toast
-and the list always agree for the session reading both; a call with no
-viewer counts every type. It is a report, not a step: it derives nothing,
+Each check that found something adds a line to the message naming it - `N
+media entries and M series without a franchise - see Media Entries and
+Series Without a Franchise.`, `N franchises without a type - see Franchises
+Without a Type.`, `N franchises and M series with no media entry - see
+Empty Franchises and Series.` (`structure_message`, `app/services/calculation.py`),
+a count of 0 left out of its line; a check that found nothing says nothing.
+The counts are scoped to the caller exactly as the checks are - the route
+passes its viewer, and a gated record the caller's access mode cannot see is not counted - so the toast
+and the lists always agree for the session reading both; a call with no
+viewer counts everything. It is a report, not a step: it derives nothing,
 writes no log row and never fails the run.
 
 **With no [installation owner](#the-installation-owner)**, `run_sync_book` still derives every book's catalogue half but files no reader's half — the owner's list row is whose progress it derives — and counts each book it could not. The run still succeeds, but `owner_missing` carries the count, the message gains `no installation owner: N row(s) skipped (book list rows).`, and the Sync step's row carries the same line in `details_json` under `no_installation_owner`. Rules behind each step are in [business-rules.md](business-rules.md).
@@ -462,12 +467,14 @@ the garbage into the sheet and destroy the evidence.
 
 ---
 
-## 9. Check duplicates / remarks / music / single-entry groups / entries without a franchise / short of a tier
+## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / short of a tier
 
 | Route | Function | Returns |
 |---|---|---|
 | `GET /check/duplicates` | `find_all_duplicates(db, viewer)` (`app/services/domain/duplicates.py`) | one key per check: `franchise`, `series`, `collection`, `character`, `anime`, `anime_movie`, `cartoon`, `movie`, `tv_show`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`, `system_options`, `entities` — each a list of duplicate groups (lists of dicts, every row carrying its `system_id`). Media entries and series with no franchise are compared with each other. A gated type the caller's access mode cannot see is left out: its key is absent. Matching rules are in [business-rules.md](business-rules.md), section 9. |
-| `GET /check/entries-without-franchise` | `find_entries_without_franchise(db, viewer)` (`app/services/domain/entries_without_franchise.py`) | `{count, entries: [{system_id, public_id, media_type, name}]}`: every entry of the twelve types whose `media.franchise_id` is NULL, one query over the `media` supertable, sorted by `media_type` and then by name (case-folded); `name` is `media.display_name`, `media_type` the hyphenated owner type the Modify deep link takes. A gated type's entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`, `app/services/rbac/gated_types.py`). A check of its own, separate from `check/duplicates`. |
+| `GET /check/without-franchise` | `find_without_franchise(db, viewer)` (`app/services/domain/structure_checks.py`) | `{entry_count, series_count, entries: [{system_id, public_id, media_type, name}], series: [{system_id, public_id, name}]}`: every media entry of the twelve types whose `media.franchise_id` is NULL, one query over the `media` supertable, sorted by `media_type` and then by name (case-folded), and every series whose `franchise_id` is NULL, by name; `name` is the display name, `media_type` the hyphenated owner type the Modify deep link takes. A gated type's media entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`, `app/services/rbac/gated_types.py`), and a series carrying a label the mode hides likewise (`apply_series_visibility`). A check of its own, separate from `check/duplicates`. |
+| `GET /check/franchises-without-type` | `find_franchises_without_type(db, viewer)` | `{count, franchises: [{system_id, public_id, name}]}`: every franchise whose `franchise_type` is NULL or only spaces and commas, by name; a franchise carrying a label the mode hides is left out (`apply_franchise_visibility`). |
+| `GET /check/empty-groups` | `find_empty_groups(db, viewer)` | `{franchise_count, series_count, franchises, series}`: every franchise and every series no `media` row points at, by name, gated groups left out as above. Deletes nothing. |
 | `GET /check/short-of-tier?tier=` | `find_entries_short_of(db, tier, unseeable_gated_types(db, viewer))` (`app/services/domain/completeness.py`) | `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label}], marks}]}`: every media entry of the twelve types whose data completeness tier ranks below `tier`, with the fields it still needs for `tier` and its marks, sorted by media type then name. The tier is computed for every media entry on every call ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)), in one batch of queries per type. A gated type the caller's access mode cannot see is left out and not counted. An unknown tier is 422. Needs `manage.pipelines`. |
 | `GET /check/remarks` | `find_all_remarks(db, viewer.user_id)` (`app/services/domain/remarks.py`) | every entry holding a non-empty catalogue `remark` note, whoever wrote it, one key per media type (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `hentai`, `h_game`), newest `updated_at` first, one row per entry, each with `system_id`, `public_id`, its name columns, the caller's status (`attach_list_fields`, so an unlisted entry reads its type's default) and `remarks`, the entry's remark texts in the notes page's order. |
 | `GET /check/music` | `find_flagged_music(db, viewer)` (`app/services/domain/music_review.py`) | a list, one row per anime with a song list (`music_status` row) or a song (`op` / `ed` / `insert_songs` / `ost` row) that the **caller's own** note mark has on `Need`, `Pending` or `No Full Version` (`FLAGGED_MUSIC_STATUSES`), by display name: `system_id`, `public_id`, `anime_name_cn`, `anime_name_en`, `display_name`, `lists` (`[{kind, status}]`, flagged lists only, in song-list order) and `songs` (`[{section, title, status, locator}]`, flagged songs only, in song-list order then notes-page order). `Not Done` flags nothing: every list starts there. Per caller: the rows are catalogue, the statuses each account's own, so another account's statuses list nothing, and a caller without the `music_status` feature is listed nothing (`MusicReviewRow`, `app/schemas/review.py`). |
@@ -550,7 +557,7 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | POST | `/pull/areas/{area}` | path `area` = a key from `/pull/areas` (`anime`, `groups`, `options`, ...) | SSE as `/pull`; **400** `Unknown pull area: ...` before the stream for anything else; **409** as `/pull` | Pull one area: its parent tabs whole, its own tabs, its child tabs filtered |
 | GET | `/clean/scan` | — | JSON `{tabs, totals, last_backup_at, anomalies}`; **503** when the sheet is unreadable or a tab is empty | find rows the sheet no longer mentions; read-only, logs nothing |
 | POST | `/clean/apply` | body `{"items": [{"tab", "system_id"}]}` | JSON `{deleted, per_tab, skipped}`; **503** as above, and nothing is deleted | re-scan, then delete only the named ids that are still orphans |
-| POST | `/calculate/all` | — | JSON `{"status", "message", "owner_missing", "entries_without_franchise"}`; 500 on failure | Calculate All |
+| POST | `/calculate/all` | — | JSON `{"status", "message", "owner_missing"}` and the five structure counts; 500 on failure | Calculate All |
 | POST | `/calculate/sync-cast` | — | `{"status", "message", "counts"}`, `counts` keyed `character_role`, `character_remark`, `character_photo`, `identity_remark`, `identity_photo`, `cast_role`, `cast_seiyuu` (`character_remark` / `identity_remark` count originals whose empty Remark list took its first row; no `cast_remark`: a cast row's remark is never filled); logged `Calculate` / `Sync Cast` | Calculate All's `run_sync_cast` step on its own |
 | POST | `/calculate/sync-display-names` | — | `{"status", "message", "counts"}`, `counts` keyed `character`, `identity`; logged `Calculate` / `Sync Display Names` | Calculate All's `run_sync_character_display_names` step on its own |
 | GET | `/calculate/check-cover-image` | query `entry_type` (optional, an Anime `airing_type`) | JSON, see section 7 | cover check |
@@ -564,8 +571,10 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | GET | `/check/bought-copies-without-list-price` | — | `{"status", "count", "copies"}` | list the caller's Bought copies whose game has no list price in any region; read-only, logs nothing (`find_bought_copies_without_list_price`) |
 | GET | `/check/duplicates` | — | JSON, see section 9 | duplicate report |
 | GET | `/check/remarks` | — | JSON, see section 9 | remark report |
+| GET | `/check/without-franchise` | — | JSON `{entry_count, series_count, entries, series}`, see section 9 | every media entry and series with no franchise; read-only, logs nothing |
+| GET | `/check/franchises-without-type` | — | JSON `{count, franchises}`, see section 9 | every untyped franchise; read-only, logs nothing |
+| GET | `/check/empty-groups` | — | JSON `{franchise_count, series_count, franchises, series}`, see section 9 | every franchise and series holding no media entry; read-only, logs nothing |
 | GET | `/check/short-of-tier` | query `tier` | JSON `{tier, count, entries}`, see section 9; 422 unknown tier | media entries short of a data completeness tier; read-only, logs nothing |
-| GET | `/check/entries-without-franchise` | — | JSON `{count, entries}`, see section 9 | every entry with no franchise; read-only, logs nothing |
 | GET | `/check/music` | — | JSON, see section 9 | anime with music waiting |
 | GET | `/check/alone-groups` | — | JSON, see section 9 | single-entry franchises and series |
 | POST | `/check/alone-groups/{kind}/{system_id}/reviewed` | path `kind` = `franchise` or `series` | `{system_id, alone_reviewed_media_id}`; 404 unknown group, 409 when it no longer holds exactly one entry, 422 any other kind | mark the group's lone entry reviewed |
