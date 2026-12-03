@@ -16,6 +16,7 @@ from app.services.domain.hentai import (
     check_source_material,
     check_usefulness,
 )
+from app.utils.name_order import display_order_for, first_name
 
 
 class HentaiBase(BaseModel):
@@ -114,16 +115,12 @@ class HentaiResponse(HentaiBase, HentaiLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.hentai_name_cn,
-            self.hentai_name_en,
-            self.hentai_name_alt,
-            self.hentai_name_roman,
-            self.hentai_name_jp,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("hentai_name_cn", "hentai_name_en", "hentai_name_alt", "hentai_name_roman", "hentai_name_jp"),
+            display_order_for("hentai"),
+        )
 
 
 class HentaiSheetSync(HentaiCreate):

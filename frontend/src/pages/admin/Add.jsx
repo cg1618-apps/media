@@ -787,7 +787,7 @@ export default function Add() {
       created,
       "Entry appended and enriched successfully.",
     );
-    setLastAdded(created.anime_name_en || created.anime_name_cn || "New Entry");
+    setLastAdded(getDisplayName(created, "anime") || "New Entry");
     setAf(freshForm("anime"));
     setLastCreated({ ownerType: "anime", entry });
     await saveNeedsWork("anime", created.system_id);
@@ -823,9 +823,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Collection appended successfully.");
       setLastAdded(
-        created.collection_name_cn ||
-          created.collection_name_en ||
-          "New Collection",
+        getDisplayName(created, "collection", "New Collection"),
       );
       // The rating goes before the labels: a label can hide the new
       // collection from this session's mode, and the PUT would be refused.
@@ -880,9 +878,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Franchise appended successfully.");
       setLastAdded(
-        created.franchise_name_cn ||
-          created.franchise_name_en ||
-          "New Franchise",
+        getDisplayName(created, "franchise", "New Franchise"),
       );
       // Before the labels, as in submitCollection.
       await saveMyRating("franchise", created.system_id, ff, "Franchise");
@@ -944,7 +940,7 @@ export default function Add() {
       window.scrollTo(0, 0);
       showToast("success", "Series appended successfully.");
       setLastAdded(
-        created.series_name_cn || created.series_name_en || "New Series",
+        getDisplayName(created, "series", "New Series"),
       );
       // Before the labels, as in submitCollection.
       await saveMyRating("series", created.system_id, sf, "Series");
@@ -1396,9 +1392,7 @@ export default function Add() {
       "Anime movie appended and enriched successfully.",
     );
     setLastAdded(
-      created.anime_movie_name_en ||
-        created.anime_movie_name_cn ||
-        "New Anime Movie",
+      getDisplayName(created, "anime-movie") || "New Anime Movie",
     );
     setAmf(freshForm("anime-movie"));
     setLastCreated({ ownerType: "anime-movie", entry });
@@ -1464,7 +1458,7 @@ export default function Add() {
     await ensureSourceValues(genreLabelSourceFields("movie", mf, splitTags));
     await saveCredits("movie", created.system_id, mf);
     const entry = await enrichCreated("movie", created, "Movie appended successfully.");
-    setLastAdded(created.movie_name_en || created.movie_name_cn || "New Movie");
+    setLastAdded(getDisplayName(created, "movie") || "New Movie");
     setMf(freshForm("movie"));
     setLastCreated({ ownerType: "movie", entry });
     await saveNeedsWork("movie", created.system_id);
@@ -1529,7 +1523,7 @@ export default function Add() {
     await ensureSourceValues(genreLabelSourceFields("tv-show", tvf, splitTags));
     await saveCredits("tv-show", created.system_id, tvf);
     const entry = await enrichCreated("tv-show", created, "TV Show appended successfully.");
-    setLastAdded(created.tv_name_cn || created.tv_name_en || "New TV Show");
+    setLastAdded(getDisplayName(created, "tv-show") || "New TV Show");
     setTvf(freshForm("tv-show"));
     setLastCreated({ ownerType: "tv-show", entry });
     await saveNeedsWork("tv-show", created.system_id);
@@ -1599,7 +1593,7 @@ export default function Add() {
     await saveCredits("cartoon", created.system_id, cf);
     const entry = await enrichCreated("cartoon", created, "Cartoon appended successfully.");
     setLastAdded(
-      created.cartoon_name_cn || created.cartoon_name_en || "New Cartoon",
+      getDisplayName(created, "cartoon") || "New Cartoon",
     );
     setCf(freshForm("cartoon"));
     setLastCreated({ ownerType: "cartoon", entry });
@@ -1670,7 +1664,7 @@ export default function Add() {
     await saveCredits("manga", created.system_id, mgf);
     await saveCast("manga", created.system_id, mgf);
     const entry = await enrichCreated("manga", created, "Manga appended successfully.");
-    setLastAdded(created.manga_name_cn || created.manga_name_en || "New Manga");
+    setLastAdded(getDisplayName(created, "manga") || "New Manga");
     setMgf(freshForm("manga"));
     setLastCreated({ ownerType: "manga", entry });
     await saveNeedsWork("manga", created.system_id);
@@ -1756,7 +1750,7 @@ export default function Add() {
     await saveCredits("book", created.system_id, nvf);
     await saveCast("book", created.system_id, nvf);
     const entry = await enrichCreated("book", created, "Book appended successfully.");
-    setLastAdded(created.book_name_cn || created.book_name_en || "New Book");
+    setLastAdded(getDisplayName(created, "book") || "New Book");
     setNvf(freshForm("book"));
     setLastCreated({ ownerType: "book", entry });
     await saveNeedsWork("book", created.system_id);
@@ -1857,7 +1851,7 @@ export default function Add() {
     );
     await saveCredits("comic", created.system_id, cmf);
     const entry = await enrichCreated("comic", created, "Comic appended successfully.");
-    setLastAdded(created.comic_name_en || created.comic_name_cn || "New Comic");
+    setLastAdded(getDisplayName(created, "comic") || "New Comic");
     setCmf(freshForm("comic"));
     setLastCreated({ ownerType: "comic", entry });
     await saveNeedsWork("comic", created.system_id);
@@ -1938,7 +1932,7 @@ export default function Add() {
     await saveCredits("game", created.system_id, gmf);
     await saveCast("game", created.system_id, gmf);
     const entry = await enrichCreated("game", created, "Game appended successfully.");
-    setLastAdded(created.game_name_cn || created.game_name_en || "New Game");
+    setLastAdded(getDisplayName(created, "game") || "New Game");
     setGmf(freshForm("game"));
     setLastCreated({ ownerType: "game", entry });
     await saveNeedsWork("game", created.system_id);

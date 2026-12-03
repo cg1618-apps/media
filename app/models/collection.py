@@ -101,14 +101,3 @@ class Collection(Base, NameFallbackMixin):
         foreign_keys="[Franchise.collection_id]",
     )
     cover_franchise = relationship("Franchise", foreign_keys=[cover_franchise_id])
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.collection_name_cn),
-            ("EN", self.collection_name_en),
-            ("Alt", self.collection_name_alt),
-            ("roman", self.collection_name_roman),
-            ("JP", self.collection_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

@@ -114,14 +114,3 @@ class HComic(Base, NameFallbackMixin):
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.h_comic_name_cn),
-            ("EN", self.h_comic_name_en),
-            ("Alt", self.h_comic_name_alt),
-            ("JP", self.h_comic_name_jp),
-            ("KR", self.h_comic_name_kr),
-        ]
-        return self.get_fallback_name(sequence, "CN")

@@ -29,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../contexts/AuthContext";
 import FutureReleaseCard from "../../components/cards/FutureReleaseCard";
 import { useApiQuery } from "../../hooks/useApiQuery";
+import { compareTitles, getSortName } from "../../lib/naming";
 import { useMediaList } from "../../hooks/useMediaList";
 import { Chip } from "../../components/ui/primitives";
 import {
@@ -112,7 +113,7 @@ function sortByReleaseDate(entries, mediaType) {
   return [...entries].sort((a, b) => {
     const d = score(a) - score(b);
     if (d !== 0 && !Number.isNaN(d)) return d;
-    return String(a.display_name ?? "").localeCompare(String(b.display_name ?? ""));
+    return compareTitles(getSortName(a, mediaType), getSortName(b, mediaType));
   });
 }
 

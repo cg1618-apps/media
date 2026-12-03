@@ -23,7 +23,7 @@ import {
   inputCls,
   selectCls,
 } from "../../components/forms/FormField";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { WEEKDAYS } from "../../config/weekdays";
 import { broadcastTimeOptions } from "../../config/broadcastTimes";
@@ -354,7 +354,7 @@ export default function AnimeAddTab({
           a.anime_name_jp,
           a.anime_name_alt,
         ]}
-        title={(a) => a.anime_name_cn || a.anime_name_en}
+        title={(a) => getDisplayName(a, "anime")}
         franchises={allFranchises}
         badge={(a) => a.airing_type}
         onPick={applyAnimeEntryAutofill}

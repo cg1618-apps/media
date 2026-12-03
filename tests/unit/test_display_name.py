@@ -1,4 +1,5 @@
-"""CN-first display name derivation, shared by media backfills and writes."""
+"""The stored search name (media.display_name): the first filled name in the
+display order - CN, EN, Roman, Alt, JP, KR; a Comic's sort order."""
 
 import pytest
 
@@ -37,3 +38,14 @@ def test_raises_when_every_name_is_empty():
 )
 def test_works_for_every_media_model(model, kwargs, expected):
     assert compute_display_name(model(**kwargs)) == expected
+
+
+def test_alt_comes_before_jp():
+    """CN-first-then-declared-order stored the JP name here."""
+    a = models.Anime(anime_name_jp="フリーレン", anime_name_alt="Frieren")
+    assert compute_display_name(a) == "Frieren"
+
+
+def test_a_comic_stores_its_english_name():
+    c = models.Comic(comic_name_cn="蝙蝠俠", comic_name_en="Batman")
+    assert compute_display_name(c) == "Batman"

@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -29,6 +29,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 | A quote's and a meme's `is_favorite` are the viewer's | quote, meme (list, grouped, detail and the write responses) | `is_favorite` keeps its name but is read from the **viewer's own** `user_favorite` rows (`app/services/domain/user_favorite.py`, `attach_favorites`), and only for an account holding the `favourites` feature: a logged-out visitor, the admin and any account without the switch read **`false`**. The `is_favorite` filter asks the same rows. The catalogue `POST` / `PUT` / `PATCH` bodies do not carry it - a key sent is ignored; it is written through [`PUT /api/me/favorites/{kind}/{id}`](#my-favourites--apime). |
 | A book unit's `my_rating` and `remark` are the reader's | `/api/book` | Same idea one level down: served on each unit for the viewer from their own `user_book_unit_rating` row, `null` for anyone with none. The `units` items of the catalogue `POST` / `PUT` / `PATCH` do not carry them - a client still sending either has the key ignored - and they are written only through [`PUT /api/me/book-units/{unit_id}`](#my-ratings--apime). A row left holding neither stores nothing. |
 | Every entry needs at least one name | all twelve media types: `POST`, `PUT`, `PATCH` | A write whose **result** would leave every one of the type's name columns blank after trimming is refused with **422** `{"detail": "<A/An> <Label> entry needs at least one name."}` - `A Movie entry ...`, `An Anime Movie entry ...`, `An H-Comic entry ...`, the label being the type's (`spec.label` in `app/registry.py`), the same shape the character, person, studio and publisher routes answer with. The name columns are the model's own `_name_fields`: EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, Romaji, JP and Alt on anime, anime movie, manga, book, game, hentai and h-game; EN, CN, Alt, JP and KR on h-comic. A name is any string that is not blank once trimmed, in any one of them. The check (`_check_names` in `app/routers/_factory.py`) runs before anything is applied, on the payload's value where the body carries a column and the stored one where it does not, so a `PATCH` that does not touch the names of a named entry passes, a `PATCH` that clears one name while filling another passes, and a refused write leaves the entry - and the hierarchy, since no franchise is resolved or created for it - untouched. See [business-rules.md](business-rules.md#every-entry-needs-at-least-one-name). |
+| Every group needs at least one name | collection, franchise, series: `POST`, `PUT`, `PATCH` | A write whose **result** would leave every one of the group's five name columns (EN, CN, Romaji, JP, Alt) blank after trimming is refused with **422** `{"detail": "A collection needs at least one name."}` (`"A franchise ..."`, `"A series ..."`). Judged as for a media entry: the body's value where it carries a column, the stored one where it does not, so a `PATCH` may not clear the last name. Checked before anything is applied. See [business-rules.md](business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name). |
 | Delete returning `204` | notes, content labels, users, roles | No body. Every other delete returns a JSON `{status, message}` or the deleted row. |
 | Hidden = missing | every public read | An entry the viewer may not see answers **404** with the router's normal not-found message. |
 | Detail GET takes a `public_id` **or** a UUID | the single-entry GET on all twenty entity endpoints: the twelve media types plus collection, franchise, series, person, studio, publisher, character and `/api/order/lists/{ref}` | One resolver, `find_entity` in `app/utils/entity_ref.py`, decides which form the segment is: a positive decimal integer with no sign or separators is a `public_id`, anything else is parsed as a UUID. **Everything else still takes the UUID** - every write, and the nested `/entries`, credits, relations, sources and cover routes. A reference that parses as neither, or that resolves to no row, is a **404** with the router's normal not-found message - never a 422, because a hand-mangled detail URL is a missing page rather than a bad request. |
@@ -135,7 +136,7 @@ The optional umbrella tier above Franchise (e.g. Marvel, Type-Moon).
 
 | Method   | Path           | Auth   | Description                                                                                                                                    |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all collections. Optional query params: `search_query` (searches all five name fields), `limit` (≤2000), `offset`.                         |
+| `GET`    | `/`            | Public | List all collections, by sort name (EN, Romaji, CN, Alt, JP - the first filled; [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)). Optional query params: `search_query` (searches all five name fields), `limit` (≤2000), `offset`. |
 | `GET`    | `/{system_id}` | Public | Get a single collection by UUID.                                                                                                               |
 | `POST`   | `/`            | Admin  | Create a collection. Body: `CollectionCreate`.                                                                                                 |
 | `PUT`    | `/{system_id}` | Admin  | Full update. Body: `CollectionUpdate`.                                                                                                         |
@@ -160,7 +161,7 @@ To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 
 | Method   | Path           | Auth   | Description                                                                                                                                                                   |
 | -------- | -------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all franchises. Optional query params: `collection_id` (UUID — filters to one collection's members), `search_query` (searches across all name fields), `limit`, `offset`. |
+| `GET`    | `/`            | Public | List all franchises, by sort name, as collections are. Optional query params: `collection_id` (UUID — filters to one collection's members), `search_query` (searches across all name fields), `limit`, `offset`. |
 | `GET`    | `/{system_id}` | Public | Get a single franchise by UUID.                                                                                                                                               |
 | `GET`    | `/{system_id}/related` | Public | The related franchises the viewer may see, by display name: `PeerRelationRef[]` - `system_id`, `public_id`, `display_name` and `remark`, the remark this franchise's side gives the relation (null when none), and `related_to`, the other franchises on this list it is related to (`[{"kind", "id"}]`). 404 if the franchise is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related franchises. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The studio route's rules: a new relation also appears on the other franchise with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this franchise itself or one absent or hidden from the writer, relations to franchises the writer cannot see are kept, `also_related_to` relates an item to other franchises on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
@@ -206,7 +207,7 @@ The franchise library's Relation filter reads it.
 
 | Method   | Path           | Auth   | Description                                                                        |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List all series. Optional params: `franchise_id` (UUID), `search_query`. Each row carries a viewer-filtered `entry_count`, as the franchise list does. |
+| `GET`    | `/`            | Public | List all series, by sort name, as collections are. Optional params: `franchise_id` (UUID), `search_query`. Each row carries a viewer-filtered `entry_count`, as the franchise list does. |
 | `GET`    | `/{system_id}` | Public | Get a single series by UUID.                                                       |
 | `GET`    | `/{system_id}/related` | Public | The related series the viewer may see, by display name: `PeerRelationRef[]` - `kind` (`"series"`), `system_id`, `public_id`, `display_name` and `remark`, the remark this series' side gives the relation (null when none), and `related_to`, the other series on this list it is related to. 404 if the series is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related series. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The franchise route's rules: a new relation also appears on the other series with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this series itself or one absent or hidden from the writer, relations to series the writer cannot see are kept, `also_related_to` relates an item to other series on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
@@ -579,7 +580,7 @@ order, and always on a JP entry. It is written by
 an entry write that sends it has the key ignored.
 
 **Response model:** `HComicResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → JP → KR), `public_id`, `content_labels`,
+`display_name` (the display order: CN → EN → Alt → JP → KR), `public_id`, `content_labels`,
 `sources`, `credit_refs`, `animation_status_source`, and the link fields
 `illustrator`, `author`, `club`, `original_source`, `h_genre_plot`,
 `h_genre_appearance`, `h_genre_relation`.
@@ -626,7 +627,7 @@ naming a franchise of another family is **422** (the factory's check, as for
 every type).
 
 **Response model:** `HentaiResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → roman → JP), `public_id`, `content_labels`,
+`display_name` (the display order: CN → EN → Roman → Alt → JP), `public_id`, `content_labels`,
 `sources`, `credit_refs`, `studio_refs`, and the link fields `studio`,
 `director`, `author`, `h_genre_plot`, `h_genre_appearance`, `h_genre_relation`.
 
@@ -688,7 +689,7 @@ auto-creates one of type `H-Game`, labelled. A `franchise_id` naming an
 of the highlight groups, as on h-comic; every h-game takes one.
 
 **Response model:** `HGameResponse` — the columns, the personal fields,
-`display_name` (CN → EN → Alt → Roman → JP), `public_id`, `base_game`
+`display_name` (the display order: CN → EN → Roman → Alt → JP), `public_id`, `base_game`
 (`GameRef`), `copies` (the acting user's own) and the derived `ownership`,
 `content_labels`, `sources`, `credit_refs`, `studio_refs` and the link fields
 `studio`, `h_game_genre`, `h_game_theme`, `h_genre_plot`, `h_genre_appearance`,

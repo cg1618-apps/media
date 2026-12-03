@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -131,10 +131,13 @@ deleting a group leaves its members in place and simply ungrouped.
   sorting (see [options.md - Fixed constants](options.md#fixed-constants)).
 - **Names and `NameFallbackMixin`.** Every grouping tier and media entry
   mixes in `NameFallbackMixin` (`app/models/base.py`). Each declares
-  `_name_fields`, the list of its name columns, and a `display_name`
-  property that returns the first non-empty name in a fixed language order
-  (CN → EN → Alt → roman → JP for every type except `comic`, which leads with
-  EN). Every `*_alt` name column holds a comma-separated list of names; every
+  `_name_fields`, the list of its name columns; the mixin's `display_name`
+  and `sort_name` properties return the first non-empty name in the display
+  order (CN → EN → Roman → Alt → JP → KR; a `comic` uses the sort order) and
+  the sort order (EN → Roman → CN → Alt → JP → KR), both defined in
+  `app/utils/name_order.py` (see
+  [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)).
+  Every `*_alt` name column holds a comma-separated list of names; every
   other name column holds one (see [business-rules.md](business-rules.md),
   section 10). `get_all_names()` returns the lower-cased set of all non-empty
   names, each alt fragment a name of its own, and is what duplicate detection
@@ -144,7 +147,10 @@ deleting a group leaves its members in place and simply ungrouped.
   to one in code, at every way in: the write routes answer 422, Pull skips
   the row, and the `media` sync's flush hook raises
   ([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
-  A grouping tier has no such rule.
+  A collection, franchise or series is held to one the same way: the write
+  routes answer 422, Pull skips the row, and a flush listener
+  (`app/models/group_names.py`) raises
+  ([business-rules.md](business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name)).
 - **No DB enums.** Vocabulary columns (`watching_status`, `relation_type`,
   `plan_next.kind`, `media_credit.role`, ...) are plain `String`s validated
   in the API layer against the registries in [`options.md`](options.md), so
@@ -165,7 +171,7 @@ stats. Model: `Collection` (`app/models/collection.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `collection_name_en` | String | yes | | |
-| `collection_name_cn` | String | yes | | Leads `display_name` |
+| `collection_name_cn` | String | yes | | Leads `display_name` (the display order) |
 | `collection_name_roman` | String | yes | | |
 | `collection_name_jp` | String | yes | | |
 | `collection_name_alt` | String | yes | | |
@@ -187,7 +193,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection buckets under each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
-| `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name`. |
+| `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
 | `type_covers` | JSONB | yes | | Per-franchise-type cover choice (dict), keyed by the franchise type (`Anime`, `Manga`, `Book`, ...). |
@@ -652,7 +658,7 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `game_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | `display_name` order CN -> EN -> Alt -> Roman -> JP |
+| `game_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP |
 | `game_type` | String | yes | | GAME_TYPES (Base Game / DLC / Expansion / Bundle) |
 | `is_main` | String | yes | | GAME_IS_MAIN (Main / Remake / Remaster) - the game types' own vocabulary, not the shared IS_MAIN the other types' `is_main` reads. A plain label, independent of `game_type` and of the `remake` / `remaster` relation kinds; nothing derives or syncs it. Part of the duplicate key, because a remake usually shares its original's name |
 | `base_game_id` | UUID | yes | | Self-FK `games.system_id` ON DELETE **SET NULL** - deleting a base game must not delete the DLC rows bought separately. Deliberately nullable even for a DLC: a DLC is often entered before its base game exists, and a link filled in later beats a write that fails on entry order. |
@@ -852,7 +858,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `h_comic_name_en` / `_cn` / `_alt` | String | yes | | Both regions. `display_name` order CN -> EN -> Alt -> JP -> KR |
+| `h_comic_name_en` / `_cn` / `_alt` | String | yes | | Both regions. `display_name` in the display order, CN -> EN -> Alt -> JP -> KR |
 | `h_comic_name_jp` | String | yes | | The JP name |
 | `h_comic_name_kr` | String | yes | | The KR name |
 | `region` | String | yes | | H_COMIC_REGIONS (JP / KR). Required by the write schemas and checked again by the tracker PATCH (422); nullable here so a Pull row with a blank cell restores rather than fails the tab |
@@ -895,7 +901,7 @@ CHECK, matching `games`; they are checked on every write path
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt` | String | yes | | `display_name` order CN -> EN -> Alt -> Roman -> JP, as `games` |
+| `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP, as `games` |
 | `series_number` | Integer | yes | | The entry's position in its series |
 | `playstyle` | String | yes | | H_GAME_PLAYSTYLES (ADV / VN / RPG / SLG / ACT / Other) |
 | `game_type` | String | yes | | GAME_TYPES |
@@ -953,7 +959,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
-| `hentai_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Anime's five. `display_name` order CN -> EN -> Alt -> roman -> JP |
+| `hentai_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Anime's five. `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP |
 | `source_material` | String | yes | | HENTAI_SOURCE_MATERIALS (Original / Manga / Novel / Game): what the entry adapts |
 | `originality` | String | yes | | H_COMIC_ORIGINALITY (原版 / 同人) |
 | `series_number` | Integer | yes | | The entry's position in its series |
@@ -3084,7 +3090,8 @@ the `media` row already under that id rather than colliding with it, which is
 what lets Pull restore the `Media` tab before the twelve entry tabs.
 
 **`display_name` is denormalized.** It is derived from the detail row's
-`*_name_*` columns, CN first, by the single producer
+`*_name_*` columns, in the type's display order (CN, EN, Roman, Alt, JP, KR;
+a Comic EN first), by the single producer
 `compute_display_name` in `app/services/domain/display_name.py`. Every entry
 has at least one name, so there is no placeholder: an entry with none makes
 `sync_media_row` raise a `ValueError` and fails the flush

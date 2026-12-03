@@ -2356,61 +2356,40 @@ export default function Modify() {
 
   function getItemLabel(item, type) {
     if (type === "anime")
-      return item.anime_name_cn || item.anime_name_en || "Unknown";
+      return getDisplayName(item, "anime") || "Unknown";
     if (type === "collection")
-      return item.collection_name_cn || item.collection_name_en || "Unknown";
+      return getDisplayName(item, "collection", "Unknown");
     if (type === "franchise")
-      return item.franchise_name_cn || item.franchise_name_en || "Unknown";
+      return getDisplayName(item, "franchise", "Unknown");
     if (type === "series")
-      return item.series_name_cn || item.series_name_en || "Unknown";
+      return getDisplayName(item, "series", "Unknown");
     if (type === "anime-movie")
-      return item.anime_movie_name_cn || item.anime_movie_name_en || "Unknown";
+      return getDisplayName(item, "anime-movie") || "Unknown";
     if (type === "movie")
-      return item.movie_name_cn || item.movie_name_en || "Unknown";
+      return getDisplayName(item, "movie") || "Unknown";
     if (type === "tv-show")
       return (
-        item.tv_name_cn || item.tv_name_en || item.tv_name_alt || "Unknown"
+        getDisplayName(item, "tv-show") || "Unknown"
       );
     if (type === "cartoon")
       return (
-        item.cartoon_name_cn ||
-        item.cartoon_name_en ||
-        item.cartoon_name_alt ||
-        "Unknown"
+        getDisplayName(item, "cartoon") || "Unknown"
       );
     if (type === "manga")
       return (
-        item.manga_name_cn ||
-        item.manga_name_en ||
-        item.manga_name_roman ||
-        item.manga_name_jp ||
-        item.manga_name_alt ||
-        "Unknown"
+        getDisplayName(item, "manga") || "Unknown"
       );
     if (type === "book")
       return (
-        item.book_name_cn ||
-        item.book_name_en ||
-        item.book_name_roman ||
-        item.book_name_jp ||
-        item.book_name_alt ||
-        "Unknown"
+        getDisplayName(item, "book") || "Unknown"
       );
     if (type === "comic")
       return (
-        item.comic_name_en ||
-        item.comic_name_cn ||
-        item.comic_name_alt ||
-        "Unknown"
+        getDisplayName(item, "comic") || "Unknown"
       );
     if (type === "game")
       return (
-        item.game_name_cn ||
-        item.game_name_en ||
-        item.game_name_roman ||
-        item.game_name_jp ||
-        item.game_name_alt ||
-        "Unknown"
+        getDisplayName(item, "game") || "Unknown"
       );
     if (type === "h-comic") return getDisplayName(item, "h-comic");
     if (type === "h-game") return getDisplayName(item, "h-game");
@@ -2891,13 +2870,17 @@ export default function Modify() {
                   {searchResults.map((item) => {
                     const sub =
                       activeTab === "anime" || activeTab === "anime-movie"
-                        ? allFranchises.find(
-                            (f) => f.system_id === item.franchise_id,
-                          )?.franchise_name_cn || "Standalone"
+                        ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || "Standalone"
                         : activeTab === "series"
-                          ? allFranchises.find(
-                              (f) => f.system_id === item.franchise_id,
-                            )?.franchise_name_cn || ""
+                          ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || ""
                           : "";
                     return (
                       <SuggestItem
@@ -2969,13 +2952,17 @@ export default function Modify() {
                 {recentItems.map((item) => {
                   const sub =
                     activeTab === "anime" || activeTab === "anime-movie"
-                      ? allFranchises.find(
-                          (f) => f.system_id === item.franchise_id,
-                        )?.franchise_name_cn || "Standalone"
+                      ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || "Standalone"
                       : activeTab === "series"
-                        ? allFranchises.find(
-                            (f) => f.system_id === item.franchise_id,
-                          )?.franchise_name_cn || ""
+                        ? getDisplayName(
+                            allFranchises.find((f) => f.system_id === item.franchise_id),
+                            "franchise",
+                            "",
+                          ) || ""
                         : "";
                   const badge =
                     activeTab === "anime"

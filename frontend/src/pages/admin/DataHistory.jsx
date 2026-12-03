@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { entityPath } from "../../lib/entityPath";
+import { getDisplayName } from "../../lib/naming";
 
 import { sectionTitleCls } from "../../components/ui/primitives";
 // entityPath returns "" when an entity has no public_id; never navigate to the site root.
@@ -22,46 +23,23 @@ function formatDate(dateStr) {
 function getTitle(item, type) {
   if (type === "anime")
     return (
-      item.anime_name_cn ||
-      item.anime_name_en ||
-      item.anime_name_roman ||
-      item.anime_name_jp ||
-      item.anime_name_alt ||
-      "Unknown"
+      getDisplayName(item, "anime") || "Unknown"
     );
   if (type === "franchise")
     return (
-      item.franchise_name_cn ||
-      item.franchise_name_en ||
-      item.franchise_name_roman ||
-      item.franchise_name_jp ||
-      item.franchise_name_alt ||
-      "Unknown"
+      getDisplayName(item, "franchise", "Unknown")
     );
   if (type === "series")
     return (
-      item.series_name_cn ||
-      item.series_name_en ||
-      item.series_name_alt ||
-      "Unknown"
+      getDisplayName(item, "series", "Unknown")
     );
   if (type === "book")
     return (
-      item.book_name_cn ||
-      item.book_name_en ||
-      item.book_name_roman ||
-      item.book_name_jp ||
-      item.book_name_alt ||
-      "Unknown"
+      getDisplayName(item, "book") || "Unknown"
     );
-  // EN first, unlike every other type above: Western comic runs are known by
-  // their English titles.
   if (type === "comic")
     return (
-      item.comic_name_en ||
-      item.comic_name_cn ||
-      item.comic_name_alt ||
-      "Unknown"
+      getDisplayName(item, "comic") || "Unknown"
     );
   return "Unknown";
 }

@@ -18,7 +18,7 @@ import {
   selectCls,
 } from "../../components/forms/FormField";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import {
   COMIC_TYPES,
   MANGA_SERIALIZATION_STATUSES as SERIALIZATION_STATUSES,
@@ -347,7 +347,7 @@ export default function ComicAddTab({
       <EntryAutofillSearch
         items={allComics}
         names={(c) => [c.comic_name_en, c.comic_name_cn, c.comic_name_alt]}
-        title={(c) => c.comic_name_en || c.comic_name_cn}
+        title={(c) => getDisplayName(c, "comic")}
         franchises={allFranchises}
         badge={(c) => c.comic_type}
         onPick={applyComicEntryAutofill}

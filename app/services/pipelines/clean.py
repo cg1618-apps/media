@@ -451,8 +451,7 @@ def scan_orphans(db) -> dict:
                     "public_id": row.public_id,
                     "media_type": None,
                     "label": tab,
-                    "display_name": getattr(row, prefix + "_name_en", None)
-                    or getattr(row, prefix + "_name_cn", None),
+                    "display_name": row.display_name or None,
                     "name_en": getattr(row, prefix + "_name_en", None),
                     "name_cn": getattr(row, prefix + "_name_cn", None),
                     "created_at": _iso(getattr(row, "created_at", None)),

@@ -17,6 +17,7 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_franchise_content_labels
+from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.gated_labels import ensure_franchise_labels
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import (
@@ -32,6 +33,7 @@ from app.services.rbac.enforcement import (
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_order import sort_name_expression
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +105,7 @@ def get_all_franchises(
         )
 
     rows = (
-        query.order_by(models.Franchise.franchise_name_en)
+        query.order_by(sort_name_expression(models.Franchise), models.Franchise.system_id)
         .limit(limit)
         .offset(offset)
         .all()
@@ -203,6 +205,14 @@ def put_related_franchises(
 # ==========================================
 
 
+def _check_names(data: dict, stored=None) -> None:
+    """422 when the write would leave the franchise with no name - judged
+    on the result, `data` over the `stored` row, so a partial update may not
+    clear the last name. Checked before anything is applied."""
+    if not has_a_name_after_write(models.Franchise, data, stored):
+        raise HTTPException(status_code=422, detail=group_nameless_message("franchise"))
+
+
 @router.post("/", response_model=schemas.FranchiseResponse, summary="Create Franchise")
 def create_franchise(
     payload: schemas.FranchiseCreate,
@@ -213,6 +223,7 @@ def create_franchise(
     """Creates a new Franchise. Does NOT trigger a background Google Sheets backup in V2."""
     # Outside the try: its blanket except turns everything into a 500.
     _check_type_family(db, None, payload.model_dump(exclude_unset=True))
+    _check_names(payload.model_dump(exclude_unset=True))
     try:
         # Build from the validated payload rather than field-by-field. The previous
         # explicit form silently dropped cover_entry_id, type_covers, type_slots
@@ -267,6 +278,7 @@ def update_franchise(
 
     update_data = payload.model_dump(exclude_unset=True)
     _check_type_family(db, db_franchise, update_data)
+    _check_names(update_data, db_franchise)
     for key, value in update_data.items():
         setattr(db_franchise, key, value)
 
@@ -301,6 +313,7 @@ def patch_franchise(
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
     _check_type_family(db, db_franchise, payload)
+    _check_names(payload, db_franchise)
     apply_column_patch(db_franchise, payload)
 
     db_franchise.updated_at = get_taipei_now()

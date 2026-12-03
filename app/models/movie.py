@@ -89,12 +89,3 @@ class Movies(Base, NameFallbackMixin):
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.movie_name_cn),
-            ("EN", self.movie_name_en),
-            ("Alt", self.movie_name_alt),
-        ]
-        return self.get_fallback_name(sequence, "CN")

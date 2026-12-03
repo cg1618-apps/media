@@ -5,6 +5,7 @@
 // the season is one grid, best external score first. The cards are the
 // library's own MediaCard, which draws no personal control without a list.
 import MediaCard from "../cards/MediaCard";
+import { compareTitles, getSortName } from "../../lib/naming";
 
 // Best MAL score first; an unscored anime after every scored one, by name.
 export function sortByExternalScore(items) {
@@ -12,7 +13,7 @@ export function sortByExternalScore(items) {
   return [...items].sort((a, b) => {
     const d = score(b) - score(a);
     if (d !== 0) return d;
-    return String(a.display_name ?? "").localeCompare(String(b.display_name ?? ""));
+    return compareTitles(getSortName(a, "anime"), getSortName(b, "anime"));
   });
 }
 

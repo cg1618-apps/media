@@ -11,6 +11,8 @@ This is not a new pattern: person, studio, publisher and character already each
 carry a stored display_name_field derived the same way.
 """
 
+from app.utils.name_order import first_name
+
 
 def is_a_name(value) -> bool:
     """A name is a string that is not blank once trimmed."""
@@ -37,9 +39,22 @@ def nameless_message(label: str) -> str:
     return f"{article} {label} entry needs at least one name."
 
 
+def group_nameless_message(noun: str) -> str:
+    """The refusal for a collection, franchise or series with no name."""
+    return f"A {noun} needs at least one name."
+
+
+def has_a_name_after_write(model, payload: dict, entry=None) -> bool:
+    """Whether `model`'s row keeps at least one name once `payload` is
+    written over `entry` (names_after_write)."""
+    return any(is_a_name(name) for name in names_after_write(model, payload, entry))
+
+
 def compute_display_name(entry) -> str:
     """
-    CN-first fallback across `entry._name_fields`, in declaration order.
+    The entry's display name (NameFallbackMixin.display_name): the first
+    filled name in its type's display order - CN, EN, Roman, Alt, JP, KR, and
+    a Comic's sort order (app/utils/name_order.py).
 
     Raises ValueError when every name column is empty - media.display_name is
     NOT NULL, and an entry with no name at all is a data error worth failing on
@@ -49,12 +64,7 @@ def compute_display_name(entry) -> str:
     if not fields:
         raise ValueError(f"{type(entry).__name__} declares no _name_fields")
 
-    cn = [f for f in fields if f.endswith("_cn")]
-    ordered = cn + [f for f in fields if f not in cn]
-
-    for field in ordered:
-        value = getattr(entry, field, None)
-        if value and str(value).strip():
-            return str(value).strip()
-
-    raise ValueError(f"{type(entry).__name__} has no name in any of {fields}")
+    name = first_name(entry, fields, entry._name_display_order)
+    if not name:
+        raise ValueError(f"{type(entry).__name__} has no name in any of {fields}")
+    return name

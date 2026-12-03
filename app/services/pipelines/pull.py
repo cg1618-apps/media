@@ -34,6 +34,7 @@ from app.models import (
     TVShows,
     User,
 )
+from app.models.group_names import GROUP_MODELS
 from app.registry import MEDIA_REGISTRY
 from app.services.domain.aliases import replace_alias_types
 from app.services.domain.character_tags import (
@@ -1004,7 +1005,8 @@ def _fold_one_row_ost(payload: dict) -> None:
 
 def _row_is_nameless(db: Session, model, payload: dict) -> bool:
     """
-    True when restoring the row would leave the entry with no name
+    True when restoring the row would leave the media entry or group with
+    no name
     (display_name.is_a_name: a string, not blank once trimmed), judged as the
     write routes judge it (names_after_write): the row's cell for each name
     column the sheet carries, and the stored entry's value under the row's
@@ -1914,14 +1916,17 @@ def execute_pull_specific(
         # cell clears them.
         media_type = MEDIA_TYPE_FOR_TAB.get(tab_name)
 
-        # Every entry needs at least one name, and Pull is not lenient about
-        # it: an entry-tab row that would leave its entry with no name
-        # (_row_is_nameless) is skipped and reported - never inserted (the flush would
-        # refuse it and roll back the whole tab) and never allowed to blank
-        # the names of an entry stored under its id. Checked here, before the
-        # parent hierarchy below resolves - and may create - a franchise for
-        # a row that is not going to be stored.
-        if media_type and _row_is_nameless(db, Model, clean_header_dict):
+        # Every media entry, collection, franchise and series needs at least
+        # one name, and Pull is not lenient about it: a row that would leave
+        # its record with no name (_row_is_nameless) is skipped and reported -
+        # never inserted (the flush would refuse it and roll back the whole
+        # tab) and never allowed to blank the names of a record stored under
+        # its id. Checked here, before the parent hierarchy below resolves -
+        # and may create - a franchise for a row that is not going to be
+        # stored.
+        if (media_type or Model in GROUP_MODELS) and _row_is_nameless(
+            db, Model, clean_header_dict
+        ):
             unresolved_refs.append(
                 f"{tab_name}: row {row_index + 2} "
                 f"({clean_header_dict.get('system_id') or 'no system_id'}) "

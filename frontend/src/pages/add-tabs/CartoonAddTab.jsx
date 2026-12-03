@@ -16,7 +16,7 @@ import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
 import StatusOptions from "../../components/ui/StatusOptions";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import {
   AIRING_STATUSES,
   CARTOON_AIRING_TYPES,
@@ -263,7 +263,7 @@ export default function CartoonAddTab({
       <EntryAutofillSearch
         items={allCartoons}
         names={(c) => [c.cartoon_name_en, c.cartoon_name_cn, c.cartoon_name_alt]}
-        title={(c) => c.cartoon_name_cn || c.cartoon_name_en}
+        title={(c) => getDisplayName(c, "cartoon")}
         franchises={allFranchises}
         badge={(c) => c.airing_type}
         onPick={applyCartoonEntryAutofill}

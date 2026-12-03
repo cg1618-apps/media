@@ -11,6 +11,7 @@ from app.schemas.link_fields import BookLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
 from app.services.domain.book_units import unit_display_key
+from app.utils.name_order import display_order_for, first_name
 
 
 class BookUnitWrite(BaseModel):
@@ -150,16 +151,12 @@ class BookResponse(BookBase, BookLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.book_name_cn,
-            self.book_name_en,
-            self.book_name_alt,
-            self.book_name_roman,
-            self.book_name_jp,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("book_name_cn", "book_name_en", "book_name_alt", "book_name_roman", "book_name_jp"),
+            display_order_for("book"),
+        )
 
 
 class BookSheetSync(BookCreate):

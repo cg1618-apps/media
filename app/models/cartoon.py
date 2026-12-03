@@ -83,12 +83,3 @@ class Cartoon(Base, NameFallbackMixin):
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.cartoon_name_cn),
-            ("EN", self.cartoon_name_en),
-            ("Alt", self.cartoon_name_alt),
-        ]
-        return self.get_fallback_name(sequence, "CN")

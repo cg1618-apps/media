@@ -10,7 +10,7 @@ import {
   planFlagColumn,
   watchButtonColumn,
 } from "../../../components/layout/libraryColumns";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import {
   airingStatusFilter,
   genreFilters,
@@ -20,8 +20,10 @@ import {
 } from "../../../lib/libraryFilterDefs";
 import { TV_SHOW_AIRING_TYPES } from "../../../config/fieldOptions";
 
-function getTitle(s)   { return s.tv_name_cn || s.tv_name_en || s.tv_name_alt || ""; }
-function getSortKey(s) { return s.tv_name_en || s.tv_name_alt || s.tv_name_cn || ""; }
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "tv-show");
+const getSortKey = (x) => getSortName(x, "tv-show");
 
 // ---------------------------------------------------------------------------
 // TV Show library config

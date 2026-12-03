@@ -581,12 +581,7 @@ export default function FranchisePage() {
   // ── loading / error ───────────────────────────────────────────────────────
   // The heading's title, which the browser tab shows too.
   const mainTitle = franchise
-    ? franchise.franchise_name_cn ||
-      franchise.franchise_name_en ||
-      franchise.franchise_name_alt ||
-      franchise.franchise_name_roman ||
-      franchise.franchise_name_jp ||
-      "Unknown Franchise"
+    ? getDisplayName(franchise, "franchise", "Unknown Franchise")
     : null;
   usePageTitle(loading || error ? null : mainTitle);
 
@@ -876,10 +871,7 @@ export default function FranchisePage() {
           <div className="flex flex-wrap gap-2">
             {seriesList.map((s) => {
               const name =
-                s.series_name_cn ||
-                s.series_name_en ||
-                s.series_name_alt ||
-                "Unknown Series";
+                getDisplayName(s, "series", "Unknown Series");
               return (
                 <Link
                   key={s.system_id}

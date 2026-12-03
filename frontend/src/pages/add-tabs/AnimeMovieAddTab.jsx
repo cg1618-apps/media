@@ -24,7 +24,7 @@ import {
   inputCls,
   selectCls,
 } from "../../components/forms/FormField";
-import { getSourceValues, parseTypes } from "../../utils/media";
+import { getDisplayName, getSourceValues, parseTypes } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import {
   ANIME_MOVIE_ONA,
@@ -314,7 +314,7 @@ export default function AnimeMovieAddTab({
           m.anime_movie_name_jp,
           m.anime_movie_name_alt,
         ]}
-        title={(m) => m.anime_movie_name_cn || m.anime_movie_name_en}
+        title={(m) => getDisplayName(m, "anime-movie")}
         franchises={allFranchises}
         onPick={applyAnimeMovieEntryAutofill}
         loading={animeMoviesLoading}
