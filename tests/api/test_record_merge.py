@@ -631,3 +631,113 @@ def test_a_dlc_of_the_loser_names_the_survivor_and_the_survivor_never_itself(
     db_session.expire_all()
     assert db_session.get(models.Game, keep.system_id).base_game_id is None
     assert db_session.get(models.Game, dlc.system_id).base_game_id == keep.system_id
+
+
+# ---------------------------------------------------------------------------
+# Franchise types combine
+# ---------------------------------------------------------------------------
+
+
+def test_a_franchise_merge_combines_both_type_lists_survivors_first(owner_client, db_session):
+    keep = _franchise(db_session, "Anime, Manga")
+    drop = _franchise(db_session, "Book, Anime")
+
+    _ok(_merge(owner_client, "franchise", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    assert db_session.get(models.Franchise, keep.system_id).franchise_type == "Anime, Manga, Book"
+
+
+def test_a_franchise_merge_with_the_same_types_leaves_the_list_as_it_was(owner_client, db_session):
+    keep = _franchise(db_session, "Anime, Manga")
+    drop = _franchise(db_session, "Manga, Anime")
+
+    _ok(_merge(owner_client, "franchise", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    assert db_session.get(models.Franchise, keep.system_id).franchise_type == "Anime, Manga"
+
+
+def test_a_franchise_whose_combined_types_are_not_all_franchise_types_is_refused(
+    owner_client, db_session
+):
+    keep = _franchise(db_session, "Anime")
+    bad = _franchise(db_session, "Anime, Novella")
+    good = _franchise(db_session, "Anime, Movie")
+
+    assert _merge(owner_client, "franchise", keep.system_id, bad.system_id).status_code == 422
+    db_session.expire_all()
+    assert db_session.get(models.Franchise, keep.system_id).franchise_type == "Anime"
+
+    _ok(_merge(owner_client, "franchise", keep.system_id, good.system_id))
+
+
+# ---------------------------------------------------------------------------
+# The loser's images are released, kept while used
+# ---------------------------------------------------------------------------
+
+
+def _recorded_deletes(monkeypatch):
+    from app.services.integrations import image_library, image_manager
+
+    calls = []
+    monkeypatch.setattr(
+        image_manager, "delete_cover_image",
+        lambda owner_type, stem: calls.append(f"{owner_type}/{stem}.jpg"),
+    )
+    monkeypatch.setattr(image_library, "delete_file", lambda key, thumb: calls.append(key))
+    monkeypatch.setattr(image_manager, "move_cover_image", lambda old, new: None)
+    return calls
+
+
+def test_the_losers_cover_file_is_kept_while_another_record_uses_it(
+    owner_client, db_session, sample_franchise, monkeypatch
+):
+    deleted = _recorded_deletes(monkeypatch)
+    keep = _anime(db_session, sample_franchise)
+    drop = _anime(db_session, sample_franchise)
+    key = f"anime/{drop.system_id}.jpg"
+    keep.cover_image_file = "library/mine.jpg"
+    drop.cover_image_file = key
+    borrower = _anime(db_session, sample_franchise)
+    borrower.cover_image_file = key
+    db_session.commit()
+
+    _ok(_merge(owner_client, "anime", keep.system_id, drop.system_id))
+
+    assert key not in deleted
+    db_session.expire_all()
+    assert db_session.get(models.Anime, keep.system_id).cover_image_file == "library/mine.jpg"
+
+
+def test_the_losers_cover_file_goes_when_nothing_else_uses_it(
+    owner_client, db_session, sample_franchise, monkeypatch
+):
+    deleted = _recorded_deletes(monkeypatch)
+    keep = _anime(db_session, sample_franchise)
+    drop = _anime(db_session, sample_franchise)
+    key = f"anime/{drop.system_id}.jpg"
+    keep.cover_image_file = "library/mine.jpg"
+    drop.cover_image_file = key
+    db_session.commit()
+
+    _ok(_merge(owner_client, "anime", keep.system_id, drop.system_id))
+
+    assert key in deleted
+
+
+def test_a_cover_the_survivor_takes_is_renamed_not_deleted(
+    owner_client, db_session, sample_franchise, monkeypatch
+):
+    deleted = _recorded_deletes(monkeypatch)
+    keep = _anime(db_session, sample_franchise)
+    drop = _anime(db_session, sample_franchise)
+    key = f"anime/{drop.system_id}.jpg"
+    drop.cover_image_file = key
+    db_session.commit()
+
+    _ok(_merge(owner_client, "anime", keep.system_id, drop.system_id))
+
+    assert key not in deleted
+    db_session.expire_all()
+    assert db_session.get(models.Anime, keep.system_id).cover_image_file == f"anime/{keep.system_id}.jpg"

@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -1419,7 +1419,8 @@ name-clash refusal: media entry and group names may repeat.
 caller (404 otherwise, as for a missing one). Never a record into itself
 (400). A media entry only into one of the same type; a franchise only into
 one of the same family (restricted = H-Comic, Hentai, H-Game; mainstream =
-every other type, and an untyped franchise); a series only into one of the
+every other type, and an untyped franchise), and only when the two type lists
+together hold nothing but franchise types; a series only into one of the
 same franchise. A refusal (422) changes nothing.
 
 **The survivor's own fields.** Every field the survivor leaves blank is
@@ -1459,11 +1460,23 @@ survivor.
 | Notes | All move, after the survivor's own in each section |
 
 A collection whose cover franchise was the loser franchise names the
-survivor. A franchise's type is a field like the others: filled only when the
-survivor's is blank.
+survivor. A franchise's types are the one field combined rather than filled:
+the survivor's list in its order, then each of the loser's it lacks
+(`Anime, Manga` + `Book, Anime` → `Anime, Manga, Book`); both are of one
+family, so the list never mixes them.
 
 **The loser** is recorded in Data History (`deleted_record`, under its own
-type) and deleted in the same transaction.
+type) and deleted in the same transaction. A media entry loser's images are
+released as a deleted media entry's are (`image_release.py`): its remaining
+attachments, its remaining book units' covers and its downloaded cover file
+go, each image or file kept while anything else uses it - the survivor
+included, so a library picture the survivor took stays. A download the
+survivor took is renamed onto the survivor's key, not deleted.
+
+The Confirm Merge row says what is lost: where an account rated or listed
+both, and where both hold a one-per-record set (a Needs Work mark, a book's
+units, a game's choice graph), the survivor's is kept and the loser's
+dropped.
 
 ## 10. Name normalisation (`app/utils/name_normalize.py`)
 

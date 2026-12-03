@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1115,7 +1115,10 @@ opens a picker over the same list, offering only what the server accepts:
 never the record itself, a franchise only franchises of its own family, a
 series only series of its own franchise. The picked target's card follows,
 captioned "Survives", above a Confirm Merge row that names both records and
-says that an account's row on both keeps the survivor's.
+says that an account's row on both keeps the survivor's, that a one-per-record
+set both hold (a Needs Work mark; a book's units; a game's or h-game's
+choice graph) keeps the survivor's, and on a franchise that its types join
+the survivor's.
 Confirm sends `POST <type>/{target}/merge` with the selected record as
 `source_id` ([business-rules.md](../business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy));
 a refused merge shows the server's message, and a merge that succeeds clears

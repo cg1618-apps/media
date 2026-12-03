@@ -36,7 +36,12 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.domain.entity_remarks import move_notes
-from app.services.domain.hierarchy import franchise_families
+from app.services.domain.hierarchy import (
+    check_franchise_types,
+    franchise_families,
+    franchise_type_tokens,
+)
+from app.services.domain.image_release import release_media_entry_images
 from app.services.domain.media_relation import find_duplicate, normalize_relation
 from app.services.domain.merge_fill import (
     absorb_casting,
@@ -294,6 +299,7 @@ def merge_media_entries(db: Session, spec_model, owner_type: str, label: str, ke
     Commits.
     """
     keep_id, drop_id = keep.system_id, drop.system_id
+    drop_cover = drop.cover_image_file
 
     _move_rows(
         db, models.MediaCredit, "media_id", keep_id, drop_id,
@@ -349,10 +355,15 @@ def merge_media_entries(db: Session, spec_model, owner_type: str, label: str, ke
     if getattr(keep, "base_game_id", None) == keep_id:
         keep.base_game_id = None
 
-    # Whatever library image of the loser's did not move goes with it.
-    db.query(models.ImageAttachment).filter_by(
-        owner_type=owner_type, owner_id=drop_id
-    ).delete(synchronize_session=False)
+    # Whatever image of the loser's did not move is released as a deleted
+    # media entry's is (image_release): its attachments, its book units'
+    # covers, and its downloaded cover file - each kept while anything else
+    # uses it. The survivor's cover column is flushed first, so a picture it
+    # took counts as in use; a download it took is renamed, not deleted.
+    db.flush()
+    released = release_media_entry_images(db, owner_type, drop_id, drop_cover)
+    if rename is not None:
+        released.covers = [key for key in released.covers if key != rename[0]]
     log_deleted_record(db, drop, label)
     db.flush()
     # The moved rows are no longer the loser's; reload its collections
@@ -361,6 +372,7 @@ def merge_media_entries(db: Session, spec_model, owner_type: str, label: str, ke
     db.delete(drop)
     db.commit()
     rename_cover_file(rename)
+    released.delete()
 
 
 def _move_source_values(db: Session, keep_id, drop_id) -> None:
@@ -427,8 +439,22 @@ def check_group_merge(tier: str, keep, drop) -> None:
             raise MergeRefused(
                 "A franchise merges only into a franchise of the same family."
             )
+        try:
+            check_franchise_types(combined_franchise_type(keep, drop), required=False)
+        except ValueError as exc:
+            raise MergeRefused(str(exc)) from exc
     if tier == "series" and keep.franchise_id != drop.franchise_id:
         raise MergeRefused("A series merges only into a series of the same franchise.")
+
+
+def combined_franchise_type(keep, drop) -> Optional[str]:
+    """
+    Both franchises' types as one list: the survivor's in its order, then
+    each of the loser's it lacks. None when neither has a type.
+    """
+    tokens = franchise_type_tokens(keep.franchise_type)
+    tokens += [t for t in franchise_type_tokens(drop.franchise_type) if t not in tokens]
+    return ", ".join(tokens) or None
 
 
 def _move_order_lists(db: Session, column: str, keep_id, drop_id) -> None:
@@ -489,7 +515,10 @@ def merge_groups(db: Session, tier: str, keep, drop) -> None:
     move_notes(db, column, keep_id, drop_id)
 
     # The survivor's blanks, names included, filled from the loser. A
-    # franchise's collection is a blank like any other.
+    # franchise's collection is a blank like any other; its types are the
+    # one field combined rather than filled.
+    if tier == "franchise":
+        keep.franchise_type = combined_franchise_type(keep, drop)
     fill_blank_columns(keep, drop)
     log_deleted_record(db, drop, GROUP_LABELS[tier])
     db.flush()

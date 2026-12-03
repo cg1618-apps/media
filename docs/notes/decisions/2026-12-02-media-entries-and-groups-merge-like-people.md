@@ -31,6 +31,14 @@ would equal a third record's. Media entries and groups do not: two films, two
 series or two franchises legitimately share a name, so the check would refuse
 merges that are correct.
 
+## A franchise's types are combined
+
+Every other field is filled only when the survivor's is blank. A franchise's
+type list is the exception: the survivor now holds the loser's media entries
+too, so its types are both lists combined, the survivor's first. The
+same-family rule means the combined list never mixes families, and a list
+holding anything that is not a franchise type is refused rather than stored.
+
 ## Rows that are one set per record
 
 A Needs Work mark, a book's units and a game's choice graph only make sense as

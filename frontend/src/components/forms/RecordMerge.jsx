@@ -15,6 +15,19 @@ import RecordSummaryCard from "../info/RecordSummaryCard";
 
 const GROUP_LABELS = { collection: "Collection", franchise: "Franchise", series: "Series" };
 
+// What a record holds only one of: where both have one, the merge keeps the
+// survivor's (record_merge.py, _move_whole_or_drop).
+const ONE_PER_RECORD = {
+  book: "Where both have one - a Needs Work mark, book units",
+  game: "Where both have one - a Needs Work mark, a choice graph",
+  "h-game": "Where both have one - a Needs Work mark, a choice graph",
+};
+
+/** The one-per-record sets a merge of `type` keeps the survivor's of. */
+export function onePerRecord(type) {
+  return ONE_PER_RECORD[type] || "Where both have a Needs Work mark";
+}
+
 // R1: H-Comic, Hentai and H-Game are the restricted family; every other type,
 // and an untyped franchise, is mainstream.
 const RESTRICTED_TYPES = new Set(["H-Comic", "Hentai", "H-Game"]);
@@ -113,7 +126,9 @@ export default function RecordMerge({ type, record, items, title, renderPicker, 
               <span className="font-bold text-text">{title(target)}</span>. Everything
               linked to it moves to the surviving {noun}; its blank fields are filled
               from this one, and the duplicate is deleted. Where an account rated or
-              listed both, the survivor&apos;s row is kept.
+              listed both, the survivor&apos;s row is kept.{" "}
+              {`${onePerRecord(type)}: the survivor's is kept and this one's dropped.`}
+              {type === "franchise" ? " Its types join the survivor's." : null}
             </div>
             <button
               onClick={confirm}

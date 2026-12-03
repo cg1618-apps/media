@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -169,7 +169,7 @@ To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 | `PUT`    | `/{system_id}` | Admin  | Full update of a franchise. Body: `FranchiseUpdate`.                                                                                                                          |
 | `PATCH`  | `/{system_id}` | Admin  | Partial update. Body: raw JSON dict. The viewer's rating and expectation are not columns here; they are written through `PUT /api/me/ratings/franchise/{id}`.                    |
 | `DELETE` | `/{system_id}` | Admin  | Delete a franchise. Linked series, anime, movies, TV shows, cartoons, manga, and books `franchise_id` are set to `NULL` via DB constraint cascade. Logs to `deleted_record`. |
-| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge franchise `source_id` into this one: its series, media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy). Body: `MergeRequest`. 400 into itself; 404 either franchise missing or hidden from the caller; 422 a franchise of the other family, nothing changed. Returns `{status, system_id}`. |
+| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge franchise `source_id` into this one: its series, media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [business-rules.md](business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy). Body: `MergeRequest`. 400 into itself; 404 either franchise missing or hidden from the caller; 422 a franchise of the other family, or whose combined types are not all franchise types, nothing changed. The survivor's types become both lists combined, its own first. Returns `{status, system_id}`. |
 
 **Franchise families.** A `franchise_type` whose types span two families
 (`FRANCHISE_FAMILY_FOR_TYPE`, see

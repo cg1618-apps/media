@@ -5,7 +5,12 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import RecordMerge, { franchiseFamilies, mergeCandidates, mergeLabel } from "./RecordMerge";
+import RecordMerge, {
+  franchiseFamilies,
+  mergeCandidates,
+  mergeLabel,
+  onePerRecord,
+} from "./RecordMerge";
 
 describe("mergeCandidates", () => {
   const anime = { system_id: "a", franchise_type: "Anime" };
@@ -92,6 +97,7 @@ describe("RecordMerge", () => {
     expect(screen.queryByRole("button", { name: /pick loser/i })).toBeNull();
     await user.click(screen.getByRole("button", { name: /pick keeper/i }));
     expect(screen.getByText("Survives")).toBeInTheDocument();
+    expect(screen.getByText(/Needs Work mark: the survivor's is kept and this one's dropped/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /confirm merge/i }));
 
     const [url, options] = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/merge"));
@@ -118,5 +124,14 @@ describe("RecordMerge", () => {
 
     expect(onError).toHaveBeenCalledWith("Refused here.");
     expect(onMerged).not.toHaveBeenCalled();
+  });
+});
+
+describe("onePerRecord", () => {
+  it("names what the survivor keeps when both have one", () => {
+    expect(onePerRecord("book")).toMatch(/book units/);
+    expect(onePerRecord("game")).toMatch(/choice graph/);
+    expect(onePerRecord("h-game")).toMatch(/choice graph/);
+    expect(onePerRecord("anime")).toBe("Where both have a Needs Work mark");
   });
 });
