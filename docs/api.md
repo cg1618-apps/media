@@ -2656,7 +2656,7 @@ access mode cannot see, is **404** `Media entry not found.`
 |---|---|---|---|
 | `GET` | `/{media_type}/{entry_id}` | — | The stored media entry's answer (below). |
 | `POST` | `/{media_type}/{entry_id}/preview` | `{values: {key: value}, marks: [key]}` | The answer for the media entry as the edit form would save it: each key of `values` the type's table or its conditions read replaces the stored value, any other key is ignored, and a key left out keeps the stored value. `marks` is the form's whole set of marks. Saves nothing. A mark outside the table is **422**. |
-| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. A field already holding a value is dropped rather than marked; a field outside the type's table is **422** and nothing is written. An empty set stores `NULL`. |
+| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. A field already holding a value is dropped rather than marked - a date short of a day is not a value, so its mark stands; a field outside the type's table is **422** and nothing is written. An empty set stores `NULL`. |
 
 The answer:
 
@@ -2667,7 +2667,7 @@ The answer:
 | `tiers` | Every tier, top down. |
 | `missing` | `{tier: [key]}`: per tier, the fields it still needs. `Temporarily complete` is present only on an on-going Manga, Book or Comic; `Incomplete` never is. |
 | `marks` | The marked keys, sorted. |
-| `fields` | The type's table in order: `{key, label, tiers, condition, applies, filled, marked}`. `condition` is the "Only when" text or `null`; `applies` whether this media entry meets it; `filled` whether the field holds a value, a mark aside. |
+| `fields` | The type's table in order: `{key, label, tiers, condition, applies, filled, lacks_day, marked}`. `condition` is the "Only when" text or `null`; `applies` whether this media entry meets it; `filled` whether the field holds a value, a mark aside - a date short of a day (`2020`, `2020-05`) is not one; `lacks_day` whether it is such a date. |
 | `condition_fields` | The keys the conditions and Temporarily complete read (`airing_type`, `region`, `type`, `game_type`, `serialization_status`), which `preview` also takes in `values`. |
 
 ---

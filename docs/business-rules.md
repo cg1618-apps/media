@@ -666,8 +666,27 @@ needs — lives only on arc rows; a volume has no equivalent "width".
 ## 5. Missing-value checks that drive Fill (`checking.py`, `utils.py`)
 
 Fill queues an entry only if `has_missing_values_<type>` says something is
-blank. "Blank" means `None` or an empty/whitespace string. The field lists live
+blank. "Blank" means `None`, an empty/whitespace string, or a date short of a
+day - a year (`2020`) or a year and month (`2020-05`) - the same test the
+data completeness tier uses (`release_date.is_unfilled`). The field lists live
 in `app/utils/utils.py`.
+
+**A date short of a day queues the media entry, except for a year-only
+source.** Comic Vine (Comic) and Open Library (Book) give a year and never a
+day, so their checks count a date missing only when it is blank: a year-only
+media entry would otherwise be fetched on every run for nothing. Where a
+source has no day either, the date stays short of one and the media entry is
+queued again on the next Fill, as for any other field its source cannot fill.
+
+**What Fill writes into a date** (`release_date.fuller`, through
+`fill_date`), Fill and Replace alike: a blank date takes the source's date; a
+date short of a day takes a more precise one that agrees with it - the same
+year, and the same month when a month is stored (`2020-05` becomes
+`2020-05-17`, never `2020-06-01`); anything else is kept. So no write makes a
+date less complete, and a source that disagrees never overrides a date typed
+by hand. Every date-writing source does this: Tenrai, TMDB, IGDB, DLsite,
+Comic Vine and Open Library (whose `release_date_tw` copy of the JP date
+follows the same rule).
 
 **Fill and the data completeness tier are separate.** Fill decides what is
 incomplete by its own per-type lists below, not by the tables of section 5a:
@@ -789,7 +808,12 @@ by hand.
   one - Temporarily complete does not apply and is never shown.
 - **Filled** means the field holds a value or carries the Does not exist mark.
   A number counts as a value even when it is `0`; a blank or whitespace
-  string, `None` and an empty list do not. Credits and tags are filled when the
+  string, `None` and an empty list do not. **A date short of a day is not a
+  value**: a year (`2020`) or a year and month (`2020-05`) in any date field
+  of the table - Release Date, the JP, TW and USA release dates, End Date -
+  misses every tier that needs the field, until it is complete to the day or
+  marked. The answer flags such a field `lacks_day`, and the edit form and the
+  Control Center list name it "Release Date JP (no day)". Credits and tags are filled when the
   media entry has at least one row of that role or tag field; Main Sources and
   Reference Sources when it has a `media_source` row of bucket `main` and kind
   `access` or `reference`; Cast when it has a `character_casting` row; Units
@@ -814,6 +838,10 @@ by hand.
   Fill, the bulk Replace or the single Replace writes the field
   (`clear_filled_marks`). Setting the marks drops any field that already holds
   a value. So a field never carries a value and a mark at once.
+- **A date short of a day can be marked.** The mark then says no fuller date
+  exists: the year or month is kept, shown and editable, the mark button reads
+  "No day", and the field counts as filled. The mark is cleared once the date
+  is complete to the day, typed or filled.
 - **Pull restores the marks verbatim** from the sheet's `field_marks` column
   ([external-sources/google-sheets.md](external-sources/google-sheets.md)).
 

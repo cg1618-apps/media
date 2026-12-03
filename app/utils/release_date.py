@@ -78,6 +78,18 @@ DATE_COLUMNS: Dict[str, tuple] = {
 }
 
 
+# Every date column a media entry carries, by name. A name means a date on
+# every media table that has it, so a field key is enough to tell. The
+# studio's founded and defunct dates and a game copy's acquired date are not a
+# media entry's, and book_unit's dates are its units', not the book's.
+MEDIA_DATE_FIELDS: frozenset = frozenset(
+    column
+    for table, columns in DATE_COLUMNS.items()
+    if table not in ("studio", "game_copy", "book_unit")
+    for column in columns
+)
+
+
 def primary_release_value(media_type: str, entry) -> Optional[str]:
     """The entry's most meaningful release date, per RELEASE_PRIORITY."""
     for column in RELEASE_PRIORITY.get(media_type, ()):
@@ -148,6 +160,67 @@ def is_valid(value: Any) -> bool:
                 return False
 
     return True
+
+
+def is_complete(value: Any) -> bool:
+    """True only for a date complete to the day: a legal YYYY-MM-DD."""
+    return is_valid(value) and len(value) == 10
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def lacks_day(field: str, value: Any) -> bool:
+    """
+    Whether a media entry's `field` holds a date short of a day - a year, or
+    a year and month. A blank field does not: it lacks everything.
+    """
+    return field in MEDIA_DATE_FIELDS and not _blank(value) and not is_complete(value)
+
+
+def is_unfilled(field: str, value: Any) -> bool:
+    """
+    The one test of whether a media entry's field counts as filled, for the
+    completeness tier and for Fill's selection alike: blank, or a date short
+    of a day. A list, tuple, set or dict is blank when empty; 0 is a value.
+    """
+    if _blank(value):
+        return True
+    if isinstance(value, (list, tuple, set, frozenset, dict)):
+        return len(value) == 0
+    return lacks_day(field, value)
+
+
+def fuller(stored: Any, incoming: Any) -> Any:
+    """
+    What a fill-only write leaves in a date column, given what is `stored`
+    and what a source offers (`incoming`).
+
+    A blank column takes the source's date. A stored date short of a day
+    takes a more precise one that agrees on every part already stored - the
+    same year, and the same month when a month is stored. Anything else keeps
+    what is stored: a complete date, a date the source disagrees with, and a
+    source date no more precise than the stored one. So no write ever makes a
+    date less complete, and a disagreeing source never overrides one typed.
+    """
+    offered = normalize(incoming)
+    if offered is None:
+        return stored
+    if _blank(stored):
+        return offered
+    held = str(stored).strip()
+    if len(offered) > len(held) and offered.startswith(held + "-"):
+        return offered
+    return stored
+
+
+def fill_date(entry, field: str, incoming: Any) -> None:
+    """Fill's write of one date column (fuller); assigns only on a change."""
+    current = getattr(entry, field, None)
+    value = fuller(current, incoming)
+    if value != current:
+        setattr(entry, field, value)
 
 
 def normalize(value: Any) -> Optional[str]:

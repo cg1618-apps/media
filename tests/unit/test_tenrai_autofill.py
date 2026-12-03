@@ -1,8 +1,9 @@
 """
 Unit tests for the Tenrai-fed autofills' release date handling.
 
-The Tenrai fetch is patched out — these tests lock down the fill-only ISO date
-semantics (never overwrite what the admin typed) rather than the network layer.
+The Tenrai fetch is patched out — these tests lock down the ISO date write
+rule (a full date the admin typed is never overwritten; a shorter one is
+completed only by a date that agrees with it) rather than the network layer.
 """
 
 import types
@@ -132,11 +133,17 @@ class TestAnimeReleaseDateFill:
         assert anime.release_date_jp == "2023-01-07"
         assert anime.release_date_tw is None
 
-    def test_does_not_overwrite_an_admin_entered_date(self, patched_anime):
+    def test_completes_an_agreeing_date_and_keeps_a_disagreeing_one(self, patched_anime):
         anime = make_anime(release_date_jp="2023-01", release_date_tw="2024")
         autofill_anime_from_mal(anime)
-        assert anime.release_date_jp == "2023-01"
+        assert anime.release_date_jp == "2023-01-07"
         assert anime.release_date_tw == "2024"
+
+    def test_does_not_overwrite_an_admin_entered_full_date(self, patched_anime):
+        anime = make_anime(release_date_jp="2023-01-06", release_date_tw="2023-01-08")
+        autofill_anime_from_mal(anime)
+        assert anime.release_date_jp == "2023-01-06"
+        assert anime.release_date_tw == "2023-01-08"
 
 
 class TestAnimeRuntimeFill:
@@ -185,11 +192,12 @@ class TestMangaReleaseDateFill:
         assert manga.release_date == "1997-07-22"
         assert manga.end_date == "2011-11-18"
 
-    def test_does_not_overwrite_admin_entered_dates(self, patched_manga):
-        manga = make_manga(release_date="1997", end_date="2011")
+    def test_keeps_a_full_date_and_completes_a_partial_one(self, patched_manga):
+        manga = make_manga(release_date="1997-07-21", end_date="2011")
         autofill_manga_from_mal(manga)
-        assert manga.release_date == "1997"
-        assert manga.end_date == "2011"
+        assert manga.release_date == "1997-07-21"
+        # A year agreeing with MAL's date is completed by it.
+        assert manga.end_date == "2011-11-18"
 
 
 class TestBookReleaseDateFill:
@@ -199,8 +207,9 @@ class TestBookReleaseDateFill:
         assert book.release_date_jp == "1997-07-22"
         assert book.end_date == "2011-11-18"
 
-    def test_does_not_overwrite_admin_entered_dates(self, patched_manga):
-        book = make_book(release_date_jp="1997", end_date="2011")
+    def test_keeps_a_full_date_and_completes_a_partial_one(self, patched_manga):
+        book = make_book(release_date_jp="1997-07-21", end_date="2011")
         autofill_book_from_mal(book)
-        assert book.release_date_jp == "1997"
-        assert book.end_date == "2011"
+        assert book.release_date_jp == "1997-07-21"
+        # A year agreeing with MAL's date is completed by it.
+        assert book.end_date == "2011-11-18"

@@ -98,7 +98,7 @@ def test_issue_total_of_zero_is_a_real_value_not_a_blank(db_session):
 def _cartoon(db, **kwargs):
     values = dict(
         cartoon_name_en="Toon", imdb_id="tt9000001", airing_status="Finished Airing",
-        release_date="2020", ep_total=1, runtime_min=22, imdb_rating="7.0",
+        release_date="2020-01-01", ep_total=1, runtime_min=22, imdb_rating="7.0",
         imdb_series_rating="7.0", cover_image_file="c.jpg",
     )
     values.update(kwargs)
@@ -128,7 +128,7 @@ def test_a_tv_or_movie_cartoon_needs_its_runtime(db_session, airing_type):
 
 def test_a_tv_show_special_is_checked_on_the_common_fields(db_session):
     show = models.TVShows(
-        tv_name_en="Show", airing_type="Special", release_date="2020",
+        tv_name_en="Show", airing_type="Special", release_date="2020-01-01",
         imdb_rating="7.0", cover_image_file="s.jpg",
     )
     db_session.add(show)

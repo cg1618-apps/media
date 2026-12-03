@@ -24,7 +24,8 @@ export function CompletenessProvider({ value, children }) {
  * The mark of field `key`, or null when the field gets no button: no
  * provider, a key outside the type's table, a field not needed on this media
  * entry (its condition is not met), or one already holding a value - a value
- * clears a mark, so there is nothing to mark.
+ * clears a mark, so there is nothing to mark. A date short of a day is not a
+ * value: its mark says no fuller date exists, and `lacksDay` says so.
  */
 export function useFieldMark(key) {
   const ctx = useContext(CompletenessContext);
@@ -33,5 +34,11 @@ export function useFieldMark(key) {
   if (!field || !field.applies) return null;
   const marked = ctx.marks.has(key);
   if (!marked && field.filled) return null;
-  return { key, label: field.label, marked, toggle: () => ctx.toggle(key) };
+  return {
+    key,
+    label: field.label,
+    marked,
+    lacksDay: Boolean(field.lacks_day),
+    toggle: () => ctx.toggle(key),
+  };
 }

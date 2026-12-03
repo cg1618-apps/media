@@ -14,12 +14,24 @@ export function MarkButton({ mark }) {
       aria-label={
         mark.marked
           ? `Unmark ${mark.label}`
-          : `Mark ${mark.label} as does not exist`
+          : mark.lacksDay
+            ? `Mark the day of ${mark.label} as does not exist`
+            : `Mark ${mark.label} as does not exist`
       }
       className="font-mono text-[10px] text-text-faint hover:text-brand border border-border hover:border-brand/40 rounded px-1.5 leading-4 transition"
     >
-      {mark.marked ? "Unmark" : "Does not exist"}
+      {mark.marked ? "Unmark" : mark.lacksDay ? "No day" : "Does not exist"}
     </button>
+  );
+}
+
+/** A date short of a day keeps its input when marked: the mark says only
+ * that no day exists, and the year or month stays editable. */
+export function MarkedDay() {
+  return (
+    <p className="font-mono text-[10px] text-text-faint mt-0.5">
+      Day does not exist
+    </p>
   );
 }
 

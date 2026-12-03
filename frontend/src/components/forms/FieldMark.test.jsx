@@ -13,6 +13,10 @@ const fields = {
   studio: { key: "studio", label: "Studio", applies: true, filled: true },
   season_part: { key: "season_part", label: "Season/Part", applies: false, filled: false },
   cast: { key: "cast", label: "Cast", applies: true, filled: false },
+  release_date_jp: {
+    key: "release_date_jp", label: "Release Date JP", applies: true, filled: false,
+    lacks_day: true,
+  },
 };
 
 function form(marks = [], toggle = vi.fn()) {
@@ -26,6 +30,9 @@ function form(marks = [], toggle = vi.fn()) {
       </Field>
       <Field label="Season" markKey="season_part">
         <input aria-label="season" />
+      </Field>
+      <Field label="Release Date JP" markKey="release_date_jp">
+        <input aria-label="jp date" />
       </Field>
       <MarkableBlock markKey="cast">
         <div>cast editor</div>
@@ -59,6 +66,23 @@ describe("Does not exist marks", () => {
       screen.getByRole("button", { name: "Unmark MAL Link" }).getAttribute("aria-pressed"),
     ).toBe("true");
     expect(screen.getByLabelText("studio")).toBeTruthy();
+  });
+
+  it("offers to mark the day of a date short of a day", () => {
+    const toggle = vi.fn();
+    form([], toggle);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark the day of Release Date JP as does not exist" }),
+    );
+    expect(toggle).toHaveBeenCalledWith("release_date_jp");
+  });
+
+  it("keeps a marked date's input and says its day does not exist", () => {
+    form(["release_date_jp", "mal_link"]);
+    expect(screen.getByLabelText("jp date")).toBeTruthy();
+    expect(screen.getByText("Day does not exist")).toBeTruthy();
+    // The mirror: a marked blank field still gives up its input.
+    expect(screen.queryByLabelText("mal")).toBeNull();
   });
 
   it("draws nothing without a provider", () => {

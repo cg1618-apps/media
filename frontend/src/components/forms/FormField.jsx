@@ -1,6 +1,6 @@
 // Frontend: form component file for FormField.
 import { useFieldMark } from "../../contexts/CompletenessContext";
-import { MarkButton, MarkedValue } from "./FieldMark";
+import { MarkButton, MarkedDay, MarkedValue } from "./FieldMark";
 
 export const inputCls =
   "w-full border border-border rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand bg-surface";
@@ -11,7 +11,8 @@ export const selectCls =
  * One labelled field. `markKey` is the field's key in the media type's data
  * completeness table (the form key, e.g. "mal_link"): on Modify, a field of
  * the table that is blank and needed draws a Does not exist button beside its
- * label, and a marked one shows its mark, greyed, in place of the input.
+ * label, and a marked one shows its mark, greyed, in place of the input - but
+ * a date short of a day keeps its input and says its day does not exist.
  * Anywhere else, or for a key outside the table, it changes nothing.
  */
 export function Field({ label, required, half, hint, markKey, children }) {
@@ -32,7 +33,8 @@ export function Field({ label, required, half, hint, markKey, children }) {
       ) : (
         labelEl
       )}
-      {mark?.marked ? <MarkedValue label={mark.label} /> : children}
+      {mark?.marked && !mark.lacksDay ? <MarkedValue label={mark.label} /> : children}
+      {mark?.marked && mark.lacksDay && <MarkedDay />}
       {hint && !mark?.marked && (
         <p className="text-[10px] text-text-faint mt-0.5">{hint}</p>
       )}
