@@ -83,13 +83,13 @@ def test_never_overwrites_what_is_already_there(db_session, tenrai):
     entry = _entry(
         db_session,
         airing_status="Airing",
-        release_date="1998",
+        release_date="1997",
         ep_total=5,
     )
     entry.cover_image_file = "hand/picked.jpg"
     autofill_hentai_from_mal(entry, db=db_session)
     assert entry.airing_status == "Airing"
-    assert entry.release_date == "1998"
+    assert entry.release_date == "1997"
     assert entry.ep_total == 5
     assert entry.cover_image_file == "hand/picked.jpg"
     assert tenrai["download"] == []
@@ -183,7 +183,7 @@ def test_fill_eligibility_follows_the_four_fields(db_session):
     eligible = PIPELINES["hentai"].fill_eligible
     missing = _entry(db_session)
     assert eligible(db_session, missing)
-    complete = _entry(db_session, airing_status="Airing", release_date="2024", ep_total=2)
+    complete = _entry(db_session, airing_status="Airing", release_date="2024-01-01", ep_total=2)
     complete.cover_image_file = "x.jpg"
     assert not eligible(db_session, complete)
     # The mirror: the same entry with no episode count still wants a fill.

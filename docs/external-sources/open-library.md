@@ -1,6 +1,6 @@
 # Open Library
 
-Last verified: 2026-12-01
+Last verified: 2026-12-03
 
 Open Library fills `book` entries that MAL does not catalogue — mainly Western
 published books, the `小說` bucket of `book.type`. It is the first client in
@@ -25,7 +25,7 @@ see [Autofill](#autofill--autofill_book_from_openlibrary) further down.
 | Item | Value |
 |---|---|
 | Endpoints | `GET /works/{id}.json` (always), `GET /works/{id}/editions.json?limit=1000` (only when `want_editions`), `GET /authors/{OL…A}.json` (only when `want_authors`, at most 3 authors) — all in `fetch_openlibrary_work(work_id, *, want_editions, want_authors)`. |
-| Why conditional | Unlike every other client here, which fetches unconditionally and lets the mapper discard what it does not need, this one takes two keyword-only flags. `editions.json?limit=1000` can return a thousand entries, and every write is fill-only, so an entry that already has a `release_date_jp` can never use that response. The flags drop the steady-state cost to one call per entry. `autofill_book_from_openlibrary` computes them: `want_editions = not book.release_date_jp`, `want_authors = not credit_names(db, book.system_id, "author")`. |
+| Why conditional | Unlike every other client here, which fetches unconditionally and lets the mapper discard what it does not need, this one takes two keyword-only flags. `editions.json?limit=1000` can return a thousand entries, and every write is fill-only, so an entry that already has a `release_date_jp` can never use that response. The flags drop the steady-state cost to one call per entry. `autofill_book_from_openlibrary` computes them: `want_editions = not book.release_date_jp` - a year is all Open Library gives, so a JP date already set, even year-only, can never use the response, and a date short of a day does not make the book eligible for Fill either, `want_authors = not credit_names(db, book.system_id, "author")`. |
 | Rate limiter | `OpenLibraryRateLimiter`: 100 requests per 60 s, the same in-memory sliding-window shape as the others. Open Library publishes no hard quota; this is politeness, not a ceiling they enforce. |
 | Pipeline pacing | `OPENLIBRARY_PAUSE` is not separate — book's `fill_sleep` stays `MAL_PAUSE` (1 s) regardless of which branch ran. |
 | Retry / failure | Same shape as every other client: `@retry`, `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried on `requests.exceptions.RequestException` and a local `RateLimitExceeded` (HTTP 429). A 404 on the work raises `RecordNotFound`, not retried; a 404 on an edition list or an author → warning, `None`. 5xx → warning, `None`. |
@@ -43,8 +43,9 @@ see [Autofill](#autofill--autofill_book_from_openlibrary) further down.
 
 Fill-only, and deliberately narrow. It writes exactly four things:
 `release_date_jp` (from the editions, only where blank), `release_date_tw`
-(TW copies the JP date when blank — typed or just filled, never Open Library's
-own year, and with no editions request when JP is already set),
+(TW copies the JP date when blank, or when TW is a shorter date the JP date
+agrees with — typed or just filled, never Open Library's own year, and with no
+editions request when JP is already set),
 `cover_image_file` (via `download_cover_image`, same as every other client),
 and the `author` credit (only when the entry has no `author` credit yet — the
 same rule TMDB uses for `director`).

@@ -20,7 +20,10 @@ fields the other does not - and a media entry meeting both shows Temporarily
 complete, which is why it ranks above Sufficient (TIER_RANK).
 
 A field counts as filled when it holds a value or carries the Does not exist
-mark. The marks are one JSONB value per media entry, `field_marks` on the
+mark. A date short of a day - a year, or a year and month - does not count as
+a value (release_date.is_unfilled), so it misses every tier that needs the
+field until it is complete or marked. A mark may stand on such a date: it
+says no fuller date exists, and the date is kept. The marks are one JSONB value per media entry, `field_marks` on the
 type's own table, holding only the marked fields: {"mal_link":
 "does_not_exist"}. A mark is cleared once its field holds a value
 (clear_filled_marks), so a value and a mark never stand on one field.
@@ -41,6 +44,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app import models
+from app.utils import release_date
 from app.utils.credit_roles import credit_roles_for, sheet_column_for, tag_fields_for
 from app.utils.media_resolver import MEDIA_TABLES
 
@@ -503,15 +507,10 @@ def condition_fields(media_type: str) -> tuple[str, ...]:
     return tuple(sorted(keys))
 
 
-def is_blank(value) -> bool:
-    """None, a blank string and an empty collection are blank; 0 is a value."""
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return value.strip() == ""
-    if isinstance(value, (list, tuple, set, frozenset, dict)):
-        return len(value) == 0
-    return False
+def is_unfilled(key: str, value) -> bool:
+    """A field that needs a value or a mark: None, a blank string, an empty
+    collection, or a date short of a day. 0 is a value."""
+    return release_date.is_unfilled(key, value)
 
 
 def marked_fields(marks: Optional[Mapping]) -> frozenset[str]:
@@ -665,7 +664,10 @@ class Completeness:
                     "tiers": list(rule.tiers),
                     "condition": rule.condition.text if rule.condition else None,
                     "applies": rule.applies(self.values),
-                    "filled": not is_blank(self.values.get(rule.key)),
+                    "filled": not is_unfilled(rule.key, self.values.get(rule.key)),
+                    "lacks_day": release_date.lacks_day(
+                        rule.key, self.values.get(rule.key)
+                    ),
                     "marked": rule.key in self.marks,
                 }
                 for rule in rules
@@ -693,7 +695,7 @@ def compute(media_type: str, values: Mapping, marks: Optional[Mapping] = None) -
             for rule in FIELD_TABLES[media_type]
             if tier in rule.tiers
             and rule.applies(values)
-            and is_blank(values.get(rule.key))
+            and is_unfilled(rule.key, values.get(rule.key))
             and rule.key not in marked
         ]
     tier = next((t for t in FIELD_TIERS if t in missing and not missing[t]), INCOMPLETE)
@@ -746,10 +748,11 @@ def _stored(marks: dict[str, str]) -> Optional[dict[str, str]]:
 
 
 def set_marks(db: Session, media_type: str, entry, fields: Iterable[str]) -> Completeness:
-    """Replace the media entry's marks with `fields`, less any that hold a value."""
+    """Replace the media entry's marks with `fields`, less any that hold a
+    value - a date short of a day is not one, so its mark is kept."""
     marks = checked_marks(media_type, fields)
     values = load_values(db, media_type, [entry])[entry.system_id]
-    kept = {k: v for k, v in marks.items() if is_blank(values.get(k))}
+    kept = {k: v for k, v in marks.items() if is_unfilled(k, values.get(k))}
     entry.field_marks = _stored(kept)
     return compute(media_type, values, kept)
 
@@ -757,7 +760,8 @@ def set_marks(db: Session, media_type: str, entry, fields: Iterable[str]) -> Com
 def clear_filled_marks(db: Session, media_type: str, entry) -> None:
     """
     Drop every mark whose field now holds a value - typed on Save, written by
-    Fill or Replace. A no-op, with no query, for a media entry with no marks
+    Fill or Replace. A date short of a day keeps its mark; a complete one
+    drops it. A no-op, with no query, for a media entry with no marks
     and for a type that has no table (studio, person, character).
     """
     if media_type not in FIELD_TABLES or not getattr(entry, "field_marks", None):
@@ -766,7 +770,7 @@ def clear_filled_marks(db: Session, media_type: str, entry) -> None:
     values = load_values(db, media_type, [entry])[entry.system_id]
     kept = {
         k: v for k, v in entry.field_marks.items()
-        if v == DOES_NOT_EXIST and is_blank(values.get(k))
+        if v == DOES_NOT_EXIST and is_unfilled(k, values.get(k))
     }
     if kept != entry.field_marks:
         entry.field_marks = _stored(kept)
@@ -789,7 +793,8 @@ def short_of(target: str, shown: str) -> bool:
 def find_entries_short_of(db: Session, target: str, hidden_types: Iterable[str] = ()) -> dict:
     """
     Every media entry short of `target`, with the fields it still needs for
-    it, sorted by type and then by name. Temporarily complete lists only the
+    it - a date short of a day flagged `lacks_day` - sorted by type and then
+    by name. Temporarily complete lists only the
     Manga, Book and Comic it applies to (on-going ones). A type in
     `hidden_types` - a gated type the session cannot see - is left out
     entirely.
@@ -817,7 +822,14 @@ def find_entries_short_of(db: Session, target: str, hidden_types: Iterable[str] 
                 "name": entry.display_name,
                 "tier": result.tier,
                 "missing": [
-                    {"key": key, "label": labels[key]} for key in result.missing[target]
+                    {
+                        "key": key,
+                        "label": labels[key],
+                        "lacks_day": release_date.lacks_day(
+                            key, values[entry.system_id].get(key)
+                        ),
+                    }
+                    for key in result.missing[target]
                 ],
                 "marks": sorted(result.marks),
             })

@@ -1,4 +1,14 @@
-"""Missing-value checks and episode/volume/chapter math validation."""
+"""
+Missing-value checks and episode/volume/chapter math validation.
+
+A media entry's column counts as missing when it is blank or holds a date
+short of a day (release_date.is_unfilled), the test the completeness tier
+uses too - so Fill selects a media entry whose date lacks a day, and may
+complete it (release_date.fuller). Comic Vine and Open Library are the
+exception: both give a year and never a day, so for them only a blank date
+is missing, or every year-only media entry would be fetched on every run for
+nothing.
+"""
 
 import logging
 from typing import Union
@@ -20,6 +30,7 @@ from app.models import (
     TVShows,
 )
 from app.utils.constants import H_COMIC_REGION_KR
+from app.utils.release_date import is_unfilled
 from app.utils.utils import (
     ANIME_FIELDS_TO_FILL,
     ANIME_MOVIE_FIELDS_TO_FILL,
@@ -110,7 +121,7 @@ def has_missing_values_anime(anime: Anime) -> bool:
 
     for field in ANIME_FIELDS_TO_FILL:
         val = getattr(anime, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             missing_fields.append(field)
 
     # Exception Rule: "Not Yet Aired" entries don't have ratings/ranks yet
@@ -138,7 +149,7 @@ def has_missing_values_anime(anime: Anime) -> bool:
 def has_missing_values_hentai(hentai) -> bool:
     """True if any of the columns Tenrai fills is blank."""
     return any(
-        getattr(hentai, field, None) is None or str(getattr(hentai, field)).strip() == ""
+        is_unfilled(field, getattr(hentai, field, None))
         for field in HENTAI_FIELDS_TO_FILL
     )
 
@@ -151,7 +162,7 @@ def has_missing_values_h_comic(h_comic) -> bool:
     """
     for field in H_COMIC_FIELDS_TO_FILL:
         val = getattr(h_comic, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return (
         h_comic.region == H_COMIC_REGION_KR
@@ -168,7 +179,7 @@ def has_missing_values_anime_movie(anime_movie: AnimeMovies) -> bool:
     missing = []
     for field in ANIME_MOVIE_FIELDS_TO_FILL:
         val = getattr(anime_movie, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             missing.append(field)
 
     if anime_movie.release_status == "Not Released":
@@ -196,7 +207,7 @@ def has_missing_values_movie(db, movie) -> bool:
     """Returns True if any required Movies column or link (director) is missing."""
     for field in MOVIE_FIELDS_TO_FILL:
         val = getattr(movie, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return _link_missing(db, "movie", movie.system_id, MOVIE_LINK_FIELDS_TO_FILL)
 
@@ -214,7 +225,7 @@ def has_missing_values_tv_show(tv_show: TVShows) -> bool:
     )
     for field in fields:
         val = getattr(tv_show, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return False
 
@@ -231,7 +242,7 @@ def has_missing_values_cartoon(cartoon: Cartoon) -> bool:
     }.get(cartoon.airing_type, SPECIAL_FIELDS_TO_FILL)
     for field in fields:
         val = getattr(cartoon, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return False
 
@@ -256,7 +267,7 @@ def _missing_serialized(entry, fields, vol_column: str) -> bool:
         if field in skip:
             continue
         val = getattr(entry, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
 
     if entry.serialization_status == "完結":
@@ -330,7 +341,8 @@ def has_missing_values_book_openlibrary(db, book: Book) -> bool:
 
     Narrower than has_missing_values_book on purpose — see
     BOOK_OPENLIBRARY_FIELDS_TO_FILL. There is no mal_link gate here: the
-    caller decides which source an entry belongs to.
+    caller decides which source an entry belongs to. A date is missing only
+    when blank: Open Library gives a year, never a day.
     """
     for field in BOOK_OPENLIBRARY_FIELDS_TO_FILL:
         val = getattr(book, field, None)
@@ -348,7 +360,8 @@ def has_missing_values_comic(db, comic: Comic) -> bool:
     Columns come from COMIC_FIELDS_TO_FILL; writer/artist and publisher
     credits from COMIC_LINK_FIELDS_TO_FILL. Imprint, continuity, era, events
     and end_date are manual classifications Comic Vine does not model and are
-    never required.
+    never required. The release date is missing only when blank: Comic Vine
+    gives a start year, never a day.
     """
     for field in COMIC_FIELDS_TO_FILL:
         val = getattr(comic, field, None)
@@ -368,7 +381,7 @@ def has_missing_values_game(game) -> bool:
     """
     for field in GAME_FIELDS_TO_FILL:
         val = getattr(game, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return False
 
@@ -447,7 +460,7 @@ def has_missing_values_h_game_dlsite(db, entry) -> bool:
         return False
     for field in H_GAME_DLSITE_FIELDS_TO_FILL:
         val = getattr(entry, field, None)
-        if val is None or str(val).strip() == "":
+        if is_unfilled(field, val):
             return True
     return _link_missing(
         db, "h-game", entry.system_id, H_GAME_DLSITE_LINK_FIELDS_TO_FILL

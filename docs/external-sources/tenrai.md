@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -109,7 +109,7 @@ Hentai reads anime's record through anime's mapper, and `autofill_hentai_from_ma
 | Tenrai field | Column | Rule |
 |---|---|---|
 | `status` | `airing_status` (hentai); `release_status` on an anime movie and `airing_status` on an anime come from the same mapping | anime's mapping; `autofill_hentai_from_mal` writes only `airing_status`; fill-only |
-| `aired` | `release_date` | anime's mapping's `release_date_jp` (precision from MAL's own aired string); fill-only |
+| `aired` | `release_date` | anime's mapping's `release_date_jp` (precision from MAL's own aired string); fill-only, completing an agreeing date short of a day |
 | `episodes` | `ep_total` | anime's mapping; fill-only |
 | `images` | `cover_image_file` | anime's URL choice; downloaded to `static/covers/hentai/` only when the entry has no cover |
 | `external` | `media_source` reference rows `Official site` and `Twitter` | anime's `_write_tenrai_reference_rows`; a row is added only when the entry has none for that value |
@@ -137,7 +137,7 @@ H-comic reads manga's record through manga's mapper, and `autofill_h_comic_from_
 | Tenrai field | Column | Rule |
 |---|---|---|
 | `status` | `serialization_status` | manga's mapping, `未出` included (h-comic's vocabulary has it); fill-only |
-| `published.prop.from` / `.to` | `release_date` / `end_date` | manga's mapping; fill-only |
+| `published.prop.from` / `.to` | `release_date` / `end_date` | manga's mapping; fill-only, completing an agreeing date short of a day |
 | `chapters` | `ch_total` | fill-only, **KR only** and only once `serialization_status` is `完結` |
 | `images` | `cover_image_file` | manga's URL choice; downloaded to `static/covers/h-comic/` only when the entry has no cover |
 
@@ -151,7 +151,7 @@ Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` e
 
 | Column(s) | Rule |
 |---|---|
-| `airing_type`, `airing_status`, `release_season`, `release_date` / `release_date_jp`, `release_date_tw` and `runtime_min` (anime only), `ep_total` (anime only), `serialization_status`, `release_date`, `end_date` | **Fill-only** — written only when the column is `None`. |
+| `airing_type`, `airing_status`, `release_season`, `release_date` / `release_date_jp`, `release_date_tw` and `runtime_min` (anime only), `ep_total` (anime only), `serialization_status`, `release_date`, `end_date` | **Fill-only** — written only when the column is `None`. A date short of a day (`2020`, `2020-05`) is also completed by MAL's date when the two agree on the year and any stored month; a disagreeing or less precise date is never written ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). |
 | `release_status` (anime movie) | **Fill-only**, with `Not Released` - the status a new anime movie starts at - counting as unfilled, so MAL can move a film forward to `Released` but never back. |
 | `length_min` (anime movie) | **Fill-only**. |
 | `release_type` (anime movie) | Written while the stored value is `Cinema`, by Fill and the single Replace, never by the bulk Replace - see the anime movie mapping above. |

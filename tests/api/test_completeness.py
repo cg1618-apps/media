@@ -57,7 +57,7 @@ def test_a_bare_anime_is_incomplete_and_names_what_it_lacks(owner_client, anime)
     assert fields["mal_link"] == {
         "key": "mal_link", "label": "MAL Link",
         "tiers": [c.COMPLETE, c.SUFFICIENT, c.MINIMUM], "condition": None,
-        "applies": True, "filled": False, "marked": False,
+        "applies": True, "filled": False, "lacks_day": False, "marked": False,
     }
 
 
@@ -223,6 +223,43 @@ def test_a_value_written_by_fill_or_replace_clears_its_mark(
     assert _marks(db_session, "anime", anime) == {"release_date_tw": "does_not_exist"}
 
 
+@pytest.mark.parametrize("partial", ["2020", "2020-05"])
+def test_a_date_short_of_a_day_is_not_filled_and_says_so(owner_client, anime, partial):
+    """The mirror is the same field holding the full date."""
+    route = _route(anime, tail="/preview")
+    fields = {
+        f["key"]: f for f in owner_client.post(
+            route, json={"values": {"release_date_jp": partial}}
+        ).json()["fields"]
+    }
+    assert (fields["release_date_jp"]["filled"], fields["release_date_jp"]["lacks_day"]) == (
+        False, True,
+    )
+    fields = {
+        f["key"]: f for f in owner_client.post(
+            route, json={"values": {"release_date_jp": "2020-05-17"}}
+        ).json()["fields"]
+    }
+    assert (fields["release_date_jp"]["filled"], fields["release_date_jp"]["lacks_day"]) == (
+        True, False,
+    )
+
+
+def test_a_mark_stands_on_a_date_short_of_a_day(owner_client, db_session, anime):
+    """It says no fuller date exists. The mirror: a full date drops it."""
+    owner_client.patch(f"/api/anime/{anime['system_id']}", json={"release_date_jp": "2020-05"})
+    owner_client.put(_route(anime, tail="/marks"), json={"fields": ["release_date_jp"]})
+    assert _marks(db_session, "anime", anime) == {"release_date_jp": "does_not_exist"}
+    body = owner_client.get(_route(anime)).json()
+    assert "release_date_jp" not in body["missing"][c.MINIMUM]
+
+    response = owner_client.patch(
+        f"/api/anime/{anime['system_id']}", json={"release_date_jp": "2020-05-17"}
+    )
+    assert response.status_code == 200, response.text
+    assert _marks(db_session, "anime", anime) is None
+
+
 # ---------------------------------------------------------------------------
 # The Control Center list
 # ---------------------------------------------------------------------------
@@ -250,7 +287,19 @@ def test_lists_media_entries_short_of_a_tier_with_their_missing_fields(
     assert row["media_type"] == "anime"
     assert row["name"] == "完整"
     assert row["tier"] == c.INCOMPLETE
-    assert {"key": "mal_link", "label": "MAL Link"} in row["missing"]
+    assert {"key": "mal_link", "label": "MAL Link", "lacks_day": False} in row["missing"]
+
+
+def test_the_list_says_which_date_lacks_a_day(owner_client, short):
+    owner_client.patch(
+        f"/api/anime/{short['anime']['system_id']}", json={"release_date_jp": "2020"}
+    )
+    row = _listed(owner_client.get(CHECK, params={"tier": c.MINIMUM}))[
+        short["anime"]["system_id"]
+    ]
+    missing = {m["key"]: m for m in row["missing"]}
+    assert missing["release_date_jp"]["lacks_day"] is True
+    assert missing["mal_link"]["lacks_day"] is False
 
 
 def test_a_marked_field_leaves_the_list(owner_client, short):

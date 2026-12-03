@@ -19,7 +19,7 @@ def make_anime(**kwargs):
         airing_type="TV",
         airing_status="Finished Airing",
         release_season="WIN",
-        release_date_jp="2023-01",
+        release_date_jp="2023-01-07",
         runtime_min=24,
         mal_rating=8.5,
         mal_rank="42",
@@ -156,8 +156,8 @@ def make_manga(**kwargs):
     defaults = dict(
         mal_link="https://myanimelist.net/manga/1",
         serialization_status="連載",
-        release_date="2020",
-        end_date="2021",
+        release_date="2020-04-01",
+        end_date="2021-06-30",
         mal_rating=8.0,
         mal_rank="10",
         cover_image_file="c.jpg",
@@ -175,7 +175,7 @@ class TestMangaBookRules:
     def _check(check, **kwargs):
         from app.services.domain import has_missing_values_book, has_missing_values_manga
 
-        entry = make_manga(release_date_jp="2020", **kwargs)
+        entry = make_manga(release_date_jp="2020-04-01", **kwargs)
         return (has_missing_values_manga if check == "manga" else has_missing_values_book)(entry)
 
     def test_unreleased_skips_empty_mal_rating_and_rank(self, check):
@@ -202,7 +202,7 @@ def test_an_anime_movie_with_no_length_is_missing():
     from app.services.domain import has_missing_values_anime_movie
 
     movie = types.SimpleNamespace(
-        release_status="Released", release_date_jp="2020", length_min=None,
+        release_status="Released", release_date_jp="2020-04-01", length_min=None,
         mal_rating=8.0, mal_rank="1", cover_image_file="c.jpg",
     )
     assert has_missing_values_anime_movie(movie) is True
