@@ -35,6 +35,8 @@ from app.utils.source_fields import (
     ALIAS_CATEGORIES,
     ALIAS_CATEGORY_SOURCES,
     ALL_SOURCE,
+    GAME_SOURCE_VALUE_FILL_CATEGORIES,
+    SOURCE_VALUE_FILL_CATEGORIES,
     alias_categories_for_kind,
 )
 
@@ -315,9 +317,7 @@ def record_source_values(
 
 
 def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
-    """Whether any value of `source` has been recorded for the entry - what
-    makes Fill fetch an entry whose columns are otherwise complete, so the
-    first Fill after the rework records every linked entry once."""
+    """Whether any value of `source` is recorded for the media entry."""
     return (
         db.query(models.SourceValue.id)
         .filter(
@@ -327,6 +327,98 @@ def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
         .first()
         is not None
     )
+
+
+def source_value_fields(media_type: str) -> list[str]:
+    """The tag fields Fill reads before asking a source for a media entry's
+    genres: a game's four IGDB fields, every other type's Genre Main, Genre
+    Sub and Label - those of them the type has."""
+    categories = (
+        GAME_SOURCE_VALUE_FILL_CATEGORIES
+        if media_type == "game"
+        else SOURCE_VALUE_FILL_CATEGORIES
+    )
+    fields = alias_fields(media_type)
+    return [fields[c] for c in categories if c in fields]
+
+
+def needs_source_values(db: Session, media_id: UUID, media_type: str, source: str) -> bool:
+    """
+    Fill's reason to ask `source` for a media entry's genres: every field
+    source values fill is empty (source_value_fields) AND no value of the
+    source is recorded for it.
+
+    A field holding any tag - set by hand or by an alias - means the media
+    entry has its genres. A recorded value means the source has been asked
+    and something is waiting on review; once every one is mapped or blocked,
+    Fill clears them (clear_settled_source_values), and the fields decide
+    alone. So a media entry whose source returns nothing, or only blocked
+    values, is asked again on every Fill.
+    """
+    if any(tag_values(db, media_id, key) for key in source_value_fields(media_type)):
+        return False
+    return not has_source_values(db, media_id, source)
+
+
+def clear_settled_source_values(db: Session, media_type: str) -> int:
+    """
+    Delete the source values of every media entry of `media_type` none of
+    whose values is pending any more - each one mapped or blocked for its
+    type. A media entry with one pending value keeps them all. Returns how
+    many rows went.
+
+    Run by Fill before it selects (app/services/pipelines/runner.py), which
+    is the one reader the rows' presence matters to: whatever settled the
+    values - the review page, the option form, a Pull - Fill sees it at the
+    moment it decides. A value settled after its media entry was cleared
+    reaches that media entry through Replace.
+    """
+    rows = (
+        db.query(
+            models.SourceValue.id,
+            models.SourceValue.media_id,
+            models.SourceValue.source,
+            models.SourceValue.kind,
+            models.SourceValue.value,
+        )
+        .filter(models.SourceValue.media_type == media_type)
+        .all()
+    )
+    if not rows:
+        return 0
+    aliases: dict[tuple[str, str], list] = {}
+    for alias in db.query(models.SystemOptionAlias).options(
+        selectinload(models.SystemOptionAlias.types),
+        selectinload(models.SystemOptionAlias.option),
+    ):
+        aliases.setdefault((alias.source, normalise(alias.value)), []).append(alias)
+
+    pending_cache: dict[tuple[str, str, str], bool] = {}
+    ids_by_entry: dict[UUID, list[int]] = {}
+    unsettled: set[UUID] = set()
+    for row_id, media_id, source, kind, value in rows:
+        ids_by_entry.setdefault(media_id, []).append(row_id)
+        key = (source, kind, normalise(value))
+        if key not in pending_cache:
+            candidates = aliases.get((source, key[2]), []) + aliases.get(
+                (ALL_SOURCE, key[2]), []
+            )
+            pending_cache[key] = resolve_rows(candidates, kind, media_type).pending
+        if pending_cache[key]:
+            unsettled.add(media_id)
+
+    settled = [
+        row_id
+        for media_id, ids in ids_by_entry.items()
+        if media_id not in unsettled
+        for row_id in ids
+    ]
+    if settled:
+        db.query(models.SourceValue).filter(models.SourceValue.id.in_(settled)).delete(
+            synchronize_session=False
+        )
+        db.flush()
+    return len(settled)
 
 
 def sync_option_aliases(db: Session, option_id: UUID, aliases) -> None:

@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.database import get_taipei_now
+from app.services.domain.aliases import clear_settled_source_values
 from app.services.domain.completeness import clear_filled_marks
 from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
@@ -213,6 +214,12 @@ async def run_fill(
             for entry in entries:
                 spec.extract_id(entry)
             db.commit()
+
+        # Before selecting: a media entry whose recorded values are all
+        # mapped or blocked by now has them cleared, so its tag fields alone
+        # decide whether its source is asked again (needs_source_values).
+        clear_settled_source_values(db, spec.key)
+        db.commit()
 
         queue = [e for e in entries if spec.fill_eligible(db, e)]
         total = len(queue)

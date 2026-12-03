@@ -75,8 +75,8 @@ additive=...)` does, for every value of every kind:
    ignoring case)` is created with `first_seen_at` and `last_seen_at` set to
    now, or, when it exists, has `last_seen_at` moved to now. The stored
    spelling is the first one recorded. A value a later fetch no longer
-   returns is kept: the rows are the record of what the source has said, and
-   one the source dropped is harmless.
+   returns is kept until its media entry's values are cleared
+   ([Settled values are cleared](#settled-values-are-cleared)).
 3. **Resolves** it for the entry's media type (below).
 4. **Tags** what it resolved to, under the Fill or Replace rule (below).
 
@@ -179,21 +179,50 @@ holds, never removes a tag, and records the alias that gave it in
 Game Platform keeps its family rule: the field is rewritten through
 `replace_tags`, which adds a console's family whenever the console is there.
 
-**Fill reaches every linked entry once.** Fill selects an entry that has
-something to fill (`fill_eligible`). An entry that has never had a source's
-values recorded counts as having something to fill: anime, anime movie and
-manga with a `mal_id`, a MAL-linked book, a movie, TV show or cartoon with an
-`imdb_id`, and a game with an `igdb_id` are selected while `has_source_values`
-finds no row of their source, and TMDB is asked for a movie, TV show or
-cartoon in the same case even when its columns are complete. Once a value is
-recorded the entry falls back to the ordinary column checks. An entry whose
-source returns no genre at all records nothing, so it is selected - and its
-source asked - on every Fill.
+**Fill asks for genres only where there are none.** Fill selects a media
+entry that has something to fill (`fill_eligible`). One without genres counts
+as having something to fill: anime, anime movie and manga with a `mal_id`, a
+MAL-linked book, a movie, TV show or cartoon with an `imdb_id`, and a game with
+an `igdb_id` are selected while `needs_source_values(db, media_id, media_type,
+source)` holds, and TMDB is asked for a movie, TV show or cartoon in the same
+case even when its columns are complete. It holds when
 
-**The backfill is Fill.** After the release that brought this in, the owner
-runs Fill on every applicable type: it records every linked entry's source
-values and tags only blank fields. Replace would add the resolved options to
-fields an editor has already filled.
+1. **every field source values fill is empty** (`source_value_fields`): Genre
+   Main, Genre Sub and Label, or on a game Game Genre, Game Theme, Game Mode
+   and Game Platform - a game's Label is hand-set and does not count. A tag
+   in any of them, set by hand or by an alias, means the media entry has its
+   genres; **and**
+2. **no value of the source is recorded** for it. A recorded value means the
+   source has been asked and something waits on review.
+
+Otherwise the media entry falls back to the ordinary column checks. Fill keeps
+its per-type column checks as they are; only this clause reads the tags.
+
+### Settled values are cleared
+
+Before it selects, Fill deletes the source values of every media entry of the
+type none of whose values is pending any more - each one mapped or blocked for
+its type (`clear_settled_source_values`, called by `run_fill`). A media entry
+with one value still pending keeps every value, and stays out of Fill until it
+is settled. Clearing at Fill rather than in each review action is deliberate:
+a value can be settled from the review page, the option form, the Alias tab, a
+Pull or a data migration, and Fill is the one reader the rows' presence
+matters to, so clearing just before it selects sees every one of them with a
+single call.
+
+So the ordinary course is two Fills. The first records a media entry's values
+and tags its blank fields with what already resolves; the owner settles the
+rest on the Alias Review page, whose Map tags the media entries at once; the
+next Fill clears the settled rows and skips the media entry, whose fields now
+hold its genres. Two consequences are accepted:
+
+- a media entry whose source returns no genre, or only blocked ones, keeps
+  nothing and has empty fields, so it is asked again on every Fill;
+- a value remapped or unblocked after its media entry was cleared reaches
+  that media entry only through Replace, which records and resolves again.
+
+**The backfill is Fill.** Fill tags only blank fields; Replace would add the
+resolved options to fields an editor has already filled.
 
 ## Pending
 

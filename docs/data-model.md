@@ -2583,8 +2583,12 @@ by `record_source_values` (`app/services/domain/aliases.py`).
 Indexes: `uq_source_value_normalised` UNIQUE (`media_id`, `source`, `kind`,
 `lower(btrim(value))`); `ix_source_value_lookup` (`source`,
 `lower(btrim(value))`). A later fetch bumps `last_seen_at`; a value it no
-longer returns is kept. Backed up and restored through the `Source Value`
-tab, matched by its natural key.
+longer returns is kept. Fill deletes every row of a media entry once none of
+its values is pending - each mapped or blocked for its type
+(`clear_settled_source_values`, [systems/aliases.md](systems/aliases.md#settled-values-are-cleared)) -
+so the rows that stay are those of media entries with a value still waiting
+on review, and of media entries fetched since the last Fill. Backed up and
+restored through the `Source Value` tab, matched by its natural key.
 
 ### `system_configs`
 
