@@ -8,6 +8,7 @@ The owner's alias review, copied from the external-sources doc, tab A16 (https:/
 - Scope and Used on: as they will be once the review is applied; "Same as Usage" = scope equals Used on
 - pending: undecided, leave as is; block: block on the types in From
 - Game Genre, Game Theme, Game Mode, Game Platform: no change (IGDB aliases already in production)
+- Applied by one idempotent data migration (after the alias source "All" item): aliases with source All and the Used on media types; dry-run list in the PR for the owner; runs on a gated deploy the owner approves
 
 ## Genre Main (29)
 
