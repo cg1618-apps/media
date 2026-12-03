@@ -65,7 +65,7 @@
 
 - Seasonal rows (Anime: each person's counts per season), Calculate's Sync (P3)
     1. Create every person's row for every "SEASON YEAR" any anime holds (season + JP year, any airing type)
-    2. Recount each row from that person's own list, always overwritten; TV, ONA, Movie, Special anime only (not OVA)
+    2. Recount each row from that person's own list, always overwritten; TV, ONA, Movie, Special anime only (not OVA; decided: every airing type)
 
     - Completed statuses → completed; Plan to Watch, Watch When Airs, Watch When Released → planned; Active / Passive Watching, Paused → watching; Temp Dropped, Dropped → dropped; Might, Won't → not counted
 - Seasonal Rating: the row comes only from «Sync: Anime» (anime saves, Fill, Replace, Calculate)
@@ -82,9 +82,9 @@
 ## Found while checking
 
 1. **Studio, publisher founded / defunct not checked on save**: bad shape fails as a database error; "2024-13" stored — decided: same date check as release dates
-2. **Two "not released" rules**: Future releases reads status only (no date fallback), orders read status then date — rec: one rule, the orders' one (touches A)
+2. **Two "not released" rules**: Future releases reads status only (no date fallback), orders read status then date — decided: Future releases gains the date fallback; details in P4
 3. **Seasonal counters stale after a list change**: only Calculate, anime Fill, Replace, Autofill recount — decided: recount on the person's list change
-4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — rec: seasons from counted airing types only; drop empty unrated rows of seasons no anime holds
+4. **Seasonal rows from uncounted anime**: an OVA-only season gets rows that never count anything; rows of seasons no anime holds stay — decided: count every airing type (OVA included), so seasons and counts agree; rows of seasons no anime holds: open
 5. **Seasonal Rating refused until a sync**: the season row exists only after «Sync: Anime»; a new account or season cannot rate meanwhile — decided: create the row on first rating
 6. **Current season: any string stored**, not logged — decided: refuse anything but WIN / SPR / SUM / FAL + a 4-digit year; log it
 
