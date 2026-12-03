@@ -18,6 +18,7 @@ from app.dependencies import get_db
 from app.models.media import Media
 from app.models.user_media_list import UserMediaList
 from app.routers._patching import apply_column_patch
+from app.schemas import MergeRequest
 from app.schemas.duplicates import NameMatch, NameMatchRequest
 from app.schemas.image_focus import coerce_image_focus
 from app.services.domain.completeness import clear_filled_marks
@@ -36,6 +37,7 @@ from app.services.domain.plan_next import (
     pop_plan_flag,
     set_entry_flag,
 )
+from app.services.domain.record_merge import merge_media_entries
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
@@ -552,6 +554,40 @@ def make_media_router(spec) -> APIRouter:
         # `viewer` for the same reason the write above takes it: the response
         # echoes back the caller's own row, not the first admin's.
         return _finish(db, entry, viewer)
+
+    @router.post("/{entry_id}/merge", summary=f"Merge Another {spec.label} Into This One")
+    def merge(
+        entry_id: str,
+        payload: MergeRequest,
+        db: Session = Depends(get_db),
+        admin: Viewer = Depends(require_manage_catalog),
+    ):
+        """
+        Merge media entry `source_id` into this one and delete it: the fix
+        for a duplicate. Only two media entries of one type merge. What
+        moves is app/services/domain/record_merge.py (merge_media_entries).
+        400 into itself; 404 either missing or hidden from the editor; 422
+        a media entry of another type.
+        """
+        keep = _get_or_404(db, entry_id, admin)
+        if keep.system_id == payload.source_id:
+            raise HTTPException(
+                status_code=400, detail="Cannot merge a media entry into itself."
+            )
+        source = db.get(Media, payload.source_id)
+        if source is None or not entry_visible(
+            db, admin, source.media_type, source.system_id
+        ):
+            raise HTTPException(status_code=404, detail=not_found)
+        if source.media_type != spec.owner_type:
+            raise HTTPException(
+                status_code=422,
+                detail="Only two media entries of one type merge.",
+            )
+        drop = db.get(spec.model, payload.source_id)
+        keep_id = keep.system_id
+        merge_media_entries(db, spec.model, spec.owner_type, spec.label, keep, drop)
+        return {"status": "success", "system_id": str(keep_id)}
 
     @router.delete("/{entry_id}", summary=f"Delete {spec.label}")
     def delete(

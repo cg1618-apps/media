@@ -40,6 +40,7 @@ import IdentityDeleteTab from "../modify-tabs/IdentityDeleteTab";
 import RecordSummaryCard, {
   RecordSummaryOption,
 } from "../../components/info/RecordSummaryCard";
+import RecordMerge from "../../components/forms/RecordMerge";
 
 
 import { eyebrowCls } from "../../components/ui/primitives";
@@ -510,6 +511,42 @@ export default function Delete() {
     if (!id) return "No Series";
     const s = db.series.find((x) => x.system_id === id);
     return s ? getDisplayTitle(s, "series") : "Unknown";
+  }
+
+  // The Merge action under a selected media entry, collection, franchise or
+  // series (components/forms/RecordMerge.jsx). Keyed by the record, so picking
+  // another one starts the merge afresh.
+  function mergePanel(type, record, clear) {
+    return (
+      <RecordMerge
+        key={record.system_id}
+        type={type}
+        record={record}
+        items={db[type]}
+        title={(item) => getDisplayTitle(item, type)}
+        renderPicker={({ placeholder, items, onSelect }) => (
+          <SearchBox
+            placeholder={placeholder}
+            items={items}
+            type={type}
+            onSelect={onSelect}
+            renderItem={(item) => (
+              <RecordSummaryOption
+                type={type}
+                record={item}
+                title={getDisplayTitle(item, type)}
+              />
+            )}
+          />
+        )}
+        onMerged={async () => {
+          clear(null);
+          showToast("success", "Merged - the duplicate is deleted.");
+          await Promise.all([loadDb(), reloadLoaded()]);
+        }}
+        onError={(message) => showToast("error", message || "Merge failed")}
+      />
+    );
   }
 
   // entriesIn() counts across every media type, and the modal uses those
@@ -1304,6 +1341,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("anime", selectedAnime, setSelectedAnime)}
             </div>
           )}
         </div>
@@ -1361,6 +1399,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("anime-movie", selectedAnimeMovie, setSelectedAnimeMovie)}
             </div>
           )}
         </div>
@@ -1421,6 +1460,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("movie", selectedMovie, setSelectedMovie)}
             </div>
           )}
         </div>
@@ -1481,6 +1521,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("tv-show", selectedTvShow, setSelectedTvShow)}
             </div>
           )}
         </div>
@@ -1541,6 +1582,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("cartoon", selectedCartoon, setSelectedCartoon)}
             </div>
           )}
         </div>
@@ -1601,6 +1643,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("manga", selectedManga, setSelectedManga)}
             </div>
           )}
         </div>
@@ -1664,6 +1707,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("book", selectedBook, setSelectedBook)}
             </div>
           )}
         </div>
@@ -1725,6 +1769,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("comic", selectedComic, setSelectedComic)}
             </div>
           )}
         </div>
@@ -1795,6 +1840,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("game", selectedGame, setSelectedGame)}
             </div>
           )}
         </div>
@@ -1857,6 +1903,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("h-comic", selectedHComic, setSelectedHComic)}
             </div>
           )}
         </div>
@@ -1927,6 +1974,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("h-game", selectedHGame, setSelectedHGame)}
             </div>
           )}
         </div>
@@ -1987,6 +2035,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("hentai", selectedHentai, setSelectedHentai)}
             </div>
           )}
         </div>
@@ -2045,6 +2094,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("collection", selectedCollection, setSelectedCollection)}
             </div>
           )}
         </div>
@@ -2102,6 +2152,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("franchise", selectedFranchise, setSelectedFranchise)}
             </div>
           )}
         </div>
@@ -2158,6 +2209,7 @@ export default function Delete() {
                   </button>
                 </div>
               </div>
+              {mergePanel("series", selectedSeries, setSelectedSeries)}
             </div>
           )}
         </div>

@@ -1109,6 +1109,22 @@ not `<input type="date">`, because it carries the same partial precision
 `release_date` does (invalid values are flagged with a danger border). The
 entry's Ownership is derived from these rows, not typed.
 
+**Media entry, collection, franchise and series tabs: Merge.** Under a
+selected record, **Merge Into Another <type>** (`components/forms/RecordMerge.jsx`)
+opens a picker over the same list, offering only what the server accepts:
+never the record itself, a franchise only franchises of its own family, a
+series only series of its own franchise. The picked target's card follows,
+captioned "Survives", above a Confirm Merge row that names both records and
+says that an account's row on both keeps the survivor's, that a one-per-record
+set both hold (a Needs Work mark; a book's units; a game's or h-game's
+choice graph) keeps the survivor's, and on a franchise that its types join
+the survivor's.
+Confirm sends `POST <type>/{target}/merge` with the selected record as
+`source_id` ([business-rules.md](../business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy));
+a refused merge shows the server's message in the dialog, under the Confirm
+Merge row, and as a toast, and a merge that succeeds clears
+the selection and reloads the lists.
+
 **Person tab (Entity).** `PersonAddTab.jsx`. Two `ExternalSearchBox`es sit
 over the form (see "External search box" above): **MAL**, which links
 `mal_link` and fills a blank Japanese name, then **IMDb**, which searches
@@ -1818,7 +1834,7 @@ keystroke.
 Character carry the same type tabs — All first, which lists records holding
 no type — and Person, Studio, Publisher and Character carry the same scope
 chips (`lib/entityScopes.js`), narrowing what the search dropdown offers.
-The merge-target pickers are not filtered: a duplicate's survivor can be of
+The entity merge-target pickers are not filtered: a duplicate's survivor can be of
 any type. Both pickers draw each candidate with its picture and one line of
 its other names, its type (a person's roles, a character's role) and its
 count, not the name alone. Once a merge target is picked, its card sits beside

@@ -22,6 +22,9 @@ export function resource(type) {
   return {
     ...crud(cfg.apiEndpoint),
     complete: (id) => `${cfg.apiEndpoint}/${id}/complete`,
+    // POST { source_id }: merge that record into this one. Every media type,
+    // collection, franchise and series.
+    merge: (id) => `${cfg.apiEndpoint}/${id}/merge`,
     // The Add / Modify duplicate warning (hooks/useDuplicateWarning.jsx).
     nameMatches: () => `${cfg.apiEndpoint}/name-matches`,
   };
