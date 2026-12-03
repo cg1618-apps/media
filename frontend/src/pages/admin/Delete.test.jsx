@@ -644,3 +644,47 @@ describe("Delete page - record summary", () => {
     expect(card).toHaveTextContent("Standalone");
   });
 });
+
+// A franchise is merged from its own tab, into one of the same family only.
+describe("Delete page - franchise merge", () => {
+  beforeEach(() => {
+    showToast.mockClear();
+  });
+
+  it("offers only same-family franchises and posts the merge into the one picked", async () => {
+    const franchises = [
+      { system_id: 7, public_id: "f-7", franchise_name_en: "Zelda", franchise_type: "Game" },
+      { system_id: 9, public_id: "f-9", franchise_name_en: "Zelda Again", franchise_type: "Anime" },
+      { system_id: 11, public_id: "f-11", franchise_name_en: "Zelda Gated", franchise_type: "H-Game" },
+    ];
+    const fetchMock = vi.fn(async (url, opts = {}) => {
+      const u = String(url);
+      if (opts.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
+      const body = u.startsWith("/api/franchise/") ? franchises : [];
+      return { ok: true, status: 200, json: async () => body };
+    });
+    globalThis.fetch = fetchMock;
+    const user = userEvent.setup();
+    renderDelete();
+
+    await user.click(await screen.findByRole("button", { name: /structure/i }));
+    await user.click(screen.getByRole("button", { name: /^franchise$/i }));
+    await user.type(screen.getByPlaceholderText(/search franchise to delete/i), "Zelda");
+    await user.click(await screen.findByText("Zelda"));
+    await user.click(screen.getByRole("button", { name: /merge into another franchise/i }));
+    await user.type(screen.getByPlaceholderText(/search franchise to merge into/i), "Zelda");
+
+    expect(await screen.findAllByText("Zelda Again")).not.toHaveLength(0);
+    expect(screen.queryByText("Zelda Gated")).not.toBeInTheDocument();
+    await user.click(screen.getAllByText("Zelda Again").at(-1));
+    await user.click(await screen.findByRole("button", { name: /confirm merge/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Merged - the duplicate is deleted."),
+    );
+    const posts = fetchMock.mock.calls.filter(([, opts]) => opts?.method === "POST");
+    expect(posts.map(([u, opts]) => [u, JSON.parse(opts.body)])).toEqual([
+      ["/api/franchise/9/merge", { source_id: 7 }],
+    ]);
+  });
+});

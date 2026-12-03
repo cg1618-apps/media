@@ -1,7 +1,8 @@
 """
 Merging fills the survivor's blanks from the record merged into it.
 
-Every merge (character, person, studio, publisher) repoints the loser's links
+Every merge (character, person, studio, publisher, and a media entry's -
+app/services/domain/record_merge.py) repoints the loser's links
 onto the survivor and then deletes the loser. Without this module the loser's
 own columns went with it: a survivor with no English name stayed without one
 even when the duplicate had it. So before the delete, every column the
@@ -26,6 +27,7 @@ from app.services.domain.entity_remarks import move_entity_notes
 from app.services.domain.user_rating import merge_user_ratings
 from app.services.integrations import image_manager
 from app.utils.data_control_utils import ENTITY_LABELS, log_deleted_record
+from app.utils.media_resolver import MEDIA_TYPE_KEYS
 
 # Never copied: identity and bookkeeping, not facts about the thing.
 _NEVER_FILLED = frozenset({"system_id", "public_id", "created_at", "updated_at"})
@@ -37,6 +39,9 @@ IMAGE_COLUMNS: dict[str, tuple[str, str]] = {
     "staff": ("photo_file", "photo_focus"),
     "studio": ("logo_file", "logo_focus"),
     "publisher": ("logo_file", "logo_focus"),
+    # A media entry's cover lives on `media` and reaches the entry through
+    # an association proxy, under the same names for every type.
+    **{media_type: ("cover_image_file", "cover_image_focus") for media_type in MEDIA_TYPE_KEYS},
 }
 
 # A casting's own photo, filled the same way when both characters are cast in
