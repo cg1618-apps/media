@@ -1030,8 +1030,17 @@ actions refuse anything else with a 422:
 The types are the ungated types with a field of the category, so they follow
 `TAG_FIELDS`; none chosen covers every one of them.
 
-No seed aliases exist for MAL or TMDB: their values arrive as pending once
-Fill has recorded them, and are reviewed in one pass. The IGDB aliases
+The MAL and TMDB aliases come from the owner's review of the values Fill
+recorded. Revision `a1l2iasetup3` applies that review as data: it creates the
+options the review adds (scoped to the types each is used on), aliases each
+reviewed value to its option with source All limited to those types, tags the
+media entries that recorded the value as the review page's Map does, and
+blocks the values the review blocks, with source All. It is idempotent, skips
+an option the review names as existing that a database does not hold, leaves
+pending values and the game categories alone, and is irreversible.
+`scripts/alias_setup_dry_run.py` prints what it would do to a database at its
+parent revision, inside a transaction it rolls back. Every later value arrives
+as pending once Fill has recorded it. The IGDB aliases
 `game_vocabulary.py` seeds cover every type, as every alias with no type rows
 does.
 

@@ -222,7 +222,10 @@ hold its genres. Two consequences are accepted:
   that media entry only through Replace, which records and resolves again.
 
 **The backfill is Fill.** Fill tags only blank fields; Replace would add the
-resolved options to fields an editor has already filled.
+resolved options to fields an editor has already filled. The reviewed MAL and
+TMDB aliases themselves are data, set up by revision `a1l2iasetup3`, which
+tags the media entries that had recorded them as Map does
+([options.md](../options.md#tier-2-system-options)).
 
 ## Pending
 
