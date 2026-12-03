@@ -216,14 +216,3 @@ class Game(Base, NameFallbackMixin):
             "jp": self.game_name_jp,
             "alt": self.game_name_alt,
         }
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.game_name_cn),
-            ("EN", self.game_name_en),
-            ("Alt", self.game_name_alt),
-            ("Roman", self.game_name_roman),
-            ("JP", self.game_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

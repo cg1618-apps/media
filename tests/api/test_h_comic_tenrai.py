@@ -138,8 +138,8 @@ def test_fill_eligibility_follows_the_filled_columns(db_session):
     complete = _entry(
         db_session,
         serialization_status="完結",
-        release_date="2019",
-        end_date="2021",
+        release_date="2019-03-01",
+        end_date="2021-05-01",
         ch_total=88,
     )
     complete.cover_image_file = "x.jpg"

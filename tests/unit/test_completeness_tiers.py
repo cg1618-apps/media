@@ -15,6 +15,7 @@ from sqlalchemy import inspect
 from app.services.domain import completeness as c
 from app.utils.credit_roles import credit_roles_for, sheet_column_for, tag_fields_for
 from app.utils.media_resolver import MEDIA_TABLES
+from app.utils.release_date import MEDIA_DATE_FIELDS
 
 ROW_KEYS = {"main_sources", "reference_sources", "cast", "units", "content_labels"}
 MEDIA_KEYS = {"franchise_id", "cover_image_file"}
@@ -57,7 +58,11 @@ def test_the_tiers_nest_except_temporarily_complete(media_type):
 
 
 def _full(media_type, **overrides):
-    values = {rule.key: "x" for rule in c.FIELD_TABLES[media_type]}
+    """Every field filled - a date to the day, since a shorter one is not."""
+    values = {
+        rule.key: "2020-05-17" if rule.key in MEDIA_DATE_FIELDS else "x"
+        for rule in c.FIELD_TABLES[media_type]
+    }
     values.update(overrides)
     return values
 

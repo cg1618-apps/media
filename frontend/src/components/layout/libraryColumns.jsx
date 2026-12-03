@@ -13,6 +13,7 @@
 // Colour never encodes a category here: airing status and the toggle's
 // target are text in a chip, the rating figures are plain mono numerals.
 import {
+  getDisplayName,
   getRatingWeight,
   getPlayingButtonConfig,
   getReadingButtonConfig,
@@ -27,7 +28,7 @@ const HIDDEN = {
   xl: "hidden xl:table-cell",
 };
 
-/** Parent franchise, CN → EN → roman, or an italic "None". */
+/** Parent franchise's name in the display order, or an italic "None". */
 export function franchiseColumn() {
   return {
     key: "franchise",
@@ -36,7 +37,7 @@ export function franchiseColumn() {
     render: (item, { franchiseDict }) => {
       const f = franchiseDict[item.franchise_id];
       return f ? (
-        f.franchise_name_cn || f.franchise_name_en || f.franchise_name_roman || "Unknown"
+        getDisplayName(f, "franchise", "Unknown")
       ) : (
         <span className="text-text-faint/60 italic">None</span>
       );

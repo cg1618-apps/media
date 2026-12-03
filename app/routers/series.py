@@ -17,6 +17,7 @@ from app import models, schemas
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_group_content_labels
+from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import SERIES_ALL_NAME_FIELDS, series_name_clash
 from app.services.domain.peer_relation import SERIES_RELATIONS
@@ -26,6 +27,7 @@ from app.services.rbac.enforcement import apply_series_visibility, series_visibl
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
+from app.utils.name_order import sort_name_expression
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ def get_all_series(
         )
 
     rows = (
-        query.order_by(models.Series.series_name_en).limit(limit).offset(offset).all()
+        query.order_by(sort_name_expression(models.Series), models.Series.system_id).limit(limit).offset(offset).all()
     )
     attach_entry_counts(db, rows, models.Media.series_id, viewer)
     attach_group_content_labels(db, "series", rows)
@@ -170,8 +172,9 @@ def put_related_series(
 def _check_series_write(db: Session, data: dict, stored=None) -> None:
     """
     422 unless the series, as the write will leave it - `data` over the
-    `stored` row's values - sits in a franchise that exists and shares no
-    name with another series of that franchise (hierarchy.series_name_clash).
+    `stored` row's values - keeps at least one name, sits in a franchise that
+    exists and shares no name with another series of that franchise
+    (hierarchy.series_name_clash).
     Judged on the result, so a PATCH that leaves a franchise-less series
     without one is refused too. Checked before anything is applied, so a
     refusal leaves the row untouched.
@@ -180,6 +183,8 @@ def _check_series_write(db: Session, data: dict, stored=None) -> None:
     name. A PATCH body is not validated, so an id arrives as a string: it is
     parsed here, in `data`, and anything that is not an id is refused.
     """
+    if not has_a_name_after_write(models.Series, data, stored):
+        raise HTTPException(status_code=422, detail=group_nameless_message("series"))
     raw = data["franchise_id"] if "franchise_id" in data else getattr(stored, "franchise_id", None)
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         raise HTTPException(status_code=422, detail="A series needs a franchise.")

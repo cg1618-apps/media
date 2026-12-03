@@ -11,7 +11,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import FollowedOrderPanel from "../../components/tracker/FollowedOrderPanel";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
-import { getCoverUrl, FALLBACK_SVG } from "../../utils/media";
+import { getCoverUrl, FALLBACK_SVG, getDisplayName } from "../../utils/media";
 import RelationsSection from "../../components/tracker/RelationsSection";
 import InfoCard from "../../components/info/InfoCard";
 import GenresCard from "../../components/info/GenresCard";
@@ -125,7 +125,7 @@ export default function TV() {
 
   // The heading's title, which the browser tab shows too.
   const titleMain = show
-    ? show.tv_name_cn || show.tv_name_en || show.tv_name_alt || "Unknown"
+    ? getDisplayName(show, "tv-show") || "Unknown"
     : null;
   usePageTitle(loading || error ? null : titleMain);
 
@@ -148,9 +148,7 @@ export default function TV() {
   const imageUrl = getCoverUrl(show.cover_image_file);
 
   const franchiseName = franchise
-    ? franchise.franchise_name_cn ||
-      franchise.franchise_name_en ||
-      franchise.franchise_name_roman
+    ? getDisplayName(franchise, "franchise", "")
     : null;
 
 
@@ -326,9 +324,7 @@ export default function TV() {
                 <Eyebrow>Series</Eyebrow>
                 {series ? (
                   <Link to={entityPath("series", series)} className={lineageLinkCls}>
-                    {series.series_name_cn ||
-                      series.series_name_en ||
-                      series.series_name_alt}
+                    {getDisplayName(series, "series", "")}
                   </Link>
                 ) : (
                   <span className="text-text-faint">None</span>

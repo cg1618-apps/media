@@ -86,12 +86,3 @@ class TVShows(Base, NameFallbackMixin):
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.tv_name_cn),
-            ("EN", self.tv_name_en),
-            ("Alt", self.tv_name_alt),
-        ]
-        return self.get_fallback_name(sequence, "CN")

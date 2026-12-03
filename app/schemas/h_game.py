@@ -24,6 +24,7 @@ from app.services.domain.h_game import (
     check_playstyle,
     check_sound_effect,
 )
+from app.utils.name_order import display_order_for, first_name
 
 
 class HGameBase(BaseModel):
@@ -197,16 +198,12 @@ class HGameResponse(HGameBase, HGameLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (
-            self.h_game_name_cn,
-            self.h_game_name_en,
-            self.h_game_name_alt,
-            self.h_game_name_roman,
-            self.h_game_name_jp,
-        ):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("h_game_name_cn", "h_game_name_en", "h_game_name_alt", "h_game_name_roman", "h_game_name_jp"),
+            display_order_for("h-game"),
+        )
 
 
 class HGameSheetSync(HGameCreate):

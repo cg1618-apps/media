@@ -15,6 +15,7 @@ import { fetchJson, jsonBody } from "../../api/client";
 import { useAuth } from "../../contexts/AuthContext";
 import { visibleByType } from "../../lib/gatedTypes";
 import { ownerTypeLabel } from "../../config/mediaRegistry";
+import { missingLabel } from "../../lib/completeness";
 
 export const SHORT_OF_TIERS = [
   "Complete",
@@ -139,7 +140,7 @@ export default function ShortOfTierList({ onError }) {
                       key={m.key}
                       className="inline-flex items-center gap-1 border border-border rounded px-1.5 py-0.5 bg-surface"
                     >
-                      <span>{m.label}</span>
+                      <span>{missingLabel(m)}</span>
                       <button
                         type="button"
                         onClick={() => mark(row, m.key)}

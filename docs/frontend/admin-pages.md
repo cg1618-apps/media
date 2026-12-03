@@ -181,7 +181,8 @@ label reference and the RBAC pages — never the catalogue editors.
   short of Complete"), then one row per media entry: its name linking to its
   Modify page in a new tab, its type label and its own tier beside it, and
   below them one chip per field it still needs for the chosen tier, each with
-  a **Does not exist** button. The button PUTs the media entry's marks plus
+  a **Does not exist** button; a date short of a day is named with "(no
+  day)". The button PUTs the media entry's marks plus
   that field (`endpoints.completeness.marks`); the chip leaves the row, and a
   row left needing nothing leaves the list. A failed mark is a toast. With
   none short, the modal says "No media entry is short of <tier>." A gated
@@ -1482,7 +1483,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   (`CompletenessTier.jsx`): the eyebrow **Data completeness**, the tier the
   media entry would reach on Save as a chip followed by "on Save", and a line
   naming the next tier up and the fields it still needs ("Sufficient needs
-  MAL Link, Cast"); nothing once Complete. `hooks/useCompleteness.js` reads
+  MAL Link, Cast"); nothing once Complete. A date holding only a year or a
+  year and month is named with "(no day)" ("Complete needs Release Date JP
+  (no day)"). `hooks/useCompleteness.js` reads
   the stored tier and marks on opening the media entry
   (`GET /api/completeness/<type>/<id>`) and, 400 ms after the form or the
   marks last changed, asks for the tier the form would reach
@@ -1494,9 +1497,11 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   exist** button beside its label (`MarkButton`, `components/forms/FieldMark.jsx`):
   a `Field` given a `markKey`, the Cast and Units blocks (`MarkableBlock`),
   and the Main Sources and Reference Sources labels in `SourcesEditor`. A
-  field whose condition is not met, or that holds a value, draws none.
+  field whose condition is not met, or that holds a value, draws none - but
+  a date short of a day is not a value, so it draws a **No day** button.
   Pressed, the field shows "<label> — does not exist", dashed and greyed, in
-  place of its input, and the button reads **Unmark**. Anime's Season / Part
+  place of its input, and the button reads **Unmark**; a date short of a day
+  keeps its input and says "Day does not exist" beneath it. Anime's Season / Part
   is one field, marked from Season. The marks are the form's until **Save**:
   `finishEntrySave` PUTs them (`PUT /api/completeness/<type>/<id>/marks`)
   after the media entry and its credits have saved and before the

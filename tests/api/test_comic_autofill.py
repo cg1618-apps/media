@@ -98,6 +98,12 @@ class TestAutofillComicFromComicvine:
         # Blank fields are still filled.
         assert credit_names(db_session, comic.system_id, "illustrator") == ["Steve Ditko"]
 
+    @pytest.mark.parametrize("stored", ["1963", "1963-05", "1963-05-01"])
+    def test_a_year_never_replaces_a_date_as_full_or_fuller(self, db_session, patched, stored):
+        comic = make_comic(db_session, release_date=stored)
+        autofill_comic_from_comicvine(comic, db_session)
+        assert comic.release_date == stored
+
     def test_does_not_overwrite_an_existing_cover(self, db_session, patched):
         comic = make_comic(db_session, cover_image_file="my-own-scan.jpg")
         autofill_comic_from_comicvine(comic, db_session)

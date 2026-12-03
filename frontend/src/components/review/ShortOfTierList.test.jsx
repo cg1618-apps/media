@@ -24,6 +24,7 @@ const entries = [
     missing: [
       { key: "mal_link", label: "MAL Link" },
       { key: "cast", label: "Cast" },
+      { key: "release_date_jp", label: "Release Date JP", lacks_day: true },
     ],
     marks: [],
   },
@@ -66,6 +67,13 @@ describe("ShortOfTierList", () => {
     auth = { visibleGatedTypes: ["h-comic"] };
     show();
     expect(await screen.findByText("A Gated One")).toBeTruthy();
+  });
+
+  it("says which date lacks a day", async () => {
+    auth = { visibleGatedTypes: [] };
+    show();
+    expect(await screen.findByText("Release Date JP (no day)")).toBeTruthy();
+    expect(screen.getByText("MAL Link")).toBeTruthy();
   });
 
   it("marks a field and drops it from the row", async () => {

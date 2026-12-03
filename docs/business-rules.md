@@ -666,8 +666,27 @@ needs — lives only on arc rows; a volume has no equivalent "width".
 ## 5. Missing-value checks that drive Fill (`checking.py`, `utils.py`)
 
 Fill queues an entry only if `has_missing_values_<type>` says something is
-blank. "Blank" means `None` or an empty/whitespace string. The field lists live
+blank. "Blank" means `None`, an empty/whitespace string, or a date short of a
+day - a year (`2020`) or a year and month (`2020-05`) - the same test the
+data completeness tier uses (`release_date.is_unfilled`). The field lists live
 in `app/utils/utils.py`.
+
+**A date short of a day queues the media entry, except for a year-only
+source.** Comic Vine (Comic) and Open Library (Book) give a year and never a
+day, so their checks count a date missing only when it is blank: a year-only
+media entry would otherwise be fetched on every run for nothing. Where a
+source has no day either, the date stays short of one and the media entry is
+queued again on the next Fill, as for any other field its source cannot fill.
+
+**What Fill writes into a date** (`release_date.fuller`, through
+`fill_date`), Fill and Replace alike: a blank date takes the source's date; a
+date short of a day takes a more precise one that agrees with it - the same
+year, and the same month when a month is stored (`2020-05` becomes
+`2020-05-17`, never `2020-06-01`); anything else is kept. So no write makes a
+date less complete, and a source that disagrees never overrides a date typed
+by hand. Every date-writing source does this: Tenrai, TMDB, IGDB, DLsite,
+Comic Vine and Open Library (whose `release_date_tw` copy of the JP date
+follows the same rule).
 
 **Fill and the data completeness tier are separate.** Fill decides what is
 incomplete by its own per-type lists below, not by the tables of section 5a:
@@ -799,7 +818,12 @@ by hand.
   one - Temporarily complete does not apply and is never shown.
 - **Filled** means the field holds a value or carries the Does not exist mark.
   A number counts as a value even when it is `0`; a blank or whitespace
-  string, `None` and an empty list do not. Credits and tags are filled when the
+  string, `None` and an empty list do not. **A date short of a day is not a
+  value**: a year (`2020`) or a year and month (`2020-05`) in any date field
+  of the table - Release Date, the JP, TW and USA release dates, End Date -
+  misses every tier that needs the field, until it is complete to the day or
+  marked. The answer flags such a field `lacks_day`, and the edit form and the
+  Control Center list name it "Release Date JP (no day)". Credits and tags are filled when the
   media entry has at least one row of that role or tag field; Main Sources and
   Reference Sources when it has a `media_source` row of bucket `main` and kind
   `access` or `reference`; Cast when it has a `character_casting` row; Units
@@ -824,6 +848,10 @@ by hand.
   Fill, the bulk Replace or the single Replace writes the field
   (`clear_filled_marks`). Setting the marks drops any field that already holds
   a value. So a field never carries a value and a mark at once.
+- **A date short of a day can be marked.** The mark then says no fuller date
+  exists: the year or month is kept, shown and editable, the mark button reads
+  "No day", and the field counts as filled. The mark is cleared once the date
+  is complete to the day, typed or filled.
 - **Pull restores the marks verbatim** from the sheet's `field_marks` column
   ([external-sources/google-sheets.md](external-sources/google-sheets.md)).
 
@@ -1638,7 +1666,7 @@ Two consequences worth knowing:
 
 ---
 
-## 10b. Entry names (`display_name.py`, `routers/_factory.py`)
+## 10b. Entry and group names (`display_name.py`, `name_order.py`, `routers/_factory.py`)
 
 ### Every entry needs at least one name
 
@@ -1699,11 +1727,85 @@ A database that already holds a nameless entry is refused by the migration
 type and public id, and each must be named (or deleted) first.
 
 Because no entry is nameless, nothing supplies a placeholder name for one.
-`media.display_name` is always the entry's own first name in the CN-first
-order (`compute_display_name`), and the SPA's `getDisplayName` answers `""`
-for an entry type with no name - only an empty form draft can produce it -
-while a franchise or collection with no name still reads "Unknown Title" and
-a series "Unknown Series": the grouping tiers are not under this rule.
+`media.display_name` is always the entry's own first name in its display
+order (`compute_display_name`; see [Which name is shown, and which sorted
+by](#which-name-is-shown-and-which-sorted-by)), and the SPA's
+`getDisplayName` answers `""` for an entry type with no name - only an empty
+form draft can produce it.
+
+### Every collection, franchise and series needs at least one name
+
+The same rule holds for the three groups. Each has five name columns - EN,
+CN, Romaji, JP, Alt (`collection_name_*`, `franchise_name_*`,
+`series_name_*`) - and at least one of them holds a name that is not blank
+once trimmed. The database has no CHECK; the rule is enforced at every way
+in:
+
+- **The write routes.** `POST`, `PUT` and `PATCH` on `/api/collection`,
+  `/api/franchise` and `/api/series` refuse a write whose *result* has no
+  name with **422** `"A collection needs at least one name."` (`"A franchise
+  ..."`, `"A series ..."`; `group_nameless_message`). Judged like the media
+  entry check (`has_a_name_after_write`, over `names_after_write`): the
+  body's value where it carries a column, the stored one where it does not,
+  so a partial update may not clear the last name. It runs before anything
+  is applied.
+- **Pull.** A Collection, Franchise or Series row that would leave its group
+  with no name is skipped and reported, exactly as an entry-tab row is
+  (`_row_is_nameless`).
+- **Groups made implicitly.** A franchise created from a media entry's names
+  is created only when the media entry carries one of EN, CN, Romaji, JP or
+  Alt; a series created from a typed name takes the media entry's names, or
+  the typed name when those are not to hand (`hierarchy.py`).
+- **Every other write.** A flush listener (`app/models/group_names.py`)
+  raises a `ValueError` for a collection, franchise or series with no name,
+  so a nameless group fails the flush whatever path built it - a merge, a
+  pipeline, a script.
+
+A database that already holds a nameless group is refused by the migration
+`g1n2amesord3` before it upgrades: its pre-check lists every nameless group
+by tier and public id, and each must be named (or deleted) first. Only an
+empty form draft can reach the SPA's "Unknown Title" (franchise, collection)
+and "Unknown Series" placeholders.
+
+### Which name is shown, and which sorted by
+
+A media entry, collection, franchise and series carry several names, and
+show and sort by one each: the first filled name in a fixed order, the
+type's missing names skipped. The two orders are defined once, in
+`app/utils/name_order.py`, and copied to the browser in
+`frontend/src/config/nameOrder.js` (`tests/unit/test_name_order.py` keeps the
+two in step):
+
+| Order | Languages | Used for |
+| --- | --- | --- |
+| Display order | CN, EN, Romaji, Alt, JP, KR | a detail page's title, the stored search name `media.display_name`, the collection, franchise and series pages, a series on a card or in a picker, the library's franchise column, every other place that names a media entry or a group |
+| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns, the review queue's single-entry groups and music block, the Control Center's media entries and series without a franchise, an order's candidates and its release order's same-date tie-break, the Plan page's rewatch rows, the Future Releases and seasonal tie-breaks |
+
+- **A Comic displays in the sort order**: EN first, since Western comics are
+  known by their English titles. Its stored search name is EN first too.
+- Movie, TV show, cartoon and comic have no Romaji or JP name; h-comic has no
+  Romaji, and only h-comic has a KR name. A name the type lacks is skipped.
+- A name is shown trimmed. An Alt name is a comma-separated list and is
+  shown whole.
+- Latin names lead the sort order, and titles collate as English
+  (`compareTitles`), so a list sorts the same whatever the browser's
+  language.
+- Server side, `NameFallbackMixin.display_name` and `.sort_name`
+  (`app/models/base.py`) read the model's `_name_fields` in these orders, the
+  response schemas' `display_name` does the same over their own fields, and
+  `sort_name_expression` is the SQL `ORDER BY` of `GET /api/collection/`,
+  `/api/franchise/` and `/api/series/`. A list built from `media` rows,
+  which carry only the display name, reads each type's detail rows for the
+  sort names (`media_sort_names`); `title_sort_key` compares them ignoring
+  case. In the browser, `getDisplayName` and
+  `getSortName` (`frontend/src/lib/naming.js`) are the only readers.
+- Placeholders: a nameless series reads "Unknown Series" on cards and in
+  pickers; the library's franchise column reads "Unknown"; an order with no
+  name reads "Untitled Order" and an order section "Untitled Section".
+
+The migration `g1n2amesord3` recomputes every stored search name in the
+display order; its downgrade recomputes them CN first, then each type's
+declared column order.
 
 ---
 

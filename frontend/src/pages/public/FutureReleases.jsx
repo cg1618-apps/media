@@ -29,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../contexts/AuthContext";
 import FutureReleaseCard from "../../components/cards/FutureReleaseCard";
 import { useApiQuery } from "../../hooks/useApiQuery";
+import { compareTitles, getSortName } from "../../lib/naming";
 import { useMediaList } from "../../hooks/useMediaList";
 import { Chip } from "../../components/ui/primitives";
 import {
@@ -112,7 +113,7 @@ function sortByReleaseDate(entries, mediaType) {
   return [...entries].sort((a, b) => {
     const d = score(a) - score(b);
     if (d !== 0 && !Number.isNaN(d)) return d;
-    return String(a.display_name ?? "").localeCompare(String(b.display_name ?? ""));
+    return compareTitles(getSortName(a, mediaType), getSortName(b, mediaType));
   });
 }
 
@@ -182,7 +183,7 @@ function upcomingBooks(books, today) {
       ],
       today,
     );
-    if (date) rows.push({ entry: book, units, date });
+    if (date) rows.push({ entry: book, type: "book", units, date });
   }
   return rows;
 }
@@ -195,14 +196,14 @@ function upcomingMangas(mangas, today) {
       [manga.next_vol_release_date_jp, manga.next_vol_release_date_tw],
       today,
     );
-    if (date) rows.push({ entry: manga, date });
+    if (date) rows.push({ entry: manga, type: "manga", date });
   }
   return rows;
 }
 
 // {groups: {year: rows}, years} with each year's rows earliest first, then by
 // name, and the years in order. Every row is dated, so there is no TBD group.
-function groupByYear(rows) {
+export function groupByYear(rows) {
   const groups = {};
   for (const row of rows) {
     const year = releaseGroupYear(row.date);
@@ -213,7 +214,7 @@ function groupByYear(rows) {
     groups[year].sort(
       (a, b) =>
         releaseScore(a.date) - releaseScore(b.date) ||
-        String(a.entry.display_name ?? "").localeCompare(String(b.entry.display_name ?? "")),
+        compareTitles(getSortName(a.entry, a.type), getSortName(b.entry, b.type)),
     );
   }
   return { groups, years: Object.keys(groups).sort(byYearTbdLast) };

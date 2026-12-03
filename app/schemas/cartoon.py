@@ -10,6 +10,7 @@ from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import CartoonLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
+from app.utils.name_order import display_order_for, first_name
 
 
 class CartoonBase(BaseModel):
@@ -77,10 +78,12 @@ class CartoonResponse(CartoonBase, CartoonLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (self.cartoon_name_cn, self.cartoon_name_en, self.cartoon_name_alt):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("cartoon_name_cn", "cartoon_name_en", "cartoon_name_alt"),
+            display_order_for("cartoon"),
+        )
 
 
 class CartoonSheetSync(CartoonCreate):

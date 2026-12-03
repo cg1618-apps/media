@@ -121,7 +121,7 @@ Each IMDb-keyed autofill asks TMDB and OMDb **separately**, and each only when i
 
 | Entry | TMDB-filled columns checked |
 |---|---|
-| Movie (`_movie_needs_tmdb`) | `length_min`, `release_date_usa`, the director credit, and `release_status` when it is empty or `Not Released` - TMDB's date is what moves a movie on from Not Released, so that status counts as unfilled |
+| Movie (`_movie_needs_tmdb`) | `length_min`, `release_date_usa` (empty or short of a day), the director credit, and `release_status` when it is empty or `Not Released` - TMDB's date is what moves a movie on from Not Released, so that status counts as unfilled |
 | TV path (TV show on TV or with no airing type, cartoon on TV) | `release_date`, `ep_total`, `runtime_min`, `airing_status` |
 | Movie path (cartoon on Movie) | `release_date`, `runtime_min`, `airing_status` |
 | Routed (a Special, see below) | `release_date`, `runtime_min` - the columns every path fills, since the path is not known before TMDB answers |
@@ -134,7 +134,7 @@ Requests per entry, when both sources are asked: a movie makes 3 (Find, movie de
 
 ### Writes
 
-- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run.
+- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run. The one exception is a date short of a day (`2001`, `2001-07`): TMDB's date completes it when the two agree on the year and any stored month, and never otherwise ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). Such a date also counts as empty when deciding whether TMDB is asked.
 - **The IMDb ratings are fill-only in Fill and overwritten by Replace.** The `fill` of the three specs passes `force_replace_ratings=False`, so a rating lands only where the column is empty; the bulk Replace and the single Replace leave it `True`, so OMDb's value replaces what was stored. In both, a `None` never writes: OMDb's `N/A` maps to `None`, so an unrated title or season never blanks a rating already stored (`_write_rating`).
 - **The cover** is downloaded only while `cover_needs_download` says so, never over an upload.
 - **`ratings_refreshed_at`** (`movies`, `tv_shows`, `cartoons`) is set to `get_taipei_now()` whenever OMDb answered for the entry - in Fill and in Replace alike, and with `N/A` too, because the rating was asked for and IMDb has none yet. On the TV path it is set only when the title **and** the season both answered; a season OMDb does not have counts as an answer (it comes back as an empty listing, `{}`), a season skipped for the quota or lost to an error does not. It is not set when OMDb was not asked. The column is not shown in the UI; it orders the bulk Replace and travels in Backup / Pull.

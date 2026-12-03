@@ -7,25 +7,24 @@ import {
 } from "../../../components/layout/libraryColumns";
 import { releaseScore } from "../../../lib/releaseDate";
 import { READING_STATUS_GROUP } from "../../../utils/media";
-import { compareTitles } from "../../../lib/naming";
+import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
 import {
   genreFilters,
   myRatingFilter,
   tagFilter,
 } from "../../../lib/libraryFilterDefs";
 
-// EN leads for comics, matching Comic.display_name on the backend and
-// getDisplayName (lib/naming.js). Every other library type leads with CN.
-function getTitle(c) {
-  return c.comic_name_en || c.comic_name_cn || c.comic_name_alt || "";
-}
+// The library's title (display order) and title sort (sort order), from
+// lib/naming.js.
+const getTitle = (x) => getDisplayName(x, "comic");
+const getSortKey = (x) => getSortName(x, "comic");
 
 // ---------------------------------------------------------------------------
 // Comic library config
 // ---------------------------------------------------------------------------
 // The library's title order: the Title sort, and the last tie-break of
 // My Rating.
-const compareTitle = (a, b) => compareTitles(getTitle(a), getTitle(b));
+const compareTitle = (a, b) => compareTitles(getSortKey(a), getSortKey(b));
 
 const COMIC_LIBRARY_CONFIG = {
   usesSeries: true,

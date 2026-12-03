@@ -69,6 +69,19 @@ describe("reading the answer", () => {
     expect(missingLabels(answer, "Sufficient")).toEqual(["Cast"]);
   });
 
+  it("says a date short of a day lacks its day", () => {
+    const dated = {
+      ...answer,
+      missing: { ...answer.missing, Sufficient: ["release_date_jp", "cast"] },
+      fields: [
+        ...answer.fields,
+        { key: "release_date_jp", label: "Release Date JP", lacks_day: true },
+      ],
+    };
+    // The mirror: Cast, blank, is named as it is.
+    expect(missingLabels(dated, "Sufficient")).toEqual(["Release Date JP (no day)", "Cast"]);
+  });
+
   it("has no next tier once Complete", () => {
     expect(nextTier({ ...answer, tier: "Complete" })).toBeNull();
   });

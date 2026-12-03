@@ -10,6 +10,7 @@ from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import MovieLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
+from app.utils.name_order import display_order_for, first_name
 
 
 class MovieBase(BaseModel):
@@ -76,10 +77,12 @@ class MovieResponse(MovieBase, MovieLinkFields):
     @computed_field
     @property
     def display_name(self) -> str:
-        for val in (self.movie_name_cn, self.movie_name_en, self.movie_name_alt):
-            if val and str(val).strip():
-                return str(val).strip()
-        return ""
+        # The first filled name in the display order (app/utils/name_order.py).
+        return first_name(
+            self,
+            ("movie_name_cn", "movie_name_en", "movie_name_alt"),
+            display_order_for("movie"),
+        )
 
 
 class MovieSheetSync(MovieCreate):

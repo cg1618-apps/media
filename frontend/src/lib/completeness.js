@@ -55,11 +55,19 @@ export function completenessKeys(answer) {
   ];
 }
 
+/** A field a tier still needs, as it is named: "Release Date JP (no day)"
+ * for a date short of a day, which holds a value and still misses. */
+export function missingLabel({ label, lacks_day: lacksDay }) {
+  return lacksDay ? `${label} (no day)` : label;
+}
+
 /** "MAL Link, Cast" - the labels of the fields a tier still needs. */
 export function missingLabels(answer, tier) {
   if (!answer?.missing?.[tier]) return [];
-  const labels = Object.fromEntries(answer.fields.map((f) => [f.key, f.label]));
-  return answer.missing[tier].map((key) => labels[key] ?? key);
+  const fields = Object.fromEntries(answer.fields.map((f) => [f.key, f]));
+  return answer.missing[tier].map((key) =>
+    fields[key] ? missingLabel(fields[key]) : key,
+  );
 }
 
 /** The tier above the one shown that the media entry could reach next. */

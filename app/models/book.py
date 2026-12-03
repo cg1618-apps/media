@@ -132,17 +132,6 @@ class Book(Base, NameFallbackMixin):
         order_by="BookUnit.position",
     )
 
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.book_name_cn),
-            ("EN", self.book_name_en),
-            ("Alt", self.book_name_alt),
-            ("roman", self.book_name_roman),
-            ("JP", self.book_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")
-
 
 class BookUnit(Base):
     """

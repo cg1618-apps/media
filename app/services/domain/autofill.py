@@ -2,7 +2,13 @@
 
 Every autofill swallows its source's failure, so the other sources still run
 and what they wrote is kept, and records it with `fetch_failed` for the
-runner (app/services/fetch_report.py)."""
+runner (app/services/fetch_report.py).
+
+Every date a source writes goes through release_date.fill_date, Fill and
+Replace alike: a blank date takes the source's, a date short of a day is
+completed by a fuller one that agrees on the year (and the month, when one is
+stored), and nothing else is overwritten - no write makes a date less
+complete."""
 
 import logging
 from datetime import date
@@ -91,6 +97,12 @@ from app.utils.imdb_utils import (
 from app.utils.name_normalize import names_of, split_names
 from app.utils.omdb_utils import map_omdb_to_movie_data, map_omdb_to_tv_data
 from app.utils.openlibrary_utils import map_openlibrary_to_book_data
+from app.utils.release_date import (
+    MEDIA_DATE_FIELDS,
+    fill_date,
+    is_complete,
+    is_unfilled,
+)
 from app.utils.steam_utils import (
     REGIONS,
     map_steam_to_game_data,
@@ -295,14 +307,13 @@ def autofill_anime_from_mal(
             anime.airing_status = j_data.get("airing_status")
         if anime.release_season is None:
             anime.release_season = j_data.get("release_season")
-        if anime.release_date_jp is None:
-            anime.release_date_jp = j_data.get("release_date_jp")
+        fill_date(anime, "release_date_jp", j_data.get("release_date_jp"))
         # TW takes MAL's date too, except on an entry typed Movie: the entry's
         # own airing type decides (just filled above when it was empty).
-        if anime.release_date_tw is None:
-            anime.release_date_tw = anime_release_date_tw(
-                j_data.get("release_date_jp"), anime.airing_type
-            )
+        fill_date(
+            anime, "release_date_tw",
+            anime_release_date_tw(j_data.get("release_date_jp"), anime.airing_type),
+        )
         if anime.ep_total is None:
             anime.ep_total = j_data.get("ep_total")
         # The runtime band skips a Movie, decided by the entry's type too.
@@ -367,8 +378,7 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
         if hentai.airing_status is None:
             hentai.airing_status = j_data.get("airing_status")
         # The anime mapper's JP date: a hentai has the one release date.
-        if hentai.release_date is None:
-            hentai.release_date = j_data.get("release_date_jp")
+        fill_date(hentai, "release_date", j_data.get("release_date_jp"))
         if hentai.ep_total is None:
             hentai.ep_total = j_data.get("ep_total")
         _write_tenrai_reference_rows(db, "hentai", hentai, j_data)
@@ -415,10 +425,8 @@ def autofill_h_comic_from_mal(h_comic, db: Session = None) -> None:
 
         if h_comic.serialization_status is None:
             h_comic.serialization_status = j_data.get("serialization_status")
-        if h_comic.release_date is None:
-            h_comic.release_date = j_data.get("release_date")
-        if h_comic.end_date is None:
-            h_comic.end_date = j_data.get("end_date")
+        fill_date(h_comic, "release_date", j_data.get("release_date"))
+        fill_date(h_comic, "end_date", j_data.get("end_date"))
 
         if (
             h_comic.region == H_COMIC_REGION_KR
@@ -492,9 +500,8 @@ def autofill_anime_movie_from_mal(
         )
         if type_changed:
             anime_movie.release_type = release_type
-        if anime_movie.release_date_jp is None or type_changed:
-            if anime_movie.release_date_jp is None:
-                anime_movie.release_date_jp = j_data.get("release_date_jp")
+        if not is_complete(anime_movie.release_date_jp) or type_changed:
+            fill_date(anime_movie, "release_date_jp", j_data.get("release_date_jp"))
             sync_ona_release_date(db, anime_movie)
         _write_tenrai_reference_rows(db, "anime-movie", anime_movie, j_data)
         _write_mal_credits(db, "anime-movie", anime_movie, raw_data)
@@ -555,10 +562,8 @@ def autofill_manga_from_mal(
 
         if manga.serialization_status is None:
             manga.serialization_status = j_data.get("serialization_status")
-        if manga.release_date is None:
-            manga.release_date = j_data.get("release_date")
-        if manga.end_date is None:
-            manga.end_date = j_data.get("end_date")
+        fill_date(manga, "release_date", j_data.get("release_date"))
+        fill_date(manga, "end_date", j_data.get("end_date"))
         _write_tenrai_reference_rows(db, "manga", manga, j_data)
         _write_mal_credits(db, "manga", manga, raw_data)
         _record_mal_values(db, "manga", manga, raw_data, additive_tags)
@@ -619,10 +624,8 @@ def autofill_book_from_mal(
 
         if book.serialization_status is None:
             book.serialization_status = j_data.get("serialization_status")
-        if book.release_date_jp is None:
-            book.release_date_jp = j_data.get("release_date_jp")
-        if book.end_date is None:
-            book.end_date = j_data.get("end_date")
+        fill_date(book, "release_date_jp", j_data.get("release_date_jp"))
+        fill_date(book, "end_date", j_data.get("end_date"))
         _write_tenrai_reference_rows(db, "book", book, j_data)
         _write_mal_credits(db, "book", book, raw_data)
         _record_mal_values(db, "book", book, raw_data, additive_tags)
@@ -664,9 +667,10 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
     the stored work id names the entry's *anchor* book, so this writes only what
     is true of the whole entry when read off book one — when it starts, who wrote
     it, what it looks like. end_date, volume and chapter totals and serialization
-    status belong to the set, and are never touched. The first-publication date
-    fills release_date_jp where blank; then a blank release_date_tw copies
-    whatever release_date_jp holds, typed or just filled.
+    status belong to the set, and are never touched. The first-publication year
+    fills release_date_jp where blank; then release_date_tw takes whatever
+    release_date_jp holds, typed or just filled, where it is blank or a
+    shorter date agreeing with it (fill_date).
 
     A work that comes back with nothing is reported as a failure; an author
     name several people answer to is skipped with a warning (_credit_names).
@@ -688,10 +692,9 @@ def autofill_book_from_openlibrary(book: Book, db: Session) -> None:
 
         ol_data = map_openlibrary_to_book_data(raw_data)
 
-        if want_editions and ol_data.get("release_date_jp"):
-            book.release_date_jp = ol_data.get("release_date_jp")
-        if not book.release_date_tw and book.release_date_jp:
-            book.release_date_tw = book.release_date_jp
+        if want_editions:
+            fill_date(book, "release_date_jp", ol_data.get("release_date_jp"))
+        fill_date(book, "release_date_tw", book.release_date_jp)
 
         if want_authors and ol_data.get("author"):
             _credit_names(
@@ -751,12 +754,16 @@ def _is_blank(value) -> bool:
 
 
 def _any_blank(entry, fields) -> bool:
-    return any(_is_blank(getattr(entry, field, None)) for field in fields)
+    """A field empty, or a date short of a day (is_unfilled)."""
+    return any(is_unfilled(field, getattr(entry, field, None)) for field in fields)
 
 
 def _fill(entry, field: str, value) -> None:
-    """Fill-only: `value` lands only where the field is empty."""
-    if value is not None and _is_blank(getattr(entry, field, None)):
+    """Fill-only: `value` lands only where the field is empty - and on a date
+    short of a day, completes it when the two agree (fill_date)."""
+    if field in MEDIA_DATE_FIELDS:
+        fill_date(entry, field, value)
+    elif value is not None and _is_blank(getattr(entry, field, None)):
         setattr(entry, field, value)
 
 
@@ -1152,7 +1159,8 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
 
         cv_data = map_comicvine_to_comic_data(raw_data)
 
-        for field in ("release_date", "issue_total", "volume_label"):
+        fill_date(comic, "release_date", cv_data.get("release_date"))
+        for field in ("issue_total", "volume_label"):
             if getattr(comic, field, None) is None:
                 setattr(comic, field, cv_data.get(field))
 
@@ -1487,9 +1495,9 @@ def autofill_game_from_igdb(
 
         g_data = map_igdb_to_game_data(raw_data)
 
-        for column in ("release_date", "igdb_link"):
-            if not getattr(game, column, None) and g_data.get(column):
-                setattr(game, column, g_data[column])
+        fill_date(game, "release_date", g_data.get("release_date"))
+        if not game.igdb_link and g_data.get("igdb_link"):
+            game.igdb_link = g_data["igdb_link"]
 
         # The appid and the link are one identity, not two columns: adopt
         # IGDB's Steam pair only when the entry carries neither. A hand-typed
@@ -1770,8 +1778,7 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
 
         d_data = map_dlsite_to_h_game_data(raw_data)
 
-        if not h_game.release_date and d_data.get("release_date"):
-            h_game.release_date = d_data["release_date"]
+        fill_date(h_game, "release_date", d_data.get("release_date"))
 
         maker = d_data.get("maker_name")
         if maker and not credit_names(db, h_game.system_id, "studio"):

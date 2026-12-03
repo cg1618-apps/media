@@ -134,14 +134,3 @@ class Anime(Base, NameFallbackMixin):
             "jp": self.anime_name_jp,
             "alt": self.anime_name_alt,
         }
-
-    @property
-    def display_name(self) -> str:
-        sequence = [
-            ("CN", self.anime_name_cn),
-            ("EN", self.anime_name_en),
-            ("Alt", self.anime_name_alt),
-            ("roman", self.anime_name_roman),
-            ("JP", self.anime_name_jp),
-        ]
-        return self.get_fallback_name(sequence, "CN")

@@ -8,6 +8,8 @@
 // Summing 0.1 + 0.2 in float across a few hundred copies drifts by enough to
 // show in the last printed digit, and a spend total that does not tie out to
 // the copies it came from reads as a bug even when it is off by a cent.
+import { getDisplayName } from "../../lib/naming";
+
 const toCents = (value) => {
   const n = typeof value === "string" ? Number.parseFloat(value) : value;
   if (n === null || n === undefined || Number.isNaN(n)) return null;
@@ -397,16 +399,7 @@ export function costPerHour(games, fxRates) {
   };
 }
 
-// The nine media types do not share a name column - a game's is game_name_en,
-// and the shape that reads as uniform is exactly the one that is not. Falls
-// back through the other recorded names before giving up, so a title recorded
-// only in Chinese is still nameable in the value list.
+// A game's name in the display order (lib/naming.js).
 function gameName(game) {
-  return (
-    game.game_name_en ||
-    game.game_name_roman ||
-    game.game_name_cn ||
-    game.game_name_jp ||
-    "Untitled"
-  );
+  return getDisplayName(game, "game") || "Untitled";
 }

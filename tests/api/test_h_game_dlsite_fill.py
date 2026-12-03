@@ -202,6 +202,30 @@ class TestDlsiteAutofill:
         assert credit_names(db_session, entry.system_id, "studio") == ["Hand Studio"]
         assert sources["downloads"] == []
 
+    @pytest.mark.parametrize(
+        "stored, expected",
+        [("2016", "2016-03-17"), ("2016-03", "2016-03-17"),
+         ("2017", "2017"), ("2016-04", "2016-04")],
+    )
+    def test_completes_only_an_agreeing_date_short_of_a_day(
+        self, db_session, sources, stored, expected
+    ):
+        entry = _h_game(db_session, dlsite_link_jp=JP_LINK, release_date=stored)
+        autofill_h_game_from_dlsite(entry, db_session)
+        assert entry.release_date == expected
+
+    @pytest.mark.parametrize(
+        "stored, expected",
+        [("2022", "2022-02-25"), ("2022-02", "2022-02-25"),
+         ("2021", "2021"), ("2022-03", "2022-03"), ("2022-02-24", "2022-02-24")],
+    )
+    def test_igdb_completes_only_an_agreeing_date_short_of_a_day(
+        self, db_session, sources, stored, expected
+    ):
+        entry = _h_game(db_session, igdb_id=1, release_date=stored)
+        autofill_module.autofill_game_from_igdb(entry, db_session, cover=False)
+        assert entry.release_date == expected
+
     def test_the_studio_resolves_to_an_existing_record(self, db_session, sources):
         """Written through replace_credits, as IGDB's developer is: a studio of
         that name already on file is credited, not duplicated."""
