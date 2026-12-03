@@ -46,6 +46,8 @@
 - Anime season set from the JP release date's month: Jan–Mar WIN, Apr–Jun SPR, Jul–Sep SUM, Oct–Dec FAL
     - Only when no season is set yet, the JP date has a month, and the airing type is TV
     - Year-only date: season left as it is
+- Other airing types (Movie, ONA, OVA, Special, …): season set by hand only, never by the system (decided)
+- Season fill run by Calculate All; its logic detailed later (open)
 
 ## How an entry's season / part is filled in and sorted
 
