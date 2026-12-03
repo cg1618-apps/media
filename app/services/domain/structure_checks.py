@@ -33,6 +33,7 @@ from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.domain.display_name import media_sort_names, title_sort_key
 from app.services.rbac.enforcement import (
     apply_franchise_visibility,
     apply_series_visibility,
@@ -41,7 +42,7 @@ from app.services.rbac.gated_types import unseeable_gated_types
 
 
 def _group_rows(rows) -> list[dict]:
-    rows = sorted(rows, key=lambda g: g.display_name.casefold())
+    rows = sorted(rows, key=lambda g: title_sort_key(g.sort_name))
     return [
         {
             "system_id": str(g.system_id),
@@ -75,9 +76,9 @@ def find_without_franchise(db: Session, viewer: Optional[object]) -> dict:
     hidden = unseeable_gated_types(db, viewer)
     if hidden:
         query = query.filter(models.Media.media_type.notin_(sorted(hidden)))
-    rows = sorted(
-        query.all(), key=lambda m: (m.media_type, m.display_name.casefold())
-    )
+    rows = query.all()
+    sort_names = media_sort_names(db, rows)
+    rows.sort(key=lambda m: (m.media_type, title_sort_key(sort_names.get(m.system_id))))
     entries = [
         {
             "system_id": str(m.system_id),

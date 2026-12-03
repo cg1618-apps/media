@@ -1741,7 +1741,7 @@ two in step):
 | Order | Languages | Used for |
 | --- | --- | --- |
 | Display order | CN, EN, Romaji, Alt, JP, KR | a detail page's title, the stored search name `media.display_name`, the collection, franchise and series pages, a series on a card or in a picker, the library's franchise column, every other place that names a media entry or a group |
-| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns |
+| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns, the review queue's single-entry groups and music block, the Control Center's media entries and series without a franchise, an order's candidates and its release order's same-date tie-break, the Plan page's rewatch rows, the Future Releases and seasonal tie-breaks |
 
 - **A Comic displays in the sort order**: EN first, since Western comics are
   known by their English titles. Its stored search name is EN first too.
@@ -1756,7 +1756,10 @@ two in step):
   (`app/models/base.py`) read the model's `_name_fields` in these orders, the
   response schemas' `display_name` does the same over their own fields, and
   `sort_name_expression` is the SQL `ORDER BY` of `GET /api/collection/`,
-  `/api/franchise/` and `/api/series/`. In the browser, `getDisplayName` and
+  `/api/franchise/` and `/api/series/`. A list built from `media` rows,
+  which carry only the display name, reads each type's detail rows for the
+  sort names (`media_sort_names`); `title_sort_key` compares them ignoring
+  case. In the browser, `getDisplayName` and
   `getSortName` (`frontend/src/lib/naming.js`) are the only readers.
 - Placeholders: a nameless series reads "Unknown Series" on cards and in
   pickers; the library's franchise column reads "Unknown"; an order with no

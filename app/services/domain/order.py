@@ -32,6 +32,7 @@ from app.models import (
     Movies,
     TVShows,
 )
+from app.services.domain.display_name import title_sort_key
 from app.utils import release_date
 
 # Slug -> model. Slugs mirror frontend/src/config/mediaRegistry.js and the
@@ -356,6 +357,9 @@ def list_candidate_entries(
                     # API response by the response model.
                     "release_key": release_sort_key(row, media_type),
                     "display_name": row.display_name,
+                    # The title sort's name (the sort order), for the two
+                    # sorts below; not part of OrderCandidate.
+                    "sort_name": row.sort_name,
                     # Human-readable, at whatever precision the entry stores.
                     "release_display": release_display(row, media_type),
                     # Like release_key: carried for build_release_items, not
@@ -379,7 +383,7 @@ def list_candidate_entries(
                 }
             )
 
-    candidates.sort(key=lambda c: (c["media_type"], (c["display_name"] or "")))
+    candidates.sort(key=lambda c: (c["media_type"], title_sort_key(c["sort_name"])))
     return candidates
 
 
@@ -435,7 +439,7 @@ def build_release_items(
 
     # Sorted on the key list_candidate_entries already computed - no second
     # pass over the media tables.
-    candidates.sort(key=lambda c: (c["release_key"], c["display_name"] or ""))
+    candidates.sort(key=lambda c: (c["release_key"], title_sort_key(c["sort_name"])))
 
     items = []
     for index, c in enumerate(candidates, start=1):

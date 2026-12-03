@@ -144,3 +144,18 @@ def test_a_non_music_section_is_ignored(db_session, owner_user, reviewer):
 
 def test_needs_manage_pipelines(user_client):
     assert user_client.get("/api/data-control/check/music").status_code in (401, 403)
+
+
+def test_anime_are_listed_by_sort_name(db_session, owner_user, reviewer):
+    """EN leads the sort order: "Alpha" (shown as 甲) before "Beta" (shown as
+    乙), though 乙 sorts before 甲 by the name shown."""
+    c, me = reviewer
+    for cn, en in (("乙", "Beta"), ("甲", "Alpha")):
+        anime = models.Anime(system_id=uuid.uuid4(), anime_name_cn=cn, anime_name_en=en)
+        db_session.add(anime)
+        db_session.flush()
+        _note(db_session, owner_user, anime, "music_status", me, "Need", kind="op")
+
+    rows = [r for r in _fetch(c) if r["display_name"] in ("甲", "乙")]
+
+    assert [r["display_name"] for r in rows] == ["甲", "乙"]

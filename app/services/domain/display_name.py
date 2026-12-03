@@ -68,3 +68,30 @@ def compute_display_name(entry) -> str:
     if not name:
         raise ValueError(f"{type(entry).__name__} has no name in any of {fields}")
     return name
+
+
+def title_sort_key(name) -> str:
+    """The key a list sorts a sort name by: case-insensitive, so Latin
+    titles, which lead the sort order, come before CJK ones."""
+    return (name or "").casefold()
+
+
+def media_sort_names(db, media_rows) -> dict:
+    """
+    {system_id: sort name} for `media` rows - the supertable carries only the
+    display name, so each type's detail rows are read for their names (one
+    query per type present).
+    """
+    # Imported here: app.utils.media_resolver imports app.models, which
+    # loads this package's modules while it initialises.
+    from app.utils.media_resolver import MEDIA_TABLES
+
+    ids_by_type: dict = {}
+    for row in media_rows:
+        ids_by_type.setdefault(row.media_type, []).append(row.system_id)
+    names = {}
+    for media_type, ids in ids_by_type.items():
+        model = MEDIA_TABLES[media_type].model
+        for entry in db.query(model).filter(model.system_id.in_(ids)):
+            names[entry.system_id] = entry.sort_name
+    return names

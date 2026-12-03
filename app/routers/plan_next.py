@@ -94,6 +94,7 @@ def _resolve(
     out.is_tier = ref.is_tier
     out.nav_path = ref.nav_path
     out.display_name = getattr(target, "display_name", None)
+    out.sort_name = getattr(target, "sort_name", None)
     out.cover_image_file = getattr(target, "cover_image_file", None)
     out.cover_image_focus = getattr(target, "cover_image_focus", None)
     out.expectation = expectations.get(row.target_id)
