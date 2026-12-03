@@ -3,7 +3,7 @@
 ## Links at the top of the Control Center
 
 - Data History, Review Queue, Clean Orphans; the last two are reached only from here
-- Decided: for now every check gets its own Control Center button, so the full set is visible; which also run from Calculate All, a save or another trigger is settled later
+- For now every check gets its own Control Center button, so the full set is visible; which also run from Calculate All, a save or another trigger is settled later
 
 ## Which Control Center runs fetch from external sources
 
@@ -54,8 +54,9 @@
 - Warning only → entry counted filled, warning kept in Details
 - Log row status: Success; Partial (some failed); Failed (every tried entry failed, or a crash); Aborted (page left or Force Stop)
 - Fill writes only into blank fields, except MAL rating / rank and AniList scores: overwritten whenever the source has a value (tab A decided: blank only)
-- A date short of a day counts as blank: Fill picks the media entry, except a year-only Comic or Book date (Comic Vine and Open Library give only a year) and a date marked "No day" (R3); every source's date write (Tenrai, TMDB, IGDB, DLsite, Comic Vine, Open Library) replaces a partial date only with a fuller one that agrees on the parts already stored, never a less complete one; a partial TW date may be completed from the JP date where TW takes JP (anime TW from MAL's JP date, Book TW from Open Library's JP copy) (decided)
+- A date short of a day counts as blank: Fill picks the media entry, except a year-only Comic or Book date (Comic Vine and Open Library give only a year) and a date marked "No day" (R3); every source's date write (Tenrai, TMDB, IGDB, DLsite, Comic Vine, Open Library) replaces a partial date only with a fuller one that agrees on the parts already stored, never a less complete one; a partial TW date may be completed from the JP date where TW takes JP (anime TW from MAL's JP date, Book TW from Open Library's JP copy)
 - Pause between entries: 1 s for MAL types and Comic; 0.5 s for Game, H-Game; none for TMDB types
+- Genres (Genre Main, Genre Sub, Label; Game: Game Genre, Game Theme, Game Mode, Game Platform, Label not counted): a media entry is picked only when all those fields are empty and it has no source values; at the start of each run, a media entry with no pending source value loses all its source values; one whose source returns nothing or only blocked values is picked again each run
 - Decided: Fill keeps its own per-type rule for what is incomplete (table below); never mixed with the completeness tier (R3)
 
 ## Replace: bulk re-fetch of every linked entry, one type
@@ -271,8 +272,8 @@
     2. Saves the value (R6)
     3. Green toast "Current Season successfully updated!"
 - Not logged
-- Decided: the box shows the current season and two buttons
-    - Next: sets the season after the stored one (WIN → SPR → SUM → FAL → WIN of the next year)
+- The box shows the current season and two buttons
+    - Next: sets the season after the stored one (WIN → SPR → SUM → FAL → WIN of the next year); none stored → the season after today's
     - Set manually: a pop-up with today's form (season + year pickers, Set)
 
 ## Game price checks
@@ -441,6 +442,5 @@
 33. **Deletes without confirm**: x on a log row or a deleted record — rec: confirm, as Clear Old
 34. **Data History partial and viewer-scoped**: Movie, TV Show, Cartoon, Manga, Game, gated types and entities never appear; the admin sees it empty — rec: one server list of recent adds and edits across every type, not filtered by mode
 35. **Docs out of date** (Where the repository docs disagree with the code, above) — rec: fix with the next change to each page
-36. **Fill picks a media entry for its genres by its source values, not by the field**: a media entry with no recorded values is fetched; recorded values are kept for good — decided: check the fields source values fill first (Game: Game Genre, Game Theme, Game Mode, Game Platform; Label not counted), source values only when they are all empty; at the start of each Fill run, clear all of a media entry's source values once none is pending; accepted: a media entry whose source returns nothing or only blocked values is fetched again on each Fill; a later remap or unblock reaches cleared media entries only through Replace
 
 Corrected from the inventory: a source failure now fails the entry in Fill / Replace and is a yellow warning on Autofill; AniDB and E-Hentai removed (#579), so Hentai and H-Comic fill from MAL alone; Book Replace and Autofill use Open Library when there is no MAL link; Comic's spent budget is a warning, not a refusal; an after-sync error is not rolled back; the installation owner falls back to the first active member account; Fill Comic's row is logged (only the budget-skipped entries are not); a failed Calculate step keeps the types it already committed; the cover download skips H-Comic and Hentai without a MAL id (E-Hentai and AniDB are gone); Sync Cast and Sync Display Names log on success and failure; the Sync Cast doc items already match the code

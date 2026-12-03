@@ -73,7 +73,7 @@
 
 - Current season: admin-set, else the calendar's [FB]
 - Pressing Set saves "\<CODE\> \<YEAR\>" (e.g. "WIN 2027")
-- Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year) and Set manually (pop-up with the season and year form) (P3)
+- Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year; none stored → the season after today's) and Set manually (pop-up with the season and year form) (P3)
 - Server accepts only WIN / SPR / SUM / FAL + a 4-digit year; each change logged
 - Read by everyone; the Plan page's future releases (P4) leaves out anime of earlier seasons
 

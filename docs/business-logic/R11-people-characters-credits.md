@@ -86,12 +86,12 @@
 - Notes: every Remark, Resources and personal note moves, appended after the survivor's
 - Ratings, per account
     - Account rated only the loser → moves to the survivor
-    - Account rated both → survivor's row kept whole; the loser's row dropped, even a field the survivor's leaves empty; the merge dialog says so (decided)
-- Same credit, voice or relation on both → survivor's kept, the loser's remark dropped (decided)
-- One-per-media-entry sets (book units, game choice graph, Needs Work): both have one → survivor's kept, loser's dropped; the merge dialog says so (decided)
+    - Account rated both → survivor's row kept whole; the loser's row dropped, even a field the survivor's leaves empty; the merge dialog says so
+- Same credit, voice or relation on both → survivor's kept, the loser's remark dropped
+- One-per-media-entry sets (book units, game choice graph, Needs Work): both have one → survivor's kept, loser's dropped; the merge dialog says so
 - Loser's files and attachments: removed unless something else still uses them (R4)
-- Franchise merge: one of the loser's series named like one of the survivor's → refused (422), the clashing pairs listed; merge those series first (decided)
-- Series merge: a loser's name that would equal another series' in the franchise is not filled (decided; series names, R2)
+- Franchise merge: one of the loser's series named like one of the survivor's → refused (422), the clashing pairs listed; merge those series first
+- Series merge: a loser's name that would equal another series' in the franchise is not filled (series names, R2)
 
 | Record | Also moved from the loser |
 | --- | --- |
