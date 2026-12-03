@@ -90,6 +90,8 @@
 - Same credit, voice or relation on both → survivor's kept, the loser's remark dropped (decided)
 - One-per-media-entry sets (book units, game choice graph, Needs Work): both have one → survivor's kept, loser's dropped; the merge dialog says so (decided)
 - Loser's files and attachments: removed unless something else still uses them (R4)
+- Franchise merge: one of the loser's series named like one of the survivor's → refused (422), the clashing pairs listed; merge those series first (decided)
+- Series merge: a loser's name that would equal another series' in the franchise is not filled (decided; series names, R2)
 
 | Record | Also moved from the loser |
 | --- | --- |
@@ -98,7 +100,7 @@
 | Studio | Credits; related companies; affiliations |
 | Publisher | Credits; media types it is offered on (union); related companies |
 | Media entry (same type) | Credits, tags, cast, sources, source values, labels, relations, images, quotes, memes, game copies, DLC links, order and plan-next places, highlight orders, order skips (decided) |
-| Collection, franchise, series | Its children (franchises, series, media entries), labels, related records, images, memes, orders, Needs Work, plan-next rows, order follows (a moved order drops its default or most-recommended flag when the survivor already has one); franchise types: union of both; a franchise only into one of the same family (R1); a series only within one franchise (decided) |
+| Collection, franchise, series | Its children (franchises, series, media entries), labels, related records, images, memes, orders, Needs Work, plan-next rows, order follows (a moved order drops its default or most-recommended flag when the survivor already has one); franchise types: union of both, within the 12 types; a franchise only into one of the same family (R1); a series only within one franchise (decided) |
 
 ## Found while checking
 
