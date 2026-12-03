@@ -24,6 +24,7 @@ REVISION = ROOT / "alembic" / "versions" / "a1l2iasetup3_alias_setup.py"
 
 EVERY = ["anime", "anime-movie", "movie", "tv-show", "cartoon", "manga", "book"]
 EVERY_SORTED = tuple(sorted(EVERY))
+NINE = EVERY + ["comic", "game"]
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +75,10 @@ def _all_aliases(db, option):
     }
 
 
+def _scopes(db, category, value):
+    return sorted(s.scope for s in _option_named(db, category, value).scopes)
+
+
 def _counts(db):
     return {
         "options": db.query(models.SystemOption).count(),
@@ -86,10 +91,12 @@ def _counts(db):
 
 @pytest.fixture
 def library(db_session):
-    """Two existing options, one scoped to anime, and four media entries that
-    recorded reviewed values, a pending one and a blocked one."""
+    """Existing options - one scoped narrower than the review, one scoped
+    where the review says All - and media entries that recorded reviewed
+    values, a pending one and a blocked one."""
     action = _option(db_session, "Genre Main", "動作", scopes=["anime"])
     comedy = _option(db_session, "Genre Main", "喜劇")
+    _option(db_session, "Genre Sub", "百合", scopes=["anime", "manga"])
     anime = _entry(db_session, models.Anime, anime_name_en="Frieren", mal_id=1)
     movie = _entry(db_session, models.Movies, movie_name_en="Heat", imdb_id="tt1")
     manga = _entry(db_session, models.Manga, manga_name_en="Berserk", mal_id=2)
@@ -119,12 +126,12 @@ def test_it_creates_the_new_options_scoped_to_their_types(db_session, revision, 
 
 
 def test_it_skips_an_existing_option_this_database_lacks(db_session, revision, library):
-    """冒險 is named as existing; with no such option here it is reported
+    """冒險 is named as existing; with no such option here it is reported,
     and nothing is created for it. The mirror is 動作, which exists and is
     aliased."""
     report = _run(db_session, revision)
     assert _option_named(db_session, "Genre Main", "冒險") is None
-    assert "SKIP  Genre Main 冒險: no such option here; its aliases are not added" in report
+    assert "SKIP  Genre Main 冒險: no such option here; its aliases and scope are not set" in report
     assert ("Action", EVERY_SORTED) in _all_aliases(db_session, library["action"])
 
 
@@ -146,10 +153,88 @@ def test_it_tags_what_the_aliases_reach_with_their_provenance(db_session, revisi
     assert all(t.alias_id is not None for t in tags)
 
 
-def test_a_scoped_option_gains_the_tagged_types(db_session, revision, library):
-    _run(db_session, revision)
-    scopes = {s.scope for s in library["action"].scopes}
-    assert scopes == {"anime", "movie"}
+def test_every_alias_falls_inside_its_options_review_scope(revision):
+    """Tags land only on an alias's types, so with each inside the review's
+    scope a tagged media entry's type is always one its option is offered on."""
+    scopes = {(c, o): s for c, o, s in revision.review_scopes()}
+    for category, option, _new, _values, types in revision.ALIASES:
+        scope = scopes[(category, option)]
+        assert not scope or set(types) <= set(scope), (category, option)
+
+
+def test_it_rewrites_an_existing_scope_to_the_reviews(db_session, revision, library):
+    """動作 is scoped to anime alone; the review says Same as Usage."""
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Genre Main", "動作") == sorted(EVERY)
+    assert (
+        "SCOPE Genre Main 動作: anime -> " + ", ".join(EVERY)
+    ) in report
+
+
+def test_a_review_scope_of_all_clears_the_scope(db_session, revision, library):
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Genre Sub", "百合") == []
+    assert "SCOPE Genre Sub 百合: anime, manga -> all types" in report
+
+
+def test_scope_rows_without_an_alias_are_rewritten_too(db_session, revision, library):
+    """樂團 (Genre Main) and 3D動畫 have a Scope and no Used on; 輕微色情's
+    Scope is wider than its Used on; NSFW has no alias at all."""
+    _option(db_session, "Genre Main", "樂團", scopes=["anime", "movie"])
+    _option(db_session, "Label", "3D動畫")
+    _option(db_session, "Label", "輕微色情", scopes=["anime"])
+    _option(db_session, "Label", "NSFW")
+    _option(db_session, "Label", "冷門神作", scopes=["anime"])
+    db_session.commit()
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Genre Main", "樂團") == ["anime"]
+    assert _scopes(db_session, "Label", "3D動畫") == ["anime"]
+    assert _scopes(db_session, "Label", "輕微色情") == sorted(NINE)
+    assert _scopes(db_session, "Label", "NSFW") == sorted(NINE)
+    assert _scopes(db_session, "Label", "冷門神作") == ["anime", "anime-movie"]
+    assert "SCOPE Label 3D動畫: all types -> anime" in report
+
+
+def test_a_scope_already_as_reviewed_is_left_and_not_reported(db_session, revision, library):
+    """原創's review scope is Anime, Anime Movie; the mirror is 動作 above."""
+    _option(db_session, "Label", "原創", scopes=["anime-movie", "anime"])
+    db_session.commit()
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Label", "原創") == ["anime", "anime-movie"]
+    assert not any("原創" in line for line in report)
+
+
+def test_a_reviewed_option_this_database_lacks_is_skipped_for_its_scope(
+    db_session, revision, library
+):
+    """超級英雄 has a scope and no alias, and is not one the review creates."""
+    report = _run(db_session, revision)
+    assert _option_named(db_session, "Genre Sub", "超級英雄") is None
+    assert "SKIP  Genre Sub 超級英雄: no such option here; its scope is not set" in report
+
+
+def test_space_and_family_are_created_when_missing(db_session, revision, library):
+    report = _run(db_session, revision)
+    assert _scopes(db_session, "Genre Main", "太空") == ["anime", "movie"]
+    assert _scopes(db_session, "Genre Sub", "家庭") == ["cartoon", "movie", "tv-show"]
+    assert "CREATE option Genre Main 太空, offered on anime, movie" in report
+    space = _option_named(db_session, "Genre Main", "太空")
+    assert _all_aliases(db_session, space) == {("Space", ("anime", "movie"))}
+
+
+def test_space_and_family_already_held_only_gain_their_aliases(
+    db_session, revision, library
+):
+    space = _option(db_session, "Genre Main", "太空", scopes=["anime", "movie"])
+    family = _option(db_session, "Genre Sub", "家庭", scopes=["movie", "tv-show", "cartoon"])
+    db_session.commit()
+    report = _run(db_session, revision)
+    assert not any(line.startswith("CREATE") and ("太空" in line or "家庭" in line) for line in report)
+    assert db_session.query(models.SystemOption).filter_by(value="太空").count() == 1
+    assert _all_aliases(db_session, space) == {("Space", ("anime", "movie"))}
+    assert _all_aliases(db_session, family) == {
+        ("Family", ("cartoon", "movie", "tv-show"))
+    }
 
 
 def test_it_blocks_the_block_rows_on_their_types(db_session, revision, library):
@@ -213,15 +298,26 @@ def test_running_it_twice_changes_nothing_the_second_time(db_session, revision, 
     assert any(line.startswith("CREATE") for line in first)
     before = _counts(db_session)
     blocks_before = alias_review.blocked_rows(db_session)
+    assert any(line.startswith("SCOPE") for line in first)
+    scopes_before = sorted(
+        (str(s.option_id), s.scope) for s in db_session.query(models.SystemOptionScope)
+    )
     second = _run(db_session, revision)
     assert [line for line in second if not line.startswith("SKIP")] == []
+    assert sorted(
+        (str(s.option_id), s.scope) for s in db_session.query(models.SystemOptionScope)
+    ) == scopes_before
     assert _counts(db_session) == before
     assert alias_review.blocked_rows(db_session) == blocks_before
 
 
-def test_the_ambiguous_review_row_is_reported_not_applied(db_session, revision, library):
+def test_iyashikei_maps_to_the_one_healing_option(db_session, revision, library):
+    """溫馨 / 療癒 is one Genre Sub option, the slash part of its name."""
     healing = _option(db_session, "Genre Sub", "溫馨 / 療癒")
+    _record(db_session, library["anime"], "anime", "mal", {"theme": ["Iyashikei"]})
     db_session.commit()
     report = _run(db_session, revision)
-    assert any("Iyashikei" in line and line.startswith("SKIP") for line in report)
-    assert _all_aliases(db_session, healing) == set()
+    assert _all_aliases(db_session, healing) == {("Iyashikei", ("anime", "manga"))}
+    assert tag_values(db_session, library["anime"].system_id, "genre_sub") == ["溫馨 / 療癒"]
+    assert _scopes(db_session, "Genre Sub", "溫馨 / 療癒") == ["anime", "manga"]
+    assert not any("Iyashikei" in line and line.startswith("SKIP") for line in report)

@@ -1032,12 +1032,19 @@ The types are the ungated types with a field of the category, so they follow
 
 The MAL and TMDB aliases come from the owner's review of the values Fill
 recorded. Revision `a1l2iasetup3` applies that review as data: it creates the
-options the review adds (scoped to the types each is used on), aliases each
-reviewed value to its option with source All limited to those types, tags the
-media entries that recorded the value as the review page's Map does, and
-blocks the values the review blocks, with source All. It is idempotent, skips
-an option the review names as existing that a database does not hold, leaves
-pending values and the game categories alone, and is irreversible.
+options the review adds, and 太空 (Genre Main) and 家庭 (Genre Sub) when a
+database lacks them; aliases each reviewed value to its option with source
+All limited to the types the option is used on (Iyashikei to the one Genre
+Sub option `溫馨 / 療癒`, the slash part of its name); tags the media entries
+that recorded the value as the review page's Map does; sets the scope of
+every option the review lists, aliased or not, to the review's - "Same as
+Usage" is the types it is used on, "All" is no scope rows - replacing the
+scope it had; and blocks the values the review blocks, with source All. Every
+alias's types fall inside its option's review scope, so a tagged media entry's
+type is always one the option is offered on. It is idempotent, skips (and
+logs) any other listed option a database does not hold, with its aliases and
+scope, leaves pending values and the game categories alone, and is
+irreversible.
 `scripts/alias_setup_dry_run.py` prints what it would do to a database at its
 parent revision, inside a transaction it rolls back. Every later value arrives
 as pending once Fill has recorded it. The IGDB aliases

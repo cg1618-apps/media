@@ -3,27 +3,31 @@
 The owner's alias review of the MAL and TMDB genres and themes production
 has recorded, applied in one pass:
 
-- the options the review creates are created in their category, scoped to
-  the media types they are used on, after the category's last value;
+- the options the review creates are created in their category, scoped as
+  the review scopes them, after the category's last value. 太空 and 家庭 are
+  created only when missing; when present they only gain their aliases;
 - every reviewed alias is added with source All, limited to the media types
   the option is used on. A value the review maps to two options is aliased
   to each;
 - every media entry that recorded an aliased value is tagged with the option,
   as the Alias Review page's Map tags it: beside what the field holds,
-  recording the alias, and an option whose scope names other types gains the
-  tagged media entry's type;
+  recording the alias;
+- every option the review lists - aliased or not - has its scope rewritten
+  to the review's: "Same as Usage" is the types it is used on, "All" is no
+  scope rows. Every alias's types fall inside its option's review scope, so
+  a tagged media entry's type is always one the option is offered on;
 - the values the review blocks are blocked, with source All, on the media
   types it names.
 
 Values the review left pending are not touched, and nor are the four game
 categories, whose IGDB aliases are already set.
 
-Idempotent: an option, alias, alias type, tag, scope or block type that is
-already there is left as it is and nothing is added twice. An option the
-review names as existing but that this database does not hold is skipped,
-with its aliases, and logged; so is the review row the vocabulary could not
-settle (see SKIPPED). `scripts/alias_setup_dry_run.py` lists what this would
-do to a database without writing anything.
+Idempotent: an option, alias, alias type, tag or block type that is already
+there is left as it is and nothing is added twice, and a scope already as
+the review has it is not rewritten. An option the review names as existing
+but that this database does not hold is skipped, with its aliases and its
+scope, and logged. `scripts/alias_setup_dry_run.py` lists what this would do
+to a database without writing anything.
 
 Irreversible. What this adds cannot be told from what the database already
 held - an option, an alias or a tag may have existed before it ran - so a
@@ -72,9 +76,14 @@ _A_AM_M = ("anime", "anime-movie", "manga")
 _A_AM_M_B = ("anime", "anime-movie", "manga", "book")
 _A_M = ("anime", "manga")
 _A_M_B = ("anime", "manga", "book")
+_NINE = _EVERY + ("comic", "game")
 
-# (category, option, created here, the source values aliased to it, the media
-# types it is used on), in the review's order.
+# The order a report lists media types in.
+TYPE_ORDER = _NINE + GATED
+
+# (category, option, created when missing, the source values aliased to it,
+# the media types it is used on), in the review's order. The review's (new)
+# options are created when missing, and so are 太空 and 家庭.
 ALIASES: tuple[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Genre Main", "冒險", False, ("Action & Adventure", "Adventure"), _EVERY),
     ("Genre Main", "動作", False, ("Action", "Action & Adventure"), _EVERY),
@@ -94,7 +103,7 @@ ALIASES: tuple[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Genre Main", "懸疑", False, ("Suspense",), _A_AM_M_B),
     ("Genre Main", "異世界", False, ("Isekai",), _A_AM_M_B),
     ("Genre Main", "超能力", False, ("Super Power",), _A_AM_M_B),
-    ("Genre Main", "太空", False, ("Space",), ("anime", "movie")),
+    ("Genre Main", "太空", True, ("Space",), ("anime", "movie")),
     ("Genre Main", "偵探", False, ("Detective",), _A_M),
     ("Genre Main", "美食", False, ("Gourmet",), _A_M),
     ("Genre Main", "日常", False, ("Slice of Life",), _A_M_B),
@@ -113,6 +122,7 @@ ALIASES: tuple[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Genre Sub", "不良少年", True, ("Delinquents",), _A_M),
     ("Genre Sub", "武士", True, ("Samurai",), _A_M),
     ("Genre Sub", "武術", True, ("Martial Arts",), _A_M),
+    ("Genre Sub", "溫馨 / 療癒", False, ("Iyashikei",), _A_M),
     ("Genre Sub", "生存", False, ("Survival",), _A_M),
     ("Genre Sub", "職場", True, ("Workplace",), _A_M),
     ("Genre Sub", "萌妹", False, ("CGDCT",), _A_M),
@@ -124,7 +134,7 @@ ALIASES: tuple[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Genre Sub", "遊戲", False, ("Video Game",), _A_M_B),
     ("Genre Sub", "政治", False, ("War & Politics",), ("anime", "tv-show")),
     ("Genre Sub", "戰爭", True, ("War", "War & Politics"), ("movie", "tv-show")),
-    ("Genre Sub", "家庭", False, ("Family",), ("movie", "tv-show", "cartoon")),
+    ("Genre Sub", "家庭", True, ("Family",), ("movie", "tv-show", "cartoon")),
     ("Genre Sub", "惡役千金", True, ("Villainess",), ("anime",)),
     ("Genre Sub", "比賽", True, ("Racing",), ("anime",)),
     ("Genre Sub", "逆後宮", True, ("Reverse Harem",), ("anime",)),
@@ -155,15 +165,59 @@ BLOCKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Crossdressing", ("anime",)),
 )
 
-# Review rows this revision does not apply, with why.
-SKIPPED: tuple[tuple[str, str], ...] = (
-    (
-        "Genre Sub: Iyashikei -> 溫馨 / 療癒",
-        "ambiguous - the review reads the cell as two options, 溫馨 and 療癒, "
-        "while the vocabulary it was drawn from holds one value spelled "
-        "'溫馨 / 療癒'; not applied, left for the owner",
+# The aliased options whose review scope is not their Used on ("Same as
+# Usage"): () is "All", no scope rows.
+SCOPE_OVERRIDES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("Genre Sub", "百合"): (),
+    ("Label", "輕微色情"): _NINE,
+    ("Label", "擦邊肉番"): _NINE,
+}
+
+# (category, option, scope) for the review's rows with no alias, in its order.
+SCOPE_ONLY: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    *(("Genre Main", o, ("anime",)) for o in ("悲傷", "校園", "校園戀愛喜劇", "百合", "色情", "黑暗", "樂團")),
+    ("Genre Sub", "超級英雄", ("movie", "tv-show")),
+    *(
+        ("Genre Sub", o, ("anime",))
+        for o in ("中古奇幻", "勵志", "悠閒", "感人", "樂團", "熱血", "純愛", "青春", "黨爭")
     ),
+    ("Genre Sub", "輕百合", ()),
+    ("Genre Sub", "黑色幽默", ("tv-show",)),
+    ("Label", "NSFW", _NINE),
+    *(
+        ("Label", o, ("anime",))
+        for o in ("4:3比例", "中國動畫", "吃飯不宜觀看", "完結篇", "很多福利", "有創意", "韓國原作")
+    ),
+    ("Label", "原創", ("anime", "anime-movie")),
+    ("Label", "戰鬥", ("anime", "anime-movie")),
+    ("Label", "真人版", ("movie",)),
+    ("Label", "LGBTQ", ("tv-show",)),
+    ("Label", "有生之年", ("manga",)),
+    *(("Label", o, ("game",)) for o in ("3A", "GOTY", "indie", "台灣製作", "多結局")),
+    *(
+        ("Label", o, ("anime",))
+        for o in ("3D動畫", "前情提要", "小劇場", "打破第4道牆", "會跳OP", "有無修版", "泡麵番", "腦洞大開", "電波")
+    ),
+    *(("Label", o, ("anime", "anime-movie")) for o in ("冷門神作", "意識流", "碎片化敘事", "非常規美術")),
 )
+
+
+def review_scopes() -> list[tuple[str, str, tuple[str, ...]]]:
+    """(category, option, scope) for every option the review lists, aliased
+    ones first; an empty scope is "All"."""
+    aliased = [
+        (category, option, SCOPE_OVERRIDES.get((category, option), types))
+        for category, option, _new, _values, types in ALIASES
+    ]
+    return aliased + list(SCOPE_ONLY)
+
+
+def _ordered(types) -> list[str]:
+    return sorted(types, key=lambda t: (TYPE_ORDER.index(t) if t in TYPE_ORDER else len(TYPE_ORDER), t))
+
+
+def _types_label(types) -> str:
+    return ", ".join(_ordered(types)) if types else "all types"
 
 
 def _norm(column: str) -> str:
@@ -186,6 +240,7 @@ _SCOPES = sa.text("SELECT scope FROM system_option_scope WHERE option_id = :opti
 _INSERT_SCOPE = sa.text(
     "INSERT INTO system_option_scope (option_id, scope) VALUES (:option_id, :scope)"
 )
+_DELETE_SCOPES = sa.text("DELETE FROM system_option_scope WHERE option_id = :option_id")
 _FIND_ALIAS = sa.text(
     f"SELECT id FROM system_option_alias WHERE option_id = :option_id "
     f"AND source = '{ALL}' AND {_norm('value')} = lower(btrim(:value))"
@@ -274,21 +329,38 @@ _INSERT_TAG = sa.text(
 _DISPLAY_NAME = sa.text("SELECT display_name FROM media WHERE system_id = :media_id")
 
 
-def _ensure_option(bind, category, value, created_here, types, report) -> object:
+def _ensure_option(bind, category, value, create, scope, report) -> object:
     option_id = bind.execute(_FIND_OPTION, {"category": category, "value": value}).scalar()
     if option_id is not None:
         return option_id
-    if not created_here:
-        report.append(f"SKIP  {category} {value}: no such option here; its aliases are not added")
+    if not create:
+        report.append(
+            f"SKIP  {category} {value}: no such option here; "
+            f"its aliases and scope are not set"
+        )
         return None
     sort_order = bind.execute(_NEXT_SORT, {"category": category}).scalar()
     option_id = bind.execute(
         _INSERT_OPTION, {"category": category, "value": value, "sort_order": sort_order}
     ).scalar()
-    for scope in types:
-        bind.execute(_INSERT_SCOPE, {"option_id": option_id, "scope": scope})
-    report.append(f"CREATE option {category} {value}, offered on {', '.join(types)}")
+    for media_type in scope:
+        bind.execute(_INSERT_SCOPE, {"option_id": option_id, "scope": media_type})
+    report.append(f"CREATE option {category} {value}, offered on {_types_label(scope)}")
     return option_id
+
+
+def _rewrite_scope(bind, category, option, option_id, scope, report) -> None:
+    """Set the option's scope rows to exactly `scope`; a scope already so is
+    left untouched."""
+    have = [r[0] for r in bind.execute(_SCOPES, {"option_id": option_id})]
+    if set(have) == set(scope):
+        return
+    bind.execute(_DELETE_SCOPES, {"option_id": option_id})
+    for media_type in scope:
+        bind.execute(_INSERT_SCOPE, {"option_id": option_id, "scope": media_type})
+    report.append(
+        f"SCOPE {category} {option}: {_types_label(have)} -> {_types_label(scope)}"
+    )
 
 
 def _ensure_alias(bind, category, option, option_id, value, types, report):
@@ -327,20 +399,14 @@ def _ensure_alias(bind, category, option, option_id, value, types, report):
 
 
 def _tag(bind, category, option, option_id, alias_id, value, types, report) -> None:
-    """Tag what the alias reaches, and widen a scoped option to the tagged
-    types - _map's work on the review page."""
+    """Tag what the alias reaches - _map's work on the review page. The
+    option's scope is the review's, set by _rewrite_scope, and covers every
+    type the alias does, so nothing here widens it."""
     field = FIELDS[category]
     targets = bind.execute(
         _TARGETS,
         {"value": value, "kinds": list(KINDS), "types": list(types), "gated": list(GATED)},
     ).all()
-    scopes = [r[0] for r in bind.execute(_SCOPES, {"option_id": option_id})]
-    if scopes:
-        for media_type in dict.fromkeys(t for _m, t in targets):
-            if media_type not in scopes:
-                bind.execute(_INSERT_SCOPE, {"option_id": option_id, "scope": media_type})
-                scopes.append(media_type)
-                report.append(f"SCOPE {category} {option} also offered on {media_type}")
     for media_id, media_type in targets:
         params = {"media_id": media_id, "field": field, "option_id": option_id}
         if bind.execute(_TAGGED, params).first() is not None:
@@ -377,25 +443,35 @@ def _ensure_block(bind, value, types, report) -> None:
 def apply_alias_setup(bind) -> list[str]:
     """
     Apply the review to the database behind `bind` and return one line per
-    thing it created, aliased, widened, tagged, blocked or skipped. A second
-    run on the same database returns only the SKIP lines.
+    thing it created, aliased, widened, tagged, rescoped, blocked or
+    skipped. A second run on the same database returns only the SKIP lines.
 
     Split out so the tests and scripts/alias_setup_dry_run.py run the SHIPPED
     statements: the dry run calls this in a transaction it rolls back.
     """
     report: list[str] = []
-    for category, option, created_here, values, types in ALIASES:
-        option_id = _ensure_option(bind, category, option, created_here, types, report)
+    scopes = {(c, o): scope for c, o, scope in review_scopes()}
+    aliased = set()
+    for category, option, create, values, types in ALIASES:
+        aliased.add((category, option))
+        scope = scopes[(category, option)]
+        option_id = _ensure_option(bind, category, option, create, scope, report)
         if option_id is None:
             continue
         for value in values:
             alias_id = _ensure_alias(bind, category, option, option_id, value, types, report)
             if alias_id is not None:
                 _tag(bind, category, option, option_id, alias_id, value, types, report)
+    for category, option, scope in review_scopes():
+        option_id = bind.execute(_FIND_OPTION, {"category": category, "value": option}).scalar()
+        if option_id is not None:
+            _rewrite_scope(bind, category, option, option_id, scope, report)
+        elif (category, option) not in aliased:
+            report.append(
+                f"SKIP  {category} {option}: no such option here; its scope is not set"
+            )
     for value, types in BLOCKS:
         _ensure_block(bind, value, types, report)
-    for row, reason in SKIPPED:
-        report.append(f"SKIP  {row}: {reason}")
     return report
 
 
