@@ -2421,8 +2421,9 @@ The one place a relation feeds a column's served value: a JP h-comic with
 serves `animation_status` `Animated` if any of those hentai has
 `airing_status` `Airing` or `Finished Airing`, otherwise `Announced`, with
 `animation_status_source = "derived"`. With none it serves the stored
-hand-set value (`"manual"`). The reverse direction and other kinds do not
-count. Derived at read time, one query per page
+hand-set value (`"manual"`), as does an h-comic with no region or a region
+off the list (older data, Pull): only JP derives it. The reverse direction
+and other kinds do not count. Derived at read time, one query per page
 (`derived_animation_statuses`), and never written: the column keeps the
 hand-set value, so removing the relation restores it. While derived, a write
 of the derived or stored value changes nothing and any other value is 422

@@ -278,8 +278,10 @@ def attach_animation_status(db: Session, owner_type: str, entries) -> None:
     value in. Writing the column instead would flush the derived value over
     the hand-set one on the next autoflush.
 
-    A KR entry has no animation status at all (REGION_CLEARS), so it is
-    neither derived nor manual.
+    Only a JP entry derives it. A KR entry has no animation status at all
+    (REGION_CLEARS), so it is neither derived nor manual; an entry with no
+    region, or one off the list (older data, Pull), is not derived and shows
+    the hand-set value.
     """
     if owner_type != MEDIA_TYPE:
         return
@@ -288,11 +290,12 @@ def attach_animation_status(db: Session, owner_type: str, entries) -> None:
         return
     derived = derived_animation_statuses(db, [e.system_id for e in rows])
     for entry in rows:
-        if getattr(entry, "region", None) == H_COMIC_REGION_KR:
+        region = getattr(entry, "region", None)
+        if region == H_COMIC_REGION_KR:
             entry.animation_status_derived = None
             entry.animation_status_source = None
             continue
-        value = derived.get(entry.system_id)
+        value = derived.get(entry.system_id) if region == H_COMIC_REGION_JP else None
         entry.animation_status_derived = value
         entry.animation_status_source = SOURCE_DERIVED if value else SOURCE_MANUAL
 
@@ -313,8 +316,9 @@ def write_animation_status(db: Session, entry, value, viewer=None) -> None:
     stands.
     """
     derived = None
-    # A KR entry has no animation status to derive (the hook clears it).
-    if entry.system_id is not None and getattr(entry, "region", None) != H_COMIC_REGION_KR:
+    # Only a JP entry derives it: a KR entry has none (the hook clears it),
+    # and one with no region or a region off the list keeps the hand-set one.
+    if entry.system_id is not None and getattr(entry, "region", None) == H_COMIC_REGION_JP:
         with db.no_autoflush:
             derived = derived_animation_statuses(db, [entry.system_id]).get(
                 entry.system_id

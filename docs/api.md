@@ -576,12 +576,13 @@ family is **422** - and so, the other way round, is a mainstream entry's
 an entry - `franchise_id` is on `media`, not the entry's table, so it is
 skipped - but a foreign `franchise_id` in a PATCH body is refused all the same.
 
-**Derived `animation_status`.** While the entry has `adaptation` relations
+**Derived `animation_status`.** While a JP entry has `adaptation` relations
 from hentai entries, the served `animation_status` is derived - `Animated` if
 any of those hentai is `Airing` or `Finished Airing`, otherwise `Announced` -
 and `animation_status_source` is `"derived"`; otherwise it is the stored value
-and the source is `"manual"` (`null` on KR). On `POST` / `PUT` / `PATCH` while
-derived, sending the derived or the stored value changes nothing, and any other
+and the source is `"manual"` (`null` on KR). An entry with no region, or a
+region off the list (older data, Pull), is never derived: it serves the
+stored value as `"manual"`. On `POST` / `PUT` / `PATCH` while derived, sending the derived or the stored value changes nothing, and any other
 value is **422**. See
 [entry-types.md](entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy).
 
