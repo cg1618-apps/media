@@ -651,3 +651,41 @@ describe("Control Center current season", () => {
     );
   });
 });
+
+describe("Control Center Seasonal Rows No Anime Holds", () => {
+  const SCAN = "/api/data-control/check/orphan-seasonal-rows";
+  const REMOVE = "/api/data-control/calculate/remove-orphan-seasonal-rows";
+
+  it("removes only the rows left ticked", async () => {
+    answering(SCAN, {
+      status: "success",
+      count: 2,
+      rows: [
+        { user_id: "u1", username: "kana", seasonal: "SPR 2020" },
+        { user_id: "u2", username: "mio", seasonal: "SPR 2020" },
+      ],
+    });
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) =>
+      url === REMOVE
+        ? { ok: true, json: async () => ({ status: "success", message: "Removed 1 seasonal row." }) }
+        : base(url, init),
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Seasonal Rows No Anime Holds/ }));
+    const keep = await screen.findByRole("checkbox", { name: "SPR 2020 mio" });
+    expect(screen.getByRole("checkbox", { name: "SPR 2020 kana" })).toBeChecked();
+    fireEvent.click(keep);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Selected (1)" }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Removed 1 seasonal row."),
+    );
+    const call = fetchMock.mock.calls.find(([url]) => url === REMOVE);
+    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
+    expect(JSON.parse(call[1].body)).toEqual({
+      rows: [{ user_id: "u1", seasonal: "SPR 2020" }],
+    });
+  });
+});

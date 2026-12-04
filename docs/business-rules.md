@@ -1333,6 +1333,13 @@ season the caller has no row for creates the row when the value is a
 makes next year's winter ratable (`season_some_anime_holds`). Any other value
 is a 404 and creates nothing.
 
+**Rows no anime holds are a check, not a step.** A seasonal row whose season
+no anime holds any longer, with all four counts zero and no rating, is listed
+by the Control Center's **Seasonal Rows No Anime Holds**
+(`find_orphan_seasonal_rows`) and removed only when ticked there
+(`remove_orphan_seasonal_rows`, which re-checks each row). Calculate All never
+removes a seasonal row.
+
 ---
 
 ## 7. Size groups (`size_group.py`, `plan_next.py`, `plan_next_kinds.py`)

@@ -675,6 +675,95 @@ function ListCheckModal({ title, onClose, children, footer }) {
   );
 }
 
+// Seasonal Rows No Anime Holds: each person's seasonal rows whose season no
+// anime holds, with every count zero and no rating, all ticked to start. The
+// server re-checks each ticked row and skips any that no longer qualifies.
+function seasonalRowKey(row) {
+  return `${row.user_id} ${row.seasonal}`;
+}
+
+function OrphanSeasonalRowsModal({ result, onRemove, onClose, removing }) {
+  const allKeys = result.rows.map(seasonalRowKey);
+  const [selected, setSelected] = useState(() => new Set(allKeys));
+  const allSelected =
+    allKeys.length > 0 && allKeys.every((key) => selected.has(key));
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(allKeys));
+  }
+  function toggleOne(key) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  }
+
+  return (
+    <ListCheckModal
+      title="Seasonal Rows No Anime Holds"
+      onClose={onClose}
+      footer={
+        result.count > 0 && (
+          <button
+            onClick={() =>
+              onRemove(
+                result.rows
+                  .filter((row) => selected.has(seasonalRowKey(row)))
+                  .map(({ user_id, seasonal }) => ({ user_id, seasonal })),
+              )
+            }
+            disabled={removing || selected.size === 0}
+            className="px-4 py-2 text-sm font-bold text-white bg-danger hover:opacity-90 rounded-lg transition disabled:opacity-40 flex items-center gap-2"
+          >
+            {removing && <i className="fas fa-circle-notch fa-spin"></i>}
+            {removing ? "Removing..." : `Remove Selected (${selected.size})`}
+          </button>
+        )
+      }
+    >
+      {result.count === 0 ? (
+        <AllClear message="Every seasonal row's season is held by an anime, or has counts or a rating." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-sm font-bold text-text">
+              {counted(result.count, "seasonal row", "seasonal rows")} no anime holds
+            </p>
+            <button
+              onClick={toggleAll}
+              className="text-xs text-brand hover:underline"
+            >
+              {allSelected ? "Deselect All" : "Select All"}
+            </button>
+          </div>
+          <div className="max-h-80 overflow-y-auto space-y-1">
+            {result.rows.map((row) => {
+              const key = seasonalRowKey(row);
+              return (
+                <label
+                  key={key}
+                  className="flex items-center gap-2 text-xs text-text-muted cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.has(key)}
+                    onChange={() => toggleOne(key)}
+                    aria-label={`${row.seasonal} ${row.username ?? ""}`.trim()}
+                    className="accent-brand shrink-0"
+                  />
+                  <span className="font-mono">{row.seasonal}</span>
+                  <span className="truncate text-text-faint">{row.username}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
 const SEASON_LABELS = { WIN: "Winter", SPR: "Spring", SUM: "Summer", FAL: "Fall" };
 
 // Set manually: a season and a year, saved as "<CODE> <YEAR>". Opens on the
@@ -1111,6 +1200,8 @@ export default function Admin() {
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
+  const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
+  const [orphanSeasonalRemoving, setOrphanSeasonalRemoving] = useState(false);
   const [completenessOpen, setCompletenessOpen] = useState(false);
 
   const loadSeason = useCallback(async () => {
@@ -1406,6 +1497,27 @@ export default function Admin() {
     }
   }
 
+  async function handleRemoveOrphanSeasonalRows(rows) {
+    setOrphanSeasonalRemoving(true);
+    try {
+      const res = await fetch(endpoints.dataControl.removeOrphanSeasonalRows(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ rows }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Remove failed.");
+      showToast("success", data.message);
+      setOrphanSeasonalResult(null);
+      loadLogs();
+    } catch (e) {
+      showToast("error", `Error: ${e.message}`);
+    } finally {
+      setOrphanSeasonalRemoving(false);
+    }
+  }
+
   async function runFindDuplicates() {
     setCalcLoading((prev) => ({ ...prev, duplicates: true }));
     try {
@@ -1504,6 +1616,14 @@ export default function Admin() {
         <EmptyGroupsModal
           result={emptyGroupsResult}
           onClose={() => setEmptyGroupsResult(null)}
+        />
+      )}
+      {orphanSeasonalResult && (
+        <OrphanSeasonalRowsModal
+          result={orphanSeasonalResult}
+          onRemove={handleRemoveOrphanSeasonalRows}
+          onClose={() => setOrphanSeasonalResult(null)}
+          removing={orphanSeasonalRemoving}
         />
       )}
       {coverCheckOpen && coverCheckResult && (
@@ -1934,6 +2054,24 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Empty Franchises and Series"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "orphanseasonal",
+                endpoints.dataControl.checkOrphanSeasonalRows(),
+                setOrphanSeasonalResult,
+              )
+            }
+            disabled={!!calcLoading.orphanseasonal}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-calendar-times text-lg"></i>
+            {calcLoading.orphanseasonal ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Seasonal Rows No Anime Holds"
             )}
           </button>
           {/* Media entries short of a data completeness tier, with the

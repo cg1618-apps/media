@@ -217,3 +217,69 @@ def recount_user_seasonal(db: Session, user_id) -> None:
 def season_some_anime_holds(db: Session, label: str) -> bool:
     """Whether `label` is a "<CODE> <YEAR>" some anime holds (`catalogue_seasons`)."""
     return label in catalogue_seasons(db)
+
+
+def _orphan_seasonal_query(db: Session):
+    """Seasonal rows with all four counts zero and no rating; the season
+    filter is applied in Python against catalogue_seasons."""
+    return db.query(Seasonal).filter(
+        Seasonal.entry_planned == 0,
+        Seasonal.entry_completed == 0,
+        Seasonal.entry_watching == 0,
+        Seasonal.entry_dropped == 0,
+        func.coalesce(Seasonal.my_rating, "") == "",
+    )
+
+
+def find_orphan_seasonal_rows(db: Session) -> dict:
+    """
+    The Control Center's Seasonal Rows No Anime Holds: every seasonal row
+    whose season no anime holds (`catalogue_seasons`), with all four counts
+    zero and no rating. Read-only, newest season first, then by username.
+    """
+    held = catalogue_seasons(db)
+    usernames = dict(db.query(User.id, User.username).all())
+    rows = [
+        s for s in _orphan_seasonal_query(db).all() if s.seasonal not in held
+    ]
+    rows.sort(key=lambda s: (usernames.get(s.user_id) or "").casefold())
+    rows.sort(key=lambda s: s.seasonal, reverse=True)
+    out = [
+        {
+            "user_id": str(s.user_id),
+            "username": usernames.get(s.user_id),
+            "seasonal": s.seasonal,
+        }
+        for s in rows
+    ]
+    return {"status": "success", "rows": out, "count": len(out)}
+
+
+def remove_orphan_seasonal_rows(db: Session, keys: list[tuple]) -> dict:
+    """
+    Delete the named (user_id, seasonal) rows that STILL qualify - no anime
+    holds the season, every count zero, no rating. A row that no longer
+    qualifies, or is already gone, is skipped and counted.
+    """
+    wanted = {(str(user_id), seasonal) for user_id, seasonal in keys}
+    held = catalogue_seasons(db)
+    doomed = [
+        s
+        for s in _orphan_seasonal_query(db).all()
+        if (str(s.user_id), s.seasonal) in wanted and s.seasonal not in held
+    ]
+    for s in doomed:
+        db.delete(s)
+    db.commit()
+
+    removed = len(doomed)
+    skipped = len(wanted) - removed
+    message = f"Removed {removed} seasonal row{'s' if removed != 1 else ''}."
+    if skipped:
+        message += f" Skipped {skipped} no longer unheld and empty, or already gone."
+    return {
+        "status": "success",
+        "message": message,
+        "removed_count": removed,
+        "skipped_count": skipped,
+    }
