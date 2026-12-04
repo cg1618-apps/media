@@ -3,7 +3,7 @@
 ## Code
 
 - [ ] **Which labels bring nsfw** (R9): each label in the code says whether it brings nsfw (today all five others do); the nsfw rules (added with it, removal refused, Pull and Calculate adding a missing one) read that instead of "any other label"; no change in behaviour today
-- [ ] **Gated labels only where they belong** (R9): a media entry may carry only its own type's gated label (none on the nine ungated types); people, studios, publishers none; collections, franchises, series any number; any other refused on every save
+- [ ] **Gated labels only where they belong** (R9): a media entry may carry only its own type's gated label (none on the nine ungated types); people, studios, publishers none; collections, franchises, series any number; any other refused on every save, and removed by Pull and Calculate's gated-label sync where already stored (nsfw left)
 - [ ] **Labels on studios and publishers** (R9): studios and publishers carry the six labels as people do (own label table, edit pages, nsfw added with any other label, sheet tab, merge unions the sets); a label hides the studio or publisher only, not the media entries it is credited on; rating and connection rule unchanged
 
 ## Docs
