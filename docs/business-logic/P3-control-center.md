@@ -114,7 +114,7 @@
 ## Backup: database → Google Sheet
 
 1. Refused while another Backup or a Pull runs, across every browser and the nightly job
-2. Per tab, in Pull's order (67 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
+2. Per tab, in Pull's order (66 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
 3. Overwrite the sheet tab: new rows written from the top, old rows left below them cleared
 4. Log row: Backup Success, or Failed with the error
 
@@ -127,7 +127,7 @@
 ## Pull All: Google Sheet → database, every tab
 
 1. Refused while another Pull or a Backup runs
-2. Pull every tab, in order (67 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the five label link tabs, Seasonal
+2. Pull every tab, in order (66 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the four label link tabs, Seasonal
 3. A tab Google will not return → noted, the run goes on
 4. Any other tab error → the run stops; tabs pulled before it stay restored; that tab's rows rolled back
 5. After all tabs: franchises still typed ACG (a retired type) retyped by the entries they hold; old remarks stashed during the Pull turned into Remark notes [rule → R1, R17]
@@ -386,8 +386,8 @@
 
 - Pull All button, and a one-tab picker of 20 tabs: Anime, Anime Movie, Movies, TV Shows, Cartoons, Manga, Book, Comic, Collection, Franchise, Series, Order List, Order Item, Media Relation, Quote, Meme, Note, System Options, System Configs, Seasonal
 - Game, people, studios, characters, accounts and the other tabs: pulled from the page only by Pull All
-- While a Pull runs: button spins and counts tabs (n / 67); both Pull buttons disabled
-- Push All Data = Backup, logged with trigger Manual; button counts tabs (n / 67)
+- While a Pull runs: button spins and counts tabs (n / 66); both Pull buttons disabled
+- Push All Data = Backup, logged with trigger Manual; button counts tabs (n / 66)
 
 | Outcome | Pull message | Push message |
 |---|---|---|
@@ -427,7 +427,7 @@
 - data-actions: its list of Replace after-steps stops at Book; Game, H-Comic, Hentai, H-Game missing
 - data-actions says a Quote row with no id is matched by media type + entry id + text; the code matches entry + text
 - data-actions, Clean Orphans, says "fifteen tabs"; there are 16
-- admin-pages: its "Stop" button is Force Stop; its tab counter "12/60" is n / 67
+- admin-pages: its "Stop" button is Force Stop; its tab counter "12/60" is n / 66
 
 ## Found while checking
 

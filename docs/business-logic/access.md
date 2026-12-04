@@ -214,7 +214,7 @@
     - Panels with their own permission: Pending Registrations (above); Announcement & Notes (manage.announcements)
     - H-Comic, H-Game, Hentai buttons listed only for a session that may see the type
     - Backup: needs the pipelines permission (manage.pipelines) only, not the authorization permission (admin.authz: accounts, roles, labels)
-    - Pull All without admin.authz: Users, Content Label and the five label link tabs skipped, named in Details, row stays Success
+    - Pull All without admin.authz: Users, Content Label and the four label link tabs skipped, named in Details, row stays Success
     - Review Queue: gated-type rows hidden by the browser for a session that may not see them; the server still sends them
 - External APIs page
     - Needs manage.options (admin and super)

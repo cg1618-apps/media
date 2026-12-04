@@ -194,7 +194,7 @@
 | Quote / Meme | Entry (owner); text or image | Edited inline (PATCH), deleted (Deleting other records, below) | — |
 | Studio | One name | PUT; all listed up front, searched on four names | Rating; logo |
 | Publisher | One name | PUT; scope set sent whole | Rating; logo |
-| Person | One name | PUT with every role, scope, affiliation (hidden ones kept); fills from MAL / TMDB when a fill column is blank | Rating; photo; labels last |
+| Person | One name | PUT with every role, scope, affiliation (hidden ones kept); fills from MAL / TMDB when a fill column is blank | Rating; photo |
 | Character | One name | PUT; fills from MAL when a fill column is blank; "Sync from cast" only with no unsaved changes | Rating; photo |
 | Identity | Character picked; one name | PUT; character read-only | Photo; rating |
 | Option | Category; one value | PUT value, scopes, usages, aliases (whole list); sort order, remark unchanged | Count appended / failed; form cleared only when none failed |
