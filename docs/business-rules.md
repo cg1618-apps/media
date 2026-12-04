@@ -1297,8 +1297,7 @@ Commits only if it added something.
 `sync_seasonal_counts` zeroes every seasonal's four counters and recounts from
 **that row's user's `user_media_list` rows** - statuses live there and on no
 entry table - joined through `media` to anime that have a season, a
-date, and `airing_type` in **`{TV, ONA, Movie, Special}`** (OVA, OAD, Other are
-excluded):
+date, **whatever its airing type** (OVA, OAD and Other count as TV does):
 
 | Counter           | Statuses                                              |
 | ----------------- | ----------------------------------------------------- |
@@ -1310,6 +1309,29 @@ excluded):
 `Might Watch` and `Won't Watch` are counted nowhere, and neither is an entry
 the user has no list row for at all. A `(user_id, key)` pair with no `Seasonal`
 row is skipped (run `create_missing_seasonal` first — `run_sync_anime` does).
+
+**A person's counts follow their list.** `recount_user_seasonal(db, user_id)`
+creates the rows that person is missing for the seasons the catalogue holds
+(`catalogue_seasons`), then recounts every one of their rows from their own
+list. It runs inside the write, before its commit, whenever one of their anime
+list rows changes:
+
+- `PUT /api/me/list/{media_id}` on an anime, every time;
+- an anime entry's `POST`, `PUT` and `PATCH` (`_factory._write_list`), when
+  the acting user's list row is new or its status changed;
+- an anime's `POST /complete`, when it changed the status.
+
+**An anime save does not recount on its own.** A save that changes an anime's
+season, JP date or airing type while leaving the person's status as it was
+leaves the counts as they were; Calculate's Sync (`sync_seasonal_counts`)
+brings them in line.
+
+**Rating a season creates its row.** `PATCH /api/seasonal/{seasonal}` on a
+season the caller has no row for creates the row when the value is a
+`"<CODE> <YEAR>"` some anime holds - the season year is
+[`anime_season_year`](#an-animes-season-year), so a `WIN` anime dated December
+makes next year's winter ratable (`season_some_anime_holds`). Any other value
+is a 404 and creates nothing.
 
 ---
 

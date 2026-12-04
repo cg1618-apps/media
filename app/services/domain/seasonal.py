@@ -15,7 +15,6 @@ from app.models import (
 )
 from app.utils.constants import (
     COMPLETED_WATCH_STATUSES,
-    AnimeAiringType,
     WatchStatus,
 )
 
@@ -74,13 +73,40 @@ _WATCHING_STATUSES = {
     WatchStatus.PAUSED,
 }
 _DROPPED_STATUSES = {WatchStatus.TEMP_DROPPED, WatchStatus.DROPPED}
-_SEASONAL_AIRING_TYPES = {
-    AnimeAiringType.TV,
-    AnimeAiringType.ONA,
-    AnimeAiringType.MOVIE,
-    AnimeAiringType.SPECIAL,
-}
 
+def catalogue_seasons(db: Session) -> set[str]:
+    """
+    Every "<CODE> <YEAR>" some anime holds, any airing type: its
+    release_season and its season year (`anime_season_year`).
+    """
+    year_expr = anime_season_year_expr()
+    combinations = (
+        db.query(Anime.release_season, year_expr)
+        .filter(Anime.release_season.isnot(None), Anime.release_date_jp.isnot(None))
+        .distinct()
+        .all()
+    )
+    return {f"{season} {year}" for season, year in combinations if year}
+
+
+def _add_missing_rows(db: Session, user_ids, seasons: set[str]) -> int:
+    """Adds the (user, season) rows that do not exist yet; returns how many."""
+    if not seasons or not user_ids:
+        return 0
+    existing = {
+        (row[0], row[1])
+        for row in db.query(Seasonal.user_id, Seasonal.seasonal)
+        .filter(Seasonal.user_id.in_(list(user_ids)))
+        .all()
+    }
+    added = 0
+    for user_id in user_ids:
+        for label in seasons:
+            if (user_id, label) in existing:
+                continue
+            db.add(Seasonal(user_id=user_id, seasonal=label))
+            added += 1
+    return added
 
 
 def create_missing_seasonal(db: Session) -> None:
@@ -88,70 +114,35 @@ def create_missing_seasonal(db: Session) -> None:
     Ensure every user has a row for every season the catalogue mentions.
 
     The seasons are a CATALOGUE fact - they come from anime.release_season and
-    its season year (`anime_season_year`) - but a seasonal row is a PER-USER
-    fact, so it is the cross product that has to exist. A user with nothing in
-    that season gets a row of zeroes, which is what the Seasonal page shows.
+    its season year (`anime_season_year`), any airing type - but a seasonal
+    row is a PER-USER fact, so it is the cross product that has to exist. A
+    user with nothing in that season gets a row of zeroes, which is what the
+    Seasonal page shows.
     """
-    year_expr = anime_season_year_expr()
-    unique_combinations = (
-        db.query(Anime.release_season, year_expr)
-        .filter(Anime.release_season.isnot(None), Anime.release_date_jp.isnot(None))
-        .distinct()
-        .all()
-    )
-    seasons = {f"{season} {year}" for season, year in unique_combinations}
-    if not seasons:
-        logger.info("No new seasonal entries needed to be created.")
-        return
-
+    seasons = catalogue_seasons(db)
     user_ids = [row[0] for row in db.query(User.id).all()]
-    existing = {
-        (row[0], row[1])
-        for row in db.query(Seasonal.user_id, Seasonal.seasonal).all()
-    }
-
-    new_seasonals_added = 0
-    for user_id in user_ids:
-        for seasonal_string in seasons:
-            if (user_id, seasonal_string) in existing:
-                continue
-            db.add(Seasonal(user_id=user_id, seasonal=seasonal_string))
-            new_seasonals_added += 1
-
-    if new_seasonals_added > 0:
+    added = _add_missing_rows(db, user_ids, seasons)
+    if added > 0:
         db.commit()
-        logger.info("Auto-created %s new seasonal entries.", new_seasonals_added)
+        logger.info("Auto-created %s new seasonal entries.", added)
     else:
         logger.info("No new seasonal entries needed to be created.")
 
 
-def sync_seasonal_counts(db: Session) -> None:
+def _recount(db: Session, seasonals, user_id=None) -> None:
     """
-    Recompute entry_planned / entry_completed / entry_watching / entry_dropped
-    for every seasonal row, from THAT ROW'S USER's list. Always overwrites.
-
-    Only anime whose airing_type is TV, ONA, Movie or Special count.
-    Planned  = Plan to Watch | Watch When Airs
-    Watching = Active Watching | Passive Watching | Paused
-    Dropped  = Temp Dropped | Dropped
-
-    The status comes from user_media_list, not from anime: Step 1 moved the
-    personal columns off the catalogue tables, and a per-user count cannot be
-    read from a shared row.
+    Zeroes the four counters of `seasonals` and recounts them from their
+    users' list rows - only `user_id`'s when it is given. Every airing type
+    counts.
     """
-    seasonals = db.query(Seasonal).all()
-    if not seasonals:
-        return
-
     seasonal_map = {(s.user_id, s.seasonal): s for s in seasonals}
-
     for s in seasonals:
         s.entry_planned = 0
         s.entry_completed = 0
         s.entry_watching = 0
         s.entry_dropped = 0
 
-    rows = (
+    query = (
         db.query(
             UserMediaList.user_id,
             UserMediaList.status,
@@ -164,14 +155,14 @@ def sync_seasonal_counts(db: Session) -> None:
             Media.media_type == "anime",
             Anime.release_season.isnot(None),
             Anime.release_date_jp.isnot(None),
-            Anime.airing_type.in_(list(_SEASONAL_AIRING_TYPES)),
         )
-        .all()
     )
+    if user_id is not None:
+        query = query.filter(UserMediaList.user_id == user_id)
 
-    for user_id, status, release_season, release_date_jp in rows:
+    for row_user_id, status, release_season, release_date_jp in query.all():
         label = anime_season_label(release_season, release_date_jp)
-        s = seasonal_map.get((user_id, label))
+        s = seasonal_map.get((row_user_id, label))
         if not s:
             continue
         if status in COMPLETED_WATCH_STATUSES:
@@ -183,4 +174,46 @@ def sync_seasonal_counts(db: Session) -> None:
         elif status in _DROPPED_STATUSES:
             s.entry_dropped += 1
 
+
+def sync_seasonal_counts(db: Session) -> None:
+    """
+    Recompute entry_planned / entry_completed / entry_watching / entry_dropped
+    for every seasonal row, from THAT ROW'S USER's list. Always overwrites.
+
+    Every anime with a season and a JP date counts, whatever its airing type.
+    Planned  = Plan to Watch | Watch When Airs | Watch When Released
+    Watching = Active Watching | Passive Watching | Paused
+    Dropped  = Temp Dropped | Dropped
+
+    The status comes from user_media_list, not from anime: a per-user count
+    cannot be read from a shared row.
+    """
+    seasonals = db.query(Seasonal).all()
+    if not seasonals:
+        return
+    _recount(db, seasonals)
     db.commit()
+
+
+def recount_user_seasonal(db: Session, user_id) -> None:
+    """
+    One person's seasonal counts, after their list changed: creates the rows
+    they are missing for the seasons the catalogue holds, then recounts every
+    one of their rows from their own list. Flushes; the caller commits with
+    the list write that asked for it.
+
+    An anime save that changes its season, JP date or airing type does not
+    call this - only a write to a list row does.
+    """
+    if user_id is None:
+        return
+    _add_missing_rows(db, [user_id], catalogue_seasons(db))
+    db.flush()
+    seasonals = db.query(Seasonal).filter(Seasonal.user_id == user_id).all()
+    _recount(db, seasonals, user_id=user_id)
+    db.flush()
+
+
+def season_some_anime_holds(db: Session, label: str) -> bool:
+    """Whether `label` is a "<CODE> <YEAR>" some anime holds (`catalogue_seasons`)."""
+    return label in catalogue_seasons(db)
