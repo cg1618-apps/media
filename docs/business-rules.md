@@ -41,6 +41,18 @@ release column and by `isValidReleaseDate()` in the frontend.
 | `sort_key`   | `(year, month, day)` tuple for ordering. Missing precision resolves to the **first** of the period: `2020` sorts as `(2020, 1, 1)`, `2025-11` as `(2025, 11, 1)`. Returns `None` when nothing parses.                                                                                                |
 | `display`    | The stored value verbatim (stripped). Deliberately **not** derived from `sort_key`, because that would show an invented `-01-01` day the entry never had.                                                                                                                                             |
 
+### Writes are checked against the calendar
+
+`release_date_validator` (`app/schemas/release_date_field.py`) runs `normalize`
+and `is_valid` on every write schema's date fields, so Add and Modify refuse a
+date that is not on the calendar with a 422 rather than a database error. It
+covers every type's release and end dates, Manga next-volume dates, book unit
+dates, a game copy's acquired date, and a studio's and a publisher's
+`founded_date` / `defunct_date`. The studio and publisher check sits on their
+Create and Update schemas only, not on the response, so a value stored before
+the check still reads; their `PATCH` routes apply the same check by hand
+(`coerce_release_date`).
+
 ### Undated entries sort last
 
 `UNDATED = (9999, 99, 99)`. List sorting substitutes this tuple when `sort_key`

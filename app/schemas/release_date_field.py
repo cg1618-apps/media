@@ -7,7 +7,12 @@ from pydantic import field_validator
 from app.utils.release_date import is_valid, normalize
 
 
-def _coerce(value: Any) -> Optional[str]:
+def coerce_release_date(value: Any) -> Optional[str]:
+    """
+    The canonical form of a release-date value, or None for blank; ValueError
+    when it is not a date on the calendar. Shared with the PATCH routes, which
+    take a free-form dict and so check by hand.
+    """
     if value is None:
         return None
     if isinstance(value, str) and not value.strip():
@@ -28,5 +33,5 @@ def release_date_validator(*field_names: str):
     the legacy "JUL 2001" is corrected rather than rejected.
     """
     return field_validator(*field_names, mode="before")(
-        classmethod(lambda cls, v: _coerce(v))
+        classmethod(lambda cls, v: coerce_release_date(v))
     )

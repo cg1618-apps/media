@@ -22,6 +22,7 @@ from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch
 from app.routers._patching import apply_column_patch
+from app.schemas.release_date_field import coerce_release_date
 from app.services.domain.credit_cards import company_credit_groups
 from app.services.domain.credits import (
     CreditSummary,
@@ -425,7 +426,11 @@ def patch_publisher(
     apply_column_patch(
         publisher,
         prepare_patch(
-            publisher, payload, "publisher", {"content_rating": check_content_rating}
+            publisher, payload, "publisher", {
+                "content_rating": check_content_rating,
+                "founded_date": coerce_release_date,
+                "defunct_date": coerce_release_date,
+            }
         ),
     )
 
