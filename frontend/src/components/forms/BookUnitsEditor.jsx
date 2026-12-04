@@ -104,13 +104,13 @@ export default function BookUnitsEditor({ items, bookType, onChange }) {
             />
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex gap-1.5 items-center">
-                {/* A row can be stranded when the book's Type changes and the
-                    stored unit_kind is no longer offered (e.g. 網路小說 -> 其他
-                    leaves an "arc" row around). The server re-normalises on
-                    write and the row stays valid, but the select must still be
-                    reachable so the user can see and fix the mismatch — so it
-                    renders (with a disabled, annotated option for the stranded
-                    kind) even when the type would otherwise offer only one kind. */}
+                {/* A stored row can hold a kind its book's Type does not take
+                    (a Pull restored it). The server keeps it while the save
+                    leaves both the row's kind and the Type as they are, and
+                    refuses a Type change that would leave it
+                    (check_book_unit_kinds), so the select must still show it -
+                    as a disabled, marked option - even when the type would
+                    otherwise offer only one kind. */}
                 {kinds.length > 1 || !kinds.includes(entry.unit_kind) ? (
                   <select
                     className={kindSelectCls}
@@ -124,7 +124,7 @@ export default function BookUnitsEditor({ items, bookType, onChange }) {
                   >
                     {!kinds.includes(entry.unit_kind) ? (
                       <option value={entry.unit_kind} disabled>
-                        {entry.unit_kind} (not valid for this type)
+                        {entry.unit_kind} (not on its list)
                       </option>
                     ) : null}
                     {kinds.map((k) => (

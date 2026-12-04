@@ -6,7 +6,50 @@
 // special cases those functions had are preserved here.
 
 import { getFieldMap } from "../config/formFields";
+import { isBlankValue } from "./externalPick";
 import { getDisplayName } from "./naming";
+
+// An entity picker's id and its display-name partner land together or not at
+// all, so a typed name with no id yet is not overwritten by another entity.
+const LOOKUP_PAIRS = [
+  ["franchise_id", "franchise_text"],
+  ["series_id", "series_text"],
+  ["collection_id", "collection_text"],
+];
+
+// A form value the admin has not filled: blank, an empty list, or still the
+// type's starting default (a default is not something the admin chose).
+function isUnfilled(value, fallback) {
+  if (isBlankValue(value)) return true;
+  if (Array.isArray(value) && value.length === 0) return true;
+  return JSON.stringify(value) === JSON.stringify(fallback);
+}
+
+/**
+ * The part of an auto-fill `patch` that lands on `form`: fill-only, like the
+ * MAL pick (externalPick.js, blankOnlyPatch). A field takes the picked entry's
+ * value only while it is unfilled, and a blank value in the picked entry never
+ * clears anything - so what the admin already entered survives the pick.
+ */
+export function fillOnlyAutofillPatch(form, patch, defaults = {}) {
+  const out = {};
+  const paired = new Set();
+  for (const [idKey, textKey] of LOOKUP_PAIRS) {
+    if (!(idKey in patch)) continue;
+    paired.add(idKey).add(textKey);
+    if (isBlankValue(patch[idKey])) continue;
+    if (isBlankValue(form[idKey]) && isBlankValue(form[textKey])) {
+      out[idKey] = patch[idKey];
+      out[textKey] = patch[textKey];
+    }
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (paired.has(key)) continue;
+    if (isUnfilled(value, defaults[key])) continue;
+    if (isUnfilled(form[key], defaults[key])) out[key] = value;
+  }
+  return out;
+}
 
 /**
  * @param source     the existing entry the admin picked

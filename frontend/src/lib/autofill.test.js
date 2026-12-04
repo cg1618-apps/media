@@ -5,7 +5,7 @@
 // silently changed behavior.
 
 import { describe, expect, it } from "vitest";
-import { buildAutofillPatch } from "./autofill";
+import { buildAutofillPatch, fillOnlyAutofillPatch } from "./autofill";
 import { BUILTIN_AUTOFILL } from "../config/formFields";
 import { getDisplayName as getDisplayNameFor } from "./naming";
 
@@ -440,5 +440,40 @@ describe("buildAutofillPatch — the gated types", () => {
   it("copies a base game's id", () => {
     const patch = buildAutofillPatch({ base_game_id: "g1" }, "h-game", ["base_game_id"]);
     expect(patch.base_game_id).toBe("g1");
+  });
+});
+
+describe("fillOnlyAutofillPatch", () => {
+  const defaults = { airing_status: "Not Yet Aired", genre_main: "", events: [] };
+
+  it("never overwrites a field the admin filled", () => {
+    const form = { anime_name_en: "Typed", airing_status: "Finished Airing" };
+    const patch = { anime_name_en: "Picked", airing_status: "Currently Airing" };
+    expect(fillOnlyAutofillPatch(form, patch, defaults)).toEqual({});
+  });
+
+  it("never clears a field when the picked entry has no value", () => {
+    const form = { genre_main: "Action", events: ["Event A"] };
+    const patch = { genre_main: "", events: [] };
+    expect(fillOnlyAutofillPatch(form, patch, defaults)).toEqual({});
+  });
+
+  it("fills blank fields and fields still at their default", () => {
+    const form = { genre_main: "", airing_status: "Not Yet Aired", events: [] };
+    const patch = { genre_main: "Drama", airing_status: "Finished Airing", events: ["E"] };
+    expect(fillOnlyAutofillPatch(form, patch, defaults)).toEqual(patch);
+  });
+
+  it("moves an entity picker's id and name together, only when both are blank", () => {
+    const patch = { franchise_id: "f1", franchise_text: "Franchise One" };
+    expect(
+      fillOnlyAutofillPatch({ franchise_id: null, franchise_text: "" }, patch),
+    ).toEqual(patch);
+    expect(
+      fillOnlyAutofillPatch({ franchise_id: null, franchise_text: "New name" }, patch),
+    ).toEqual({});
+    expect(
+      fillOnlyAutofillPatch({ franchise_id: "f2", franchise_text: "Two" }, patch),
+    ).toEqual({});
   });
 });

@@ -179,32 +179,18 @@ describe("Person detail page", () => {
     ]);
   });
 
-  it("sets Affiliation beside the content labels, after the facts", async () => {
+  it("sets Affiliation after the facts", async () => {
     mockFetch({
       ...PERSON,
       affiliations: [{ system_id: "s1", public_id: 3, display_name: "Studio Ghibli" }],
-      content_labels: [
-        { key: "nsfw", label: "NSFW" },
-        { key: "erotica", label: "擦邊肉番" },
-      ],
     });
     renderPage();
     const profile = (await screen.findByText("Profile")).closest("section");
-    expect(profileRows(profile).at(-1)).toEqual(["Affiliation", "Label"]);
+    expect(profileRows(profile).at(-1)).toEqual(["Affiliation"]);
     expect(within(profile).getByRole("link", { name: "Studio Ghibli" })).toBeInTheDocument();
-    expect(within(profile).getByText("NSFW")).toBeInTheDocument();
-    expect(within(profile).getByText("擦邊肉番")).toBeInTheDocument();
   });
 
-  it("hides Affiliation when the person has none, and shows the labels alone", async () => {
-    mockFetch({ ...PERSON, affiliations: [], content_labels: [{ key: "nsfw", label: "NSFW" }] });
-    renderPage();
-    const profile = (await screen.findByText("Profile")).closest("section");
-    expect(within(profile).queryByText("Affiliation")).toBeNull();
-    expect(profileRows(profile).at(-1)).toEqual(["Label"]);
-  });
-
-  it("draws neither Affiliation nor Label for a person with no studio and no label", async () => {
+  it("draws no Affiliation for a person with no studio, and never a Label row", async () => {
     renderPage();
     const profile = (await screen.findByText("Profile")).closest("section");
     expect(within(profile).queryByText("Affiliation")).toBeNull();

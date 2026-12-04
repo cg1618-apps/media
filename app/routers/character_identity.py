@@ -27,6 +27,11 @@ from app.services.domain.character_identities import (
     identity_response,
 )
 from app.services.domain.entity_photos import character_media
+from app.services.domain.fixed_choices import (
+    RECORD_CHOICES,
+    check_changed_or_422,
+    stored_on,
+)
 from app.services.domain.image_release import IDENTITY_OWNER, release_owner_images
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.resolver import (
@@ -166,7 +171,9 @@ def create_identity(
         .scalar()
     )
     position = 0 if last is None else last + 1
-    identity = models.CharacterIdentity(**payload.model_dump(), position=position)
+    data = payload.model_dump()
+    check_changed_or_422(RECORD_CHOICES["character-identity"], data)
+    identity = models.CharacterIdentity(**data, position=position)
     prefer_cn_display_name(identity)
     db.add(identity)
     db.commit()
@@ -186,6 +193,9 @@ def update_identity(
     character_id in the body is ignored. A null position keeps the current one."""
     identity = _load(db, admin, system_id)
     data = payload.model_dump()
+    check_changed_or_422(
+        RECORD_CHOICES["character-identity"], data, stored_on(identity)
+    )
     if data.get("position") is None:
         data.pop("position", None)
     for key, value in data.items():

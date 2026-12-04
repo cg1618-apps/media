@@ -109,6 +109,23 @@ export const REQUIRED_LABEL_FOR_TYPE = Object.freeze({
   hentai: "hentai",
 });
 
+const GATED_LABELS = new Set(Object.values(REQUIRED_LABEL_FOR_TYPE));
+const GROUP_OWNER_TYPES = new Set(["collection", "franchise", "series"]);
+
+/**
+ * Whether a thing of `ownerType` may carry label `key`. A gated label belongs
+ * to its gated type only: a media entry may carry its own type's gated label
+ * and no other, and an entry of an ungated type none (misplaced_gated_labels
+ * in app/services/domain/gated_labels.py, which refuses the rest with a 422).
+ * A collection, franchise or series may carry any, and so may an unknown
+ * owner. Every other label goes anywhere.
+ */
+export function labelAllowedOn(ownerType, key) {
+  if (!ownerType || GROUP_OWNER_TYPES.has(ownerType)) return true;
+  if (!GATED_LABELS.has(key)) return true;
+  return REQUIRED_LABEL_FOR_TYPE[ownerType] === key;
+}
+
 /** The labels an entry of `mediaType` must carry: [] for an ungated type. */
 export function requiredLabelsForType(mediaType) {
   const label = REQUIRED_LABEL_FOR_TYPE[mediaType];

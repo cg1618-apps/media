@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { countRefusal } from "../../lib/progressLimit";
 import { useToast } from "../../hooks/useToast";
 import {
   getCoverUrl,
@@ -48,11 +49,12 @@ export default function ComicDashboardCard({
     : 0;
 
   function handleIssueChange(newVal) {
-    const target = Math.max(0, newVal);
-    if (hasTotal && target > total) {
-      showToast("error", "Cannot exceed total issues.");
+    const problem = countRefusal("issue_fin", newVal, total);
+    if (problem) {
+      showToast("error", problem);
       return;
     }
+    const target = newVal;
     if (target === fin) return;
     onProgressChange(
       comic.system_id,

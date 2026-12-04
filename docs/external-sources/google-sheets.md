@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -67,7 +67,7 @@ it started and did not complete, and Pull refuses that sheet
 ([Pull](#pull-restore-from-google-sheets)). The tab is not in `SHEET_TABS`:
 Pull never restores it and Backup never deletes it.
 
-**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (68 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
+**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (67 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
 
 Steps, for each tab in `SHEET_TABS` order ([the tab list](#the-tab-list)):
 
@@ -289,8 +289,7 @@ reader's half without an owner and says so the same way
 | 64 | `Franchise Content Label` | `FranchiseContentLabel` |  |
 | 65 | `Collection Content Label` | `CollectionContentLabel` |  |
 | 66 | `Series Content Label` | `SeriesContentLabel` |  |
-| 67 | `Person Content Label` | `PersonContentLabel` | `person_id` translated through `Person` |
-| 68 | `Seasonal` | `Seasonal` |  |
+| 67 | `Seasonal` | `Seasonal` |  |
 
 `Media` sits immediately before the twelve entry tabs: every entry table has a
 composite FK `(system_id, media_type)` up to `media`, and although that FK is
@@ -613,9 +612,7 @@ the option — must already exist), and `Media Content Label` after it (both
 already exist too), then `Franchise Content Label`, `Collection Content
 Label` and `Series Content Label`, whose owner columns (`franchise_id`,
 `collection_id`, `series_id`) are real FKs and whose `label_id` is translated
-the same way, and `Person Content Label`, whose `person_id` is the other
-database's person uuid and is translated through the `Person` tab as well —
-all six of them before `Seasonal`.
+the same way — all five of them before `Seasonal`.
 
 The three tabs games added sit where their foreign keys put them.
 `System Option Alias` follows `System Option Usage`, because `option_id` is a
@@ -760,7 +757,18 @@ that includes the character-only genders (`中性/無性`, `雙性混和`, `其�
 since a person's vocabulary is `男` / `女`
 (`app/utils/entity_vocab.py`, the same rules the revision that closed the
 vocabularies applied to the stored rows), so a backup from before then cannot
-bring the free text back. Both tabs carry `photo_fallback_entry_id`, a plain
+bring the free text back.
+
+`Person`, `Studio` and `Publisher` carry `content_rating`, restored onto the
+three ratings (`normalize_content_rating`, `app/utils/content_rating.py`): a
+blank cell - or a sheet with no such column - is `normal`, and a value none
+of `normal`, `borderline` and `unrestricted` reads as is `unrestricted`, the
+narrowest reach, so a record whose rating cannot be read is shown only where
+every rating is. Each such row is named in the run's details
+(`unknown_content_ratings`): `Person: row 12 (Name) - content rating 'adult'
+is not normal, borderline or unrestricted; restored as unrestricted`.
+
+`Person` and `Character` both carry `photo_fallback_entry_id`, a plain
 entry uuid like `cover_entry_id`; a cell that is not a uuid restores as blank.
 `Person` carries its link columns too — `mal_id`, `mal_link`, `anilist_link`, `imdb_id`,
 `imdb_link`, `twitter_link`, `ig_link` and `pixiv_link` — restored as they are, and the Person parser names every
@@ -891,30 +899,28 @@ like its `system_option_scope` sibling. See
 [data-model.md](../data-model.md#system_option_usage) and
 [options.md](../options.md#tier-2-system-options).
 
-`content_label` and the five assignment tables (`media_content_label`, the
-three group tables and `person_content_label`) have tabs for the same reason, and a
+`content_label` and the four assignment tables (`media_content_label` and the
+three group tables) have tabs for the same reason, and a
 sharper one: they are the only tables whose absence from the sheet fails
 **open**. A Pull All on a machine that had never been told which entries carry
 `nsfw` restored every one of them unlabelled — visible to every viewer — and
-nothing in the run reported a problem. All six tables mint their `system_id`
+nothing in the run reported a problem. All five tables mint their `system_id`
 per database (each machine's `ensure_labels` inserts its own label rows), so
 all of them are derived-identity tabs: `Content Label` is identified by its unique `key`,
 `Media Content Label` by `(media_id, label_id)`, `Franchise Content Label`
 by `(franchise_id, label_id)`, `Collection Content Label` by
-`(collection_id, label_id)`, `Series Content Label` by
-`(series_id, label_id)` and `Person Content Label` by
-`(person_id, label_id)`, and the `label_id` a sheet carries is translated
+`(collection_id, label_id)` and `Series Content Label` by
+`(series_id, label_id)`, and the `label_id` a sheet carries is translated
 through the `Content Label` tab before it is stored — the same treatment
 `System Option Scope` gets. `Collection Content Label` fails open the widest:
 one missing row reveals a collection **and every franchise, series and entry
 under it**; a missing `Franchise Content Label` row reveals a franchise, its
 series and its entries, and a missing `Series Content Label` row a series and
-its entries; a missing `Person Content Label` row reveals one person, not
-the entries they are credited on. A labelling whose label cannot be resolved is skipped and
+its entries. A labelling whose label cannot be resolved is skipped and
 named in `unresolved_refs` rather than failing the tab.
 
 **The labels themselves are code** (`app/services/rbac/labels.py`), so the
-`Content Label` tab travels for its uuids, which are what the five assignment
+`Content Label` tab travels for its uuids, which are what the four assignment
 tabs cite, and not to carry a vocabulary. A row whose `key` the code does not
 name is skipped and named in the run's `unresolved_refs` — never inserted. A
 known key's `label` and `description` are restored to the code's after the
@@ -1100,9 +1106,11 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        `Collection Content Label` and `Series Content Label` -
        `enforce_gated_label_invariants` (`app/services/domain/gated_labels.py`):
        first `ensure_labels` rewrites every label row's name, description and
-       display order to the code's, then `add_missing_nsfw` attaches `nsfw`
-       beside any other label on every entry, collection, franchise and series
-       that lacks it, then every gated type's label is re-attached to every entry of the type and
+       display order to the code's, then `remove_misplaced_gated_labels`
+       deletes every gated label stored on an entry of another type (the
+       `nsfw` beside it stays), then `add_missing_nsfw` attaches `nsfw`
+       beside every label that brings it (`brings_nsfw`) on every entry,
+       collection, franchise and series that lacks it, then every gated type's label is re-attached to every entry of the type and
        every franchise of its franchise type (`h-comic` on every h-comic and
        every `H-Comic` franchise, `h-game` on every h-game and every `H-Game`
        franchise, `hentai` on every hentai and every `Hentai` franchise). A
@@ -1142,6 +1150,8 @@ restoring them needs admin.authz."`
 - a row did not restore (`unresolved_refs`);
 - a franchise, series or collection link was left empty and the row restored
   without it (`empty_links`);
+- a content rating was not on its list and restored as `unrestricted`
+  (`unknown_content_ratings`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
 
@@ -1153,7 +1163,7 @@ names is the restore working.
 | Outcome | Master log row | Last event |
 |---|---|---|
 | every tab restored, nothing to warn about | `Pull` / `Pull All` / `Success`, totals, `details_json` = `{"pulled": {tab: processed}, ...}` | `{"status": "success", "message": "Pull complete.", "tabs": [...], "details": {...}, "warnings": [], ...}` |
-| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, empty link, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "empty_links": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
+| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, empty link, unknown content rating, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "empty_links": [...], "unknown_content_ratings": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
 | the last Backup did not complete | `Failed` | `IncompleteBackup` raised; `{"status": "error", "message"}` |
 | one or more tabs unreadable | `Failed`, `error_message` = `"Pull All incomplete. Tabs not pulled: ..."`, `details_json` = `{"pulled": ..., "unread": ...}` | `SheetsUnavailableError` raised; `{"status": "error", "message"}` |
 | any other error | `Failed` with the message - the session is rolled back first, so a flush that failed mid-tab cannot take the audit row down with it | re-raised; `{"status": "error", "message"}` |

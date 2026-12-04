@@ -76,7 +76,7 @@ function mount(client = new QueryClient()) {
 }
 
 const firstTick = () =>
-  screen.getAllByRole("checkbox", { name: /^Replace .+ when choosing an existing entry$/ })[0];
+  screen.getAllByRole("checkbox", { name: /^Fill .+ when choosing an existing entry$/ })[0];
 
 async function loaded() {
   await waitFor(() => expect(screen.queryByText("Loading...")).toBeNull());
@@ -127,7 +127,7 @@ describe("FormDefaults", () => {
 
     // Every built-in auto-fill field is ticked, and nothing is overridden.
     const ticked = screen
-      .getAllByRole("checkbox", { name: /^Replace .+ when choosing an existing entry$/ })
+      .getAllByRole("checkbox", { name: /^Fill .+ when choosing an existing entry$/ })
       .filter((box) => box.checked);
     expect(ticked).toHaveLength(BUILTIN_AUTOFILL.anime.length);
     expect(screen.getByText(/^0 fields overridden/)).toBeInTheDocument();

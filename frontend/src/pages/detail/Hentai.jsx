@@ -129,7 +129,7 @@ function HentaiTrackerBlock({ hentai, canTrack, onPatch }) {
             }
             className={selectCls}
           >
-            <StatusOptions statuses={AIRING_WATCHING_STATUSES} />
+            <StatusOptions statuses={AIRING_WATCHING_STATUSES} value={hentai.watching_status} />
           </select>
         </div>
         {select("hentai-rating", "Rating", "my_rating", MY_RATINGS, {

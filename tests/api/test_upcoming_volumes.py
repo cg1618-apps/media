@@ -58,14 +58,19 @@ def test_a_unit_keeps_its_two_dates(owner_client):
 
 
 def test_every_unit_kind_takes_a_date(owner_client):
-    units = [
-        {"unit_kind": kind, "position": i + 1, "release_date_jp": "2028"}
-        for i, kind in enumerate(("volume", "arc", "story", "chapter"))
-    ]
-    resp = owner_client.post("/api/book/", json=_book_payload(type="其他", units=units))
+    # No book type holds all four kinds: 其他 holds volume, story and chapter,
+    # 網路小說 arc (check_book_unit_kinds).
+    for book_type, kinds in (("其他", ("volume", "story", "chapter")), ("網路小說", ("arc",))):
+        units = [
+            {"unit_kind": kind, "position": i + 1, "release_date_jp": "2028"}
+            for i, kind in enumerate(kinds)
+        ]
+        resp = owner_client.post(
+            "/api/book/", json=_book_payload(type=book_type, units=units)
+        )
 
-    assert resp.status_code == 201, resp.text
-    assert [u["release_date_jp"] for u in resp.json()["units"]] == ["2028"] * 4
+        assert resp.status_code == 201, resp.text
+        assert [u["release_date_jp"] for u in resp.json()["units"]] == ["2028"] * len(kinds)
 
 
 def test_the_book_list_carries_the_unit_dates(owner_client):
@@ -300,7 +305,7 @@ def test_a_units_save_never_writes_the_cover(owner_client, unit, _library_in_tmp
 
 
 def _manga_payload(**overrides):
-    payload = {"manga_name_cn": "下一卷", "region": "日本"}
+    payload = {"manga_name_cn": "下一卷", "region": "日漫"}
     payload.update(overrides)
     return payload
 

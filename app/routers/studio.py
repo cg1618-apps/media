@@ -19,6 +19,7 @@ from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch
 from app.routers._patching import apply_column_patch
+from app.schemas.release_date_field import coerce_release_date
 from app.services.domain.affiliation import merge_affiliations, people_of
 from app.services.domain.autofill import autofill_studio_from_mal
 from app.services.domain.checking import has_missing_values_studio
@@ -382,7 +383,11 @@ def patch_studio(
     apply_column_patch(
         studio,
         prepare_patch(
-            studio, payload, "studio", {"content_rating": check_content_rating}
+            studio, payload, "studio", {
+                "content_rating": check_content_rating,
+                "founded_date": coerce_release_date,
+                "defunct_date": coerce_release_date,
+            }
         ),
     )
     if "mal_link" in payload:

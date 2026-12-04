@@ -707,7 +707,9 @@ def _check_root_only_group(section: NoteSection, payload: NoteBase) -> None:
 
 
 
-def validate_note_payload(payload: NoteBase, allow_empty: bool = False) -> None:
+def validate_note_payload(
+    payload: NoteBase, allow_empty: bool = False, kept: frozenset = frozenset()
+) -> None:
     """
     Check one note against the registry.
 
@@ -721,6 +723,11 @@ def validate_note_payload(payload: NoteBase, allow_empty: bool = False) -> None:
     ALREADY empty in the catalogue - a song or a stat whose only value was
     its status or "my value", now somebody's mark - so that row can still be
     edited. A PATCH can never empty a row that says something.
+
+    `kept` names the columns among `kind` and `status` whose stored value a
+    PATCH leaves as it is: those are not checked against their list, so a
+    value no list offers any more - restored by a Pull - never blocks a save
+    that does not change it (fixed_choices.py's rule).
     """
     owner_type = payload.owner_type
     if owner_type not in NOTE_OWNER_TABLES:
@@ -765,7 +772,11 @@ def validate_note_payload(payload: NoteBase, allow_empty: bool = False) -> None:
 
     # A kind_category makes `kind` free text: the category only suggests. A
     # group flag makes it free text too, with nothing to suggest from.
-    if payload.kind and not (section.kind_category or section.kind_is_group):
+    if (
+        payload.kind
+        and "kind" not in kept
+        and not (section.kind_category or section.kind_is_group)
+    ):
         allowed = kinds_for(section, owner_type)
         if not allowed:
             raise ValueError(
@@ -777,7 +788,7 @@ def validate_note_payload(payload: NoteBase, allow_empty: bool = False) -> None:
                 f"'{payload.kind}' is not a valid kind for section '{section.key}'."
             )
 
-    if payload.status:
+    if payload.status and "status" not in kept:
         if not section.statuses:
             raise ValueError(f"Section '{section.key}' takes no status.")
         if payload.status not in section.statuses:

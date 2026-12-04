@@ -14,7 +14,7 @@ movie has no series.
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from sqlalchemy import exists, func
+from sqlalchemy import exists
 
 from app import models, schemas
 from app.services.domain import (
@@ -49,6 +49,7 @@ from app.services.domain import (
 )
 from app.services.domain.anime_movie import sync_ona_release_date
 from app.services.domain.anime_write import prepare_anime_write
+from app.services.domain.book_unit_writer import check_book_unit_kinds
 from app.services.domain.completion import (
     chapter_counter,
     episode_counter,
@@ -71,6 +72,7 @@ from app.services.domain.hentai import (
     hentai_progress_hook_list,
 )
 from app.services.domain.music_status import seed_music_status
+from app.services.domain.seasonal import anime_season_year_expr
 from app.services.domain.sources import (
     check_exclusive_source_write,
     exclusive_source_writer,
@@ -140,6 +142,12 @@ class MediaTypeSpec:
     # write that touches nothing it guards. Anime and anime movie check their
     # exclusive source (services.domain.sources).
     write_check: Optional[Callable] = None
+    # (db, entry, payload) -> str | None, called in create (entry None),
+    # update and patch on the whole payload - nested keys included - before
+    # anything is applied, beside the fixed-choice check. A string refuses
+    # the write with a 422 carrying it. Book checks its unit kinds against
+    # its type here, where the stored type and units can still be read.
+    save_check: Optional[Callable] = None
     has_series: bool = True                     # anime_movies carries no series_id column
     # (query, query_params) -> query, for filters that are not plain equality.
     extra_filters: Optional[Callable] = None
@@ -150,7 +158,10 @@ class MediaTypeSpec:
 
 
 def _anime_airing_season(query, params, user_id=None):
-    """?airing_season=SPR 2024 -> release_season + year prefix of release_date_jp."""
+    """?airing_season=SPR 2024 -> release_season + its season year.
+
+    The year is `anime_season_year`'s: a WIN anime dated 2026-12 is WIN 2027.
+    """
     raw = params.get("airing_season")
     if not raw:
         return query
@@ -159,7 +170,7 @@ def _anime_airing_season(query, params, user_id=None):
         return query
     return query.filter(
         models.Anime.release_season == parts[0],
-        func.substr(models.Anime.release_date_jp, 1, 4) == parts[1],
+        anime_season_year_expr() == parts[1],
     )
 
 
@@ -353,6 +364,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         },
         progress_hook=lambda db, entry: derive_book_catalog(entry),
         progress_hook_list=lambda row, entry: derive_book_list(row, entry),
+        save_check=check_book_unit_kinds,
     ),
     "comic": MediaTypeSpec(
         key="comic",

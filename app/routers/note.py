@@ -333,9 +333,11 @@ def _require_choice_nodes(
             )
 
 
-def _validate_or_422(payload: schemas.NoteBase, allow_empty: bool = False) -> None:
+def _validate_or_422(
+    payload: schemas.NoteBase, allow_empty: bool = False, kept: frozenset = frozenset()
+) -> None:
     try:
-        validate_note_payload(payload, allow_empty=allow_empty)
+        validate_note_payload(payload, allow_empty=allow_empty, kept=kept)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -979,7 +981,16 @@ def update_note(
     stored = schemas.NoteUpdate(
         **{name: getattr(db_note, name) for name in schemas.NoteUpdate.model_fields}
     )
-    _validate_or_422(merged, allow_empty=catalogue_empty(stored))
+    # A kind or status the PATCH leaves as stored is not checked against its
+    # list again (fixed_choices.py's rule: only what a save changes).
+    kept = frozenset(
+        column
+        for column in ("kind", "status")
+        if getattr(merged, column) == getattr(db_note, column)
+        and merged.section == db_note.section
+        and merged.owner_type == db_note.owner_type
+    )
+    _validate_or_422(merged, allow_empty=catalogue_empty(stored), kept=kept)
     # The validation dropped the row's personal values from `merged`; drop
     # them from what is written too. A key the PATCH named is cleared rather
     # than stored, so no viewer's value is ever kept on the shared row.

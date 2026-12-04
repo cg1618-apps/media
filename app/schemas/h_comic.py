@@ -13,16 +13,12 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HComicLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
-from app.services.domain.h_comic import (
-    check_animation_status,
-    check_originality,
-    check_region,
-    check_usefulness,
-)
+from app.services.domain.h_comic import check_region
 from app.utils.name_order import display_order_for, first_name
 
 
@@ -43,7 +39,7 @@ class HComicBase(BaseModel):
     serialization_status: Optional[str] = None
     page_total: Optional[float] = None
     ch_total: Optional[float] = None
-    ch_behind: Optional[int] = None
+    ch_behind: Optional[float] = None
 
     release_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -74,42 +70,24 @@ class HComicBase(BaseModel):
 
 class _WriteChecks(BaseModel):
     """
-    The h-comic vocabularies, checked on a write. Response schemas do not mix
-    this in: a stored row is served as it is, and a read must never 500 on a
-    value a Pull restored.
-
     Region is required on every write that names it - including a PUT that
-    sends it as null. A PUT that leaves it out keeps the stored one. The
-    tracker PATCH has no schema, so the registry's progress hook checks the
-    same things again there (app/services/domain/h_comic.py).
+    sends it as null. A PUT that leaves it out keeps the stored one. Whether
+    a value is on its list is the router's fixed-choice check
+    (fixed_choices.py), which looks only at what the save changes. Response
+    schemas do not mix this in: a stored row is served as it is.
     """
 
     @field_validator("region", check_fields=False)
     @classmethod
     def _region(cls, v):
-        return check_region(v, required=True)
-
-    @field_validator("originality", check_fields=False)
-    @classmethod
-    def _originality(cls, v):
-        return check_originality(v)
-
-    @field_validator("animation_status", check_fields=False)
-    @classmethod
-    def _animation_status(cls, v):
-        return check_animation_status(v)
-
-    @field_validator("usefulness", check_fields=False)
-    @classmethod
-    def _usefulness(cls, v):
-        return check_usefulness(v)
+        return check_region(v)
 
 
-class HComicCreate(_WriteChecks, HComicBase, SourceWriteFields):
+class HComicCreate(NonNegativeCounts, _WriteChecks, HComicBase, SourceWriteFields):
     region: str
 
 
-class HComicUpdate(_WriteChecks, HComicBase, SourceWriteFields):
+class HComicUpdate(NonNegativeCounts, _WriteChecks, HComicBase, SourceWriteFields):
     pass
 
 

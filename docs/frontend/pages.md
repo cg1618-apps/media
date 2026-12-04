@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -525,10 +525,13 @@ type's `airing_status` of `Not Yet Aired`, a movie's or an anime movie's
 `release_status` of `Not Released`, or a game's `release_status` of
 `Unreleased`; any other set status means it is out. An entry with
 no status falls back to its primary release date lying after today, a date
-missing its day or month counting from the first of that period.
+missing its day or month counting from the first of that period; an undated
+one counts as out. Future Releases and the Plan page's **Plan to do** read
+"not out yet" through the same `isUnreleased`.
 
-An entry's season is its `release_season` plus the year of its `release_date_jp`
-for anime, and for every other type the calendar quarter of its primary
+An entry's season is its `release_season` plus the season year of its
+`release_date_jp` for anime (`animeSeasonYear`: the next year for a `WIN` dated
+December), and for every other type the calendar quarter of its primary
 release date (`primaryReleaseValue` in `lib/releaseDate.js`, mirroring
 `RELEASE_PRIORITY`: anime and anime movies prefer the Japanese date, movies
 the Taiwan one). A date with only a year has no season, so that entry is left out.
@@ -559,7 +562,11 @@ Progress reverted.":
 | `handleBookProgressChange` | any of `{ vol_fin | ch_fin | arc_fin }` (the card picks by `progress_display`: `vol_tw`, `vol_original`, `arc_ch`, `ch`) |
 | `handleComicProgressChange` | `{ issue_fin }` |
 
-Cards cap at the total and toast "Cannot exceed total episodes/volumes/…".
+A typed count below 0 or above the total the card displays is refused before
+anything is sent, with an error toast in the server's words: "Episodes
+watched (13) is above the episode total (12).", "Volumes read (15) is above
+the TW volume total (12).", "Issues read cannot be below 0."
+(`countRefusal`, `lib/progressLimit.js`).
 
 ### Search — `/search`
 
@@ -1304,12 +1311,10 @@ Then one row of gender, the types they are offered under, by their Chinese
 labels (`personTypeLabel`: 導演, 作曲, …, as the person library's Type filter
 names them), and the **Content rating** (`contentRatingLabel`: Normal,
 Borderline (15+), Unrestricted (18+); drawn always, Normal when the record
-carries none). Last comes a row of **Affiliation**, the studios they belong
-to as links, beside **Label**, the person's content labels as the danger
-chips `ContentLabelChips` draws on a franchise page (without its "Content"
-eyebrow, since the field is labelled). Each of the two is drawn only when the
-person has one - an unaffiliated person shows no Affiliation field, not a
-"—" - and with neither the row is gone.
+carries none). Last comes **Affiliation**, the studios they belong to as
+links, drawn only when the person has one - an unaffiliated person shows no
+Affiliation row, not a "—". A person carries no content labels, so the card
+has no Label field.
 
 A person may hold several roles, so `/entries` groups by **(media type,
 role)**. Each section is titled by its person type in Chinese
@@ -2392,11 +2397,16 @@ and lazily per tab `anime-movie`, `movie` (`{ limit: 2000, release_status: "Not 
 Movies / TV Shows / Cartoons / Games / Books / Manga. Each type's list is the
 ordinary list endpoint, so a viewer without its `media_type.*` key reads an
 empty list and the tab says there is nothing upcoming, as every tab does.
-Anime keeps `Not Yet Aired` from the current season onward, grouped
-"Spring 2025" / year / TBD with type chips; anime movies group by release
-year; TV also includes "Airing". Games keep `release_status`
-`Unreleased` — `Early Access` is already out and `Cancelled` is never coming —
-grouped by the year of `release_date` with TBD last, and sorted inside a year
+The Anime, Anime Movies, TV Shows, Cartoons and Games tabs keep what is not
+out yet the way orders read it (`isUnreleased` in `lib/comingNext.js`): the
+type's status when one is set (`Not Yet Aired`; `Not Released`; a game's
+`Unreleased`, so `Early Access` is already out and `Cancelled` never comes),
+and with no status set, a main release date after today. TV Shows also keeps
+an `Airing` show. The Movies tab lists what its query asks for, `Not
+Released`, with a TW or USA date. Anime keeps what is not out from the
+current season onward, grouped "Spring 2025" / year / TBD with type chips;
+anime movies group by release year. Games are grouped by the year of
+`release_date` with TBD last, and sorted inside a year
 by that date, so a full date precedes a bare year. Every card, on every tab,
 is `FutureReleaseCard` - the card the Plan page's future-releases section
 draws too (see [components.md](components.md)): the type at the cover's top
@@ -2598,8 +2608,10 @@ carries none.
   `scopesFor`; h-comic and hentai at entry scope only, h-game at all three as
   game).
 - **Plan to do for future releases** (filters **Do when released** - Watch
-  When Airs and Watch When Released - and **Plan to do** - Plan to Watch on a
-  title not out yet -, grouped by year, TBD last, each group anchored for the
+  When Airs and Watch When Released, by status alone - and **Plan to do** -
+  Plan to Watch on a title not out yet, read as orders read it
+  (`isUnreleased`: the status, else a main release date after today), an
+  anime of a season before the current one left out -, grouped by year, TBD last, each group anchored for the
   contents). The grouping is `usePlanFuture`, called by the page so the
   contents and the section read the same groups; the current season comes
   from the open `/api/seasonal/current-season`. Every card is

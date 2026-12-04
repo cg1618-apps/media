@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.schemas.image_focus import ImageFocus
+from app.schemas.release_date_field import release_date_validator
 from app.utils.content_rating import check_optional_content_rating
 from app.utils.credit_roles import legal_scopes
 
@@ -76,11 +77,13 @@ class PublisherBase(BaseModel):
 
 
 class PublisherCreate(PublisherBase):
-    pass
+    # On the write schemas only, so a stored value off the calendar still reads.
+    _validate_dates = release_date_validator("founded_date", "defunct_date")
 
 
 class PublisherUpdate(PublisherBase):
-    pass
+    # On the write schemas only, so a stored value off the calendar still reads.
+    _validate_dates = release_date_validator("founded_date", "defunct_date")
 
 
 class PublisherResponse(PublisherBase):

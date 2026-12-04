@@ -1,0 +1,781 @@
+{
+  "entries": {
+    "anime": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Airs",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "my_watch_day": [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday"
+      ],
+      "airing_type": [
+        "TV",
+        "Movie",
+        "ONA",
+        "OVA",
+        "OAD",
+        "Special",
+        "Other"
+      ],
+      "airing_status": [
+        "Not Yet Aired",
+        "Airing",
+        "Finished Airing",
+        "Canceled"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ],
+      "original_or_remake": [
+        "Original",
+        "Remake"
+      ],
+      "broadcast_day": [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday"
+      ]
+    },
+    "anime-movie": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Released",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "release_status": [
+        "Not Released",
+        "Released",
+        "Canceled"
+      ],
+      "release_type": [
+        "Cinema",
+        "ONA",
+        "Other"
+      ]
+    },
+    "movie": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Released",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "release_status": [
+        "Not Released",
+        "Released",
+        "Canceled"
+      ],
+      "movie_type": [
+        "Reality",
+        "Animation"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ]
+    },
+    "tv-show": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Airs",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "region": [
+        "歐美劇",
+        "韓劇",
+        "日劇",
+        "陸劇",
+        "台劇",
+        "動畫"
+      ],
+      "airing_type": [
+        "TV",
+        "Special"
+      ],
+      "airing_status": [
+        "Not Yet Aired",
+        "Airing",
+        "Finished Airing",
+        "Canceled"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ]
+    },
+    "cartoon": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Airs",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "airing_type": [
+        "TV",
+        "Movie",
+        "Special"
+      ],
+      "airing_status": [
+        "Not Yet Aired",
+        "Airing",
+        "Finished Airing",
+        "Canceled"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ]
+    },
+    "manga": {
+      "reading_status": [
+        "Might Read",
+        "Plan to Read",
+        "Active Reading",
+        "Passive Reading",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Read"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "region": [
+        "日漫",
+        "韓漫",
+        "國漫",
+        "台漫",
+        "其他"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ],
+      "serialization_status": [
+        "未出",
+        "連載中",
+        "連載中 (不穩定)",
+        "連載中 (有生之年)",
+        "停更",
+        "可能更多",
+        "完結",
+        "腰斬"
+      ]
+    },
+    "book": {
+      "reading_status": [
+        "Might Read",
+        "Plan to Read",
+        "Active Reading",
+        "Passive Reading",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Read"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "region": [
+        "歐美",
+        "日本",
+        "中國",
+        "韓國",
+        "台灣"
+      ],
+      "type": [
+        "小說",
+        "輕小說",
+        "網路小說",
+        "短篇集",
+        "指南/設定集",
+        "其他"
+      ],
+      "is_main": [
+        "本傳",
+        "外傳",
+        "前傳",
+        "後傳",
+        "總集篇"
+      ],
+      "serialization_status": [
+        "未出",
+        "連載中",
+        "連載中 (不穩定)",
+        "連載中 (有生之年)",
+        "停更",
+        "可能更多",
+        "完結",
+        "腰斬"
+      ]
+    },
+    "comic": {
+      "reading_status": [
+        "Might Read",
+        "Plan to Read",
+        "Active Reading",
+        "Passive Reading",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Read"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "comic_type": [
+        "Ongoing",
+        "Limited",
+        "One-Shot",
+        "Annual"
+      ],
+      "serialization_status": [
+        "連載中",
+        "停更",
+        "腰斬",
+        "完結"
+      ]
+    },
+    "game": {
+      "playing_status": [
+        "Might Play",
+        "Plan to Play",
+        "Play When Released",
+        "Active Playing",
+        "Passive Playing",
+        "Play Anytime",
+        "Paused",
+        "Completed",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Play"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "game_type": [
+        "Base Game",
+        "DLC",
+        "Expansion",
+        "Bundle"
+      ],
+      "is_main": [
+        "Main",
+        "Remake",
+        "Remaster"
+      ],
+      "completion_level": [
+        "Main Story",
+        "Main + Extras",
+        "Post-game",
+        "Completionist"
+      ],
+      "all_endings": [
+        "Yes",
+        "No",
+        "Inapplicable"
+      ],
+      "all_achievements": [
+        "Fully",
+        "Yes",
+        "No",
+        "Inapplicable"
+      ],
+      "all_collected": [
+        "Yes",
+        "No",
+        "Inapplicable"
+      ],
+      "release_status": [
+        "Unreleased",
+        "Early Access",
+        "Released",
+        "Ongoing",
+        "Discontinued",
+        "Cancelled"
+      ]
+    },
+    "h-comic": {
+      "reading_status": [
+        "Might Read",
+        "Plan to Read",
+        "Active Reading",
+        "Passive Reading",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Read"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "usefulness": [
+        "非常實用",
+        "實用",
+        "特定情況實用",
+        "不實用"
+      ],
+      "region": [
+        "JP",
+        "KR"
+      ],
+      "originality": [
+        "原版",
+        "同人"
+      ],
+      "animation_status": [
+        "Not Animated",
+        "Announced",
+        "Animated"
+      ],
+      "serialization_status": [
+        "未出",
+        "連載中",
+        "停更",
+        "腰斬",
+        "完結"
+      ]
+    },
+    "hentai": {
+      "watching_status": [
+        "Might Watch",
+        "Plan to Watch",
+        "Watch When Airs",
+        "Active Watching",
+        "Passive Watching",
+        "Paused",
+        "Completed",
+        "Completed (解說)",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Watch"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "usefulness": [
+        "非常實用",
+        "實用",
+        "特定情況實用",
+        "不實用"
+      ],
+      "source_material": [
+        "Original",
+        "Manga",
+        "Novel",
+        "Game"
+      ],
+      "originality": [
+        "原版",
+        "同人"
+      ],
+      "airing_status": [
+        "Not Yet Aired",
+        "Airing",
+        "Finished Airing",
+        "Canceled"
+      ]
+    },
+    "h-game": {
+      "playing_status": [
+        "Might Play",
+        "Plan to Play",
+        "Play When Released",
+        "Active Playing",
+        "Passive Playing",
+        "Play Anytime",
+        "Paused",
+        "Completed",
+        "Temp Dropped",
+        "Dropped",
+        "Won't Play"
+      ],
+      "my_rating": [
+        "S",
+        "A+",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ],
+      "usefulness": [
+        "非常實用",
+        "實用",
+        "特定情況實用",
+        "不實用"
+      ],
+      "playstyle": [
+        "ADV",
+        "VN",
+        "RPG",
+        "SLG",
+        "ACT",
+        "Other"
+      ],
+      "game_type": [
+        "Base Game",
+        "DLC",
+        "Expansion",
+        "Bundle"
+      ],
+      "is_main": [
+        "Main",
+        "Remake",
+        "Remaster"
+      ],
+      "release_status": [
+        "Unreleased",
+        "Early Access",
+        "Released",
+        "Ongoing",
+        "Discontinued",
+        "Cancelled"
+      ],
+      "completion_level": [
+        "Main Story",
+        "Main + Extras",
+        "Post-game",
+        "Completionist"
+      ],
+      "all_endings": [
+        "Yes",
+        "No",
+        "Inapplicable"
+      ],
+      "all_cg": [
+        "Yes",
+        "No",
+        "Inapplicable"
+      ],
+      "language_availability": [
+        "官方中文",
+        "非官方中文",
+        "中文補丁",
+        "無中文"
+      ],
+      "dialogue_audio": [
+        "一般對話",
+        "H場景"
+      ],
+      "sound_effect": [
+        "一般對話",
+        "H場景"
+      ],
+      "h_presentation": [
+        "靜態",
+        "動態",
+        "間接互動",
+        "直接互動",
+        "null",
+        "unknown"
+      ],
+      "art_style": [
+        "2D",
+        "2.5D",
+        "3D",
+        "Pixel",
+        "Live2D",
+        "Live-action-like",
+        "Live-action"
+      ],
+      "h_art_style": [
+        "2D",
+        "Live2D",
+        "2.5D",
+        "3D模型",
+        "Live-action-like",
+        "Live-action",
+        "null",
+        "unknown"
+      ],
+      "platform": [
+        "Steam",
+        "DLsite",
+        "Nintendo",
+        "Other"
+      ]
+    }
+  },
+  "records": {
+    "game-copy": {
+      "storefront": [
+        "Steam",
+        "Nintendo eShop",
+        "PlayStation Store",
+        "Xbox Store",
+        "GOG",
+        "Epic Games Store",
+        "Physical Store",
+        "Other"
+      ],
+      "ownership": [
+        "Owned",
+        "Wishlist",
+        "Subscription",
+        "Not Owned"
+      ],
+      "copy_format": [
+        "Digital",
+        "Physical",
+        "Key Card"
+      ],
+      "acquisition": [
+        "Bought",
+        "Gifted",
+        "Free",
+        "Bundled",
+        "Subscription"
+      ],
+      "price_currency": [
+        "USD",
+        "JPY",
+        "TWD",
+        "EUR",
+        "GBP",
+        "KRW",
+        "CNY"
+      ],
+      "sell_currency": [
+        "USD",
+        "JPY",
+        "TWD",
+        "EUR",
+        "GBP",
+        "KRW",
+        "CNY"
+      ]
+    },
+    "book-unit": {
+      "unit_kind": [
+        "volume",
+        "arc",
+        "story",
+        "chapter"
+      ]
+    },
+    "franchise": {
+      "franchise_type": [
+        "Anime",
+        "Manga",
+        "Anime Movie",
+        "TV",
+        "Movie",
+        "Cartoon",
+        "Comic",
+        "Book",
+        "Game",
+        "H-Comic",
+        "Hentai",
+        "H-Game"
+      ]
+    },
+    "character": {
+      "gender": [
+        "男",
+        "女",
+        "中性/無性",
+        "雙性混和",
+        "其他"
+      ],
+      "role": [
+        "Main",
+        "Core",
+        "Important Supporting",
+        "Supporting",
+        "Other"
+      ]
+    },
+    "character-identity": {
+      "gender": [
+        "男",
+        "女",
+        "中性/無性",
+        "雙性混和",
+        "其他"
+      ]
+    },
+    "order-item": {
+      "importance": [
+        "Essential",
+        "Recommended",
+        "Normal",
+        "Optional"
+      ]
+    },
+    "order-follow": {
+      "importance": [
+        "Essential",
+        "Recommended",
+        "Normal",
+        "Optional"
+      ]
+    }
+  }
+}

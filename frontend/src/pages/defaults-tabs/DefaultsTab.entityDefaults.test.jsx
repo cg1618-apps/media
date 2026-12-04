@@ -47,7 +47,7 @@ describe("/defaults for tiers and entities", () => {
   it.each(["franchise", "person"])("gives My Rating no auto-fill tick on the %s tab", (type) => {
     renderTab(type);
     expect(
-      screen.queryByRole("checkbox", { name: "Replace My Rating when choosing an existing entry" }),
+      screen.queryByRole("checkbox", { name: "Fill My Rating when choosing an existing entry" }),
     ).toBeNull();
   });
 

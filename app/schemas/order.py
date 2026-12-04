@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.counts import NonNegativeCounts
+
 # ==========================================
 # ITEM
 # ==========================================
@@ -19,19 +21,19 @@ class OrderItemBase(BaseModel):
     # sit before, between or after parts.
     section_id: Optional[UUID] = None
     position: Optional[float] = None
-    ep_start: Optional[int] = None
-    ep_end: Optional[int] = None
+    ep_start: Optional[float] = None
+    ep_end: Optional[float] = None
     # "Essential" | "Recommended" | "Normal" | "Optional". Validated against
     # ITEM_IMPORTANCE by the item endpoints; a step carries exactly one rung.
     importance: Optional[str] = "Normal"
     note: Optional[str] = None
 
 
-class OrderItemCreate(OrderItemBase):
+class OrderItemCreate(NonNegativeCounts, OrderItemBase):
     """`list_id` comes from the path, so it is not part of the body."""
 
 
-class OrderItemUpdate(OrderItemBase):
+class OrderItemUpdate(NonNegativeCounts, OrderItemBase):
     pass
 
 
@@ -264,8 +266,8 @@ class OrderFollowStep(BaseModel):
     # The entry's own short id, for its /<type>/<public_id> link.
     public_id: Optional[int] = None
     display_name: Optional[str] = None
-    ep_start: Optional[int] = None
-    ep_end: Optional[int] = None
+    ep_start: Optional[float] = None
+    ep_end: Optional[float] = None
     importance: Optional[str] = None
     note: Optional[str] = None
     # The part the step sits in, or None for an unfiled step.

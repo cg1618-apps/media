@@ -187,6 +187,34 @@ def test_create_rejects_bad_kind(owner_client, sample_anime):
     assert r.status_code == 422
 
 
+def test_patch_keeps_a_stored_kind_off_its_list_it_does_not_change(
+    owner_client, db_session, sample_anime
+):
+    """A kind no list offers any more, already stored (a Pull restored it),
+    does not block a PATCH that leaves it as it is; changing it to another
+    off-list kind is still refused."""
+    created = owner_client.post(
+        "/api/notes",
+        json={
+            "owner_type": "anime",
+            "owner_id": str(sample_anime.system_id),
+            "section": "op_ed_changes",
+            "locator": "ep 3",
+            "content": "x",
+        },
+    )
+    assert created.status_code == 201, created.text
+    note_id = created.json()["system_id"]
+    db_session.get(models.Note, uuid.UUID(note_id)).kind = "回顧"
+    db_session.flush()
+
+    kept = owner_client.patch(f"/api/notes/{note_id}", json={"content": "y"})
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["kind"] == "回顧"
+    refused = owner_client.patch(f"/api/notes/{note_id}", json={"kind": "前瞻"})
+    assert refused.status_code == 422
+
+
 def test_create_rejects_external_section(owner_client, sample_anime):
     r = owner_client.post(
         "/api/notes",

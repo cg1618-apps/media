@@ -4,7 +4,8 @@ Every progress count and total is a float.
 `ep_fin`, `ep_total`, `ep_previous`, `issue_fin`, `issue_total`, `page_fin`,
 `page_total`, and manga's and H-Comic's `ch_total` and manga's `vol_total`
 hold a fraction - 2.5 episodes, 17.5 chapters - as `vol_fin`, `ch_fin` and the
-book counters always have. Every way a value arrives keeps it: the API, the
+book counters always have; so do H-Comic's `ch_behind` and an order step's
+`ep_start` / `ep_end`. Every way a value arrives keeps it: the API, the
 viewer's own list row, a Sheets cell, and the Fill/Replace sanity clamp.
 
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
@@ -22,6 +23,7 @@ from app.schemas.comic import ComicCreate
 from app.schemas.h_comic import HComicCreate
 from app.schemas.hentai import HentaiCreate
 from app.schemas.manga import MangaCreate
+from app.schemas.order import OrderItemCreate, OrderItemUpdate
 from app.schemas.tv_show import TVShowCreate
 from app.services.rbac.permissions import PERM_SELF_LIST
 from app.services.rbac.seed import default_guest_permissions
@@ -32,6 +34,7 @@ from app.utils.formatter import (
     parse_h_comic_from_sheet,
     parse_hentai_from_sheet,
     parse_manga_from_sheet,
+    parse_order_item_from_sheet,
     parse_tv_show_from_sheet,
     parse_user_media_list_from_sheet,
 )
@@ -59,6 +62,11 @@ SCHEMA_FIELDS = [
     (HComicCreate, "page_fin"),
     (HComicCreate, "ch_total"),
     (HComicCreate, "ch_fin"),
+    (HComicCreate, "ch_behind"),
+    (OrderItemCreate, "ep_start"),
+    (OrderItemCreate, "ep_end"),
+    (OrderItemUpdate, "ep_start"),
+    (OrderItemUpdate, "ep_end"),
 ]
 
 SHEET_FIELDS = [
@@ -72,6 +80,9 @@ SHEET_FIELDS = [
     (parse_manga_from_sheet, "ch_total"),
     (parse_h_comic_from_sheet, "page_total"),
     (parse_h_comic_from_sheet, "ch_total"),
+    (parse_h_comic_from_sheet, "ch_behind"),
+    (parse_order_item_from_sheet, "ep_start"),
+    (parse_order_item_from_sheet, "ep_end"),
 ]
 
 
@@ -128,6 +139,17 @@ def test_an_anime_stores_fractional_totals(owner_client):
     assert fetched["cum_ep_total"] == 26.0
 
 
+def test_an_h_comic_stores_fractional_chapters_behind(owner_client, db_session):
+    created = owner_client.post(
+        "/api/h-comic/",
+        json={"h_comic_name_kr": "반 장", "region": "KR", "ch_behind": 2.5},
+    )
+    assert created.status_code == 201, created.text
+    row = db_session.get(models.HComic, uuid.UUID(created.json()["system_id"]))
+    db_session.refresh(row)
+    assert row.ch_behind == 2.5
+
+
 @pytest.fixture
 def half_season(db_session, sample_franchise):
     entry = models.Anime(
@@ -157,13 +179,13 @@ def _put(client, entry, **payload):
 
 
 def test_the_viewers_row_keeps_a_fractional_episode(client, member, half_season):
-    body = _put(client, half_season, watching_status="Watching", ep_fin=2.5)
+    body = _put(client, half_season, watching_status="Active Watching", ep_fin=2.5)
     assert body["ep_fin"] == 2.5
-    assert body["watching_status"] == "Watching"
+    assert body["watching_status"] == "Active Watching"
 
 
 def test_reaching_a_fractional_total_finishes_the_row(client, member, half_season):
-    _put(client, half_season, watching_status="Watching", ep_fin=12)
+    _put(client, half_season, watching_status="Active Watching", ep_fin=12)
     body = _put(client, half_season, ep_fin=12.5)
     assert body["watching_status"] == "Completed"
 
@@ -171,8 +193,8 @@ def test_reaching_a_fractional_total_finishes_the_row(client, member, half_seaso
 def test_half_an_episode_short_of_the_total_does_not_finish(client, member, half_season):
     """Mirror: 12 of 12.5 is not the total, which an integer total of 12
     would have made it."""
-    body = _put(client, half_season, watching_status="Watching", ep_fin=12)
-    assert body["watching_status"] == "Watching"
+    body = _put(client, half_season, watching_status="Active Watching", ep_fin=12)
+    assert body["watching_status"] == "Active Watching"
 
 
 # ---------------------------------------------------------------------------

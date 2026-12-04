@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import ComicLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -49,11 +50,11 @@ class ComicBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date", "end_date")
 
 
-class ComicCreate(ComicBase, SourceWriteFields):
+class ComicCreate(NonNegativeCounts, ComicBase, SourceWriteFields):
     pass
 
 
-class ComicUpdate(ComicBase, SourceWriteFields):
+class ComicUpdate(NonNegativeCounts, ComicBase, SourceWriteFields):
     pass
 
 

@@ -16,14 +16,17 @@ def _book_payload(**overrides):
     return payload
 
 
-def test_create_persists_units_and_derives_totals(owner_client):
-    resp = owner_client.post("/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=101))
+def test_create_persists_units_and_leaves_the_totals_as_typed(owner_client):
+    resp = owner_client.post(
+        "/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=101, arc_total=5)
+    )
     assert resp.status_code == 201
     body = resp.json()
 
     assert len(body["units"]) == 2
-    assert body["arc_total"] == 2
-    assert body["ch_total"] == 212
+    # Typed or blank, never the arc rows' count or chapter sum.
+    assert body["arc_total"] == 5
+    assert body["ch_total"] is None
     assert body["ch_fin"] == 201
     assert body["units"][0]["display_key"] == "arc 1"
 
@@ -58,7 +61,8 @@ def test_update_inserts_updates_and_deletes_in_one_request(owner_client):
     assert keep["system_id"] in ids       # kept and updated
     assert drop["system_id"] not in ids   # omitted, therefore deleted
     assert len(body["units"]) == 2
-    assert body["ch_total"] == 155
+    assert [u["ch_count"] for u in body["units"]] == [105, 50]
+    assert body["ch_total"] is None   # never derived from the rows
 
 
 def test_patching_the_cursor_rolls_over(owner_client):
@@ -109,8 +113,9 @@ def test_patch_saves_units_not_just_the_cursor(owner_client):
     assert drop["system_id"] not in ids   # omitted, therefore deleted
     assert len(body["units"]) == 2
     # ch_count changed on the kept row and the inserted row's count is new;
-    # ch_total must be re-derived from the new rows, not left stale.
-    assert body["ch_total"] == 210
+    # ch_total is the work's own and stays as it was.
+    assert [u["ch_count"] for u in body["units"]] == [150, 60]
+    assert body["ch_total"] is None
 
 
 def test_deleting_a_book_removes_its_units(owner_client, db_session):
@@ -229,3 +234,81 @@ def test_a_volume_row_can_be_rated_too(owner_client, user_client):
     body = user_client.get(f"/api/book/{created['system_id']}").json()
     assert body["units"][0]["my_rating"] == "A+"
     assert body["units"][0]["display_key"] == "Vol 1"
+
+
+# --- unit kinds checked against the type (check_book_unit_kinds) ------------
+# 輕小說 and 小說 take volume only; 網路小說 arc only; 短篇集, 指南/設定集 and
+# 其他 volume, story and chapter. Only what a save changes is checked.
+
+
+def test_a_unit_kind_the_type_does_not_take_is_refused(owner_client):
+    refused = owner_client.post(
+        "/api/book/",
+        json=_book_payload(
+            type="輕小說", units=[{"unit_kind": "arc", "position": 1, "ch_count": 3}]
+        ),
+    )
+    assert refused.status_code == 422
+    assert "holds volume units, not arc" in refused.json()["detail"]
+    # The mirror: the same unit under a type that takes arcs is accepted.
+    assert owner_client.post("/api/book/", json=_book_payload()).status_code == 201
+
+
+def test_a_unit_kind_off_its_list_is_refused(owner_client):
+    refused = owner_client.post(
+        "/api/book/",
+        json=_book_payload(units=[{"unit_kind": "tankobon", "position": 1}]),
+    )
+    assert refused.status_code == 422
+    assert "Unit kind 'tankobon' is not on its list" in refused.json()["detail"]
+
+
+def test_a_type_change_that_would_leave_disallowed_units_is_refused(owner_client):
+    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    refused = owner_client.patch(
+        f"/api/book/{created['system_id']}", json={"type": "小說"}
+    )
+    assert refused.status_code == 422
+    assert "A 小說 holds volume units, not arc" in refused.json()["detail"]
+    # Retyped together with units that fit it, the save goes through.
+    retyped = owner_client.patch(
+        f"/api/book/{created['system_id']}",
+        json={"type": "小說", "units": [{"unit_kind": "volume", "position": 1}]},
+    )
+    assert retyped.status_code == 200, retyped.text
+
+
+def test_an_unchanged_unit_under_an_unchanged_type_is_not_blocked(
+    owner_client, db_session
+):
+    from app import models
+
+    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    unit_id = created["units"][0]["system_id"]
+    # A stored unit the type does not take (a Pull restored it).
+    unit = db_session.get(models.BookUnit, uuid.UUID(unit_id))
+    unit.unit_kind = "volume"
+    unit.ch_count = None
+    db_session.commit()
+
+    units = [
+        {"system_id": unit_id, "unit_kind": "volume", "position": 1},
+        {"unit_kind": "arc", "position": 2, "unit_key": "arc 2", "ch_count": 10},
+    ]
+    saved = owner_client.put(
+        f"/api/book/{created['system_id']}",
+        json={"book_name_cn": "測試小說", "type": "網路小說", "units": units},
+    )
+    assert saved.status_code == 200, saved.text
+    # A save not carrying units at all passes too.
+    saved = owner_client.patch(
+        f"/api/book/{created['system_id']}", json={"book_name_en": "x"}
+    )
+    assert saved.status_code == 200, saved.text
+    # The mirror: changing a unit to a kind the type does not take is refused.
+    units[1]["unit_kind"] = "story"
+    refused = owner_client.put(
+        f"/api/book/{created['system_id']}",
+        json={"book_name_cn": "測試小說", "type": "網路小說", "units": units},
+    )
+    assert refused.status_code == 422

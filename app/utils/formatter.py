@@ -371,8 +371,8 @@ def parse_order_item_from_sheet(raw: dict) -> dict:
         # Real FK, unlike entry_id: an unparseable cell becomes None and the
         # step restores ungrouped rather than pointing at nothing.
         "section_id": _uuid_or_none(raw.get("section_id")),
-        "ep_start": parse_from_sheet(raw.get("ep_start"), int),
-        "ep_end": parse_from_sheet(raw.get("ep_end"), int),
+        "ep_start": parse_from_sheet(raw.get("ep_start"), float),
+        "ep_end": parse_from_sheet(raw.get("ep_end"), float),
         # Coerced, not validated: a blank cell, or a row backed up before the
         # column existed, restores as "Normal" rather than failing the Pull.
         "importance": normalize_importance(
@@ -1423,7 +1423,7 @@ def parse_h_comic_from_sheet(raw: dict) -> dict:
         ),
         "page_total": parse_from_sheet(raw.get("page_total"), float),
         "ch_total": parse_from_sheet(raw.get("ch_total"), float),
-        "ch_behind": parse_from_sheet(raw.get("ch_behind"), int),
+        "ch_behind": parse_from_sheet(raw.get("ch_behind"), float),
         "release_date": release_date.normalize(
             parse_from_sheet(raw.get("release_date"), str)
         ),
@@ -1887,8 +1887,9 @@ def parse_person_from_sheet(raw: dict) -> dict:
         "ig_link": parse_from_sheet(raw.get("ig_link"), str),
         "pixiv_link": parse_from_sheet(raw.get("pixiv_link"), str),
         "type_slots": _safe_json(raw.get("type_slots")),
-        # Folded onto the three ratings; a blank or unknown cell (a sheet
-        # with no such column) is `normal` - app/utils/content_rating.py.
+        # Folded onto the three ratings; a blank cell (a sheet with no such
+        # column) is `normal`, an unknown one `unrestricted` - see
+        # app/utils/content_rating.py.
         "content_rating": normalize_content_rating(raw.get("content_rating")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
@@ -2064,8 +2065,9 @@ def parse_studio_from_sheet(raw: dict) -> dict:
         "mal_link": parse_from_sheet(raw.get("mal_link"), str),
         **_anilist_link_from_sheet(raw),
         "type_slots": _safe_json(raw.get("type_slots")),
-        # Folded onto the three ratings; a blank or unknown cell (a sheet
-        # with no such column) is `normal` - app/utils/content_rating.py.
+        # Folded onto the three ratings; a blank cell (a sheet with no such
+        # column) is `normal`, an unknown one `unrestricted` - see
+        # app/utils/content_rating.py.
         "content_rating": normalize_content_rating(raw.get("content_rating")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
@@ -2101,8 +2103,9 @@ def parse_publisher_from_sheet(raw: dict) -> dict:
         "defunct_date": parse_from_sheet(raw.get("defunct_date"), str),
         "country": parse_from_sheet(raw.get("country"), str),
         "website_url": parse_from_sheet(raw.get("website_url"), str),
-        # Folded onto the three ratings; a blank or unknown cell (a sheet
-        # with no such column) is `normal` - app/utils/content_rating.py.
+        # Folded onto the three ratings; a blank cell (a sheet with no such
+        # column) is `normal`, an unknown one `unrestricted` - see
+        # app/utils/content_rating.py.
         "content_rating": normalize_content_rating(raw.get("content_rating")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
@@ -2378,20 +2381,6 @@ def parse_series_content_label_from_sheet(raw: dict) -> dict:
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "series_id": _uuid_or_none(raw.get("series_id")),
-        "label_id": _uuid_or_none(raw.get("label_id")),
-        "position": parse_from_sheet(raw.get("position"), int),
-        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
-    }
-
-
-def parse_person_content_label_from_sheet(raw: dict) -> dict:
-    """The Person Content Label row; the same shape as
-    parse_franchise_content_label_from_sheet. Unlike a franchise's, the
-    person_id is the other database's uuid, translated through the Person
-    tab by pull.py before the row is stored."""
-    return {
-        "system_id": parse_from_sheet(raw.get("system_id"), UUID),
-        "person_id": _uuid_or_none(raw.get("person_id")),
         "label_id": _uuid_or_none(raw.get("label_id")),
         "position": parse_from_sheet(raw.get("position"), int),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),

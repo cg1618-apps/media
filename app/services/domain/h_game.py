@@ -5,11 +5,13 @@ Two invariants, and one place that keeps them:
 
   values    The fixed-choice fields carry closed vocabularies from
             app/utils/constants.py: playstyle, language_availability and
-            is_main are single choices, dialogue_audio, sound_effect, h_presentation,
-            art_style, h_art_style and platform lists. An unknown value is refused (422) on a write through the
-            API; a list is de-duplicated and kept in vocabulary order, so two
-            ways of ticking the same boxes store the same list. An empty list
-            is kept as an answer ("none of these"), distinct from null
+            is_main are single choices, dialogue_audio, sound_effect,
+            h_presentation, art_style, h_art_style and platform lists. A
+            value a save changes to that is off its list is refused (422) by
+            the shared check (fixed_choices.py); one already stored is kept.
+            A list is de-duplicated and kept in vocabulary order, so two ways
+            of ticking the same boxes store the same list. An empty list is
+            kept as an answer ("none of these"), distinct from null
             ("unknown").
 
   label     Every h-game entry carries the `h-game` content label, and every
@@ -19,10 +21,10 @@ Two invariants, and one place that keeps them:
 
 The write paths that reach them:
 
-  form create / update                  the write schemas, then the registry's
-                                        progress hook (app/registry.py)
-  tracker PATCH                         the progress hook alone - PATCH has no
-                                        schema, so the hook checks again
+  form create / update, tracker PATCH   the router's fixed-choice check
+                                        (fixed_choices.py), then the
+                                        registry's progress hook
+                                        (app/registry.py)
   Pull, sheet restore                   the parser keeps known values only;
                                         gated_labels' generic pass re-attaches
                                         the label after the tab lands
@@ -40,8 +42,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.services.domain.gated_labels import ensure_entry_label
-from app.services.domain.h_comic import check_usefulness
 from app.services.domain.hierarchy import check_entry_franchise_family
+from app.utils.choice_values import clean_choice, clean_choice_list
 from app.utils.constants import (
     GAME_IS_MAIN,
     H_GAME_ART_STYLES,
@@ -84,82 +86,9 @@ SINGLE_CHOICES: dict[str, tuple[tuple[str, ...], str]] = {
 # ---------------------------------------------------------------------------
 
 
-def check_choice(value, allowed: tuple[str, ...], label: str) -> Optional[str]:
-    """One value of `allowed`, or None for a blank. ValueError otherwise."""
-    if isinstance(value, str) and not value.strip():
-        return None
-    if value is None:
-        return None
-    if value not in allowed:
-        raise ValueError(
-            f"'{value}' is not a valid {label}; expected one of "
-            f"{', '.join(allowed)}."
-        )
-    return value
-
-
-def normalize_choice_list(value, allowed: tuple[str, ...], label: str) -> Optional[list[str]]:
-    """
-    A multi-choice field as stored: the chosen values, each once, in
-    vocabulary order. None stays None (unknown); [] stays [] (none of them).
-    A non-list, or a value outside `allowed`, is a ValueError.
-    """
-    if value is None:
-        return None
-    if not isinstance(value, (list, tuple)):
-        raise ValueError(f"{label} must be a list of values.")
-    chosen = set()
-    for item in value:
-        if not isinstance(item, str) or item not in allowed:
-            raise ValueError(
-                f"'{item}' is not a valid {label}; expected any of "
-                f"{', '.join(allowed)}."
-            )
-        chosen.add(item)
-    return [option for option in allowed if option in chosen]
-
-
-def check_playstyle(value) -> Optional[str]:
-    return check_choice(value, H_GAME_PLAYSTYLES, "playstyle")
-
-
-def check_game_is_main(value) -> Optional[str]:
-    """GAME_IS_MAIN, for game and h-game alike - app/schemas/game.py's write
-    check calls it too, so the two types refuse the same values."""
-    return check_choice(value, GAME_IS_MAIN, "is_main")
-
-
-def check_language_availability(value) -> Optional[str]:
-    return check_choice(value, H_GAME_LANGUAGE_AVAILABILITY, "language availability")
-
-
-def check_dialogue_audio(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_AUDIO_AVAILABILITY, "dialogue audio")
-
-
-def check_sound_effect(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_AUDIO_AVAILABILITY, "sound effect")
-
-
-def check_h_presentation(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_H_PRESENTATIONS, "H presentation")
-
-
-def check_art_style(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_ART_STYLES, "art style")
-
-
-def check_h_art_style(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_H_ART_STYLES, "H art style")
-
-
-def check_platform(value) -> Optional[list[str]]:
-    return normalize_choice_list(value, H_GAME_PLATFORMS, "platform")
-
-
 def lenient_choice_list(value, allowed: tuple[str, ...], label: str) -> Optional[list[str]]:
     """
-    The Sheets parser's form of normalize_choice_list: a restore must not
+    The Sheets parser's form of clean_choice_list (app/utils/choice_values.py): a restore must not
     abort a whole tab over one hand-typed cell, so an unknown value is logged
     and dropped rather than raised. Accepts a list or a comma-separated
     string.
@@ -183,27 +112,25 @@ def lenient_choice_list(value, allowed: tuple[str, ...], label: str) -> Optional
 # ---------------------------------------------------------------------------
 
 
-def _validate_catalog(entry) -> None:
-    """Every h-game vocabulary column, checked on the entry as it will be."""
-    for column, (allowed, label) in SINGLE_CHOICES.items():
-        setattr(entry, column, check_choice(getattr(entry, column), allowed, label))
+def _clean_catalog(entry) -> None:
+    """Every h-game vocabulary column, tidied on the entry as it will be:
+    a blank single choice is None, a list de-duplicated in list order."""
+    for column in SINGLE_CHOICES:
+        setattr(entry, column, clean_choice(getattr(entry, column)))
     for column, (allowed, label) in CHOICE_LISTS.items():
-        setattr(
-            entry, column, normalize_choice_list(getattr(entry, column), allowed, label)
-        )
+        setattr(entry, column, clean_choice_list(getattr(entry, column), allowed, label))
 
 
 def h_game_progress_hook(db: Session, entry) -> None:
     """
-    The catalogue half of every form and tracker write: validate, keep the
-    label on.
-
-    Raised as a 422 here because the tracker PATCH has no request schema to
-    validate against - the dict body reaches the model unchecked, so this is
-    the one place every write path passes through.
+    The catalogue half of every form and tracker write: tidy the values,
+    keep the label on. Raised as a 422 here because this is the one place
+    every write path passes through; whether a value is on its list is the
+    router's check (fixed_choices.py), which looks only at what the save
+    changes.
     """
     try:
-        _validate_catalog(entry)
+        _clean_catalog(entry)
         # The router factory checks this too; the hook keeps it with the
         # type, as h-comic's does, so the rule holds whichever runs.
         check_entry_franchise_family(
@@ -217,8 +144,5 @@ def h_game_progress_hook(db: Session, entry) -> None:
 
 
 def h_game_progress_hook_list(row, entry) -> None:
-    """The player's half: usefulness is a vocabulary."""
-    try:
-        row.usefulness = check_usefulness(row.usefulness)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    """The player's half: a blank usefulness is None."""
+    row.usefulness = clean_choice(row.usefulness)

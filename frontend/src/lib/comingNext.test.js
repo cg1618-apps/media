@@ -45,16 +45,27 @@ describe("seasonAfter", () => {
 
 describe("entrySeason", () => {
   it("uses anime's release_season with the year of release_date_jp", () => {
-    // A late-December premiere MAL files under Winter: the column wins.
+    expect(
+      entrySeason({ release_season: "SPR", release_date_jp: "2026-04-05" }, "anime"),
+    ).toEqual({ code: "SPR", year: 2026 });
+  });
+
+  it("puts a WIN anime dated December in next year's winter", () => {
     expect(
       entrySeason({ release_season: "WIN", release_date_jp: "2026-12-28" }, "anime"),
-    ).toEqual({ code: "WIN", year: 2026 });
+    ).toEqual({ code: "WIN", year: 2027 });
+  });
+
+  it("keeps a FAL anime dated December in this year's fall", () => {
+    expect(
+      entrySeason({ release_season: "FAL", release_date_jp: "2026-12-05" }, "anime"),
+    ).toEqual({ code: "FAL", year: 2026 });
   });
 
   it("takes the season's year from the JP date, not the TW one", () => {
     expect(
       entrySeason(
-        { release_season: "WIN", release_date_jp: "2026-12-28", release_date_tw: "2027-01-05" },
+        { release_season: "WIN", release_date_jp: "2026-01-28", release_date_tw: "2027-01-05" },
         "anime",
       ),
     ).toEqual({ code: "WIN", year: 2026 });

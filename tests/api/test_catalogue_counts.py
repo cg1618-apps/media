@@ -130,6 +130,15 @@ def test_the_catalogue_seasons_count_visible_anime_newest_first(client, catalogu
     ]
 
 
+def test_a_december_winter_anime_counts_in_next_years_winter(
+    client, db_session, sample_franchise
+):
+    _anime(db_session, sample_franchise, "December Winter", "WIN", "2024-12-20")
+    rows = client.get(SEASONS).json()
+    assert {"season": "WIN 2025", "entry_count": 1} in rows
+    assert not [row for row in rows if row["season"] == "WIN 2024"]
+
+
 def test_a_viewer_without_the_anime_type_counts_no_season(
     client, db_session, catalogue
 ):

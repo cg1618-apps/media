@@ -4,6 +4,11 @@ import logging
 from typing import Optional
 
 from app.database import get_taipei_now
+from app.services.domain.book_units import (
+    VOLUME_TOTAL_BY_DISPLAY,
+    arc_rows,
+    effective_progress_display,
+)
 from app.utils.constants import (
     COMPLETED_WATCH_STATUSES,
 )
@@ -80,51 +85,33 @@ def mark_game_list(row, entry) -> None:
 
 def mark_book_catalog(entry) -> None:
     """
-    Book's catalogue half: the serialization is finished, and the three
-    volume totals agree on the largest figure any of them holds.
+    Book's catalogue half: the serialization is finished, even over 腰斬.
 
-    vol_fin is NOT read here even though the original mark_book_completed
-    took the max across it as well - it is one reader's progress and cannot
-    be allowed to set the work's published length.
+    Every total is left as typed: the two volume totals are kept apart (a
+    TW run can be shorter than the original), and arc_total and ch_total are
+    never worked out from the arc rows, which are often incomplete.
     """
     entry.serialization_status = "完結"
-
-    vol_vals = [
-        v for v in [entry.vol_total_original, entry.vol_total_tw] if v is not None
-    ]
-    if vol_vals:
-        vol_max = max(vol_vals)
-        if entry.vol_total_original is not None:
-            entry.vol_total_original = vol_max
-        if entry.vol_total_tw is not None:
-            entry.vol_total_tw = vol_max
-
-    arcs = [u for u in (getattr(entry, "units", None) or []) if u.unit_kind == "arc"]
-    if arcs:
-        entry.arc_total = float(len(arcs))
-        entry.ch_total = float(sum(float(u.ch_count or 0) for u in arcs))
 
 
 def mark_book_list(row, entry) -> None:
     """
-    Book's personal half: read to the end of whatever the catalogue says
-    exists.
+    Book's personal half: read to the end of what the row displays.
 
-    Arc-structured books close every recorded arc and take the derived
-    chapter count; a flat book takes the larger of its own ch_fin and the
-    work's ch_total, which is what the original did.
+    Volumes read become the volume total the row displays (VOL TW -> the TW
+    total, VOL JP/KR -> the original total) when that total is known; a row
+    showing chapters or arcs keeps its volumes read as they are. A book with
+    arc rows closes every arc and takes their chapter counts' sum; one
+    without takes the chapter total when it is known.
     """
     row.status = "Completed"
 
-    vol_vals = [
-        v
-        for v in [entry.vol_total_original, entry.vol_total_tw, row.vol_fin]
-        if v is not None
-    ]
-    if vol_vals:
-        row.vol_fin = max(vol_vals)
+    display = effective_progress_display(entry, getattr(row, "progress_display", None))
+    volume_total = VOLUME_TOTAL_BY_DISPLAY.get(display)
+    if volume_total and getattr(entry, volume_total, None) is not None:
+        row.vol_fin = getattr(entry, volume_total)
 
-    arcs = [u for u in (getattr(entry, "units", None) or []) if u.unit_kind == "arc"]
+    arcs = arc_rows(entry)
     row.ch_fin_in_arc = 0
     if arcs:
         row.arc_fin = float(len(arcs))
@@ -134,9 +121,8 @@ def mark_book_list(row, entry) -> None:
     arc_vals = [v for v in [entry.arc_total, row.arc_fin] if v is not None]
     if arc_vals:
         row.arc_fin = max(arc_vals)
-    ch_vals = [v for v in [entry.ch_total, row.ch_fin] if v is not None]
-    if ch_vals:
-        row.ch_fin = max(ch_vals)
+    if entry.ch_total is not None:
+        row.ch_fin = entry.ch_total
 
 
 # ---------------------------------------------------------------------------

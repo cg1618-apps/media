@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -93,12 +93,17 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
-  With a List Price and Bought Copies Without a List Price. Calculate All's
-  toast is the server's `message`, which ends with a line per structure
-  check that found something, naming the check to open ("2 media entries and
+  and Series, Values Not on Their List, Progress Above Total, Book Totals
+  and Unit Rows, Seasonal Rows No Anime Holds, Data Completeness, Check &
+  Download Covers, Remove Uncast Characters, Free Games With a List Price and
+  Bought Copies Without a List Price. Calculate All's toast is the server's
+  `message`, which ends with a line per count check ("3 list rows above their
+  total - see Progress Above Total.", "2 books whose unit rows pass their
+  totals - see Book Totals and Unit Rows.") and per structure check that
+  found something, naming the check to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
-  Franchise."). **Sync
+  Franchise."), and a line for step 8's count when it is not 0 ("3 values
+  not on their list - see Values Not on Their List."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -164,14 +169,49 @@ label reference and the RBAC pages — never the catalogue editors.
     /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
     then series, holding no media entry. With none, "Every franchise and
     series holds a media entry."
+  - **Values Not on Their List** (`checkValuesNotOnList`, `GET
+    /api/data-control/check/values-not-on-list`, `ValuesNotOnListModal`): a
+    count line ("2 values not on their list") and one row per stored
+    fixed-choice value its list does not offer - the media entry or record's
+    name, linked to its Modify page when it has one, what holds it ("Media
+    entry", "List row (owner)", "Game copy", ...), the field, the value and
+    the list. Changing the value to one on its list there fixes it; leaving
+    it as it is saves too ([options.md](../options.md#fixed-choice-fields-refused-on-change)).
+    Report only. With none, "Every value is on its list."
+  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
+    /api/data-control/check/orphan-seasonal-rows`,
+    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
+    anime holds, with all four counts zero and no rating, as the season and
+    the username. Every row starts ticked; unticking one keeps it. Remove
+    Selected posts the ticked `{user_id, seasonal}` pairs to
+    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads the
+    log. With none, the modal says so. Its own button, not a Calculate All
+    step.
 
   A gated type's media entries are left out for a session that cannot see
   the type twice over: the server does not list them, and the modal filters
   with `visibleByType` like the two game checks. A franchise or series
   carrying a label the session's mode hides is left out by the server. None
-  of the three is part of Find Duplicates, which compares media entries with
+  of the three structure checks is part of Find Duplicates, which compares media entries with
   no franchise with each other but does not list them.
-  **Data Completeness**, after Empty Franchises and Series, opens a
+  **The count checks**, after Empty Franchises and Series, read-only:
+  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
+    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
+    a count line ("2 list rows above their total") and one row per value
+    above its total, linked to the media entry's detail page, with the
+    account, the type and "Episodes watched 15 / 12". A gated type's rows are
+    left out by the server and filtered with `visibleByType` here. With
+    none, "No list row is above its total."
+  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
+    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
+    book whose arc rows pass its totals, linked to its detail page, with "3
+    arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
+    With none, "No book has more arc rows or chapters than its totals."
+
+  Neither fixes anything; Calculate All runs both as report-only steps and
+  its toast names the check to open when one found something.
+
+  **Data Completeness**, after Book Totals and Unit Rows, opens a
   `ListCheckModal` holding `ShortOfTierList`
   (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
   Complete, Temporarily complete, Sufficient and Minimum (Complete first),
@@ -195,11 +235,19 @@ label reference and the RBAC pages — never the catalogue editors.
   refreshes the other. Drawn only for `has("manage.announcements")`, the key
   the writes ask — the admin and super both hold it beside
   `manage.pipelines`.
-- **Current season.** Reads and writes `/api/system/config/current_season`
-  (`"SPR 2025"` shape; not validated server-side). The season and year
-  pickers default to the season after today's (`nextSeason` in
-  `lib/season.js`; seasons are calendar quarters, so late September offers
-  `FAL` of the same year and December offers `WIN` of the next).
+- **Current season.** Shows the stored season (`/api/system/config/current_season`,
+  `"FAL 2026"`), or "Not Set", with two buttons:
+  - **Next (`<season>`)** sets the season after the stored one, named on
+    the button; `FAL` rolls over into `WIN` of the next year. With nothing
+    stored, or a stored value not in the `"CODE YYYY"` form, it sets the
+    season after today's, by calendar quarters (`followingSeason` in
+    `lib/season.js`).
+  - **Set manually** opens a pop-up with a season select (`WIN`, `SPR`,
+    `SUM`, `FAL`) and a year input, starting on the stored season (or the
+    one Next would set); **Set** saves `"<CODE> <YEAR>"` and closes it.
+
+  The server accepts only that form, a 422 otherwise. Neither button writes
+  to the Data Control Log.
 - **Remarks / Duplicates modals.** The Review Queue's own views, opened in
   place: both modals render `RemarksView` and `DuplicatesView` from
   `components/review/`, so the tab lists cannot drift apart.
@@ -1148,14 +1196,9 @@ click picks, clicking the pressed chip clears, and the select follows either
 way; unset saves as null), and a **Content rating** select
 (`ContentRatingField`, the same file: Normal, Borderline (15+), Unrestricted
 (18+) over `CONTENT_RATINGS`, starting on Normal - the `defaultPerson()`
-value - and sent as `content_rating`) with the person's **Content Labels**
-beside it (`ContentLabelPicker`, no owner: the set is held in the form as
-`content_labels`, loaded on Modify from the person's `content_labels`, and
-PUT through `savePersonLabels` to `/api/content-labels/person/{id}` after the
-person itself has saved, on Add and Modify alike; a failed label save toasts
-"Person saved, but its content labels failed to save."). A person is not in
-`LABELLABLE_TABS`, so the marks section above the tab draws no second
-picker. Then the photo. Its links sit in a
+value - and sent as `content_rating`). A person carries no content labels:
+the form has no label picker, and a person is not in `LABELLABLE_TABS`, so
+the marks section above the tab draws none either. Then the photo. Its links sit in a
 **Links** section of their own after the profile, two to a row: a **MAL Link** (`mal_link`; the server reads the MAL id from
 its `myanimelist.net/people/<id>` path, so there is no id field), an
 **AniList Link** (`anilist_link`, placeholder `https://anilist.co/staff/...`;
@@ -1908,10 +1951,17 @@ would still post it and be refused with a 422. Note `coerce: "tristate"` is impl
 by any field.
 
 **The auto-fill column.** Each auto-fillable field has a tick in the third
-column, under one heading at the top of the tab, **Replace when choosing an
-existing entry**: a ticked field is the one a pick in the Add tab's
-"Auto-fill from existing entry" box overwrites. The ticks carry no text of
-their own; each has the accessible name "Replace <field> when choosing an
+column, under one heading at the top of the tab, **Fill when choosing an
+existing entry**: a ticked field is one a pick in the Add tab's
+"Auto-fill from existing entry" box may fill. The pick is fill-only
+(`fillOnlyAutofillPatch` in `lib/autofill.js`, the same rule as a MAL pick's
+`blankOnlyPatch`): a ticked field takes the picked entry's value only while
+the form's field is blank, an empty list, or still at the type's starting
+default, and a value the picked entry lacks clears nothing. A franchise,
+series or collection picker fills its id and its name together, and only
+when both are blank. The toast says whether anything was filled ("no blank
+field to fill" when nothing was). The ticks carry no text of
+their own; each has the accessible name "Fill <field> when choosing an
 existing entry", which is all that names it below `md`, where the grid
 collapses and the heading is hidden. A field that cannot be auto-filled shows
 a dash in the column. Each group header offers **Select all** while any of
@@ -2214,11 +2264,12 @@ topic is a new entry in that array.
 The one topic is **Calculate All**, in `run_calculate_all`'s call order:
 per-entry checks, episodes before each season, the sequel-relation seed, the
 sync run (anime seasonal rows and counts, the option-scope refreshes, book
-totals, the h-comic region rule, restricted-type labels, size groups, then the
+arc position, the h-comic region rule, restricted-type labels, size groups, then the
 cast sync with its three groups - cast rows fill the character or identity,
 the original fills its cast rows, and how the original seiyuu are chosen,
 then the CN display names), the
-cover check whose result is discarded, and the log row. Each step is written
+cover check whose result is discarded, the Progress Above Total and Book
+Totals and Unit Rows counts, and the log row. Each step is written
 for an admin - what it changes and why - and the page states the code as it
 is, so it changes in the same commit as `app/services/calculation.py`. The
 prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
@@ -2308,8 +2359,8 @@ prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
   Nothing on the page creates, deletes or regrants a mode.
 - **Content Labels** — the read-only label reference: each label's name, key
   and description, a chip for every mode that shows it, whether it also
-  carries NSFW, and how many entries, collections, franchises, series and
-  people carry it directly. Labels are
+  carries NSFW, and how many entries, collections, franchises and series
+  carry it directly. Labels are
   defined in code, so the page creates, renames and deletes nothing. It is
   read by `admin` and `super` (`admin.authz` **or** `manage.catalog`) and sits
   under Note in the nav; **assigning** a label is on Add/Modify, which is

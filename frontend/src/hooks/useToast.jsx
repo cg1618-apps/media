@@ -1,7 +1,8 @@
 // Frontend: toast state and helpers for transient UI messages.
 import { createContext, useContext, useState, useCallback } from "react";
 
-const ToastContext = createContext(null);
+// Exported so a test can stand in for the provider.
+export const ToastContext = createContext(null);
 
 let toastId = 0;
 

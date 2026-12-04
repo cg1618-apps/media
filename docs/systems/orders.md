@@ -1,6 +1,6 @@
 # Orders
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -50,7 +50,7 @@ Constraint `ck_order_list_single_owner`: exactly one of `franchise_id`, `collect
 | `position` | Float | yes | reading order; float so a step can be slotted between two others |
 | `media_id` | UUID | yes | FK `media.system_id`, ON DELETE **CASCADE**, indexed. Nullable: a step may be written before its entry is chosen, and the migration left pre-existing orphans unattached rather than deleting them |
 | `section_id` | UUID | yes | FK `order_section.system_id`, ON DELETE **SET NULL**, indexed |
-| `ep_start` / `ep_end` | Integer | yes | both null = the whole entry |
+| `ep_start` / `ep_end` | Float | yes | both null = the whole entry; each takes a fraction |
 | `importance` | String | yes | default `"Normal"`; one of `ITEM_IMPORTANCE` |
 | `note` | Text | yes | per-step commentary |
 | `created_at` / `updated_at` | DateTime | yes | |
@@ -80,7 +80,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 | A new unfiled step appends after the highest position (`_next_position`). A step added with a `section_id` lands at the end of *that part's run* — midpoint between the part's last step and the next item — so the part stays unbroken. First step of an empty part appends to the list. | `_append_position`; `TestAddingAStepToAPart` |
 | A step may only reference a section of its own list (400 otherwise). | `_validate_section` |
 | `media_type` must be a known slug and `entry_id` must exist in that table (400) — checked in the router before the write, so a bad pair is a 400 rather than a foreign-key error. | `_validate_entry`, `entry_exists` |
-| `importance` must be one of the four rungs (400). The Sheets parser instead coerces junk to "Normal" (`normalize_importance`). | `_validate_importance` |
+| `importance` is a fixed choice: a save changing it to a value off the four rungs is a 422 naming the field, the value and the list; a stored one the save leaves as it is passes. The Sheets parser instead coerces junk to "Normal" (`normalize_importance`). | `_validate_importance` (`fixed_choices.check_changed_or_422`) |
 | Exactly one owner (400 mirrors the DB check). | `_validate_owner` |
 | The owner is fixed at creation: a `PUT` or `PATCH` naming a different `franchise_id`, `collection_id` or `series_id` is refused (400); restating the current owner is allowed. Every follow copies its order's owner, and the copy is only true while the owner never moves. | `_reject_owner_change`; `TestOwnerIsImmutable` |
 | Setting `is_default` or `is_most_recommended` on a list clears that flag on the owner's other lists. The two flags are independent. | `_enforce_single_winners`; `TestMostRecommended` |
@@ -95,7 +95,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 
 ### Range fields and units
 
-`ep_start`/`ep_end` are generic integers; what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (the `frontend/src/utils/orderRange.js` path does not exist; its test is `frontend/src/components/tracker/orderRange.test.js`):
+`ep_start`/`ep_end` are generic counts that take a fraction (Ep 12.5); what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (the `frontend/src/utils/orderRange.js` path does not exist; its test is `frontend/src/components/tracker/orderRange.test.js`):
 
 | Media type | Range unit label | Range inputs offered? (`supportsEpisodeRange`) |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 | h-comic, h-game, hentai | `Ep` (never shown) | **no** — `WHOLE_ONLY_TYPES` (a hentai step names the entry, never a range of its episodes); each offered in the editor's type filter only to a session that can see it |
 | unknown / null | `Ep` | yes (nothing is lost for an unrecognised type) |
 
-`rangeLabel` renders "Ep 1-10", "Ep 5", "Ch 1-40", "# 1-12", "Ep 5+" or "Ep up to 10". A stored range on a whole-only type is still displayed; the editor just hides the inputs rather than clearing data. The backend does not validate ranges against the type. Anime steps also get `ep_special` resolved: the episode a special sits at, as text (`"0"`, `"14.5"`, `"17.5A"`), which `specialLabel` shows as written ("Ep. Special 17.5A"). Nothing in an order sorts by it; reading order is the steps' positions.
+`rangeLabel` renders "Ep 1-10", "Ep 5", "Ch 1-40", "# 1-12", "Ep 5+" or "Ep up to 10". A stored range on a whole-only type is still displayed; the editor just hides the inputs rather than clearing data. The backend does not validate ranges against the type; it refuses only a negative `ep_start`, `ep_end` or `position` (422, "Start episode cannot be below 0."). Anime steps also get `ep_special` resolved: the episode a special sits at, as text (`"0"`, `"14.5"`, `"17.5A"`), which `specialLabel` shows as written ("Ep. Special 17.5A"). Nothing in an order sorts by it; reading order is the steps' positions.
 
 ### Viewer visibility
 
@@ -129,9 +129,9 @@ Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order
 | PATCH | `/lists/{id}` | admin | dict, columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`) | list | 404, 400 owner change |
 | DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; not recorded in Data History | 404 |
 | POST | `/lists/{id}/duplicate` | admin | — | new list | 404, 500 |
-| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / bad importance / foreign section |
-| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above |
-| PATCH | `/items/{id}` | admin | dict | item | 404, 400 |
+| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / foreign section; 422 importance off its list, or a negative `ep_start`, `ep_end` or `position` |
+| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above; 422 importance changed to a value off its list, or a negative `ep_start`, `ep_end` or `position` |
+| PATCH | `/items/{id}` | admin | dict | item | 404, 400; 422 importance changed to a value off its list, or a negative `ep_start`, `ep_end` or `position` |
 | DELETE | `/items/{id}` | admin | — | `{status, message}` | 404, 400 generated |
 | PUT | `/lists/{id}/reorder` | admin | `{item_ids: [...], section_ids?: [...], section_positions?: [{section_id, position}]}` — every item exactly once; `section_ids` parallel, null = unfiled; `section_positions` every part of the list exactly once, written in the same commit | full detail response | 400 duplicate ids / partial payload / length mismatch / foreign section / split part / duplicate or partial `section_positions` |
 | POST | `/lists/{id}/sections` | admin | `OrderSectionCreate` (`section_name`, `position`, `remark`) | `OrderSectionResponse` | 404, 400 generated |
@@ -140,7 +140,7 @@ Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order
 | DELETE | `/sections/{id}` | admin | — | `{status, message}`; steps become unfiled (SET NULL) | 404, 400 generated |
 | GET | `/follows` | `self.list` | — | `[OrderFollowSummary]`: the caller's followed orders, oldest follow first, each with `list`, `owner`, `importance`, `skipped` (step ids), `done`, `total`, `now`, `up_next`, `up_next_released` | 401 |
 | GET | `/follows/entry/{entry_id}` | `self.list` | path: an entry's `media.system_id` | `[OrderEntryFollow]`: each followed order stepping through the entry, with `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming it (`step`, `next`, `coming_up`, `next_released`); `[]` when none does | 401, 422 bad uuid |
-| PUT | `/lists/{id}/follow` | `self.list` | optional `OrderFollowRequest` `{importance}` (`id` is a `public_id` or UUID) | `OrderFollowSummary` for that order; replaces the caller's follow of another order in the same group, dropping its skips; idempotent. A new follow takes the body's importance or `Normal`; an existing one changes to the body's, or keeps its own when the body names none | 401, 404, 400 unknown importance |
+| PUT | `/lists/{id}/follow` | `self.list` | optional `OrderFollowRequest` `{importance}` (`id` is a `public_id` or UUID) | `OrderFollowSummary` for that order; replaces the caller's follow of another order in the same group, dropping its skips; idempotent. A new follow takes the body's importance or `Normal`; an existing one changes to the body's, or keeps its own when the body names none | 401, 404, 422 importance changed to a value off its list |
 | DELETE | `/lists/{id}/follow` | `self.list` | — | `{status, message}`; the follow's skips go with it | 401, 404 order unknown or not followed |
 | PUT | `/lists/{id}/follow/skips/{step_id}` | `self.list` | `step_id`: the step's `system_id` as the detail endpoint gives it (an `order_item` id, or a built-in step's entry id) | `OrderFollowSummary`; marks the step to skip; idempotent | 401, 404 order unknown, not followed, or no such step for this viewer |
 | DELETE | `/lists/{id}/follow/skips/{step_id}` | `self.list` | as above | `OrderFollowSummary`; clears the mark; idempotent | 401, 404 order unknown or not followed |
@@ -185,7 +185,7 @@ A follow carries an **importance**, one of the four rungs a step carries: the lo
 | `user_id` | UUID | no | FK `users.id` ON DELETE CASCADE (`fk_order_follow_user`), indexed |
 | `list_id` | UUID | no | FK `order_list.system_id` ON DELETE CASCADE (`fk_order_follow_list`), indexed |
 | `franchise_id` / `series_id` / `collection_id` | UUID | yes | The followed order's owner, copied at follow time. Each an FK to its tier, ON DELETE CASCADE |
-| `importance` | String | no | `Essential` \| `Recommended` \| `Normal` \| `Optional`, server default `Normal`. Validated by `PUT /lists/{id}/follow` (400 otherwise) |
+| `importance` | String | no | `Essential` \| `Recommended` \| `Normal` \| `Optional`, server default `Normal`. Checked by `PUT /lists/{id}/follow` when the body changes it (422 otherwise) |
 | `created_at` / `updated_at` | DateTime | yes | Taipei time |
 
 Constraints: `ck_order_follow_one_owner` (`num_nonnulls(franchise_id, series_id, collection_id) = 1`) and `uq_order_follow_group`, **UNIQUE NULLS NOT DISTINCT** `(user_id, franchise_id, series_id, collection_id)` — the one-per-group rule, held by the database. NULLS NOT DISTINCT because two of the three owner columns are NULL on every row. The owner is copied rather than read through `list_id` so the rule can be a constraint, and the copy stays true because a list's owner cannot change (see Rules). Migrations: `alembic/versions/w1o2follow34_watch_order_follow.py` (the table), `o1f2ollowimp3_order_follow_importance_and_skips.py` (`importance`).

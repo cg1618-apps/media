@@ -1,6 +1,6 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -149,8 +149,10 @@ round, or of another kind, does not count.
 | all others (`Not Yet Aired`, `Canceled`, blank) | `Announced` | `derived` |
 | none | the stored hand-set value | `manual` |
 
-A KR entry has no animation status (it is cleared), so it serves `null` for
-both. The column always keeps the hand-set value, so deleting the relation
+Only a JP entry derives it. A KR entry has no animation status (it is
+cleared), so it serves `null` for both; an entry with no region, or a region
+off the list (older data, Pull), is not derived and serves the stored
+hand-set value as `manual`, and a write is not guarded. The column always keeps the hand-set value, so deleting the relation
 restores it and nothing needs recomputing when an airing status changes. The
 list, detail and search reads derive it for the whole page in one query.
 
@@ -183,9 +185,12 @@ The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`
 | `platform` | JSONB list | `H_GAME_PLATFORMS`: `Steam`, `DLsite`, `Nintendo`, `Other` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
 | `all_cg` | string | `GAME_COMPLETION_FLAGS`, as Game's `all_endings` |
 
-A value outside a vocabulary is a 422 on create, update and the tracker PATCH
-(the registry's `progress_hook`, since PATCH has no schema). A list is
-de-duplicated and kept in vocabulary order; `[]` is kept as an answer ("none
+Each is a fixed choice, checked only where a save changes it
+([options.md](options.md#fixed-choice-fields-refused-on-change)): on Add every
+value sent, on Modify, the catalogue PATCH and the tracker each value the
+save adds, and a value off its list is a 422 naming the field, the value and
+the list. A list is de-duplicated and kept in vocabulary order, with any
+stored value off the list after the listed ones; `[]` is kept as an answer ("none
 of these") and differs from null. The Sheets parser keeps only known values
 and logs the rest rather than failing the tab. Game columns h_game does not
 have: `hours_played`, `metacritic_score`, `metacritic_user_score`,
@@ -207,13 +212,15 @@ on every tag field ([options.md](options.md#credit-roles-and-tag-fields-apputils
 
 A book is not one flat progress counter — it optionally holds `book_unit`
 child rows (volume / arc / story / chapter), and `book.type` decides which
-kinds the editor (`BookUnitsEditor`) offers:
+kinds it holds - the kinds the editor (`BookUnitsEditor`) offers, and the
+kinds the server accepts on a unit a save changes, or on every unit when the
+type changes ([business-rules.md](business-rules.md#a-books-units-fit-its-type)):
 
 | `book.type` | Kinds offered | Structure |
 |---|---|---|
 | `輕小說` | `volume` | Volumes only, for display (subtitles, per-volume remarks). Progress is tracked flat via `vol_fin` / `vol_total_original` / `vol_total_tw` — volume rows never feed those columns (Decision B). Counts **nothing else**: see "Volume-only types" below. |
 | `小說` | `volume` | Same as 輕小說. |
-| `網路小說` | `arc` | Two-stage progress: `arc_fin` (arcs fully finished) and `ch_fin_in_arc` (chapters into the current arc). `arc_total`, `ch_total` and `ch_fin` are derived from the arc rows' `ch_count` on every write — see `app/services/domain/book_units.py` and [business-rules.md](business-rules.md). |
+| `網路小說` | `arc` | Two-stage progress: `arc_fin` (arcs fully finished) and `ch_fin_in_arc` (chapters into the current arc). The reader's `ch_fin` is derived from the arc rows' `ch_count` on every write; `arc_total` and `ch_total` are typed or filled, never derived — see `app/services/domain/book_units.py` and [business-rules.md](business-rules.md). |
 | `短篇集`, `指南/設定集`, `其他` | `volume`, `story`, `chapter` | Free-form structure for entries that fit neither pattern; `story` and `chapter` rows are display-only, the same as `volume`. The three types share one rule set. |
 
 ### Which counter a book shows
@@ -328,7 +335,7 @@ style label). Vocabulary source and drift guard: [options.md](options.md#book-un
 | Default status | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Watch"` | `"Might Read"` | `"Might Read"` | `"Might Read"` | `"Might Play"` | `"Might Read"` | `"Might Play"` | `"Might Watch"` |
 | Display name (model `display_name`, the display order) | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP | CN → EN → Alt | CN → EN → Alt | CN → EN → Alt | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP | **EN → CN → Alt** (the sort order) | CN → EN → Roman → Alt → JP | CN → EN → Alt → JP → KR | CN → EN → Roman → Alt → JP | CN → EN → Roman → Alt → JP |
 | Name order in `NAMING_CONFIGS` (frontend) | cn, en, jp, roman, alt | cn, en, jp, roman, alt | cn, en, alt | cn, en, alt | cn, en, alt | cn, en, jp, roman, alt | cn, en, jp, roman, alt | cn, en, alt | cn, en, jp, roman, alt | cn, en, jp, kr, alt - the naming card shows the entry's own region's name only | cn, en, jp, roman, alt | cn, en, jp, roman, alt |
-| Progress columns | `ep_fin` / `ep_total` (+ `ep_previous`, `ep_special`), `time_fin` | `time_fin` only (one sitting) | `time_fin` only (one sitting) | `ep_fin` / `ep_total`, `time_fin` | `ep_fin` / `ep_total`, `time_fin` | `ch_fin` / `ch_total`, `vol_fin` / `vol_total`, `vol_fin_page` | `ch_fin` / `ch_total` / `ch_fin_in_arc` (derived from `book_unit` arc rows; cleared outright on `輕小說` and `小說`), `vol_fin` / `vol_total_original` / `vol_total_tw` (never derived), `arc_fin` / `arc_total`, `progress_display`, `units` | `issue_fin` / `issue_total` | No fraction at all: `hours_played` plus **five independent completion axes** - `completion_level`, `all_endings`, `all_achievements`, `all_collected`, `achievements_earned` / `achievements_total`. Nothing is derived from anything, including `all_achievements` from the counts. The middle three carry GAME_COMPLETION_FLAGS, so a game with no endings or no achievement list answers `Inapplicable` rather than leaving the axis blank. | `page_fin` / `page_total` (JP) or `ch_fin` / `ch_total` (KR), plus `ch_behind` (KR, hand-set: chapters behind the official source). The other region's pair is cleared on every write | Game's completion axes without the dropped ones: `completion_level`, `all_endings`, `all_cg`, `achievements_earned` / `achievements_total`. No `hours_played`, no `all_achievements` / `all_collected` | `ep_fin` / `ep_total`, `time_fin`, as cartoon - no `ep_previous` or `ep_special` |
+| Progress columns | `ep_fin` / `ep_total` (+ `ep_previous`, `ep_special`), `time_fin` | `time_fin` only (one sitting) | `time_fin` only (one sitting) | `ep_fin` / `ep_total`, `time_fin` | `ep_fin` / `ep_total`, `time_fin` | `ch_fin` / `ch_total`, `vol_fin` / `vol_total`, `vol_fin_page` | `ch_fin` / `ch_total` / `ch_fin_in_arc` (`ch_fin` derived from `book_unit` arc rows, `ch_total` never; cleared outright on `輕小說` and `小說`), `vol_fin` / `vol_total_original` / `vol_total_tw` (never derived), `arc_fin` / `arc_total`, `progress_display`, `units` | `issue_fin` / `issue_total` | No fraction at all: `hours_played` plus **five independent completion axes** - `completion_level`, `all_endings`, `all_achievements`, `all_collected`, `achievements_earned` / `achievements_total`. Nothing is derived from anything, including `all_achievements` from the counts. The middle three carry GAME_COMPLETION_FLAGS, so a game with no endings or no achievement list answers `Inapplicable` rather than leaving the axis blank. | `page_fin` / `page_total` (JP) or `ch_fin` / `ch_total` (KR), plus `ch_behind` (KR, hand-set: chapters behind the official source). The other region's pair is cleared on every write | Game's completion axes without the dropped ones: `completion_level`, `all_endings`, `all_cg`, `achievements_earned` / `achievements_total`. No `hours_played`, no `all_achievements` / `all_collected` | `ep_fin` / `ep_total`, `time_fin`, as cartoon - no `ep_previous` or `ep_special` |
 | Other status column | `airing_status` | `release_status` (`FILM_RELEASE_STATUSES`), plus `release_type` (Cinema / ONA / Other) | `release_status` (`FILM_RELEASE_STATUSES`) | `airing_status` | `airing_status` | `serialization_status` | `serialization_status` | `serialization_status` | `release_status` | `serialization_status` (`H_COMIC_SERIALIZATION_STATUSES`), plus `animation_status` (JP, hand-set) | `release_status` | `airing_status` (`AiringStatus`) |
 | External id / link | `mal_id` / `mal_link` (Tenrai) | `mal_id` / `mal_link` (Tenrai) | `imdb_id` / `imdb_link` (TMDB + OMDb) | `imdb_id` / `imdb_link` (TMDB + OMDb) | `imdb_id` / `imdb_link` (TMDB + OMDb) | `mal_id` / `mal_link` (Tenrai) | `mal_id` / `mal_link` (Tenrai) | `comicvine_id` / `comicvine_link` (Comic Vine) | `igdb_id` / `igdb_link` (IGDB), plus `steam_appid` / `steam_link` (Steam) — the appid is normally adopted from IGDB's `external_games` and is what Steam and the derived SteamDB link both key off | `mal_id` / `mal_link` (Tenrai) | `igdb_id` / `igdb_link` (IGDB) and `steam_appid` / `steam_link` (Steam), as game, plus `dlsite_link_jp` / `dlsite_link_tw` (DLsite: release date, studio and cover, keyed by the product id in the link); the cover comes DLsite, then Steam's capsule, then IGDB, then Steam's header image | `mal_id` / `mal_link` (Tenrai: airing status, release date and cover only) |
 | Sources card heading | Where to Watch | Where to Watch | Where to Watch | Where to Watch | Where to Watch | Where to Read | Where to Read | Where to Read | **Where to Play** | Where to Read | **Where to Play** - the DLsite links render there beside Steam | Where to Watch |

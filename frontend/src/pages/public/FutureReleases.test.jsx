@@ -81,6 +81,24 @@ const DATA = vi.hoisted(() => ({
       watching_status: null,
       watch_next: false,
     },
+    // No airing status, dated in the past: out, so not listed.
+    { system_id: "a4", display_name: "無狀態已播", release_season: "SPR", release_date_jp: "2026-04-01" },
+  ],
+  // No status set: the main release date decides, as orders read it. Each
+  // past-dated one beside a future-dated one, so a drop is the date check's.
+  "tv-show": [
+    { system_id: "t1", display_name: "未定劇集", release_date: "2027-03" },
+    { system_id: "t2", display_name: "已播劇集", release_date: "2025" },
+    { system_id: "t3", display_name: "播出中劇集", airing_status: "Airing", release_date: "2025" },
+  ],
+  cartoon: [
+    { system_id: "c1", display_name: "未定卡通", release_date: "2027" },
+    { system_id: "c2", display_name: "已播卡通", release_date: "2026-11-01" },
+  ],
+  game: [
+    { system_id: "g1", display_name: "未定遊戲", release_date: "2026-12" },
+    { system_id: "g2", display_name: "已出遊戲", release_date: "2026-11-16" },
+    { system_id: "g3", display_name: "搶先體驗", release_status: "Early Access", release_date: "2027" },
   ],
   book: [
     // Its own JP date is ahead.
@@ -290,6 +308,43 @@ describe("books and manga", () => {
     expect(listCalls).toContainEqual({ type: "manga", enabled: false });
     fireEvent.click(screen.getByRole("button", { name: "Books" }));
     expect(listCalls).toContainEqual({ type: "book", enabled: true });
+  });
+});
+
+describe("an entry with no release status", () => {
+  beforeEach(() => {
+    auth.held = new Set();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 17, 12, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openTab = (name) => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+
+  it("is an anime listed only while its main date is after today", () => {
+    renderPage();
+    expect(screen.queryByText("無狀態已播")).toBeNull();
+    expect(cardNames()).toEqual(["早", "中", "晚"]);
+  });
+
+  it("is a TV show listed while its date is ahead, and an Airing show still is", () => {
+    openTab("TV shows");
+    expect(cardNames().sort()).toEqual(["播出中劇集", "未定劇集"].sort());
+  });
+
+  it("is a cartoon listed while its date is ahead", () => {
+    openTab("Cartoons");
+    expect(cardNames()).toEqual(["未定卡通"]);
+  });
+
+  it("is a game listed while its date is ahead; Early Access is out", () => {
+    openTab("Games");
+    expect(cardNames()).toEqual(["未定遊戲"]);
   });
 });
 

@@ -23,7 +23,8 @@ The write paths that reach them:
 
   form create / update, tracker PATCH   the registry's progress hooks
                                         (app/registry.py), which the router
-                                        factory calls on all three
+                                        factory calls on all three, after its
+                                        fixed-choice check (fixed_choices.py)
   Pull, sheet restore                   enforce_h_comic_invariants (variant),
                                         run after the H-Comic and User Media
                                         List tabs; gated_labels.
@@ -45,13 +46,11 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.domain import gated_labels
+from app.utils.choice_values import clean_choice
 from app.utils.constants import (
-    H_COMIC_ANIMATION_STATUSES,
-    H_COMIC_ORIGINALITY,
     H_COMIC_REGION_JP,
     H_COMIC_REGION_KR,
     H_COMIC_REGIONS,
-    H_COMIC_USEFULNESS,
     AiringStatus,
     ReadStatus,
 )
@@ -86,46 +85,16 @@ LIST_REGION_CLEARS: dict[str, tuple[str, ...]] = {
 # ---------------------------------------------------------------------------
 
 
-def _blank_to_none(value):
-    if isinstance(value, str) and not value.strip():
-        return None
-    return value
-
-
-def _check_vocabulary(value, allowed: tuple[str, ...], label: str):
-    value = _blank_to_none(value)
+def check_region(value) -> Optional[str]:
+    """A region is required: a blank one is a ValueError. Whether it is on
+    its list is the router's fixed-choice check (fixed_choices.py), which
+    looks only at what a save changes."""
+    value = clean_choice(value)
     if value is None:
-        return None
-    if value not in allowed:
         raise ValueError(
-            f"'{value}' is not a valid {label}; expected one of "
-            f"{', '.join(allowed)}."
+            f"region is required; expected one of {', '.join(H_COMIC_REGIONS)}."
         )
     return value
-
-
-def check_region(value, required: bool = True) -> Optional[str]:
-    """One of H_COMIC_REGIONS. Required on a write that states the region."""
-    value = _blank_to_none(value)
-    if value is None:
-        if required:
-            raise ValueError(
-                f"region is required; expected one of {', '.join(H_COMIC_REGIONS)}."
-            )
-        return None
-    return _check_vocabulary(value, H_COMIC_REGIONS, "region")
-
-
-def check_originality(value) -> Optional[str]:
-    return _check_vocabulary(value, H_COMIC_ORIGINALITY, "originality")
-
-
-def check_animation_status(value) -> Optional[str]:
-    return _check_vocabulary(value, H_COMIC_ANIMATION_STATUSES, "animation status")
-
-
-def check_usefulness(value) -> Optional[str]:
-    return _check_vocabulary(value, H_COMIC_USEFULNESS, "usefulness")
 
 
 def normalize_group_order(value) -> Optional[list[str]]:
@@ -167,10 +136,11 @@ def clear_h_comic_list(row, entry) -> None:
 
 
 def _validate_catalog(entry) -> None:
-    """Every h-comic vocabulary column, checked on the entry as it will be."""
+    """The entry as it will be: a region it must have, the other vocabulary
+    columns tidied (a blank is None)."""
     entry.region = check_region(entry.region)
-    entry.originality = check_originality(entry.originality)
-    entry.animation_status = check_animation_status(entry.animation_status)
+    entry.originality = clean_choice(entry.originality)
+    entry.animation_status = clean_choice(entry.animation_status)
 
 
 def drop_jp_group_orders(db: Session, entry_ids=None) -> int:
@@ -197,12 +167,10 @@ def drop_jp_group_orders(db: Session, entry_ids=None) -> int:
 
 def h_comic_progress_hook(db: Session, entry) -> None:
     """
-    The catalogue half of every form and tracker write: validate, clear by
-    region, keep the label on.
-
-    Raised as a 422 here because the tracker PATCH has no request schema to
-    validate against - the dict body reaches the model unchecked, so this is
-    the one place every write path passes through.
+    The catalogue half of every form and tracker write: a region required,
+    clear by region, keep the label on. Raised as a 422 here because this is
+    the one place every write path passes through; whether a value is on its
+    list is the router's check (fixed_choices.py).
     """
     try:
         _validate_catalog(entry)
@@ -216,12 +184,9 @@ def h_comic_progress_hook(db: Session, entry) -> None:
 
 
 def h_comic_progress_hook_list(row, entry) -> None:
-    """The reader's half: usefulness is a vocabulary, and the counters follow
+    """The reader's half: a blank usefulness is None, and the counters follow
     the region."""
-    try:
-        row.usefulness = check_usefulness(row.usefulness)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    row.usefulness = clean_choice(row.usefulness)
     clear_h_comic_list(row, entry)
 
 
@@ -313,8 +278,10 @@ def attach_animation_status(db: Session, owner_type: str, entries) -> None:
     value in. Writing the column instead would flush the derived value over
     the hand-set one on the next autoflush.
 
-    A KR entry has no animation status at all (REGION_CLEARS), so it is
-    neither derived nor manual.
+    Only a JP entry derives it. A KR entry has no animation status at all
+    (REGION_CLEARS), so it is neither derived nor manual; an entry with no
+    region, or one off the list (older data, Pull), is not derived and shows
+    the hand-set value.
     """
     if owner_type != MEDIA_TYPE:
         return
@@ -323,11 +290,12 @@ def attach_animation_status(db: Session, owner_type: str, entries) -> None:
         return
     derived = derived_animation_statuses(db, [e.system_id for e in rows])
     for entry in rows:
-        if getattr(entry, "region", None) == H_COMIC_REGION_KR:
+        region = getattr(entry, "region", None)
+        if region == H_COMIC_REGION_KR:
             entry.animation_status_derived = None
             entry.animation_status_source = None
             continue
-        value = derived.get(entry.system_id)
+        value = derived.get(entry.system_id) if region == H_COMIC_REGION_JP else None
         entry.animation_status_derived = value
         entry.animation_status_source = SOURCE_DERIVED if value else SOURCE_MANUAL
 
@@ -348,8 +316,9 @@ def write_animation_status(db: Session, entry, value, viewer=None) -> None:
     stands.
     """
     derived = None
-    # A KR entry has no animation status to derive (the hook clears it).
-    if entry.system_id is not None and getattr(entry, "region", None) != H_COMIC_REGION_KR:
+    # Only a JP entry derives it: a KR entry has none (the hook clears it),
+    # and one with no region or a region off the list keeps the hand-set one.
+    if entry.system_id is not None and getattr(entry, "region", None) == H_COMIC_REGION_JP:
         with db.no_autoflush:
             derived = derived_animation_statuses(db, [entry.system_id]).get(
                 entry.system_id

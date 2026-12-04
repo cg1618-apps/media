@@ -38,7 +38,7 @@ def _list_write(client, media_id):
     that route's shape ever changes."""
     return client.put(
         f"/api/me/list/{media_id}",
-        json={"watching_status": "Watching", "my_rating": "A"},
+        json={"watching_status": "Active Watching", "my_rating": "A"},
     )
 
 
@@ -59,7 +59,7 @@ def test_a_viewer_holding_self_list_can(db, client, sample_anime):
     )
     r = _list_write(client, sample_anime.system_id)
     assert r.status_code in (200, 201)
-    assert r.json()["watching_status"] == "Watching"
+    assert r.json()["watching_status"] == "Active Watching"
     assert r.json()["my_rating"] == "A"
 
 
@@ -131,7 +131,7 @@ def test_the_row_written_belongs_to_the_caller(db, client, sample_anime):
 
     mine = rows_for(me.id)
     assert len(mine) == 1
-    assert mine[0].status == "Watching"
+    assert mine[0].status == "Active Watching"
     assert mine[0].my_rating == "A"
 
     others_after = {

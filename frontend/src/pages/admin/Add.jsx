@@ -1,5 +1,7 @@
 // Frontend: page component file for Add.
+import { formCountProblem } from "../../lib/progressLimit";
 import { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../hooks/useToast";
 import {
@@ -68,7 +70,6 @@ import ContentLabelPicker, {
   saveCollectionLabels,
   saveEntryLabels,
   saveFranchiseLabels,
-  savePersonLabels,
   saveSeriesLabels,
 } from "../../components/forms/ContentLabelPicker";
 import { errorMessage, fetchJson, jsonBody } from "../../api/client";
@@ -112,7 +113,7 @@ import {
   resolveDefaults,
   useFormDefaults,
 } from "../../hooks/useFormDefaults";
-import { buildAutofillPatch } from "../../lib/autofill";
+import { buildAutofillPatch, fillOnlyAutofillPatch } from "../../lib/autofill";
 import {
   makeEntityMalPick,
   makeExternalPick,
@@ -526,19 +527,33 @@ export default function Add() {
 
   // One auto-fill handler per tab. Which fields get copied comes from the
   // admin's /defaults configuration, falling back to the built-in field sets.
-  // `merge` folds the patch into the form; a tab whose fields depend on each
-  // other (h-comic's region and sources) passes its own.
+  // The copy is fill-only (fillOnlyAutofillPatch): a field the admin already
+  // filled keeps its value. `merge` folds the patch into the form; a tab whose
+  // fields depend on each other (h-comic's region and sources) passes its own.
   const applyEntryAutofill =
     (setter, type, merge = (p, patch) => ({ ...p, ...patch })) =>
     (item) => {
+      const defaults = freshForm(type);
       const patch = buildAutofillPatch(
         item,
         type,
         autofillFields(type, formDefaults),
-        { allFranchises, allSeries, allCollections, defaults: freshForm(type) },
+        { allFranchises, allSeries, allCollections, defaults },
       );
-      setter((p) => merge(p, patch));
-      showToast("success", "Auto-filled fields from existing entry.");
+      let filled = 0;
+      flushSync(() =>
+        setter((p) => {
+          const fill = fillOnlyAutofillPatch(p, patch, defaults);
+          filled = Object.keys(fill).length;
+          return filled ? merge(p, fill) : p;
+        }),
+      );
+      showToast(
+        "success",
+        filled
+          ? "Auto-filled the blank fields from the existing entry."
+          : "Auto-fill: no blank field to fill.",
+      );
     };
   const applyHComicEntryAutofill = applyEntryAutofill(
     setHcf,
@@ -683,6 +698,27 @@ export default function Add() {
       showToast("warning", exclusiveProblem);
       return;
     }
+    // A count below 0, or progress above the total it displays - refused
+    // by the server with the same words (lib/progressLimit.js).
+    const countForm = {
+      anime: af,
+      "anime-movie": amf,
+      movie: mf,
+      "tv-show": tvf,
+      cartoon: cf,
+      manga: mgf,
+      book: nvf,
+      comic: cmf,
+      game: gmf,
+      "h-comic": hcf,
+      "h-game": hgf,
+      hentai: htf,
+    }[activeTab];
+    const countProblem = formCountProblem(activeTab, countForm);
+    if (countProblem) {
+      showToast("warning", countProblem);
+      return;
+    }
     setSubmitting(true);
     try {
       if (activeTab === "anime") await submitAnime();
@@ -721,17 +757,6 @@ export default function Add() {
     }
     if (!af.franchise_id && !af.franchise_text.trim()) {
       showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
-
-    // Validate episode count
-    const epTotal = af.ep_total !== "" ? parseFloat(af.ep_total) : null;
-    const epFin = af.ep_fin !== "" ? parseFloat(af.ep_fin) : null;
-    if (epTotal !== null && epFin !== null && epFin > epTotal) {
-      showToast(
-        "error",
-        `EP Finished (${epFin}) cannot exceed EP Total (${epTotal}).`,
-      );
       return;
     }
 
@@ -1164,13 +1189,6 @@ export default function Add() {
       );
       showToast("success", "Person appended successfully.");
       setLastAdded(created.display_name);
-      // Last: the labels are what could hide the new person from this
-      // session. The person saved either way, so say so, as a franchise does.
-      try {
-        await savePersonLabels(created.system_id, personForm.content_labels);
-      } catch {
-        showToast("error", "Person saved, but its content labels failed to save.");
-      }
       setPersonForm(freshForm("person"));
       setSources(await fetchAllSources());
     } else {
@@ -2311,6 +2329,7 @@ export default function Add() {
           )}
           {LABELLABLE_TABS.includes(activeTab) && (
             <ContentLabelPicker
+              ownerType={activeTab}
               value={contentLabels}
               onChange={setContentLabels}
               onEdit={editLabels}

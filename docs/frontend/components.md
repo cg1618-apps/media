@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** The building blocks under `frontend/src/` that pages are
 assembled from: how data is fetched and cached, how auth and theme reach
@@ -542,14 +542,23 @@ columns.
   float; only manga's page of a volume (`vol_fin_page`) does not. The saved
   value is shown through `formatProgress`.
   `onCommit` is called at most once per edit, never with the value already
-  saved. The number's meaning stays with the caller: an emptied box parses to
-  0, and `onCommit` is the same handler the stepper's clamping lives in, so
-  over the total is refused there and a negative raised to 0 there; a refused
-  commit just shows the saved value again. The − / + buttons beside it call
+  saved. An emptied box parses to 0. `limit` (`{field, total, totalLabel}`)
+  refuses a value below 0 or above `total` before `onCommit`, with an error
+  toast in the server's words - "Episodes watched (13) is above the episode
+  total (12).", "Episodes watched cannot be below 0." (`countRefusal`,
+  `lib/progressLimit.js`); `EpisodeStepper`, `BookTrackerBlock` and the
+  manga and h-comic counters pass it. The dashboard cards leave it out: their
+  own handlers refuse the same values with the same toast, and
+  `BookTrackerBlock` and `BookDashboardCard` refuse a typed arc number more
+  than one past the arc rows ("Arcs read (3) is above the number of arc rows
+  (2)."). A refused commit just shows the saved value again. The − / + buttons beside it call
   their handler directly and save at once, with the value `stepUp` /
   `stepDown` (`lib/progressStep.js`) give: the next integer in that
   direction, stopping at 0 and at the total. Add and Modify forms do not use
-  it: their fields save with the form.
+  it: their fields save with the form, and the save is refused by
+  `formCountProblem` (`lib/progressLimit.js`) - a negative count, a book unit's
+  negative chapter count, or progress above the total the form displays - as
+  a warning toast before anything is sent.
   `GameDashboardCard` is a fourth dashboard card rather than a third arm
   inside `DashboardCard`: that file's `isReading` ternaries serve the
   watch/read pair, and a game's bar is read-only playtime against
@@ -701,7 +710,8 @@ columns.
   `/api/me/ratings` with `useFormRatingSaver`),
   `ContentLabelPicker` (one owner-agnostic control for both Add and Modify —
   it takes `owner={{kind, mediaType?, id}}`, `kind` being `entry`,
-  `collection`, `franchise`, `series` or `person`, and reads and writes that owner's
+  `collection`, `franchise` or `series`, or on Add, where nothing has an id
+  yet, `ownerType` (the tab), and reads and writes that owner's
   label set through the one URL builder, so the two pages cannot drift;
   `GROUP_SCOPE_NOTES` holds each group tier's footnote - an entry's picker
   passes no `scopeNote` and draws none - and `GROUP_HIDES` the
@@ -712,9 +722,7 @@ columns.
   `saveEntryLabels` / `saveFranchiseLabels(id, keys, franchiseType)` add it
   back to the set they send; `saveCollectionLabels(id, keys)` and
   `saveSeriesLabels(id, keys)` add only `nsfw`, since no group but a franchise
-  has a required label, and so does `savePersonLabels(id, keys)`; the person
-  form renders the picker in its Profile section with no `owner`, holding the
-  set in the form itself. `onLoaded` reports the set as loaded, before any
+  has a required label. `onLoaded` reports the set as loaded, before any
   edit; `labelsAdded(loaded, chosen)` and
   `entryHiddenFromSession(type, id)` are what Modify's Save uses to confirm an
   added label and to report one that hid the entry — see `admin-pages.md`),
@@ -1420,7 +1428,12 @@ functions `tagsForLabels`, `labelsForTags`, `applyLabelEdit` and
 `applyTagEdit` (which refuses removing NSFW while 輕微色情 or 擦邊肉番 stays).
 `withNsfw` and `NSFW` live here and are re-exported from
 `ContentLabelPicker`, whose `onEdit` prop receives the admin's ticks while
-`onChange` receives loads.
+`onChange` receives loads. Which labels bring nsfw the picker reads from the
+label list it loads (`nsfwBringers` over each row's `also_carries`);
+`NSFW_BRINGERS` is a copy of the code's `brings_nsfw` kept only for what runs
+without that list - the Label-tag sync (`applyLabelEdit`, `applyTagEdit`,
+through `hooks/useLabelTagSync.js`) and the picker's savers, whose set the
+server puts through the same rule anyway.
 
 | File | Purpose |
 |---|---|
@@ -1639,7 +1652,13 @@ cosmetic in every case.
 A gated type's **required label** is locked on in `ContentLabelPicker`
 (`required` prop, from `requiredLabelsForType` / `requiredLabelsForFranchiseType`)
 and added back by `saveEntryLabels` / `saveFranchiseLabels`, because the
-content-label endpoints refuse (422) a set that drops it.
+content-label endpoints refuse (422) a set that drops it. A gated label
+belongs to its own type only (`labelAllowedOn` in `lib/gatedTypes.js`): a
+media entry's picker hides the gated labels its type may not carry - every
+one on an ungated type, the other two on a gated one - and
+`saveEntryLabels` leaves them out of the set it sends, since the endpoint
+refuses them (422). A collection's, franchise's or series' picker shows all
+three.
 
 ## Adding a media type on the frontend
 
@@ -1675,7 +1694,7 @@ content-label endpoints refuse (422) a set that drops it.
 | `info/PersonLinks.jsx` | `creditValue(item, role, legacyValue)` for an InfoCard credit row: links built from `credit_refs` when the entry has them (plain names for a viewer without `view.person`, through `useEntityHref`), the legacy comma-joined string when it does not — which is also what a viewer without the Credits permission sees. `creditLabel(item, role, fallback)` takes the heading from the ref, so 原作 / Author / Writer stays owned by `credit_label()` on the backend. |
 | `info/StudioLinks.jsx` | The same pair for `studio_refs`, without a role key, and the same plain-text rule without `view.studio` (studios and developers) or `view.publisher` (publishers). Generalised over its detail route rather than copied for the third entity: `StudioLinks` takes a `base` prop (default `/studio`), `studioValue(item)` reads `studio_refs`, and `publisherValue(item)` reads `publisher_refs` with `base="/publisher"`. A game's Production & Release card uses both — Developer through `studioValue` (a developer *is* a studio), the publisher row through `publisherValue`, and the same publisher row now appears on Anime, AnimeMovie, Manga, Book and Comic. `publisherLabel(item, fallback)` beside them returns `publisher_refs[0].label` — the backend's `credit_label("publisher", media_type)` — so no page hard-codes 台灣代理商 or 發行商; the fallback literal is only reached on an entry with no publisher credited yet. The duplicate `info/PublisherLinks.jsx` was **deleted**: nothing imported it, and a second label mechanism beside this one is how the two drift apart. |
 | `forms/PublisherScopePills.jsx` | One row of media-type pills (Anime, Anime Movie, Manga, Book, Comic, Game) on the Publisher Add and Modify tabs, writing the `scopes` list the POST/PUT body carries. `PersonRoleMatrix`'s shape with no role axis to cross it against — a publisher holds exactly one role. Clicking a held pill removes it; this is the only path that *narrows* a publisher, since credit writes and `POST /api/publisher` are additive. The toggle rebuilds the list in the component's own order rather than appending, so the value posted does not depend on click order. Mirrors `legal_scopes("publisher")` in `app/utils/credit_roles.py`: a seventh media type added there must be added here. |
-| `forms/EntryAutofillSearch.jsx` | The Add tab's "Auto-fill from existing entry" box, at the top of every media Add tab: filters `items` client-side on the names `names(item)` returns (up to ten hits, each titled by `title(item)`, badged by `badge(item)` and subtitled with its franchise from `franchises`), and hands the picked entry to `onPick`, clearing itself. Owns its query, dropdown and click-outside; which fields a pick copies is the caller's (`buildAutofillPatch`). `loading` disables it while the tab's list is still arriving. |
+| `forms/EntryAutofillSearch.jsx` | The Add tab's "Auto-fill from existing entry" box, at the top of every media Add tab: filters `items` client-side on the names `names(item)` returns (up to ten hits, each titled by `title(item)`, badged by `badge(item)` and subtitled with its franchise from `franchises`), and hands the picked entry to `onPick`, clearing itself. Owns its query, dropdown and click-outside; which fields a pick copies is the caller's (`buildAutofillPatch`), and the copy is fill-only - it never overwrites or clears a field the form already holds (`fillOnlyAutofillPatch`). `loading` disables it while the tab's list is still arriving. |
 | `forms/ExternalSearchBox.jsx` | The Add tab's external search, under the auto-fill box on every media tab, MAL then IMDb on person, and alone on character: searches `searchUrl(q, limit)` (an `api/endpoints.js` builder) on MAL, TMDB, Open Library, Comic Vine or IGDB, all of which answer the same `ExternalSearchResult` rows, and hands the picked row to `onPick`, clearing itself. `source` names the source in the placeholder, the aria label (`Search <source>`) and the notes. As-you-type by default (350 ms debounce, two characters minimum, stale answers dropped); `submitOnEnter` searches only on Enter, for Comic Vine's 200-an-hour budget; until then the list holds one `Search <source> for "<text>"` row that searches the same way, for a phone (see "Typed text and Enter on a phone" under [Dropdown lists](#dropdown-lists)). Enter never submits the surrounding form, nor does a phone keyboard's unreadable Enter. A failed search shows the server's `detail` (a 502) or a generic line for a network failure, never "No matches". Rows show the cover (`data-focus="none"`) or a placeholder block, title, `title_alt`, year and `detail`. `hint` puts a line under the box. Which form fields a pick writes is the caller's (`lib/externalPick.js`: `makeExternalPick`, which writes the id, the link and a name only where the form holds none, and writes nothing - a yellow "Already linked to <source> <held> - clear it first to link another." toast - on a form linked to a different record of that source (`pickConflict`); `makeTmdbPick`, which resolves a TMDB ref to the IMDb id before writing - `idField: null` writes the link alone, for the person tab's IMDb box; and `makeMalPick`, which then fills a MAL record's prefill into the fields still blank or at their starting value, and fetches nothing on a form linked to a different MAL record; and `makeIgdbPick`, for game and h-game, which after the id, link and English name fetches the CN and JP names IGDB holds and fills each only where blank, dropping an answer that arrives after another pick). |
 | `forms/IdentityRibbon.jsx` | `{ identities, excludeId, title, onOpen }`: a character's identities as a ribbon in `FranchiseRibbon`'s style, minus `excludeId`, in `position` order, under `title`. With `onOpen` each is a chip button (the identity editor's "Other identities of the character"); without it a plain chip (the character editor's "Identities of this character"). The box is a region named by its title, and renders nothing when there is nothing to list. |
 | `forms/EntityModifyNotes.jsx` | `{ ownerType, ownerId }`: an entity's **Structured Notes** card on its Modify editor - `NotesTemplate` for that owner, keyed on it, under a "Structured Notes" `SectionHeader`. Rendered outside the editor's form; nothing without an `ownerId`. |

@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import BookDashboardCard from "./BookDashboardCard";
-import { ToastProvider } from "../../hooks/useToast";
+import { ToastContext, ToastProvider } from "../../hooks/useToast";
 
 function renderCard(book, onProgressChange = vi.fn()) {
   render(
@@ -215,5 +215,51 @@ describe("BookDashboardCard — the arc + chapter numbers name the arc being rea
       { arc_fin: 1, ch_fin_in_arc: 3 },
       { arc_fin: 0, ch_fin_in_arc: 7 },
     );
+  });
+});
+
+describe("BookDashboardCard — a typed count is held to the total the row displays", () => {
+  function renderWithToast(book) {
+    const onProgressChange = vi.fn();
+    const showToast = vi.fn();
+    render(
+      <MemoryRouter>
+        <ToastContext.Provider value={{ showToast, toasts: [] }}>
+          <BookDashboardCard book={book} canTrack onProgressChange={onProgressChange} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    return { onProgressChange, showToast };
+  }
+
+  const book = {
+    system_id: "n9",
+    type: "輕小說",
+    progress_display: "vol_tw",
+    units: [],
+    vol_fin: 2,
+    vol_total_tw: 12,
+    vol_total_original: 20,
+  };
+
+  it("refuses volumes above the TW total, in the server's words", () => {
+    const { onProgressChange, showToast } = renderWithToast(book);
+    const input = screen.getByLabelText("Volumes read");
+    fireEvent.change(input, { target: { value: "15" } });
+    fireEvent.blur(input);
+    expect(onProgressChange).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      "error",
+      "Volumes read (15) is above the TW volume total (12).",
+    );
+  });
+
+  it("saves volumes at the TW total", () => {
+    const { onProgressChange, showToast } = renderWithToast(book);
+    const input = screen.getByLabelText("Volumes read");
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(onProgressChange).toHaveBeenCalledWith("n9", { vol_fin: 12 }, { vol_fin: 2 });
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,11 @@ import pytest
 from pydantic import ValidationError
 
 from app import schemas
+from app.services.domain.fixed_choices import (
+    RECORD_CHOICES,
+    FixedChoiceError,
+    check_changed,
+)
 from app.utils import formatter as f
 from app.utils.entity_vocab import (
     check_gender,
@@ -56,11 +61,23 @@ def test_a_character_only_gender_is_refused_for_a_person(schema, gender):
         schema(name_en="A", gender=gender)
 
 
-@pytest.mark.parametrize("schema", WRITE_SCHEMAS)
+@pytest.mark.parametrize("schema", PERSON_WRITE_SCHEMAS)
 @pytest.mark.parametrize("gender", ["Male", "female", "F", "男性"])
 def test_a_gender_outside_the_vocabulary_is_refused(schema, gender):
     with pytest.raises(ValidationError):
         schema(name_en="A", gender=gender)
+
+
+@pytest.mark.parametrize("gender", ["Male", "female", "F", "男性"])
+def test_a_character_gender_outside_the_vocabulary_is_refused_on_change(gender):
+    # A character's gender is a fixed choice: the router refuses a change to
+    # an off-list value (fixed_choices.py), and a stored one left as it is
+    # passes - so the schema carries it through.
+    assert schemas.CharacterUpdate(name_en="A", gender=gender).gender == gender
+    lists = RECORD_CHOICES["character"]
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"gender": gender})
+    check_changed(lists, {"gender": gender}, stored=lambda _key: gender)
 
 
 @pytest.mark.parametrize("schema", WRITE_SCHEMAS)
@@ -225,8 +242,12 @@ def test_every_character_role_is_accepted(schema, role):
 @pytest.mark.parametrize("schema", [schemas.CharacterCreate, schemas.CharacterUpdate])
 @pytest.mark.parametrize("role", ["main", "Protagonist", "Nonsense"])
 def test_a_character_role_outside_the_vocabulary_is_refused(schema, role):
-    with pytest.raises(ValidationError):
-        schema(name_en="A", role=role)
+    # Refused on change by the shared fixed-choice check, not the schema.
+    assert schema(name_en="A", role=role).role == role
+    lists = RECORD_CHOICES["character"]
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"role": role})
+    check_changed(lists, {"role": role}, stored=lambda _key: role)
 
 
 @pytest.mark.parametrize("schema", [schemas.CharacterCreate, schemas.CharacterUpdate])

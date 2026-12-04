@@ -118,10 +118,8 @@ function MangaTrackerBlock({
                 decimal
                 value={chFin}
                 aria-label="Chapters read"
-                onCommit={(v) => {
-                  if (chTotal !== null && v > chTotal) return;
-                  onChChange(Math.max(0, v));
-                }}
+                onCommit={onChChange}
+                limit={{ field: "ch_fin", total: chTotal }}
                 className={counterInputCls}
               />
               <span className="text-text-faint mx-1 text-xs">/</span>
@@ -159,10 +157,8 @@ function MangaTrackerBlock({
                   decimal
                   value={volFin}
                   aria-label="Volumes read"
-                  onCommit={(v) => {
-                    if (volTotal !== null && v > volTotal) return;
-                    onVolChange(Math.max(0, v));
-                  }}
+                  onCommit={onVolChange}
+                  limit={{ field: "vol_fin", total: volTotal }}
                   className={counterInputCls}
                 />
                 <span className="text-text-faint mx-1 text-xs">/</span>
@@ -187,9 +183,8 @@ function MangaTrackerBlock({
               <ProgressInput
                 value={volFinPage}
                 aria-label="Page of the volume"
-                onCommit={(v) => {
-                  onPageChange(Math.max(0, v));
-                }}
+                onCommit={onPageChange}
+                limit={{ field: "vol_fin_page" }}
                 className="w-14 text-right font-mono text-sm text-text bg-transparent border-b border-transparent hover:border-border-strong focus:border-brand focus:outline-none transition-colors appearance-none p-0 m-0 leading-none disabled:opacity-60"
               />
             </div>
@@ -212,7 +207,7 @@ function MangaTrackerBlock({
               onChange={(e) => onStatusChange(e.target.value)}
               className={selectCls}
             >
-              <StatusOptions statuses={READING_STATUSES} />
+              <StatusOptions statuses={READING_STATUSES} value={manga.reading_status} />
             </select>
           </div>
           {/* My Rating */}

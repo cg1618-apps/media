@@ -9,6 +9,8 @@ import types
 import uuid
 from unittest.mock import MagicMock
 
+import pytest
+
 from app.services.domain import (
     apply_calculate_seasonal_from_month,
     derive_ep_previous_anime,
@@ -127,6 +129,55 @@ class TestDeriveEpPrevious:
         derive_ep_previous_anime(db, FRANCHISE_ID)
         assert s2.ep_previous is None  # cannot derive
 
+    @pytest.mark.parametrize(
+        "spelling", ["Season 1", "Season 1 Part 1", "Part 1", "Cour 1", "Final"]
+    )
+    def test_the_first_season_and_part_gets_zero_whatever_its_spelling(self, spelling):
+        first = make_anime(season_part=spelling, ep_total=12, ep_previous=None)
+        later = make_anime(season_part="Season 2", ep_total=13, ep_previous=None)
+        db = mock_db_returns([later, first])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert first.ep_previous == 0
+        assert later.ep_previous == 12
+
+    def test_cour_2_follows_cour_1(self):
+        c1 = make_anime(season_part="Cour 1", ep_total=12, ep_previous=None)
+        c2 = make_anime(season_part="Cour 2", ep_total=12, ep_previous=None)
+        db = mock_db_returns([c2, c1])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert (c1.ep_previous, c2.ep_previous) == (0, 12)
+
+    def test_a_group_with_a_tied_season_and_part_is_skipped(self):
+        """Two entries at Season 1 Part 1 ("Season 1" and "Part 1") cannot
+        be ordered, so the whole group is left alone, as sequel seeding
+        leaves it."""
+        a = make_anime(season_part="Season 1", ep_total=12, ep_previous=None)
+        b = make_anime(season_part="Part 1", ep_total=12, ep_previous=None)
+        c = make_anime(season_part="Season 2", ep_total=12, ep_previous=None)
+        db = mock_db_returns([a, b, c])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert (a.ep_previous, b.ep_previous, c.ep_previous) == (None, None, None)
+
+    def test_an_untied_group_beside_a_tied_one_is_still_derived(self):
+        """Mirror: the tie skips only its own group."""
+        tied = [
+            make_anime(series_id=SERIES_A_ID, season_part="Season 2", ep_previous=None),
+            make_anime(series_id=SERIES_A_ID, season_part="Season 2 Part 1", ep_previous=None),
+        ]
+        s1 = make_anime(series_id=SERIES_B_ID, season_part="Season 1", ep_total=12)
+        s2 = make_anime(series_id=SERIES_B_ID, season_part="Season 2", ep_total=12)
+        db = mock_db_returns([*tied, s1, s2])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert [t.ep_previous for t in tied] == [None, None]
+        assert (s1.ep_previous, s2.ep_previous) == (0, 12)
+
+    def test_a_zero_total_stops_the_group(self):
+        s1 = make_anime(season_part="Season 1", ep_total=0, ep_previous=0)
+        s2 = make_anime(season_part="Season 2", ep_previous=None)
+        db = mock_db_returns([s1, s2])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert s2.ep_previous is None
+
 
 # ---------------------------------------------------------------------------
 # derive_season_1_anime
@@ -216,3 +267,91 @@ class TestCalculateSeasonalFromReleaseDate:
         anime = types.SimpleNamespace(release_date_jp=None, release_season=None)
         assert apply_calculate_seasonal_from_month(anime) is False
         assert anime.release_season is None
+
+
+# ---------------------------------------------------------------------------
+# apply_extract_season_from_title / season_part_sort_key
+# ---------------------------------------------------------------------------
+
+
+class TestExtractSeasonFromNames:
+    """Which entries are read, and in which order their names are read."""
+
+    def _anime(self, **kwargs):
+        from app.models import Anime
+
+        return Anime(airing_type=kwargs.pop("airing_type", "TV"), **kwargs)
+
+    def test_tv_and_ona_anime_are_read(self):
+        from app.services.domain import apply_extract_season_from_title
+
+        for airing_type in ("TV", "ONA"):
+            anime = self._anime(airing_type=airing_type, anime_name_en="X Season 2")
+            assert apply_extract_season_from_title(anime) is True
+            assert anime.season_part == "Season 2"
+
+    def test_other_airing_types_are_not_read(self):
+        from app.services.domain import apply_extract_season_from_title
+
+        for airing_type in ("OVA", "Special", "Movie", None):
+            anime = self._anime(airing_type=airing_type, anime_name_en="X Season 2")
+            assert apply_extract_season_from_title(anime) is False
+            assert anime.season_part is None
+
+    def test_roman_is_read_when_en_has_no_match(self):
+        from app.services.domain import apply_extract_season_from_title
+
+        anime = self._anime(anime_name_en="Attack", anime_name_roman="Shingeki 3rd Season")
+        apply_extract_season_from_title(anime)
+        assert anime.season_part == "Season 3"
+
+    def test_en_wins_over_roman_and_cn(self):
+        from app.services.domain import apply_extract_season_from_title
+
+        anime = self._anime(
+            anime_name_en="X Part 2",
+            anime_name_roman="X Season 4",
+            anime_name_cn="X 第五季",
+        )
+        apply_extract_season_from_title(anime)
+        assert anime.season_part == "Part 2"
+
+    def test_cn_is_read_last(self):
+        from app.services.domain import apply_extract_season_from_title
+
+        anime = self._anime(anime_name_en="X", anime_name_roman="X", anime_name_cn="X 第二季 下半")
+        apply_extract_season_from_title(anime)
+        assert anime.season_part == "Season 2 Part 2"
+
+    def test_the_alt_name_is_never_read(self):
+        from app.models import TVShows
+        from app.services.domain import apply_extract_season_from_title
+
+        show = TVShows(airing_type="TV", tv_name_en="X", tv_name_alt="X Season 2")
+        assert apply_extract_season_from_title(show) is False
+
+    def test_tv_show_reads_en_then_cn(self):
+        from app.models import TVShows
+        from app.services.domain import apply_extract_season_from_title
+
+        show = TVShows(airing_type="TV", tv_name_en="Fargo", tv_name_cn="冰血暴 第3季")
+        apply_extract_season_from_title(show)
+        assert show.season_part == "Season 3"
+
+    def test_cartoon_of_type_tv_only(self):
+        from app.models import Cartoon
+        from app.services.domain import apply_extract_season_from_title
+
+        tv = Cartoon(airing_type="TV", cartoon_name_en="Bluey Season 2")
+        apply_extract_season_from_title(tv)
+        assert tv.season_part == "Season 2"
+        movie = Cartoon(airing_type="Movie", cartoon_name_en="Bluey Season 2")
+        assert apply_extract_season_from_title(movie) is False
+        assert movie.season_part is None
+
+
+def test_season_part_sort_key_reads_cour_as_part():
+    from app.services.domain.derivation import season_part_sort_key
+
+    assert season_part_sort_key("Cour 2") == (1, 2)
+    assert season_part_sort_key("Season 3 Cour 2") == (3, 2)

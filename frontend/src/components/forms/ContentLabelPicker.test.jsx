@@ -12,6 +12,7 @@ import ContentLabelPicker, {
   labelsAdded,
   saveCollectionLabels,
   saveFranchiseLabels,
+  saveEntryLabels,
   saveSeriesLabels,
   withNsfw,
 } from "./ContentLabelPicker";
@@ -85,8 +86,16 @@ it("entryHiddenFromSession does not claim hidden on any other failure", async ()
 // --- The nsfw rule ----------------------------------------------------------
 
 const VOCABULARY = [
-  { system_id: "1", key: "nsfw", label: "NSFW", description: "不適合公開場合觀看" },
-  { system_id: "2", key: "erotica", label: "擦邊肉番", description: "" },
+  { system_id: "1", key: "nsfw", label: "NSFW", description: "不適合公開場合觀看", also_carries: [] },
+  { system_id: "2", key: "erotica", label: "擦邊肉番", description: "", also_carries: ["nsfw"] },
+];
+
+// The same list with a label that brings nothing: the picker reads which
+// labels bring nsfw from `also_carries`, so ecchi here is ticked alone, while
+// erotica beside it still brings NSFW.
+const ECCHI_ALONE = [
+  ...VOCABULARY,
+  { system_id: "3", key: "ecchi", label: "輕微色情", description: "", also_carries: [] },
 ];
 
 it("withNsfw adds nsfw beside any other label, and only then", () => {
@@ -113,6 +122,28 @@ it("NSFW is locked while another label is held, with the reason", async () => {
   expect(nsfw).toBeDisabled();
   expect(nsfw).toBeChecked();
   expect(nsfw.closest("label")).toHaveAttribute("title", "Carried with 擦邊肉番");
+});
+
+it("a label whose also_carries is empty is ticked without NSFW", async () => {
+  stubFetch(() => [200, ECCHI_ALONE]);
+  const onChange = vi.fn();
+  render(<ContentLabelPicker value={[]} onChange={onChange} />);
+
+  fireEvent.click(await screen.findByLabelText("輕微色情"));
+  expect(onChange).toHaveBeenLastCalledWith(["ecchi"]);
+  fireEvent.click(screen.getByLabelText("擦邊肉番"));
+  expect(onChange).toHaveBeenLastCalledWith(["erotica", "nsfw"]);
+});
+
+it("NSFW is not locked by a label that does not bring it", async () => {
+  stubFetch(() => [200, ECCHI_ALONE]);
+  const onChange = vi.fn();
+  render(<ContentLabelPicker value={["ecchi", "nsfw"]} onChange={onChange} />);
+
+  const nsfw = await screen.findByLabelText("NSFW");
+  expect(nsfw).not.toBeDisabled();
+  fireEvent.click(nsfw);
+  expect(onChange).toHaveBeenCalledWith(["ecchi"]);
 });
 
 it("NSFW alone can be unticked", async () => {
@@ -221,8 +252,8 @@ it("reports an admin's tick through onEdit and a load through onChange", async (
       : [
           200,
           [
-            { system_id: "1", key: "nsfw", label: "NSFW" },
-            { system_id: "2", key: "ecchi", label: "輕微色情" },
+            { system_id: "1", key: "nsfw", label: "NSFW", also_carries: [] },
+            { system_id: "2", key: "ecchi", label: "輕微色情", also_carries: ["nsfw"] },
           ],
         ],
   );
@@ -265,4 +296,64 @@ it("draws no footnote unless a scope note is passed", async () => {
     />,
   );
   expect(container.querySelector("p")).toHaveTextContent(GROUP_SCOPE_NOTES.series);
+});
+
+
+// --- Gated labels only where they belong -------------------------------------
+
+// The full list, gated labels included: a media entry's picker hides the ones
+// its type may not carry, a group's shows them all.
+const WITH_GATED = [
+  ...VOCABULARY,
+  { system_id: "4", key: "hentai", label: "Hentai", description: "", also_carries: ["nsfw"] },
+  { system_id: "5", key: "h-game", label: "H-Game", description: "", also_carries: ["nsfw"] },
+  { system_id: "6", key: "h-comic", label: "H-Comic", description: "", also_carries: ["nsfw"] },
+];
+const GATED_NAMES = ["Hentai", "H-Game", "H-Comic"];
+
+function shownGated() {
+  return GATED_NAMES.filter((name) => screen.queryByLabelText(name));
+}
+
+it("an ungated media entry's picker shows no gated label", async () => {
+  stubFetch(() => [200, WITH_GATED]);
+  render(<ContentLabelPicker ownerType="anime" value={[]} onChange={() => {}} />);
+
+  await screen.findByLabelText("擦邊肉番");
+  expect(shownGated()).toEqual([]);
+});
+
+it("a gated media entry's picker shows its own gated label only", async () => {
+  stubFetch((url) => (url.includes("/entry/") ? [200, ["hentai", "nsfw"]] : [200, WITH_GATED]));
+  render(
+    <ContentLabelPicker
+      owner={{ kind: "entry", mediaType: "hentai", id: "e1" }}
+      value={[]}
+      onChange={() => {}}
+    />,
+  );
+
+  await screen.findByLabelText("擦邊肉番");
+  expect(shownGated()).toEqual(["Hentai"]);
+});
+
+it.each(["collection", "franchise", "series"])(
+  "a %s's picker shows every gated label",
+  async (tier) => {
+    stubFetch(() => [200, WITH_GATED]);
+    render(<ContentLabelPicker ownerType={tier} value={[]} onChange={() => {}} />);
+
+    await screen.findByLabelText("擦邊肉番");
+    expect(shownGated()).toEqual(GATED_NAMES);
+  },
+);
+
+it("saveEntryLabels leaves out a gated label the type may not carry", async () => {
+  const fetchMock = stubFetch(() => [200, []]);
+  await saveEntryLabels("anime", "e1", ["erotica", "hentai", "nsfw"]);
+  await saveEntryLabels("hentai", "e2", ["h-game", "nsfw"]);
+
+  const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).label_keys);
+  expect(bodies[0]).toEqual(["erotica", "nsfw"]);
+  expect(bodies[1]).toEqual(["hentai", "nsfw"]);
 });

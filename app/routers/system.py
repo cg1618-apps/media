@@ -8,7 +8,7 @@ Strictly protected by Admin Role-Based Access Control.
 import logging
 from typing import List
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
@@ -45,13 +45,14 @@ def get_current_season(db: Session = Depends(get_db)):
 
 
 @router.post("/config/current_season", summary="Set Current Season")
-def set_current_season(payload: dict = Body(...), db: Session = Depends(get_db)):
-    """Upserts the current season into the system_configs table."""
-    val = payload.get("current_season")
-    if not val:
-        raise HTTPException(
-            status_code=400, detail="Missing current_season in payload."
-        )
+def set_current_season(
+    payload: schemas.CurrentSeasonUpdate, db: Session = Depends(get_db)
+):
+    """
+    Upserts the current season into the system_configs table: "<CODE> <YEAR>"
+    (CurrentSeasonUpdate), a 422 otherwise. Not logged - a setting, not a run.
+    """
+    val = payload.current_season
 
     query = text(
         """

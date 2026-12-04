@@ -36,6 +36,7 @@ import {
 import StatusOptions from "../../components/ui/StatusOptions";
 import { endpoints } from "../../api/endpoints";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultManga } from "../../config/formFactories";
 
@@ -61,6 +62,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
         onChange={(e) => u(key, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="manga" field={key} options={options} value={f[key]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -110,7 +112,7 @@ export function MangaFormBody({ f, u, sources, ownerId }) {
             value={f.reading_status ?? ""}
             onChange={(e) => u("reading_status", e.target.value)}
           >
-            <StatusOptions statuses={READING_STATUSES} />
+            <StatusOptions statuses={READING_STATUSES} value={f.reading_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}

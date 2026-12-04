@@ -44,12 +44,21 @@ from app.services.domain.alone_groups import (
     mark_alone_group_reviewed,
 )
 from app.services.domain.completeness import FIELD_TIERS, find_entries_short_of
+from app.services.domain.count_checks import (
+    find_book_totals_over,
+    find_progress_above_total,
+)
 from app.services.domain.game_price_checks import (
     find_bought_copies_without_list_price,
     find_free_games_with_list_price,
     zero_free_games_list_price,
 )
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.off_list_values import find_values_not_on_list
+from app.services.domain.seasonal import (
+    find_orphan_seasonal_rows,
+    remove_orphan_seasonal_rows,
+)
 from app.services.domain.structure_checks import (
     find_empty_groups,
     find_franchises_without_type,
@@ -80,6 +89,15 @@ class DownloadCoversBody(BaseModel):
 
 class RemoveUncastCharactersBody(BaseModel):
     system_ids: list[UUID]
+
+
+class SeasonalRowKey(BaseModel):
+    user_id: UUID
+    seasonal: str
+
+
+class RemoveOrphanSeasonalRowsBody(BaseModel):
+    rows: list[SeasonalRowKey]
 
 
 class ZeroFreeGamesListPriceBody(BaseModel):
@@ -474,6 +492,39 @@ def trigger_remove_uncast_characters(
     return JSONResponse(content=result)
 
 
+@router.get("/check/orphan-seasonal-rows")
+def check_orphan_seasonal_rows(db: Session = Depends(get_db)):
+    # Read-only and logs nothing, like check/uncast-characters.
+    return JSONResponse(content=find_orphan_seasonal_rows(db))
+
+
+@router.post("/calculate/remove-orphan-seasonal-rows")
+def trigger_remove_orphan_seasonal_rows(
+    body: RemoveOrphanSeasonalRowsBody, db: Session = Depends(get_db)
+):
+    """
+    Delete the ticked seasonal rows, minus any that no longer qualify - a
+    season an anime now holds, a count above zero, a rating. Takes the
+    explicit list for the reason remove-uncast-characters does.
+    """
+    try:
+        result = remove_orphan_seasonal_rows(
+            db, [(row.user_id, row.seasonal) for row in body.rows]
+        )
+    except Exception as exc:
+        db.rollback()
+        log_data_control(
+            db, "Calculate", "Remove Seasonal Rows No Anime Holds", "Manual", "Failed",
+            error_message=str(exc),
+        )
+        raise
+    log_data_control(
+        db, "Calculate", "Remove Seasonal Rows No Anime Holds", "Manual", "Success",
+        rows_deleted=result["removed_count"],
+    )
+    return JSONResponse(content=result)
+
+
 @router.get("/check/free-games-with-list-price")
 def check_free_games_with_list_price(
     db: Session = Depends(get_db),
@@ -562,6 +613,37 @@ def check_empty_groups(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     return JSONResponse(content=find_empty_groups(db, viewer))
+
+
+# Every stored fixed-choice value its list does not offer
+# (services/domain/off_list_values.py). Read-only, logs nothing; a record of
+# a media entry the session cannot see is left out.
+@router.get("/check/values-not-on-list")
+def check_values_not_on_list(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_values_not_on_list(db, viewer))
+
+
+# The count checks (services/domain/count_checks.py). Read-only, log nothing
+# and change nothing; also Calculate All's steps 7 and 9.
+
+
+@router.get("/check/progress-above-total")
+def check_progress_above_total(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_progress_above_total(db, viewer))
+
+
+@router.get("/check/book-totals")
+def check_book_totals(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_book_totals_over(db, viewer))
 
 
 @router.get("/check/short-of-tier")

@@ -1,13 +1,12 @@
 """Book unit schemas — write shape, response shape, display_key."""
 
 import uuid
-from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
 from app.schemas.book import BookBase, BookUnitResponse, BookUnitWrite
-from app.utils.constants import BOOK_UNIT_KINDS
+from app.utils.constants import BOOK_UNIT_KINDS, BOOK_UNIT_KINDS_BY_TYPE
 
 
 def test_write_accepts_a_new_unit_without_system_id():
@@ -23,9 +22,13 @@ def test_write_accepts_an_existing_unit_with_system_id():
     assert unit.ch_count == 112
 
 
-def test_write_rejects_an_unknown_kind():
+def test_write_carries_a_kind_off_its_list_for_the_save_check():
+    # The schema takes any kind, so a stored one a save leaves as it is can
+    # travel back; book's save_check refuses one the save changes to
+    # (check_book_unit_kinds, tests/api/test_book_units_api.py).
+    assert BookUnitWrite(unit_kind="tankobon", position=1).unit_kind == "tankobon"
     with pytest.raises(ValidationError):
-        BookUnitWrite(unit_kind="tankobon", position=1)
+        BookUnitWrite(position=1)
 
 
 def test_response_generates_the_display_key():
@@ -71,9 +74,12 @@ def test_the_old_json_lists_are_gone():
     assert "book_name_each_en" not in BookBase.model_fields
 
 
-def test_unit_kind_literal_matches_the_constant():
-    annotation = BookUnitWrite.model_fields["unit_kind"].annotation
-    assert get_args(annotation) == BOOK_UNIT_KINDS
+def test_every_type_allows_only_kinds_on_the_list():
+    for kinds in BOOK_UNIT_KINDS_BY_TYPE.values():
+        assert set(kinds) <= set(BOOK_UNIT_KINDS)
+    assert {k for kinds in BOOK_UNIT_KINDS_BY_TYPE.values() for k in kinds} == set(
+        BOOK_UNIT_KINDS
+    )
 
 
 # --- my_rating and remark ---------------------------------------------------

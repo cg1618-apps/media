@@ -10,7 +10,13 @@ import pytest
 
 from app.schemas.note import NoteCreate, validate_note_payload
 from app.services.domain import h_comic
+from app.services.domain.fixed_choices import (
+    ENTRY_CHOICES,
+    FixedChoiceError,
+    check_changed,
+)
 from app.utils import note_sections as ns
+from app.utils.choice_values import clean_choice
 from app.utils.constants import (
     FRANCHISE_TYPES,
     H_COMIC_ANIMATION_STATUSES,
@@ -86,13 +92,20 @@ def test_region_is_required_and_closed():
     with pytest.raises(ValueError):
         h_comic.check_region(None)
     with pytest.raises(ValueError):
-        h_comic.check_region("CN")
+        h_comic.check_region("  ")
     assert h_comic.check_region("KR") == "KR"
+    # Whether a region is on its list is the shared fixed-choice check's
+    # question, asked of what a save changes (fixed_choices.py).
+    lists = ENTRY_CHOICES["h-comic"]
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"region": "CN"})
+    check_changed(lists, {"region": "CN"}, stored=lambda _key: "CN")
 
 
 def test_a_blank_vocabulary_value_reads_as_none():
-    assert h_comic.check_usefulness("") is None
-    assert h_comic.check_originality("  ") is None
+    assert clean_choice("") is None
+    assert clean_choice("  ") is None
+    assert clean_choice(" 原版 ") == "原版"
 
 
 # ---------------------------------------------------------------------------

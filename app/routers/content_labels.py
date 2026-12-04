@@ -12,20 +12,18 @@ router serves:
               reads it to see what a restriction does, super because super is
               the one attaching labels, and the Add/Modify picker draws from
               it.
-  assignment  `manage.catalog`. Putting a label on an entry, a group
-              (collection, franchise, series) or a person is a catalogue
-              edit, submitted by the Add and Modify forms along with the rest
-              of the record.
+  assignment  `manage.catalog`. Putting a label on an entry or a group
+              (collection, franchise, series) is a catalogue edit, submitted
+              by the Add and Modify forms along with the rest of the record.
+              No other record carries labels: a person, studio or publisher
+              has a content rating instead.
 
 Assignment replaces the whole set, structurally identical to
 credits.py::replace_credits, because that is how the Add/Modify forms submit.
 A group's set is the same call against a different join table - and it
 CASCADES down the tree at read time (a collection to its franchises, their
 series and entries; a franchise to its series and entries; a series to its
-entries), see services/rbac/enforcement.py. A person's set does NOT
-cascade: it hides the person where a content rating would
-(services/rbac/shared_visibility.py), and the entries they are credited on
-stay visible.
+entries), see services/rbac/enforcement.py.
 """
 
 import logging
@@ -42,11 +40,11 @@ from app.services.domain.content_labels import (
     GROUP_LABEL_TABLES,
     label_keys_for_entry,
     label_keys_for_group,
-    label_keys_for_person,
 )
 from app.services.domain.gated_labels import (
     refuse_label_removal_on_entry,
     refuse_label_removal_on_franchise,
+    refuse_misplaced_gated_labels,
 )
 from app.services.domain.label_rules import (
     refuse_nsfw_removal,
@@ -59,7 +57,7 @@ from app.services.rbac.enforcement import (
     franchise_visible,
     series_visible,
 )
-from app.services.rbac.labels import label_by_key, modes_showing
+from app.services.rbac.labels import brings_nsfw, label_by_key, modes_showing
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ, PERM_MANAGE_CATALOG
 from app.services.rbac.resolver import (
     Viewer,
@@ -67,12 +65,11 @@ from app.services.rbac.resolver import (
     require_manage_catalog,
 )
 from app.services.rbac.seed_modes import MODE_UNRESTRICTED
-from app.services.rbac.shared_visibility import require_visible_shared
 from app.utils.media_resolver import MEDIA_TABLES
 
 logger = logging.getLogger(__name__)
 
-# The label every other label also carries.
+# The label a label that brings nsfw also carries (labels.py, brings_nsfw).
 NSFW = "nsfw"
 
 # No router-level dependency: the two halves below are gated differently, and
@@ -97,12 +94,11 @@ def _to_response(
         sort_order=row.sort_order,
         lowest_mode=definition.lowest_mode if definition else None,
         modes=list(modes_showing(row.key)) if definition else [MODE_UNRESTRICTED],
-        also_carries=[] if row.key == NSFW else [NSFW],
+        also_carries=[NSFW] if brings_nsfw(row.key) else [],
         entry_count=counts["entry"].get(row.system_id, 0),
         collection_count=counts["collection"].get(row.system_id, 0),
         franchise_count=counts["franchise"].get(row.system_id, 0),
         series_count=counts["series"].get(row.system_id, 0),
-        person_count=counts["person"].get(row.system_id, 0),
     )
 
 
@@ -115,7 +111,6 @@ def _counts(db: Session) -> dict[str, dict[UUID, int]]:
             tier: join_model
             for tier, (join_model, _owner) in GROUP_LABEL_TABLES.items()
         }
-        | {"person": models.PersonContentLabel}
     )
     return {
         kind: dict(
@@ -178,9 +173,9 @@ def _replace_labels(
 
     Whole-set replace rather than add/remove, because that is how the forms
     submit - the same shape as credits.py::replace_credits. An unknown key,
-    and a write dropping `nsfw` while another label stays, are each a 422
-    BEFORE anything is deleted, so a bad request cannot clear a set and then
-    fail to refill it.
+    and a write dropping `nsfw` while a label that brings it stays, are each
+    a 422 BEFORE anything is deleted, so a bad request cannot clear a set and
+    then fail to refill it.
     """
     current = {
         key
@@ -188,8 +183,9 @@ def _replace_labels(
         .join(join_model, join_model.label_id == models.ContentLabel.system_id)
         .filter(owner_column == owner_id)
     }
-    # Every other label is stored with nsfw: dropping it while one stays is
-    # refused, and a first label brings it. See services/domain/label_rules.
+    # A label that brings nsfw is stored with it: dropping nsfw while one
+    # stays is refused, and a first one brings it. See
+    # services/domain/label_rules.
     refuse_nsfw_removal(current, payload.label_keys)
     wanted = sorted(with_required_labels(payload.label_keys))
     rows = (
@@ -278,8 +274,10 @@ def replace_entry_labels(
     actor: Viewer = Depends(require_manage_catalog),
 ):
     _resolve_entry(db, media_type, entry_id, actor)
-    # Before anything is deleted: a gated entry keeps its required label.
+    # Before anything is deleted: a gated entry keeps its required label, and
+    # no entry takes a gated label of another type.
     refuse_label_removal_on_entry(db, media_type, entry_id, payload.label_keys)
+    refuse_misplaced_gated_labels(media_type, payload.label_keys)
     return _replace_labels(
         db,
         models.MediaContentLabel,
@@ -433,59 +431,3 @@ def replace_series_labels(
     through media.series_id."""
     _resolve_group(db, "series", series_id, actor)
     return _replace_group_labels(db, "series", series_id, payload)
-
-
-# ==========================================
-# PERSON ASSIGNMENT
-# ==========================================
-
-
-def _resolve_person(db: Session, person_id: UUID, viewer) -> models.Person:
-    """The person half of _resolve_entry, gated the same way: a person this
-    session cannot see answers as a missing one."""
-    person = db.get(models.Person, person_id)
-    if person is None:
-        raise HTTPException(status_code=404, detail="Person not found.")
-    require_visible_shared(db, viewer, models.Person, person_id, "Person not found.")
-    return person
-
-
-@router.get(
-    "/person/{person_id}",
-    response_model=List[str],
-    summary="Get a Person's Labels",
-)
-def get_person_labels(
-    person_id: UUID,
-    db: Session = Depends(get_db),
-    actor: Viewer = Depends(require_manage_catalog),
-):
-    _resolve_person(db, person_id, actor)
-    return label_keys_for_person(db, person_id)
-
-
-@router.put(
-    "/person/{person_id}",
-    response_model=List[str],
-    summary="Replace a Person's Labels",
-)
-def replace_person_labels(
-    person_id: UUID,
-    payload: schemas.EntryLabels,
-    db: Session = Depends(get_db),
-    actor: Viewer = Depends(require_manage_catalog),
-):
-    """
-    A person's labels hide the person - their page, every list and picker,
-    and every credit and voice naming them on an entry - from a mode that
-    does not carry them. They do not cascade: the entries stay visible.
-    """
-    _resolve_person(db, person_id, actor)
-    return _replace_labels(
-        db,
-        models.PersonContentLabel,
-        models.PersonContentLabel.person_id,
-        {"person_id": person_id},
-        person_id,
-        payload,
-    )

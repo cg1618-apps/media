@@ -10,10 +10,17 @@ an older SPA bundle cannot break on a harmless extra key.
 """
 
 import logging
+from datetime import datetime
+from typing import Optional
 
 from fastapi import HTTPException
+from pydantic import TypeAdapter, ValidationError
+
+from app.schemas.release_date_field import coerce_release_date
 
 logger = logging.getLogger(__name__)
+
+_DATETIME = TypeAdapter(Optional[datetime])
 
 # Server-owned columns no client may set through PATCH.
 PROTECTED_COLUMNS = frozenset({"system_id", "id", "created_at", "updated_at"})
@@ -36,3 +43,40 @@ def apply_column_patch(entry, payload: dict) -> None:
             setattr(entry, key, value)
         else:
             logger.debug("PATCH ignored non-column key %r on %s", key, type(entry).__name__)
+
+
+# The list row's one date: when the row was finished. A datetime, not a
+# release date.
+LIST_DATETIME_FIELDS = ("completed_at",)
+
+
+def coerce_patch_dates(
+    payload: dict,
+    release_dates: tuple[str, ...] = (),
+    datetimes: tuple[str, ...] = LIST_DATETIME_FIELDS,
+) -> None:
+    """
+    Check the dates a schemaless body carries, as the write schemas check
+    them, and store each as the schema would: a release date in its
+    canonical form (coerce_release_date), a datetime parsed. 422 for one that
+    is not a date. Keys the body does not carry are not looked at.
+    """
+    for key in release_dates:
+        if key not in payload:
+            continue
+        try:
+            payload[key] = coerce_release_date(payload[key])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"{key}: {exc}") from exc
+    for key in datetimes:
+        if key not in payload:
+            continue
+        value = payload[key]
+        if isinstance(value, str) and not value.strip():
+            value = None
+        try:
+            payload[key] = _DATETIME.validate_python(value)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422, detail=f"{key}: {value!r} is not a date."
+            ) from exc

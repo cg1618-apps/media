@@ -11,10 +11,10 @@ from app.services.domain.book_units import (
     unit_display_key,
 )
 
-# The derivation split in step 1: arc_total and ch_total are the work's,
+# arc_total and ch_total are the work's, typed or filled and never derived;
 # arc_fin / ch_fin / ch_fin_in_arc / vol_fin are one reader's and live on
-# their user_media_list row. These two helpers keep every assertion below
-# reading the way it did, aimed at whichever object now owns the field.
+# their user_media_list row. These two helpers aim each assertion below at
+# whichever object owns the field.
 _ROW_FIELDS = ("arc_fin", "ch_fin", "ch_fin_in_arc", "vol_fin")
 
 
@@ -87,18 +87,18 @@ def test_no_arcs_is_a_no_op():
 
 # --- derive_book_catalog / derive_book_list --------------------------------------------------
 
-def test_derives_totals_and_absolute_chapters():
+def test_derives_absolute_chapters_and_leaves_the_totals_as_typed():
     entry, row = split(
         units=[arc(1, 100), arc(2, 112)],
         arc_fin=1,
         ch_fin_in_arc=101,
-        arc_total=None,
+        arc_total=5,
         ch_total=None,
         ch_fin=0,
     )
     derive(entry, row)
-    assert entry.arc_total == 2
-    assert entry.ch_total == 212
+    assert entry.arc_total == 5         # typed, not the row count
+    assert entry.ch_total is None       # blank, not the rows' sum
     assert row.ch_fin == 201            # 100 finished + 101 into arc 2
     assert row.arc_fin == 1
     assert row.ch_fin_in_arc == 101
@@ -264,11 +264,11 @@ def test_web_novel_keeps_its_flat_chapter_pair():
     assert row.ch_fin_in_arc == 0     # no arc rows, so the cursor is zeroed
 
 
-def test_web_novel_with_arcs_still_derives():
+def test_web_novel_with_arcs_derives_the_reader_not_the_totals():
     entry, row = light_novel(type="網路小說", units=[arc(1, 100), arc(2, 112)], arc_fin=1, ch_fin_in_arc=101)
     derive(entry, row)
-    assert entry.arc_total == 2
-    assert entry.ch_total == 212
+    assert entry.arc_total == 3
+    assert entry.ch_total == 110
     assert row.ch_fin == 201
 
 

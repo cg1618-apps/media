@@ -6,8 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.schemas.image_focus import ImageFocus
-from app.utils.character_roles import check_character_role
-from app.utils.entity_vocab import check_gender
+from app.utils.choice_values import clean_choice
 
 # MergeRequest is not redefined here - schemas.MergeRequest (app/schemas/staff.py)
 # is the one shape {"source_id": UUID} and the character router reuses it.
@@ -49,9 +48,9 @@ class CharacterBase(BaseModel):
 
 class CharacterWrite(CharacterBase):
     """
-    What Create and Update share: gender and role are closed
-    vocabularies (app/utils/entity_vocab.py, app/utils/character_roles.py),
-    "" meaning NULL.
+    What Create and Update share: gender and role, "" meaning NULL. Each is
+    a fixed choice the router checks against its list on what the save
+    changes (fixed_choices.py).
 
     Not on CharacterBase, which CharacterResponse also extends: a response
     reports what is stored and has no business refusing it.
@@ -65,15 +64,10 @@ class CharacterWrite(CharacterBase):
     appearance: Optional[List[str]] = None
     trait: Optional[List[str]] = None
 
-    @field_validator("gender")
+    @field_validator("gender", "role")
     @classmethod
-    def _known_gender(cls, v):
-        return check_gender(v)
-
-    @field_validator("role")
-    @classmethod
-    def _known_role(cls, v):
-        return check_character_role(v)
+    def _blank_is_null(cls, v):
+        return clean_choice(v)
 
 
 def _has_a_name(payload: CharacterBase) -> bool:
@@ -136,10 +130,12 @@ class IdentityBase(BaseModel):
 
 
 class IdentityWrite(IdentityBase):
+    # A fixed choice the router checks against its list on what the save
+    # changes (fixed_choices.py); "" is NULL.
     @field_validator("gender")
     @classmethod
-    def _known_gender(cls, v):
-        return check_gender(v)
+    def _blank_is_null(cls, v):
+        return clean_choice(v)
 
     @model_validator(mode="after")
     def _at_least_one_name(self):

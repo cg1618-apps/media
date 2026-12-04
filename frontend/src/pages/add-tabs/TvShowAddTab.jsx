@@ -27,6 +27,7 @@ import {
 } from "../../config/fieldOptions";
 import { endpoints } from "../../api/endpoints";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultTvShow } from "../../config/formFactories";
 
@@ -49,6 +50,7 @@ export function TvShowFormBody({ f, u, sources, ownerId }) {
         onChange={(e) => u(key, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="tv-show" field={key} options={options} value={f[key]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -117,7 +119,7 @@ export function TvShowFormBody({ f, u, sources, ownerId }) {
             value={f.watching_status ?? ""}
             onChange={(e) => u("watching_status", e.target.value)}
           >
-            <StatusOptions statuses={AIRING_WATCHING_STATUSES} />
+            <StatusOptions statuses={AIRING_WATCHING_STATUSES} value={f.watching_status} />
           </select>
         </Field>
         {choice("my_rating", "My Rating", MY_RATINGS)}

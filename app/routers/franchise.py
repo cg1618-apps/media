@@ -18,11 +18,18 @@ from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain.content_labels import attach_franchise_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
+from app.services.domain.fixed_choices import (
+    RECORD_CHOICES,
+    check_changed_or_422,
+    stored_on,
+)
 from app.services.domain.gated_labels import ensure_franchise_labels
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import (
+    FRANCHISE_TYPE_VALUES,
     check_franchise_entries_family,
     check_franchise_types,
+    franchise_type_tokens,
 )
 from app.services.domain.peer_relation import FRANCHISE_RELATIONS
 from app.services.domain.record_merge import merge_group_request
@@ -44,18 +51,28 @@ router = APIRouter(prefix="/api/franchise", tags=["Franchise Management"])
 def _check_type_family(db: Session, franchise, data: dict) -> None:
     """
     422 unless the franchise_type the write leaves - the body's when it
-    carries one, else the stored one - names at least one of the twelve
-    franchise types and nothing else, all of one family, and - for an
-    existing franchise - the family of every entry it holds. Checked before
-    the payload is applied. See check_franchise_types and
+    carries one, else the stored one - names at least one type, each of the
+    twelve franchise types or a token already stored, all of one family,
+    and - for an existing franchise - the family of every entry it holds.
+    Checked before the payload is applied. See check_franchise_types and
     FRANCHISE_FAMILY_FOR_TYPE.
     """
+    stored = getattr(franchise, "franchise_type", None)
     if "franchise_type" in data:
         franchise_type = data["franchise_type"]
+        # Each type token the save adds must be on the list; a stored token
+        # it keeps - a retired type a Pull restored - passes
+        # (fixed_choices.py).
+        check_changed_or_422(
+            RECORD_CHOICES["franchise"],
+            {"franchise_type": franchise_type},
+            stored_on(franchise) if franchise is not None else None,
+        )
     else:
-        franchise_type = getattr(franchise, "franchise_type", None)
+        franchise_type = stored
+    kept = set(franchise_type_tokens(stored))
     try:
-        check_franchise_types(franchise_type)
+        check_franchise_types(franchise_type, allowed=FRANCHISE_TYPE_VALUES | kept)
         if franchise is not None and "franchise_type" in data:
             check_franchise_entries_family(db, franchise.system_id, franchise_type)
     except ValueError as exc:

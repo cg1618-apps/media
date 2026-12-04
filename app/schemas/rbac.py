@@ -229,15 +229,14 @@ class ContentLabelResponse(BaseModel):
     # seed_modes.MODE_ORDER. Generated from the rule, never written as prose.
     lowest_mode: Optional[str] = None
     modes: List[str] = []
-    # The labels this one requires alongside it: ["nsfw"] for every label but
-    # nsfw itself.
+    # The labels this one requires alongside it: ["nsfw"] for a label that
+    # brings nsfw (labels.py, brings_nsfw), [] otherwise.
     also_carries: List[str] = []
     # How many of each carry it directly - not through a group above.
     entry_count: int = 0
     collection_count: int = 0
     franchise_count: int = 0
     series_count: int = 0
-    person_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 

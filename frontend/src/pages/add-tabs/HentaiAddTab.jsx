@@ -33,6 +33,7 @@ import { getDisplayName, getSourceValues } from "../../utils/media";
 import { getIdleSourceValues } from "../../lib/formatters";
 import { RESTRICTED_FAMILY } from "../../lib/gatedTypes";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultHentai } from "../../config/formFactories";
 
@@ -41,10 +42,11 @@ export { defaultHentai } from "../../config/formFactories";
 // the h-comic it adapts, or a doujin franchise holding all three types.
 export const HENTAI_FRANCHISE_TYPE = "Hentai";
 
-function Options({ values }) {
+function Options({ values, owner, field, value }) {
   return (
     <>
       <option value="">—</option>
+      <OffListOption owner={owner} field={field} options={values} value={value} />
       {values.map((v) => (
         <option key={v} value={v}>
           {v}
@@ -105,7 +107,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
         value={f[key] ?? ""}
         onChange={(e) => u(key, e.target.value)}
       >
-        <Options values={values} />
+        <Options values={values} owner="hentai" field={key} value={f[key]} />
       </select>
     </Field>
   );
@@ -123,7 +125,7 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
             value={f.watching_status ?? ""}
             onChange={(e) => u("watching_status", e.target.value)}
           >
-            <StatusOptions statuses={AIRING_WATCHING_STATUSES} />
+            <StatusOptions statuses={AIRING_WATCHING_STATUSES} value={f.watching_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}

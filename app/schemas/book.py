@@ -1,11 +1,12 @@
 """Book request/response schemas."""
 
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import BookLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -14,7 +15,7 @@ from app.services.domain.book_units import unit_display_key
 from app.utils.name_order import display_order_for, first_name
 
 
-class BookUnitWrite(BaseModel):
+class BookUnitWrite(NonNegativeCounts):
     """
     One unit as the client sends it. system_id present means "update this
     row"; absent means "insert". Rows the payload omits are deleted — see
@@ -22,7 +23,9 @@ class BookUnitWrite(BaseModel):
     """
 
     system_id: Optional[UUID] = None
-    unit_kind: Literal["volume", "arc", "story", "chapter"]
+    # BOOK_UNIT_KINDS, and one the book's type allows: checked by the unit
+    # writer (book_unit_writer.py) on what the save changes.
+    unit_kind: str
     position: float
     unit_key: Optional[str] = None
     name_cn: Optional[str] = None
@@ -123,11 +126,11 @@ class BookBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date_jp", "release_date_tw", "end_date")
 
 
-class BookCreate(BookBase, SourceWriteFields):
+class BookCreate(NonNegativeCounts, BookBase, SourceWriteFields):
     pass
 
 
-class BookUpdate(BookBase, SourceWriteFields):
+class BookUpdate(NonNegativeCounts, BookBase, SourceWriteFields):
     pass
 
 

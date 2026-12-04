@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 MAX_FIELD_COUNT = 200
 # A default is a starting point, not a data import: no multi-select or repeater
@@ -541,10 +541,13 @@ class SeasonalUpdate(BaseModel):
 
 
 class CurrentSeasonUpdate(BaseModel):
-    """Specific schema for updating global 'current_season' setting."""
+    """
+    The body of POST /api/system/config/current_season: "<CODE> <YEAR>", a
+    season code (WIN, SPR, SUM, FAL) and a 4-digit year, e.g. "FAL 2026".
+    Anything else is a 422.
+    """
 
-    release_season: str
-    release_year: int
+    current_season: str = Field(pattern=r"^(WIN|SPR|SUM|FAL) [0-9]{4}$")
 
 
 

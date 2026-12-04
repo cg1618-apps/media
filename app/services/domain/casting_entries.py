@@ -64,8 +64,8 @@ def casting_entry_groups(
         }
 
     # person_id -> Person, for the seiyuu display_name/system_id on each entry.
-    # A seiyuu rated above the viewer's access mode, or carrying a label it
-    # lacks, is not loaded, so the entry's card simply does not name them.
+    # A seiyuu rated above the viewer's access mode is not loaded, so the
+    # entry's card simply does not name them.
     person_ids = {v.person_id for r in rows for v in r.voices}
     people = {
         p.system_id: p

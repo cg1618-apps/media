@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import MangaLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -63,11 +64,11 @@ class MangaBase(BaseModel):
     )
 
 
-class MangaCreate(MangaBase, SourceWriteFields):
+class MangaCreate(NonNegativeCounts, MangaBase, SourceWriteFields):
     pass
 
 
-class MangaUpdate(MangaBase, SourceWriteFields):
+class MangaUpdate(NonNegativeCounts, MangaBase, SourceWriteFields):
     pass
 
 

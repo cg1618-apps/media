@@ -19,6 +19,7 @@ from app.utils.content_rating import (
     RATING_LOWEST_MODE,
     check_content_rating,
     normalize_content_rating,
+    unknown_content_rating,
 )
 from app.utils.formatter import (
     parse_person_from_sheet,
@@ -82,11 +83,23 @@ def test_anything_else_is_refused(value):
         (" Unrestricted ", "unrestricted"),
         ("", "normal"),
         (None, "normal"),
-        ("adult", "normal"),
+        ("  ", "normal"),
+        # A value none of the three reads as is the narrowest reach: shown
+        # only where every rating is. Pull names its row (unknown_content_rating).
+        ("adult", "unrestricted"),
+        ("Borderline (15+)", "unrestricted"),
     ],
 )
 def test_a_restored_rating_is_folded_onto_the_three(cell, expected):
     assert normalize_content_rating(cell) == expected
+
+
+@pytest.mark.parametrize(
+    "cell, unknown",
+    [("adult", True), ("normal", False), (" Borderline ", False), ("", False), (None, False)],
+)
+def test_an_unknown_rating_is_told_apart_from_a_blank(cell, unknown):
+    assert unknown_content_rating(cell) is unknown
 
 
 @pytest.mark.parametrize(

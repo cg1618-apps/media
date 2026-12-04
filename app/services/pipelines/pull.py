@@ -130,6 +130,7 @@ from app.services.rbac.modes import check_mode_pair
 from app.services.rbac.permissions import ADMIN_ROLE_NAME
 from app.services.security import UNUSABLE_PASSWORD_HASH
 from app.utils.constants import MUSIC_STATUSES
+from app.utils.content_rating import unknown_content_rating
 from app.utils.credit_roles import (
     CREDIT_ROLES,
     credit_roles_for,
@@ -394,12 +395,6 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "series_id",
         "label_id",
     ),  # uq_series_content_label_row
-    # The same again for a person, whose id - unlike a group's - is minted
-    # per database and translated through the Person tab before this runs.
-    "Person Content Label": (
-        "person_id",
-        "label_id",
-    ),  # uq_person_content_label_row
     # Its system_id is minted per database and the sheet carries a natural key
     # instead; resolve_user_media_list_key turns that into these two ids before
     # the match runs.
@@ -494,10 +489,6 @@ DERIVED_IDENTITY_PARENTS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "Collection Content Label": (("label_id", "Content Label"),),
     "Series Content Label": (("label_id", "Content Label"),),
-    "Person Content Label": (
-        ("person_id", "Person"),
-        ("label_id", "Content Label"),
-    ),
 }
 
 # Tabs whose PRIMARY KEY is itself minted per database and must be ignored as
@@ -1412,7 +1403,7 @@ def execute_pull_specific(
 
     `may_restore_authz` says whether the caller holds `admin.authz`. The tabs
     in AUTHZ_TABS carry authorization rather than catalogue data - Users,
-    Content Label, and the Media, Collection, Franchise, Series and Person Content
+    Content Label, and the Media, Collection, Franchise and Series Content
     Label tabs - and Pull writes the sheet INTO this database. Since the sheet is editable by anyone with Google access, a
     caller without that permission must not be able to restore them: otherwise
     typing `admin` into the Users tab's role column and running Pull is a
@@ -1543,6 +1534,10 @@ def execute_pull_specific(
     # and each link left empty - a name matching none or several records, a
     # series the entry's franchise cannot hold - reported as a warning.
     links = PullLinks(tab_name)
+    # Rows whose content rating none of the three reads as, restored as
+    # `unrestricted` (content_rating.normalize_content_rating): one line per
+    # row, naming it, for the tab's log row and the run's details.
+    rating_notes: list[str] = []
     # Rows that had to be filed under the installation owner while there is
     # none (installation_owner_id() answered None). Counted apart from
     # rows_skipped and reported by name, so "nobody to file under" is never
@@ -1598,6 +1593,10 @@ def execute_pull_specific(
             tab_name, parse_row_to_dict(headers, row)
         )
         clean_header_dict = parser(raw_header_dict)
+        if unknown_content_rating(raw_header_dict.get("content_rating")):
+            rating_notes.append(
+                _content_rating_note(tab_name, row_index, raw_header_dict)
+            )
 
         # Keep only the columns the sheet header actually carried. Every parser
         # emits its full key set regardless of the incoming header, so a tab
@@ -2938,7 +2937,7 @@ def execute_pull_specific(
 
     logger.info("Successfully pulled and upserted %s records from '%s'.", processed, tab_name)
     if log_action:
-        tab_warnings = unresolved_refs + credit_conflicts + links.empty
+        tab_warnings = unresolved_refs + credit_conflicts + links.empty + rating_notes
         _log(
             db,
             "Pull",
@@ -2961,7 +2960,27 @@ def execute_pull_specific(
         "created_entities": created_entities,
         "unresolved_refs": unresolved_refs,
         "empty_links": links.empty,
+        "unknown_content_ratings": rating_notes,
     }
+
+
+def _content_rating_note(tab_name: str, row_index: int, raw: dict) -> str:
+    """The details line for a row whose content rating was read as
+    unrestricted: the tab, the sheet row, the record's first name."""
+    name = next(
+        (
+            str(raw[column]).strip()
+            for column in ("name_cn", "name_en", "name_jp", "name_alt")
+            if raw.get(column) not in (None, "") and str(raw[column]).strip()
+        ),
+        None,
+    )
+    named = f" ({name})" if name else ""
+    return (
+        f"{tab_name}: row {row_index + 2}{named} - content rating "
+        f"{str(raw.get('content_rating')).strip()!r} is not normal, borderline "
+        "or unrestricted; restored as unrestricted"
+    )
 
 
 def execute_pull_all(
@@ -3021,6 +3040,7 @@ def _warning_lines(
     credit_conflicts: list[str],
     skipped_tabs: list[str],
     empty_links: tuple = (),
+    unknown_ratings: tuple = (),
 ) -> list[str]:
     """One line per kind of warning, counted."""
     lines = []
@@ -3040,6 +3060,11 @@ def _warning_lines(
         lines.append(
             f"{len(credit_conflicts)} ambiguous link(s) skipped; merge the "
             "duplicate entities, then pull again"
+        )
+    if unknown_ratings:
+        lines.append(
+            f"{len(unknown_ratings)} content rating(s) not on their list "
+            "restored as unrestricted"
         )
     if skipped_tabs:
         lines.append(
@@ -3069,8 +3094,10 @@ def _run_pull(
     Answers status "success", or "warning" - "completed with warnings" -
     when the marker could not vouch for the sheet, a row did not restore
     (unresolved_refs), a franchise, series or collection link was left empty
-    (empty_links), a link was ambiguous (credit_conflicts) or a tab was
-    skipped for want of admin.authz (skipped_tabs). The log row says Success
+    (empty_links), a content rating was not on its list and restored as
+    unrestricted (unknown_content_ratings), a link was ambiguous
+    (credit_conflicts) or a tab was skipped for want of admin.authz
+    (skipped_tabs). The log row says Success
     or Partial accordingly. A tab that could not be read, or any other error,
     fails the run: the row says Failed and the error is raised.
 
@@ -3103,6 +3130,7 @@ def _run_pull(
     created_entities: list[str] = []
     unresolved_refs: list[str] = []
     empty_links: list[str] = []
+    unknown_ratings: list[str] = []
     skipped_tabs: list[str] = []
     # The rows each tab kept, for the area filters of the tabs after it.
     kept: dict[str, list[dict]] = {}
@@ -3143,6 +3171,7 @@ def _run_pull(
             created_entities.extend(res.get("created_entities", []))
             unresolved_refs.extend(res.get("unresolved_refs", []))
             empty_links.extend(res.get("empty_links", []))
+            unknown_ratings.extend(res.get("unknown_content_ratings", []))
             skipped_tabs.extend(res.get("skipped_tabs", []))
 
         # A sheet backed up before the AniManga split may still type a
@@ -3188,13 +3217,19 @@ def _run_pull(
         raise SheetsUnavailableError(summary)
 
     warnings = _warning_lines(
-        marker_warning, unresolved_refs, credit_conflicts, skipped_tabs, empty_links
+        marker_warning,
+        unresolved_refs,
+        credit_conflicts,
+        skipped_tabs,
+        empty_links,
+        unknown_ratings,
     )
     details = {
         "pulled": results,
         "warnings": warnings,
         "unresolved_refs": unresolved_refs,
         "empty_links": empty_links,
+        "unknown_content_ratings": unknown_ratings,
         "credit_conflicts": credit_conflicts,
         "skipped_tabs": skipped_tabs,
         "created_entities": created_entities,
@@ -3204,7 +3239,14 @@ def _run_pull(
         message = "Pull completed with warnings: " + "; ".join(warnings) + "."
         # The audit row is where the individual rows reach a human.
         error_message = "; ".join(
-            [message, *unresolved_refs, *empty_links, *credit_conflicts, *skipped_tabs]
+            [
+                message,
+                *unresolved_refs,
+                *empty_links,
+                *unknown_ratings,
+                *credit_conflicts,
+                *skipped_tabs,
+            ]
         )
         logger.warning(error_message)
     else:
@@ -3238,6 +3280,7 @@ def _run_pull(
         "created_entities": created_entities,
         "unresolved_refs": unresolved_refs,
         "empty_links": empty_links,
+        "unknown_content_ratings": unknown_ratings,
         "skipped_tabs": skipped_tabs,
     }
 

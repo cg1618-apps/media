@@ -128,10 +128,8 @@ function ProgressStepper({ progress, onChange }) {
             decimal
             aria-label={`${label} read`}
             value={fin}
-            onCommit={(v) => {
-              if (total !== null && v > total) return;
-              onChange(Math.max(0, v));
-            }}
+            onCommit={onChange}
+            limit={{ field: unit === "ch" ? "ch_fin" : "page_fin", total }}
             className={counterInputCls}
           />
           <span className="text-text-faint mx-1 text-xs">/</span>
@@ -210,7 +208,7 @@ function HComicTrackerBlock({ hComic, canTrack, onPatch }) {
               }
               className={selectCls}
             >
-              <StatusOptions statuses={READING_STATUSES} />
+              <StatusOptions statuses={READING_STATUSES} value={hComic.reading_status} />
             </select>
           </div>
           <div className="space-y-1">

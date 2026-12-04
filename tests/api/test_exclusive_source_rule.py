@@ -301,6 +301,6 @@ def test_a_patch_that_touches_neither_half_is_not_checked(
     _tag(db_session, sample_anime, netflix)  # a stored violation
     r = owner_client.patch(
         f"/api/anime/{sample_anime.system_id}",
-        json={"airing_status": "Currently Airing"},
+        json={"airing_status": "Finished Airing"},
     )
     assert r.status_code == 200

@@ -8,6 +8,7 @@ import { EXPECTATION_FIELD } from "../../api/mutations/useMyRatingMutations";
 import { FRANCHISE_EXPECTATIONS, MY_RATINGS } from "../../config/fieldOptions";
 import { useViewScope } from "../../hooks/useViewScope";
 import { Field, selectCls } from "./FormField";
+import OffListOption from "../ui/OffListOption";
 
 function OptionSelect({ label, value, options, onChange }) {
   return (
@@ -19,6 +20,7 @@ function OptionSelect({ label, value, options, onChange }) {
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption options={options} value={value} />
         {options.map((o) => (
           <option key={o} value={o}>
             {o}

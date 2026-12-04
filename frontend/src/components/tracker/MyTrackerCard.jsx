@@ -54,10 +54,6 @@ export function EpisodeStepper({
     onEpChange(next);
   }
 
-  function handleTyped(v) {
-    if (total !== null && v > total) return;
-    onEpChange(Math.max(0, v));
-  }
 
   return (
     <div className="flex items-center gap-1.5">
@@ -78,7 +74,8 @@ export function EpisodeStepper({
         <ProgressInput
           decimal
           value={epFin}
-          onCommit={handleTyped}
+          onCommit={onEpChange}
+          limit={{ field: "ep_fin", total }}
           className={STEP_INPUT_CLS}
           aria-label="Episodes finished"
         />
@@ -235,7 +232,7 @@ export default function MyTrackerCard({
             onChange={(e) => onStatusChange(e.target.value)}
             className={SELECT_CLS}
           >
-            <StatusOptions statuses={statusOptions} />
+            <StatusOptions statuses={statusOptions} value={watchingStatus} />
           </select>
         </div>
         {/* Rating */}

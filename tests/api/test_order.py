@@ -1385,12 +1385,36 @@ class TestUpdateOrderItem:
             assert response.json()["importance"] == rung
 
     def test_patch_rejects_unknown_importance(self, owner_client, sample_items):
-        """The API refuses junk where the Sheets parser would coerce it."""
+        """The API refuses junk where the Sheets parser would coerce it: a
+        422 naming the field, the value and the list."""
         response = owner_client.patch(
             f"/api/order/items/{sample_items[0].system_id}",
             json={"importance": "Critical"},
         )
-        assert response.status_code == 400
+        assert response.status_code == 422
+        assert response.json()["detail"] == (
+            "Importance 'Critical' is not on its list (Essential, Recommended, Normal, Optional)."
+        )
+
+    def test_patch_keeps_a_stored_importance_it_does_not_change(
+        self, owner_client, db_session, sample_items
+    ):
+        """An off-list importance already stored (a Pull restored it) does
+        not block a save that leaves it as it is; changing it to another
+        off-list value is still refused."""
+        step = sample_items[0]
+        step.importance = "Critical"
+        db_session.flush()
+        kept = owner_client.patch(
+            f"/api/order/items/{step.system_id}",
+            json={"importance": "Critical", "note": "kept"},
+        )
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["importance"] == "Critical"
+        refused = owner_client.patch(
+            f"/api/order/items/{step.system_id}", json={"importance": "Vital"}
+        )
+        assert refused.status_code == 422
 
     def test_guest_cannot_patch(self, client, sample_items):
         response = client.patch(
