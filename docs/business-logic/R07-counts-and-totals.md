@@ -53,9 +53,9 @@
     - No arc rows: chapters read kept as typed, chapters in the arc 0
     - Kept in step on every save and by Calculate's Sync: Book (the installation owner's row only)
 
-Corrected from the inventory: the per-type clamp also covers Manga's volume and chapter counts
-
 ## Found while checking
 
 1. **Book with ARC + CH display shows two different arc totals**: the dashboard tracker shows "arc N / arc total (else the row count)"; the library card's ARC display uses the row count — rec: one source (display; not this batch)
 2. **Check "Book totals and unit rows": which disagreements** — rec: only the impossible direction: more arc rows than the arc total, or unit chapter counts summing above the chapter total; not any difference
+
+Corrected from the inventory: the per-type clamp also covers Manga's volume and chapter counts
