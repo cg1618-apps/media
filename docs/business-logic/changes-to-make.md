@@ -3,6 +3,7 @@
 ## Code
 
 - [ ] **Label rows hold id and key only** (R9): drop name and description from the content label table (migration); every reader (picker, chips, /content-labels, mode descriptions) takes them from the code; the rewrite at start-up, in Sync and after Pull goes, making sure the six rows exist stays; the Content Label sheet tab carries id and key
+- [ ] **Image detach checks visibility** (R10): DELETE /api/images/{id}/attach/{attachment_id} runs the same owner check as attach (hidden owner → 404); the image library list leaves out attachments to records hidden from the viewer
 
 ## Docs
 

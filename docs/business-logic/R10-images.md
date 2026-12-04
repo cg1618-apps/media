@@ -3,7 +3,7 @@
 ## Where cover files are stored
 
 - Covers and images on local disk (`static/covers/`) only; no cloud storage, Google Drive or Google Photos
-- A cover download writes a new file when another record uses the current one, so that record's cover does not change (decided, R4; today it overwrites `covers/<type>/<id>.jpg` in place)
+- A cover download writes a new file when another record uses the current one, so that record's cover does not change
 
 ## Which picture a character, person or company shows
 
@@ -25,9 +25,6 @@
     2. Re-encoded as a safety check; undecodable → refused
     3. Same checksum already in the library → reused
 - Attach to an entry's cover: twice is harmless; entry must be visible
-- Detach: an uploaded image stays in the library; a downloaded one goes with its last attachment
+- Detach: entry must be visible, as for attach; an uploaded image stays in the library; a downloaded one goes with its last attachment
 - Delete: only once every attachment and cast photo is gone (no force on the page); cast photos changed in the cast editor
-
-## Found while checking
-
-1. **Image detach skips the visibility check**: attach checks the entry is visible; detach does not — rec: same check as attach
+- Library list: attachments to records hidden from you left out
