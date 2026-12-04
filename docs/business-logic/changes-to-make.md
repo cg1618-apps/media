@@ -13,6 +13,8 @@
 - [ ] **Below 0 refused; count cleanup on every type** (R7, R18): every edit form and the server refuse a negative count, total, previous episodes, runtime, progress, order step episodes or position; count cleanup (negative → 0, not a number / "?" → empty) on every type in Pull, Autofill, Fill, Replace and Calculate All, never on a person's edit; the per-type episode clamp goes
 - [ ] **Book arc / chapter totals not derived** (R7): saves and Calculate's Sync: Book stop setting arc total and chapter total from the arc rows; volume-only clearing and the reader's position kept
 - [ ] **Previous-episode counts: start and skip** (R7): the Season 1 Part 1 entry gets 0 whatever its spelling ("Part 1", "Cour 1", no number); a group with two entries of the same season and part is skipped, as sequel seeding
+- [ ] **Pull stores values as they arrive** (R8, P3): Pull stops replacing a value not on its list with empty or a default (content rating → normal, original / remake → Original, H-Game choices dropped); a value dropped only where the database refuses it; legacy translation kept
+- [ ] **Check "Values not on their list"** (R8, P3): lists every fixed-choice value not on its list, every field, checked on Add / Modify or not (media entry or record, field, value, list); tags left out; its own Control Center button; Calculate All step 8, count in its report
 
 ## Docs
 
