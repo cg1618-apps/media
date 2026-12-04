@@ -2,8 +2,9 @@
 
 ## Fixed-choice fields checked against their list
 
-- A value not on its list refused by every edit form and the server, on every fixed-choice field below; only a field the save changes is checked
-    - A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list"
+- A value not on its list refused by every edit form and the server, on every fixed-choice field; only a field the save changes is checked
+- A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list"
+- Fields:
     - Anime: original / remake (Original, Remake)
     - Anime Movie: release type (Cinema, ONA, Other)
     - Book units: kind (volume, arc, story, chapter); chapter count on arc rows only; a kind the book type does not allow refused by the server (R12)
