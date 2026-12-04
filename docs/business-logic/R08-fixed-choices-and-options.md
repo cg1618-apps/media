@@ -5,7 +5,7 @@
 - Value must be on its list — checked on Add / Modify
     - Anime: original / remake (Original, Remake)
     - Anime Movie: release type (Cinema, ONA)
-    - Book units: kind (volume, arc, story, chapter); chapter count on arc rows only
+    - Book units: kind (volume, arc, story, chapter); chapter count on arc rows only; a kind the book type does not allow refused by the server (R12)
     - Game: main flag (Main, Remake, Remaster)
     - Character, identity: gender (男, 女, 中性/無性, 雙性混和, 其他); role (Main, Core, Important Supporting, Supporting, Other)
     - Person: gender 男 / 女; role and its scope
@@ -16,11 +16,11 @@
     - H-Game: main flag, playstyle, language, dialogue audio, sound effect, H presentation, art style, H art style, platform, usefulness
     - Hentai: source material, originality, airing status, usefulness
 - Vocabulary values checked only on the types whose schema lists them
-- Tracker save: these checks run on the gated types only
+- Tracker save: each field it carries checked as on Modify (fixed choices, dates, counts), every type; a field it does not carry not re-checked
 
 ## Fixed-choice fields never checked
 
-- Any text stored: watching / reading / playing status; my rating on entries; airing type; airing status (except Hentai); film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; book unit kind against the book type (checked in the editor only); game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1)
+- Any text stored: watching / reading / playing status; my rating on entries; airing type; airing status (except Hentai); film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1)
 
 ## Values arriving by Pull
 
@@ -47,7 +47,5 @@
 ## Found while checking
 
 1. **Fixed-choice fields that accept any text**: statuses, my rating on entries, airing type, release statuses, game type, regions, book and comic type, game copy fields store any text — rec: every save checks each fixed-choice field against its list
-2. **Tracker save skips the Add / Modify checks on ungated types**: original / remake, release type, main flag, release-date calendar check not run; "2024-13" stored (the database checks shape only) — rec: tracker save runs the same checks as Modify
-3. **Book unit kind checked against the book type in the editor only** — rec: server refuses a kind the book type does not allow
 
-Corrected from the inventory: vocabulary and date checks run on Add / Modify, not on every write (the tracker save skips them on ungated types); alias case or space variants refused (#577)
+Corrected from the inventory: vocabulary and date checks run on Add / Modify, not on every write; alias case or space variants refused (#577)

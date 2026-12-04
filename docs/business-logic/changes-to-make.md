@@ -15,6 +15,8 @@
 - [ ] **Previous-episode counts: start and skip** (R7): the Season 1 Part 1 entry gets 0 whatever its spelling ("Part 1", "Cour 1", no number); a group with two entries of the same season and part is skipped, as sequel seeding
 - [ ] **Pull stores values as they arrive** (R8, P3): Pull stops replacing a value not on its list with empty or a default (content rating → normal, original / remake → Original, H-Game choices dropped); a value dropped only where the database refuses it; legacy translation kept
 - [ ] **Check "Values not on their list"** (R8, P3): lists every fixed-choice value not on its list, every field, checked on Add / Modify or not (media entry or record, field, value, list); tags left out; its own Control Center button; Calculate All step 8, count in its report
+- [ ] **Tracker save checked as Modify** (R8): the tracker's save (PATCH) checks each field it carries with Modify's rules (fixed choices, dates, counts), every type; fields it does not carry not re-checked
+- [ ] **Book unit kind checked by the server** (R8, R12): a unit kind the book type does not allow refused on save (輕小說 / 小說 volumes; 網路小說 arcs; others volume, story, chapter)
 
 ## Docs
 
