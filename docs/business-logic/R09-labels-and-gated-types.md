@@ -25,7 +25,7 @@
 
 ## Labels that bring nsfw with them
 
-- Each label says in the code whether it brings nsfw; today ecchi, erotica, h-comic, h-game, hentai all do; a later label may not
+- Each label says in the code whether it brings nsfw; today ecchi, erotica, h-comic, h-game, hentai all do; a later label may not; the browser reads it from the server's label list, keeping no copy of its own
 - A label that brings nsfw → nsfw stored with it, added automatically on media entries, collections, franchises, series
 - Removing nsfw while a label that brings it stays → refused; removing every label at once → allowed
 - Pull and Calculate (Control Center) add a missing nsfw to media entries, collections, franchises, series
@@ -39,9 +39,9 @@
 | Hentai | hentai + nsfw |
 
 - The h-comic, h-game, hentai labels (gated labels) belong to the gated types only
-    - Media entry: only its own type's gated label (a Hentai: hentai, never h-game); an entry of any other type: none
-    - Collection, franchise, series: any number of gated labels
-    - Any other gated label refused on save; one already stored (older data, Pull) removed by Pull and by Calculate's gated-label sync (run by the H-Comic, H-Game and Hentai Calculate and by Sync; it covers every type); the nsfw that came with it stays
+    - Media entry: only its own type's gated label (a Hentai: hentai, never h-game); an entry of any other type: none; its label picker hides the gated labels it cannot take
+    - Collection, franchise, series: any number of gated labels; the picker shows all of them
+    - Any other gated label refused by the server on save (422); one already stored (older data, Pull) removed by Pull and by Calculate's gated-label sync (run by the H-Comic, H-Game and Hentai Calculate and by Sync; it covers every type); the nsfw that came with it stays
 - Media entry: attached on Add, Modify, tracker save, Pull, Calculate (Control Center); a label save that removes it → refused
 - Franchise whose type list includes H-Comic, H-Game or Hentai → that label + nsfw added on create and on every save; removing it while the type is still listed → refused
 - Gated type removed from a franchise's type list → its label stays until removed by hand; a franchise's labels never follow its media entries, so nothing shows by accident
@@ -77,8 +77,8 @@
 
 ## How an H-Comic's animation status is set
 
-- H-Comic adapted by a Hentai (relation: hentai → Adaptation → h-comic) → status Animated once any adapting hentai is Airing or Finished Airing, else Announced
+- JP H-Comic adapted by a Hentai (relation: hentai → Adaptation → h-comic) → status Animated once any adapting hentai is Airing or Finished Airing, else Announced
 - Worked out each time it is read, never stored; removing the relation brings back the value set by hand
 - Shown with Derived from links on the detail page (P4)
 - KR H-Comic: no animation status at all, neither derived nor set by hand
-- H-Comic with no region: not derived; the value set by hand shows
+- H-Comic with no region, or a region not on its list (e.g. CN): not derived; the value set by hand shows

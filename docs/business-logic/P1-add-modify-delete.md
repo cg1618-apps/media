@@ -13,7 +13,7 @@
 
 - Entry flags (Pin, Plan Next, Redo): on the 12 entry tabs; sent with the create request
 - 待補充 (Needs Work) mark: on the 12 entry tabs + Collection, Franchise, Series; saved after the create request; failure → "Saved, but its 待補充 mark failed to save"
-- Content labels: on the 12 entry tabs + Collection, Franchise, Series; a gated type's own label pre-ticked and locked; on Franchise, a gated franchise type's label required
+- Content labels: on the 12 entry tabs + Collection, Franchise, Series; a gated type's own label pre-ticked and locked; the gated labels a media entry's type cannot take hidden; on Franchise, a gated franchise type's label required
 - Label tag field and content-label picker mirror each other on the 9 non-gated types
 
 ## Add page: filling the form from an existing entry or an external search
