@@ -34,6 +34,7 @@ from app import models
 from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
 from app.services.domain.plan_next import set_entry_flag
+from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
     LIST_FIELD_DEFAULTS,
@@ -198,6 +199,9 @@ def write_my_list_row(
         write_list_payload(
             row, entry, payload, spec, complete_on_total=True, stamp_status=True
         )
+    if media.media_type == "anime":
+        # A person's seasonal counts follow their list.
+        recount_user_seasonal(db, user_id)
     db.commit()
     db.refresh(row)
 

@@ -22,7 +22,12 @@ import { entityPath } from "../../lib/entityPath";
 import { ownerTypeLabel } from "../../config/mediaRegistry";
 import { formatLogTime } from "../../lib/formatters";
 import ShortOfTierList from "../../components/review/ShortOfTierList";
-import { nextSeason } from "../../lib/season";
+import {
+  SEASON_CODES,
+  followingSeason,
+  formatSeasonValue,
+  parseSeason,
+} from "../../lib/season";
 import RemarksView, {
   countRemarks,
   remarkSummary,
@@ -670,6 +675,145 @@ function ListCheckModal({ title, onClose, children, footer }) {
   );
 }
 
+// Seasonal Rows No Anime Holds: each person's seasonal rows whose season no
+// anime holds, with every count zero and no rating, all ticked to start. The
+// server re-checks each ticked row and skips any that no longer qualifies.
+function seasonalRowKey(row) {
+  return `${row.user_id} ${row.seasonal}`;
+}
+
+function OrphanSeasonalRowsModal({ result, onRemove, onClose, removing }) {
+  const allKeys = result.rows.map(seasonalRowKey);
+  const [selected, setSelected] = useState(() => new Set(allKeys));
+  const allSelected =
+    allKeys.length > 0 && allKeys.every((key) => selected.has(key));
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(allKeys));
+  }
+  function toggleOne(key) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  }
+
+  return (
+    <ListCheckModal
+      title="Seasonal Rows No Anime Holds"
+      onClose={onClose}
+      footer={
+        result.count > 0 && (
+          <button
+            onClick={() =>
+              onRemove(
+                result.rows
+                  .filter((row) => selected.has(seasonalRowKey(row)))
+                  .map(({ user_id, seasonal }) => ({ user_id, seasonal })),
+              )
+            }
+            disabled={removing || selected.size === 0}
+            className="px-4 py-2 text-sm font-bold text-white bg-danger hover:opacity-90 rounded-lg transition disabled:opacity-40 flex items-center gap-2"
+          >
+            {removing && <i className="fas fa-circle-notch fa-spin"></i>}
+            {removing ? "Removing..." : `Remove Selected (${selected.size})`}
+          </button>
+        )
+      }
+    >
+      {result.count === 0 ? (
+        <AllClear message="Every seasonal row's season is held by an anime, or has counts or a rating." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-sm font-bold text-text">
+              {counted(result.count, "seasonal row", "seasonal rows")} no anime holds
+            </p>
+            <button
+              onClick={toggleAll}
+              className="text-xs text-brand hover:underline"
+            >
+              {allSelected ? "Deselect All" : "Select All"}
+            </button>
+          </div>
+          <div className="max-h-80 overflow-y-auto space-y-1">
+            {result.rows.map((row) => {
+              const key = seasonalRowKey(row);
+              return (
+                <label
+                  key={key}
+                  className="flex items-center gap-2 text-xs text-text-muted cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.has(key)}
+                    onChange={() => toggleOne(key)}
+                    aria-label={`${row.seasonal} ${row.username ?? ""}`.trim()}
+                    className="accent-brand shrink-0"
+                  />
+                  <span className="font-mono">{row.seasonal}</span>
+                  <span className="truncate text-text-faint">{row.username}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
+const SEASON_LABELS = { WIN: "Winter", SPR: "Spring", SUM: "Summer", FAL: "Fall" };
+
+// Set manually: a season and a year, saved as "<CODE> <YEAR>". Opens on the
+// stored season, or on the one Next would set when nothing readable is
+// stored.
+function SetSeasonModal({ current, onSet, onClose, setting }) {
+  const start = parseSeason(current) ?? followingSeason(current);
+  const [code, setCode] = useState(start.code);
+  const [year, setYear] = useState(String(start.year));
+  const valid = /^[0-9]{4}$/.test(year);
+
+  return (
+    <ListCheckModal
+      title="Set Current Season"
+      onClose={onClose}
+      footer={
+        <button
+          onClick={() => onSet(formatSeasonValue({ code, year }))}
+          disabled={setting || !valid}
+          className="px-4 py-2 text-sm font-bold text-on-brand bg-brand hover:opacity-90 rounded-lg transition disabled:opacity-40 flex items-center gap-2"
+        >
+          {setting && <i className="fas fa-circle-notch fa-spin"></i>}
+          {setting ? "Saving..." : "Set"}
+        </button>
+      }
+    >
+      <select
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        aria-label="Season"
+        className="w-full bg-surface-2 border border-border-strong rounded-lg text-sm font-bold focus:ring-brand focus:border-brand py-2.5"
+      >
+        {SEASON_CODES.map((c) => (
+          <option key={c} value={c}>
+            {SEASON_LABELS[c]} ({c})
+          </option>
+        ))}
+      </select>
+      <input
+        type="number"
+        value={year}
+        onChange={(e) => setYear(e.target.value)}
+        aria-label="Year"
+        placeholder="YYYY"
+        className="w-full bg-surface-2 border border-border-strong rounded-lg text-sm font-mono focus:ring-brand focus:border-brand py-2.5 px-3"
+      />
+    </ListCheckModal>
+  );
+}
+
 function AllClear({ message }) {
   return (
     <div className="text-center py-6">
@@ -1011,11 +1155,9 @@ export default function Admin() {
   const canSeeHentai = canSeeGatedType(auth, "hentai");
 
   // Season config
-  const [currentSeason, setCurrentSeason] = useState("Loading...");
-  const [seasonCode, setSeasonCode] = useState(() => nextSeason().code);
-  const [seasonYear, setSeasonYear] = useState(() =>
-    nextSeason().year.toString(),
-  );
+  // The stored value, null when none is stored; undefined while loading.
+  const [currentSeason, setCurrentSeason] = useState(undefined);
+  const [seasonModalOpen, setSeasonModalOpen] = useState(false);
   const [settingSeason, setSettingSeason] = useState(false);
 
   // Data
@@ -1058,6 +1200,8 @@ export default function Admin() {
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
+  const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
+  const [orphanSeasonalRemoving, setOrphanSeasonalRemoving] = useState(false);
   const [completenessOpen, setCompletenessOpen] = useState(false);
 
   const loadSeason = useCallback(async () => {
@@ -1067,10 +1211,15 @@ export default function Admin() {
       });
       if (res.ok) {
         const data = await res.json();
-        setCurrentSeason(data.current_season || "Not Set");
+        // The pipelines route answers "Not Set" when nothing is stored.
+        setCurrentSeason(
+          data.current_season && data.current_season !== "Not Set"
+            ? data.current_season
+            : null,
+        );
       }
     } catch {
-      setCurrentSeason("Not Set");
+      setCurrentSeason(null);
     }
   }, []);
 
@@ -1088,14 +1237,10 @@ export default function Admin() {
     loadLogs();
   }, [loadSeason, loadLogs]);
 
-  async function handleSetSeason() {
-    if (!seasonCode || !seasonYear) {
-      showToast("warning", "Please select a season and type a year.");
-      return;
-    }
+  // Saves "<CODE> <YEAR>": Next's following season, or Set manually's pick.
+  async function handleSetSeason(val) {
     setSettingSeason(true);
     try {
-      const val = `${seasonCode} ${seasonYear}`;
       const res = await fetch("/api/system/config/current_season", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1104,7 +1249,8 @@ export default function Admin() {
       });
       if (!res.ok) throw new Error("Failed to update season");
       setCurrentSeason(val);
-      showToast("success", "Current Season successfully updated!");
+      setSeasonModalOpen(false);
+      showToast("success", `Current season set to ${val}.`);
     } catch (e) {
       showToast("error", e.message);
     } finally {
@@ -1351,6 +1497,27 @@ export default function Admin() {
     }
   }
 
+  async function handleRemoveOrphanSeasonalRows(rows) {
+    setOrphanSeasonalRemoving(true);
+    try {
+      const res = await fetch(endpoints.dataControl.removeOrphanSeasonalRows(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ rows }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Remove failed.");
+      showToast("success", data.message);
+      setOrphanSeasonalResult(null);
+      loadLogs();
+    } catch (e) {
+      showToast("error", `Error: ${e.message}`);
+    } finally {
+      setOrphanSeasonalRemoving(false);
+    }
+  }
+
   async function runFindDuplicates() {
     setCalcLoading((prev) => ({ ...prev, duplicates: true }));
     try {
@@ -1451,6 +1618,14 @@ export default function Admin() {
           onClose={() => setEmptyGroupsResult(null)}
         />
       )}
+      {orphanSeasonalResult && (
+        <OrphanSeasonalRowsModal
+          result={orphanSeasonalResult}
+          onRemove={handleRemoveOrphanSeasonalRows}
+          onClose={() => setOrphanSeasonalResult(null)}
+          removing={orphanSeasonalRemoving}
+        />
+      )}
       {coverCheckOpen && coverCheckResult && (
         <CoverImageModal
           result={coverCheckResult}
@@ -1519,35 +1694,39 @@ export default function Admin() {
           </h2>
           <div className="text-center mb-6">
             <div className="text-3xl font-black text-brand tracking-tight">
-              {currentSeason}
+              {currentSeason === undefined
+                ? "Loading..."
+                : currentSeason ?? "Not Set"}
             </div>
           </div>
           <div className="space-y-3 mt-auto">
-            <select
-              value={seasonCode}
-              onChange={(e) => setSeasonCode(e.target.value)}
-              className="w-full bg-surface-2 border border-border-strong rounded-lg text-sm font-bold focus:ring-brand focus:border-brand py-2.5"
-            >
-              <option value="WIN">Winter (WIN)</option>
-              <option value="SPR">Spring (SPR)</option>
-              <option value="SUM">Summer (SUM)</option>
-              <option value="FAL">Fall (FAL)</option>
-            </select>
-            <input
-              type="number"
-              value={seasonYear}
-              onChange={(e) => setSeasonYear(e.target.value)}
-              placeholder="YYYY (e.g. 2026)"
-              className="w-full bg-surface-2 border border-border-strong rounded-lg text-sm font-mono focus:ring-brand focus:border-brand py-2.5 px-3"
-            />
             <button
-              onClick={handleSetSeason}
-              disabled={settingSeason}
+              onClick={() =>
+                handleSetSeason(formatSeasonValue(followingSeason(currentSeason)))
+              }
+              disabled={settingSeason || currentSeason === undefined}
               className="w-full bg-brand hover:bg-brand-hover text-on-brand rounded-lg py-2.5 text-sm font-bold transition shadow-sm disabled:opacity-60"
             >
-              {settingSeason ? "Processing..." : "Confirm Set"}
+              {settingSeason
+                ? "Processing..."
+                : `Next (${formatSeasonValue(followingSeason(currentSeason))})`}
+            </button>
+            <button
+              onClick={() => setSeasonModalOpen(true)}
+              disabled={settingSeason || currentSeason === undefined}
+              className="w-full bg-surface-2 border border-border-strong text-text-muted hover:text-brand hover:border-brand rounded-lg py-2.5 text-sm font-bold transition disabled:opacity-60"
+            >
+              Set manually
             </button>
           </div>
+          {seasonModalOpen && (
+            <SetSeasonModal
+              current={currentSeason}
+              onSet={handleSetSeason}
+              onClose={() => setSeasonModalOpen(false)}
+              setting={settingSeason}
+            />
+          )}
         </div>
 
         {/* Data Control Action Buttons */}
@@ -1875,6 +2054,24 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Empty Franchises and Series"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "orphanseasonal",
+                endpoints.dataControl.checkOrphanSeasonalRows(),
+                setOrphanSeasonalResult,
+              )
+            }
+            disabled={!!calcLoading.orphanseasonal}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-calendar-times text-lg"></i>
+            {calcLoading.orphanseasonal ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Seasonal Rows No Anime Holds"
             )}
           </button>
           {/* Media entries short of a data completeness tier, with the

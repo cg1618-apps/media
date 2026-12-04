@@ -1,6 +1,6 @@
 # Data actions (admin Data Control)
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -500,7 +500,7 @@ None of them writes a log row; the reviewed action writes the one column.
 | Column | Values used |
 |---|---|
 | `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate` |
-| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Zero Free Games' List Price` |
+| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price` |
 | `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
@@ -527,7 +527,7 @@ Who logs:
 | Pull of an area | one `Pull {area label}` row **plus** one row per tab it pulled |
 | Calculate All | one row for the run, plus one per step under it |
 | Backup, Sync Cast, Sync Display Names | one row |
-| Remove Uncast Characters, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
+| Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
 | cover maintenance, checks | nothing |
 
 ---
@@ -573,6 +573,8 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | POST | `/calculate/download-missing-covers` | body `{"system_ids": [..]}` (optional; default all) | `{"status", "message"}` | re-download missing covers |
 | GET | `/check/uncast-characters` | — | `{"status", "count", "characters"}` | list characters with no casting; read-only, logs nothing |
 | POST | `/calculate/remove-uncast-characters` | body `{"system_ids": [..]}` (required) | `{"status", "message", "removed_count", "skipped_count"}`; logged `Calculate` / `Remove Uncast Characters` | delete the named characters that are still uncast, with their identities and images ([credits-and-tags.md](systems/credits-and-tags.md#mal-a-characters-link-and-a-cast-import)) |
+| GET | `/check/orphan-seasonal-rows` | — | `{"status", "count", "rows": [{"user_id", "username", "seasonal"}]}` | list every seasonal row whose season no anime holds, with all four counts zero and no rating, newest season first; read-only, logs nothing ([business-rules.md](business-rules.md#6-seasonal-buckets-seasonalpy)) |
+| POST | `/calculate/remove-orphan-seasonal-rows` | body `{"rows": [{"user_id", "seasonal"}, ..]}` (required) | `{"status", "message", "removed_count", "skipped_count"}`; logged `Calculate` / `Remove Seasonal Rows No Anime Holds` | delete the named rows that still qualify; one an anime now holds, or with a count or a rating, is skipped |
 | GET | `/check/free-games-with-list-price` | — | `{"status", "count", "entries"}` | list the games and h-games the caller holds a Free copy of whose list price is not 0 in all three regions; read-only, logs nothing (`find_free_games_with_list_price`, `app/services/domain/game_price_checks.py`) |
 | POST | `/calculate/zero-free-games-list-price` | body `{"system_ids": [..]}` (required) | `{"status", "message", "updated_count", "skipped_count"}`; logged `Calculate` / `Zero Free Games' List Price` | set the three `price_original_*` to 0 on the named entries that still qualify (`zero_free_games_list_price`) |
 | GET | `/check/bought-copies-without-list-price` | — | `{"status", "count", "copies"}` | list the caller's Bought copies whose game has no list price in any region; read-only, logs nothing (`find_bought_copies_without_list_price`) |

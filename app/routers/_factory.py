@@ -38,6 +38,7 @@ from app.services.domain.plan_next import (
     set_entry_flag,
 )
 from app.services.domain.record_merge import merge_media_entries
+from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
@@ -49,6 +50,7 @@ from app.services.domain.user_list import (
     ensure_list_row,
     finish_list_row,
     join_list,
+    list_row,
     split_list_payload,
     write_list_payload,
 )
@@ -229,6 +231,8 @@ def make_media_router(spec) -> APIRouter:
         user_id = acting_user_id(db, viewer)
         if user_id is None:
             return
+        before = list_row(db, user_id, entry.system_id)
+        status_before = before.status if before is not None else None
         row = ensure_list_row(db, user_id, entry.system_id, spec.owner_type)
         if write_list_payload(
             row,
@@ -239,6 +243,16 @@ def make_media_router(spec) -> APIRouter:
             stamp_status=False,
         ):
             spec.mark_completed(entry)
+        if row.status != status_before:
+            _recount_seasonal(db, user_id)
+
+    def _recount_seasonal(db: Session, user_id) -> None:
+        """An anime list row's status changed: recount that person's
+        seasonal counts. Only a list change recounts - a save that moves the
+        anime's season, date or airing type alone does not."""
+        if spec.owner_type == "anime":
+            db.flush()
+            recount_user_seasonal(db, user_id)
 
     def _finish(db: Session, entry, viewer=None):
         user_id = acting_user_id(db, viewer)
@@ -547,7 +561,10 @@ def make_media_router(spec) -> APIRouter:
             if user_id is not None
             else None
         )
+        status_before = row.status if row is not None else None
         _mark_completed(entry, row)
+        if row is not None and row.status != status_before:
+            _recount_seasonal(db, user_id)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)

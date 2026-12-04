@@ -606,6 +606,9 @@ export const endpoints = {
     checkUncastCharacters: () => "/api/data-control/check/uncast-characters",
     removeUncastCharacters: () =>
       "/api/data-control/calculate/remove-uncast-characters",
+    checkOrphanSeasonalRows: () => "/api/data-control/check/orphan-seasonal-rows",
+    removeOrphanSeasonalRows: () =>
+      "/api/data-control/calculate/remove-orphan-seasonal-rows",
     checkFreeGamesWithListPrice: () =>
       "/api/data-control/check/free-games-with-list-price",
     zeroFreeGamesListPrice: () =>

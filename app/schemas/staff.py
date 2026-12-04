@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.schemas.image_focus import ImageFocus
 from app.schemas.rbac import ContentLabelRef
+from app.schemas.release_date_field import release_date_validator
 from app.utils.content_rating import check_optional_content_rating
 from app.utils.countries import clean_countries
 from app.utils.credit_roles import CREDIT_ROLES, PERSON_ROLES, legal_scopes
@@ -283,11 +284,13 @@ class StudioBase(BaseModel):
 
 
 class StudioCreate(StudioBase):
-    pass
+    # On the write schemas only, so a stored value off the calendar still reads.
+    _validate_dates = release_date_validator("founded_date", "defunct_date")
 
 
 class StudioUpdate(StudioBase):
-    pass
+    # On the write schemas only, so a stored value off the calendar still reads.
+    _validate_dates = release_date_validator("founded_date", "defunct_date")
 
 
 class StudioResponse(StudioBase):
