@@ -868,7 +868,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `serialization_status` | String | yes | | Both. H_COMIC_SERIALIZATION_STATUSES - comic's list with `未出` in front |
 | `page_total` | Float | yes | | **JP.** |
 | `ch_total` | Float | yes | | **KR.** |
-| `ch_behind` | Integer | yes | | **KR.** Chapters behind the official source; hand-set, never derived |
+| `ch_behind` | Float | yes | | **KR.** Chapters behind the official source; hand-set, never derived; takes a fraction |
 | `release_date` / `end_date` | String | yes | | Truncated ISO-8601, CHECKs `ck_h_comic_release_date_iso` / `ck_h_comic_end_date_iso` |
 | `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by the single-entry Replace and every pipeline (`apply_extract_mal_id_manga_book`), not by a save; the key Tenrai is fetched on |
 | `mal_link` | String | yes | | Both. The MyAnimeList manga URL, typed by hand |
@@ -2263,7 +2263,7 @@ that is how a split run (A ep 1-10 → B → A ep 11-12) is expressed.
 | `position` | Float | yes | | Float so a step can be slotted between two others |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group). `media_type` and `entry_id` are still served by the API, derived from this |
 | `section_id` | UUID | yes | | FK `order_section` ON DELETE **SET NULL** - deleting a part leaves its steps unsectioned |
-| `ep_start` / `ep_end` | Integer | yes | | Both NULL = the whole entry. Unit depends on type (Ep / Ch / issue #) - see [entry-types.md](entry-types.md) |
+| `ep_start` / `ep_end` | Float | yes | | Both NULL = the whole entry; each takes a fraction (Ep 12.5). Unit depends on type (Ep / Ch / issue #) - see [entry-types.md](entry-types.md) |
 | `importance` | String | yes | `"Normal"` | ITEM_IMPORTANCE: Essential / Recommended / Normal / Optional |
 | `note` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |

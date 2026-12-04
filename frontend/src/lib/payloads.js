@@ -728,7 +728,7 @@ export function hComicFieldsPayload(f) {
     serialization_status: f.serialization_status || null,
     page_total: float(f.page_total),
     ch_total: float(f.ch_total),
-    ch_behind: int(f.ch_behind),
+    ch_behind: float(f.ch_behind),
     release_date: f.release_date || null,
     end_date: f.end_date || null,
     // The link is the MAL key's source of truth, as on hentai: the write

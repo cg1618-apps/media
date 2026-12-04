@@ -139,4 +139,10 @@ describe("FLOAT_PROGRESS_FIELDS", () => {
     expect(FLOAT_PROGRESS_FIELDS.has("runtime_min")).toBe(false);
     expect(FLOAT_PROGRESS_FIELDS.has("achievements_total")).toBe(false);
   });
+
+  it("holds H-Comic's chapters behind and an order step's episode range", () => {
+    expect(FLOAT_PROGRESS_FIELDS.has("ch_behind")).toBe(true);
+    expect(FLOAT_PROGRESS_FIELDS.has("ep_start")).toBe(true);
+    expect(FLOAT_PROGRESS_FIELDS.has("ep_end")).toBe(true);
+  });
 });

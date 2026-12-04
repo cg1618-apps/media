@@ -19,8 +19,8 @@ class OrderItemBase(BaseModel):
     # sit before, between or after parts.
     section_id: Optional[UUID] = None
     position: Optional[float] = None
-    ep_start: Optional[int] = None
-    ep_end: Optional[int] = None
+    ep_start: Optional[float] = None
+    ep_end: Optional[float] = None
     # "Essential" | "Recommended" | "Normal" | "Optional". Validated against
     # ITEM_IMPORTANCE by the item endpoints; a step carries exactly one rung.
     importance: Optional[str] = "Normal"
@@ -264,8 +264,8 @@ class OrderFollowStep(BaseModel):
     # The entry's own short id, for its /<type>/<public_id> link.
     public_id: Optional[int] = None
     display_name: Optional[str] = None
-    ep_start: Optional[int] = None
-    ep_end: Optional[int] = None
+    ep_start: Optional[float] = None
+    ep_end: Optional[float] = None
     importance: Optional[str] = None
     note: Optional[str] = None
     # The part the step sits in, or None for an unfiled step.

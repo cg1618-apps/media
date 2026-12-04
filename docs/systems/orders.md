@@ -1,6 +1,6 @@
 # Orders
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -50,7 +50,7 @@ Constraint `ck_order_list_single_owner`: exactly one of `franchise_id`, `collect
 | `position` | Float | yes | reading order; float so a step can be slotted between two others |
 | `media_id` | UUID | yes | FK `media.system_id`, ON DELETE **CASCADE**, indexed. Nullable: a step may be written before its entry is chosen, and the migration left pre-existing orphans unattached rather than deleting them |
 | `section_id` | UUID | yes | FK `order_section.system_id`, ON DELETE **SET NULL**, indexed |
-| `ep_start` / `ep_end` | Integer | yes | both null = the whole entry |
+| `ep_start` / `ep_end` | Float | yes | both null = the whole entry; each takes a fraction |
 | `importance` | String | yes | default `"Normal"`; one of `ITEM_IMPORTANCE` |
 | `note` | Text | yes | per-step commentary |
 | `created_at` / `updated_at` | DateTime | yes | |
@@ -95,7 +95,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 
 ### Range fields and units
 
-`ep_start`/`ep_end` are generic integers; what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (the `frontend/src/utils/orderRange.js` path does not exist; its test is `frontend/src/components/tracker/orderRange.test.js`):
+`ep_start`/`ep_end` are generic counts that take a fraction (Ep 12.5); what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (the `frontend/src/utils/orderRange.js` path does not exist; its test is `frontend/src/components/tracker/orderRange.test.js`):
 
 | Media type | Range unit label | Range inputs offered? (`supportsEpisodeRange`) |
 | --- | --- | --- |

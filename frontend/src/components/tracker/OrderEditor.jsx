@@ -41,6 +41,7 @@ import {
 } from "./orderLayout";
 import LazyImage from "../ui/LazyImage";
 import { entityPath } from "../../lib/entityPath";
+import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
 
 // The rungs a step can sit on, most important first. Mirrors ITEM_IMPORTANCE
 // in app/services/domain/order.py, which validates them.
@@ -327,6 +328,7 @@ function ItemRow({
           <>
             <input
               type="number"
+              step={FLOAT_PROGRESS_FIELDS.has("ep_start") ? "any" : undefined}
               value={epStart}
               onChange={(e) => setEpStart(e.target.value)}
               onBlur={() =>
@@ -338,6 +340,7 @@ function ItemRow({
             <span className="text-xs text-text-faint">–</span>
             <input
               type="number"
+              step={FLOAT_PROGRESS_FIELDS.has("ep_end") ? "any" : undefined}
               value={epEnd}
               onChange={(e) => setEpEnd(e.target.value)}
               onBlur={() => commit("ep_end", epEnd === "" ? "" : Number(epEnd))}

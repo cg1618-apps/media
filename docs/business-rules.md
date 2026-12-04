@@ -449,8 +449,9 @@ source it fetched from says so — which `autofill` writes.
 
 Every progress count and total is a float: `ep_fin`, `ep_total`,
 `ep_previous`, `issue_fin`, `issue_total`, `page_fin`, `page_total`,
-`vol_fin`, `vol_total`, `ch_fin`, `ch_total`, and book's `arc_fin`,
-`ch_fin_in_arc` and totals. A viewer can be 2.5 episodes into a show whose
+`vol_fin`, `vol_total`, `ch_fin`, `ch_total`, book's `arc_fin`,
+`ch_fin_in_arc` and totals, H-Comic's `ch_behind`, and an order step's
+`ep_start` / `ep_end`. A viewer can be 2.5 episodes into a show whose
 total is 12.5. Not `achievements_total`, and not `vol_fin_page`, which is a
 page. Every way a value arrives keeps the fraction: the API schemas, the
 viewer's `PUT /api/me/list`, a Pull (`parse_from_sheet(..., float)`), and the

@@ -13,8 +13,9 @@
 
 export const STEP_TOLERANCE = 1e-9;
 
-// The fields whose inputs take a fraction: every progress count and total.
-// Not vol_fin_page (a page), runtime_min or achievements_total.
+// The fields whose inputs take a fraction: every progress count and total,
+// H-Comic's chapters behind and an order step's episode range. Not
+// vol_fin_page (a page), runtime_min or achievements_total.
 export const FLOAT_PROGRESS_FIELDS = new Set([
   "ep_fin",
   "ep_total",
@@ -27,6 +28,9 @@ export const FLOAT_PROGRESS_FIELDS = new Set([
   "ch_total",
   "vol_fin",
   "vol_total",
+  "ch_behind",
+  "ep_start",
+  "ep_end",
 ]);
 
 function toNumber(value) {

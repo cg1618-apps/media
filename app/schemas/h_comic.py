@@ -43,7 +43,7 @@ class HComicBase(BaseModel):
     serialization_status: Optional[str] = None
     page_total: Optional[float] = None
     ch_total: Optional[float] = None
-    ch_behind: Optional[int] = None
+    ch_behind: Optional[float] = None
 
     release_date: Optional[str] = None
     end_date: Optional[str] = None
