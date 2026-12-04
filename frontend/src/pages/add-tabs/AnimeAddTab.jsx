@@ -42,6 +42,7 @@ import StatusOptions from "../../components/ui/StatusOptions";
 import { endpoints } from "../../api/endpoints";
 import ExclusiveSourceHint from "../../components/forms/ExclusiveSourceHint";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultAnime } from "../../config/formFactories";
 
@@ -66,6 +67,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
         onChange={(e) => u(key, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="anime" field={key} options={options} value={f[key]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {text(v)}
@@ -117,7 +119,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
             value={f.watching_status ?? ""}
             onChange={(e) => u("watching_status", e.target.value)}
           >
-            <StatusOptions statuses={AIRING_WATCHING_STATUSES} />
+            <StatusOptions statuses={AIRING_WATCHING_STATUSES} value={f.watching_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}
@@ -160,6 +162,10 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
             value={f.original_or_remake || "Original"}
             onChange={(e) => u("original_or_remake", e.target.value)}
           >
+            <OffListOption
+              options={ANIME_ORIGINAL_OR_REMAKE}
+              value={f.original_or_remake}
+            />
             {ANIME_ORIGINAL_OR_REMAKE.map((v) => (
               <option key={v} value={v}>
                 {v}

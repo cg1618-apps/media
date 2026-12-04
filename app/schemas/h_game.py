@@ -7,23 +7,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 
-from app.schemas.game import GameCopyIO, GameWriteChecks
+from app.schemas.game import GameCopyIO
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import GameRef, HGameLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
 from app.services.domain.game_copies import derive_game_ownership
-from app.services.domain.h_comic import check_usefulness
-from app.services.domain.h_game import (
-    check_art_style,
-    check_dialogue_audio,
-    check_h_art_style,
-    check_h_presentation,
-    check_language_availability,
-    check_platform,
-    check_playstyle,
-    check_sound_effect,
-)
+from app.services.domain.h_game import CHOICE_LISTS
+from app.utils.choice_values import clean_choice_list
 from app.utils.name_order import display_order_for, first_name
 
 
@@ -102,61 +93,20 @@ class HGameBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date")
 
 
-class _WriteChecks(GameWriteChecks):
+class _WriteChecks(BaseModel):
     """
-    The h-game vocabularies, checked on a write - Game's is_main check
-    included, by inheritance. Response schemas do not mix
-    this in: a stored row is served as it is, and a read must never 500 on a
-    value a Pull restored. The tracker PATCH has no schema, so the registry's
-    progress hook checks the same things again there
-    (app/services/domain/h_game.py).
+    The h-game multi-choice fields as stored: each a list, de-duplicated and
+    in its list's order (choice_values.clean_choice_list). Whether a value
+    is on its list is the router's fixed-choice check (fixed_choices.py),
+    which looks only at what the save changes. Response schemas do not mix
+    this in: a stored row is served as it is.
     """
 
-    @field_validator("playstyle", check_fields=False)
+    @field_validator(*CHOICE_LISTS, mode="before", check_fields=False)
     @classmethod
-    def _playstyle(cls, v):
-        return check_playstyle(v)
-
-    @field_validator("language_availability", check_fields=False)
-    @classmethod
-    def _language(cls, v):
-        return check_language_availability(v)
-
-    @field_validator("dialogue_audio", mode="before", check_fields=False)
-    @classmethod
-    def _dialogue_audio(cls, v):
-        return check_dialogue_audio(v)
-
-    @field_validator("sound_effect", mode="before", check_fields=False)
-    @classmethod
-    def _sound_effect(cls, v):
-        return check_sound_effect(v)
-
-    @field_validator("h_presentation", mode="before", check_fields=False)
-    @classmethod
-    def _h_presentation(cls, v):
-        return check_h_presentation(v)
-
-    @field_validator("art_style", mode="before", check_fields=False)
-    @classmethod
-    def _art_style(cls, v):
-        return check_art_style(v)
-
-    @field_validator("h_art_style", mode="before", check_fields=False)
-    @classmethod
-    def _h_art_style(cls, v):
-        return check_h_art_style(v)
-
-    @field_validator("platform", mode="before", check_fields=False)
-    @classmethod
-    def _platform(cls, v):
-        return check_platform(v)
-
-    @field_validator("usefulness", check_fields=False)
-    @classmethod
-    def _usefulness(cls, v):
-        return check_usefulness(v)
-
+    def _choice_list(cls, v, info):
+        allowed, label = CHOICE_LISTS[info.field_name]
+        return clean_choice_list(v, allowed, label)
 
 
 class HGameCreate(_WriteChecks, HGameBase, SourceWriteFields):

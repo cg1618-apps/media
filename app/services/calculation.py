@@ -51,6 +51,7 @@ from app.services.domain.covers import download_missing_cover, has_cover_source
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
+from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.plan_next import derive_size_groups
 from app.services.domain.structure_checks import structure_counts
 from app.services.domain.user_list import (
@@ -744,6 +745,9 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
+    Step 8, Values Not on Their List (off_list_values.py), is report only:
+    it changes nothing, and its count is in the report and its log row.
+
     The report ends with the counts of the catalogue-structure checks
     (structure_checks.structure_counts): media entries and series without a
     franchise, franchises without a type, empty franchises and series -
@@ -804,6 +808,13 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
                 "unused_covers": result["should_use_count"],
             },
         )
+        # Step 8: report only, scoped to `viewer` as the Control Center
+        # check of the same name is.
+        off_list = step(
+            "Values Not on Their List",
+            lambda db: find_values_not_on_list(db, viewer),
+            lambda result: {"values_not_on_list": result["count"]},
+        )
     except Exception as e:
         log_run(
             db, child_ids, "Calculate", "Calculate All", "Manual", "Failed",
@@ -825,10 +836,18 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
     counts = structure_counts(db, viewer)
     message += structure_message(counts)
+    off_list_count = off_list["count"]
+    if off_list_count:
+        message += (
+            f" {_counted(off_list_count, 'value', 'values')} not on"
+            f" {'its' if off_list_count == 1 else 'their'} list"
+            " - see Values Not on Their List."
+        )
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
+        "values_not_on_list": off_list_count,
         **counts,
     }
 

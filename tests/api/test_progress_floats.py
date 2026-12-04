@@ -157,13 +157,13 @@ def _put(client, entry, **payload):
 
 
 def test_the_viewers_row_keeps_a_fractional_episode(client, member, half_season):
-    body = _put(client, half_season, watching_status="Watching", ep_fin=2.5)
+    body = _put(client, half_season, watching_status="Active Watching", ep_fin=2.5)
     assert body["ep_fin"] == 2.5
-    assert body["watching_status"] == "Watching"
+    assert body["watching_status"] == "Active Watching"
 
 
 def test_reaching_a_fractional_total_finishes_the_row(client, member, half_season):
-    _put(client, half_season, watching_status="Watching", ep_fin=12)
+    _put(client, half_season, watching_status="Active Watching", ep_fin=12)
     body = _put(client, half_season, ep_fin=12.5)
     assert body["watching_status"] == "Completed"
 
@@ -171,8 +171,8 @@ def test_reaching_a_fractional_total_finishes_the_row(client, member, half_seaso
 def test_half_an_episode_short_of_the_total_does_not_finish(client, member, half_season):
     """Mirror: 12 of 12.5 is not the total, which an integer total of 12
     would have made it."""
-    body = _put(client, half_season, watching_status="Watching", ep_fin=12)
-    assert body["watching_status"] == "Watching"
+    body = _put(client, half_season, watching_status="Active Watching", ep_fin=12)
+    assert body["watching_status"] == "Active Watching"
 
 
 # ---------------------------------------------------------------------------

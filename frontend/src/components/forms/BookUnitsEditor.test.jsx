@@ -155,7 +155,7 @@ it("shows a disabled, annotated option for a stranded kind the current type no l
   // a reachable selector, with its own current kind shown disabled.
   const select = screen.getByLabelText(/^Kind for /);
   expect(select.value).toBe("arc");
-  const strandedOption = screen.getByText("arc (not valid for this type)");
+  const strandedOption = screen.getByText("arc (not on its list)");
   expect(strandedOption).toBeDisabled();
 });
 

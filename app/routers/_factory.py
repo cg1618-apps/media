@@ -17,16 +17,23 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.models.media import Media
 from app.models.user_media_list import UserMediaList
-from app.routers._patching import apply_column_patch
+from app.routers._patching import apply_column_patch, coerce_patch_dates
 from app.schemas import MergeRequest
 from app.schemas.duplicates import NameMatch, NameMatchRequest
 from app.schemas.image_focus import coerce_image_focus
+from app.schemas.release_date_field import release_date_fields
 from app.services.domain.completeness import clear_filled_marks
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
 from app.services.domain.duplicates import find_name_matches
 from app.services.domain.entry_fields import attach_entry_list_fields
+from app.services.domain.fixed_choices import (
+    ENTRY_CHOICES,
+    check_changed_or_422,
+    stored_list_values,
+    stored_on,
+)
 from app.services.domain.game_copies import attach_own_copies
 from app.services.domain.h_comic import attach_animation_status
 from app.services.domain.hierarchy import HierarchyError, check_entry_franchise_family
@@ -49,6 +56,7 @@ from app.services.domain.user_list import (
     ensure_list_row,
     finish_list_row,
     join_list,
+    list_row,
     split_list_payload,
     write_list_payload,
 )
@@ -135,6 +143,36 @@ def make_media_router(spec) -> APIRouter:
         names = names_after_write(spec.model, payload, entry)
         if not any(is_a_name(name) for name in names):
             raise HTTPException(status_code=422, detail=nameless_message(spec.label))
+
+    choices = ENTRY_CHOICES[spec.owner_type]
+    personal_keys = frozenset(LIST_FIELDS[spec.owner_type])
+    patch_release_dates = release_date_fields(spec.update_schema)
+
+    def _check_choices(db: Session, payload: dict, viewer, entry=None) -> None:
+        """
+        422 for a fixed-choice value off its list (fixed_choices.py), checked
+        on the whole payload - its personal half and the nested keys a
+        writer lifts out (h-comic's animation_status) included - before
+        anything is applied. Add checks every value sent; Modify only a value
+        that differs from the stored one: the entry's own column, or the
+        acting user's list row for a personal key. The type's save_check
+        runs first, on the same payload.
+        """
+        if spec.save_check:
+            problem = spec.save_check(db, entry, payload)
+            if problem:
+                raise HTTPException(status_code=422, detail=problem)
+        if entry is None:
+            check_changed_or_422(choices, payload)
+            return
+        catalogue = {k: v for k, v in payload.items() if k not in personal_keys}
+        personal = {k: v for k, v in payload.items() if k in personal_keys}
+        check_changed_or_422(choices, catalogue, stored_on(entry))
+        if personal:
+            row = list_row(db, acting_user_id(db, viewer), entry.system_id)
+            check_changed_or_422(
+                choices, personal, stored_list_values(row, spec.owner_type)
+            )
 
     def _names(entry) -> dict:
         return {k: getattr(entry, col) for k, col in spec.hierarchy_names.items()}
@@ -407,6 +445,7 @@ def make_media_router(spec) -> APIRouter:
         viewer: Viewer = Depends(get_viewer),
     ):
         payload, plan_flags = pop_plan_flag(spec.owner_type, data.model_dump())
+        _check_choices(db, payload, viewer)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
         _check_names(payload)
@@ -458,6 +497,7 @@ def make_media_router(spec) -> APIRouter:
         payload, plan_flags = pop_plan_flag(
             spec.owner_type, data.model_dump(exclude_unset=True)
         )
+        _check_choices(db, payload, viewer, entry)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
         _check_names(payload, entry)
@@ -498,6 +538,11 @@ def make_media_router(spec) -> APIRouter:
     ):
         entry = _get_or_404(db, entry_id, viewer)
         payload, plan_flags = pop_plan_flag(spec.owner_type, payload)
+        # The tracker's save: each field it carries is checked as Modify
+        # checks it - its dates as the write schema would, its fixed choices
+        # against the stored values. A field it does not carry is not.
+        coerce_patch_dates(payload, patch_release_dates)
+        _check_choices(db, payload, viewer, entry)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
         _check_names(payload, entry)

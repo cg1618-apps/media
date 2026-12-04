@@ -212,7 +212,7 @@ function MangaTrackerBlock({
               onChange={(e) => onStatusChange(e.target.value)}
               className={selectCls}
             >
-              <StatusOptions statuses={READING_STATUSES} />
+              <StatusOptions statuses={READING_STATUSES} value={manga.reading_status} />
             </select>
           </div>
           {/* My Rating */}

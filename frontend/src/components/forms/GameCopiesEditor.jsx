@@ -13,6 +13,7 @@ import {
 } from "../../config/fieldOptions";
 import { isValidReleaseDate } from "../../lib/releaseDate";
 import { DragHandle, SortableItem, SortableList, arrayMove } from "../ui/Sortable";
+import OffListOption from "../ui/OffListOption";
 
 const baseCls =
   "border border-border rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand bg-surface";
@@ -37,6 +38,7 @@ function Select({ label, value, options, onChange, className = selectCls }) {
       onChange={(e) => onChange(e.target.value || null)}
     >
       <option value="">—</option>
+      <OffListOption options={options} value={value} />
       {options.map((o) => (
         <option key={o} value={o}>
           {o}

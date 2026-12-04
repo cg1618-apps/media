@@ -5,6 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.domain import gated_labels, hentai
+from app.services.domain.fixed_choices import (
+    ENTRY_CHOICES,
+    FixedChoiceError,
+    check_changed,
+)
 from app.services.domain.hierarchy import (
     FRANCHISE_TYPE_FOR,
     check_franchise_type_family,
@@ -26,21 +31,24 @@ def test_the_label_key_is_the_one_the_gated_type_requires():
 
 
 @pytest.mark.parametrize(
-    "check,good,bad",
+    "key,good,bad",
     [
-        (hentai.check_source_material, "Game", "Comic"),
+        ("source_material", "Game", "Comic"),
         # 原創 is the value before its rename to 原版: a write naming it is refused.
-        (hentai.check_originality, "原版", "原創"),
-        (hentai.check_airing_status, "Finished Airing", "Animated"),
-        (hentai.check_usefulness, "實用", "useful"),
+        ("originality", "原版", "原創"),
+        ("airing_status", "Finished Airing", "Animated"),
+        ("usefulness", "實用", "useful"),
     ],
 )
-def test_each_vocabulary_accepts_its_values_and_refuses_others(check, good, bad):
-    assert check(good) == good
-    assert check(None) is None
-    assert check("  ") is None
-    with pytest.raises(ValueError):
-        check(bad)
+def test_each_vocabulary_accepts_its_values_and_refuses_others(key, good, bad):
+    # The shared fixed-choice check (fixed_choices.py), on hentai's lists.
+    lists = ENTRY_CHOICES[hentai.MEDIA_TYPE]
+    check_changed(lists, {key: good})
+    check_changed(lists, {key: None})
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {key: bad})
+    # The mirror: the same value, already stored and left as it is, passes.
+    check_changed(lists, {key: bad}, stored=lambda _key: bad)
 
 
 def test_source_materials_are_the_four_the_owner_named():

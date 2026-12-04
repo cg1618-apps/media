@@ -28,7 +28,20 @@ def write_game_copies(db, entry, copies, viewer=None) -> None:
     Rows carrying a system_id are updated, rows without one are inserted, and
     rows the payload omits are deleted. Passing None means "not supplied" and
     leaves the existing rows alone; passing [] clears them.
+
+    A fixed-choice value (storefront, ownership, format, acquisition, the two
+    currencies) off its list is refused (422) when the row is new or the
+    value differs from the stored row's; a stored value left as it is passes
+    (fixed_choices.py).
     """
+    # Imported here: the write schemas import this module for
+    # derive_game_ownership, and fixed_choices reaches the models.
+    from app.services.domain.fixed_choices import (
+        RECORD_CHOICES,
+        check_changed_or_422,
+        stored_on,
+    )
+
     if copies is None:
         return
 
@@ -95,6 +108,11 @@ def write_game_copies(db, entry, copies, viewer=None) -> None:
         }
 
         row = existing.get(copy_id) if copy_id else None
+        check_changed_or_422(
+            RECORD_CHOICES["game-copy"],
+            fields,
+            stored_on(row) if row is not None else None,
+        )
         if row is None:
             row = GameCopy(
                 system_id=uuid.uuid4(),

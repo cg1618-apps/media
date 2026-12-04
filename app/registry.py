@@ -49,6 +49,7 @@ from app.services.domain import (
 )
 from app.services.domain.anime_movie import sync_ona_release_date
 from app.services.domain.anime_write import prepare_anime_write
+from app.services.domain.book_unit_writer import check_book_unit_kinds
 from app.services.domain.completion import (
     chapter_counter,
     episode_counter,
@@ -141,6 +142,12 @@ class MediaTypeSpec:
     # write that touches nothing it guards. Anime and anime movie check their
     # exclusive source (services.domain.sources).
     write_check: Optional[Callable] = None
+    # (db, entry, payload) -> str | None, called in create (entry None),
+    # update and patch on the whole payload - nested keys included - before
+    # anything is applied, beside the fixed-choice check. A string refuses
+    # the write with a 422 carrying it. Book checks its unit kinds against
+    # its type here, where the stored type and units can still be read.
+    save_check: Optional[Callable] = None
     has_series: bool = True                     # anime_movies carries no series_id column
     # (query, query_params) -> query, for filters that are not plain equality.
     extra_filters: Optional[Callable] = None
@@ -357,6 +364,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         },
         progress_hook=lambda db, entry: derive_book_catalog(entry),
         progress_hook_list=lambda row, entry: derive_book_list(row, entry),
+        save_check=check_book_unit_kinds,
     ),
     "comic": MediaTypeSpec(
         key="comic",

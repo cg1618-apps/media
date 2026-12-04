@@ -210,7 +210,7 @@ function HComicTrackerBlock({ hComic, canTrack, onPatch }) {
               }
               className={selectCls}
             >
-              <StatusOptions statuses={READING_STATUSES} />
+              <StatusOptions statuses={READING_STATUSES} value={hComic.reading_status} />
             </select>
           </div>
           <div className="space-y-1">

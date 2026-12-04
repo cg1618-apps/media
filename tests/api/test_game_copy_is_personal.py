@@ -48,7 +48,7 @@ def test_one_person_can_hold_two_copies_of_the_same_edition(
     copy = {"storefront": "Steam", "ownership": "Owned", "copy_format": "Digital"}
     response = super_client.patch(
         f"/api/game/{a_game}",
-        json={"copies": [copy, {**copy, "acquisition": "Gift"}]},
+        json={"copies": [copy, {**copy, "acquisition": "Gifted"}]},
     )
     assert response.status_code == 200, response.text
     rows = db.query(models.GameCopy).filter(models.GameCopy.game_id == a_game).all()

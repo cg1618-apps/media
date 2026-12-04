@@ -146,9 +146,9 @@ export const GAME_ACQUISITION_KINDS = [
   "Subscription",
 ];
 
-// The currencies a copy's price_paid can be recorded in. Not a backend
-// vocabulary - price_currency is a free string there - so this list is a
-// picking aid, and the three the price columns already use lead it.
+// The currencies a copy's price_paid and sell_price are recorded in
+// (PRICE_CURRENCIES in app/utils/constants.py); the three the price columns
+// already use lead it.
 export const PRICE_CURRENCIES = ["USD", "JPY", "TWD", "EUR", "GBP", "KRW", "CNY"];
 
 // The currencies the Control Center's exchange-rate table converts between:
@@ -296,6 +296,21 @@ export function withLegacyProgressDisplay(options, currentValue) {
     return options;
   }
   return [...options, { value: currentValue, label: `${currentValue} (legacy)` }];
+}
+
+// A select must still show a stored value its list does not offer - restored
+// by a Pull, or older data - or it would silently read as blank. The server
+// lets a save keep such a value and refuses only a change to one
+// (app/services/domain/fixed_choices.py), so the Modify form shows it as an
+// extra option, marked. Null when the value is blank or on the list.
+// `options` holds strings, numbers or {value, label} pairs.
+export function offListOption(options, value) {
+  if (value === null || value === undefined || value === "") return null;
+  const offered = options.some(
+    (o) => String(o !== null && typeof o === "object" ? o.value : o) === String(value),
+  );
+  if (offered) return null;
+  return { value, label: `${value} (not on its list)` };
 }
 
 export const RELEASE_SEASONS = ["WIN", "SPR", "SUM", "FAL"];

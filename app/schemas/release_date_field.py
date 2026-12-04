@@ -7,7 +7,9 @@ from pydantic import field_validator
 from app.utils.release_date import is_valid, normalize
 
 
-def _coerce(value: Any) -> Optional[str]:
+def coerce_release_date(value: Any) -> Optional[str]:
+    """A release date as stored: blank is None, anything normalize()
+    understands its canonical form. ValueError otherwise."""
     if value is None:
         return None
     if isinstance(value, str) and not value.strip():
@@ -27,6 +29,22 @@ def release_date_validator(*field_names: str):
     normalize() understands and stores the canonical form, so a client posting
     the legacy "JUL 2001" is corrected rather than rejected.
     """
-    return field_validator(*field_names, mode="before")(
-        classmethod(lambda cls, v: _coerce(v))
-    )
+    def validate(cls, v):
+        return coerce_release_date(v)
+
+    # Marked, so release_date_fields() can find the fields it validates.
+    validate.release_date = True
+    return field_validator(*field_names, mode="before")(classmethod(validate))
+
+
+def release_date_fields(schema) -> tuple[str, ...]:
+    """
+    The fields a schema validates as release dates - the PATCH routes, whose
+    body has no schema, check the same fields with coerce_release_date.
+    """
+    fields: list[str] = []
+    for decorator in schema.__pydantic_decorators__.field_validators.values():
+        func = getattr(decorator.func, "__func__", decorator.func)
+        if getattr(func, "release_date", False):
+            fields.extend(decorator.info.fields)
+    return tuple(fields)

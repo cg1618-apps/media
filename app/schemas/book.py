@@ -1,7 +1,7 @@
 """Book request/response schemas."""
 
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
@@ -22,7 +22,9 @@ class BookUnitWrite(BaseModel):
     """
 
     system_id: Optional[UUID] = None
-    unit_kind: Literal["volume", "arc", "story", "chapter"]
+    # BOOK_UNIT_KINDS, and one the book's type allows: checked by the unit
+    # writer (book_unit_writer.py) on what the save changes.
+    unit_kind: str
     position: float
     unit_key: Optional[str] = None
     name_cn: Optional[str] = None

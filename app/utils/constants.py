@@ -402,6 +402,9 @@ GAME_ACQUISITION_KINDS: tuple[str, ...] = (
     "Bundled",
     "Subscription",
 )
+# The currencies a copy's price_paid and sell_price are recorded in. The three
+# the game list prices use lead it.
+PRICE_CURRENCIES: tuple[str, ...] = ("USD", "JPY", "TWD", "EUR", "GBP", "KRW", "CNY")
 
 
 # ---------------------------------------------------------------------------

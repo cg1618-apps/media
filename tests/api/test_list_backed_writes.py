@@ -35,20 +35,20 @@ def test_create_writes_the_personal_fields_to_a_list_row(
             "airing_type": "TV",
             "ep_total": 12,
             "watching_status": "Active Watching",
-            "my_rating": "8",
+            "my_rating": "A",
             "ep_fin": 6,
         },
     )
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["watching_status"] == "Active Watching"
-    assert body["my_rating"] == "8"
+    assert body["my_rating"] == "A"
     assert body["ep_fin"] == 6
 
     row = _list_row(db, uuid.UUID(body["system_id"]))
     assert row is not None
     assert row.status == "Active Watching"
-    assert row.my_rating == "8"
+    assert row.my_rating == "A"
     assert row.ep_fin == 6
     assert row.user_id == owner_user.id
 
@@ -70,7 +70,7 @@ def test_the_catalogue_columns_still_land_on_the_detail_table(owner_client, db):
             "anime_name_en": "Split Sentinel",
             "airing_type": "TV",
             "ep_total": 24,
-            "my_rating": "7",
+            "my_rating": "B",
         },
     )
     entry = db.get(models.Anime, uuid.UUID(response.json()["system_id"]))
@@ -83,13 +83,13 @@ def test_patch_updates_the_list_row_not_the_entry(owner_client, db):
         "/api/anime/", json={"anime_name_en": "Patched Sentinel", "airing_type": "TV"}
     ).json()
     response = owner_client.patch(
-        f"/api/anime/{created['system_id']}", json={"my_rating": "6", "ep_fin": 3}
+        f"/api/anime/{created['system_id']}", json={"my_rating": "C", "ep_fin": 3}
     )
     assert response.status_code == 200, response.text
-    assert response.json()["my_rating"] == "6"
+    assert response.json()["my_rating"] == "C"
 
     row = _list_row(db, uuid.UUID(created["system_id"]))
-    assert row.my_rating == "6"
+    assert row.my_rating == "C"
     assert row.ep_fin == 3
 
 
@@ -103,13 +103,13 @@ def test_put_updates_the_list_row(owner_client, db):
             "anime_name_en": "Put Sentinel",
             "airing_type": "TV",
             "watching_status": "Completed",
-            "my_rating": "10",
+            "my_rating": "S",
         },
     )
     assert response.status_code == 200, response.text
     row = _list_row(db, uuid.UUID(created["system_id"]))
     assert row.status == "Completed"
-    assert row.my_rating == "10"
+    assert row.my_rating == "S"
 
 
 def test_reaching_completed_stamps_completed_at_on_the_list_row(owner_client, db):

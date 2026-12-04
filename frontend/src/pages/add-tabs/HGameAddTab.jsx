@@ -50,6 +50,7 @@ import {
 } from "../../config/fieldOptions";
 import { endpoints } from "../../api/endpoints";
 import { useAuth } from "../../contexts/AuthContext";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultHGame } from "../../config/formFactories";
 
@@ -58,10 +59,11 @@ export { defaultHGame } from "../../config/formFactories";
 // join a doujin franchise holding h-comics and hentai.
 export const H_GAME_FRANCHISE_TYPE = "H-Game";
 
-function Options({ values }) {
+function Options({ values, owner, field, value }) {
   return (
     <>
       <option value="">—</option>
+      <OffListOption owner={owner} field={field} options={values} value={value} />
       {values.map((v) => (
         <option key={v} value={v}>
           {v}
@@ -135,7 +137,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
         value={f[key] ?? ""}
         onChange={(e) => u(key, e.target.value)}
       >
-        <Options values={values} />
+        <Options values={values} owner="h-game" field={key} value={f[key]} />
       </select>
     </Field>
   );
@@ -178,7 +180,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
             value={f.playing_status ?? ""}
             onChange={(e) => u("playing_status", e.target.value)}
           >
-            <StatusOptions statuses={PLAYING_STATUSES} />
+            <StatusOptions statuses={PLAYING_STATUSES} value={f.playing_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}

@@ -23,9 +23,13 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain import order_follow as follow_progress
+from app.services.domain.fixed_choices import (
+    RECORD_CHOICES,
+    check_changed_or_422,
+    stored_on,
+)
 from app.services.domain.order import (
     DEFAULT_IMPORTANCE,
-    ITEM_IMPORTANCE,
     MEDIA_TYPE_MODELS,
     VALID_ORDER_MEDIA_TYPES,
     build_release_items,
@@ -242,22 +246,22 @@ def _validate_entry(db: Session, media_type, entry_id, viewer) -> None:
         )
 
 
-def _validate_importance(value) -> None:
+def _validate_importance(value, stored=None, record: str = "order-item") -> None:
     """
-    Rejects an importance outside the three rungs.
+    422 for an importance off its list (ITEM_IMPORTANCE) that the save
+    changes to - the shared fixed-choice check (fixed_choices.py). `stored`
+    is the row being modified, None on Add; a stored importance the save
+    leaves as it is passes.
 
     Unlike the Sheets parser, which coerces junk to "Normal" so one bad cell
     cannot fail a whole restore, the API refuses it: a typo from the editor is
     a bug worth surfacing, not something to silently downgrade.
     """
-    if value is not None and value not in ITEM_IMPORTANCE:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Unknown importance '{value}'. "
-                f"Expected one of: {', '.join(ITEM_IMPORTANCE)}."
-            ),
-        )
+    check_changed_or_422(
+        RECORD_CHOICES[record],
+        {"importance": value},
+        stored_on(stored) if stored is not None else None,
+    )
 
 
 RELEASE_SOURCE = "release"
@@ -1311,11 +1315,12 @@ def update_order_item(
     _reject_if_generated(db_item.parent_list)
 
     update_data = payload.model_dump(exclude_unset=True)
+    if "importance" in update_data:
+        _validate_importance(update_data["importance"], db_item)
     for key, value in update_data.items():
         setattr(db_item, key, value)
 
     _validate_entry(db, db_item.media_type, db_item.entry_id, admin)
-    _validate_importance(db_item.importance)
     _validate_section(db, db_item.parent_list, db_item.section_id)
 
     db_item.updated_at = get_taipei_now()
@@ -1339,10 +1344,11 @@ def patch_order_item(
     db_item = _get_item_or_404(db, item_id)
     _reject_if_generated(db_item.parent_list)
 
+    if "importance" in payload:
+        _validate_importance(payload["importance"], db_item)
     apply_column_patch(db_item, payload)
 
     _validate_entry(db, db_item.media_type, db_item.entry_id, admin)
-    _validate_importance(db_item.importance)
     _validate_section(db, db_item.parent_list, db_item.section_id)
 
     db_item.updated_at = get_taipei_now()
@@ -1825,7 +1831,6 @@ def follow_order(
     drops its skips, which named the other order's steps.
     """
     importance = payload.importance if payload is not None else None
-    _validate_importance(importance)
     db_list = _get_visible_list_or_404(db, system_id, viewer)
     owner = {column: getattr(db_list, column) for column in _OWNER_COLUMNS}
 
@@ -1842,6 +1847,7 @@ def follow_order(
         )
         .first()
     )
+    _validate_importance(importance, existing, record="order-follow")
     if existing is None:
         existing = models.OrderFollow(
             user_id=viewer.user_id,

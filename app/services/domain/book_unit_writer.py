@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from app.database import get_taipei_now
 from app.models import BookUnit, UserBookUnitRating
 from app.utils import release_date
+from app.utils.constants import BOOK_UNIT_KINDS, BOOK_UNIT_KINDS_BY_TYPE
 
 # The unit's release-date fields. A PUT/POST item has been through
 # BookUnitWrite's validator already; a PATCH item is a raw dict, so
@@ -34,6 +35,71 @@ def _release_date(value) -> Optional[str]:
             detail=f"{value!r} is not a release date. Use YYYY, YYYY-MM, or YYYY-MM-DD.",
         )
     return canonical
+
+
+def unit_kinds_for_type(book_type) -> tuple[str, ...]:
+    """The unit kinds a book of this type may hold. A type with no entry in
+    BOOK_UNIT_KINDS_BY_TYPE - none, or one off its list - holds volumes, as
+    kindsForType in frontend/src/lib/bookUnits.js reads it."""
+    return BOOK_UNIT_KINDS_BY_TYPE.get(book_type, ("volume",))
+
+
+def _unit_id(value):
+    if isinstance(value, str):
+        try:
+            return uuid.UUID(value)
+        except ValueError:
+            return None
+    return value
+
+
+def check_book_unit_kinds(db, entry, payload: dict) -> Optional[str]:
+    """
+    Why a book save cannot keep its units, or None - book's save_check
+    (app/registry.py), run on the payload before anything is applied.
+
+    Every unit the save leaves - the payload's `units` when it carries them,
+    else the stored rows - must be of a kind the book's type allows
+    (unit_kinds_for_type) and of one of BOOK_UNIT_KINDS. Only what the save
+    changes is checked: a stored unit whose kind the save leaves as it is,
+    under a type it leaves as it is, never blocks it. A type change checks
+    every unit, so a book is retyped only once its units fit the new type.
+    """
+    stored_type = entry.type if entry is not None else None
+    new_type = payload["type"] if "type" in payload else stored_type
+    type_changed = entry is None or new_type != stored_type
+
+    stored_units = {}
+    if entry is not None and entry.system_id is not None:
+        stored_units = {
+            u.system_id: u.unit_kind
+            for u in db.query(BookUnit).filter(BookUnit.book_id == entry.system_id)
+        }
+    if payload.get("units") is not None:
+        units = []
+        for item in payload["units"]:
+            data = item if isinstance(item, dict) else item.model_dump()
+            units.append((_unit_id(data.get("system_id")), data.get("unit_kind")))
+    else:
+        units = list(stored_units.items())
+
+    allowed = unit_kinds_for_type(new_type)
+    for unit_id, kind in units:
+        unchanged = unit_id in stored_units and stored_units[unit_id] == kind
+        if unchanged and not type_changed:
+            continue
+        if kind not in BOOK_UNIT_KINDS:
+            return (
+                f"Unit kind '{kind}' is not on its list "
+                f"({', '.join(BOOK_UNIT_KINDS)})."
+            )
+        if kind not in allowed:
+            what = f"A {new_type}" if new_type else "A book with no type"
+            return (
+                f"{what} holds {', '.join(allowed)} units, not {kind}; "
+                "change or remove those units first."
+            )
+    return None
 
 
 def write_book_units(db, entry, units, viewer=None) -> None:

@@ -1,7 +1,7 @@
 """Anime Movie request/response schemas."""
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -23,9 +23,11 @@ class AnimeMovieBase(BaseModel):
 
     # FILM_RELEASE_STATUSES; a new anime movie starts Not Released.
     release_status: Optional[str] = "Not Released"
-    # ANIME_MOVIE_RELEASE_TYPES. An ONA's two release dates are one date -
-    # app/services/domain/anime_movie.py keeps them equal on every write.
-    release_type: Literal["Cinema", "ONA", "Other"] = "Cinema"
+    # ANIME_MOVIE_RELEASE_TYPES, never empty; the router checks a changed
+    # value against the list (fixed_choices.py). An ONA's two release dates
+    # are one date - app/services/domain/anime_movie.py keeps them equal on
+    # every write.
+    release_type: str = "Cinema"
     watching_status: str = "Might Watch"
     my_rating: Optional[str] = None
     # Pinned to the viewer's dashboard (user_media_list.is_pinged).

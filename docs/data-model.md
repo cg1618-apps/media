@@ -352,7 +352,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `airing_type` | String | yes | | ANIME_AIRING_TYPES |
 | `airing_status` | String | yes | | AiringStatus |
 | `is_main` | String | yes | | IS_MAIN (本傳/外傳/...) |
-| `original_or_remake` | String | no | `'Original'` | ANIME_ORIGINAL_OR_REMAKE (Original / Remake): whether the entry is the original work or a remake of one. A column of its own beside `is_main`, which answers a different question. Refused on a write outside the vocabulary (422, `null` and `""` included); a Sheets cell that is blank or unknown reads as `Original`. Part of the duplicate key. |
+| `original_or_remake` | String | no | `'Original'` | ANIME_ORIGINAL_OR_REMAKE (Original / Remake): whether the entry is the original work or a remake of one. A column of its own beside `is_main`, which answers a different question. Required and a fixed choice: a save changing it off the vocabulary, `null` and `""` included, is a 422 ([options.md](options.md#fixed-choice-fields-refused-on-change)); a Sheets cell that is blank or unknown reads as `Original`. Part of the duplicate key. |
 | `ep_previous` | Float | yes | | Episodes accumulated by prequels; **derived** by `derive_ep_previous_all_anime` after Fill/Replace. |
 | `ep_total` | Float | yes | | |
 | `ep_special` | String | yes | | Where a special sits among the episodes, as a label (`0`, `14.5`, `17.5A`) - a position, not a count. Canonical per `app/utils/ep_special.py`: a plain number is written in its shortest form (`17.0` -> `17`, `17.50` -> `17.5`), anything else kept as typed, trimmed, and a blank is NULL - on a create or full update, which also accepts a JSON number, and on a Sheets Pull, which reads an old numeric cell (`17.0`) the same way. Shown as written and compared by equality only (the duplicate key); nothing sorts it or does arithmetic on it. |
@@ -384,7 +384,7 @@ Model: `AnimeMovies`. CHECKs: `ck_anime_movies_release_date_jp_iso`,
 |---|---|:-:|---|---|
 | `anime_movie_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA` / `Other`; no CHECK - the write schemas hold the vocabulary). From MAL's type - `Movie` is `Cinema`, `ONA` is `ONA`, any other type `Other` - written by the Add form's MAL prefill, by Fill and by the single Replace, each only over a `Cinema`, since `Cinema` is the default; the bulk Replace never writes it ([external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). An ONA has one release date, held in both `release_date_jp` and `release_date_tw`: every create, update and patch keeps the two equal (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date the write changed wins, otherwise JP) |
+| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA` / `Other`; no CHECK - a required fixed choice, checked on change by the API). From MAL's type - `Movie` is `Cinema`, `ONA` is `ONA`, any other type `Other` - written by the Add form's MAL prefill, by Fill and by the single Replace, each only over a `Cinema`, since `Cinema` is the default; the bulk Replace never writes it ([external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). An ONA has one release date, held in both `release_date_jp` and `release_date_tw`: every create, update and patch keeps the two equal (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date the write changed wins, otherwise JP) |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
 | `anilist_rating` | Integer | yes | | From AniList, keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
@@ -718,7 +718,7 @@ joined on its own table's `system_id`.
 | `copy_format` | String | yes | | GAME_COPY_FORMATS (Digital / Physical / Key Card). A key card is a boxed copy holding only a download code |
 | `acquisition` | String | yes | | GAME_ACQUISITION_KINDS (Bought / Gifted / Free / Bundled / Subscription) |
 | `price_paid` | Numeric(10,2) | yes | | What **I** paid |
-| `price_currency` | String | yes | | |
+| `price_currency` | String | yes | | PRICE_CURRENCIES, a fixed choice checked on change |
 | `acquired_date` | String | yes | | Truncated ISO-8601, CHECK `ck_game_copy_acquired_date_iso` |
 | `sell_price` | Numeric(10,2) | yes | | What the copy sold for. A record only: no statistic reads it |
 | `sell_currency` | String | yes | | The same vocabulary as `price_currency` |
@@ -861,7 +861,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `h_comic_name_en` / `_cn` / `_alt` | String | yes | | Both regions. `display_name` in the display order, CN -> EN -> Alt -> JP -> KR |
 | `h_comic_name_jp` | String | yes | | The JP name |
 | `h_comic_name_kr` | String | yes | | The KR name |
-| `region` | String | yes | | H_COMIC_REGIONS (JP / KR). Required by the write schemas and checked again by the tracker PATCH (422); nullable here so a Pull row with a blank cell restores rather than fails the tab |
+| `region` | String | yes | | H_COMIC_REGIONS (JP / KR). Required by the write schemas, and a fixed choice checked on change on every API write (422); nullable here so a Pull row with a blank cell restores rather than fails the tab |
 | `originality` | String | yes | | **JP.** H_COMIC_ORIGINALITY (原版 / 同人) |
 | `animation_status` | String | yes | | **JP.** H_COMIC_ANIMATION_STATUSES (Not Animated / Announced / Animated), the hand-set value. While the entry has `adaptation` relations from hentai entries, the API serves a **derived** value instead and this column keeps the hand-set one ([entry-types.md](entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)) |
 | `series_number` | Integer | yes | | **JP.** The entry's position in its series, like a volume number |
@@ -896,8 +896,8 @@ DLC chain and the game note sections. One purchasable per row, as on `games`.
 Every row carries the `h-game` content label, attached server-side on every
 write path; see [authorization.md](authorization.md#gated-types). The
 fixed-choice columns carry vocabularies from `app/utils/constants.py` with no
-CHECK, matching `games`; they are checked on every write path
-(`app/services/domain/h_game.py`).
+CHECK, matching `games`; each is a fixed choice, checked on change on every
+API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -969,8 +969,9 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `mal_id` / `mal_link` | Integer / String | yes | | The MyAnimeList entry; `mal_id` is extracted from `mal_link` as for anime. Tenrai reads it for airing status, release date, episode count and cover only |
 | `anidb_id` / `anidb_link` | Integer / String | yes | | The AniDB anime; `anidb_id` is extracted from `anidb_link` (`https://anidb.net/anime/<aid>` or the old `animedb.pl?show=anime&aid=<aid>`), as `mal_id` is from `mal_link`. Typed by hand; nothing fetches from AniDB |
 
-The vocabulary columns are checked on every write, including the tracker
-PATCH (`hentai_progress_hook` in `app/services/domain/hentai.py`).
+The vocabulary columns are fixed choices, checked on change on every API
+write, the tracker's included
+([options.md](options.md#fixed-choice-fields-refused-on-change)).
 
 Constraints and wiring, as for every entry table: composite FK `fk_hentai_media`
 (`system_id`, `media_type`) -> `media` (deferrable, ON DELETE CASCADE), CHECK
@@ -1084,7 +1085,7 @@ number among them is `vol_fin_page`, a page. See
 | `progress_display` | String | yes | | book |
 | `issue_fin` | Float | yes | | comic |
 | `page_fin` | Float | yes | | h_comic (JP; cleared on KR) |
-| `usefulness` | String | yes | | h_comic, h_game, hentai. H_COMIC_USEFULNESS, checked on every write; personal for the reason `my_rating` is |
+| `usefulness` | String | yes | | h_comic, h_game, hentai. H_COMIC_USEFULNESS, a fixed choice checked on change; personal for the reason `my_rating` is |
 | `is_pinged` | Boolean | **no** | false | **Pinged**: the entry is drawn in the dashboard's Pinged division, whatever its status. The nine ordinary types; the gated three do not own the key. An entry with no row reads `false`, and a `null` written through `PUT /api/me/list` stores `false`. |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
@@ -1244,7 +1245,7 @@ One human credited on a media entry (Tier 3 entity - see
 | `ig_link` | String | yes | | Their Instagram page, as `twitter_link` |
 | `pixiv_link` | String | yes | | Their pixiv page, as `twitter_link` |
 | `type_slots` | JSONB | yes | | Which favourite-entity 3×3 grid slot this person holds, as `{gridKey: 1..9}`. Eight grids are keyed here: Anime Director, Non-Anime Director, Composer, Manga Author, Book Author, Illustrator, Female Seiyuu, Male Seiyuu. Written only by the Fav 3x3 editor's PATCH; no form or PUT carries it |
-| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`, `app/utils/content_rating.py`). Hides the person from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank or unknown cell as `normal`. A person's content labels, which hide them the same way, are rows of [`person_content_label`](#person_content_label) |
+| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`, `app/utils/content_rating.py`). Hides the person from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details. A person's content labels, which hide them the same way, are rows of [`person_content_label`](#person_content_label) |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 Constraint: `ck_person_has_a_name` requires at least one name. The names are
@@ -1408,7 +1409,7 @@ every type it applies to is not wrong in the way a distributor list offering
 | `mal_link` | String | yes | | |
 | `anilist_link` | String | yes | | `anilist.co/studio/<id>/<slug>`, entered by hand beside `mal_link`. Stored as typed: no id is derived from it, no Fill or autofill reads it, and nothing calls AniList for it |
 | `type_slots` | JSONB | yes | | Which favourite-entity 3×3 grid slot this studio holds, as `{gridKey: 1..9}`. Two grids are keyed here: Anime Studio and Game Studio. Written only by the Fav 3x3 editor's PATCH; no form or PUT carries it |
-| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_studio_content_rating`, `app/utils/content_rating.py`). Hides the studio from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank or unknown cell as `normal` |
+| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_studio_content_rating`, `app/utils/content_rating.py`). Hides the studio from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 All four name columns are nullable and **at least one** must be set: a studio
@@ -1459,7 +1460,7 @@ mean something vaguer than it does.
 | `founded_date` / `defunct_date` | String | yes | | Truncated ISO-8601, the format owned by `app/utils/release_date.py` |
 | `country` | String | yes | | One free-text country, suggested from the `Country` common options, never added to them |
 | `website_url` | String | yes | | |
-| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_publisher_content_rating`, `app/utils/content_rating.py`). Hides the publisher from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank or unknown cell as `normal` |
+| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_publisher_content_rating`, `app/utils/content_rating.py`). Hides the publisher from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 **No `mal_id` / `mal_link` columns**, unlike `studio`. MAL knows nothing about

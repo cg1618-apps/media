@@ -2508,6 +2508,60 @@ identities, which go with it, are not. Nothing else is recorded: an order, a
 note, a meme, a quote, a plan-next row, an option, a resource, a relation or
 a canvas Reset, a game choice block or link.
 
+## 18c. Fixed choices (`app/services/domain/fixed_choices.py`)
+
+### A value off its list is refused only where a save changes it
+
+A fixed-choice field takes a value from a list fixed in code - every status,
+rating, region, type and flag a form offers as a select, a game copy's
+storefront and currencies, a franchise's types, a character's gender and
+role, an order step's importance. The lists, and which field of which type
+reads which, are [options.md](options.md#fixed-choice-fields-refused-on-change).
+
+- **Add** checks every value it sends.
+- **Modify**, the catalogue `PATCH` and the tracker's list save check a value
+  only when it differs from the stored one: the record's own column, or for
+  a personal value the caller's own list row. A list field (h-game's six)
+  or `franchise_type` checks each value it adds and none it keeps.
+- A value a save changes to that its list does not offer is **422**, naming
+  the field, the value and the list. Nothing is coerced: an off-list order
+  importance is refused, not turned into `Normal`.
+- `anime.original_or_remake`, `anime_movies.release_type` and
+  `h_comic.region` are required: a save may not blank them.
+
+So a value no list offers any more, already stored - restored by a Pull, or
+older data - never blocks a save that leaves it as it is, and the Add / Modify
+selects show it as an extra option, `<value> (not on its list)`. The Sheets
+parsers are lenient on their own terms (each restores or folds an unknown
+cell as [external-sources/google-sheets.md](external-sources/google-sheets.md)
+says), so stored off-list values are expected; the Control Center check
+**Values Not on Their List** (`off_list_values.py`) finds them, and Calculate
+All runs it as step 8 and reports the count. A note's `kind` and `status`
+follow the same rule on `PATCH`: one the patch leaves as stored is not checked
+against its section's list again.
+
+### A book's units fit its type
+
+A book's `type` decides which unit kinds it holds (`BOOK_UNIT_KINDS_BY_TYPE`):
+`輕小說` and `小說` volume only, `網路小說` arc only, `短篇集`, `指南/設定集` and
+`其他` volume, story and chapter; no type, or one off its list, holds volumes.
+Book's save check (`check_book_unit_kinds`, `book_unit_writer.py`, run before
+anything is applied) refuses with 422 a unit the save sends with a kind off
+`BOOK_UNIT_KINDS` or one the type does not hold. A unit whose kind the save
+leaves as it is, under a type the save leaves as it is, is not checked; a type
+change checks every unit the book keeps, so a type change that would leave
+disallowed units is refused until those units are changed or removed in the
+same save.
+
+### A Pull reads an unknown content rating as unrestricted
+
+A `Person`, `Studio` or `Publisher` row whose `content_rating` none of
+`normal`, `borderline` and `unrestricted` reads as restores as
+`unrestricted` - the narrowest reach, so a record whose rating cannot be read
+is shown only where every rating is - and the row is named in the Pull's
+details (`normalize_content_rating`, `unknown_content_rating`,
+`app/utils/content_rating.py`). A blank cell is `normal`.
+
 ## 19. Removed by migrations
 
 | Rule / column                                                    | Migration                                                       | Replaced by                                                                                          |

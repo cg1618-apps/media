@@ -1,6 +1,6 @@
 # Data actions (admin Data Control)
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -273,7 +273,7 @@ The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`,
 
 ## 6. Calculate All
 
-`run_calculate_all(db, viewer)` in `app/services/calculation.py` runs six steps, in this order. Each logs a `Calculate` row of its own, named in the first column, under the `Calculate All` run's row (`parent_id`), the way Fill All's types do, and its stored details in `details_json`:
+`run_calculate_all(db, viewer)` in `app/services/calculation.py` runs seven steps, numbered 1-6 and 8, in this order. Each logs a `Calculate` row of its own, named in the first column, under the `Calculate All` run's row (`parent_id`), the way Fill All's types do, and its stored details in `details_json`:
 
 | Step | Function | What it does |
 |---|---|---|
@@ -284,10 +284,11 @@ The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`,
 | Sync Cast | `run_sync_cast` | `fill_cast_and_characters`, `app/services/domain/casting_sync.py` - empty character and identity role and photo from their cast rows, and the first row of an empty Remark list from the highest-ranked cast row's remark, then empty cast role and seiyuu from their originals, never overwriting - a cast row's remark is never filled, since a remark travels from cast row to original and not back; see [systems/credits-and-tags.md](systems/credits-and-tags.md#a-cast-row-and-its-original) - and a commit. Details: `cast`, the fields filled |
 | Sync Display Names | `run_sync_character_display_names` | `prefer_cn_display_names`, `app/services/domain/character_display_names.py` - every character and identity with a NULL `display_name_field` and a filled `name_cn` is set to `cn`; an explicit choice is never changed - and a commit. Details: `display_names`, the rows set |
 | Check Cover Images | `bulk_check_cover_image(db)` | runs the cover check. Details: `missing_covers` and `unused_covers`, its two counts |
+| Values Not on Their List (step 8) | `find_values_not_on_list(db, viewer)` | report only, changes nothing: the section 9 check of the same name, scoped to the caller as the check is. Details: `values_not_on_list`, its count, which the response carries too; not 0, the message gains `N values not on their list - see Values Not on Their List.` |
 
 `run_sync` is the same Sync, Sync Cast and Sync Display Names in one call, for a caller that wants every sync and no log.
 
-Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "entries_without_franchise": 0, "series_without_franchise": 0, "franchises_without_type": 0, "empty_franchises": 0, "empty_series": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
+Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "values_not_on_list": 0, "entries_without_franchise": 0, "series_without_franchise": 0, "franchises_without_type": 0, "empty_franchises": 0, "empty_series": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
 
 **Catalogue structure.** After the steps, the run counts what the three
 structure checks of section 9 list (`structure_counts`,
@@ -474,13 +475,14 @@ the garbage into the sheet and destroy the evidence.
 
 ---
 
-## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / short of a tier
+## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / values not on their list / short of a tier
 
 | Route | Function | Returns |
 |---|---|---|
 | `GET /check/duplicates` | `find_all_duplicates(db, viewer)` (`app/services/domain/duplicates.py`) | one key per check: `franchise`, `series`, `collection`, `character`, `anime`, `anime_movie`, `cartoon`, `movie`, `tv_show`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`, `system_options`, `entities` — each a list of duplicate groups (lists of dicts, every row carrying its `system_id`). Media entries and series with no franchise are compared with each other. A gated type the caller's access mode cannot see is left out: its key is absent. Matching rules are in [business-rules.md](business-rules.md), section 9. |
 | `GET /check/without-franchise` | `find_without_franchise(db, viewer)` (`app/services/domain/structure_checks.py`) | `{entry_count, series_count, entries: [{system_id, public_id, media_type, name}], series: [{system_id, public_id, name}]}`: every media entry of the twelve types whose `media.franchise_id` is NULL, one query over the `media` supertable, sorted by `media_type` and then by name (case-folded), and every series whose `franchise_id` is NULL, by name; `name` is the display name, `media_type` the hyphenated owner type the Modify deep link takes. A gated type's media entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`, `app/services/rbac/gated_types.py`), and a series carrying a label the mode hides likewise (`apply_series_visibility`). A check of its own, separate from `check/duplicates`. |
 | `GET /check/franchises-without-type` | `find_franchises_without_type(db, viewer)` | `{count, franchises: [{system_id, public_id, name}]}`: every franchise whose `franchise_type` is NULL or only spaces and commas, by name; a franchise carrying a label the mode hides is left out (`apply_franchise_visibility`). |
+| `GET /check/values-not-on-list` | `find_values_not_on_list(db, viewer)` (`app/services/domain/off_list_values.py`) | `{count, rows: [{record, name, link_type, link_id, field, value, list}]}`: one row per stored fixed-choice value its list does not offer ([options.md](options.md#the-values-not-on-their-list-check)) - on media entries, every account's list rows, game copies, book units (against their type's kinds), franchise type tokens, characters and identities, order steps and follows, Plan rows, notes and note marks. Tags are left out. A record of a media entry the caller cannot see (`apply_media_visibility`), and a franchise its mode hides, is left out and not counted. Read-only, logs nothing. |
 | `GET /check/empty-groups` | `find_empty_groups(db, viewer)` | `{franchise_count, series_count, franchises, series}`: every franchise and every series no `media` row points at, by name, gated groups left out as above. Deletes nothing. |
 | `GET /check/short-of-tier?tier=` | `find_entries_short_of(db, tier, unseeable_gated_types(db, viewer))` (`app/services/domain/completeness.py`) | `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label, lacks_day}], marks}]}`: every media entry of the twelve types whose data completeness tier ranks below `tier`, with the fields it still needs for `tier` and its marks, sorted by media type then name. `lacks_day` is true on a date that holds a year or a year and month: it is listed because a date short of a day is not filled. The tier is computed for every media entry on every call ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)), in one batch of queries per type. A gated type the caller's access mode cannot see is left out and not counted. An unknown tier is 422. Needs `manage.pipelines`. |
 | `GET /check/remarks` | `find_all_remarks(db, viewer.user_id)` (`app/services/domain/remarks.py`) | every entry holding a non-empty catalogue `remark` note, whoever wrote it, one key per media type (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `hentai`, `h_game`), newest `updated_at` first, one row per entry, each with `system_id`, `public_id`, its name columns, the caller's status (`attach_list_fields`, so an unlisted entry reads its type's default) and `remarks`, the entry's remark texts in the notes page's order. |
@@ -580,6 +582,7 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | GET | `/check/remarks` | — | JSON, see section 9 | remark report |
 | GET | `/check/without-franchise` | — | JSON `{entry_count, series_count, entries, series}`, see section 9 | every media entry and series with no franchise; read-only, logs nothing |
 | GET | `/check/franchises-without-type` | — | JSON `{count, franchises}`, see section 9 | every untyped franchise; read-only, logs nothing |
+| GET | `/check/values-not-on-list` | — | JSON `{count, rows}`, see section 9 | every stored fixed-choice value off its list; read-only, logs nothing |
 | GET | `/check/empty-groups` | — | JSON `{franchise_count, series_count, franchises, series}`, see section 9 | every franchise and series holding no media entry; read-only, logs nothing |
 | GET | `/check/short-of-tier` | query `tier` | JSON `{tier, count, entries}`, see section 9; 422 unknown tier | media entries short of a data completeness tier; read-only, logs nothing |
 | GET | `/check/music` | — | JSON, see section 9 | anime with music waiting |

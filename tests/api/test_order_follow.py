@@ -709,7 +709,8 @@ class TestImportance:
         self, user_client, db_session, split_run
     ):
         response = _follow(user_client, split_run, importance="Crucial")
-        assert response.status_code == 400
+        assert response.status_code == 422
+        assert "Importance 'Crucial'" in response.json()["detail"]
         assert db_session.query(models.OrderFollow).count() == 0
 
     def test_the_importance_decides_up_next(self, user_client, split_run):
