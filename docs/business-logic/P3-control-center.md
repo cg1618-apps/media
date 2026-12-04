@@ -176,8 +176,9 @@
 4. Sync Cast
 5. Sync Display Names
 6. Check Cover Images: report only
-7. Progress above total: report only [waits for its own review]
-8. Values not on their list: report only [waits for its own review]
+7. Progress above total: report only
+8. Values not on their list: report only
+9. Book totals and unit rows: report only
 
 - Each step its own log row under the Calculate All row; Details carry sequel counts, the no-owner line, cast and display-name counts, missing / unused cover counts
 - Seeded sequels: toast and log report relations created, franchises given sequels, groups skipped for a tie
@@ -326,10 +327,10 @@
 
 ## Book totals and unit rows
 
-- Lists every book whose typed arc or chapter total disagrees with its unit rows (R7): book, total, row count or chapter sum; which disagreements: open (R7); gated rows hidden from a viewer who cannot see them
+- Lists every book with more arc rows than its arc total, or whose arcs' chapter counts add up to more than its chapter total (R7): book, total, row count or chapter sum; fewer rows than the total not listed; gated rows hidden from a viewer who cannot see them
 - Each row links to the book; nothing changed automatically
 - Read-only, not logged
-- As a Calculate All step [waits for its own review]
+- Count also shown in Calculate All's report
 
 ## Values not on their list
 

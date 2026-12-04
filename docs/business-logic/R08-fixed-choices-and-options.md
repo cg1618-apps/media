@@ -32,7 +32,7 @@
 - Lists every fixed-choice value not on its list, on every field above, checked on Add / Modify or not: media entry or record, field, value, the list it belongs to
 - Per row: every list above is fixed in code → fix the media entry's data
 - Tags left out: Sync widens their option's types (below)
-- Read-only, changes nothing; its own Control Center button; as a Calculate All step (P3) [waits for its own review]
+- Read-only, changes nothing; its own Control Center button and a Calculate All step (P3)
 
 ## Adding options and aliases
 
