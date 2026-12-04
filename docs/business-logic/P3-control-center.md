@@ -176,6 +176,7 @@
 4. Sync Cast
 5. Sync Display Names
 6. Check Cover Images: report only
+7. Progress above total: report only
 
 - Each step its own log row under the Calculate All row; Details carry sequel counts, the no-owner line, cast and display-name counts, missing / unused cover counts
 - Seeded sequels: toast and log report relations created, franchises given sequels, groups skipped for a tie
@@ -314,6 +315,13 @@
 - Each row links to its Modify page; nothing deleted automatically
 - Read-only, not logged
 - Counts also shown in Calculate All's report
+
+## Progress above total
+
+- Lists every list row whose progress is above its media entry's known total: person, media entry, count, total; gated rows hidden from a viewer who cannot see them
+- Each row links to the media entry; nothing changed automatically
+- Read-only, not logged
+- Count also shown in Calculate All's report
 
 ## Find Duplicates
 

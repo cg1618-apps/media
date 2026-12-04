@@ -37,7 +37,7 @@
 - Only on crossing: counter already at the total, or total unknown → nothing happens
 - Save that also sends a status → the status sent wins
 - Tracker: completes the viewer's row only, never the work's status; an editor's catalogue save (partial update) also sets the work's status, as Mark completed does
-- Progress above the total: kept, not refused or clamped
+- Progress above a known total: refused on every edit (R7); a row already above it (Pull, a lowered total) kept and listed by the check "Progress above total" (P3)
 
 | Editor's save | PUT: whole record sent | PATCH: partial update |
 | --- | --- | --- |

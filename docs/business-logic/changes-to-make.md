@@ -7,6 +7,9 @@
 - [ ] **Current season: Next and Set manually** (R6, P3): Control Center shows the current season, Next (following season; FAL → WIN of the next year; none stored → the season after today's) and Set manually (pop-up with the season and year form); server accepts only WIN / SPR / SUM / FAL + a 4-digit year; the change is logged
 - [ ] **Seasonal rows and counts** (R6): seasons and counts from every airing type (OVA included); a person's counts recounted when their list changes; rating a season creates the row when missing; a check removes rows whose season no anime holds, with zero counts and no rating, its own Control Center button for now
 - [ ] **Future releases: date fallback; Movies tab** (R6, P4): Future Releases page and the Plan page's future releases read "not released" as orders do (status, else a main release date after today); Movies tab lists only films not released, not every film with a USA or TW date; details settled in P4
+- [ ] **Fractional counts everywhere** (R7): H-Comic chapters behind and order step episodes take a fraction (schemas, inputs) and follow the − / + step rule; every other count already does
+- [ ] **Progress above total refused** (R7, R12): every edit form (Add, Modify, tracker, dashboard stepper) and the server refuse progress above a known total, every type; Pull, Fill, Replace keep it
+- [ ] **Check "Progress above total"** (R7, P3): lists list rows above their media entry's known total; its own Control Center button; Calculate All step 7, count in its report
 
 ## Docs
 
