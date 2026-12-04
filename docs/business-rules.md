@@ -268,13 +268,28 @@ rounded to one decimal (`hltb_utils.hltb_times`). IGDB is not asked for them.
 The matching rules and the search mechanism are in
 [external-sources/howlongtobeat.md](external-sources/howlongtobeat.md).
 
-### Season / Part from the title
+### Season / Part from the names
 
-`apply_extract_season_from_title` looks in the English title (`anime_name_en`
-or `anime_name_roman` for anime, `tv_name_en`, `cartoon_name_en`) for every
-`Season N`, `Part N`, `Cour N` token (case-insensitive), title-cases them and
-joins with a space: `"Attack on Titan Season 3 Part 2"` → `"Season 3 Part 2"`.
-It only runs when `season_part` is `None`.
+`apply_extract_season_from_title` fills `season_part` from the entry's names,
+for TV and ONA anime and for TV Shows and Cartoons of airing type `TV`; any
+other airing type is left alone. It runs from post-processing, and only while
+`season_part` is `None`.
+
+The names are read in order, and the first that states a season or a part is
+used: anime `anime_name_en`, then `anime_name_roman`, then `anime_name_cn`; a
+TV Show `tv_name_en`, then `tv_name_cn`; a Cartoon `cartoon_name_en`, then
+`cartoon_name_cn`. The Alt name is never read.
+
+| Name | Season N | Part N |
+| --- | --- | --- |
+| EN, Roman (`extract_season_from_title`) | `Season N`, `Nst` / `Nnd` / `Nrd` / `Nth Season` (`2nd Season`; `Second Season` is not read) | `Part N`, `Cour N` |
+| CN (`extract_season_from_chinese_title`) | `第N季` | `上半` (Part 1), `下半` (Part 2), `第N部分` |
+
+Case does not matter in EN and Roman. In CN, N is digits or Chinese numerals
+up to the hundreds (`chinese_numeral_to_int`: `二` → 2, `十二` → 12, `二十一`
+→ 21). The value is stored as `"Season N"`, `"Part N"` or `"Season N Part M"`,
+whatever order the name gives them in: `"Attack on Titan Season 3 Part 2"` and
+`"進擊的巨人 第三季 下半"` both store `"Season 3 Part 2"`.
 
 ### "Season 1" for a lone entry
 
@@ -302,11 +317,9 @@ that one group is processed; when omitted, every group in the franchise is.
 **Ordering inside a group.** Sort key is `season_part_sort_key`, shared with the
 sequel seed (section 13): `(season number, part number)` parsed
 from `season_part` with `SEASON_PATTERN` (`season\s*(\d+)`) and `PART_PATTERN`
-(`part\s*(\d+)`); a missing number defaults to 1. So `"Season 2"` sorts as
-`(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`. **"Cour N" is not read** by this sort
-(only by the title extractor), so `"Season 1 Cour 2"` sorts as `(1, 1)` — the
-same as `"Season 1"`, and the tie is broken by query order (the sequel seed
-skips a tied group instead).
+(`part\s*(\d+)` or `cour\s*(\d+)`); a missing number defaults to 1. So
+`"Season 2"` sorts as `(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`, and a stored
+`"Season 1 Cour 2"` as `(1, 2)`, the same as `"Season 1 Part 2"`.
 
 **Assignment**, walking the sorted list:
 

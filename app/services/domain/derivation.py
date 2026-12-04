@@ -42,6 +42,7 @@ from app.utils.utils import (
     extract_mal_id_manga_book,
     extract_mal_id_person,
     extract_mal_id_producer,
+    extract_season_from_chinese_title,
     extract_season_from_title,
 )
 
@@ -237,16 +238,42 @@ def apply_extract_imdb_id(entry: Union[Movies, TVShows, Cartoon]) -> bool:
 
 
 def apply_extract_season_from_title(entry: Union[Anime, TVShows, Cartoon]) -> bool:
+    """
+    Fills season_part from the entry's names. Returns True when it wrote one.
+
+    TV and ONA anime, and TV Shows and Cartoons of type TV, only. The names
+    are read in order - EN, then Roman (anime only), then CN - and the first
+    that states a season or part is used; the Alt name is never read. The
+    caller decides whether season_part may be written (post-processing only
+    calls this while it is empty).
+    """
     if isinstance(entry, Cartoon):
-        title = entry.cartoon_name_en or ""
+        if entry.airing_type != "TV":
+            return False
+        names = [
+            (extract_season_from_title, entry.cartoon_name_en),
+            (extract_season_from_chinese_title, entry.cartoon_name_cn),
+        ]
     elif isinstance(entry, TVShows):
-        title = entry.tv_name_en or ""
+        if entry.airing_type != "TV":
+            return False
+        names = [
+            (extract_season_from_title, entry.tv_name_en),
+            (extract_season_from_chinese_title, entry.tv_name_cn),
+        ]
     else:
-        title = entry.anime_name_en or entry.anime_name_roman or ""
-    extracted = extract_season_from_title(title)
-    if extracted:
-        entry.season_part = extracted
-        return True
+        if entry.airing_type not in ("TV", "ONA"):
+            return False
+        names = [
+            (extract_season_from_title, entry.anime_name_en),
+            (extract_season_from_title, entry.anime_name_roman),
+            (extract_season_from_chinese_title, entry.anime_name_cn),
+        ]
+    for extract, name in names:
+        extracted = extract(name)
+        if extracted:
+            entry.season_part = extracted
+            return True
     return False
 
 

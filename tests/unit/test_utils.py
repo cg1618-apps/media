@@ -8,8 +8,10 @@ import pytest
 
 from app.utils.utils import (
     calculate_seasonal_from_month,
+    chinese_numeral_to_int,
     extract_anidb_aid,
     extract_mal_id_anime,
+    extract_season_from_chinese_title,
     extract_season_from_title,
     validate_ch_math,
     validate_episode_math,
@@ -172,8 +174,23 @@ class TestExtractSeasonFromTitle:
     def test_part_number_extracted(self):
         assert extract_season_from_title("My Show Part 3") == "Part 3"
 
-    def test_cour_number_extracted(self):
-        assert extract_season_from_title("My Show Cour 2") == "Cour 2"
+    def test_cour_number_reads_as_a_part(self):
+        assert extract_season_from_title("My Show Cour 2") == "Part 2"
+
+    @pytest.mark.parametrize(
+        "title,expected",
+        [
+            ("My Show 2nd Season", "Season 2"),
+            ("My Show 1st Season", "Season 1"),
+            ("My Show 3rd Season", "Season 3"),
+            ("My Show 4th Season Part 2", "Season 4 Part 2"),
+            ("My Show Part 2 Season 3", "Season 3 Part 2"),
+            ("My Show Second Season", None),
+            ("Counterpart 2", None),
+        ],
+    )
+    def test_english_forms(self, title, expected):
+        assert extract_season_from_title(title) == expected
 
     def test_none_input_returns_none(self):
         assert extract_season_from_title(None) is None
@@ -187,10 +204,41 @@ class TestExtractSeasonFromTitle:
     def test_case_insensitive_match(self):
         assert extract_season_from_title("My Show SEASON 2") == "Season 2"
 
-    def test_multiple_parts_joined(self):
-        result = extract_season_from_title("My Show Season 2 Part 1")
-        assert "Season 2" in result
-        assert "Part 1" in result
+    def test_season_and_part_joined(self):
+        assert extract_season_from_title("My Show Season 2 Part 1") == "Season 2 Part 1"
+
+
+class TestExtractSeasonFromChineseTitle:
+    @pytest.mark.parametrize(
+        "title,expected",
+        [
+            ("我的英雄 第2季", "Season 2"),
+            ("我的英雄 第二季", "Season 2"),
+            ("我的英雄 第十二季", "Season 12"),
+            ("我的英雄 第二十一季", "Season 21"),
+            ("我的英雄 第十季", "Season 10"),
+            ("我的英雄 上半", "Part 1"),
+            ("我的英雄 下半", "Part 2"),
+            ("我的英雄 第3部分", "Part 3"),
+            ("我的英雄 第三季 第二部分", "Season 3 Part 2"),
+            ("我的英雄 第2季 下半", "Season 2 Part 2"),
+            ("我的英雄", None),
+            (None, None),
+        ],
+    )
+    def test_chinese_forms(self, title, expected):
+        assert extract_season_from_chinese_title(title) == expected
+
+    def test_english_forms_are_not_read_from_the_chinese_name(self):
+        assert extract_season_from_chinese_title("我的英雄 Season 2") is None
+
+    @pytest.mark.parametrize(
+        "numeral,value",
+        [("一", 1), ("二", 2), ("兩", 2), ("十", 10), ("十二", 12), ("二十", 20),
+         ("九十九", 99), ("一百", 100), ("12", 12)],
+    )
+    def test_chinese_numerals(self, numeral, value):
+        assert chinese_numeral_to_int(numeral) == value
 
 
 class TestCalculateSeasonalFromMonth:

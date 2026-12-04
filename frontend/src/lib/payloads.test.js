@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAnimeMoviePayload,
   buildAnimePayload,
+  parseSeasonPart,
   buildCreditsPayload,
   cartoonFieldsPayload,
   comicFieldsPayload,
@@ -974,5 +975,20 @@ describe("a game's exclusive platform", () => {
     expect(creditsResponseToForm("game", { credits: {}, tags: { exclusive_platform: ["PC"] } }).exclusive_platform).toBe("PC");
     expect(buildCreditsPayload("game", { exclusive_platform: "Nintendo" }).tags.exclusive_platform).toEqual(["Nintendo"]);
     expect(buildCreditsPayload("game", { exclusive_platform: "" }).tags.exclusive_platform).toEqual([]);
+  });
+});
+
+describe("parseSeasonPart", () => {
+  it("reads a season and a part", () => {
+    expect(parseSeasonPart("Season 2 Part 1")).toEqual({ season_num: "2", part_num: "1" });
+  });
+
+  it("reads a stored Cour as the part, so a save does not lose it", () => {
+    expect(parseSeasonPart("Cour 2")).toEqual({ season_num: "", part_num: "2" });
+    expect(parseSeasonPart("Season 3 Cour 2")).toEqual({ season_num: "3", part_num: "2" });
+  });
+
+  it("is empty for nothing stored", () => {
+    expect(parseSeasonPart(null)).toEqual({ season_num: "", part_num: "" });
   });
 });
