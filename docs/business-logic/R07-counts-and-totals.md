@@ -43,9 +43,9 @@
 
 ## Book arc and chapter totals
 
-- Arc total and chapter total: typed, or filled from an external source; never worked out from the arc rows, on a save or by Calculate (a book's unit information is often incomplete)
+- Arc total and chapter total: typed, or filled from an external source; never worked out from the arc rows, on a save, by Calculate or by Mark completed (a book's unit information is often incomplete)
 - Check "Book totals and unit rows": lists a book with more arc rows than its arc total, or whose arcs' chapter counts add up to more than its chapter total (P3); fewer rows than the total is normal and not listed; its own Control Center button and a Calculate All step
-- Volume totals: typed, or filled from an external source
+- Volume totals: typed, or filled from an external source; TW and original kept apart, never made equal (Mark completed included)
 - Volume-only book types (輕小說, 小說): arc and chapter totals cleared, every reader's arc and chapter counters 0, on every save and by Calculate's Sync: Book (P3)
 - Reader's position on a book with arc rows: arcs finished + chapters read in the current arc; chapters read = the finished arcs' chapter counts + chapters in the current arc
     - Past the end of an arc → carried into the next; below 0 → back into the previous arc

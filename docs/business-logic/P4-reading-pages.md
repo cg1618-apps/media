@@ -149,7 +149,7 @@
 | Anime, TV Show, Cartoon | Finished Airing (even while airing) | Completed; episodes = total when known |
 | Anime Movie, Movie | Released | Completed |
 | Manga | 完結 (finished) unless 腰斬 (axed) | Completed; chapters, volumes = totals when known; page in current volume = 0 |
-| Book | 完結 (finished), even over 腰斬 (axed); TW and original volume totals both = the larger | Completed; volumes = largest of the totals and the row's own; arc rows → every arc closed, chapters = their sum; else larger of each total and the row's own |
+| Book | 完結 (finished), even over 腰斬 (axed); volume, arc and chapter totals left as typed (R7) | Completed; volumes = the volume total the row displays (VOL TW → TW total, VOL JP / KR → original total); arc rows → every arc closed, chapters read = their chapter counts' sum (the reader's position); no arc rows → chapters = chapter total when known |
 | Comic | 完結 (finished), even over 腰斬 (axed) | Completed; issues = larger of total and the row's own |
 | Game | Unchanged | Completed |
 | H-Comic | 完結 (finished) unless 腰斬 (axed) | Completed; the region's counter = the region's total |
@@ -355,7 +355,7 @@
 2. **Collection cover never from a game or gated entry**: the library loads only eight types for cover fallback — rec: every visible type, in type order
 3. **Related Entries "via" can name a hidden entry**: a derived row is dropped only when its far entry is hidden, not its via neighbour — rec: drop it when either is hidden
 4. **Game release step moves no Play When Released** while airing and film steps move their waiting status — rec: Play When Released → Active Playing, as the Future Releases bolt
-5. **Mark completed on a volume-only book with arc rows**: writes arc and chapter totals and progress the next save clears — rec: skip arcs for volume-only types, as derivation does
+5. **Mark completed on a volume-only book with arc rows**: writes arc and chapter progress the next save clears — rec: skip arcs for volume-only types, as derivation does
 6. **Comic, Book: 腰斬 becomes 完結**: Manga, H-Comic keep 腰斬 — rec: keep 腰斬 on every type
 7. **Franchise / series plan marks are editors-only, though each is the viewer's own**: a member can set no franchise- or series-level plan mark anywhere — rec: draw them for every list holder, as entry-level plan flags (R16)
 8. **Release bolt never asks for missing release dates**: the detail page's release step does — rec: one flow for both
