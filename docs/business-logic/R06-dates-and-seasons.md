@@ -74,8 +74,8 @@
     2. Recount each row from that person's own list, always overwritten; every airing type
 
     - Completed statuses → completed; Plan to Watch, Watch When Airs, Watch When Released → planned; Active / Passive Watching, Paused → watching; Temp Dropped, Dropped → dropped; Might, Won't → not counted
-- Seasonal Rating: rating a season creates the person's row when missing
-- Seasonal counts: recalculated per person and season by Calculate [CC], and when the person's list changes
+- Seasonal Rating: rating a season creates the person's row when missing, only for a season some anime holds; any other season refused
+- Seasonal counts: recalculated per person and season by Calculate [CC], and when the person's list changes; an anime save changing its season, JP date or airing type does not recount
 - Check (its own Control Center button for now): removes a row whose season no anime holds, with zero counts and no rating
 
 ## Current season value
@@ -83,7 +83,7 @@
 - Current season: admin-set, else the calendar's [FB]
 - Pressing Set saves "\<CODE\> \<YEAR\>" (e.g. "WIN 2027")
 - Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year; none stored → the season after today's) and Set manually (pop-up with the season and year form) (P3)
-- Server accepts only WIN / SPR / SUM / FAL + a 4-digit year; each change logged
+- Stored as "FAL 2026"; server accepts only WIN / SPR / SUM / FAL + a 4-digit year; not logged
 - Read by everyone; the Plan page's future releases (P4) leaves out anime of earlier seasons
 
 Corrected from the inventory: publisher dates are unchecked as well as studio; the season part comes from the Roman name only when the EN name is blank, not when EN has no match

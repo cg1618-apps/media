@@ -367,6 +367,6 @@
 14. **ONA anime filed under Others**: seeding and previous-episode counts treat TV and ONA alike — rec: size ONA as TV
 15. **Comic series rows always Ungrouped**: the series' comic size group is derived and can be overridden but nothing reads it — rec: a series row uses its size group, as other types
 16. **Franchise covers on the Plan page skip Comic, Game and gated types** — rec: read every type
-17. **Future Releases Movies tab lists released films**: any movie with a USA or TW date, no status or date check — fix in Changes to make, with the date fallback (R6); details settled when P4 is reviewed
+17. **Future Releases Movies tab**: fetches release status Not Released, but hides undated Not Released films and misses films with no status and a future date; groups by USA date before TW — fix with the date fallback (R6); details settled when P4 is reviewed
 
 Corrected from the inventory: Autofill sources no longer include E-Hentai or AniDB (Tenrai alone for H-Comic and Hentai); Future releases covers the five watching types only; Recently added is not ungated (its read narrows by the role's media types and the mode, as every catalogue list); editors always hold a list, so no editor is refused a plan mark; Season Autofill & update counts warnings apart from failures; film cards show runtime in hours and minutes; game cards drop the hours estimate

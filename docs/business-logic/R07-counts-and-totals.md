@@ -2,9 +2,13 @@
 
 ## What the server checks on counts and totals
 
-- Below 0 refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server: episode, volume, chapter, arc, issue, page totals; previous episodes; runtime; progress; order step episodes, positions [prices, hours: R14]
+- Below 0 refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server: episode, volume, chapter, arc, issue, page totals; previous episodes; runtime; progress; order step episodes, positions; book unit chapter counts, unit positions [prices, hours: R14]
 - Progress above a known total: refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server; total unknown ("?" or empty) → no limit
-    - Pull, Fill and Replace do not refuse: a row already above its total (or whose total was lowered) is kept and listed by the check "Progress above total" (P3), run by Calculate All
+    - Each list row checked against the total it displays; Book volumes against the total of the row's display (TW volumes → TW volume total, original volumes → original volume total); arc or chapter display: no volume check
+    - Switching a row's display to one whose total is below the volumes read → refused
+    - Book with arc rows: chapters above the chapter total refused, no exception; an ongoing book has no whole-book chapter total (a unit's chapter count is fine)
+    - Modify lowering a total below the editor's own list row progress → refused; other accounts' rows never block it, listed by the check
+    - Pull, Fill and Replace do not refuse: a row already above its total (or whose total was lowered) is kept and listed by the check "Progress above total" (P3), its own Control Center button; as a Calculate All step [waits for its own review]
 - Episode total "?" = unknown
 - Numbers the server does check: open request limit ≥ 0; exchange rates > 0, at least one; image upload size; image focus point (refused by the server, clamped by the form)
 
@@ -17,7 +21,7 @@
 ## When a count is cleaned up or clamped to 0
 
 - Count cleanup: negative → 0; not a number or "?" → empty
-- Runs on every type, only on data no person typed: Pull, Autofill, Fill, Replace; and Calculate All's post-processing, which fixes counts already stored
+- Runs on every type, only on data no person typed: Pull, Autofill, Fill, Replace; and Calculate All's post-processing, which fixes counts already stored [waits for its own review]
 - Never on a person's edit: below 0 is refused instead
 
 ## Anime special-episode number
@@ -31,7 +35,7 @@
 1. Per franchise: TV / ONA anime with a season part and no special-episode number, grouped by series (entries with no series = one group)
 2. Order each group by season, then part (a missing number counts as 1)
 3. The Season 1 Part 1 entry gets 0, whatever its spelling ("Season 1", "Season 1 Part 1", "Part 1", "Cour 1", no number); any other → the previous entry's count + its episode total
-4. Group stops at the first entry whose episode total or count is unknown
+4. Group stops at the first entry whose episode total or count is unknown, or whose episode total is 0
 5. Group with two entries of the same season and part → skipped, as sequel seeding (R15) does
 
 ## Book arc and chapter totals
@@ -44,3 +48,5 @@
     - Carry stops at the last arc row (an ongoing web novel is read into an arc not added yet) and at an arc with no chapter count
     - No arc rows: chapters read kept as typed, chapters in the arc 0
     - Kept in step on every save and by Calculate's Sync: Book (the installation owner's row only)
+
+Corrected from the inventory: the per-type clamp also covers Manga's volume and chapter counts

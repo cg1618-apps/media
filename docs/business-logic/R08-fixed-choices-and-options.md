@@ -2,8 +2,8 @@
 
 ## Fixed-choice fields checked against their list
 
-- A value not on its list refused by every edit form and the server, on every fixed-choice field; only a field the save changes is checked
-- A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list"
+- A value not on its list refused by every edit form and the server, on every fixed-choice field; only a field the save changes is checked: Add checks every field, Modify a field whose value differs from the stored one
+- A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list" (the mark's look [waits for its own review])
 - Fields:
     - Anime: original / remake (Original, Remake)
     - Anime Movie: release type (Cinema, ONA, Other)
@@ -13,25 +13,26 @@
     - Person: gender 男 / 女; role and its scope
     - Content rating (people, studios, publishers, pictures): normal, borderline, unrestricted
     - Ratings on collections, franchises, series, characters, identities, people, studios, publishers, book units: S, A+, A, B, C, D, E, F; expectation: Highest, High, Medium, Low
-    - Media relation kind; related-record kind; order step importance; plan-next platform group; note owner, section, kind, status, shape; request kind and status; account status; code purpose
+    - Media relation kind; order step importance; plan-next platform group; note owner, section, kind, status, shape; request kind and status; account status; code purpose
     - H-Comic: region JP / KR (required), originality, animation status, usefulness
     - H-Game: main flag, playstyle, language, dialogue audio, sound effect, H presentation, art style, H art style, platform, usefulness
     - Hentai: source material, originality, airing status, usefulness
-    - Watching / reading / playing status; my rating on entries; airing type; airing status; film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1)
-- Each type checks the fields it has
-- Tracker save: each field it carries checked as on Modify (fixed choices, dates, counts), every type; a field it does not carry not re-checked
+    - Watching / reading / playing status; my rating on entries; airing type; airing status; film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1); main / side story (本傳 / 外傳); movie type; completion level; achievements; broadcast and watch days; music statuses; plan-next kind and scope
+- Lists are per type: each type uses the list its own form offers (Watch When Airs on a movie is off its list)
+- Tracker saves (list save PUT /api/me/list; catalogue PATCH): each field it carries checked as on Modify (fixed choices, dates, counts), every type; a field it does not carry not re-checked
 
 ## Values arriving by Pull
 
-- Pull stores each value as it arrives, on its list or not; old (legacy) values still translated; a value dropped only where the database refuses it (not a number in a number column, …); never refuses a row
+- Content rating: unknown value → unrestricted, the row named in Pull's details; the database refuses anything outside normal / borderline / unrestricted
+- Other fields [waits for its own review]: Pull stores each value as it arrives, on its list or not; old (legacy) values still translated; a value dropped only where the database refuses it (not a number in a number column, …); never refuses a row
 - A value not on its list is listed by the check "Values not on their list"
 
 ## Check: values not on their list
 
 - Lists every fixed-choice value not on its list, on every field above, checked on Add / Modify or not: media entry or record, field, value, the list it belongs to
-- Per row: list editable on /options → add the value to the options, or fix the media entry's data; list fixed in code → fix the data only
+- Per row: every list above is fixed in code → fix the media entry's data
 - Tags left out: Sync widens their option's types (below)
-- Read-only, changes nothing; its own Control Center button; a Calculate All step (P3)
+- Read-only, changes nothing; its own Control Center button; as a Calculate All step (P3) [waits for its own review]
 
 ## Adding options and aliases
 
