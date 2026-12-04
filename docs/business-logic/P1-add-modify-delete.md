@@ -18,13 +18,17 @@
 
 ## Add page: filling the form from an existing entry or an external search
 
-- Search existing entry (every entry tab): same type only; copies the fields chosen for the type (chosen per type on /defaults); franchise / series copied into their picker boxes as text; a field set to fall back keeps the default when the copied entry's value is blank [FB]; toast "Auto-filled fields from existing entry."
+- Search existing entry (every entry tab): same type only; fill-only, like the MAL prefill
+    - A field ticked for the type on /defaults ("Fill … when choosing an existing entry") takes the picked media entry's value only while the form's field is blank, an empty list, or still at the type's starting default
+    - A blank picked value clears nothing
+    - Franchise / series / collection picker: id and name filled together, only when both are blank
+    - Toast says whether anything was filled
 - Result picked from an external search (MAL, TMDB, Open Library, Comic Vine, IGDB)
     - id and link written only where blank; a form already linked to another record of that source → nothing written, "Already linked to … - clear it first"
     - Title written into one name field, only when blank
     - MAL (Anime, Anime Movie, Manga, Book): then MAL's data fetched and written into every field blank or still at its default (prefill); a late answer for an earlier pick is dropped; a failed prefill keeps id and link, warns
     - TMDB (Movie, TV Show, Cartoon): resolved to the IMDb id first; no IMDb id → nothing written, "enter the IMDb link by hand"
-    - Open Library (Book), Comic Vine (Comic), IGDB (Game, H-Game): id, link, EN name
+    - Open Library (Book), Comic Vine (Comic), IGDB (Game, H-Game): id, link, EN name; IGDB also CN / JP names, only where blank
 - Restricted-source rows a new entry starts with, per type (editable on /defaults): Anime, Anime Movie Gimy, Anime1; Movie, TV Show, Cartoon Gimy; Manga 漫畫櫃 (電腦版), 漫畫櫃 (手機版), 漫畫人; Comic BatCave; Book, Game none; H-Comic 禁漫天堂 (JP) or 禁漫天堂 + six KR sources (KR); H-Game none; Hentai Hanime1
 
 ## Franchise required, and which franchises the picker lists
