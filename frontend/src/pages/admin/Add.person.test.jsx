@@ -296,7 +296,10 @@ describe("Add page — Person tab image attach", () => {
     vi.unstubAllGlobals();
   });
 
-  it("puts the ticked content labels on the person once it is created", async () => {
+  // A person carries no content labels: the rating alone sits in the
+  // Profile section. The label list is served, so a picker would render if
+  // the form still had one.
+  it("offers no content-label picker and writes no labels", async () => {
     const labels = [
       { system_id: "l1", key: "nsfw", label: "NSFW", description: "" },
       { system_id: "l3", key: "erotica", label: "擦邊肉番", description: "" },
@@ -315,23 +318,16 @@ describe("Add page — Person tab image attach", () => {
     mount();
     await goToPersonTab(user);
     await user.type(firstNameInput(), "Ada Lovelace");
-    // In the Profile section, beside the content rating.
-    const erotica = await screen.findByRole("checkbox", { name: "擦邊肉番" });
-    expect(screen.getByLabelText("Content rating").closest(".grid")).toContainElement(erotica);
-    await user.click(erotica);
+    expect(screen.getByLabelText("Content rating")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "擦邊肉番" })).toBeNull();
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
     await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
-        "/api/content-labels/person/person-1",
-        expect.objectContaining({ method: "PUT" }),
-      ),
+      expect(fetch).toHaveBeenCalledWith("/api/person/", expect.objectContaining({ method: "POST" })),
     );
-    const [, init] = fetch.mock.calls.find(
-      ([u]) => u === "/api/content-labels/person/person-1",
+    expect(fetch.mock.calls.some(([u]) => String(u).startsWith("/api/content-labels/person"))).toBe(
+      false,
     );
-    expect(JSON.parse(init.body).label_keys.sort()).toEqual(["erotica", "nsfw"]);
-    expect(showToast).not.toHaveBeenCalledWith("error", expect.anything());
 
     vi.unstubAllGlobals();
   });

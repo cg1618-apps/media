@@ -228,7 +228,6 @@ def every_tab(db_session):
     _add(db, models.FranchiseContentLabel(franchise_id=franchise.system_id, label_id=label.system_id))
     _add(db, models.CollectionContentLabel(collection_id=collection.system_id, label_id=label.system_id))
     _add(db, models.SeriesContentLabel(series_id=series.system_id, label_id=label.system_id))
-    _add(db, models.PersonContentLabel(person_id=person.system_id, label_id=label.system_id))
     _add(db, models.Seasonal(user_id=owner.id, seasonal="WIN 2026", my_rating="A"))
     _ = meme
     # The state every write path leaves: gated entries carry their label, and

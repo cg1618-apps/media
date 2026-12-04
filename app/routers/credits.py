@@ -112,8 +112,8 @@ def get_credits(
 ):
     """
     Returns only the roles and fields that actually have rows. A person,
-    studio or publisher rated above the viewer's access mode, and a person
-    carrying a label it lacks, is left out (shared_visibility.own_hiding);
+    studio or publisher rated above the viewer's access mode is left out
+    (shared_visibility.own_hiding);
     the entry itself stays visible.
     """
     _resolve_entry(db, media_type, entry_id, viewer)
@@ -146,7 +146,7 @@ def replace_credits(
     Replaces only the roles and fields named in the payload.
 
     A credit naming a person, studio or publisher the editor's access mode
-    hides (its rating, or a person's labels) is kept where it is: GET never
+    hides (its rating) is kept where it is: GET never
     showed it, so leaving it out of the payload is not a removal.
     """
     _resolve_entry(db, media_type, entry_id, admin)

@@ -281,10 +281,9 @@ def mal_cast_rows(
         db, viewer, rows, portraits, held_ids or [], warnings
     )
     people, created_people = _seiyuu_for(db, media_type, rows, warnings)
-    # A seiyuu rated above the viewer's mode, or carrying a label it lacks,
-    # is matched like any other - a second row for the same human would split
-    # their work - but is not put in the viewer's form, as a hidden character
-    # is not.
+    # A seiyuu rated above the viewer's mode is matched like any other - a
+    # second row for the same human would split their work - but is not put
+    # in the viewer's form, as a hidden character is not.
     unseen = own_hiding(db, viewer).hidden_ids(db, people.values())
     people = {
         mal_id: person

@@ -1311,12 +1311,10 @@ Then one row of gender, the types they are offered under, by their Chinese
 labels (`personTypeLabel`: 導演, 作曲, …, as the person library's Type filter
 names them), and the **Content rating** (`contentRatingLabel`: Normal,
 Borderline (15+), Unrestricted (18+); drawn always, Normal when the record
-carries none). Last comes a row of **Affiliation**, the studios they belong
-to as links, beside **Label**, the person's content labels as the danger
-chips `ContentLabelChips` draws on a franchise page (without its "Content"
-eyebrow, since the field is labelled). Each of the two is drawn only when the
-person has one - an unaffiliated person shows no Affiliation field, not a
-"—" - and with neither the row is gone.
+carries none). Last comes **Affiliation**, the studios they belong to as
+links, drawn only when the person has one - an unaffiliated person shows no
+Affiliation row, not a "—". A person carries no content labels, so the card
+has no Label field.
 
 A person may hold several roles, so `/entries` groups by **(media type,
 role)**. Each section is titled by its person type in Chinese

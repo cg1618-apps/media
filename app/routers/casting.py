@@ -280,8 +280,7 @@ def get_casting(
 ):
     """
     The entry's cast, ordered by position. A voice by a person rated above
-    the viewer's access mode, or carrying a label it lacks, is left out
-    (shared_visibility.own_hiding).
+    the viewer's access mode is left out (shared_visibility.own_hiding).
     """
     _resolve_entry(db, media_type, entry_id, viewer)
 
@@ -302,7 +301,7 @@ def replace_casting(
 ):
     """
     Replaces the whole cast in the order submitted. A voice by a person the
-    editor's mode hides (rated above it, or labelled) stays on its casting:
+    editor's mode hides (rated above it) stays on its casting:
     GET never showed it.
     """
     _resolve_entry(db, media_type, entry_id, admin)

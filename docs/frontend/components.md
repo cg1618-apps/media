@@ -721,9 +721,7 @@ columns.
   `saveEntryLabels` / `saveFranchiseLabels(id, keys, franchiseType)` add it
   back to the set they send; `saveCollectionLabels(id, keys)` and
   `saveSeriesLabels(id, keys)` add only `nsfw`, since no group but a franchise
-  has a required label, and so does `savePersonLabels(id, keys)`; the person
-  form renders the picker in its Profile section with no `owner`, holding the
-  set in the form itself. `onLoaded` reports the set as loaded, before any
+  has a required label. `onLoaded` reports the set as loaded, before any
   edit; `labelsAdded(loaded, chosen)` and
   `entryHiddenFromSession(type, id)` are what Modify's Save uses to confirm an
   added label and to report one that hid the entry — see `admin-pages.md`),
