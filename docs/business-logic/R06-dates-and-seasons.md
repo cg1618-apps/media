@@ -48,6 +48,15 @@
 - Other airing types (Movie, ONA, OVA, Special, …): season set by hand only, never by the system
 - Season fill run by Calculate All; its logic detailed later
 
+## An anime's season year
+
+- Season holds no year; the year is the JP release date's
+    - Except WIN with a December JP date: the next year (WIN dated 2026-12-05 = WIN 2027, same as WIN dated 2027-01-15)
+    - Other seasons dated December keep their year (FAL dated 2026-12 = FAL 2026)
+- Month → season unchanged (December still fills FAL); Tenrai only fills an empty season; existing data not migrated, corrected by hand
+- Every anime season with a year reads it this way: Seasonal rows, season filter, catalogue season counts, detail page, library search, Coming Next, Future releases, Plan
+- Other media types and the current season keep calendar quarters
+
 ## How an entry's season / part is filled in and sorted
 
 - Season / part filled from the names by Calculate All, only while empty: TV and ONA anime, TV Show and Cartoon of type TV
@@ -61,7 +70,7 @@
 ## Seasonal rows
 
 - Seasonal rows (Anime: each person's counts per season), Calculate's Sync (P3)
-    1. Create every person's row for every "SEASON YEAR" any anime holds (season + JP year, any airing type)
+    1. Create every person's row for every "SEASON YEAR" any anime holds (season + season year, any airing type)
     2. Recount each row from that person's own list, always overwritten; every airing type
 
     - Completed statuses → completed; Plan to Watch, Watch When Airs, Watch When Released → planned; Active / Passive Watching, Paused → watching; Temp Dropped, Dropped → dropped; Might, Won't → not counted
