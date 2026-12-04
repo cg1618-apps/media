@@ -23,6 +23,7 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
 from app.services.domain import order_follow as follow_progress
+from app.services.domain.count_limits import below_zero_problem
 from app.services.domain.order import (
     DEFAULT_IMPORTANCE,
     ITEM_IMPORTANCE,
@@ -1335,9 +1336,13 @@ def patch_order_item(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Partially updates a step (episode range, importance, note)."""
+    """Partially updates a step (episode range, importance, note). A raw
+    dict, so below 0 is checked here rather than by OrderItemUpdate."""
     db_item = _get_item_or_404(db, item_id)
     _reject_if_generated(db_item.parent_list)
+    problem = below_zero_problem(payload)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
 
     apply_column_patch(db_item, payload)
 

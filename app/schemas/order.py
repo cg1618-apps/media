@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.counts import NonNegativeCounts
+
 # ==========================================
 # ITEM
 # ==========================================
@@ -27,11 +29,11 @@ class OrderItemBase(BaseModel):
     note: Optional[str] = None
 
 
-class OrderItemCreate(OrderItemBase):
+class OrderItemCreate(NonNegativeCounts, OrderItemBase):
     """`list_id` comes from the path, so it is not part of the body."""
 
 
-class OrderItemUpdate(OrderItemBase):
+class OrderItemUpdate(NonNegativeCounts, OrderItemBase):
     pass
 
 

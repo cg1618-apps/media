@@ -476,6 +476,75 @@ Whole values display without `.0`, and a sum's float noise is rounded away
 for display (`formatProgress`): `ep_previous` 0.1 plus `ep_fin` 0.2 shows a
 cumulative 0.3.
 
+### No count is below 0
+
+Every person's edit refuses a negative count with a **422** naming the field
+("Episode total cannot be below 0."): episode, volume, chapter, arc, issue
+and page totals; previous episodes; runtime; every progress counter,
+`vol_fin_page`, `ch_fin_in_arc`, `ch_behind` and the achievement pair
+included; an order step's `ep_start` / `ep_end` and `position`; a book unit's
+`position` and `ch_count`. The labels are `COUNT_LABELS` in
+`app/services/domain/count_limits.py`.
+
+- **The write schemas** - every media type's `Create` / `Update`, a book's
+  `BookUnitWrite` and an order step's `OrderItemCreate` / `OrderItemUpdate` -
+  mix in `NonNegativeCounts` (`app/schemas/counts.py`). Response schemas do
+  not: a read serves whatever is stored.
+- **The raw-dict paths** check the same rule themselves: an entry `PATCH`
+  (its catalogue keys and each item of a nested list, such as a book's
+  `units`) and `PUT /api/me/list` (through `write_list_payload`).
+- **Data no person typed is not refused.** Pull, Autofill, Fill and Replace
+  write what their source held; the per-type clamp
+  ([Episode / volume / chapter math](#episode--volume--chapter-math)) still
+  runs where it ran.
+
+### Progress above its total is refused
+
+A write that leaves the acting user's list row above the total it displays
+is refused with a **422** naming the field and both numbers: "Episodes
+watched (13) is above the episode total (12)." A blank total refuses
+nothing, and values the row's display does not show are not compared. The
+rule is `progress_overruns` in `app/services/domain/count_limits.py`, which
+the check "Progress above total" (below) shares, so the two agree on what
+"above" means.
+
+| Type | Compared |
+| --- | --- |
+| Anime, TV Show, Cartoon, Hentai | `ep_fin` ≤ `ep_total` |
+| Comic | `issue_fin` ≤ `issue_total` |
+| H-Comic | the region's counter: `page_fin` ≤ `page_total` (JP), `ch_fin` ≤ `ch_total` (KR) |
+| Manga | `vol_fin` ≤ `vol_total` and `ch_fin` ≤ `ch_total`; `vol_fin_page` has no total |
+| Book, VOL JP/KR | `vol_fin` ≤ `vol_total_original` |
+| Book, VOL TW | `vol_fin` ≤ `vol_total_tw` |
+| Book, CH | `ch_fin` ≤ `ch_total` |
+| Book, ARC | `arc_fin` ≤ the number of arc rows |
+| Book, ARC + CH | `arc_fin` ≤ the number of arc rows, and `ch_fin_in_arc` ≤ the current arc's `ch_count` |
+
+- **A book is checked by its effective progress display**: the row's
+  `progress_display` when the book can show it, else the type's default
+  (`effective_progress_display` in `book_units.py`, the server's mirror of
+  `effectiveProgressDisplay` in `frontend/src/lib/bookUnits.js`).
+- **The current arc** is the arc row at index `arc_fin` in position order.
+  Reading past the last arc row is allowed - an ongoing web novel is read
+  into an arc nobody has entered yet - so `arc_fin` equal to the row count
+  is not above it, and that arc has no chapter count to pass; nor has an arc
+  whose `ch_count` is blank or 0.
+- **Switching a row's display** to one whose total is below the volumes read
+  is refused like any other overrun.
+- **Every request path that writes a list row** checks it, in
+  `write_list_payload`: the entry endpoints' `POST`, `PUT` and `PATCH`, and
+  `PUT /api/me/list`. The check runs after the payload is applied and the
+  book cursor derived, and before a finish by count, which would set the
+  counter to its total and hide what was sent.
+- **Only a write answerable for the overrun is refused**: one carrying the
+  counted value, its total, or what picks the total (a book's display, type
+  or units; an h-comic's region). A Modify save that lowers a total below
+  the editor's **own** row is refused; another account's row never blocks
+  it. A row a Pull left above its total still takes a write that touches
+  none of these - a status change - and is listed by the check.
+- **Pull, Fill and Replace do not refuse.** Pull restores the row as backed
+  up; Fill and Replace never write a list row.
+
 ### A paused position is cleared by progress
 
 `time_fin` - **Paused at** in the UI - is where the viewer stopped playback in
@@ -627,7 +696,7 @@ and by Calculate's Sync: Book):
   out from the unit rows: a book's unit information is often incomplete, so
   the rows' count or chapter sum is not the work's length. A book whose rows
   go past its totals is listed by the check "Book totals and unit rows"
-  instead (see "Progress above total" below).
+  instead ([below](#book-totals-and-unit-rows)).
 
 - **Volume-only type first** (`type` in `BOOK_VOLUME_ONLY_TYPES`, i.e.
   `輕小說` and `小說`): nothing is derived. `arc_total` and `ch_total`

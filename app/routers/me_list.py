@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
+from app.services.domain.count_limits import CountRefused
 from app.services.domain.plan_next import set_entry_flag
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
@@ -195,9 +196,14 @@ def write_my_list_row(
         # (airing or serialization status) - that is a catalogue edit. A
         # status moving into Completed stamps completed_at here, unlike the
         # catalogue endpoints: this is the tracker, where a finish is dated.
-        write_list_payload(
-            row, entry, payload, spec, complete_on_total=True, stamp_status=True
-        )
+        try:
+            write_list_payload(
+                row, entry, payload, spec, complete_on_total=True, stamp_status=True
+            )
+        except CountRefused as exc:
+            # Below 0, or above the total the row displays (R7).
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     db.commit()
     db.refresh(row)
 

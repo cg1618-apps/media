@@ -107,7 +107,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 | h-comic, h-game, hentai | `Ep` (never shown) | **no** — `WHOLE_ONLY_TYPES` (a hentai step names the entry, never a range of its episodes); each offered in the editor's type filter only to a session that can see it |
 | unknown / null | `Ep` | yes (nothing is lost for an unrecognised type) |
 
-`rangeLabel` renders "Ep 1-10", "Ep 5", "Ch 1-40", "# 1-12", "Ep 5+" or "Ep up to 10". A stored range on a whole-only type is still displayed; the editor just hides the inputs rather than clearing data. The backend does not validate ranges against the type. Anime steps also get `ep_special` resolved: the episode a special sits at, as text (`"0"`, `"14.5"`, `"17.5A"`), which `specialLabel` shows as written ("Ep. Special 17.5A"). Nothing in an order sorts by it; reading order is the steps' positions.
+`rangeLabel` renders "Ep 1-10", "Ep 5", "Ch 1-40", "# 1-12", "Ep 5+" or "Ep up to 10". A stored range on a whole-only type is still displayed; the editor just hides the inputs rather than clearing data. The backend does not validate ranges against the type; it refuses only a negative `ep_start`, `ep_end` or `position` (422, "Start episode cannot be below 0."). Anime steps also get `ep_special` resolved: the episode a special sits at, as text (`"0"`, `"14.5"`, `"17.5A"`), which `specialLabel` shows as written ("Ep. Special 17.5A"). Nothing in an order sorts by it; reading order is the steps' positions.
 
 ### Viewer visibility
 
@@ -129,9 +129,9 @@ Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order
 | PATCH | `/lists/{id}` | admin | dict, columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`) | list | 404, 400 owner change |
 | DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; not recorded in Data History | 404 |
 | POST | `/lists/{id}/duplicate` | admin | — | new list | 404, 500 |
-| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / bad importance / foreign section |
-| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above |
-| PATCH | `/items/{id}` | admin | dict | item | 404, 400 |
+| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / bad importance / foreign section; 422 a negative `ep_start`, `ep_end` or `position` |
+| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 and 422 as above |
+| PATCH | `/items/{id}` | admin | dict | item | 404, 400; 422 a negative `ep_start`, `ep_end` or `position` |
 | DELETE | `/items/{id}` | admin | — | `{status, message}` | 404, 400 generated |
 | PUT | `/lists/{id}/reorder` | admin | `{item_ids: [...], section_ids?: [...], section_positions?: [{section_id, position}]}` — every item exactly once; `section_ids` parallel, null = unfiled; `section_positions` every part of the list exactly once, written in the same commit | full detail response | 400 duplicate ids / partial payload / length mismatch / foreign section / split part / duplicate or partial `section_positions` |
 | POST | `/lists/{id}/sections` | admin | `OrderSectionCreate` (`section_name`, `position`, `remark`) | `OrderSectionResponse` | 404, 400 generated |
