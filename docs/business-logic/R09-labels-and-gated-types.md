@@ -81,13 +81,12 @@
 - Worked out each time it is read, never stored; removing the relation brings back the value set by hand
 - Shown with Derived from links on the detail page (P4)
 - KR H-Comic: no animation status at all, neither derived nor set by hand
-- H-Comic with no region: derived as for JP
+- H-Comic with no region: not derived; the value set by hand shows
 
 ## Found while checking
 
 1. **People skipped when Pull and Calculate add a missing nsfw**: only media entries, collections, franchises, series get it; a person restored by Pull with ecchi and no nsfw stays so — rec: add it to people, studios and publishers too (P3)
 2. **Pull stores any H-Comic region**: blank or unknown text accepted; such an entry clears nothing and gets a derived animation status — rec: Pull sets an unknown region to empty and reports it in the run's details (P3)
-3. **Animation status derived with no region**: the repository docs say JP only — rec: derive for JP only, as the docs say; with finding 2 fixed, a no-region entry is rare
-4. **Gated label left after its type leaves a franchise's list** — rec: drop the label with the type when no entry of that type remains in the franchise (R1)
+3. **Gated label left after its type leaves a franchise's list** — rec: drop the label with the type when no entry of that type remains in the franchise (R1)
 
 Corrected from the inventory: people now carry labels as well as a content rating; the NSFW tag is refused only while another tagged label stays, not always; label tags exist on the nine ungated types only; removing a gated label from a franchise is refused, as on entries; H-Comic region is required on Add and on a Modify that names it, not on every write (Pull does not check it).
