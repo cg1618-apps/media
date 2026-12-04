@@ -2,6 +2,8 @@
 
 ## Code
 
+- [ ] **Label rows hold id and key only** (R9): drop name and description from the content label table (migration); every reader (picker, chips, /content-labels, mode descriptions) takes them from the code; the rewrite at start-up, in Sync and after Pull goes, making sure the six rows exist stays; the Content Label sheet tab carries id and key
+
 ## Docs
 
 - [ ] catalogue.md ← R1, R2, R4

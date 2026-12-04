@@ -11,7 +11,8 @@
 | Character, option value | No | No | — |
 
 - The six labels: nsfw, ecchi, erotica, h-comic, h-game, hentai; fixed — the app has no way to add, rename or delete one
-- Calculate's Sync (Control Center): content-label names and descriptions restored from the code
+- Names and descriptions live in the code only; the database keeps one row per label with its id and key, for the label links to point at
+- Start-up, Calculate's Sync (Control Center) and Pull make sure all six rows exist; a sheet row whose key is not one of the six skipped and reported
 - A label stays on its own record: a collection, franchise or series label hides its entries (Access) but is never copied onto them; a person's, studio's or publisher's rating hides that record only: the media entries it is credited on stay visible and leave it out (Access)
 - Group labels set a minimum: a media entry is hidden by its own labels plus every label on the collection, franchise and series above it; a member can be stricter, never looser
 - Connection rule: a person, studio, publisher, character or option value has no labels of its own; its level comes from the media entries it is linked to (credits, casts, tags, sources): hidden when every one of them is hidden; one with no links stays visible (Access)
