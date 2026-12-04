@@ -149,7 +149,7 @@
 | Anime, TV Show, Cartoon | Finished Airing (even while airing) | Completed; episodes = total when known |
 | Anime Movie, Movie | Released | Completed |
 | Manga | 完結 (finished) unless 腰斬 (axed) | Completed; chapters, volumes = totals when known; page in current volume = 0 |
-| Book | 完結 (finished), even over 腰斬 (axed); TW and original volume totals both = the larger; arc rows → arc and chapter totals rebuilt | Completed; volumes = largest of the totals and the row's own; arc rows → every arc closed, chapters = their sum; else larger of each total and the row's own |
+| Book | 完結 (finished), even over 腰斬 (axed); TW and original volume totals both = the larger | Completed; volumes = largest of the totals and the row's own; arc rows → every arc closed, chapters = their sum; else larger of each total and the row's own |
 | Comic | 完結 (finished), even over 腰斬 (axed) | Completed; issues = larger of total and the row's own |
 | Game | Unchanged | Completed |
 | H-Comic | 完結 (finished) unless 腰斬 (axed) | Completed; the region's counter = the region's total |

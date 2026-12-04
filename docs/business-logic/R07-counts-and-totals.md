@@ -26,19 +26,21 @@
 
 ## Episodes before this season (Anime previous-episode count)
 
+- A number mostly typed by hand: it matches the episode numbering some streaming services show
+- Filled by Calculate only while empty, never recomputed
 1. Per franchise: TV / ONA anime with a season part and no special-episode number, grouped by series (entries with no series = one group)
 2. Order each group by season, then part (a missing number counts as 1)
-3. Only empty counts filled: season part "Season 1" or "Season 1 Part 1" → 0; any other → the previous entry's count + its episode total
+3. The Season 1 Part 1 entry gets 0, whatever its spelling ("Season 1", "Season 1 Part 1", "Part 1", "Cour 1", no number); any other → the previous entry's count + its episode total
 4. Group stops at the first entry whose episode total or count is unknown
+5. Group with two entries of the same season and part → skipped, as sequel seeding (R15) does
 
 ## Book arc and chapter totals
 
-- Work: arc total = number of arc rows, chapter total = sum of their chapter counts; no arc rows → totals and the reader's chapters kept as typed, chapter-in-arc 0
-- Volume-only book types (輕小說, 小說): arc and chapter totals cleared, every reader's arc and chapter counters 0, on every save
-- Calculate's Sync (P3): book type counted in volumes only → arc and chapter totals cleared; other book types → both recomputed from the book's arc rows; volume totals never touched
-
-## Found while checking
-
-1. **Previous-episode counts never corrected**: filled once; a changed episode total or season, or a deleted sibling (R4), leaves later seasons wrong — rec: recompute the whole group every run
-2. **Previous-episode count never starts without "Season 1"**: a group's first entry with season part "Part 1", "Cour 1" or no number never gets 0, so the whole group stays empty — rec: the season 1, part 1 entry gets 0, whatever its spelling
-3. **Previous-episode counts: same season and part chained in arbitrary order**: sequel seeding (R15) skips such a group — rec: skip it here too
+- Arc total and chapter total: typed, or filled from an external source; never worked out from the arc rows, on a save or by Calculate
+- Volume totals: typed, or filled from an external source
+- Volume-only book types (輕小說, 小說): arc and chapter totals cleared, every reader's arc and chapter counters 0, on every save and by Calculate's Sync: Book (P3)
+- Reader's position on a book with arc rows: arcs finished + chapters read in the current arc; chapters read = the finished arcs' chapter counts + chapters in the current arc
+    - Past the end of an arc → carried into the next; below 0 → back into the previous arc
+    - Carry stops at the last arc row (an ongoing web novel is read into an arc not added yet) and at an arc with no chapter count
+    - No arc rows: chapters read kept as typed, chapters in the arc 0
+    - Kept in step on every save and by Calculate's Sync: Book (the installation owner's row only)

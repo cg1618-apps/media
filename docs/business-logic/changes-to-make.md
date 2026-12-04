@@ -11,6 +11,8 @@
 - [ ] **Progress above total refused** (R7, R12): every edit form (Add, Modify, tracker, dashboard stepper) and the server refuse progress above a known total, every type; Pull, Fill, Replace keep it
 - [ ] **Check "Progress above total"** (R7, P3): lists list rows above their media entry's known total; its own Control Center button; Calculate All step 7, count in its report
 - [ ] **Below 0 refused; count cleanup on every type** (R7, R18): every edit form and the server refuse a negative count, total, previous episodes, runtime, progress, order step episodes or position; count cleanup (negative → 0, not a number / "?" → empty) on every type in Pull, Autofill, Fill, Replace and Calculate All, never on a person's edit; the per-type episode clamp goes
+- [ ] **Book arc / chapter totals not derived** (R7): saves and Calculate's Sync: Book stop setting arc total and chapter total from the arc rows; volume-only clearing and the reader's position kept
+- [ ] **Previous-episode counts: start and skip** (R7): the Season 1 Part 1 entry gets 0 whatever its spelling ("Part 1", "Cour 1", no number); a group with two entries of the same season and part is skipped, as sequel seeding
 
 ## Docs
 
