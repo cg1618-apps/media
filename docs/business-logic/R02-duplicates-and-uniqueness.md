@@ -49,4 +49,3 @@
 ## Duplicate warning on Add and Modify
 
 - Quick name check on every type; nothing refused; details in P1
-

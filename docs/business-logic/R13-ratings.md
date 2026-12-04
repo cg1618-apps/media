@@ -25,5 +25,3 @@
 
 1. **MAL / AniList / IMDb ratings and ranks unchecked on the server** — rec: server enforces the forms' ranges
 2. **A hidden collection can still be rated**: the collection page hides a collection whose labels the mode lacks; the rating write checks nothing for a collection; every other owner refused (not found) — rec: refuse, with the same check as the page, as franchise and series
-
-Corrected from the inventory: merged ratings move per account and are lost only where the account rated both; collections are hidden by their labels on read, only the rating write skips it

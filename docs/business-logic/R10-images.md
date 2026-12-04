@@ -31,5 +31,3 @@
 ## Found while checking
 
 1. **Image detach skips the visibility check**: attach checks the entry is visible; detach does not — rec: same check as attach
-
-Corrected from the inventory: identity photo falls back to the character's resolved picture, not its own column; image Delete has a server-side force the page does not offer.

@@ -43,5 +43,3 @@
 
 - A tag value used on an entry, already limited to some types but not to this entry's type → this type added; only adds; a value limited to no type left as it is
 - The media entry keeps its value and the option follows, as a new value from an external source (a genre Tenrai Fill brings) creates its option
-
-Corrected from the inventory: alias case or space variants refused (#577)

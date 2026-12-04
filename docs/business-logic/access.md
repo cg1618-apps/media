@@ -308,5 +308,3 @@
 13. **Missing covers of gated types listed by name** whatever the session's mode — rec: hide them, as the Review Queue page does (P3)
 14. **Review Queue sends gated rows**: duplicates, remarks, single-entry groups unfiltered on the server — rec: filter by the session's mode on the server
 15. **Docs out of step with the code**: authorization.md says "no 403 anywhere" (sign-in answers 403 for pending and disabled) and "six require_view_*" (seven); systems/plan-next.md still names delete_plans_for, which is gone — rec: fix in the next change touching each page
-
-Corrected from the inventory: no password length rule is the owner's decision, not a gap (a password is non-empty and at most 72 bytes); request limits in the docs now match the code (user 15, shared 10); a login lasts 30 days, a widened mode 60 minutes; sign-in limits are 5 per username and 20 per address, reset and register 10 per address, each per 15 minutes; user and super are the only roles with feature switches; own list and personal notes are on but adjustable for a user; the chained-relation leak is the "via" name and the route, the far end itself is checked

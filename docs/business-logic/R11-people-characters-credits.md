@@ -108,5 +108,3 @@
 2. **Saving a character, person or studio still fetches MAL / TMDB**: character, person, studio create and Modify fetch while a field is blank; failures swallowed, page says completed — rec: saves fetch nothing, failures reported, as entries (decided in A: saves fetch nothing)
 3. **Sync Cast copies a cast remark to the character only when its Remark list is empty**: a later cast remark never reaches the character — rec: keep; Sync from cast covers it
 4. **Clearing a character's role does not stick** while a cast row names one: next cast save or Calculate refills it — rec: keep fill-only; note it beside the role field
-
-Corrected from the inventory: merge fills names too (refused only when it clashes with a third record); notes always move, appended; ratings move per account; Game only is picked-only for companies (H-Game is find-or-create); Sync Cast fills an empty Remark list, not a remark field; the studio links on entry data (studio_refs) … already match the code.

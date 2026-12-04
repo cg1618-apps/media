@@ -48,5 +48,3 @@
 1. **Empty quote or meme accepted by the server**: text-or-image and owner checked only by the form — rec: server refuses a quote with no text and no image, a meme with no image or no owner
 2. **My values on notes and NG reset skip the visibility check on entity pages**: checked on entry and group pages; not on person, studio, publisher, character pages — rec: same visibility check as reading that page's notes
 3. **Report a problem does not check the filer can see the target**: a hand-made request can name a hidden record and copy its name — rec: target must be visible to the filer, else not found
-
-Corrected from the inventory: my values on notes and NG reset are checked on entry and group pages, unchecked only on entity pages

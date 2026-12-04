@@ -56,5 +56,3 @@
 ## Found while checking
 
 1. **Book with ARC + CH display shows two different arc totals**: the dashboard tracker shows "arc N / arc total (else the row count)"; the library card's ARC display uses the row count — rec: one source (display; not this batch)
-
-Corrected from the inventory: the per-type clamp also covers Manga's volume and chapter counts

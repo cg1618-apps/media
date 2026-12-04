@@ -85,5 +85,3 @@
 - Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year; none stored → the season after today's) and Set manually (pop-up with the season and year form) (P3)
 - Stored as "FAL 2026"; server accepts only WIN / SPR / SUM / FAL + a 4-digit year; not logged
 - Read by everyone; the Plan page's future releases (P4) leaves out anime of earlier seasons
-
-Corrected from the inventory: publisher dates are unchecked as well as studio; the season part comes from the Roman name only when the EN name is blank, not when EN has no match

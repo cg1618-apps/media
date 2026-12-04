@@ -28,5 +28,3 @@
 
 1. **Members cannot record game copies**: copies are written only through the editor's entry form — rec: a personal copies route and an editor on the tracker card, as status
 2. **Copy values unchecked**: storefront, ownership, format, acquisition, currency stored as sent — rec: check against their option lists
-
-Corrected from the inventory: the … game ownership doc items already match the code

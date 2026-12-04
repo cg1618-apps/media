@@ -81,6 +81,3 @@
 - Shown with Derived from links on the detail page (P4)
 - KR H-Comic: no animation status at all, neither derived nor set by hand
 - H-Comic with no region: not derived; the value set by hand shows
-
-
-Corrected from the inventory: the NSFW tag is refused only while another tagged label stays, not always; label tags exist on the nine ungated types only; removing a gated label from a franchise is refused, as on entries; H-Comic region is required on Add and on a Modify that names it, not on every write (Pull does not check it).

@@ -112,5 +112,3 @@
 3. **Plain Save skips the local derivations and syncs Add runs**: Anime season, previous-episode counts, seasonal rows; option sync; h-* label sync — stale until Save & Replace or Calculate — rec: local derivations and syncs on every save; only the fetch belongs to Save & Replace
 4. **TV Show Autofill skips Sync: TV Show**: bulk Fill and Replace run it — rec: add it to Autofill, as Cartoon
 5. **Anime save commits mid-save**: new seasonal rows are committed inside the save, before its list row; a later failure leaves an entry without its list row — rec: one commit at the end of the save
-
-Corrected from the inventory: saves fetch nothing on every type — no write hooks, Anime's pre-commit keeps only local derivations; Anime save fetches nothing, and its mid-save commit is now the seasonal rows'; Anime's season derivations run on Anime Add (not on Modify's partial save), not only in the follow-up steps after a fetch; post-processing also runs on every Fill of its type, and on Add for Anime only

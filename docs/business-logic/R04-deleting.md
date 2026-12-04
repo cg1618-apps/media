@@ -58,5 +58,3 @@
 - Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
 - Old Data History rows of kinds no longer recorded: removed (decided)
 - Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
-
-Corrected from the inventory: order steps are deleted with their media entry (not left missing or shown as missing); roles have no delete

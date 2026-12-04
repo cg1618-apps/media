@@ -83,5 +83,3 @@
 2. **Step ranges never checked**: end before start, beyond the entry's total; Manga, Book and Hentai have no range inputs though progress reads their chapters / episodes — rec: refuse end < start; offer ranges wherever progress reads units
 3. **"30+ EP" holds 25–29 episodes** — rec: label it "25+ EP", or move the band to 30
 4. **Anime size group counts every anime in the group** (movies, OVAs, specials) while Do next sizes only TV anime — rec: measure TV / ONA entries only
-
-Corrected from the inventory: TV Show and Cartoon size by number of entries, not summed episodes; there are two built-in kinds (Release Order and Release Order (Anime))

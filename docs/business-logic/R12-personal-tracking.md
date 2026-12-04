@@ -83,5 +83,3 @@
 3. **Reaching the total sets the work's status only through an editor's catalogue save**: tracker leaves the work alone — rec: one rule; personal only, Mark completed for the work
 4. **Anime, Cartoon have no To Rewatch** — rec: add it, as every other type has the pair
 5. **Unit kinds per book type unchecked on the server** — rec: refuse a kind the type does not take
-
-Corrected from the inventory: the tracker never sets the work's status on finishing by count (only an editor's catalogue save does); usefulness is the one list value checked.

@@ -258,5 +258,3 @@
 15. **Offers to delete the emptied series / franchise differ by type**; Game shows none — rec: one rule for all 12: series offered when last entry of it; franchise when last entry of it
 16. **Deleting the emptied series / franchise after an entry delete: failure not reported** (group delete reports it) — rec: report, as group delete
 17. **Studio, publisher delete: no count confirmation** — rec: credit count, as person
-
-Corrected from the inventory: Add requires a franchise on 10 types, not 2; franchise + series creation is two dialogs (#573); Add and Save & Replace call Autofill after the save; Add calls Autofill after cover, credits and cast on every type (#576); every entry type has Save / Save & Replace on Modify, and PUT has no replace switch; external picks write id and link only where blank and warn on another record's link; Comic is filled from Comic Vine on append; a blank form credit no longer erases a fetched one; Movie's vocabulary-after-replace gap gone; Add saves content labels with the credits, before cast and Autofill (not last); Person has content labels on Add and Modify (#566)

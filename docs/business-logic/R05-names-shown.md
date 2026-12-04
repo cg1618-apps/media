@@ -42,5 +42,3 @@
 - Cast row shows: name = credited name, else identity's, else character's
 
 ## Found while checking
-
-Corrected from the inventory: the statistics franchise-name order was not found on dev (the library franchise column is the outlier).
