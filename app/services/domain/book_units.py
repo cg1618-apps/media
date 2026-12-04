@@ -117,6 +117,66 @@ def derive_book_list(row, entry) -> None:
     row.ch_fin = float(sum(counts[:fin]) + ch)
 
 
+# ---------------------------------------------------------------------------
+# Progress display: which counter a reader's row shows. Mirror of
+# progressDisplayOptions / derivedProgressDisplay / effectiveProgressDisplay in
+# frontend/src/lib/bookUnits.js - a row is checked against the total it
+# displays, so the two must agree on which that is.
+# ---------------------------------------------------------------------------
+
+BOOK_WEB_TYPE = "網路小說"
+
+# The types that follow 其他's rules: a progress display derived from which
+# kind of unit rows the book has.
+_FLAT_KIND_TYPES = ("短篇集", "指南/設定集", "其他")
+
+# Which total each volume display reads.
+VOLUME_TOTAL_BY_DISPLAY = {"vol_original": "vol_total_original", "vol_tw": "vol_total_tw"}
+
+
+def arc_rows(entry) -> list:
+    """The book's arc rows in position order."""
+    return sorted(
+        (u for u in (getattr(entry, "units", None) or []) if u.unit_kind == "arc"),
+        key=lambda u: _num(u.position),
+    )
+
+
+def progress_display_options(entry) -> tuple[str, ...]:
+    """The progress_display values this book may show: volume counters except
+    on 網路小說, a chapter counter except on the volume-only types, and the two
+    arc counters only once the book has arc rows."""
+    book_type = getattr(entry, "type", None)
+    values: list[str] = []
+    if book_type != BOOK_WEB_TYPE:
+        values += ["vol_original", "vol_tw"]
+    if book_type not in BOOK_VOLUME_ONLY_TYPES:
+        values.append("ch")
+        if arc_rows(entry):
+            values += ["arc", "arc_ch"]
+    return tuple(values)
+
+
+def derived_progress_display(entry) -> str:
+    """The display a row with no progress_display of its own shows."""
+    book_type = getattr(entry, "type", None)
+    if book_type == BOOK_WEB_TYPE:
+        return "arc_ch" if arc_rows(entry) else "ch"
+    if book_type in _FLAT_KIND_TYPES:
+        kinds = {u.unit_kind for u in (getattr(entry, "units", None) or [])}
+        return "ch" if kinds & {"story", "chapter"} else "vol_original"
+    return "vol_original"
+
+
+def effective_progress_display(entry, progress_display) -> str:
+    """The row's own progress_display when the book can show it, else the
+    derived one - a Pull or a type change can leave a value behind that the
+    type no longer has."""
+    if progress_display and progress_display in progress_display_options(entry):
+        return progress_display
+    return derived_progress_display(entry)
+
+
 def unit_display_key(unit_kind, position, unit_key) -> str:
     """
     The label shown for a unit. An explicit unit_key always wins; otherwise

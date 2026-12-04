@@ -370,7 +370,7 @@ response, in the partial-ISO release format and validated by the same
 | `POST`   | `/`                    | Admin  | Create a book entry. Body: `BookCreate`.                                      |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a book entry. Body: `BookUpdate`.                                |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
-| `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields (reading status to "Completed", volumes finished; closes every recorded arc and re-derives if the book has arc rows, otherwise the old max()-of-arc/ch-totals rule; serialization status).                     |
+| `POST`   | `/{entry_id}/complete` | Admin  | Sets completion fields: reading status "Completed"; volumes finished = the volume total the row displays (TW or original), unchanged on a chapter or arc display; with arc rows every arc closed and chapters = their counts' sum, otherwise chapters = the chapter total when known; serialization status 完結. No total is changed. |
 | `DELETE` | `/{entry_id}`          | Admin  | Delete a book entry. `book_unit` rows cascade-delete (`ON DELETE CASCADE`), their cover attachments released with the book's. Deletes its cast rows and voices and its image attachments; the attached image, and the downloaded cover file, go too unless anything else uses them. Logs to `deleted_record`. |
 
 **Response model:** `BookResponse`
