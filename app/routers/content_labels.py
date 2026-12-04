@@ -56,7 +56,7 @@ from app.services.rbac.enforcement import (
     franchise_visible,
     series_visible,
 )
-from app.services.rbac.labels import label_by_key, modes_showing
+from app.services.rbac.labels import brings_nsfw, label_by_key, modes_showing
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ, PERM_MANAGE_CATALOG
 from app.services.rbac.resolver import (
     Viewer,
@@ -68,7 +68,7 @@ from app.utils.media_resolver import MEDIA_TABLES
 
 logger = logging.getLogger(__name__)
 
-# The label every other label also carries.
+# The label a label that brings nsfw also carries (labels.py, brings_nsfw).
 NSFW = "nsfw"
 
 # No router-level dependency: the two halves below are gated differently, and
@@ -93,7 +93,7 @@ def _to_response(
         sort_order=row.sort_order,
         lowest_mode=definition.lowest_mode if definition else None,
         modes=list(modes_showing(row.key)) if definition else [MODE_UNRESTRICTED],
-        also_carries=[] if row.key == NSFW else [NSFW],
+        also_carries=[NSFW] if brings_nsfw(row.key) else [],
         entry_count=counts["entry"].get(row.system_id, 0),
         collection_count=counts["collection"].get(row.system_id, 0),
         franchise_count=counts["franchise"].get(row.system_id, 0),
@@ -172,9 +172,9 @@ def _replace_labels(
 
     Whole-set replace rather than add/remove, because that is how the forms
     submit - the same shape as credits.py::replace_credits. An unknown key,
-    and a write dropping `nsfw` while another label stays, are each a 422
-    BEFORE anything is deleted, so a bad request cannot clear a set and then
-    fail to refill it.
+    and a write dropping `nsfw` while a label that brings it stays, are each
+    a 422 BEFORE anything is deleted, so a bad request cannot clear a set and
+    then fail to refill it.
     """
     current = {
         key
@@ -182,8 +182,9 @@ def _replace_labels(
         .join(join_model, join_model.label_id == models.ContentLabel.system_id)
         .filter(owner_column == owner_id)
     }
-    # Every other label is stored with nsfw: dropping it while one stays is
-    # refused, and a first label brings it. See services/domain/label_rules.
+    # A label that brings nsfw is stored with it: dropping nsfw while one
+    # stays is refused, and a first one brings it. See
+    # services/domain/label_rules.
     refuse_nsfw_removal(current, payload.label_keys)
     wanted = sorted(with_required_labels(payload.label_keys))
     rows = (

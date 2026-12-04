@@ -22,11 +22,13 @@ import {
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 
-import { NSFW, withNsfw } from "../../lib/labelTags";
+import { NSFW, nsfwBringers, withNsfw } from "../../lib/labelTags";
 
-// Every other label is stored with nsfw (app/services/domain/label_rules.py):
-// ticking one ticks NSFW, and NSFW cannot be unticked while one is held. The
-// rule lives in lib/labelTags.js, beside the Label tags it also governs.
+// A label that brings nsfw is stored with it (app/services/domain/
+// label_rules.py): ticking one ticks NSFW, and NSFW cannot be unticked while
+// one is held. Which labels bring it the picker reads from the list it loads
+// (`also_carries`); the rule lives in lib/labelTags.js, beside the Label tags
+// it also governs.
 export { NSFW, withNsfw };
 
 // The label endpoint of each grouping tier, keyed by the owner's `kind`.
@@ -104,9 +106,11 @@ export default function ContentLabelPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
 
-  // What requires NSFW right now: every held label but NSFW itself.
-  const requiringNsfw = [...new Set([...value, ...required])].filter(
-    (key) => key !== NSFW,
+  // What requires NSFW right now: every held label that brings it, as the
+  // list says (`also_carries`).
+  const bringers = nsfwBringers(labels);
+  const requiringNsfw = [...new Set([...value, ...required])].filter((key) =>
+    bringers.includes(key),
   );
   const locked = new Set(required);
   if (requiringNsfw.length) locked.add(NSFW);
@@ -116,11 +120,11 @@ export default function ContentLabelPicker({
       const held = new Set(value);
       if (held.has(key)) held.delete(key);
       else held.add(key);
-      (onEdit || onChange)(withNsfw([...held]));
+      (onEdit || onChange)(withNsfw([...held], bringers));
     },
-    // `locked` is derived from value and required.
+    // `locked` and `bringers` are derived from value, required and labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, onChange, onEdit, required],
+    [value, onChange, onEdit, required, labels],
   );
   const nameOf = (key) => labels.find((row) => row.key === key)?.label || key;
 

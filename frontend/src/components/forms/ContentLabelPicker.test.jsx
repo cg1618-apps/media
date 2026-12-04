@@ -85,8 +85,16 @@ it("entryHiddenFromSession does not claim hidden on any other failure", async ()
 // --- The nsfw rule ----------------------------------------------------------
 
 const VOCABULARY = [
-  { system_id: "1", key: "nsfw", label: "NSFW", description: "不適合公開場合觀看" },
-  { system_id: "2", key: "erotica", label: "擦邊肉番", description: "" },
+  { system_id: "1", key: "nsfw", label: "NSFW", description: "不適合公開場合觀看", also_carries: [] },
+  { system_id: "2", key: "erotica", label: "擦邊肉番", description: "", also_carries: ["nsfw"] },
+];
+
+// The same list with a label that brings nothing: the picker reads which
+// labels bring nsfw from `also_carries`, so ecchi here is ticked alone, while
+// erotica beside it still brings NSFW.
+const ECCHI_ALONE = [
+  ...VOCABULARY,
+  { system_id: "3", key: "ecchi", label: "輕微色情", description: "", also_carries: [] },
 ];
 
 it("withNsfw adds nsfw beside any other label, and only then", () => {
@@ -113,6 +121,28 @@ it("NSFW is locked while another label is held, with the reason", async () => {
   expect(nsfw).toBeDisabled();
   expect(nsfw).toBeChecked();
   expect(nsfw.closest("label")).toHaveAttribute("title", "Carried with 擦邊肉番");
+});
+
+it("a label whose also_carries is empty is ticked without NSFW", async () => {
+  stubFetch(() => [200, ECCHI_ALONE]);
+  const onChange = vi.fn();
+  render(<ContentLabelPicker value={[]} onChange={onChange} />);
+
+  fireEvent.click(await screen.findByLabelText("輕微色情"));
+  expect(onChange).toHaveBeenLastCalledWith(["ecchi"]);
+  fireEvent.click(screen.getByLabelText("擦邊肉番"));
+  expect(onChange).toHaveBeenLastCalledWith(["erotica", "nsfw"]);
+});
+
+it("NSFW is not locked by a label that does not bring it", async () => {
+  stubFetch(() => [200, ECCHI_ALONE]);
+  const onChange = vi.fn();
+  render(<ContentLabelPicker value={["ecchi", "nsfw"]} onChange={onChange} />);
+
+  const nsfw = await screen.findByLabelText("NSFW");
+  expect(nsfw).not.toBeDisabled();
+  fireEvent.click(nsfw);
+  expect(onChange).toHaveBeenCalledWith(["ecchi"]);
 });
 
 it("NSFW alone can be unticked", async () => {
@@ -221,8 +251,8 @@ it("reports an admin's tick through onEdit and a load through onChange", async (
       : [
           200,
           [
-            { system_id: "1", key: "nsfw", label: "NSFW" },
-            { system_id: "2", key: "ecchi", label: "輕微色情" },
+            { system_id: "1", key: "nsfw", label: "NSFW", also_carries: [] },
+            { system_id: "2", key: "ecchi", label: "輕微色情", also_carries: ["nsfw"] },
           ],
         ],
   );

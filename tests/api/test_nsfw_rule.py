@@ -9,21 +9,28 @@ to enforce; the refusals are checked against a set that genuinely holds
 Requires PostgreSQL. See tests/api/conftest.py.
 """
 
+import dataclasses
 import uuid
 
 import pytest
+from fastapi import HTTPException
 
 from app import models
 from app.services.domain.gated_labels import (
     enforce_gated_label_invariants,
     ensure_entry_label,
+    ensure_franchise_labels,
     ensure_label,
 )
 from app.services.domain.label_rules import (
     NSFW,
     add_missing_nsfw,
+    refuse_nsfw_removal,
     with_required_labels,
 )
+from app.services.domain.label_tags import refuse_nsfw_tag_removal
+from app.services.rbac import labels
+from app.services.rbac.labels import CONTENT_LABELS, LABEL_KEYS
 
 
 def _entry_keys(db, media_id):
@@ -175,3 +182,114 @@ def test_the_pass_is_idempotent(db_session, erotica_without_nsfw):
 
     assert again == {"media": 0, "collection": 0, "franchise": 0, "series": 0}
     assert _entry_keys(db_session, erotica_without_nsfw.system_id) == {"erotica", NSFW}
+
+
+# --- Which labels bring nsfw: read from the code, not assumed ---------------
+#
+# Today every label but nsfw brings it, so a rule that said "any label but
+# nsfw" would pass every test above. These patch one label to bring nothing,
+# so the code has to read `brings_nsfw` to pass, and each pairs it with a
+# label that still brings nsfw in the same call, so a green proves the flag
+# did the deciding.
+
+
+def test_every_label_but_nsfw_brings_it_today():
+    assert {d.key for d in CONTENT_LABELS if d.brings_nsfw} == set(LABEL_KEYS) - {NSFW}
+
+
+@pytest.fixture
+def ecchi_brings_nothing(monkeypatch):
+    monkeypatch.setitem(
+        labels._BY_KEY, "ecchi", dataclasses.replace(labels._BY_KEY["ecchi"], brings_nsfw=False)
+    )
+
+
+@pytest.fixture
+def h_comic_brings_nothing(monkeypatch):
+    monkeypatch.setitem(
+        labels._BY_KEY,
+        "h-comic",
+        dataclasses.replace(labels._BY_KEY["h-comic"], brings_nsfw=False),
+    )
+
+
+def test_a_label_that_does_not_bring_nsfw_is_stored_alone(ecchi_brings_nothing):
+    assert with_required_labels({"ecchi"}) == {"ecchi"}
+    assert with_required_labels({"ecchi", "erotica"}) == {"ecchi", "erotica", NSFW}
+
+
+def test_nsfw_may_go_while_only_a_non_bringer_stays(ecchi_brings_nothing):
+    refuse_nsfw_removal({"ecchi", NSFW}, {"ecchi"})
+    refuse_nsfw_tag_removal({"ecchi", NSFW}, {"ecchi"})
+    with pytest.raises(HTTPException) as refused:
+        refuse_nsfw_removal({"ecchi", "erotica", NSFW}, {"ecchi", "erotica"})
+    assert refused.value.status_code == 422
+    assert "erotica" in refused.value.detail
+    assert "ecchi" not in refused.value.detail
+    with pytest.raises(HTTPException):
+        refuse_nsfw_tag_removal({"ecchi", "erotica", NSFW}, {"ecchi", "erotica"})
+
+
+def test_the_pass_adds_nsfw_only_beside_a_bringer(
+    db_session, ecchi_brings_nothing, erotica_without_nsfw, sample_franchise
+):
+    ecchi = ensure_label(db_session, "ecchi")
+    db_session.add(
+        models.FranchiseContentLabel(
+            franchise_id=sample_franchise.system_id, label_id=ecchi.system_id, position=0
+        )
+    )
+    db_session.flush()
+
+    add_missing_nsfw(db_session)
+
+    assert _franchise_keys(db_session, sample_franchise.system_id) == {"ecchi"}
+    assert _entry_keys(db_session, erotica_without_nsfw.system_id) == {"erotica", NSFW}
+
+
+def test_the_gated_auto_label_brings_nsfw_only_when_the_label_does(
+    db_session, sample_franchise, h_comic_brings_nothing
+):
+    entries = []
+    for name in ("Alone", "Brought"):
+        entry = models.HComic(
+            system_id=uuid.uuid4(), franchise_id=sample_franchise.system_id, h_comic_name_en=name
+        )
+        db_session.add(entry)
+        entries.append(entry)
+    db_session.flush()
+
+    ensure_entry_label(db_session, entries[0].system_id, "h-comic")
+    ensure_entry_label(db_session, entries[1].system_id, "hentai")
+
+    assert _entry_keys(db_session, entries[0].system_id) == {"h-comic"}
+    assert _entry_keys(db_session, entries[1].system_id) == {"hentai", NSFW}
+
+
+def test_a_gated_franchise_brings_nsfw_only_when_its_label_does(
+    db_session, sample_franchise, h_comic_brings_nothing
+):
+    sample_franchise.franchise_type = "H-Comic"
+    db_session.flush()
+    ensure_franchise_labels(db_session, sample_franchise)
+    assert _franchise_keys(db_session, sample_franchise.system_id) == {"h-comic"}
+
+    sample_franchise.franchise_type = "H-Comic, Hentai"
+    db_session.flush()
+    ensure_franchise_labels(db_session, sample_franchise)
+    assert _franchise_keys(db_session, sample_franchise.system_id) == {
+        "h-comic",
+        "hentai",
+        NSFW,
+    }
+
+
+def test_the_reference_reads_also_carries_from_the_code(
+    owner_client, ecchi_brings_nothing
+):
+    response = owner_client.get("/api/content-labels/")
+    assert response.status_code == 200, response.text
+    rows = {row["key"]: row for row in response.json()}
+    assert rows["ecchi"]["also_carries"] == []
+    assert rows["erotica"]["also_carries"] == [NSFW]
+    assert rows[NSFW]["also_carries"] == []

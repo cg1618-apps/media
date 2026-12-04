@@ -1107,8 +1107,8 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        `enforce_gated_label_invariants` (`app/services/domain/gated_labels.py`):
        first `ensure_labels` rewrites every label row's name, description and
        display order to the code's, then `add_missing_nsfw` attaches `nsfw`
-       beside any other label on every entry, collection, franchise and series
-       that lacks it, then every gated type's label is re-attached to every entry of the type and
+       beside every label that brings it (`brings_nsfw`) on every entry,
+       collection, franchise and series that lacks it, then every gated type's label is re-attached to every entry of the type and
        every franchise of its franchise type (`h-comic` on every h-comic and
        every `H-Comic` franchise, `h-game` on every h-game and every `H-Game`
        franchise, `hentai` on every hentai and every `Hentai` franchise). A

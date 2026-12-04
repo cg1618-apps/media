@@ -8,6 +8,9 @@ import {
   hasLabelField,
   joinTags,
   labelsForTags,
+  NSFW_BRINGERS,
+  nsfwBringers,
+  nsfwTagLocked,
   nsfwTagRefusal,
   splitTags,
   tagsForLabels,
@@ -145,8 +148,31 @@ describe("applyTagEdit", () => {
 });
 
 describe("withNsfw", () => {
-  it("adds nsfw to any other label and sorts", () => {
+  it("adds nsfw beside a label that brings it, and sorts", () => {
     expect(withNsfw(["erotica"])).toEqual(["erotica", "nsfw"]);
     expect(withNsfw([])).toEqual([]);
+  });
+
+  it("reads which labels bring nsfw from the list it is given", () => {
+    expect(withNsfw(["ecchi"], ["erotica"])).toEqual(["ecchi"]);
+    expect(withNsfw(["ecchi", "erotica"], ["erotica"])).toEqual(["ecchi", "erotica", "nsfw"]);
+    expect(nsfwTagLocked(["ecchi", "nsfw"], ["erotica"])).toBe(false);
+    expect(nsfwTagLocked(["erotica", "nsfw"], ["erotica"])).toBe(true);
+  });
+});
+
+describe("nsfwBringers", () => {
+  it("names the rows whose also_carries holds nsfw", () => {
+    const rows = [
+      { key: "nsfw", also_carries: [] },
+      { key: "ecchi", also_carries: [] },
+      { key: "erotica", also_carries: ["nsfw"] },
+    ];
+    expect(nsfwBringers(rows)).toEqual(["erotica"]);
+    expect(nsfwBringers(undefined)).toEqual([]);
+  });
+
+  it("the fallback copy names every label but nsfw, as the code does today", () => {
+    expect([...NSFW_BRINGERS].sort()).toEqual(["ecchi", "erotica", "h-comic", "h-game", "hentai"]);
   });
 });

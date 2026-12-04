@@ -710,7 +710,7 @@ columns.
   `/api/me/ratings` with `useFormRatingSaver`),
   `ContentLabelPicker` (one owner-agnostic control for both Add and Modify —
   it takes `owner={{kind, mediaType?, id}}`, `kind` being `entry`,
-  `collection`, `franchise`, `series` or `person`, and reads and writes that owner's
+  `collection`, `franchise` or `series`, and reads and writes that owner's
   label set through the one URL builder, so the two pages cannot drift;
   `GROUP_SCOPE_NOTES` holds each group tier's footnote - an entry's picker
   passes no `scopeNote` and draws none - and `GROUP_HIDES` the
@@ -1427,7 +1427,12 @@ functions `tagsForLabels`, `labelsForTags`, `applyLabelEdit` and
 `applyTagEdit` (which refuses removing NSFW while 輕微色情 or 擦邊肉番 stays).
 `withNsfw` and `NSFW` live here and are re-exported from
 `ContentLabelPicker`, whose `onEdit` prop receives the admin's ticks while
-`onChange` receives loads.
+`onChange` receives loads. Which labels bring nsfw the picker reads from the
+label list it loads (`nsfwBringers` over each row's `also_carries`);
+`NSFW_BRINGERS` is a copy of the code's `brings_nsfw` kept only for what runs
+without that list - the Label-tag sync (`applyLabelEdit`, `applyTagEdit`,
+through `hooks/useLabelTagSync.js`) and the picker's savers, whose set the
+server puts through the same rule anyway.
 
 | File | Purpose |
 |---|---|

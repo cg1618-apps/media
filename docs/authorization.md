@@ -253,16 +253,19 @@ content labels and field groups and nothing else, so there is nowhere
   (`l1a2belcode3`), which deletes it when nothing cites it and otherwise
   stops, naming it. An `access_mode` row whose key is not one of the four is
   deleted outright: `ck_users_mode_keys` means no account can be using one.
-- **Every label but `nsfw` is stored together with `nsfw`** — not implied:
-  `app/services/domain/label_rules.py` is the one place the rule lives, and
-  every write path goes through it. The label PUT adds `nsfw` beside a first
-  other label and answers **422** to a set that drops `nsfw` while another
-  label stays (dropping every label at once is fine); the gated auto-label
-  attaches `nsfw` beside the type's label; and the invariant pass after a
+- **A label that brings `nsfw` is stored together with `nsfw`** — not
+  implied. Each label says in the code whether it brings it (`brings_nsfw` in
+  `app/services/rbac/labels.py`; today `ecchi`, `erotica`, `hentai`, `h-game`
+  and `h-comic` all do), and `app/services/domain/label_rules.py` is the one
+  place the rule is applied; every write path goes through it. The label PUT
+  adds `nsfw` beside a first such label and answers **422** to a set that
+  drops `nsfw` while one stays (dropping every label at once is fine); the
+  gated auto-label attaches `nsfw` beside the type's label when that label
+  brings it; and the invariant pass after a
   Pull and in Calculate (`enforce_gated_label_invariants`) adds it wherever a
   row arrived without it. Revision `n1s2fwrule34` ran the same backfill once.
-  It never hides anything new: `nsfw` is shown from `normal`, and every other
-  label is hidden at or below it. The reference says so per label
+  It never hides anything new: `nsfw` is shown from `normal`, and every label
+  that brings it is hidden at or below it. The reference says so per label
   (`also_carries`).
 - **A label and its Label tag are kept in step on an entry, both
   ways** (`app/services/domain/label_tags.py`). `nsfw`, `ecchi` and
@@ -1841,7 +1844,7 @@ not found."**
 | `GET/POST/PATCH/DELETE /api/users/…` | `role_id` must exist (422), and on create or a role change must be `user` or `super` (422); a new username or password that fails the checks in `security.py` 422; a username taken ignoring case 409; `PATCH` takes `status` `active` / `disabled` and the four `feature_*` switches, 409 for switching one on for an account that is not `user` or `super` |
 | `POST /api/users/{id}/reset-link` | a one-time reset link, returned once; 409 for an account that is not active or is shared. See [authentication.md](authentication.md#reset-links) |
 | `GET /api/content-labels/` | the label reference, read with `admin.authz` **or** `manage.catalog` — see [api.md](api.md#apicontent-labels). No route creates, renames or deletes a label |
-| `GET/PUT /api/content-labels/entry/{media_type}/{entry_id}` | list / replace an entry's label keys; `nsfw` is added beside any other label. 400 unknown type, 404 entry, 422 unknown label, 422 a set dropping `nsfw` while another label stays, 422 a set without the required label on a gated entry (`h-comic` on an h-comic, `h-game` on an h-game, `hentai` on a hentai) |
+| `GET/PUT /api/content-labels/entry/{media_type}/{entry_id}` | list / replace an entry's label keys; `nsfw` is added beside a label that brings it. 400 unknown type, 404 entry, 422 unknown label, 422 a set dropping `nsfw` while a label that brings it stays, 422 a set without the required label on a gated entry (`h-comic` on an h-comic, `h-game` on an h-game, `hentai` on a hentai) |
 | `GET/PUT /api/content-labels/collection/{collection_id}` | the same for a collection, `nsfw` rule included; 404 a missing or hidden collection. No gated-type rule: a collection has no type |
 | `GET/PUT /api/content-labels/franchise/{franchise_id}` | the same for a franchise, `nsfw` rule included; 422 a set without the required label on a franchise whose type includes `H-Comic` / `H-Game` / `Hentai` |
 | `GET/PUT /api/content-labels/series/{series_id}` | the same for a series, `nsfw` rule included; 404 a missing or hidden series. No gated-type rule |

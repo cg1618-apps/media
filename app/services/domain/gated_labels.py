@@ -127,10 +127,11 @@ def ensure_labels(db: Session) -> None:
 
 def ensure_entry_label(db: Session, media_id, key: str) -> None:
     """Attach label `key` to one entry unless it already carries it - and,
-    for any label but nsfw, nsfw with it (label_rules)."""
+    for a label that brings nsfw, nsfw with it (label_rules)."""
     from app.services.domain.label_rules import NSFW
+    from app.services.rbac.labels import brings_nsfw
 
-    if key != NSFW:
+    if brings_nsfw(key):
         ensure_entry_label(db, media_id, NSFW)
     label = ensure_label(db, key)
     exists = (
@@ -155,9 +156,10 @@ def ensure_franchise_labels(db: Session, franchise) -> None:
     if franchise is None:
         return
     from app.services.domain.label_rules import NSFW
+    from app.services.rbac.labels import brings_nsfw
 
     keys = franchise_label_keys(franchise)
-    for key in ([NSFW] if keys else []) + keys:
+    for key in ([NSFW] if any(brings_nsfw(k) for k in keys) else []) + keys:
         label = ensure_label(db, key)
         exists = (
             db.query(models.FranchiseContentLabel.system_id)

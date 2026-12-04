@@ -8,15 +8,32 @@
 // same on every write, so a form kept in step here saves what it shows
 // whichever of its two writes runs last.
 //
-// The nsfw rule runs through both sides, as ContentLabelPicker draws it:
-// every other label is held with nsfw, so adding 輕微色情 also adds NSFW, and
-// removing the NSFW tag while 輕微色情 or 擦邊肉番 stays is refused - the
+// The nsfw rule runs through both sides, as ContentLabelPicker draws it: a
+// label that brings nsfw is held with it, so adding 輕微色情 also adds NSFW,
+// and removing the NSFW tag while 輕微色情 or 擦邊肉番 stays is refused - the
 // server answers that write 422.
 //
 // Groups and the gated types have no Label field; nothing here touches them.
 
-// Every other label is stored with nsfw (app/services/domain/label_rules.py).
+// The label a label that brings nsfw is stored with
+// (app/services/domain/label_rules.py).
 export const NSFW = "nsfw";
+
+// Which labels bring nsfw. Each label says so in the code (`brings_nsfw` in
+// app/services/rbac/labels.py), and the server publishes it as `also_carries`
+// on GET /api/content-labels/ - which is where ContentLabelPicker reads it
+// (nsfwBringers). This copy is only for the code that runs without that
+// list: the Label-tag sync (applyLabelEdit / applyTagEdit, called by
+// hooks/useLabelTagSync.js) and the savers in ContentLabelPicker.jsx, whose
+// set the server puts through the same rule anyway.
+export const NSFW_BRINGERS = Object.freeze(["ecchi", "erotica", "hentai", "h-game", "h-comic"]);
+
+// The keys of the label rows (GET /api/content-labels/) that carry nsfw.
+export function nsfwBringers(rows) {
+  return (rows || [])
+    .filter((row) => (row.also_carries || []).includes(NSFW))
+    .map((row) => row.key);
+}
 
 // The form key and category of the Label field (lib/genreLabelFields.js).
 export const LABEL_FIELD = "label";
@@ -53,11 +70,11 @@ export function hasLabelField(mediaType) {
   return LABEL_FIELD_TYPES.includes(mediaType);
 }
 
-// `keys` plus nsfw when any other label is among them - the server's
+// `keys` plus nsfw when a label that brings it is among them - the server's
 // with_required_labels, so what the form shows is what the save stores.
-export function withNsfw(keys) {
+export function withNsfw(keys, bringers = NSFW_BRINGERS) {
   const out = new Set(keys || []);
-  if ([...out].some((key) => key !== NSFW)) out.add(NSFW);
+  if ([...out].some((key) => bringers.includes(key))) out.add(NSFW);
   return [...out].sort();
 }
 
@@ -99,9 +116,9 @@ export function labelsForTags(labelKeys, tags) {
   return [...new Set([...kept, ...implied])].sort();
 }
 
-// Whether the NSFW tag is locked: some other label is held, so nsfw is too.
-export function nsfwTagLocked(labelKeys) {
-  return (labelKeys || []).some((k) => k !== NSFW);
+// Whether the NSFW tag is locked: a label that brings nsfw is held.
+export function nsfwTagLocked(labelKeys, bringers = NSFW_BRINGERS) {
+  return (labelKeys || []).some((k) => bringers.includes(k));
 }
 
 // The admin ticked or unticked a label: the labels (nsfw rule applied) and
@@ -113,8 +130,8 @@ export function applyLabelEdit(tags, labelKeys) {
 
 // The admin changed the Label field from `prevTags` to `nextTags` while
 // `labelKeys` were held: the labels and tags to keep. Taking NSFW off while
-// another label stays is refused, as the picker refuses unticking it - the
-// result is then `prevTags` (brought in step with the labels) and
+// a label that brings it stays is refused, as the picker refuses unticking
+// it - the result is then `prevTags` (brought in step with the labels) and
 // `refused: true`.
 export function applyTagEdit(labelKeys, prevTags, nextTags) {
   const current = labelKeys || [];
@@ -137,7 +154,7 @@ export function applyTagEdit(labelKeys, prevTags, nextTags) {
 // What a refused NSFW removal says, naming the tags that hold it.
 export function nsfwTagRefusal(labelKeys) {
   const named = (labelKeys || [])
-    .filter((k) => k !== NSFW)
+    .filter((k) => NSFW_BRINGERS.includes(k))
     .map((k) => TAG_FOR_LABEL[k] || k);
   return `"${TAG_FOR_LABEL[NSFW]}" is carried with ${named.join(", ")} - remove ${named.length > 1 ? "those" : "that"} first.`;
 }

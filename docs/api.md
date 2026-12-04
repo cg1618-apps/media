@@ -3323,7 +3323,7 @@ along with the rest of the record.
 
 | Method | Path | Gate | Body / notes |
 |---|---|---|---|
-| GET | `/api/content-labels/` | either | The label reference: every label row as `ContentLabelResponse`, ordered by `sort_order` — `system_id`, `key`, `label`, `description`, `sort_order`; `lowest_mode`, the lowest mode that shows it; `modes`, the keys of every mode that shows it, narrowest first; `also_carries`, `["nsfw"]` for every label but `nsfw` and `[]` for `nsfw`; `entry_count`, `collection_count`, `franchise_count` and `series_count`, how many entries, collections, franchises and series carry it directly (a group's label is not counted again on what it cascades to). `modes` and `also_carries` are generated from the code, not stored. A row the code does not name has `lowest_mode: null` and `modes: ["unrestricted"]`. 401 for a session holding neither gate. |
+| GET | `/api/content-labels/` | either | The label reference: every label row as `ContentLabelResponse`, ordered by `sort_order` — `system_id`, `key`, `label`, `description`, `sort_order`; `lowest_mode`, the lowest mode that shows it; `modes`, the keys of every mode that shows it, narrowest first; `also_carries`, `["nsfw"]` for a label that brings `nsfw` (`brings_nsfw` in `app/services/rbac/labels.py`: today every label but `nsfw`) and `[]` otherwise; `entry_count`, `collection_count`, `franchise_count` and `series_count`, how many entries, collections, franchises and series carry it directly (a group's label is not counted again on what it cascades to). `modes` and `also_carries` are generated from the code, not stored. A row the code does not name has `lowest_mode: null` and `modes: ["unrestricted"]`. 401 for a session holding neither gate. |
 | GET | `/api/content-labels/entry/{media_type}/{entry_id}` | `manage.catalog` | The label keys this entry carries. |
 | PUT | `/api/content-labels/entry/{media_type}/{entry_id}` | `manage.catalog` | `{"label_keys": [...]}` — replaces the set. 400 on an unknown media type, 404 on a missing **or hidden** entry, 422 on an unknown label, 422 on a gated entry whose new set lacks its required label - `h-comic` on an h-comic, `h-game` on an h-game (checked before anything is deleted). |
 | GET | `/api/content-labels/collection/{collection_id}` | `manage.catalog` | The label keys this collection carries — its own, sorted. 404 "Collection not found." on a missing or hidden collection. |
@@ -3337,10 +3337,11 @@ Every assignment surface binds to the read: a thing the caller's active mode
 cannot see answers 404, so a narrowed editor cannot clear the label that is
 hiding it.
 
-**Every label but `nsfw` is stored with `nsfw`.** A PUT of an entry's or a
-group's labels adds `nsfw` beside any other label, and answers **422**
-when it would drop `nsfw` while another label stays; dropping every label at
-once is allowed. `also_carries` on the reference states the same rule per
+**A label that brings `nsfw` is stored with `nsfw`.** Each label says in the
+code whether it brings it (`brings_nsfw`); today every label but `nsfw`
+does. A PUT of an entry's or a group's labels adds `nsfw` beside such a
+label, and answers **422** when it would drop `nsfw` while one stays;
+dropping every label at once is allowed. `also_carries` on the reference states the same rule per
 label.
 
 ### What gating touches
