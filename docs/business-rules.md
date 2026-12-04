@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -95,6 +95,26 @@ season mapping (`calculate_seasonal_from_month` in utils.py):
 have `airing_type == "TV"`. (`sync_seasonal_counts`, section 6, counts ONA /
 Movie / Special too — an ONA with a month but no season is never given one here
 and therefore is counted in no season.)
+
+### An anime's season year
+
+`release_season` holds no year, so wherever a season is named with one
+(`WIN 2027`) the year is derived from `release_date_jp` by `anime_season_year`
+(`app/services/domain/seasonal.py`; mirrored by `animeSeasonYear` in
+`frontend/src/lib/releaseDate.js`):
+
+- the year of `release_date_jp`, and
+- **the next year when `release_season` is `WIN` and the date is in December.**
+  A winter anime that starts airing in December belongs to the winter that
+  follows: `WIN` dated `2026-12-05` is `WIN 2027`, the same as `WIN` dated
+  `2027-01-15`.
+
+Any other season dated December keeps its own year (`FAL` dated `2026-12-05`
+is `FAL 2026`). The month → season mapping above is unchanged: a December
+date derives `FAL`, so only a `WIN` set by Tenrai or by hand moves a year.
+The rule applies to every anime season with a year: the Seasonal buckets
+(section 6), `?airing_season=`, the catalogue season counts, and the frontend's
+detail page, library search, Coming Next, Future releases and Plan pages.
 
 ---
 
@@ -1239,9 +1259,10 @@ would point at a bucket that never matches.)
 **A seasonal row is per user.** The primary key is
 `(user_id, seasonal)`, the rating is that user's, and so are the four counters.
 
-`create_missing_seasonal` scans anime for distinct `(release_season, first 4
-chars of release_date_jp)` pairs - the season is the Japanese airing's, never
-the Taiwanese one - where both are non-null and inserts a `Seasonal`
+`create_missing_seasonal` scans anime for distinct `(release_season, season
+year)` pairs - the season year is [`anime_season_year`](#an-animes-season-year)
+of `release_date_jp`, the Japanese airing's, never the Taiwanese one - where
+both are non-null and inserts a `Seasonal`
 row for **every user** and every key that does not already exist - the seasons
 are a catalogue fact, the row is a per-user one, so it is the cross product
 that has to exist. A user with nothing in that season gets a row of zeroes.

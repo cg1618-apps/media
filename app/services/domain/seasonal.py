@@ -1,8 +1,9 @@
 """Seasonal record creation and count syncing."""
 
 import logging
+from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import Integer, String, and_, case, cast, func
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -19,6 +20,44 @@ from app.utils.constants import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def anime_season_year(release_season: Optional[str], release_date_jp) -> Optional[int]:
+    """
+    The year an anime's release season belongs to: the year of
+    `release_date_jp`, except that a `WIN` anime dated December belongs to the
+    next year's winter - it is a winter anime that started airing early.
+    `release_season` holds no year, so this is the only place the pair is
+    joined. None when the JP date has no year.
+    """
+    text = str(release_date_jp or "")
+    if len(text) < 4 or not text[:4].isdigit():
+        return None
+    year = int(text[:4])
+    if release_season == "WIN" and text[5:7] == "12":
+        return year + 1
+    return year
+
+
+def anime_season_label(release_season: Optional[str], release_date_jp) -> Optional[str]:
+    """`"WIN 2027"` for a WIN anime dated 2026-12; None when either half is missing."""
+    year = anime_season_year(release_season, release_date_jp)
+    if not release_season or year is None:
+        return None
+    return f"{release_season} {year}"
+
+
+def anime_season_year_expr():
+    """`anime_season_year` as SQL over the anime table: the season year as text."""
+    jp_year = func.substr(Anime.release_date_jp, 1, 4)
+    december_winter = and_(
+        Anime.release_season == "WIN",
+        func.substr(Anime.release_date_jp, 6, 2) == "12",
+    )
+    return case(
+        (december_winter, cast(cast(jp_year, Integer) + 1, String)),
+        else_=jp_year,
+    )
 
 
 # Watch When Released is the film types' spelling of Watch When Airs. Only
@@ -49,11 +88,11 @@ def create_missing_seasonal(db: Session) -> None:
     Ensure every user has a row for every season the catalogue mentions.
 
     The seasons are a CATALOGUE fact - they come from anime.release_season and
-    the year prefix of anime.release_date_jp - but a seasonal row is a PER-USER
+    its season year (`anime_season_year`) - but a seasonal row is a PER-USER
     fact, so it is the cross product that has to exist. A user with nothing in
     that season gets a row of zeroes, which is what the Seasonal page shows.
     """
-    year_expr = func.substr(Anime.release_date_jp, 1, 4)
+    year_expr = anime_season_year_expr()
     unique_combinations = (
         db.query(Anime.release_season, year_expr)
         .filter(Anime.release_season.isnot(None), Anime.release_date_jp.isnot(None))
@@ -131,7 +170,8 @@ def sync_seasonal_counts(db: Session) -> None:
     )
 
     for user_id, status, release_season, release_date_jp in rows:
-        s = seasonal_map.get((user_id, f"{release_season} {str(release_date_jp)[:4]}"))
+        label = anime_season_label(release_season, release_date_jp)
+        s = seasonal_map.get((user_id, label))
         if not s:
             continue
         if status in COMPLETED_WATCH_STATUSES:

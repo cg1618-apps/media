@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -246,7 +246,7 @@ library's Relation filter reads it.
 
 | Method   | Path           | Auth   | Description                                                                                                    |
 | -------- | -------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List anime. Optional params: `franchise_id`, `series_id`, `search_query`, `airing_season` (e.g. `"WIN 2026"`), `limit`, `offset`. |
+| `GET`    | `/`            | Public | List anime. Optional params: `franchise_id`, `series_id`, `search_query`, `airing_season` (e.g. `"WIN 2026"`; a `WIN` anime dated December matches the next year), `limit`, `offset`. |
 | `GET`    | `/search-mal`  | `manage.catalog` | `?q=` (required), `limit` (1-50, default 10). Searches MAL anime of every type. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL anime record — see [MAL prefill](#mal-prefill). 404 for an id MAL does not have, 502 when Tenrai fails. Read-only. |
 | `GET`    | `/{entry_id}` | Public | Get a single anime entry by UUID.                                                                              |
@@ -1324,7 +1324,7 @@ leaves `sort_index` ascending in the order the page draws.
 | Method  | Path              | Auth   | Description                                                                                         |
 | ------- | ----------------- | ------ | --------------------------------------------------------------------------------------------------- |
 | `GET`   | `/current-season` | Public | Returns `{current_season}` from `system_configs` (null when unset). The calendar, not anybody's data, so it answers every viewer. |
-| `GET`   | `/catalogue`      | Public | `SeasonCount[]` — `{season, entry_count}` for every season the viewer's visible anime aired in, newest first. A season is `release_season` plus the year of `release_date_jp`, the pair `?airing_season=` filters on. Narrowed to the viewer's media types and mode. |
+| `GET`   | `/catalogue`      | Public | `SeasonCount[]` — `{season, entry_count}` for every season the viewer's visible anime aired in, newest first. A season is `release_season` plus its season year - the year of `release_date_jp`, the next one for a `WIN` dated December (`business-rules.md`, "An anime's season year") - the pair `?airing_season=` filters on. Narrowed to the viewer's media types and mode. |
 | `GET`   | `/`               | `self.list` | List the CALLER'S OWN seasonal records, ordered by `seasonal` descending.                           |
 | `GET`   | `/{seasonal_id}`  | `self.list` | Get the caller's own record for one season (e.g. `"WIN 2026"`). `404` when they have none.          |
 | `PATCH` | `/{seasonal_id}`  | `self.list` | Update `my_rating` on the caller's own row. Any real account, not just an admin - the rating is theirs. Body: `SeasonalUpdate`. |

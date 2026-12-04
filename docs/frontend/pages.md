@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -527,8 +527,9 @@ type's `airing_status` of `Not Yet Aired`, a movie's or an anime movie's
 no status falls back to its primary release date lying after today, a date
 missing its day or month counting from the first of that period.
 
-An entry's season is its `release_season` plus the year of its `release_date_jp`
-for anime, and for every other type the calendar quarter of its primary
+An entry's season is its `release_season` plus the season year of its
+`release_date_jp` for anime (`animeSeasonYear`: the next year for a `WIN` dated
+December), and for every other type the calendar quarter of its primary
 release date (`primaryReleaseValue` in `lib/releaseDate.js`, mirroring
 `RELEASE_PRIORITY`: anime and anime movies prefer the Japanese date, movies
 the Taiwan one). A date with only a year has no season, so that entry is left out.

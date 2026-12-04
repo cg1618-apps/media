@@ -16,6 +16,7 @@
 // passed simply drops off.
 import { useState, useCallback, useMemo } from "react";
 import {
+  animeSeasonYear,
   earliestUpcomingReleaseDate,
   isUpcomingReleaseDate,
   primaryReleaseValue,
@@ -55,11 +56,12 @@ const WATCHING_PRIORITY = {
 const EXPECTATION_PRIORITY = { Highest: 0, High: 1, Medium: 2, Low: 3 };
 
 function getGroupKey(anime) {
-  // The season names the JP broadcast, so only the JP year pairs with it.
+  // The season names the JP broadcast, so only the JP date's season year
+  // pairs with it (a December WIN is next year's).
   const jpYear = releaseYear(anime.release_date_jp) || null;
   const season = anime.release_season;
   if (jpYear && season && SEASON_ORDER[season] !== undefined)
-    return `S_${jpYear}_${SEASON_ORDER[season]}`;
+    return `S_${animeSeasonYear(season, anime.release_date_jp)}_${SEASON_ORDER[season]}`;
   const year = jpYear || releaseYear(anime.release_date_tw) || null;
   if (year) return `Y_${year}`;
   return "Z_TBD";

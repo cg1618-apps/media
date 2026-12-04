@@ -13,7 +13,7 @@ import {
 import LazyImage from "../../../components/ui/LazyImage";
 import { BAHAMUT_VALUE } from "../../../lib/formatters";
 import { sourceIconUrl } from "../../../lib/sourceIcons";
-import { releaseScore, releaseYear } from "../../../lib/releaseDate";
+import { animeSeasonYear, releaseScore } from "../../../lib/releaseDate";
 import {
   getBahaRow,
   getDisplayName,
@@ -55,8 +55,9 @@ const ANIME_LIBRARY_CONFIG = {
     const fullSeason = item.release_season
       ? SEASON_MAP[item.release_season.toUpperCase()] ?? ""
       : "";
-    // The season names the JP broadcast, so its year is the JP date's.
-    const year = releaseYear(item.release_date_jp) || "";
+    // The season names the JP broadcast, so its year is the JP date's season
+    // year (a December WIN is next year's).
+    const year = animeSeasonYear(item.release_season, item.release_date_jp) || "";
     const seasonYear =
       item.release_season && year ? `${item.release_season}${year}` : "";
     const fullSeasonYear = fullSeason && year ? `${fullSeason}${year}` : "";

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  animeSeasonYear,
   earliestUpcomingReleaseDate,
   isUpcomingReleaseDate,
   isValidReleaseDate,
@@ -102,5 +103,27 @@ describe("earliestUpcomingReleaseDate", () => {
 describe("todayIso", () => {
   it("formats the local calendar date", () => {
     expect(todayIso(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
+  });
+});
+
+describe("animeSeasonYear", () => {
+  it("is the JP date's year", () => {
+    expect(animeSeasonYear("WIN", "2027-01-15")).toBe(2027);
+    expect(animeSeasonYear("SPR", "2026-04")).toBe(2026);
+    expect(animeSeasonYear("WIN", "2026")).toBe(2026);
+  });
+
+  it("is next year for a WIN anime dated December", () => {
+    expect(animeSeasonYear("WIN", "2026-12-05")).toBe(2027);
+    expect(animeSeasonYear("WIN", "2026-12")).toBe(2027);
+  });
+
+  it("stays this year for any other season dated December", () => {
+    expect(animeSeasonYear("FAL", "2026-12-05")).toBe(2026);
+  });
+
+  it("is 0 without a JP date", () => {
+    expect(animeSeasonYear("WIN", null)).toBe(0);
+    expect(animeSeasonYear("WIN", "")).toBe(0);
   });
 });

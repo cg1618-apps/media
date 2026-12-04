@@ -34,6 +34,17 @@ export function releaseYear(value) {
   return parseInt(String(value).slice(0, 4), 10) || 0;
 }
 
+// The year an anime's release season belongs to: the year of its JP date,
+// except that a WIN anime dated December is next year's winter - it started
+// airing early. 0 when the JP date has no year. Mirrors anime_season_year in
+// app/services/domain/seasonal.py.
+export function animeSeasonYear(releaseSeason, releaseDateJp) {
+  const year = releaseYear(releaseDateJp);
+  if (!year) return 0;
+  const isDecember = String(releaseDateJp).slice(5, 7) === "12";
+  return releaseSeason === "WIN" && isDecember ? year + 1 : year;
+}
+
 // Which release columns represent an entry, most preferred first. Mirrors
 // RELEASE_PRIORITY; keyed by the hyphenated media-type slug, as there.
 export const RELEASE_PRIORITY = {

@@ -129,3 +129,28 @@ def test_sync_is_idempotent(db, one_season):
     db.refresh(one_season)
     assert one_season.entry_completed == 1
     assert one_season.entry_watching == 1
+
+
+def test_a_december_winter_anime_counts_in_next_years_winter(
+    db, owner_client, owner_user, sample_franchise
+):
+    next_winter = models.Seasonal(user_id=owner_user.id, seasonal="WIN 2027")
+    this_winter = models.Seasonal(user_id=owner_user.id, seasonal="WIN 2026")
+    db.add_all([next_winter, this_winter])
+    db.flush()
+    entry = models.Anime(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        anime_name_en="December Premiere",
+        airing_type="TV",
+        release_season="WIN",
+        release_date_jp="2026-12-20",
+    )
+    db.add(entry)
+    db.flush()
+    _list_row(db, owner_user, entry.system_id, "Completed")
+
+    sync_seasonal_counts(db)
+
+    assert next_winter.entry_completed == 1
+    assert this_winter.entry_completed == 0

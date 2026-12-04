@@ -19,6 +19,15 @@ describe("getReleaseFallback", () => {
     );
   });
 
+  it("shows a WIN anime dated December as next year's winter", () => {
+    expect(
+      getReleaseFallback({ release_season: "WIN", release_date_jp: "2026-12-05" }),
+    ).toBe("WIN 2027");
+    expect(
+      getReleaseFallback({ release_season: "WIN", release_date_jp: "2027-01-15" }),
+    ).toBe("WIN 2027");
+  });
+
   it("shows a year-only date as the year", () => {
     expect(getReleaseFallback({ release_date_jp: "2024" })).toBe("2024");
   });

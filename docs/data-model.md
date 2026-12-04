@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -362,7 +362,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `anilist_rating` | Integer | yes | | AniList `averageScore`, keyed on `mal_id`. From AniList - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank. Null is common - not every scored title has one |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
-| `release_season` | String | yes | | e.g. `WIN 2024` (RELEASE_SEASONS) - drives `seasonal`, with the year of `release_date_jp` |
+| `release_season` | String | yes | | `WIN`, `SPR`, `SUM` or `FAL` (RELEASE_SEASONS); no year - drives `seasonal`, with the year of `release_date_jp` - the next year for a `WIN` dated December (`business-rules.md`, "An anime's season year") |
 | `release_date_jp` | String | yes | | Japanese airing; preferred (RELEASE_PRIORITY) and the one the season is read from |
 | `release_date_tw` | String | yes | | Taiwanese airing. Fill writes MAL's date here too, except on an entry typed `Movie` |
 | `broadcast_day` | String | yes | | WEEKDAYS |
