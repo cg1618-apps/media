@@ -542,14 +542,23 @@ columns.
   float; only manga's page of a volume (`vol_fin_page`) does not. The saved
   value is shown through `formatProgress`.
   `onCommit` is called at most once per edit, never with the value already
-  saved. The number's meaning stays with the caller: an emptied box parses to
-  0, and `onCommit` is the same handler the stepper's clamping lives in, so
-  over the total is refused there and a negative raised to 0 there; a refused
-  commit just shows the saved value again. The − / + buttons beside it call
+  saved. An emptied box parses to 0. `limit` (`{field, total, totalLabel}`)
+  refuses a value below 0 or above `total` before `onCommit`, with an error
+  toast in the server's words - "Episodes watched (13) is above the episode
+  total (12).", "Episodes watched cannot be below 0." (`countRefusal`,
+  `lib/progressLimit.js`); `EpisodeStepper`, `BookTrackerBlock` and the
+  manga and h-comic counters pass it. The dashboard cards leave it out: their
+  own handlers refuse the same values with the same toast, and
+  `BookTrackerBlock` and `BookDashboardCard` refuse a typed arc number more
+  than one past the arc rows ("Arcs read (3) is above the number of arc rows
+  (2)."). A refused commit just shows the saved value again. The − / + buttons beside it call
   their handler directly and save at once, with the value `stepUp` /
   `stepDown` (`lib/progressStep.js`) give: the next integer in that
   direction, stopping at 0 and at the total. Add and Modify forms do not use
-  it: their fields save with the form.
+  it: their fields save with the form, and the save is refused by
+  `formCountProblem` (`lib/progressLimit.js`) - a negative count, a book unit's
+  negative chapter count, or progress above the total the form displays - as
+  a warning toast before anything is sent.
   `GameDashboardCard` is a fourth dashboard card rather than a third arm
   inside `DashboardCard`: that file's `isReading` ternaries serve the
   watch/read pair, and a game's bar is read-only playtime against

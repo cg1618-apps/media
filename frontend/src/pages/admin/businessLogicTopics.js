@@ -81,9 +81,10 @@ const CALCULATE_ALL = {
       summary:
         "For every franchise with anime, works out how many episodes the earlier seasons add up to (\"previous episodes\"), so a later season can show running episode numbers.",
       points: [
-        "Only TV and ONA anime with a season part and no special marker take part. They are grouped by series — entries with no series form their own group — and ordered by season.",
-        "Season 1 (or Season 1 Part 1) gets 0. Each later season gets the previous season's count plus that season's episode total.",
-        "The chain stops at the first gap — a previous season with no episode total, or no count of its own — rather than guessing.",
+        "Only TV and ONA anime with a season part and no special marker take part. They are grouped by series — entries with no series form their own group — and ordered by season, then part (\"Cour 2\" counts as Part 2).",
+        "The Season 1 Part 1 entry gets 0, however it is written: \"Season 1\", \"Season 1 Part 1\", \"Part 1\", \"Cour 1\" or no number. Each later one gets the previous entry's count plus that entry's episode total.",
+        "The chain stops at the first gap — a previous entry with no episode total, an episode total of 0, or no count of its own — rather than guessing.",
+        "A group with two entries of the same season and part cannot be ordered, so it is skipped, as the sequel seed skips it.",
         "Only empty values are filled; a count already there is kept.",
       ],
     },
@@ -123,10 +124,10 @@ const CALCULATE_ALL = {
           summary: "Each refreshes the option scopes and nothing else.",
         },
         {
-          title: "Book: totals from the arcs",
+          title: "Book: the reader's arc position",
           fn: "run_sync_book",
           summary:
-            "Refreshes the option scopes, then recomputes each book's arc and chapter totals from its arc rows (a volume-only book has them cleared), and the owner's own arc and chapter progress on their list row. A list row is never created for a book nobody has touched.",
+            "Refreshes the option scopes, clears a volume-only book's arc and chapter totals, and recomputes the owner's own arc and chapter progress on their list row from the arc rows. The totals themselves are never worked out from the arc rows. A list row is never created for a book nobody has touched.",
         },
         {
           title: "Comic",
@@ -179,6 +180,18 @@ const CALCULATE_ALL = {
       fn: "bulk_check_cover_image",
       summary:
         "Runs the cover check — covers recorded on an entry but missing on disk, and files no entry uses. Inside Calculate All its result is thrown away, so it changes nothing; the Check & Download Covers button on the Control Center is where that report is read and acted on.",
+    },
+    {
+      title: "Progress above total",
+      fn: "find_progress_above_total",
+      summary:
+        "Counts every account's list rows above the total they display, by the rule an edit is refused by. Report only: nothing is changed, and the Progress Above Total button on the Control Center lists them.",
+    },
+    {
+      title: "Book totals and unit rows",
+      fn: "find_book_totals_over",
+      summary:
+        "Counts the books with more arc rows than their arc total, or whose arcs' chapter counts add up to more than their chapter total. Fewer rows than the total is not counted. Report only: the Book Totals and Unit Rows button on the Control Center lists them.",
     },
     {
       title: "Log the run",

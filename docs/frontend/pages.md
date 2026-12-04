@@ -562,7 +562,11 @@ Progress reverted.":
 | `handleBookProgressChange` | any of `{ vol_fin | ch_fin | arc_fin }` (the card picks by `progress_display`: `vol_tw`, `vol_original`, `arc_ch`, `ch`) |
 | `handleComicProgressChange` | `{ issue_fin }` |
 
-Cards cap at the total and toast "Cannot exceed total episodes/volumes/…".
+A typed count below 0 or above the total the card displays is refused before
+anything is sent, with an error toast in the server's words: "Episodes
+watched (13) is above the episode total (12).", "Volumes read (15) is above
+the TW volume total (12).", "Issues read cannot be below 0."
+(`countRefusal`, `lib/progressLimit.js`).
 
 ### Search — `/search`
 

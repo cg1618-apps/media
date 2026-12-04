@@ -57,6 +57,8 @@ describe("BusinessLogic", () => {
       "run_seed_sequel_relations",
       "run_sync",
       "bulk_check_cover_image",
+      "find_progress_above_total",
+      "find_book_totals_over",
       "log_data_control",
     ]);
     // run_sync's own order, ending on the cast sync and the CN display names.
@@ -80,6 +82,6 @@ describe("BusinessLogic", () => {
     expect(screen.getByRole("heading", { name: "Business Logic" })).toBeInTheDocument();
     expect(within(screen.getByTestId("step-4.9")).getByText("Sync cast and characters")).toBeInTheDocument();
     expect(screen.getByText("How the original seiyuu are chosen")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-6")).getByText("Log the run")).toBeInTheDocument();
+    expect(within(screen.getByTestId("step-8")).getByText("Log the run")).toBeInTheDocument();
   });
 });

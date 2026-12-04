@@ -237,6 +237,11 @@ describe("h-comic payloads", () => {
     });
   });
 
+  it("keeps a fractional chapters behind", () => {
+    const body = hComicFieldsPayload({ region: "KR", h_comic_name_en: "T", ch_behind: "2.5" });
+    expect(body.ch_behind).toBe(2.5);
+  });
+
   it("builds the entry body without the group order the detail page owns", () => {
     const body = hComicFieldsPayload({
       region: "KR",

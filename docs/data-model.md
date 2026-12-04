@@ -550,8 +550,8 @@ names live in `book_unit` rows, one per unit.
 | `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES (未出 / 連載中 / 連載中 (不穩定) / 連載中 (有生之年) / 停更 / 可能更多 / 完結 / 腰斬), shared with manga |
 | `vol_total_original` | Float | yes | | Volumes in the original run (JP/KR). Not derived - `book_unit` volume rows are optional enrichment and never feed this column (Decision B, see business-rules.md) |
 | `vol_total_tw` | Float | yes | | Volumes published in Taiwan. Same rule: never derived from `book_unit` rows |
-| `arc_total` | Float | yes | | **Derived**: count of the book's `book_unit` rows with `unit_kind = 'arc'`, recomputed on every create/update/patch (`derive_book_catalog`, called unconditionally by the router). Still a stored column - null on a book with no arc rows, and null on every volume-only type (see below) |
-| `ch_total` | Float | yes | | **Derived**: sum of `ch_count` over the book's arc rows; null on every volume-only type |
+| `arc_total` | Float | yes | | Arcs in the work. Typed or filled from an external source, never derived from the `book_unit` arc rows (a book's unit information is often incomplete); null on every volume-only type (see below) |
+| `ch_total` | Float | yes | | Chapters in the work. Same rule: never the sum of the arc rows' `ch_count`; null on every volume-only type |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
 | `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
@@ -600,10 +600,10 @@ Written through `POST`/`PUT`/`PATCH /api/book` via the `units` payload key
 reconciled by `write_book_units` (rows with a `system_id` are updated, rows
 without are inserted, rows the payload omits are deleted; a unit's two
 release dates are written from the payload, its cover is not). Every
-create/update/patch write runs `derive_book_catalog`, which recomputes
-`arc_total`/`ch_total` from the arc rows, and `derive_book_list`, which
-recomputes a reader's `ch_fin` and normalises their `arc_fin`/`ch_fin_in_arc` -
-see business-rules.md.
+create/update/patch write runs `derive_book_catalog`, which clears a
+volume-only type's chapter and arc totals and otherwise leaves every total as
+typed, and `derive_book_list`, which recomputes a reader's `ch_fin` and
+normalises their `arc_fin`/`ch_fin_in_arc` - see business-rules.md.
 
 Both read `type` first. On a **volume-only type** - one
 whose only allowed `unit_kind` is `volume`, i.e. `輕小說` and `小說`
@@ -868,7 +868,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `serialization_status` | String | yes | | Both. H_COMIC_SERIALIZATION_STATUSES - comic's list with `未出` in front |
 | `page_total` | Float | yes | | **JP.** |
 | `ch_total` | Float | yes | | **KR.** |
-| `ch_behind` | Integer | yes | | **KR.** Chapters behind the official source; hand-set, never derived |
+| `ch_behind` | Float | yes | | **KR.** Chapters behind the official source; hand-set, never derived; takes a fraction |
 | `release_date` / `end_date` | String | yes | | Truncated ISO-8601, CHECKs `ck_h_comic_release_date_iso` / `ck_h_comic_end_date_iso` |
 | `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by the single-entry Replace and every pipeline (`apply_extract_mal_id_manga_book`), not by a save; the key Tenrai is fetched on |
 | `mal_link` | String | yes | | Both. The MyAnimeList manga URL, typed by hand |
@@ -2263,7 +2263,7 @@ that is how a split run (A ep 1-10 → B → A ep 11-12) is expressed.
 | `position` | Float | yes | | Float so a step can be slotted between two others |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group). `media_type` and `entry_id` are still served by the API, derived from this |
 | `section_id` | UUID | yes | | FK `order_section` ON DELETE **SET NULL** - deleting a part leaves its steps unsectioned |
-| `ep_start` / `ep_end` | Integer | yes | | Both NULL = the whole entry. Unit depends on type (Ep / Ch / issue #) - see [entry-types.md](entry-types.md) |
+| `ep_start` / `ep_end` | Float | yes | | Both NULL = the whole entry; each takes a fraction (Ep 12.5). Unit depends on type (Ep / Ch / issue #) - see [entry-types.md](entry-types.md) |
 | `importance` | String | yes | `"Normal"` | ITEM_IMPORTANCE: Essential / Recommended / Normal / Optional |
 | `note` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |

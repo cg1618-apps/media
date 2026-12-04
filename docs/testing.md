@@ -1,6 +1,6 @@
 # Testing
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -121,7 +121,7 @@ The `anyio` marker in `test_pipeline_runner.py` is served by the `anyio`
 plugin that ships with Starlette/httpx; `pytest-asyncio` was removed.
 `test_book_units_api.py` covers `units` on `POST`/`PUT /api/book`
 (insert/update/delete-by-omission via `write_book_units`, `display_key` on
-the response, derived `arc_total`/`ch_total`/`ch_fin`, volume rows never
+the response, derived `ch_fin` with `arc_total`/`ch_total` left as typed, volume rows never
 touching the volume counters, cascade delete on the parent book, and
 `selectinload` avoiding N+1 on list), plus `PATCH` rolling the
 `arc_fin`/`ch_fin_in_arc` cursor over an arc boundary.

@@ -21,6 +21,7 @@ import { canSeeGatedType, visibleByType } from "../../lib/gatedTypes";
 import { entityPath } from "../../lib/entityPath";
 import { ownerTypeLabel } from "../../config/mediaRegistry";
 import { formatLogTime } from "../../lib/formatters";
+import { formatProgress } from "../../lib/progressStep";
 import ShortOfTierList from "../../components/review/ShortOfTierList";
 import {
   SEASON_CODES,
@@ -1071,6 +1072,87 @@ function EmptyGroupsModal({ result, onClose }) {
   );
 }
 
+// The count checks: list rows above the total they display, and books whose
+// arc rows pass their totals. Read only, nothing is changed; each row links
+// to the media entry. The server leaves out a gated type the session cannot
+// see; rows are filtered by type here too.
+function ProgressAboveTotalModal({ result, onClose }) {
+  const auth = useAuth();
+  const rows = visibleByType(auth, result.rows, (r) => r.media_type);
+  return (
+    <ListCheckModal title="Progress Above Total" onClose={onClose}>
+      {rows.length === 0 ? (
+        <AllClear message="No list row is above its total." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(rows.length, "list row", "list rows")} above{" "}
+            {rows.length === 1 ? "its" : "their"} total
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-1.5">
+            {rows.map((row) => (
+              <div
+                key={`${row.username}-${row.system_id}-${row.field}`}
+                className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
+              >
+                <GameEntryLink row={row} />
+                <span className="text-text-faint font-mono shrink-0 flex gap-2">
+                  <span>{row.username}</span>
+                  <span>{ownerTypeLabel(row.media_type)}</span>
+                  <span>
+                    {row.label} {formatProgress(row.value)} / {formatProgress(row.total)}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
+function BookTotalsModal({ result, onClose }) {
+  return (
+    <ListCheckModal title="Book Totals and Unit Rows" onClose={onClose}>
+      {result.books.length === 0 ? (
+        <AllClear message="No book has more arc rows or chapters than its totals." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(result.books.length, "book", "books")} whose unit rows pass{" "}
+            {result.books.length === 1 ? "its" : "their"} totals
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-1.5">
+            {result.books.map((book) => (
+              <div
+                key={book.system_id}
+                className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
+              >
+                <GameEntryLink row={{ ...book, media_type: "book" }} />
+                <span className="text-text-faint font-mono shrink-0 flex gap-2">
+                  {book.arcs_over && (
+                    <span>
+                      {counted(book.arc_rows, "arc row", "arc rows")} / arc total{" "}
+                      {formatProgress(book.arc_total)}
+                    </span>
+                  )}
+                  {book.chapters_over && (
+                    <span>
+                      {formatProgress(book.ch_sum)} chapters in arcs / chapter total{" "}
+                      {formatProgress(book.ch_total)}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
 // The Remarks and Duplicates checks, opened in place. The views are the
 // review queue's own (components/review), so the two screens cannot drift.
 function ReviewModal({ title, summary, onClose, children }) {
@@ -1200,6 +1282,8 @@ export default function Admin() {
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
+  const [progressAboveResult, setProgressAboveResult] = useState(null);
+  const [bookTotalsResult, setBookTotalsResult] = useState(null);
   const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
   const [orphanSeasonalRemoving, setOrphanSeasonalRemoving] = useState(false);
   const [completenessOpen, setCompletenessOpen] = useState(false);
@@ -1616,6 +1700,18 @@ export default function Admin() {
         <EmptyGroupsModal
           result={emptyGroupsResult}
           onClose={() => setEmptyGroupsResult(null)}
+        />
+      )}
+      {progressAboveResult && (
+        <ProgressAboveTotalModal
+          result={progressAboveResult}
+          onClose={() => setProgressAboveResult(null)}
+        />
+      )}
+      {bookTotalsResult && (
+        <BookTotalsModal
+          result={bookTotalsResult}
+          onClose={() => setBookTotalsResult(null)}
         />
       )}
       {orphanSeasonalResult && (
@@ -2054,6 +2150,42 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Empty Franchises and Series"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "progressabove",
+                endpoints.dataControl.checkProgressAboveTotal(),
+                setProgressAboveResult,
+              )
+            }
+            disabled={!!calcLoading.progressabove}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-arrow-up-right-dots text-lg"></i>
+            {calcLoading.progressabove ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Progress Above Total"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "booktotals",
+                endpoints.dataControl.checkBookTotals(),
+                setBookTotalsResult,
+              )
+            }
+            disabled={!!calcLoading.booktotals}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-book text-lg"></i>
+            {calcLoading.booktotals ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Book Totals and Unit Rows"
             )}
           </button>
           <button

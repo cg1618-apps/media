@@ -188,8 +188,8 @@ class OrderItem(Base):
     )
 
     # Both null = the whole entry.
-    ep_start = Column(Integer, nullable=True)
-    ep_end = Column(Integer, nullable=True)
+    ep_start = Column(Float, nullable=True)
+    ep_end = Column(Float, nullable=True)
 
     # Exactly one of "Essential" / "Recommended" / "Normal" / "Optional" - a
     # step sits on one rung of the ladder, never two, which is why this is one

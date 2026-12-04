@@ -26,6 +26,11 @@ from app.services.domain.completion import (
     apply_list_completion_timestamp,
     reached_total,
 )
+from app.services.domain.count_limits import (
+    CountRefused,
+    below_zero_problem,
+    check_list_write,
+)
 from app.services.rbac.permissions import (
     ADMIN_ROLE_NAME,
     GUEST_ROLE_NAME,
@@ -472,7 +477,14 @@ def finish_list_row(row, entry, spec) -> None:
 
 
 def write_list_payload(
-    row, entry, personal: dict, spec, *, complete_on_total: bool, stamp_status: bool
+    row,
+    entry,
+    personal: dict,
+    spec,
+    *,
+    complete_on_total: bool,
+    stamp_status: bool,
+    catalog_keys: Iterable[str] = (),
 ) -> bool:
     """
     Apply a personal payload to one account's row with the tracker's rules,
@@ -493,9 +505,23 @@ def write_list_payload(
     was, null or set. A finish by count still stamps - finish_list_row
     always does.
 
+    Two limits refuse the write with CountRefused, before anything is
+    applied or after everything is (R7, app/services/domain/count_limits.py):
+    a negative count in the payload, and a row left above the total it
+    displays. The second is checked against the row as the write leaves it -
+    after the cursor is derived and a finish by count has run - and only when
+    the write carried the value, its total or what picks the total:
+    `catalog_keys` are the catalogue keys a catalogue write carried, so
+    lowering a total below the writer's own progress is refused too. Another
+    account's row never blocks a write; a Pull, which does not come through
+    here, keeps whatever the sheet held.
+
     Returns True when this write finished the row, so a catalogue write can
     run the work's catalogue half as well. `spec` is the type's MediaSpec.
     """
+    problem = below_zero_problem(personal)
+    if problem:
+        raise CountRefused(problem)
     media_type = spec.owner_type
     status_field = STATUS_FIELD[media_type]
     counter = spec.progress_counter if complete_on_total else None
@@ -506,6 +532,7 @@ def write_list_payload(
         apply_list_completion_timestamp(row, personal.get(status_field), status_before)
     if spec.progress_hook_list is not None:
         spec.progress_hook_list(row, entry)
+    check_list_write(media_type, row, entry, set(personal) | set(catalog_keys))
     if counter and status_field not in personal:
         fin_after, total = counter(row, entry)
         if reached_total(fin_before, fin_after, total):

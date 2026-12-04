@@ -311,8 +311,8 @@ def season_part_sort_key(season_part: Any) -> tuple[int, int]:
     """
     Where a season_part sits in its series: (season, part).
 
-    A missing number counts as 1, so "Season 3" is (3, 1), "Part 2" is (1, 2)
-    and an unset value is (1, 1). Shared by derive_ep_previous_anime and
+    A missing number counts as 1, so "Season 3" is (3, 1), "Part 2" and
+    "Cour 2" are (1, 2) and an unset value is (1, 1). Shared by derive_ep_previous_anime and
     seed_sequel_relations (app/services/domain/media_relation.py), which order
     the same sibling group and must agree on what comes first.
     """
@@ -337,6 +337,13 @@ def derive_ep_previous_anime(
     When series_id is provided (including None for no-series), only that group is processed.
     When series_id is omitted, all groups in the franchise are processed.
     Only fills entries where ep_previous is currently None.
+
+    The Season 1 Part 1 entry - (1, 1) by season_part_sort_key, whatever its
+    spelling - gets 0; any other gets the previous entry's count plus its
+    episode total. A group stops at the first entry whose total or count is
+    unknown, or whose total is 0. A group holding two entries of the same
+    season and part cannot be ordered and is skipped, as seed_sequel_relations
+    skips it.
     """
     if not franchise_id:
         return
@@ -348,11 +355,13 @@ def derive_ep_previous_anime(
         if not siblings:
             return
         sorted_siblings = sorted(siblings, key=get_sort_key)
+        keys = [get_sort_key(a) for a in sorted_siblings]
+        if len(set(keys)) != len(keys):
+            return
         for i, entry in enumerate(sorted_siblings):
             if entry.ep_previous is not None:
                 continue
-            s_part_clean = str(entry.season_part).strip().lower()
-            if s_part_clean in ("season 1", "season 1 part 1"):
+            if keys[i] == (1, 1):
                 entry.ep_previous = 0
                 continue
             if i == 0:

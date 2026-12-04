@@ -489,6 +489,89 @@ describe("Control Center Empty Franchises and Series", () => {
   });
 });
 
+describe("Control Center Progress Above Total", () => {
+  const ROUTE = "/api/data-control/check/progress-above-total";
+
+  it("lists each row above its total, with its account and counts", async () => {
+    answering(ROUTE, {
+      count: 1,
+      rows: [
+        {
+          username: "reader",
+          system_id: "a1",
+          public_id: 3,
+          media_type: "anime",
+          name: "Overrun",
+          field: "ep_fin",
+          label: "Episodes watched",
+          value: 15,
+          total: 12,
+          total_label: "the episode total",
+          message: "Episodes watched (15) is above the episode total (12).",
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Progress Above Total/ }));
+
+    expect(await screen.findByRole("link", { name: "Overrun" })).toBeInTheDocument();
+    expect(screen.getByText("1 list row above its total")).toBeInTheDocument();
+    expect(screen.getByText("reader")).toBeInTheDocument();
+    expect(screen.getByText("Episodes watched 15 / 12")).toBeInTheDocument();
+  });
+
+  it("says so when no row is above its total", async () => {
+    answering(ROUTE, { count: 0, rows: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Progress Above Total/ }));
+
+    expect(await screen.findByText("No list row is above its total.")).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Book Totals and Unit Rows", () => {
+  const ROUTE = "/api/data-control/check/book-totals";
+
+  it("lists each book whose arc rows pass its totals", async () => {
+    answering(ROUTE, {
+      count: 1,
+      books: [
+        {
+          system_id: "b1",
+          public_id: 8,
+          name: "Long Novel",
+          arc_rows: 3,
+          arc_total: 2,
+          arcs_over: true,
+          ch_sum: 30,
+          ch_total: 40,
+          chapters_over: false,
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
+
+    expect(await screen.findByRole("link", { name: "Long Novel" })).toBeInTheDocument();
+    expect(screen.getByText("3 arc rows / arc total 2")).toBeInTheDocument();
+    expect(screen.queryByText(/chapters in arcs/)).toBeNull();
+  });
+
+  it("says so when every book's rows fit its totals", async () => {
+    answering(ROUTE, { count: 0, books: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
+
+    expect(
+      await screen.findByText("No book has more arc rows or chapters than its totals."),
+    ).toBeInTheDocument();
+  });
+});
+
 function renderPage() {
   return render(
     <MemoryRouter>

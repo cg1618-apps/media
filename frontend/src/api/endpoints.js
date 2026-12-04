@@ -595,6 +595,8 @@ export const endpoints = {
     checkFranchisesWithoutType: () =>
       "/api/data-control/check/franchises-without-type",
     checkEmptyGroups: () => "/api/data-control/check/empty-groups",
+    checkProgressAboveTotal: () => "/api/data-control/check/progress-above-total",
+    checkBookTotals: () => "/api/data-control/check/book-totals",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

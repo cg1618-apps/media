@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HentaiLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -91,11 +92,11 @@ class _WriteChecks(BaseModel):
         return check_usefulness(v)
 
 
-class HentaiCreate(_WriteChecks, HentaiBase, SourceWriteFields):
+class HentaiCreate(NonNegativeCounts, _WriteChecks, HentaiBase, SourceWriteFields):
     pass
 
 
-class HentaiUpdate(_WriteChecks, HentaiBase, SourceWriteFields):
+class HentaiUpdate(NonNegativeCounts, _WriteChecks, HentaiBase, SourceWriteFields):
     pass
 
 

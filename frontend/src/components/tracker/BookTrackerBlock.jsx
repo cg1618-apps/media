@@ -21,6 +21,8 @@ import {
   wholeArcStep,
 } from "../../lib/bookUnits";
 import { stepDown, stepUp } from "../../lib/progressStep";
+import { countRefusal } from "../../lib/progressLimit";
+import { useToast } from "../../hooks/useToast";
 
 // A typed number: an empty or unparseable box reads as 0, as the volume and
 // chapter boxes always have.
@@ -80,6 +82,7 @@ export default function BookTrackerBlock({
   // Every field is the viewer's own (self.list), written through /api/me by
   // the page; without self.list there is nothing of the viewer's to show.
   const { username } = useAuth();
+  const toast = useToast();
   if (!username || !canTrack) return null;
 
   const pd = effectiveProgressDisplay(book);
@@ -134,6 +137,18 @@ export default function BookTrackerBlock({
   function handleArcCursorInput(next) {
     if (next.arc_fin === arcFin && next.ch_fin_in_arc === chInArc) return;
     onArcProgressChange(next);
+  }
+
+  // A typed arc number is the arc being read, so the arcs read are one
+  // fewer: arc rows + 1 is the furthest it goes. Refused in the server's
+  // words (lib/progressLimit.js).
+  function handleArcNumberInput(v) {
+    const problem = countRefusal("arc_fin", v - 1, arcs.length);
+    if (problem) {
+      toast?.showToast("error", problem);
+      return;
+    }
+    handleArcCursorInput(arcCursorFromView(arcs, v, 0));
   }
 
   function handleChStep(dir) {
@@ -208,9 +223,13 @@ export default function BookTrackerBlock({
                 decimal
                 value={volFin}
                 step="1"
-                onCommit={(v) => {
-                  if (primaryVolTotal !== null && v > primaryVolTotal) return;
-                  onVolChange(Math.max(0, v));
+                onCommit={onVolChange}
+                limit={{
+                  field: "vol_fin",
+                  total: primaryVolTotal,
+                  totalLabel: primaryIsTw
+                    ? "the TW volume total"
+                    : "the original volume total",
                 }}
                 className={STEP_INPUT_CLS}
                 aria-label="Volumes finished"
@@ -259,9 +278,7 @@ export default function BookTrackerBlock({
                   decimal
                   value={view.arcNumber}
                   step="1"
-                  onCommit={(v) =>
-                    handleArcCursorInput(arcCursorFromView(arcs, v, 0))
-                  }
+                  onCommit={handleArcNumberInput}
                   className={STEP_INPUT_CLS}
                   aria-label="Arc being read"
                 />
@@ -281,6 +298,7 @@ export default function BookTrackerBlock({
                       arcCursorFromView(arcs, view.arcNumber, v),
                     )
                   }
+                  limit={{ field: "ch_fin_in_arc" }}
                   className={STEP_INPUT_CLS}
                   aria-label="Chapters read in this arc"
                 />
@@ -306,9 +324,7 @@ export default function BookTrackerBlock({
                   decimal
                   value={view.arcNumber}
                   step="1"
-                  onCommit={(v) =>
-                    handleArcCursorInput(arcCursorFromView(arcs, v, 0))
-                  }
+                  onCommit={handleArcNumberInput}
                   className={STEP_INPUT_CLS}
                   aria-label="Arc being read"
                 />
@@ -328,8 +344,8 @@ export default function BookTrackerBlock({
             </div>
           </TrackerRow>
         ) : chIsDerived ? (
-          /* Flat pair over arc rows: ch_fin and ch_total are derived from
-             the arcs, so a typed or stepped total is folded into the arc
+          /* Flat pair over arc rows: ch_fin is derived from the arcs, so a
+             typed or stepped count is folded into the arc
              cursor (arcCursorForChapters / arcStep) and the server derives
              ch_fin back from it. */
           <TrackerRow isHighlighted={chHighlighted} label="Chapters">
@@ -340,10 +356,10 @@ export default function BookTrackerBlock({
                   decimal
                   value={chFin}
                   step="1"
-                  onCommit={(v) => {
-                    if (chTotal !== null && v > chTotal) return;
-                    handleArcCursorInput(arcCursorForChapters(arcs, v));
-                  }}
+                  onCommit={(v) =>
+                    handleArcCursorInput(arcCursorForChapters(arcs, v))
+                  }
+                  limit={{ field: "ch_fin", total: chTotal }}
                   className={STEP_INPUT_CLS}
                   aria-label="Chapters finished"
                 />
@@ -365,10 +381,8 @@ export default function BookTrackerBlock({
                   decimal
                   value={chFin}
                   step="1"
-                  onCommit={(v) => {
-                    if (chTotal !== null && v > chTotal) return;
-                    onChChange(Math.max(0, v));
-                  }}
+                  onCommit={onChChange}
+                  limit={{ field: "ch_fin", total: chTotal }}
                   className={STEP_INPUT_CLS}
                   aria-label="Chapters finished"
                 />
