@@ -6,9 +6,9 @@ import { getFieldGroups } from "../../config/formFields";
 
 const noop = () => {};
 
-const AUTOFILL_HEADING = "Replace when choosing an existing entry";
+const AUTOFILL_HEADING = "Fill when choosing an existing entry";
 const autofillBoxes = () =>
-  screen.queryAllByRole("checkbox", { name: /^Replace .+ when choosing an existing entry$/ });
+  screen.queryAllByRole("checkbox", { name: /^Fill .+ when choosing an existing entry$/ });
 const autofillableKeys = (type, group) =>
   getFieldGroups(type)
     .filter((g) => group === undefined || g.group === group)
@@ -53,7 +53,7 @@ describe("DefaultsTab", () => {
       const first = firstGroup.fields.find((f) => f.autofillable !== false);
       expect(
         screen.getByRole("checkbox", {
-          name: `Replace ${first.label} when choosing an existing entry`,
+          name: `Fill ${first.label} when choosing an existing entry`,
         }),
       ).toBeInTheDocument();
     });

@@ -249,9 +249,47 @@ describe.each(CASES)("Add page — $label auto-fill box", (c) => {
     expect(screen.getByDisplayValue(entry[cnKey])).toBeInTheDocument();
     expect(showToast).toHaveBeenCalledWith(
       "success",
-      "Auto-filled fields from existing entry.",
+      "Auto-filled the blank fields from the existing entry.",
     );
     expect(box).toHaveValue("");
+
+    vi.mocked(autofill.buildAutofillPatch).mockImplementation(
+      actual.buildAutofillPatch,
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("a second pick fills nothing the form already holds", async () => {
+    const entry = entryFor(c);
+    vi.stubGlobal("fetch", mockFetch(c, entry));
+    const actual = await vi.importActual("../../lib/autofill");
+    vi.mocked(autofill.buildAutofillPatch).mockImplementation((...args) => ({
+      ...actual.buildAutofillPatch(...args),
+      [c.sentinel]: `AUTOFILLED-${c.type}`,
+    }));
+    const user = userEvent.setup();
+    mount();
+    const box = await openTab(user, c);
+
+    await enter(user, box, entry[c.names[0]]);
+    await user.click(await findResult(c, entry));
+    expect(
+      await screen.findByDisplayValue(`AUTOFILLED-${c.type}`),
+    ).toBeInTheDocument();
+
+    vi.mocked(autofill.buildAutofillPatch).mockImplementation((...args) => ({
+      ...actual.buildAutofillPatch(...args),
+      [c.sentinel]: `SECOND-${c.type}`,
+    }));
+    await enter(user, box, entry[c.names[0]]);
+    await user.click(await findResult(c, entry));
+
+    expect(screen.getByDisplayValue(`AUTOFILLED-${c.type}`)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(`SECOND-${c.type}`)).not.toBeInTheDocument();
+    expect(showToast).toHaveBeenLastCalledWith(
+      "success",
+      "Auto-fill: no blank field to fill.",
+    );
 
     vi.mocked(autofill.buildAutofillPatch).mockImplementation(
       actual.buildAutofillPatch,
