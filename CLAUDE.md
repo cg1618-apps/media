@@ -10,6 +10,52 @@ says otherwise.
 What belongs here is what names this application: its stack, its commands, its
 schema vocabulary and the mistakes that are specific to it.
 
+## The business-logic review: two sessions (temporary)
+
+**This section lasts until every section of the business-logic review has been
+discussed, and is deleted then.** The review is the "Media business logic" doc
+(https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27) and its Markdown copy in
+`docs/business-logic/` on the branch `docs/business-logic-review`, worktree
+`../media_business_logic`. Each section is a tab (R1–R18, P0–P4), and the doc
+and its Markdown are always changed together and committed and pushed.
+
+**Both describe the end state**: what the system will be once every listed
+change is built, not what the code does today. A rule that has been decided but
+not built is still written as plain present-tense rule text.
+
+Two sessions run side by side:
+
+- **The discussion session** goes through the review with the owner, section by
+  section. It records each decision as rule text in its section, deletes the
+  finding it settles, and adds a task to **Changes to make**. It never builds
+  code.
+- **The worker session** builds every task in **Changes implementing now** and
+  updates the repo docs its work changes. Before it starts a batch, it asks the
+  owner every question it needs answered. When the batch is built, it opens the
+  release pull request (the owner approves the text and merges it by hand), and
+  then clears that section, keeping the Code and Docs headings.
+- **Hand-over:** once Changes implementing now is cleared, the discussion
+  session moves the Code items from Changes to make into it and tells the
+  worker session to start. The Docs list in Changes to make is the plan for
+  merging the review into the repo docs at the end, and it stays where it is.
+- **New changes found by the worker session:** the worker messages the
+  discussion session, which records them. If no discussion session is running,
+  the worker records them itself.
+- Find the other session with `ListAgents`, and message it with `SendMessage`.
+  Either session may be compacted or cleared, so the state lives in the doc,
+  in git and in the Markdown, never only in a conversation.
+
+**How the discussion session asks about findings.** Each section ends with
+"Found while checking". The owner reads a section from top to bottom, so the
+findings come last:
+
+- Answer what the owner asks about, and do not ask about the findings along
+  the way.
+- When asking would be natural, remind the owner that the findings are still
+  ahead instead of asking about them.
+- Raise a finding as a question only when the owner says to go on to the next
+  section and it is still unanswered.
+
 ## Project Overview
 
 **CG1618 Media Tracker & Database** — a FastAPI web application for tracking a personal media collection. Data is organized in a three-tier relational hierarchy: `Collection → Franchise → Series → entry`. Media entry types: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai (all implemented; H-Comic, H-Game and Hentai are gated types, seen in the `unrestricted` access mode only). Access: guests browse (subject to role permissions and content labels), admins manage everything.
