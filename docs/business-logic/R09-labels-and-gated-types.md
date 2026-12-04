@@ -45,7 +45,7 @@
     - Any other gated label refused on save; one already stored (older data, Pull) removed by Pull and Calculate (Control Center); the nsfw that came with it stays
 - Media entry: attached on Add, Modify, tracker save, Pull, Calculate (Control Center); a label save that removes it → refused
 - Franchise whose type list includes H-Comic, H-Game or Hentai → that label + nsfw added on create and on every save; removing it while the type is still listed → refused
-- Gated type removed from a franchise's type list → its label stays until removed by hand
+- Gated type removed from a franchise's type list → its label stays until removed by hand; a franchise's labels never follow its media entries, so nothing shows by accident
 
 ## Labels and their matching tags kept in step
 
@@ -74,6 +74,7 @@
 - Add and Modify blank the fields the region does not use (KR-only author and official source on JP)
 - H-Comic region change clears the other region's counter
 - No region set → nothing cleared
+- Blank or unknown region from Pull: stored as it arrives and listed by the check "Values not on their list" (R8)
 
 ## How an H-Comic's animation status is set
 
@@ -86,7 +87,5 @@
 ## Found while checking
 
 1. **People skipped when Pull and Calculate add a missing nsfw**: only media entries, collections, franchises, series get it; a person restored by Pull with ecchi and no nsfw stays so — rec: add it to people, studios and publishers too (P3)
-2. **Pull stores any H-Comic region**: blank or unknown text accepted; such an entry clears nothing and gets a derived animation status — rec: Pull sets an unknown region to empty and reports it in the run's details (P3)
-3. **Gated label left after its type leaves a franchise's list** — rec: drop the label with the type when no entry of that type remains in the franchise (R1)
 
 Corrected from the inventory: people now carry labels as well as a content rating; the NSFW tag is refused only while another tagged label stays, not always; label tags exist on the nine ungated types only; removing a gated label from a franchise is refused, as on entries; H-Comic region is required on Add and on a Modify that names it, not on every write (Pull does not check it).
