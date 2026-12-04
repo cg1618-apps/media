@@ -5,6 +5,7 @@ import {
   FRANCHISE_FAMILY_FOR_TYPE,
   inFranchiseFamily,
   isGatedType,
+  labelAllowedOn,
   RESTRICTED_FAMILY,
   requiredLabelsForFranchiseType,
   requiredLabelsForType,
@@ -168,5 +169,20 @@ describe("required labels", () => {
     expect(requiredLabelsForFranchiseType("Anime, H-Comic")).toEqual(["h-comic"]);
     expect(requiredLabelsForFranchiseType("Anime, Game")).toEqual([]);
     expect(requiredLabelsForFranchiseType(null)).toEqual([]);
+  });
+});
+
+describe("labelAllowedOn", () => {
+  it("lets a media entry carry its own gated label and no other", () => {
+    expect(labelAllowedOn("hentai", "hentai")).toBe(true);
+    expect(labelAllowedOn("hentai", "h-game")).toBe(false);
+    expect(labelAllowedOn("anime", "h-comic")).toBe(false);
+    expect(labelAllowedOn("anime", "erotica")).toBe(true);
+  });
+
+  it("lets a group, or an unknown owner, carry any", () => {
+    for (const tier of ["collection", "franchise", "series", undefined]) {
+      expect(labelAllowedOn(tier, "h-game")).toBe(true);
+    }
   });
 });

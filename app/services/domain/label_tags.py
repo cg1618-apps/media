@@ -8,9 +8,9 @@ adds the tag in the same write and adding the tag attaches the label; detaching
 either removes the other. So a tag edit changes who can see the entry, exactly
 as a label edit does - both are `manage.catalog` writes, gated on the entry.
 
-The `nsfw` rule runs through it: adding 輕微色情 attaches `ecchi`, which
-attaches `nsfw`, which adds the NSFW tag; removing the NSFW tag while
-輕微色情 or 擦邊肉番 stays is refused, as detaching `nsfw` is.
+The `nsfw` rule (label_rules.py) runs through it: adding 輕微色情 attaches
+`ecchi`, which brings `nsfw`, which adds the NSFW tag; removing the NSFW tag
+while 輕微色情 or 擦邊肉番 stays is refused, as detaching `nsfw` is.
 
 The ENTRY'S OWN labels only - a group has no Label field, and an inherited
 label is not the entry's to tag.
@@ -31,7 +31,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import models
-from app.services.domain.label_rules import NSFW, with_required_labels
+from app.services.domain.label_rules import NSFW, nsfw_bringers, with_required_labels
 from app.services.rbac.labels import CONTENT_LABELS
 from app.utils.credit_roles import TAG_FIELDS
 
@@ -73,12 +73,12 @@ def labels_for_tags(label_keys: Iterable[str], tags: Iterable[str]) -> set[str]:
 
 
 def refuse_nsfw_tag_removal(old_labels: Iterable[str], new_labels: Iterable[str]):
-    """422 when a tag write takes NSFW off while another label stays - the tag
-    side of label_rules.refuse_nsfw_removal, worded in tags."""
+    """422 when a tag write takes NSFW off while a label that brings nsfw
+    stays - the tag side of label_rules.refuse_nsfw_removal, worded in tags."""
     old, new = set(old_labels), set(new_labels)
-    others = sorted(new - {NSFW})
-    if NSFW in old and NSFW not in new and others:
-        named = [TAG_FOR_LABEL.get(key, key) for key in others]
+    holding = nsfw_bringers(new)
+    if NSFW in old and NSFW not in new and holding:
+        named = [TAG_FOR_LABEL.get(key, key) for key in holding]
         raise HTTPException(
             status_code=422,
             detail=(

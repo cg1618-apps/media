@@ -149,8 +149,10 @@ round, or of another kind, does not count.
 | all others (`Not Yet Aired`, `Canceled`, blank) | `Announced` | `derived` |
 | none | the stored hand-set value | `manual` |
 
-A KR entry has no animation status (it is cleared), so it serves `null` for
-both. The column always keeps the hand-set value, so deleting the relation
+Only a JP entry derives it. A KR entry has no animation status (it is
+cleared), so it serves `null` for both; an entry with no region, or a region
+off the list (older data, Pull), is not derived and serves the stored
+hand-set value as `manual`, and a write is not guarded. The column always keeps the hand-set value, so deleting the relation
 restores it and nothing needs recomputing when an airing status changes. The
 list, detail and search reads derive it for the whole page in one query.
 

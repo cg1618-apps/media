@@ -14,8 +14,8 @@
 // orders every group alike.
 //
 // The names lead the Profile card, two to a row - Chinese beside English,
-// Japanese beside Alternative - then the facts, then Affiliation beside the
-// person's content labels; a row whose fields are all unset is left out.
+// Japanese beside Alternative - then the facts, then Affiliation; a row whose
+// fields are all unset is left out.
 // The person's links (IMDb, MAL, AniList and
 // their own pages) are the left column's links card, under My rating
 // (components/info/EntityLinksCard.jsx).
@@ -44,7 +44,6 @@ import WorkGallery from "../../components/info/WorkGallery";
 import { personTypeLabel } from "../../components/forms/PersonSubTabBar";
 import NotesTemplate from "../notes/NotesTemplate";
 import InfoCard from "../../components/info/InfoCard";
-import ContentLabelChips from "../../components/info/ContentLabelChips";
 import { CreditSortControl } from "../../components/info/CompanyCredits";
 import EntityHeading, { creditedEntries } from "../../components/info/EntityHeading";
 import EntityLinksCard, { ENTITY_LINKS } from "../../components/info/EntityLinksCard";
@@ -110,25 +109,11 @@ function profileNameRows(person) {
   );
 }
 
-// Affiliation beside the content labels, each only when the person has one;
-// neither, and the row is gone.
-function affiliationAndLabelRow(person) {
-  return [
-    person.affiliations?.length && {
-      label: "Affiliation",
-      value: <AffiliationLinks studios={person.affiliations} />,
-    },
-    person.content_labels?.length && {
-      label: "Label",
-      value: (
-        <ContentLabelChips
-          labels={person.content_labels}
-          heading={null}
-          note="Hides this person."
-        />
-      ),
-    },
-  ].filter(Boolean);
+// Affiliation, only when the person has one; otherwise the row is gone.
+function affiliationRow(person) {
+  return person.affiliations?.length
+    ? [{ label: "Affiliation", value: <AffiliationLinks studios={person.affiliations} /> }]
+    : [];
 }
 
 export default function Person() {
@@ -284,7 +269,7 @@ export default function Person() {
           <EntityHeading kind="Person" count={creditedEntries(creditTotal)} name={name} />
 
           {/* The names lead the profile, two to a row, then the facts,
-              then Affiliation beside the labels. */}
+              then Affiliation. */}
           <InfoCard
             title="Profile"
             fields={[
@@ -294,7 +279,7 @@ export default function Person() {
                 { label: "Types", value: types.join(", ") || null },
                 { label: "Content rating", value: contentRatingLabel(person.content_rating) },
               ],
-              affiliationAndLabelRow(person),
+              affiliationRow(person),
             ].filter((row) => !Array.isArray(row) || row.length > 0)}
           />
 

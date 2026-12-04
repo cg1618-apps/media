@@ -710,7 +710,8 @@ columns.
   `/api/me/ratings` with `useFormRatingSaver`),
   `ContentLabelPicker` (one owner-agnostic control for both Add and Modify —
   it takes `owner={{kind, mediaType?, id}}`, `kind` being `entry`,
-  `collection`, `franchise`, `series` or `person`, and reads and writes that owner's
+  `collection`, `franchise` or `series`, or on Add, where nothing has an id
+  yet, `ownerType` (the tab), and reads and writes that owner's
   label set through the one URL builder, so the two pages cannot drift;
   `GROUP_SCOPE_NOTES` holds each group tier's footnote - an entry's picker
   passes no `scopeNote` and draws none - and `GROUP_HIDES` the
@@ -721,9 +722,7 @@ columns.
   `saveEntryLabels` / `saveFranchiseLabels(id, keys, franchiseType)` add it
   back to the set they send; `saveCollectionLabels(id, keys)` and
   `saveSeriesLabels(id, keys)` add only `nsfw`, since no group but a franchise
-  has a required label, and so does `savePersonLabels(id, keys)`; the person
-  form renders the picker in its Profile section with no `owner`, holding the
-  set in the form itself. `onLoaded` reports the set as loaded, before any
+  has a required label. `onLoaded` reports the set as loaded, before any
   edit; `labelsAdded(loaded, chosen)` and
   `entryHiddenFromSession(type, id)` are what Modify's Save uses to confirm an
   added label and to report one that hid the entry — see `admin-pages.md`),
@@ -1429,7 +1428,12 @@ functions `tagsForLabels`, `labelsForTags`, `applyLabelEdit` and
 `applyTagEdit` (which refuses removing NSFW while 輕微色情 or 擦邊肉番 stays).
 `withNsfw` and `NSFW` live here and are re-exported from
 `ContentLabelPicker`, whose `onEdit` prop receives the admin's ticks while
-`onChange` receives loads.
+`onChange` receives loads. Which labels bring nsfw the picker reads from the
+label list it loads (`nsfwBringers` over each row's `also_carries`);
+`NSFW_BRINGERS` is a copy of the code's `brings_nsfw` kept only for what runs
+without that list - the Label-tag sync (`applyLabelEdit`, `applyTagEdit`,
+through `hooks/useLabelTagSync.js`) and the picker's savers, whose set the
+server puts through the same rule anyway.
 
 | File | Purpose |
 |---|---|
@@ -1648,7 +1652,13 @@ cosmetic in every case.
 A gated type's **required label** is locked on in `ContentLabelPicker`
 (`required` prop, from `requiredLabelsForType` / `requiredLabelsForFranchiseType`)
 and added back by `saveEntryLabels` / `saveFranchiseLabels`, because the
-content-label endpoints refuse (422) a set that drops it.
+content-label endpoints refuse (422) a set that drops it. A gated label
+belongs to its own type only (`labelAllowedOn` in `lib/gatedTypes.js`): a
+media entry's picker hides the gated labels its type may not carry - every
+one on an ungated type, the other two on a gated one - and
+`saveEntryLabels` leaves them out of the set it sends, since the endpoint
+refuses them (422). A collection's, franchise's or series' picker shows all
+three.
 
 ## Adding a media type on the frontend
 

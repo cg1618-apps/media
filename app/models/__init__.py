@@ -28,7 +28,6 @@ from app.models.content_label import (
     ContentLabel,
     FranchiseContentLabel,
     MediaContentLabel,
-    PersonContentLabel,
     SeriesContentLabel,
 )
 from app.models.external_api_usage import ExternalApiUsage
@@ -173,7 +172,6 @@ __all__ = [
     "CollectionContentLabel",
     "FranchiseContentLabel",
     "SeriesContentLabel",
-    "PersonContentLabel",
     "MediaContentLabel",
     "AccessMode",
     "UserAccessModeDenial",

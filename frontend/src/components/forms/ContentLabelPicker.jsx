@@ -18,15 +18,18 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchJson } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import {
+  labelAllowedOn,
   requiredLabelsForFranchiseType,
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 
-import { NSFW, withNsfw } from "../../lib/labelTags";
+import { NSFW, nsfwBringers, withNsfw } from "../../lib/labelTags";
 
-// Every other label is stored with nsfw (app/services/domain/label_rules.py):
-// ticking one ticks NSFW, and NSFW cannot be unticked while one is held. The
-// rule lives in lib/labelTags.js, beside the Label tags it also governs.
+// A label that brings nsfw is stored with it (app/services/domain/
+// label_rules.py): ticking one ticks NSFW, and NSFW cannot be unticked while
+// one is held. Which labels bring it the picker reads from the list it loads
+// (`also_carries`); the rule lives in lib/labelTags.js, beside the Label tags
+// it also governs.
 export { NSFW, withNsfw };
 
 // The label endpoint of each grouping tier, keyed by the owner's `kind`.
@@ -37,12 +40,11 @@ const GROUP_LABEL_URL = {
 };
 
 // { kind: "entry", mediaType, id } | { kind: "collection" | "franchise" |
-// "series" | "person", id } -> URL. Returns null when the owner has no id yet
-// (the Add page), which is the signal not to read or write anything.
+// "series", id } -> URL. Returns null when the owner has no id yet (the Add
+// page), which is the signal not to read or write anything.
 function ownerUrl(owner) {
   if (!owner?.id) return null;
   if (GROUP_LABEL_URL[owner.kind]) return GROUP_LABEL_URL[owner.kind](owner.id);
-  if (owner.kind === "person") return endpoints.contentLabels.forPerson(owner.id);
   if (!owner.mediaType) return null;
   return endpoints.contentLabels.forEntry(owner.mediaType, owner.id);
 }
@@ -52,6 +54,10 @@ export default function ContentLabelPicker({
   onChange,
   disabled,
   owner,
+  // What the thing is - a media type key, or a group tier - when there is no
+  // `owner` to say so (the Add page). A media entry's picker hides the gated
+  // labels its type may not carry (labelAllowedOn); a group's shows them all.
+  ownerType,
   // The footnote under the boxes, saying what a label hides. Only the
   // grouping tiers pass one (GROUP_SCOPE_NOTES), because their labels cascade
   // to everything under them; an entry's picker draws no footnote.
@@ -71,6 +77,9 @@ export default function ContentLabelPicker({
   const [labels, setLabels] = useState([]);
   const [failed, setFailed] = useState(false);
   const url = ownerUrl(owner);
+  const type = ownerType ?? (owner?.kind === "entry" ? owner.mediaType : owner?.kind);
+  const allowed = (key) => labelAllowedOn(type, key);
+  const shown = labels.filter((row) => allowed(row.key));
 
   useEffect(() => {
     let alive = true;
@@ -105,23 +114,28 @@ export default function ContentLabelPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
 
-  // What requires NSFW right now: every held label but NSFW itself.
-  const requiringNsfw = [...new Set([...value, ...required])].filter(
-    (key) => key !== NSFW,
+  // What requires NSFW right now: every held label that brings it, as the
+  // list says (`also_carries`).
+  const bringers = nsfwBringers(labels);
+  const requiringNsfw = [...new Set([...value, ...required])].filter((key) =>
+    bringers.includes(key),
   );
   const locked = new Set(required);
   if (requiringNsfw.length) locked.add(NSFW);
   const toggle = useCallback(
     (key) => {
       if (locked.has(key)) return;
-      const held = new Set(value);
+      // A gated label the type may not carry is dropped with the edit: it is
+      // not drawn, and the server refuses a save that names it.
+      const held = new Set(value.filter(allowed));
       if (held.has(key)) held.delete(key);
       else held.add(key);
-      (onEdit || onChange)(withNsfw([...held]));
+      (onEdit || onChange)(withNsfw([...held], bringers));
     },
-    // `locked` is derived from value and required.
+    // `locked`, `allowed` and `bringers` are derived from value, required,
+    // type and labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, onChange, onEdit, required],
+    [value, onChange, onEdit, required, labels, type],
   );
   const nameOf = (key) => labels.find((row) => row.key === key)?.label || key;
 
@@ -136,7 +150,7 @@ export default function ContentLabelPicker({
   }
 
   // Nothing defined means nothing to restrict - draw no empty box.
-  if (failed || labels.length === 0) return null;
+  if (failed || shown.length === 0) return null;
 
   return (
     <div className="border border-border rounded-lg p-3">
@@ -144,7 +158,7 @@ export default function ContentLabelPicker({
         Content Labels
       </h4>
       <div className="flex flex-wrap gap-3">
-        {labels.map((row) => (
+        {shown.map((row) => (
           <label
             key={row.system_id}
             className="flex items-center gap-1.5 text-sm cursor-pointer"
@@ -217,10 +231,15 @@ export const GROUP_HIDES = Object.freeze({
 //
 // A gated type's required label is always in the set sent: the endpoint
 // refuses (422) one that drops it, and the admin cannot uncheck it anyway.
+//
+// A gated label the type may not carry is left out: the picker never drew
+// it, so it can only be one stored before the rule, and the endpoint refuses
+// (422) a set that names it.
 export async function saveEntryLabels(mediaType, entryId, labelKeys) {
+  const keys = (labelKeys || []).filter((key) => labelAllowedOn(mediaType, key));
   return saveLabels(
     endpoints.contentLabels.forEntry(mediaType, entryId),
-    withRequired(labelKeys, requiredLabelsForType(mediaType)),
+    withRequired(keys, requiredLabelsForType(mediaType)),
   );
 }
 
@@ -247,15 +266,6 @@ export async function saveCollectionLabels(collectionId, labelKeys) {
 export async function saveSeriesLabels(seriesId, labelKeys) {
   return saveLabels(
     endpoints.contentLabels.forSeries(seriesId),
-    withNsfw(labelKeys),
-  );
-}
-
-// The same for a person. A person's labels hide the person - not the
-// entries they are credited on - and no type requires one.
-export async function savePersonLabels(personId, labelKeys) {
-  return saveLabels(
-    endpoints.contentLabels.forPerson(personId),
     withNsfw(labelKeys),
   );
 }

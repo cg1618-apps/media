@@ -21,10 +21,15 @@ name, description and display order are adjustable.
 - **Rejected: keeping the stored sets and validating monotonicity on write.**
   It would still be per-database and absent from the sheet.
 
-## `nsfw` is stored beside every other label, not implied
+## `nsfw` is stored beside every label that brings it, not implied
 
-`label_rules.py` attaches `nsfw` beside any other label on every write path,
-and refuses (422) a write that drops it while another label stays.
+`label_rules.py` attaches `nsfw` beside every label whose definition says it
+brings `nsfw` (`brings_nsfw`; today every label but `nsfw`) on every write
+path, and refuses (422) a write that drops it while such a label stays.
+
+- **A flag on each label, not "any label but `nsfw`".** Whether a label is
+  unfit for a public place is a property of that label; a later label may not
+  be, and the rule then needs no code change, only the flag.
 
 - **Stored, so a reader never needs the rule.** Implying it would make every
   query asking "is this nsfw" — the label filter, the counts, the sheet a human

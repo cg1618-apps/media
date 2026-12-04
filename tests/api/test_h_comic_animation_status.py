@@ -149,6 +149,45 @@ def test_a_kr_entry_has_no_animation_status_at_all(owner_client):
     assert fetched["animation_status_source"] is None
 
 
+def _set_region(db_session, h_comic, region):
+    """A region no form write can store: blank, or one off the list (older
+    data, Pull). Set on the row directly."""
+    row = db_session.get(models.HComic, uuid.UUID(h_comic["system_id"]))
+    row.region = region
+    db_session.commit()
+    return row
+
+
+@pytest.mark.parametrize("region", [None, "CN"])
+def test_only_a_jp_entry_derives_the_status(owner_client, db_session, region):
+    """An Airing adaptation would derive `Animated` (the mirror is
+    test_one_adaptation_derives_the_status, region JP); with no region, or one
+    off the list, the hand-set value shows instead."""
+    h_comic = _h_comic(owner_client, animation_status="Not Animated")
+    _adapt(owner_client, _hentai(owner_client, "Airing"), h_comic)
+    assert _read(owner_client, h_comic)["animation_status"] == "Animated"
+
+    _set_region(db_session, h_comic, region)
+    fetched = _read(owner_client, h_comic)
+    assert fetched["animation_status"] == "Not Animated"
+    assert fetched["animation_status_source"] == "manual"
+
+
+@pytest.mark.parametrize("region", [None, "CN"])
+def test_only_a_jp_entry_guards_the_write(owner_client, db_session, region):
+    """The writer stores the value where nothing is derived, relation or
+    not. The mirror, region JP, is
+    test_a_write_of_another_value_is_refused_while_derived."""
+    from app.services.domain.h_comic import write_animation_status
+
+    h_comic = _h_comic(owner_client, animation_status="Not Animated")
+    _adapt(owner_client, _hentai(owner_client, "Airing"), h_comic)
+    row = _set_region(db_session, h_comic, region)
+
+    write_animation_status(db_session, row, "Announced")
+    assert row.animation_status == "Announced"
+
+
 # ---------------------------------------------------------------------------
 # Writing it while it is derived
 # ---------------------------------------------------------------------------

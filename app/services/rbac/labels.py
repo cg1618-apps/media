@@ -37,6 +37,9 @@ class ContentLabelDef:
     # this label on an entry, both ways - see services/domain/label_tags.py.
     # None for a label with no tag: the gated types carry none.
     tag: Optional[str] = None
+    # Whether the label brings nsfw with it: stored beside it on every
+    # owner, and nsfw cannot be removed while it stays (label_rules.py).
+    brings_nsfw: bool = False
 
 
 # Order is display order, and is written into content_label.sort_order.
@@ -54,6 +57,7 @@ CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
         description="含性感或福利畫面，但公共場合還是能看，也能大家一起看",
         lowest_mode="normal",
         tag="輕微色情",
+        brings_nsfw=True,
     ),
     ContentLabelDef(
         key="erotica",
@@ -61,6 +65,7 @@ CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
         description="以性暗示或擦邊情節為主，接近但未達成人作品，建議自己私底下看",
         lowest_mode="borderline",
         tag="擦邊肉番",
+        brings_nsfw=True,
     ),
     ContentLabelDef(
         key="hentai",
@@ -68,6 +73,7 @@ CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
         description="成人動畫",
         lowest_mode="unrestricted",
         gated_type="hentai",
+        brings_nsfw=True,
     ),
     ContentLabelDef(
         key="h-game",
@@ -75,6 +81,7 @@ CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
         description="成人遊戲",
         lowest_mode="unrestricted",
         gated_type="h-game",
+        brings_nsfw=True,
     ),
     ContentLabelDef(
         key="h-comic",
@@ -82,6 +89,7 @@ CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
         description="成人漫畫",
         lowest_mode="unrestricted",
         gated_type="h-comic",
+        brings_nsfw=True,
     ),
 )
 
@@ -92,6 +100,18 @@ _BY_KEY: dict[str, ContentLabelDef] = {label.key: label for label in CONTENT_LAB
 
 def label_by_key(key: str) -> Optional[ContentLabelDef]:
     return _BY_KEY.get(key)
+
+
+def brings_nsfw(key: str) -> bool:
+    """Whether label `key` brings nsfw with it. False for nsfw itself and for
+    a key the code does not name."""
+    definition = _BY_KEY.get(key)
+    return bool(definition and definition.brings_nsfw)
+
+
+def keys_bringing_nsfw() -> tuple[str, ...]:
+    """Every label key that brings nsfw, in display order."""
+    return tuple(key for key in LABEL_KEYS if brings_nsfw(key))
 
 
 def labels_shown_in(mode_key: str) -> tuple[str, ...]:

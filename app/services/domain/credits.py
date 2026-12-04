@@ -1538,10 +1538,9 @@ def attach_link_fields(db: Session, media_type: str, entries, viewer=None) -> No
     rest of this function, so adding them costs no extra query - still five
     total, regardless of how many entries are passed.
 
-    A person, studio or publisher rated above `viewer`'s access mode, and a
-    person carrying a label it lacks, is left out of every one of these,
-    names and refs alike: the entry stays visible and simply does not name
-    them (shared_visibility.own_hiding). None, an internal caller, leaves
+    A person, studio or publisher rated above `viewer`'s access mode is left
+    out of every one of these, names and refs alike: the entry stays visible
+    and simply does not name them (shared_visibility.own_hiding). None, an internal caller, leaves
     nobody out.
     """
     # Imported here: shared_visibility reaches enforcement, which imports
@@ -1764,7 +1763,7 @@ def credit_usage(db: Session, viewer) -> dict[str, dict]:
     permission for is left out. Both are applied in SQL, so the answer is two
     GROUP BY queries - one over media_credit, one over media_tag - however
     many values there are. A person, studio or publisher rated above the
-    viewer's access mode, and a person carrying a label it lacks, is absent,
+    viewer's access mode is absent,
     as it is from every suggestion list.
     """
     # Imported here for the cycle credit_summaries avoids.
