@@ -2329,6 +2329,7 @@ export default function Add() {
           )}
           {LABELLABLE_TABS.includes(activeTab) && (
             <ContentLabelPicker
+              ownerType={activeTab}
               value={contentLabels}
               onChange={setContentLabels}
               onEdit={editLabels}

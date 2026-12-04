@@ -710,7 +710,8 @@ columns.
   `/api/me/ratings` with `useFormRatingSaver`),
   `ContentLabelPicker` (one owner-agnostic control for both Add and Modify —
   it takes `owner={{kind, mediaType?, id}}`, `kind` being `entry`,
-  `collection`, `franchise` or `series`, and reads and writes that owner's
+  `collection`, `franchise` or `series`, or on Add, where nothing has an id
+  yet, `ownerType` (the tab), and reads and writes that owner's
   label set through the one URL builder, so the two pages cannot drift;
   `GROUP_SCOPE_NOTES` holds each group tier's footnote - an entry's picker
   passes no `scopeNote` and draws none - and `GROUP_HIDES` the
@@ -1651,7 +1652,13 @@ cosmetic in every case.
 A gated type's **required label** is locked on in `ContentLabelPicker`
 (`required` prop, from `requiredLabelsForType` / `requiredLabelsForFranchiseType`)
 and added back by `saveEntryLabels` / `saveFranchiseLabels`, because the
-content-label endpoints refuse (422) a set that drops it.
+content-label endpoints refuse (422) a set that drops it. A gated label
+belongs to its own type only (`labelAllowedOn` in `lib/gatedTypes.js`): a
+media entry's picker hides the gated labels its type may not carry - every
+one on an ungated type, the other two on a gated one - and
+`saveEntryLabels` leaves them out of the set it sends, since the endpoint
+refuses them (422). A collection's, franchise's or series' picker shows all
+three.
 
 ## Adding a media type on the frontend
 

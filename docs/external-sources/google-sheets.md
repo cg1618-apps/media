@@ -1106,7 +1106,9 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        `Collection Content Label` and `Series Content Label` -
        `enforce_gated_label_invariants` (`app/services/domain/gated_labels.py`):
        first `ensure_labels` rewrites every label row's name, description and
-       display order to the code's, then `add_missing_nsfw` attaches `nsfw`
+       display order to the code's, then `remove_misplaced_gated_labels`
+       deletes every gated label stored on an entry of another type (the
+       `nsfw` beside it stays), then `add_missing_nsfw` attaches `nsfw`
        beside every label that brings it (`brings_nsfw`) on every entry,
        collection, franchise and series that lacks it, then every gated type's label is re-attached to every entry of the type and
        every franchise of its franchise type (`h-comic` on every h-comic and

@@ -44,6 +44,7 @@ from app.services.domain.content_labels import (
 from app.services.domain.gated_labels import (
     refuse_label_removal_on_entry,
     refuse_label_removal_on_franchise,
+    refuse_misplaced_gated_labels,
 )
 from app.services.domain.label_rules import (
     refuse_nsfw_removal,
@@ -273,8 +274,10 @@ def replace_entry_labels(
     actor: Viewer = Depends(require_manage_catalog),
 ):
     _resolve_entry(db, media_type, entry_id, actor)
-    # Before anything is deleted: a gated entry keeps its required label.
+    # Before anything is deleted: a gated entry keeps its required label, and
+    # no entry takes a gated label of another type.
     refuse_label_removal_on_entry(db, media_type, entry_id, payload.label_keys)
+    refuse_misplaced_gated_labels(media_type, payload.label_keys)
     return _replace_labels(
         db,
         models.MediaContentLabel,

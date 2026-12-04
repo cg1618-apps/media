@@ -12,6 +12,7 @@ import ContentLabelPicker, {
   labelsAdded,
   saveCollectionLabels,
   saveFranchiseLabels,
+  saveEntryLabels,
   saveSeriesLabels,
   withNsfw,
 } from "./ContentLabelPicker";
@@ -295,4 +296,64 @@ it("draws no footnote unless a scope note is passed", async () => {
     />,
   );
   expect(container.querySelector("p")).toHaveTextContent(GROUP_SCOPE_NOTES.series);
+});
+
+
+// --- Gated labels only where they belong -------------------------------------
+
+// The full list, gated labels included: a media entry's picker hides the ones
+// its type may not carry, a group's shows them all.
+const WITH_GATED = [
+  ...VOCABULARY,
+  { system_id: "4", key: "hentai", label: "Hentai", description: "", also_carries: ["nsfw"] },
+  { system_id: "5", key: "h-game", label: "H-Game", description: "", also_carries: ["nsfw"] },
+  { system_id: "6", key: "h-comic", label: "H-Comic", description: "", also_carries: ["nsfw"] },
+];
+const GATED_NAMES = ["Hentai", "H-Game", "H-Comic"];
+
+function shownGated() {
+  return GATED_NAMES.filter((name) => screen.queryByLabelText(name));
+}
+
+it("an ungated media entry's picker shows no gated label", async () => {
+  stubFetch(() => [200, WITH_GATED]);
+  render(<ContentLabelPicker ownerType="anime" value={[]} onChange={() => {}} />);
+
+  await screen.findByLabelText("擦邊肉番");
+  expect(shownGated()).toEqual([]);
+});
+
+it("a gated media entry's picker shows its own gated label only", async () => {
+  stubFetch((url) => (url.includes("/entry/") ? [200, ["hentai", "nsfw"]] : [200, WITH_GATED]));
+  render(
+    <ContentLabelPicker
+      owner={{ kind: "entry", mediaType: "hentai", id: "e1" }}
+      value={[]}
+      onChange={() => {}}
+    />,
+  );
+
+  await screen.findByLabelText("擦邊肉番");
+  expect(shownGated()).toEqual(["Hentai"]);
+});
+
+it.each(["collection", "franchise", "series"])(
+  "a %s's picker shows every gated label",
+  async (tier) => {
+    stubFetch(() => [200, WITH_GATED]);
+    render(<ContentLabelPicker ownerType={tier} value={[]} onChange={() => {}} />);
+
+    await screen.findByLabelText("擦邊肉番");
+    expect(shownGated()).toEqual(GATED_NAMES);
+  },
+);
+
+it("saveEntryLabels leaves out a gated label the type may not carry", async () => {
+  const fetchMock = stubFetch(() => [200, []]);
+  await saveEntryLabels("anime", "e1", ["erotica", "hentai", "nsfw"]);
+  await saveEntryLabels("hentai", "e2", ["h-game", "nsfw"]);
+
+  const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).label_keys);
+  expect(bodies[0]).toEqual(["erotica", "nsfw"]);
+  expect(bodies[1]).toEqual(["hentai", "nsfw"]);
 });

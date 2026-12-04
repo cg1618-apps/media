@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchJson } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import {
+  labelAllowedOn,
   requiredLabelsForFranchiseType,
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
@@ -53,6 +54,10 @@ export default function ContentLabelPicker({
   onChange,
   disabled,
   owner,
+  // What the thing is - a media type key, or a group tier - when there is no
+  // `owner` to say so (the Add page). A media entry's picker hides the gated
+  // labels its type may not carry (labelAllowedOn); a group's shows them all.
+  ownerType,
   // The footnote under the boxes, saying what a label hides. Only the
   // grouping tiers pass one (GROUP_SCOPE_NOTES), because their labels cascade
   // to everything under them; an entry's picker draws no footnote.
@@ -72,6 +77,9 @@ export default function ContentLabelPicker({
   const [labels, setLabels] = useState([]);
   const [failed, setFailed] = useState(false);
   const url = ownerUrl(owner);
+  const type = ownerType ?? (owner?.kind === "entry" ? owner.mediaType : owner?.kind);
+  const allowed = (key) => labelAllowedOn(type, key);
+  const shown = labels.filter((row) => allowed(row.key));
 
   useEffect(() => {
     let alive = true;
@@ -117,14 +125,17 @@ export default function ContentLabelPicker({
   const toggle = useCallback(
     (key) => {
       if (locked.has(key)) return;
-      const held = new Set(value);
+      // A gated label the type may not carry is dropped with the edit: it is
+      // not drawn, and the server refuses a save that names it.
+      const held = new Set(value.filter(allowed));
       if (held.has(key)) held.delete(key);
       else held.add(key);
       (onEdit || onChange)(withNsfw([...held], bringers));
     },
-    // `locked` and `bringers` are derived from value, required and labels.
+    // `locked`, `allowed` and `bringers` are derived from value, required,
+    // type and labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, onChange, onEdit, required, labels],
+    [value, onChange, onEdit, required, labels, type],
   );
   const nameOf = (key) => labels.find((row) => row.key === key)?.label || key;
 
@@ -139,7 +150,7 @@ export default function ContentLabelPicker({
   }
 
   // Nothing defined means nothing to restrict - draw no empty box.
-  if (failed || labels.length === 0) return null;
+  if (failed || shown.length === 0) return null;
 
   return (
     <div className="border border-border rounded-lg p-3">
@@ -147,7 +158,7 @@ export default function ContentLabelPicker({
         Content Labels
       </h4>
       <div className="flex flex-wrap gap-3">
-        {labels.map((row) => (
+        {shown.map((row) => (
           <label
             key={row.system_id}
             className="flex items-center gap-1.5 text-sm cursor-pointer"
@@ -220,10 +231,15 @@ export const GROUP_HIDES = Object.freeze({
 //
 // A gated type's required label is always in the set sent: the endpoint
 // refuses (422) one that drops it, and the admin cannot uncheck it anyway.
+//
+// A gated label the type may not carry is left out: the picker never drew
+// it, so it can only be one stored before the rule, and the endpoint refuses
+// (422) a set that names it.
 export async function saveEntryLabels(mediaType, entryId, labelKeys) {
+  const keys = (labelKeys || []).filter((key) => labelAllowedOn(mediaType, key));
   return saveLabels(
     endpoints.contentLabels.forEntry(mediaType, entryId),
-    withRequired(labelKeys, requiredLabelsForType(mediaType)),
+    withRequired(keys, requiredLabelsForType(mediaType)),
   );
 }
 

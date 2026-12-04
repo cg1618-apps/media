@@ -26,15 +26,23 @@ The write paths that keep the label on:
                                         (pull.GATED_LABEL_INVARIANT_TABS)
   Calculate                             run_sync_gated_labels, the same pass
 
+A gated label belongs to its gated type only: an entry carries its own type's
+and no other (refuse_misplaced_gated_labels on the label PUT, and
+remove_misplaced_gated_labels in the invariant pass for what is stored).
+Collections, franchises and series may carry any number.
+
 Every function is idempotent.
 """
 
+import logging
 from typing import Iterable
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import models
+
+logger = logging.getLogger(__name__)
 
 
 def _required_label_for_type() -> dict[str, str]:
@@ -209,6 +217,66 @@ def refuse_label_removal_on_entry(
         )
 
 
+def misplaced_gated_labels(media_type: str, keys: Iterable[str]) -> list[str]:
+    """
+    The gated labels among `keys` an entry of `media_type` may not carry,
+    sorted. A gated label belongs to its own gated type: a hentai carries
+    `hentai` and never `h-game`, and an entry of an ungated type carries
+    none. Groups are not asked - a collection, franchise or series may carry
+    any number.
+    """
+    gated = set(_required_label_for_type().values())
+    own = _required_label_for_type().get(media_type)
+    return sorted(key for key in set(keys) if key in gated and key != own)
+
+
+def refuse_misplaced_gated_labels(media_type: str, wanted_keys: Iterable[str]) -> None:
+    """422, naming the label and the type, when a whole-set replace of an
+    entry's labels names a gated label its type may not carry. Called by the
+    entry label endpoint before it deletes anything."""
+    misplaced = misplaced_gated_labels(media_type, wanted_keys)
+    if misplaced:
+        own = _required_label_for_type().get(media_type)
+        allowed = f"only '{own}'" if own else "none"
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"'{misplaced[0]}' is a gated label; a {media_type} entry may "
+                f"carry {allowed}."
+            ),
+        )
+
+
+def remove_misplaced_gated_labels(db: Session) -> int:
+    """
+    Delete every gated label an entry carries that its type may not
+    (misplaced_gated_labels) - rows a Pull or older data left. The nsfw that
+    came with it stays. Returns how many rows went; flushes, never commits.
+    """
+    gated = set(_required_label_for_type().values())
+    if not gated:
+        return 0
+    rows = (
+        db.query(models.MediaContentLabel, models.Media.media_type, models.ContentLabel.key)
+        .join(models.Media, models.Media.system_id == models.MediaContentLabel.media_id)
+        .join(
+            models.ContentLabel,
+            models.ContentLabel.system_id == models.MediaContentLabel.label_id,
+        )
+        .filter(models.ContentLabel.key.in_(gated))
+        .all()
+    )
+    removed = 0
+    for row, media_type, key in rows:
+        if misplaced_gated_labels(media_type, [key]):
+            db.delete(row)
+            removed += 1
+    if removed:
+        db.flush()
+        logger.info("Removed %d misplaced gated label(s) from entries", removed)
+    return removed
+
+
 def refuse_label_removal_on_franchise(
     db: Session, franchise_id, wanted_keys: Iterable[str]
 ) -> None:
@@ -236,9 +304,9 @@ def refuse_label_removal_on_franchise(
 
 def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
     """
-    Every entry of every gated type carries its required label, and every
-    franchise whose types name a gated type's franchise type carries that
-    label. Idempotent.
+    Every entry of every gated type carries its required label, no entry
+    carries a gated label its type may not, and every franchise whose types
+    name a gated type's franchise type carries that label. Idempotent.
 
     A Pull writes rows straight to the tables, so no write hook ran; this is
     the net under it. Returns {media type: entries checked}. Does not commit -
@@ -247,6 +315,9 @@ def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
     # The label rows themselves first: a Pull may have written a sheet's name
     # or description over the code's.
     ensure_labels(db)
+    # A gated label stored on an entry it does not belong to goes; its nsfw
+    # stays.
+    remove_misplaced_gated_labels(db)
     # Then the nsfw rule over every row a Pull or a migration wrote.
     from app.services.domain.label_rules import add_missing_nsfw
 

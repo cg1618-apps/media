@@ -2903,7 +2903,9 @@ index `ix_series_content_label_series` (`series_id`).
 
 A collection or a series has **no required label**: the gated-type rule
 (a type's label kept on every entry of it and on a franchise whose type list
-names it) has no type to read on either. No group has a 標籤 `Label` tag
+names it) has no type to read on either. Any group may carry any of the
+three gated labels; a media entry carries only its own type's
+([authorization.md](authorization.md)). No group has a 標籤 `Label` tag
 field either — that vocabulary is on the entry tables only.
 
 ---

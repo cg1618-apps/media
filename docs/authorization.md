@@ -1228,9 +1228,16 @@ label means a public entry. The mechanics are shared by every gated type
   hentai) and by `ensure_labels` on every start, which finds the row by key
   and so adopts one made by hand rather than duplicating it. No route deletes
   a label.
-- **The `hentai` label means the type.** Its migration removed it from every
-  entry that is not a hentai, which the downgrade does not restore. Nothing refuses a
-  gated label on another type's entry afterwards.
+- **A gated label belongs to its gated type only.** A media entry carries its
+  own type's gated label and no other — a hentai carries `hentai`, never
+  `h-game` — and an entry of one of the nine ungated types carries none. A
+  collection, franchise or series may carry any number. The entry label PUT
+  refuses any other with **422** naming the label and the type, before
+  anything is deleted (`refuse_misplaced_gated_labels`); one already stored
+  (older data, a Pull) is removed by `remove_misplaced_gated_labels`, the
+  first step of the invariant pass below after `ensure_labels`, and the
+  `nsfw` that came with it stays. The `hentai` label's migration had already
+  removed it from every entry that is not a hentai.
 - **Stamped on every entry of the type on every write path**: the registry's
   `progress_hook` on create, update and the tracker PATCH; and
   `enforce_gated_label_invariants` after Pull restores the type's own tab
@@ -1844,7 +1851,7 @@ not found."**
 | `GET/POST/PATCH/DELETE /api/users/…` | `role_id` must exist (422), and on create or a role change must be `user` or `super` (422); a new username or password that fails the checks in `security.py` 422; a username taken ignoring case 409; `PATCH` takes `status` `active` / `disabled` and the four `feature_*` switches, 409 for switching one on for an account that is not `user` or `super` |
 | `POST /api/users/{id}/reset-link` | a one-time reset link, returned once; 409 for an account that is not active or is shared. See [authentication.md](authentication.md#reset-links) |
 | `GET /api/content-labels/` | the label reference, read with `admin.authz` **or** `manage.catalog` — see [api.md](api.md#apicontent-labels). No route creates, renames or deletes a label |
-| `GET/PUT /api/content-labels/entry/{media_type}/{entry_id}` | list / replace an entry's label keys; `nsfw` is added beside a label that brings it. 400 unknown type, 404 entry, 422 unknown label, 422 a set dropping `nsfw` while a label that brings it stays, 422 a set without the required label on a gated entry (`h-comic` on an h-comic, `h-game` on an h-game, `hentai` on a hentai) |
+| `GET/PUT /api/content-labels/entry/{media_type}/{entry_id}` | list / replace an entry's label keys; `nsfw` is added beside a label that brings it. 400 unknown type, 404 entry, 422 unknown label, 422 a set dropping `nsfw` while a label that brings it stays, 422 a set naming a gated label the type may not carry (`h-game` on a hentai, any gated label on an ungated type), 422 a set without the required label on a gated entry (`h-comic` on an h-comic, `h-game` on an h-game, `hentai` on a hentai) |
 | `GET/PUT /api/content-labels/collection/{collection_id}` | the same for a collection, `nsfw` rule included; 404 a missing or hidden collection. No gated-type rule: a collection has no type |
 | `GET/PUT /api/content-labels/franchise/{franchise_id}` | the same for a franchise, `nsfw` rule included; 422 a set without the required label on a franchise whose type includes `H-Comic` / `H-Game` / `Hentai` |
 | `GET/PUT /api/content-labels/series/{series_id}` | the same for a series, `nsfw` rule included; 404 a missing or hidden series. No gated-type rule |
