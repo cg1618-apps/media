@@ -2844,7 +2844,7 @@ All endpoints in this router require admin authentication.
 | Method | Path                     | Description                                                                       |
 | ------ | ------------------------ | --------------------------------------------------------------------------------- |
 | `GET`  | `/config/current_season` | Get the current season setting from `system_configs`. Returns `{current_season}`. |
-| `POST` | `/config/current_season` | Set the current season. Body: `{current_season: "YYYY SSS"}`.                     |
+| `POST` | `/config/current_season` | Set the current season. Body: `CurrentSeasonUpdate`, `{current_season: "FAL 2026"}` - a season code (`WIN`, `SPR`, `SUM`, `FAL`), one space and a 4-digit year; anything else is a 422 and nothing is stored. Not written to the Data Control Log. |
 
 The other `system_configs` key with an endpoint of its own, `fx_rates`, is
 served from `/api/fx-rates` rather than here, because its read has to reach

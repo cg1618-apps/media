@@ -195,11 +195,19 @@ label reference and the RBAC pages — never the catalogue editors.
   refreshes the other. Drawn only for `has("manage.announcements")`, the key
   the writes ask — the admin and super both hold it beside
   `manage.pipelines`.
-- **Current season.** Reads and writes `/api/system/config/current_season`
-  (`"SPR 2025"` shape; not validated server-side). The season and year
-  pickers default to the season after today's (`nextSeason` in
-  `lib/season.js`; seasons are calendar quarters, so late September offers
-  `FAL` of the same year and December offers `WIN` of the next).
+- **Current season.** Shows the stored season (`/api/system/config/current_season`,
+  `"FAL 2026"`), or "Not Set", with two buttons:
+  - **Next (`<season>`)** sets the season after the stored one, named on
+    the button; `FAL` rolls over into `WIN` of the next year. With nothing
+    stored, or a stored value not in the `"CODE YYYY"` form, it sets the
+    season after today's, by calendar quarters (`followingSeason` in
+    `lib/season.js`).
+  - **Set manually** opens a pop-up with a season select (`WIN`, `SPR`,
+    `SUM`, `FAL`) and a year input, starting on the stored season (or the
+    one Next would set); **Set** saves `"<CODE> <YEAR>"` and closes it.
+
+  The server accepts only that form, a 422 otherwise. Neither button writes
+  to the Data Control Log.
 - **Remarks / Duplicates modals.** The Review Queue's own views, opened in
   place: both modals render `RemarksView` and `DuplicatesView` from
   `components/review/`, so the tab lists cannot drift apart.

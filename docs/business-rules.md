@@ -1277,9 +1277,10 @@ author `author_plot`, TV Show's and Cartoon's Official Source
 ## 6. Seasonal buckets (`seasonal.py`)
 
 **Key format is `"SSS YYYY"`** — season abbreviation first, then year, one
-space: `"SPR 2025"`, `"WIN 2024"`. (Older docs said `"2025 SPR"`; that is wrong.
-`system_configs.current_season` is free-form, so an admin typing the old order
-would point at a bucket that never matches.)
+space: `"SPR 2025"`, `"WIN 2024"`. `system_configs.current_season` is stored in
+the same form, and `POST /api/system/config/current_season` refuses anything
+else - a season code (`WIN`, `SPR`, `SUM`, `FAL`) and a 4-digit year - with a
+422 (`CurrentSeasonUpdate`).
 
 **A seasonal row is per user.** The primary key is
 `(user_id, seasonal)`, the rating is that user's, and so are the four counters.
@@ -1376,10 +1377,10 @@ airing or serialising, and only when the source it fetched says so.
 
 | Type        | Steps, in order                                                                                                                                                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from title, then Season-1 rule |
+| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from the names, then Season-1 rule |
 | Anime Movie | `apply_check_baha`                                                                                                                                                                                                                                                       |
-| TV Show     | validate episode math → if no `season_part`: extract from title, then Season-1 rule                                                                                                                                                              |
-| Cartoon     | validate episode math → if no `season_part`: extract from title, then Season-1 rule (TV cartoons only)                                                                                                                                            |
+| TV Show     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule                                                                                                                                                              |
+| Cartoon     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule (TV cartoons only)                                                                                                                                            |
 | Manga       | validate vol math → validate ch math                                                                                                                                                                                                                                      |
 
 ### Single-entry Replace (`apply_single_replace_<type>`)
