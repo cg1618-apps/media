@@ -3,6 +3,7 @@
 // Everything that writes to /api/order lives here. The read-only
 // renderer is OrderGuide; this component deliberately does not reuse it,
 // because an editable row needs inputs where the guide needs links.
+import { negativeCountProblem } from "../../lib/progressLimit";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -919,6 +920,14 @@ export default function OrderEditor({ listId, onListChanged }) {
   }
 
   async function patchItem(itemId, patch) {
+    // A start or end episode below 0 is refused, in the server's words
+    // (lib/progressLimit.js); the row shows its saved value again.
+    const problem = negativeCountProblem(patch);
+    if (problem) {
+      showToast("error", problem);
+      loadList();
+      return;
+    }
     try {
       const res = await send(
         endpoints.order.patchItem(itemId),

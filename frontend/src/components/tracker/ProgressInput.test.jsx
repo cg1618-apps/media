@@ -3,6 +3,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { ToastContext } from "../../hooks/useToast";
 import ProgressInput from "./ProgressInput";
 import { EpisodeStepper } from "./MyTrackerCard";
 
@@ -142,5 +143,45 @@ describe("ProgressInput shows a float count cleanly", () => {
     fireEvent.change(input, { target: { value: "2.5" } });
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(2.5);
+  });
+});
+
+describe("ProgressInput's limit", () => {
+  function drawLimited(limit) {
+    const onCommit = vi.fn();
+    const showToast = vi.fn();
+    render(
+      <ToastContext.Provider value={{ showToast, toasts: [] }}>
+        <ProgressInput value={10} onCommit={onCommit} limit={limit} aria-label="Episodes" />
+      </ToastContext.Provider>,
+    );
+    return { onCommit, showToast, input: screen.getByLabelText("Episodes") };
+  }
+
+  it("refuses a value above the total, in the server's words", () => {
+    const { onCommit, showToast, input } = drawLimited({ field: "ep_fin", total: 12 });
+    fireEvent.change(input, { target: { value: "13" } });
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      "error",
+      "Episodes watched (13) is above the episode total (12).",
+    );
+  });
+
+  it("refuses a value below 0", () => {
+    const { onCommit, showToast, input } = drawLimited({ field: "ep_fin", total: 12 });
+    fireEvent.change(input, { target: { value: "-1" } });
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith("error", "Episodes watched cannot be below 0.");
+  });
+
+  it("saves the total itself", () => {
+    const { onCommit, showToast, input } = drawLimited({ field: "ep_fin", total: 12 });
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledWith(12);
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

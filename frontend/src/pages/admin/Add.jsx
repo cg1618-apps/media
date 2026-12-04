@@ -1,4 +1,5 @@
 // Frontend: page component file for Add.
+import { formCountProblem } from "../../lib/progressLimit";
 import { useState, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -698,6 +699,27 @@ export default function Add() {
       showToast("warning", exclusiveProblem);
       return;
     }
+    // A count below 0, or progress above the total it displays - refused
+    // by the server with the same words (lib/progressLimit.js).
+    const countForm = {
+      anime: af,
+      "anime-movie": amf,
+      movie: mf,
+      "tv-show": tvf,
+      cartoon: cf,
+      manga: mgf,
+      book: nvf,
+      comic: cmf,
+      game: gmf,
+      "h-comic": hcf,
+      "h-game": hgf,
+      hentai: htf,
+    }[activeTab];
+    const countProblem = formCountProblem(activeTab, countForm);
+    if (countProblem) {
+      showToast("warning", countProblem);
+      return;
+    }
     setSubmitting(true);
     try {
       if (activeTab === "anime") await submitAnime();
@@ -736,17 +758,6 @@ export default function Add() {
     }
     if (!af.franchise_id && !af.franchise_text.trim()) {
       showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
-
-    // Validate episode count
-    const epTotal = af.ep_total !== "" ? parseFloat(af.ep_total) : null;
-    const epFin = af.ep_fin !== "" ? parseFloat(af.ep_fin) : null;
-    if (epTotal !== null && epFin !== null && epFin > epTotal) {
-      showToast(
-        "error",
-        `EP Finished (${epFin}) cannot exceed EP Total (${epTotal}).`,
-      );
       return;
     }
 

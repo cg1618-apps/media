@@ -1,4 +1,5 @@
 // Frontend: page component file for Modify.
+import { formCountProblem } from "../../lib/progressLimit";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { editorTitle } from "../../lib/pageTitle";
 import { useState, useEffect, useRef } from "react";
@@ -1427,6 +1428,14 @@ export default function Modify() {
       exclusiveForm && exclusiveSourceProblem(exclusiveForm);
     if (exclusiveProblem) {
       showToast("warning", exclusiveProblem);
+      return;
+    }
+    // A count below 0, or the editor's own progress above the total the
+    // save leaves - refused by the server with the same words
+    // (lib/progressLimit.js). Other accounts' rows never block a save.
+    const countProblem = formCountProblem(editingType, completenessForm);
+    if (countProblem) {
+      showToast("warning", countProblem);
       return;
     }
     // Every name of the media entry against those of the other media entries

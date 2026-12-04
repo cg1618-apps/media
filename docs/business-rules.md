@@ -493,6 +493,10 @@ included; an order step's `ep_start` / `ep_end` and `position`; a book unit's
 - **The raw-dict paths** check the same rule themselves: an entry `PATCH`
   (its catalogue keys and each item of a nested list, such as a book's
   `units`) and `PUT /api/me/list` (through `write_list_payload`).
+- **The forms refuse first, in the same words** (`frontend/src/lib/progressLimit.js`):
+  an Add or Modify save of a media entry (`formCountProblem`, a warning
+  toast), a typed tracker count (`ProgressInput`'s `limit`, or the card's own
+  handler, an error toast) and an order step's episodes in `OrderEditor`.
 - **Data no person typed is not refused.** Pull, Autofill, Fill and Replace
   write what their source held; the per-type clamp
   ([Episode / volume / chapter math](#episode--volume--chapter-math)) still
@@ -544,6 +548,14 @@ the check "Progress Above Total" ([below](#the-check-progress-above-total)) shar
   none of these - a status change - and is listed by the check.
 - **Pull, Fill and Replace do not refuse.** Pull restores the row as backed
   up; Fill and Replace never write a list row.
+- **The forms refuse first, in the same words**, by the same table
+  (`progressOverrunProblem` in `frontend/src/lib/progressLimit.js`): an Add
+  or Modify save of a media entry, whose form holds the editor's own row, as
+  a warning toast; a typed count on the dashboard cards (`DashboardCard`,
+  `BookDashboardCard`, `ComicDashboardCard`) and on the detail pages'
+  trackers (`EpisodeStepper`, `BookTrackerBlock`, the manga and h-comic
+  counters) as an error toast. A form's book in ARC + CH is checked for its
+  arcs only; the server also checks the chapters in the current arc.
 
 ### The check "Progress Above Total"
 
