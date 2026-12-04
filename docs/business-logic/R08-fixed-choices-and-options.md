@@ -2,9 +2,10 @@
 
 ## Fixed-choice fields checked against their list
 
-- Value must be on its list — checked on Add / Modify
+- A value not on its list refused by every edit form and the server, on every fixed-choice field below; only a field the save changes is checked
+    - A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list"
     - Anime: original / remake (Original, Remake)
-    - Anime Movie: release type (Cinema, ONA)
+    - Anime Movie: release type (Cinema, ONA, Other)
     - Book units: kind (volume, arc, story, chapter); chapter count on arc rows only; a kind the book type does not allow refused by the server (R12)
     - Game: main flag (Main, Remake, Remaster)
     - Character, identity: gender (男, 女, 中性/無性, 雙性混和, 其他); role (Main, Core, Important Supporting, Supporting, Other)
@@ -15,12 +16,9 @@
     - H-Comic: region JP / KR (required), originality, animation status, usefulness
     - H-Game: main flag, playstyle, language, dialogue audio, sound effect, H presentation, art style, H art style, platform, usefulness
     - Hentai: source material, originality, airing status, usefulness
-- Vocabulary values checked only on the types whose schema lists them
+    - Watching / reading / playing status; my rating on entries; airing type; airing status; film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1)
+- Each type checks the fields it has
 - Tracker save: each field it carries checked as on Modify (fixed choices, dates, counts), every type; a field it does not carry not re-checked
-
-## Fixed-choice fields never checked
-
-- Any text stored: watching / reading / playing status; my rating on entries; airing type; airing status (except Hentai); film and game release status; game type; game completion flags; H-Game all endings / all CG; TV Show, Manga, Book regions; book type; comic type; serialization status; game copy storefront, ownership, format, acquisition, currency; franchise type tokens (R1)
 
 ## Values arriving by Pull
 
@@ -30,7 +28,7 @@
 ## Check: values not on their list
 
 - Lists every fixed-choice value not on its list, on every field above, checked on Add / Modify or not: media entry or record, field, value, the list it belongs to
-- Per row: add the value to the options, or fix the media entry's data
+- Per row: list editable on /options → add the value to the options, or fix the media entry's data; list fixed in code → fix the data only
 - Tags left out: Sync widens their option's types (below)
 - Read-only, changes nothing; its own Control Center button; a Calculate All step (P3)
 
@@ -44,8 +42,4 @@
 - A tag value used on an entry, already limited to some types but not to this entry's type → this type added; only adds; a value limited to no type left as it is
 - The media entry keeps its value and the option follows, as a new value from an external source (a genre Tenrai Fill brings) creates its option
 
-## Found while checking
-
-1. **Fixed-choice fields that accept any text**: statuses, my rating on entries, airing type, release statuses, game type, regions, book and comic type, game copy fields store any text — rec: every save checks each fixed-choice field against its list
-
-Corrected from the inventory: vocabulary and date checks run on Add / Modify, not on every write; alias case or space variants refused (#577)
+Corrected from the inventory: alias case or space variants refused (#577)

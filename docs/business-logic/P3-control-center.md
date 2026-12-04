@@ -326,7 +326,7 @@
 
 ## Values not on their list
 
-- Lists every fixed-choice value not on its list (R8): media entry or record, field, value, the list it belongs to; tags left out; gated rows hidden from a viewer who cannot see them
+- Lists every fixed-choice value not on its list (R8): media entry or record, field, value, the list it belongs to (editable on /options, or fixed in code); tags left out; gated rows hidden from a viewer who cannot see them
 - Each row links to the media entry or record; nothing changed automatically
 - Read-only, not logged
 - Count also shown in Calculate All's report
