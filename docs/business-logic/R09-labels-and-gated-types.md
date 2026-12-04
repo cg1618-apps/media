@@ -23,10 +23,11 @@
 - Entry or group not visible to you → not found
 - Label not among the six → whole label save refused, nothing removed
 
-## Any label brings nsfw with it
+## Labels that bring nsfw with them
 
-- Any other label → nsfw stored with it, added automatically on media entries, collections, franchises, series, people, studios, publishers
-- Removing nsfw while another label stays → refused; removing every label at once → allowed
+- Each label says in the code whether it brings nsfw; today ecchi, erotica, h-comic, h-game, hentai all do; a later label may not
+- A label that brings nsfw → nsfw stored with it, added automatically on media entries, collections, franchises, series, people, studios, publishers
+- Removing nsfw while a label that brings it stays → refused; removing every label at once → allowed
 - Pull and Calculate (Control Center) add a missing nsfw to entries, collections, franchises, series; not to people
 
 ## Labels that come with H-Comic, H-Game, Hentai
