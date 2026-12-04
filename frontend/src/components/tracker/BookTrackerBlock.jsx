@@ -328,8 +328,8 @@ export default function BookTrackerBlock({
             </div>
           </TrackerRow>
         ) : chIsDerived ? (
-          /* Flat pair over arc rows: ch_fin and ch_total are derived from
-             the arcs, so a typed or stepped total is folded into the arc
+          /* Flat pair over arc rows: ch_fin is derived from the arcs, so a
+             typed or stepped count is folded into the arc
              cursor (arcCursorForChapters / arcStep) and the server derives
              ch_fin back from it. */
           <TrackerRow isHighlighted={chHighlighted} label="Chapters">

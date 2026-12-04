@@ -635,9 +635,11 @@ def run_sync_manga(db: Session) -> dict:
 
 def run_sync_book(db: Session) -> dict:
     extract_system_options(db)
-    # Re-derive from the unit rows so a Sheets restore, which writes rows
-    # straight to the tables without going through the router, lands with
-    # consistent totals.
+    # Re-run the save's book rules so a Sheets restore, which writes rows
+    # straight to the tables without going through the router, lands
+    # consistent: a volume-only type's chapter and arc totals cleared, and
+    # the owner's arc cursor folded through the arc rows. The totals
+    # themselves are never derived from the rows.
     #
     # The reader's half only exists if they have a list row; Calculate must
     # not mint one for an entry nobody has touched. Whose row: the

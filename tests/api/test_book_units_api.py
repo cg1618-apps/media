@@ -16,14 +16,17 @@ def _book_payload(**overrides):
     return payload
 
 
-def test_create_persists_units_and_derives_totals(owner_client):
-    resp = owner_client.post("/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=101))
+def test_create_persists_units_and_leaves_the_totals_as_typed(owner_client):
+    resp = owner_client.post(
+        "/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=101, arc_total=5)
+    )
     assert resp.status_code == 201
     body = resp.json()
 
     assert len(body["units"]) == 2
-    assert body["arc_total"] == 2
-    assert body["ch_total"] == 212
+    # Typed or blank, never the arc rows' count or chapter sum.
+    assert body["arc_total"] == 5
+    assert body["ch_total"] is None
     assert body["ch_fin"] == 201
     assert body["units"][0]["display_key"] == "arc 1"
 
@@ -58,7 +61,8 @@ def test_update_inserts_updates_and_deletes_in_one_request(owner_client):
     assert keep["system_id"] in ids       # kept and updated
     assert drop["system_id"] not in ids   # omitted, therefore deleted
     assert len(body["units"]) == 2
-    assert body["ch_total"] == 155
+    assert [u["ch_count"] for u in body["units"]] == [105, 50]
+    assert body["ch_total"] is None   # never derived from the rows
 
 
 def test_patching_the_cursor_rolls_over(owner_client):
@@ -109,8 +113,9 @@ def test_patch_saves_units_not_just_the_cursor(owner_client):
     assert drop["system_id"] not in ids   # omitted, therefore deleted
     assert len(body["units"]) == 2
     # ch_count changed on the kept row and the inserted row's count is new;
-    # ch_total must be re-derived from the new rows, not left stale.
-    assert body["ch_total"] == 210
+    # ch_total is the work's own and stays as it was.
+    assert [u["ch_count"] for u in body["units"]] == [150, 60]
+    assert body["ch_total"] is None
 
 
 def test_deleting_a_book_removes_its_units(owner_client, db_session):

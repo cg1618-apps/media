@@ -70,30 +70,21 @@ def clear_chapter_list(row) -> None:
 
 def derive_book_catalog(entry) -> None:
     """
-    Recompute the work's arc_total and ch_total from its arc rows.
+    The work's half of a book save: clear the chapter and arc totals on a
+    volume-only type, and nothing else.
 
-    Decision B: only arcs are authoritative. Volume rows are optional
-    enrichment, so vol_total_original / vol_total_tw are never touched here.
-    The type gates all of it - a volume-only type is cleared outright and
-    never derives, even when arc rows are present, which a Pull can carry in.
+    arc_total, ch_total and both volume totals are typed or filled from an
+    external source and never worked out from the unit rows: a book's unit
+    information is often incomplete, so the rows' count or chapter sum is not
+    the work's length. The check "Book totals and unit rows" lists a book
+    whose rows go past its totals. A volume-only type is cleared even when
+    arc rows are present, which a Pull can carry in.
 
     Pure: no session, no queries, and idempotent, because it is called from
     every write path and from Calculate.
     """
     if getattr(entry, "type", None) in BOOK_VOLUME_ONLY_TYPES:
         clear_chapter_catalog(entry)
-        return
-
-    arcs = sorted(
-        (u for u in (entry.units or []) if u.unit_kind == "arc"),
-        key=lambda u: _num(u.position),
-    )
-    if not arcs:
-        return
-
-    counts = [_num(u.ch_count) for u in arcs]
-    entry.arc_total = float(len(arcs))
-    entry.ch_total = float(sum(counts))
 
 
 def derive_book_list(row, entry) -> None:
@@ -101,10 +92,8 @@ def derive_book_list(row, entry) -> None:
     Recompute one reader's arc_fin, ch_fin_in_arc and ch_fin from the work's
     arc rows and their own cursor.
 
-    The arithmetic is exactly what derive_book_catalog did; what changed is
-    where the answer is written. Two people reading the same web novel fold
-    their own cursors through the same arc widths and land in different
-    places, which is the whole point.
+    Two people reading the same web novel fold their own cursors through the
+    same arc widths and land in different places, which is the whole point.
     """
     if getattr(entry, "type", None) in BOOK_VOLUME_ONLY_TYPES:
         clear_chapter_list(row)
@@ -116,7 +105,7 @@ def derive_book_list(row, entry) -> None:
     )
     if not arcs:
         # No arcs: the flat ch_fin the reader typed stands, and only the
-        # in-arc cursor is meaningless. Same rule derive_book_catalog had.
+        # in-arc cursor is meaningless.
         row.ch_fin_in_arc = 0
         return
 

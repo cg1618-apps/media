@@ -550,8 +550,8 @@ names live in `book_unit` rows, one per unit.
 | `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES (未出 / 連載中 / 連載中 (不穩定) / 連載中 (有生之年) / 停更 / 可能更多 / 完結 / 腰斬), shared with manga |
 | `vol_total_original` | Float | yes | | Volumes in the original run (JP/KR). Not derived - `book_unit` volume rows are optional enrichment and never feed this column (Decision B, see business-rules.md) |
 | `vol_total_tw` | Float | yes | | Volumes published in Taiwan. Same rule: never derived from `book_unit` rows |
-| `arc_total` | Float | yes | | **Derived**: count of the book's `book_unit` rows with `unit_kind = 'arc'`, recomputed on every create/update/patch (`derive_book_catalog`, called unconditionally by the router). Still a stored column - null on a book with no arc rows, and null on every volume-only type (see below) |
-| `ch_total` | Float | yes | | **Derived**: sum of `ch_count` over the book's arc rows; null on every volume-only type |
+| `arc_total` | Float | yes | | Arcs in the work. Typed or filled from an external source, never derived from the `book_unit` arc rows (a book's unit information is often incomplete); null on every volume-only type (see below) |
+| `ch_total` | Float | yes | | Chapters in the work. Same rule: never the sum of the arc rows' `ch_count`; null on every volume-only type |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
 | `anilist_rating` | Integer | yes | | From AniList (queried as `MANGA`), keyed on `mal_id` - see [external-sources/README.md](external-sources/anilist.md) |
@@ -600,10 +600,10 @@ Written through `POST`/`PUT`/`PATCH /api/book` via the `units` payload key
 reconciled by `write_book_units` (rows with a `system_id` are updated, rows
 without are inserted, rows the payload omits are deleted; a unit's two
 release dates are written from the payload, its cover is not). Every
-create/update/patch write runs `derive_book_catalog`, which recomputes
-`arc_total`/`ch_total` from the arc rows, and `derive_book_list`, which
-recomputes a reader's `ch_fin` and normalises their `arc_fin`/`ch_fin_in_arc` -
-see business-rules.md.
+create/update/patch write runs `derive_book_catalog`, which clears a
+volume-only type's chapter and arc totals and otherwise leaves every total as
+typed, and `derive_book_list`, which recomputes a reader's `ch_fin` and
+normalises their `arc_fin`/`ch_fin_in_arc` - see business-rules.md.
 
 Both read `type` first. On a **volume-only type** - one
 whose only allowed `unit_kind` is `volume`, i.e. `輕小說` and `小說`

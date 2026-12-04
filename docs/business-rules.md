@@ -612,9 +612,18 @@ counter: `arc_fin` counts arcs that are **fully finished**, and
 (`arcProgressView`, see [entry-types.md](entry-types.md)); what is stored is
 the finished count.
 
-**Derivation** (`derive_book_catalog` for the work's totals and
+**Derivation** (`derive_book_catalog` for the work's half and
 `derive_book_list` for each reader's cursor, called unconditionally on every
-create/update/patch by the router, whether or not the write touched `units`):
+create/update/patch by the router, whether or not the write touched `units`,
+and by Calculate's Sync: Book):
+
+- **The totals are never derived.** `arc_total`, `ch_total`,
+  `vol_total_original` and `vol_total_tw` are typed or filled from an
+  external source, and no save, Calculate step or Mark completed works them
+  out from the unit rows: a book's unit information is often incomplete, so
+  the rows' count or chapter sum is not the work's length. A book whose rows
+  go past its totals is listed by the check "Book totals and unit rows"
+  instead (see "Progress above total" below).
 
 - **Volume-only type first** (`type` in `BOOK_VOLUME_ONLY_TYPES`, i.e.
   `輕小說` and `小說`): nothing is derived. `arc_total` and `ch_total`
@@ -624,10 +633,9 @@ create/update/patch by the router, whether or not the write touched `units`):
   type that counts volumes has no chapter counter to derive. Because the rule
   lives here rather than in the forms, it also holds for Pull, Fill and
   Calculate.
-- With no arc rows: only `ch_fin_in_arc` is zeroed; `arc_total`, `arc_fin`,
-  `ch_total`, `ch_fin` are left as stored (flat) values.
-- With arc rows: `arc_total = len(arcs)`, `ch_total = sum(ch_count over arcs)`,
-  and `ch_fin = sum(ch_count of the arc_fin fully-finished arcs) + ch_fin_in_arc`.
+- With no arc rows: only `ch_fin_in_arc` is zeroed; `arc_fin` and `ch_fin`
+  are left as stored (flat) values.
+- With arc rows: `ch_fin = sum(ch_count of the arc_fin fully-finished arcs) + ch_fin_in_arc`.
   `arc_fin`/`ch_fin_in_arc` are first passed through the rollover rule below.
 
 **Choosing the counter** (`progressDisplayOptions` / `effectiveProgressDisplay`,
@@ -665,8 +673,9 @@ which deliberately runs past the last recorded arc.
 
 **Worked example** (the anchor case): arc 1 has `ch_count = 100`, arc 2 has
 `ch_count = 112`. A cursor of `arc_fin = 1, ch_fin_in_arc = 101` (into arc 2,
-101 chapters in) derives `ch_total = 212` and
+101 chapters in) derives
 `ch_fin = 100 (arc 1, fully finished) + 101 = 201` — **not** 101 or 213.
+`ch_total` stays whatever was typed or filled, blank included.
 
 **Display key** (`unit_display_key` / `unitDisplayKey`): a unit's shown
 label is its explicit `unit_key` if set, otherwise
