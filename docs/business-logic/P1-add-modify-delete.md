@@ -13,7 +13,7 @@
 
 - Entry flags (Pin, Plan Next, Redo): on the 12 entry tabs; sent with the create request
 - 待補充 (Needs Work) mark: on the 12 entry tabs + Collection, Franchise, Series; saved after the create request; failure → "Saved, but its 待補充 mark failed to save"
-- Content labels: on the 12 entry tabs + Collection, Franchise, Series, Person; a gated type's own label pre-ticked and locked; on Franchise, a gated franchise type's label required
+- Content labels: on the 12 entry tabs + Collection, Franchise, Series; a gated type's own label pre-ticked and locked; on Franchise, a gated franchise type's label required
 - Label tag field and content-label picker mirror each other on the 9 non-gated types
 
 ## Add page: filling the form from an existing entry or an external search
@@ -253,11 +253,10 @@
 10. **Series edit does not stamp updated_at** → never rises in "Recently Modified" — rec: stamp, as collection and franchise
 11. **Franchise Modify cover and plan pickers cover 8 types**: Game, H-Comic, H-Game, Hentai entries cannot be a cover or count as held — rec: all 12; restricted ones only to a session that can see them
 12. **Person and Character Modify Save fetches** MAL / TMDB whenever a fill column is blank, unlike entries — rec: Save fetches nothing, Save & Replace fetches (decided in A)
-13. **Add on an existing studio, publisher or person name**: "appended" toast; rating, logo / photo written onto the existing record; a person's labels replaced — rec: say it already exists and ask before writing onto it; never replace labels from Add
-14. **Character has no content-label picker**, unlike Person — rec: add it, as Person (touches R9)
-15. **Franchise Add: collection typed, not picked** → saved with no collection, silently — rec: refuse, or offer to create, as the franchise dialog
-16. **Offers to delete the emptied series / franchise differ by type**; Game shows none — rec: one rule for all 12: series offered when last entry of it; franchise when last entry of it
-17. **Deleting the emptied series / franchise after an entry delete: failure not reported** (group delete reports it) — rec: report, as group delete
-18. **Studio, publisher delete: no count confirmation** — rec: credit count, as person
+13. **Add on an existing studio, publisher or person name**: "appended" toast; rating, logo / photo written onto the existing record — rec: say it already exists and ask before writing onto it
+14. **Franchise Add: collection typed, not picked** → saved with no collection, silently — rec: refuse, or offer to create, as the franchise dialog
+15. **Offers to delete the emptied series / franchise differ by type**; Game shows none — rec: one rule for all 12: series offered when last entry of it; franchise when last entry of it
+16. **Deleting the emptied series / franchise after an entry delete: failure not reported** (group delete reports it) — rec: report, as group delete
+17. **Studio, publisher delete: no count confirmation** — rec: credit count, as person
 
 Corrected from the inventory: Add requires a franchise on 10 types, not 2; franchise + series creation is two dialogs (#573); Add and Save & Replace call Autofill after the save; Add calls Autofill after cover, credits and cast on every type (#576); every entry type has Save / Save & Replace on Modify, and PUT has no replace switch; external picks write id and link only where blank and warn on another record's link; Comic is filled from Comic Vine on append; a blank form credit no longer erases a fetched one; Movie's vocabulary-after-replace gap gone; Add saves content labels with the credits, before cast and Autofill (not last); Person has content labels on Add and Modify (#566)

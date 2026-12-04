@@ -171,7 +171,7 @@
 - Records shared by many entries (people, characters, studios, publishers, vocabulary values): hidden when they have connections and every connection is hidden; no connection → visible
     - Connection: a credit, casting, tag or source on an entry (hidden when the entry is label-hidden), or a scope naming a gated type the session cannot see
     - A missing media-type permission does not hide a connection (a guest without games still sees a person credited only on games)
-    - People, studios, publishers carry a content rating, people their own labels; either hides the record above the session's mode; never reveals what connections hide; a person's label does not spread to their entries
+    - People, studios, publishers carry a content rating, no labels; it hides the record above the session's mode; never reveals what connections hide; it does not spread to their entries
     - No resolved mode → treated as Safe [FB]
 - /content-labels reference page: Manage authorization or Manage catalogue permission
 
