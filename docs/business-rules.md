@@ -505,7 +505,7 @@ is refused with a **422** naming the field and both numbers: "Episodes
 watched (13) is above the episode total (12)." A blank total refuses
 nothing, and values the row's display does not show are not compared. The
 rule is `progress_overruns` in `app/services/domain/count_limits.py`, which
-the check "Progress above total" (below) shares, so the two agree on what
+the check "Progress Above Total" ([below](#the-check-progress-above-total)) shares, so the two agree on what
 "above" means.
 
 | Type | Compared |
@@ -544,6 +544,20 @@ the check "Progress above total" (below) shares, so the two agree on what
   none of these - a status change - and is listed by the check.
 - **Pull, Fill and Replace do not refuse.** Pull restores the row as backed
   up; Fill and Replace never write a list row.
+
+### The check "Progress Above Total"
+
+A row can still be above its total: a Pull restores rows as they were
+backed up, and a total another account read past can be lowered. The
+Control Center's **Progress Above Total** (`GET
+/api/data-control/check/progress-above-total`, `find_progress_above_total`
+in `app/services/domain/count_checks.py`) lists every such row of every
+account - account, media entry, value, total - by the same
+`progress_overruns` an edit is refused by, one line per value above its
+total. It is read-only, writes no log row, changes nothing, needs
+`manage.pipelines`, and leaves out a gated type the session's mode cannot
+see. Calculate All runs it as step 7, report only, and its answer carries
+the count (`progress_above_total`).
 
 ### A paused position is cleared by progress
 
@@ -763,6 +777,19 @@ enrichment: adding, editing or deleting them never changes `vol_fin`,
 volume-based progress exactly as they were before `book_unit` existed. The
 asymmetry exists because `ch_count` — the one number progress derivation
 needs — lives only on arc rows; a volume has no equivalent "width".
+
+### Book totals and unit rows
+
+Because the totals are never derived, a book's arc rows can pass them. The
+Control Center's **Book Totals and Unit Rows** (`GET
+/api/data-control/check/book-totals`, `find_book_totals_over` in
+`app/services/domain/count_checks.py`) lists every book with more arc rows
+than its `arc_total`, or whose arc rows' `ch_count`s add up to more than its
+`ch_total` - each only when that total is set. Fewer rows than the total is
+a book whose units are not all entered, which is normal, and is not listed.
+Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
+runs it as step 9, report only, and its answer carries the count
+(`book_totals_over`).
 
 ---
 

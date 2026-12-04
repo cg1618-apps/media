@@ -47,6 +47,10 @@ from app.services.domain import (
 )
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
+from app.services.domain.count_checks import (
+    find_book_totals_over,
+    find_progress_above_total,
+)
 from app.services.domain.covers import download_missing_cover, has_cover_source
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
@@ -746,6 +750,12 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
+    Steps 7 and 9 are checks, report only: Progress Above Total and Book
+    Totals and Unit Rows (count_checks), scoped to `viewer` as their Control
+    Center buttons are. They change nothing; each logs its row with its
+    count, and the message names the check to open when it found something.
+    Step 8 (Values Not on Their List) is another check's.
+
     The report ends with the counts of the catalogue-structure checks
     (structure_checks.structure_counts): media entries and series without a
     franchise, franchises without a type, empty franchises and series -
@@ -806,6 +816,16 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
                 "unused_covers": result["should_use_count"],
             },
         )
+        above = step(
+            "Progress Above Total",
+            lambda db: find_progress_above_total(db, viewer),
+            lambda result: {"progress_above_total": result["count"]},
+        )
+        book_totals = step(
+            "Book Totals and Unit Rows",
+            lambda db: find_book_totals_over(db, viewer),
+            lambda result: {"book_totals_over": result["count"]},
+        )
     except Exception as e:
         log_run(
             db, child_ids, "Calculate", "Calculate All", "Manual", "Failed",
@@ -825,14 +845,35 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
+    message += count_check_message(above["count"], book_totals["count"])
     counts = structure_counts(db, viewer)
     message += structure_message(counts)
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
+        "progress_above_total": above["count"],
+        "book_totals_over": book_totals["count"],
         **counts,
     }
+
+
+def count_check_message(above: int, book_totals: int) -> str:
+    """Calculate All's message lines for the count checks that found
+    something, each naming the check to open; "" when neither did."""
+    out = ""
+    if above:
+        out += (
+            f" {_counted(above, 'list row', 'list rows')} above "
+            f"{'its' if above == 1 else 'their'} total - see Progress Above Total."
+        )
+    if book_totals:
+        out += (
+            f" {_counted(book_totals, 'book', 'books')} whose unit rows pass "
+            f"{'its' if book_totals == 1 else 'their'} totals"
+            " - see Book Totals and Unit Rows."
+        )
+    return out
 
 
 def _counted(n: int, one: str, many: str) -> str:

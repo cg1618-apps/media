@@ -44,6 +44,10 @@ from app.services.domain.alone_groups import (
     mark_alone_group_reviewed,
 )
 from app.services.domain.completeness import FIELD_TIERS, find_entries_short_of
+from app.services.domain.count_checks import (
+    find_book_totals_over,
+    find_progress_above_total,
+)
 from app.services.domain.game_price_checks import (
     find_bought_copies_without_list_price,
     find_free_games_with_list_price,
@@ -562,6 +566,26 @@ def check_empty_groups(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     return JSONResponse(content=find_empty_groups(db, viewer))
+
+
+# The count checks (services/domain/count_checks.py). Read-only, log nothing
+# and change nothing; also Calculate All's steps 7 and 9.
+
+
+@router.get("/check/progress-above-total")
+def check_progress_above_total(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_progress_above_total(db, viewer))
+
+
+@router.get("/check/book-totals")
+def check_book_totals(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_book_totals_over(db, viewer))
 
 
 @router.get("/check/short-of-tier")
