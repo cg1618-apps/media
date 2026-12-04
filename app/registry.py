@@ -14,7 +14,7 @@ movie has no series.
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from sqlalchemy import exists, func
+from sqlalchemy import exists
 
 from app import models, schemas
 from app.services.domain import (
@@ -71,6 +71,7 @@ from app.services.domain.hentai import (
     hentai_progress_hook_list,
 )
 from app.services.domain.music_status import seed_music_status
+from app.services.domain.seasonal import anime_season_year_expr
 from app.services.domain.sources import (
     check_exclusive_source_write,
     exclusive_source_writer,
@@ -150,7 +151,10 @@ class MediaTypeSpec:
 
 
 def _anime_airing_season(query, params, user_id=None):
-    """?airing_season=SPR 2024 -> release_season + year prefix of release_date_jp."""
+    """?airing_season=SPR 2024 -> release_season + its season year.
+
+    The year is `anime_season_year`'s: a WIN anime dated 2026-12 is WIN 2027.
+    """
     raw = params.get("airing_season")
     if not raw:
         return query
@@ -159,7 +163,7 @@ def _anime_airing_season(query, params, user_id=None):
         return query
     return query.filter(
         models.Anime.release_season == parts[0],
-        func.substr(models.Anime.release_date_jp, 1, 4) == parts[1],
+        anime_season_year_expr() == parts[1],
     )
 
 

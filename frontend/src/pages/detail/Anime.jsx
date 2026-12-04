@@ -1,6 +1,6 @@
 // Frontend: page component file for Anime.
 import { useState, useEffect, useMemo } from "react";
-import { releaseYear } from "../../lib/releaseDate";
+import { animeSeasonYear } from "../../lib/releaseDate";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import NeedsWorkBadge from "../../components/needs-work/NeedsWorkBadge";
 import ReportProblemButton from "../../components/requests/ReportProblemButton";
@@ -192,10 +192,11 @@ export default function Anime() {
     ? getDisplayName(series, "series", "")
     : null;
 
-  // The season names the JP broadcast, so its year is the JP date's.
+  // The season names the JP broadcast, so its year is the JP date's season
+  // year (a December WIN is next year's).
   const releaseSeasonYear =
     anime.release_season && anime.release_date_jp
-      ? `${anime.release_season} ${releaseYear(anime.release_date_jp)}`
+      ? `${anime.release_season} ${animeSeasonYear(anime.release_season, anime.release_date_jp)}`
       : anime.release_season || null;
 
 

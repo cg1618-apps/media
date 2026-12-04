@@ -12,7 +12,7 @@
 // FutureReleaseCard, the one the Future releases page draws too.
 import { useMemo, useState } from "react";
 import { compareTitles, getSortName } from "../../lib/naming";
-import { releaseYear } from "../../lib/releaseDate";
+import { animeSeasonYear, releaseYear } from "../../lib/releaseDate";
 import { useAuth } from "../../contexts/AuthContext";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import FutureReleaseCard from "../../components/cards/FutureReleaseCard";
@@ -50,11 +50,12 @@ function seasonRawToKey(raw) {
 }
 
 function getAnimeSeasonKey(anime) {
-  // The season names the JP broadcast, so only the JP year pairs with it.
+  // The season names the JP broadcast, so only the JP date's season year
+  // pairs with it (a December WIN is next year's).
   const jpYear = releaseYear(anime.release_date_jp) || null;
   const season = anime.release_season;
   if (jpYear && season && SEASON_ORDER[season] !== undefined)
-    return `S_${jpYear}_${SEASON_ORDER[season]}`;
+    return `S_${animeSeasonYear(season, anime.release_date_jp)}_${SEASON_ORDER[season]}`;
   const year = jpYear || releaseYear(anime.release_date_tw) || null;
   if (year) return `Y_${year}`;
   return "Z_TBD";

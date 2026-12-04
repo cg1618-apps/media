@@ -20,6 +20,7 @@ from sqlalchemy import Float, String, case, cast, func
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.domain.seasonal import anime_season_year_expr
 from app.services.rbac.enforcement import apply_entry_visibility, apply_media_visibility
 from app.services.rbac.resolver import Viewer
 from app.utils.media_resolver import MEDIA_TABLES
@@ -38,11 +39,12 @@ def anime_season_counts(db: Session, viewer: Optional[Viewer]) -> list[dict]:
     One row per season present among the anime the viewer may see, newest
     first: `{"season": "SPR 2024", "entry_count": 3}`.
 
-    A season is `release_season` plus the year of `release_date_jp`, the same
+    A season is `release_season` plus its season year (`anime_season_year`:
+    the year of `release_date_jp`, the next one for a December WIN), the same
     pair `?airing_season=` filters the anime list on (registry.py). An anime
     missing either is in no season.
     """
-    year = func.substr(models.Anime.release_date_jp, 1, 4)
+    year = anime_season_year_expr()
     query = db.query(
         models.Anime.release_season, year, func.count(models.Anime.system_id)
     )

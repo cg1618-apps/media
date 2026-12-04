@@ -5,10 +5,14 @@
 // Seasons are calendar quarters (WIN Jan–Mar, SPR Apr–Jun, SUM Jul–Sep,
 // FAL Oct–Dec), matching calculate_seasonal_from_month on the backend. Anime
 // keep their own release_season, which MAL may set against the month, paired
-// with the year of the JP date; every
+// with the JP date's season year (a WIN anime dated December is next year's); every
 // other type's season is derived from the month of its primary release date,
 // so a year-only date has no season and is left out.
-import { primaryReleaseValue, releaseScore, releaseYear } from "./releaseDate";
+import {
+  animeSeasonYear,
+  primaryReleaseValue,
+  releaseScore,
+} from "./releaseDate";
 import { isFilmType, WAIT_FOR_RELEASE_STATUSES } from "../config/fieldOptions";
 
 const SEASON_CODES = ["WIN", "SPR", "SUM", "FAL"];
@@ -64,10 +68,10 @@ export function formatSeason({ code, year }) {
 /** The entry's release season, or null when its date carries no month. */
 export function entrySeason(entry, mediaType) {
   // An anime's release_season names its JP broadcast, so it pairs with the
-  // year of release_date_jp only.
+  // season year of release_date_jp only (a December WIN is next year's).
   if (mediaType === "anime" && SEASON_CODES.includes(entry.release_season)) {
-    const jpYear = releaseYear(entry.release_date_jp);
-    if (jpYear) return { code: entry.release_season, year: jpYear };
+    const year = animeSeasonYear(entry.release_season, entry.release_date_jp);
+    if (year) return { code: entry.release_season, year };
   }
   const value = primaryReleaseValue(mediaType, entry);
   if (!value) return null;

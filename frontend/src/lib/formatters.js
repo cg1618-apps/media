@@ -1,5 +1,5 @@
 // Misc display/data helpers: length, release, progress, ratings, options, type parsing.
-import { formatReleaseDate } from "./releaseDate";
+import { animeSeasonYear, formatReleaseDate } from "./releaseDate";
 import { arcProgressView, effectiveProgressDisplay } from "./bookUnits";
 import { byAppearances, usageCounts } from "./suggestionOrder";
 
@@ -31,11 +31,13 @@ export function isBaha(entry, bahamutOptionId) {
 }
 
 // An anime's release line. The season belongs to the JP broadcast, so its
-// year is the JP date's; with no season, the JP date then the TW one.
+// year is the JP date's season year; with no season, the JP date then the TW
+// one.
 export function getReleaseFallback(entry) {
   const jp = entry.release_date_jp;
-  if (entry.release_season && jp)
-    return `${entry.release_season} ${String(jp).slice(0, 4)}`;
+  const seasonYear = animeSeasonYear(entry.release_season, jp);
+  if (entry.release_season && seasonYear)
+    return `${entry.release_season} ${seasonYear}`;
   const date = jp || entry.release_date_tw;
   if (date) return formatReleaseDate(date);
   return "TBA";
