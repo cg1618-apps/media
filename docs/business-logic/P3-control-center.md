@@ -324,6 +324,13 @@
 - Read-only, not logged
 - Count also shown in Calculate All's report
 
+## Book totals and unit rows
+
+- Lists every book whose typed arc or chapter total disagrees with its unit rows (R7): book, total, row count or chapter sum; which disagreements: open (R7); gated rows hidden from a viewer who cannot see them
+- Each row links to the book; nothing changed automatically
+- Read-only, not logged
+- As a Calculate All step [waits for its own review]
+
 ## Values not on their list
 
 - Lists every fixed-choice value not on its list (R8): media entry or record, field, value, the list it belongs to (fixed in code); tags left out; gated rows hidden from a viewer who cannot see them

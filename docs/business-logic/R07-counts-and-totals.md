@@ -4,9 +4,12 @@
 
 - Below 0 refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server: episode, volume, chapter, arc, issue, page totals; previous episodes; runtime; progress; order step episodes, positions; book unit chapter counts, unit positions [prices, hours: R14]
 - Progress above a known total: refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server; total unknown ("?" or empty) → no limit
-    - Each list row checked against the total it displays; Book volumes against the total of the row's display (TW volumes → TW volume total, original volumes → original volume total); arc or chapter display: no volume check
+    - Each list row checked against the total it displays (its progress display, else the type's default); values the display does not show not checked
+    - Book: VOL JP / KR → volumes read vs original volume total; VOL TW → volumes read vs TW volume total; CH → chapters read vs chapter total; ARC → arcs read vs the number of arc rows; ARC + CH → arcs read vs the number of arc rows, chapters in the current arc vs that arc's chapter count
+    - Reading past the last arc row (next arc not entered yet) allowed: arcs read = row count is not above it, and that arc has no chapter count
+    - Manga: volumes read vs volume total, chapters read vs chapter total; page within a volume only ≥ 0
     - Switching a row's display to one whose total is below the volumes read → refused
-    - Book with arc rows: chapters above the chapter total refused, no exception; an ongoing book has no whole-book chapter total (a unit's chapter count is fine)
+    - Book with arc rows: chapters above a chapter total that is there refused, no exception; a blank total refuses nothing; an ongoing book's chapter total not enforced
     - Modify lowering a total below the editor's own list row progress → refused; other accounts' rows never block it, listed by the check
     - Pull, Fill and Replace do not refuse: a row already above its total (or whose total was lowered) is kept and listed by the check "Progress above total" (P3), its own Control Center button; as a Calculate All step [waits for its own review]
 - Episode total "?" = unknown
@@ -40,7 +43,8 @@
 
 ## Book arc and chapter totals
 
-- Arc total and chapter total: typed, or filled from an external source; never worked out from the arc rows, on a save or by Calculate
+- Arc total and chapter total: typed, or filled from an external source; never worked out from the arc rows, on a save or by Calculate (a book's unit information is often incomplete)
+- Check "Book totals and unit rows": lists a book whose typed totals disagree with its unit rows (P3); which disagreements it lists: open; its own Control Center button; as a Calculate All step [waits for its own review]
 - Volume totals: typed, or filled from an external source
 - Volume-only book types (輕小說, 小說): arc and chapter totals cleared, every reader's arc and chapter counters 0, on every save and by Calculate's Sync: Book (P3)
 - Reader's position on a book with arc rows: arcs finished + chapters read in the current arc; chapters read = the finished arcs' chapter counts + chapters in the current arc
@@ -50,3 +54,8 @@
     - Kept in step on every save and by Calculate's Sync: Book (the installation owner's row only)
 
 Corrected from the inventory: the per-type clamp also covers Manga's volume and chapter counts
+
+## Found while checking
+
+1. **Book with ARC + CH display shows two different arc totals**: the dashboard tracker shows "arc N / arc total (else the row count)"; the library card's ARC display uses the row count — rec: one source (display; not this batch)
+2. **Check "Book totals and unit rows": which disagreements** — rec: only the impossible direction: more arc rows than the arc total, or unit chapter counts summing above the chapter total; not any difference
