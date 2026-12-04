@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1908,10 +1908,17 @@ would still post it and be refused with a 422. Note `coerce: "tristate"` is impl
 by any field.
 
 **The auto-fill column.** Each auto-fillable field has a tick in the third
-column, under one heading at the top of the tab, **Replace when choosing an
-existing entry**: a ticked field is the one a pick in the Add tab's
-"Auto-fill from existing entry" box overwrites. The ticks carry no text of
-their own; each has the accessible name "Replace <field> when choosing an
+column, under one heading at the top of the tab, **Fill when choosing an
+existing entry**: a ticked field is one a pick in the Add tab's
+"Auto-fill from existing entry" box may fill. The pick is fill-only
+(`fillOnlyAutofillPatch` in `lib/autofill.js`, the same rule as a MAL pick's
+`blankOnlyPatch`): a ticked field takes the picked entry's value only while
+the form's field is blank, an empty list, or still at the type's starting
+default, and a value the picked entry lacks clears nothing. A franchise,
+series or collection picker fills its id and its name together, and only
+when both are blank. The toast says whether anything was filled ("no blank
+field to fill" when nothing was). The ticks carry no text of
+their own; each has the accessible name "Fill <field> when choosing an
 existing entry", which is all that names it below `md`, where the grid
 collapses and the heading is hidden. A field that cannot be auto-filled shows
 a dash in the column. Each group header offers **Select all** while any of

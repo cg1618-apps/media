@@ -1,5 +1,6 @@
 // Frontend: page component file for Add.
 import { useState, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../hooks/useToast";
 import {
@@ -112,7 +113,7 @@ import {
   resolveDefaults,
   useFormDefaults,
 } from "../../hooks/useFormDefaults";
-import { buildAutofillPatch } from "../../lib/autofill";
+import { buildAutofillPatch, fillOnlyAutofillPatch } from "../../lib/autofill";
 import {
   makeEntityMalPick,
   makeExternalPick,
@@ -526,19 +527,33 @@ export default function Add() {
 
   // One auto-fill handler per tab. Which fields get copied comes from the
   // admin's /defaults configuration, falling back to the built-in field sets.
-  // `merge` folds the patch into the form; a tab whose fields depend on each
-  // other (h-comic's region and sources) passes its own.
+  // The copy is fill-only (fillOnlyAutofillPatch): a field the admin already
+  // filled keeps its value. `merge` folds the patch into the form; a tab whose
+  // fields depend on each other (h-comic's region and sources) passes its own.
   const applyEntryAutofill =
     (setter, type, merge = (p, patch) => ({ ...p, ...patch })) =>
     (item) => {
+      const defaults = freshForm(type);
       const patch = buildAutofillPatch(
         item,
         type,
         autofillFields(type, formDefaults),
-        { allFranchises, allSeries, allCollections, defaults: freshForm(type) },
+        { allFranchises, allSeries, allCollections, defaults },
       );
-      setter((p) => merge(p, patch));
-      showToast("success", "Auto-filled fields from existing entry.");
+      let filled = 0;
+      flushSync(() =>
+        setter((p) => {
+          const fill = fillOnlyAutofillPatch(p, patch, defaults);
+          filled = Object.keys(fill).length;
+          return filled ? merge(p, fill) : p;
+        }),
+      );
+      showToast(
+        "success",
+        filled
+          ? "Auto-filled the blank fields from the existing entry."
+          : "Auto-fill: no blank field to fill.",
+      );
     };
   const applyHComicEntryAutofill = applyEntryAutofill(
     setHcf,

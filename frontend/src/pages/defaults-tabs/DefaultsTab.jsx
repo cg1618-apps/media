@@ -13,7 +13,7 @@ import { prefillVariants } from "../../lib/restrictedSources";
 
 // The auto-fill column's heading. One heading names the whole column, so the
 // ticks under it carry no text of their own - only an accessible name.
-const AUTOFILL_HEADING = "Replace when choosing an existing entry";
+const AUTOFILL_HEADING = "Fill when choosing an existing entry";
 
 /**
  * The picked restricted-source prefill, one editor per variant (h-comic has
@@ -115,7 +115,7 @@ export default function DefaultsTab({
               {someOff && (
                 <button
                   type="button"
-                  title={`Replace every ${group} field when choosing an existing entry`}
+                  title={`Fill every ${group} field when choosing an existing entry`}
                   onClick={() =>
                     setGroupAutofill(
                       autofillable.map((f) => f.key),
@@ -180,7 +180,7 @@ export default function DefaultsTab({
                           ) : (
                             <input
                               type="checkbox"
-                              aria-label={`Replace ${field.label} when choosing an existing entry`}
+                              aria-label={`Fill ${field.label} when choosing an existing entry`}
                               checked={autofill.includes(field.key)}
                               onChange={() => toggleAutofill(field.key)}
                               className="rounded accent-brand cursor-pointer"
