@@ -38,7 +38,12 @@
 | H-Game | h-game + nsfw |
 | Hentai | hentai + nsfw |
 
-- Entry: attached on Add, Modify, tracker save, Pull, Calculate (Control Center); a label save that removes it → refused
+- The h-comic, h-game, hentai labels (gated labels) belong to the gated types only
+    - Media entry: only its own type's gated label (a Hentai: hentai, never h-game); an entry of any other type: none
+    - Collection, franchise, series: any number of gated labels
+    - Person, studio, publisher: none
+    - Any other gated label refused on save
+- Media entry: attached on Add, Modify, tracker save, Pull, Calculate (Control Center); a label save that removes it → refused
 - Franchise whose type list includes H-Comic, H-Game or Hentai → that label + nsfw added on create and on every save; removing it while the type is still listed → refused
 - Gated type removed from a franchise's type list → its label stays until removed by hand
 
