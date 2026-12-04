@@ -32,7 +32,8 @@ ANIDB_PERL_PATTERN = re.compile(
 )
 SEASON_PART_PATTERN = re.compile(r"(?i)(season\s*\d+|part\s*\d+|cour\s*\d+)")
 SEASON_PATTERN = re.compile(r"season\s*(\d+)", re.IGNORECASE)
-PART_PATTERN = re.compile(r"part\s*(\d+)", re.IGNORECASE)
+# "Cour N" is read as Part N: a split season's second cour is its Part 2.
+PART_PATTERN = re.compile(r"(?:part|cour)\s*(\d+)", re.IGNORECASE)
 
 # ==========================================
 # CONSTANTS & MAPPINGS & CONFIGURATIONS

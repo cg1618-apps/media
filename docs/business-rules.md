@@ -290,21 +290,25 @@ that one group is processed; when omitted, every group in the franchise is.
 **Ordering inside a group.** Sort key is `season_part_sort_key`, shared with the
 sequel seed (section 13): `(season number, part number)` parsed
 from `season_part` with `SEASON_PATTERN` (`season\s*(\d+)`) and `PART_PATTERN`
-(`part\s*(\d+)`); a missing number defaults to 1. So `"Season 2"` sorts as
-`(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`. **"Cour N" is not read** by this sort
-(only by the title extractor), so `"Season 1 Cour 2"` sorts as `(1, 1)` — the
-same as `"Season 1"`, and the tie is broken by query order (the sequel seed
-skips a tied group instead).
+(`(?:part|cour)\s*(\d+)`); a missing number defaults to 1. So `"Season 2"`
+sorts as `(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`, and `"Cour 2"` reads as
+Part 2, `(1, 2)`.
+
+**A tie skips the group.** A group holding two entries with the same key
+(`"Season 1"` and `"Part 1"`, or `"Season 2"` and `"Season 2 Part 1"`) cannot
+be ordered, so nothing in it is filled - as the sequel seed (section 13)
+skips it.
 
 **Assignment**, walking the sorted list:
 
 1. Entries whose `ep_previous` is already set are skipped — the rule **only
    fills `None`**, it never repairs a wrong value.
-2. `season_part` equal (case-insensitively) to `"season 1"` or
-   `"season 1 part 1"` gets `ep_previous = 0`.
+2. The Season 1 Part 1 entry - key `(1, 1)`, whatever its spelling:
+   `"Season 1"`, `"Season 1 Part 1"`, `"Part 1"`, `"Cour 1"`, or no number
+   at all - gets `ep_previous = 0`.
 3. Anything else that is first in the list stops the walk (`break`).
 4. Otherwise `ep_previous = prev.ep_previous + prev.ep_total`, where `prev` is
-   the entry just before it in sort order. If `prev.ep_total` is missing/0 or
+   the entry just before it in sort order. If `prev.ep_total` is missing or 0, or
    `prev.ep_previous` is `None`, the walk **breaks** — every later season in
    that group is left `None` on this run.
 

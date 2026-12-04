@@ -9,6 +9,8 @@ import types
 import uuid
 from unittest.mock import MagicMock
 
+import pytest
+
 from app.services.domain import (
     apply_calculate_seasonal_from_month,
     derive_ep_previous_anime,
@@ -126,6 +128,55 @@ class TestDeriveEpPrevious:
         db = mock_db_returns([s1, s2])
         derive_ep_previous_anime(db, FRANCHISE_ID)
         assert s2.ep_previous is None  # cannot derive
+
+    @pytest.mark.parametrize(
+        "spelling", ["Season 1", "Season 1 Part 1", "Part 1", "Cour 1", "Final"]
+    )
+    def test_the_first_season_and_part_gets_zero_whatever_its_spelling(self, spelling):
+        first = make_anime(season_part=spelling, ep_total=12, ep_previous=None)
+        later = make_anime(season_part="Season 2", ep_total=13, ep_previous=None)
+        db = mock_db_returns([later, first])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert first.ep_previous == 0
+        assert later.ep_previous == 12
+
+    def test_cour_2_follows_cour_1(self):
+        c1 = make_anime(season_part="Cour 1", ep_total=12, ep_previous=None)
+        c2 = make_anime(season_part="Cour 2", ep_total=12, ep_previous=None)
+        db = mock_db_returns([c2, c1])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert (c1.ep_previous, c2.ep_previous) == (0, 12)
+
+    def test_a_group_with_a_tied_season_and_part_is_skipped(self):
+        """Two entries at Season 1 Part 1 ("Season 1" and "Part 1") cannot
+        be ordered, so the whole group is left alone, as sequel seeding
+        leaves it."""
+        a = make_anime(season_part="Season 1", ep_total=12, ep_previous=None)
+        b = make_anime(season_part="Part 1", ep_total=12, ep_previous=None)
+        c = make_anime(season_part="Season 2", ep_total=12, ep_previous=None)
+        db = mock_db_returns([a, b, c])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert (a.ep_previous, b.ep_previous, c.ep_previous) == (None, None, None)
+
+    def test_an_untied_group_beside_a_tied_one_is_still_derived(self):
+        """Mirror: the tie skips only its own group."""
+        tied = [
+            make_anime(series_id=SERIES_A_ID, season_part="Season 2", ep_previous=None),
+            make_anime(series_id=SERIES_A_ID, season_part="Season 2 Part 1", ep_previous=None),
+        ]
+        s1 = make_anime(series_id=SERIES_B_ID, season_part="Season 1", ep_total=12)
+        s2 = make_anime(series_id=SERIES_B_ID, season_part="Season 2", ep_total=12)
+        db = mock_db_returns([*tied, s1, s2])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert [t.ep_previous for t in tied] == [None, None]
+        assert (s1.ep_previous, s2.ep_previous) == (0, 12)
+
+    def test_a_zero_total_stops_the_group(self):
+        s1 = make_anime(season_part="Season 1", ep_total=0, ep_previous=0)
+        s2 = make_anime(season_part="Season 2", ep_previous=None)
+        db = mock_db_returns([s1, s2])
+        derive_ep_previous_anime(db, FRANCHISE_ID)
+        assert s2.ep_previous is None
 
 
 # ---------------------------------------------------------------------------
