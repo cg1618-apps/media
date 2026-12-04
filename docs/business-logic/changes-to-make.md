@@ -2,6 +2,8 @@
 
 ## Code
 
+- [ ] **Labels on studios and publishers** (R9): studios and publishers carry the six labels as people do (own label table, edit pages, nsfw added with any other label, sheet tab, merge unions the sets); a label hides the studio or publisher only, not the media entries it is credited on; rating and connection rule unchanged
+
 ## Docs
 
 - [ ] catalogue.md ← R1, R2, R4

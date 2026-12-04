@@ -4,25 +4,28 @@
 
 | Record | Can carry labels | Has a content rating | Label it must carry |
 | --- | --- | --- | --- |
-| Entry | Yes | No | H-Comic, H-Game, Hentai: its type's label |
+| Media entry | Yes | No | H-Comic, H-Game, Hentai: its type's label |
 | Franchise | Yes | No | One per gated type (H-Comic, H-Game, Hentai) in its type list |
 | Collection, series | Yes | No | None |
-| Person | Yes | Yes (normal by default) | None |
-| Studio, publisher, gallery picture | No | Yes (normal by default) | — |
+| Person (every role), studio, publisher | Yes | Yes (normal by default) | None |
+| Gallery picture | No | Yes (normal by default) | — |
+| Character, option value | No | No | — |
 
 - The six labels: nsfw, ecchi, erotica, h-comic, h-game, hentai; fixed — the app has no way to add, rename or delete one
 - Calculate's Sync (Control Center): content-label names and descriptions restored from the code
-- A label stays on its own record: a collection, franchise or series label hides its entries (Access) but is never copied onto them; a person's label hides the person only, not their entries (Access)
+- A label stays on its own record: a collection, franchise or series label hides its entries (Access) but is never copied onto them; a person's, studio's or publisher's label or rating hides that record only: the media entries it is credited on stay visible and leave it out (Access)
+- Group labels set a minimum: a media entry is hidden by its own labels plus every label on the collection, franchise and series above it; a member can be stricter, never looser
+- Connection rule: a person, studio, publisher, character or option value linked to media entries is hidden when every one of them is hidden; one with no links stays visible (Access)
 
 ## Saving labels: what is refused
 
-- Attaching labels: Manage catalogue permission; on entry and group edit pages
+- Attaching labels: Manage catalogue permission; on media entry, group, person, studio and publisher edit pages
 - Entry or group not visible to you → not found
 - Label not among the six → whole label save refused, nothing removed
 
 ## Any label brings nsfw with it
 
-- Any other label → nsfw stored with it, added automatically on entries, collections, franchises, series, people
+- Any other label → nsfw stored with it, added automatically on media entries, collections, franchises, series, people, studios, publishers
 - Removing nsfw while another label stays → refused; removing every label at once → allowed
 - Pull and Calculate (Control Center) add a missing nsfw to entries, collections, franchises, series; not to people
 
@@ -76,10 +79,9 @@
 
 ## Found while checking
 
-1. **People skipped when Pull and Calculate add a missing nsfw**: only entries, collections, franchises, series get it; a person restored by Pull with ecchi and no nsfw stays so — rec: add it to people too (P3)
-2. **Two ways to hide a person**: content rating and labels both hide a person; studios, publishers, pictures have a rating only — rec: decide one way per record kind; affects Access
-3. **Pull stores any H-Comic region**: blank or unknown text accepted; such an entry clears nothing and gets a derived animation status — rec: Pull sets an unknown region to empty and reports it in the run's details (P3)
-4. **Animation status derived with no region**: the repository docs say JP only — rec: derive for JP only, as the docs say; with finding 3 fixed, a no-region entry is rare
-5. **Gated label left after its type leaves a franchise's list** — rec: drop the label with the type when no entry of that type remains in the franchise (R1)
+1. **People skipped when Pull and Calculate add a missing nsfw**: only media entries, collections, franchises, series get it; a person restored by Pull with ecchi and no nsfw stays so — rec: add it to people, studios and publishers too (P3)
+2. **Pull stores any H-Comic region**: blank or unknown text accepted; such an entry clears nothing and gets a derived animation status — rec: Pull sets an unknown region to empty and reports it in the run's details (P3)
+3. **Animation status derived with no region**: the repository docs say JP only — rec: derive for JP only, as the docs say; with finding 2 fixed, a no-region entry is rare
+4. **Gated label left after its type leaves a franchise's list** — rec: drop the label with the type when no entry of that type remains in the franchise (R1)
 
 Corrected from the inventory: people now carry labels as well as a content rating; the NSFW tag is refused only while another tagged label stays, not always; label tags exist on the nine ungated types only; removing a gated label from a franchise is refused, as on entries; H-Comic region is required on Add and on a Modify that names it, not on every write (Pull does not check it).
