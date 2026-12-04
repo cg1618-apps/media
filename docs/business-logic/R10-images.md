@@ -2,7 +2,7 @@
 
 ## Where cover files are stored
 
-- Covers are on local disk; the repository docs' External APIs page (catalog) says Google Cloud Storage
+- Covers and images on local disk (`static/covers/`) only; no cloud storage, Google Drive or Google Photos
 - A cover download writes a new file when another record uses the current one, so that record's cover does not change (decided, R4; today it overwrites `covers/<type>/<id>.jpg` in place)
 
 ## Which picture a character, person or company shows

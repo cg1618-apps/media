@@ -25,3 +25,4 @@
 - [ ] authentication.md, authorization.md, account.md, viewers.md ← Access
 - [ ] business-rules.md: deleted once split
 - [ ] docs/README.md index updated
+- [ ] README.md: Integrations row drops Google Cloud Storage (covers on local disk only, R10)
