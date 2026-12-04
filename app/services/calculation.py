@@ -55,6 +55,7 @@ from app.services.domain.covers import download_missing_cover, has_cover_source
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
+from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.plan_next import derive_size_groups
 from app.services.domain.structure_checks import structure_counts
 from app.services.domain.user_list import (
@@ -750,11 +751,11 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
-    Steps 7 and 9 are checks, report only: Progress Above Total and Book
-    Totals and Unit Rows (count_checks), scoped to `viewer` as their Control
-    Center buttons are. They change nothing; each logs its row with its
-    count, and the message names the check to open when it found something.
-    Step 8 (Values Not on Their List) is another check's.
+    Steps 7, 8 and 9 are checks, report only: Progress Above Total, Values
+    Not on Their List (off_list_values.py) and Book Totals and Unit Rows
+    (count_checks), scoped to `viewer` as their Control Center buttons are.
+    They change nothing; each logs its row with its count, and the message
+    names the check to open when it found something.
 
     The report ends with the counts of the catalogue-structure checks
     (structure_checks.structure_counts): media entries and series without a
@@ -821,6 +822,11 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
             lambda db: find_progress_above_total(db, viewer),
             lambda result: {"progress_above_total": result["count"]},
         )
+        off_list = step(
+            "Values Not on Their List",
+            lambda db: find_values_not_on_list(db, viewer),
+            lambda result: {"values_not_on_list": result["count"]},
+        )
         book_totals = step(
             "Book Totals and Unit Rows",
             lambda db: find_book_totals_over(db, viewer),
@@ -848,11 +854,19 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     message += count_check_message(above["count"], book_totals["count"])
     counts = structure_counts(db, viewer)
     message += structure_message(counts)
+    off_list_count = off_list["count"]
+    if off_list_count:
+        message += (
+            f" {_counted(off_list_count, 'value', 'values')} not on"
+            f" {'its' if off_list_count == 1 else 'their'} list"
+            " - see Values Not on Their List."
+        )
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
         "progress_above_total": above["count"],
+        "values_not_on_list": off_list_count,
         "book_totals_over": book_totals["count"],
         **counts,
     }

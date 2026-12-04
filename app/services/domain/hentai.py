@@ -10,7 +10,9 @@ One invariant, and one place that keeps it:
             refused (422). The mechanics are shared by every gated type and
             live in app/services/domain/gated_labels.py.
 
-Beside it, the vocabulary columns are checked on every write. The franchise
+Beside it, a blank vocabulary column is stored as None on every write;
+whether a value is on its list is the router factory's fixed-choice check
+(fixed_choices.py), which looks only at what a save changes. The franchise
 family - a hentai sits only in a franchise of the restricted family
 (FRANCHISE_FAMILY_FOR_TYPE), which it shares with the h-comic it adapts - is
 the router factory's check, run for every media type.
@@ -30,61 +32,16 @@ The write paths that reach them:
 The invariant is idempotent, so running it twice is always safe.
 """
 
-from typing import Optional
-
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.services.domain import gated_labels
-from app.utils.constants import (
-    H_COMIC_ORIGINALITY,
-    H_COMIC_USEFULNESS,
-    HENTAI_SOURCE_MATERIALS,
-    AiringStatus,
-)
+from app.utils.choice_values import clean_choice
 
 MEDIA_TYPE = "hentai"
 # The content label every hentai carries. Named here as well as in
 # gated_types.REQUIRED_LABEL_FOR_TYPE so this module does not have to import
 # the rbac layer at module scope; a unit test pins the two together.
 LABEL_KEY = "hentai"
-
-AIRING_STATUSES: tuple[str, ...] = tuple(s.value for s in AiringStatus)
-
-
-# ---------------------------------------------------------------------------
-# Values
-# ---------------------------------------------------------------------------
-
-
-def _check_vocabulary(value, allowed: tuple[str, ...], label: str) -> Optional[str]:
-    if isinstance(value, str) and not value.strip():
-        value = None
-    if value is None:
-        return None
-    if value not in allowed:
-        raise ValueError(
-            f"'{value}' is not a valid {label}; expected one of "
-            f"{', '.join(allowed)}."
-        )
-    return value
-
-
-def check_source_material(value) -> Optional[str]:
-    return _check_vocabulary(value, HENTAI_SOURCE_MATERIALS, "source material")
-
-
-def check_originality(value) -> Optional[str]:
-    return _check_vocabulary(value, H_COMIC_ORIGINALITY, "originality")
-
-
-def check_airing_status(value) -> Optional[str]:
-    return _check_vocabulary(value, AIRING_STATUSES, "airing status")
-
-
-def check_usefulness(value) -> Optional[str]:
-    return _check_vocabulary(value, H_COMIC_USEFULNESS, "usefulness")
-
 
 # ---------------------------------------------------------------------------
 # The write hooks
@@ -93,27 +50,17 @@ def check_usefulness(value) -> Optional[str]:
 
 def hentai_progress_hook(db: Session, entry) -> None:
     """
-    The catalogue half of every form and tracker write: validate, keep the
-    label on.
-
-    Raised as a 422 here because the tracker PATCH has no request schema to
-    validate against - the dict body reaches the model unchecked, so this is
-    the one place every write path passes through.
+    The catalogue half of every form and tracker write: tidy the vocabulary
+    columns (a blank is None), keep the label on.
     """
-    try:
-        entry.source_material = check_source_material(entry.source_material)
-        entry.originality = check_originality(entry.originality)
-        entry.airing_status = check_airing_status(entry.airing_status)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    entry.source_material = clean_choice(entry.source_material)
+    entry.originality = clean_choice(entry.originality)
+    entry.airing_status = clean_choice(entry.airing_status)
     if entry.system_id is not None:
         db.flush()
         gated_labels.ensure_entry_label(db, entry.system_id, LABEL_KEY)
 
 
 def hentai_progress_hook_list(row, entry) -> None:
-    """The viewer's half: usefulness is a vocabulary."""
-    try:
-        row.usefulness = check_usefulness(row.usefulness)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    """The viewer's half: a blank usefulness is None."""
+    row.usefulness = clean_choice(row.usefulness)

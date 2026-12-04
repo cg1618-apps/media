@@ -43,6 +43,7 @@ import StatusOptions from "../../components/ui/StatusOptions";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
 import ExternalSearchBox from "../../components/forms/ExternalSearchBox";
 import { endpoints } from "../../api/endpoints";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultBook } from "../../config/formFactories";
 
@@ -76,6 +77,7 @@ function SelectInput({ f, u, name, label, options }) {
         onChange={(e) => u(name, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="book" field={name} options={options} value={f[name]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -160,7 +162,7 @@ export function BookFormBody({ f, u, sources, ownerId }) {
             value={f.reading_status ?? ""}
             onChange={(e) => u("reading_status", e.target.value)}
           >
-            <StatusOptions statuses={READING_STATUSES} />
+            <StatusOptions statuses={READING_STATUSES} value={f.reading_status} />
           </select>
         </Field>
         <SelectInput f={f} u={u} name="my_rating" label="My Rating" options={MY_RATINGS} />

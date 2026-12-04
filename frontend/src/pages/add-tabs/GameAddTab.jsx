@@ -50,13 +50,15 @@ import {
   GAME_STUDIO_SOURCE,
 } from "../../config/formFields/fieldMeta";
 import { useAuth } from "../../contexts/AuthContext";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultGame } from "../../config/formFactories";
 
-function Options({ values }) {
+function Options({ values, owner, field, value }) {
   return (
     <>
       <option value="">—</option>
+      <OffListOption owner={owner} field={field} options={values} value={value} />
       {values.map((v) => (
         <option key={v} value={v}>
           {v}
@@ -132,7 +134,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
         value={f[key] ?? ""}
         onChange={(e) => u(key, e.target.value)}
       >
-        <Options values={values} />
+        <Options values={values} owner="game" field={key} value={f[key]} />
       </select>
     </Field>
   );
@@ -157,7 +159,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
             value={f.playing_status ?? ""}
             onChange={(e) => u("playing_status", e.target.value)}
           >
-            <StatusOptions statuses={PLAYING_STATUSES} />
+            <StatusOptions statuses={PLAYING_STATUSES} value={f.playing_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}

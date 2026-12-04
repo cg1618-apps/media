@@ -188,6 +188,12 @@ const CALCULATE_ALL = {
         "Counts every account's list rows above the total they display, by the rule an edit is refused by. Report only: nothing is changed, and the Progress Above Total button on the Control Center lists them.",
     },
     {
+      title: "Values not on their list",
+      fn: "find_values_not_on_list",
+      summary:
+        "Counts every stored fixed-choice value its list does not offer. Report only: nothing is changed, and the Values Not on Their List button on the Control Center lists them, each linked to the Modify page where a save changing it fixes it.",
+    },
+    {
       title: "Book totals and unit rows",
       fn: "find_book_totals_over",
       summary:

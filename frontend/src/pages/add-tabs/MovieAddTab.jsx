@@ -25,6 +25,7 @@ import {
   MY_RATINGS,
 } from "../../config/fieldOptions";
 import { endpoints } from "../../api/endpoints";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultMovie } from "../../config/formFactories";
 
@@ -46,6 +47,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
         onChange={(e) => u(key, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="movie" field={key} options={options} value={f[key]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -85,7 +87,7 @@ export function MovieFormBody({ f, u, sources, ownerId }) {
             value={f.watching_status ?? ""}
             onChange={(e) => u("watching_status", e.target.value)}
           >
-            <StatusOptions statuses={FILM_WATCHING_STATUSES} />
+            <StatusOptions statuses={FILM_WATCHING_STATUSES} value={f.watching_status} />
           </select>
         </Field>
         {choice("my_rating", "My Rating", MY_RATINGS)}

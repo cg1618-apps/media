@@ -21,6 +21,7 @@ import {
   contentRatingLabel,
 } from "../../config/fieldOptions";
 import { releaseYear } from "../../lib/releaseDate";
+import OffListOption from "../ui/OffListOption";
 
 // The genders offered as one-click chips beside the Gender select - the two
 // almost every record takes. The select still offers every value of its
@@ -56,6 +57,7 @@ export function GenderField({ form, update, kind = "character", beside = null })
               onChange={(e) => update("gender", e.target.value)}
             >
               <option value="">—</option>
+              <OffListOption options={genders} value={form.gender} />
               {genders.map((g) => (
                 <option key={g} value={g}>
                   {g}

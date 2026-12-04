@@ -36,6 +36,7 @@ import {
 import StatusOptions from "../../components/ui/StatusOptions";
 import { endpoints } from "../../api/endpoints";
 import ExclusiveSourceHint from "../../components/forms/ExclusiveSourceHint";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultAnimeMovie } from "../../config/formFactories";
 
@@ -70,6 +71,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
         onChange={(e) => u(key, e.target.value)}
       >
         <option value="">—</option>
+        <OffListOption owner="anime-movie" field={key} options={options} value={f[key]} />
         {options.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -105,7 +107,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
             value={f.watching_status ?? ""}
             onChange={(e) => u("watching_status", e.target.value)}
           >
-            <StatusOptions statuses={FILM_WATCHING_STATUSES} />
+            <StatusOptions statuses={FILM_WATCHING_STATUSES} value={f.watching_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}
@@ -131,6 +133,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
             value={f.release_type ?? ""}
             onChange={(e) => setReleaseType(f, u, e.target.value)}
           >
+            <OffListOption options={ANIME_MOVIE_RELEASE_TYPES} value={f.release_type} />
             {ANIME_MOVIE_RELEASE_TYPES.map((v) => (
               <option key={v} value={v}>
                 {v}

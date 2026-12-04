@@ -232,7 +232,7 @@ export default function MyTrackerCard({
             onChange={(e) => onStatusChange(e.target.value)}
             className={SELECT_CLS}
           >
-            <StatusOptions statuses={statusOptions} />
+            <StatusOptions statuses={statusOptions} value={watchingStatus} />
           </select>
         </div>
         {/* Rating */}

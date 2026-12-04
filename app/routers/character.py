@@ -41,6 +41,11 @@ from app.services.domain.character_tags import (
     write_character_tags,
 )
 from app.services.domain.derivation import apply_extract_mal_id_character
+from app.services.domain.fixed_choices import (
+    RECORD_CHOICES,
+    check_changed_or_422,
+    stored_on,
+)
 from app.services.domain.image_release import character_owners, release_owner_images
 from app.services.domain.merge_fill import absorb_casting, finish_merge
 from app.services.fetch_report import collecting
@@ -55,10 +60,9 @@ from app.services.rbac.shared_visibility import (
     apply_shared_visibility,
     require_visible_shared,
 )
-from app.utils.character_roles import check_character_role
+from app.utils.choice_values import clean_choice
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
-from app.utils.entity_vocab import check_gender
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +296,7 @@ def create_character(
             detail="photo_fallback_entry_id must name an entry this character is linked to.",
         )
     data = payload.model_dump()
+    check_changed_or_422(RECORD_CHOICES["character"], data)
     tags = pop_character_tags(data)
     character = models.Character(**data)
     db.add(character)
@@ -329,6 +334,7 @@ def update_character(
     require_visible_shared(db, admin, models.Character, system_id, NOT_FOUND)
 
     data = payload.model_dump()
+    check_changed_or_422(RECORD_CHOICES["character"], data, stored_on(character))
     tags = pop_character_tags(data)
     data["photo_fallback_entry_id"] = resolve_fallback(
         db, admin, models.Character, character,
@@ -401,7 +407,8 @@ def patch_character(
     is written through PUT /api/me/ratings/character/{id}.
 
     The same rules as PUT, checked before anything is written: gender and
-    role are their vocabularies ("" is NULL), display_name_field
+    role are fixed choices, checked when the patch changes them ("" is
+    NULL; fixed_choices.py), display_name_field
     is en / cn / jp / alt, at least one name survives the patch, and a
     photo_fallback_entry_id names an entry this character is cast on. Server
     columns (system_id, public_id, timestamps) are a 422; keys that are not
@@ -423,8 +430,9 @@ def patch_character(
         character,
         payload,
         "character",
-        {"gender": check_gender, "role": check_character_role},
+        {"gender": clean_choice, "role": clean_choice},
     )
+    check_changed_or_422(RECORD_CHOICES["character"], data, stored_on(character))
     if "photo_fallback_entry_id" in data:
         data["photo_fallback_entry_id"] = resolve_fallback(
             db, admin, models.Character, character,

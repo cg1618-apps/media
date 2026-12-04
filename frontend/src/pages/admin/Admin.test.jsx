@@ -489,6 +489,56 @@ describe("Control Center Empty Franchises and Series", () => {
   });
 });
 
+describe("Control Center Values Not on Their List", () => {
+  const ROUTE = "/api/data-control/check/values-not-on-list";
+
+  it("lists each value with its field and list, linked to its Modify page", async () => {
+    answering(ROUTE, {
+      count: 2,
+      rows: [
+        {
+          record: "Media entry",
+          name: "Odd Anime",
+          link_type: "anime",
+          link_id: "a1",
+          field: "Airing status",
+          value: "Airng",
+          list: ["Not Yet Aired", "Airing", "Finished Airing", "Canceled"],
+        },
+        {
+          record: "Order follow (owner)",
+          name: "Chronological",
+          link_type: null,
+          link_id: null,
+          field: "Importance",
+          value: "Critical",
+          list: ["Essential", "Recommended", "Normal", "Optional"],
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Values Not on Their List/ }));
+
+    expect(await screen.findByRole("link", { name: "Odd Anime" })).toHaveAttribute(
+      "href",
+      "/modify?id=a1&type=anime",
+    );
+    expect(screen.getByText("Airng")).toBeInTheDocument();
+    expect(screen.getByText("Chronological")).toBeInTheDocument();
+    expect(screen.getByText("2 values not on their list")).toBeInTheDocument();
+  });
+
+  it("says so when every value is on its list", async () => {
+    answering(ROUTE, { count: 0, rows: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Values Not on Their List/ }));
+
+    expect(await screen.findByText("Every value is on its list.")).toBeInTheDocument();
+  });
+});
+
 describe("Control Center Progress Above Total", () => {
   const ROUTE = "/api/data-control/check/progress-above-total";
 

@@ -33,7 +33,13 @@ from sqlalchemy.orm import Session
 from app import models
 from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
+from app.routers._patching import coerce_patch_dates
 from app.services.domain.count_limits import CountRefused
+from app.services.domain.fixed_choices import (
+    ENTRY_CHOICES,
+    check_changed_or_422,
+    stored_list_values,
+)
 from app.services.domain.plan_next import set_entry_flag
 from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.user_list import (
@@ -186,6 +192,16 @@ def write_my_list_row(
                 f"{media.media_type} list rows do not hold: {', '.join(unknown)}"
             ),
         )
+
+    # Each field the save carries is checked as Modify checks it: its date,
+    # and a fixed choice it changes against the row's stored value. A field
+    # it does not carry is not looked at.
+    coerce_patch_dates(payload)
+    check_changed_or_422(
+        ENTRY_CHOICES[media.media_type],
+        payload,
+        stored_list_values(list_row(db, user_id, media_id), media.media_type),
+    )
 
     row = ensure_list_row(db, user_id, media_id, media.media_type)
     spec, entry = _spec_and_entry(db, media)

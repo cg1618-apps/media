@@ -58,6 +58,7 @@ describe("BusinessLogic", () => {
       "run_sync",
       "bulk_check_cover_image",
       "find_progress_above_total",
+      "find_values_not_on_list",
       "find_book_totals_over",
       "log_data_control",
     ]);
@@ -82,6 +83,6 @@ describe("BusinessLogic", () => {
     expect(screen.getByRole("heading", { name: "Business Logic" })).toBeInTheDocument();
     expect(within(screen.getByTestId("step-4.9")).getByText("Sync cast and characters")).toBeInTheDocument();
     expect(screen.getByText("How the original seiyuu are chosen")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-8")).getByText("Log the run")).toBeInTheDocument();
+    expect(within(screen.getByTestId("step-9")).getByText("Log the run")).toBeInTheDocument();
   });
 });

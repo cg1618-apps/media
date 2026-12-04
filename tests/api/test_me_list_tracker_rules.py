@@ -61,7 +61,7 @@ def _put(client, entry, **payload):
 def test_reaching_the_total_finishes_the_callers_row(
     db_session, client, member, twelve_episodes
 ):
-    _put(client, twelve_episodes, watching_status="Watching", ep_fin=11)
+    _put(client, twelve_episodes, watching_status="Active Watching", ep_fin=11)
     body = _put(client, twelve_episodes, ep_fin=12)
     assert body["watching_status"] == "Completed"
     row = _row(db_session, "tracker-member", twelve_episodes)
@@ -71,21 +71,21 @@ def test_reaching_the_total_finishes_the_callers_row(
 
 def test_below_the_total_nothing_finishes(db_session, client, member, twelve_episodes):
     """Mirror of the above: the same row, one episode short."""
-    body = _put(client, twelve_episodes, watching_status="Watching", ep_fin=11)
-    assert body["watching_status"] == "Watching"
+    body = _put(client, twelve_episodes, watching_status="Active Watching", ep_fin=11)
+    assert body["watching_status"] == "Active Watching"
     assert _row(db_session, "tracker-member", twelve_episodes).completed_at is None
 
 
 def test_a_status_in_the_payload_wins_over_the_total(
     client, member, twelve_episodes
 ):
-    _put(client, twelve_episodes, watching_status="Watching", ep_fin=11)
+    _put(client, twelve_episodes, watching_status="Active Watching", ep_fin=11)
     body = _put(client, twelve_episodes, watching_status="Dropped", ep_fin=12)
     assert body["watching_status"] == "Dropped"
 
 
 def test_the_catalogue_half_is_untouched(db_session, client, member, twelve_episodes):
-    _put(client, twelve_episodes, watching_status="Watching", ep_fin=12 - 1)
+    _put(client, twelve_episodes, watching_status="Active Watching", ep_fin=12 - 1)
     _put(client, twelve_episodes, ep_fin=12)
     db_session.expire_all()
     assert db_session.get(models.Anime, twelve_episodes.system_id).airing_status == (
@@ -105,10 +105,10 @@ def test_another_accounts_row_is_untouched(
 ):
     other = user_client.put(
         f"/api/me/list/{twelve_episodes.system_id}",
-        json={"watching_status": "Watching", "ep_fin": 3},
+        json={"watching_status": "Active Watching", "ep_fin": 3},
     )
     assert other.status_code == 200, other.text
-    _put(client, twelve_episodes, watching_status="Watching", ep_fin=12)
+    _put(client, twelve_episodes, watching_status="Active Watching", ep_fin=12)
     theirs = _row(db_session, plain_user.username, twelve_episodes)
-    assert theirs.status == "Watching"
+    assert theirs.status == "Active Watching"
     assert theirs.ep_fin == 3

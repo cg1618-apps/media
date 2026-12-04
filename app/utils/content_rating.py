@@ -18,9 +18,12 @@ rated is seen exactly where the connection rule alone says.
 Two strictnesses, as app/utils/entity_vocab.py has:
 
   check_content_rating      what a WRITE accepts: one of the three exactly.
-  normalize_content_rating  what a Sheets Pull restores: a blank or unknown
-                            cell is `normal`, so a sheet with no such column
-                            restores every record as unrated.
+  normalize_content_rating  what a Sheets Pull restores: a blank cell is
+                            `normal`, so a sheet with no such column restores
+                            every record as unrated; an unknown value is
+                            `unrestricted`, the narrowest reach, and Pull
+                            names the row in its details
+                            (unknown_content_rating).
 
 The mode keys are spelled here rather than imported from
 app/services/rbac/seed_modes.py, so this module stays importable from the
@@ -74,11 +77,26 @@ def check_optional_content_rating(value) -> Optional[str]:
 
 
 def normalize_content_rating(value) -> str:
-    """A restored rating: one of CONTENT_RATINGS, else the default."""
+    """
+    A restored rating: one of CONTENT_RATINGS. A blank cell is the default;
+    an unknown value is `unrestricted`, so a record whose rating cannot be
+    read is shown only where every rating is.
+    """
     if value is None:
         return DEFAULT_CONTENT_RATING
     value = str(value).strip().casefold()
-    return value if value in CONTENT_RATINGS else DEFAULT_CONTENT_RATING
+    if not value:
+        return DEFAULT_CONTENT_RATING
+    return value if value in CONTENT_RATINGS else RATING_UNRESTRICTED
+
+
+def unknown_content_rating(value) -> bool:
+    """Whether a restored cell holds a rating none of CONTENT_RATINGS reads
+    as - what normalize_content_rating turns into `unrestricted`."""
+    if value is None:
+        return False
+    value = str(value).strip().casefold()
+    return bool(value) and value not in CONTENT_RATINGS
 
 
 def without_unset_rating(data: dict) -> dict:

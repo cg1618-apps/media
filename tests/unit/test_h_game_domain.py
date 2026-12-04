@@ -7,9 +7,15 @@ the notes registry. No database.
 import pytest
 
 from app.services.domain import h_game
+from app.services.domain.fixed_choices import (
+    ENTRY_CHOICES,
+    FixedChoiceError,
+    check_changed,
+)
 from app.services.domain.hierarchy import FRANCHISE_TYPE_FOR, entry_family
 from app.services.rbac.gated_types import REQUIRED_LABEL_FOR_TYPE
 from app.utils import note_sections as ns
+from app.utils.choice_values import clean_choice_list
 from app.utils.constants import (
     FRANCHISE_FAMILY_FOR_TYPE,
     FRANCHISE_TYPES,
@@ -73,33 +79,46 @@ def test_the_label_is_pinned_to_the_registry():
     assert REQUIRED_LABEL_FOR_TYPE[h_game.MEDIA_TYPE] == h_game.LABEL_KEY
 
 
+def _tidy(value, allowed):
+    return clean_choice_list(value, allowed, "field")
+
+
 def test_a_list_is_kept_in_vocabulary_order_once():
-    assert h_game.check_platform(["Other", "Steam", "Other"]) == ["Steam", "Other"]
-    assert h_game.check_h_presentation(["直接互動", "靜態"]) == ["靜態", "直接互動"]
-    assert h_game.check_h_presentation(["unknown", "動態"]) == ["動態", "unknown"]
-    assert h_game.check_h_art_style(["3D模型", "Live2D"]) == ["Live2D", "3D模型"]
-    assert h_game.check_sound_effect(["H場景", "一般對話"]) == ["一般對話", "H場景"]
-    assert h_game.check_art_style(["Live-action", "2D", "2D"]) == ["2D", "Live-action"]
+    assert _tidy(["Other", "Steam", "Other"], H_GAME_PLATFORMS) == ["Steam", "Other"]
+    assert _tidy(["直接互動", "靜態"], H_GAME_H_PRESENTATIONS) == ["靜態", "直接互動"]
+    # A value off the list is kept, after the listed ones: whether it may be
+    # saved is the shared fixed-choice check's question.
+    assert _tidy(["unknown", "動態"], H_GAME_H_PRESENTATIONS) == ["動態", "unknown"]
+    assert _tidy(["3D模型", "Live2D"], H_GAME_H_ART_STYLES) == ["Live2D", "3D模型"]
+    assert _tidy(["H場景", "一般對話"], H_GAME_AUDIO_AVAILABILITY) == ["一般對話", "H場景"]
+    assert _tidy(["Live-action", "2D", "2D"], H_GAME_ART_STYLES) == ["2D", "Live-action"]
 
 
 def test_none_and_empty_are_different_answers():
-    assert h_game.check_dialogue_audio(None) is None
-    assert h_game.check_dialogue_audio([]) == []
+    assert _tidy(None, H_GAME_AUDIO_AVAILABILITY) is None
+    assert _tidy([], H_GAME_AUDIO_AVAILABILITY) == []
 
 
-@pytest.mark.parametrize("value", ["Steam", ["Xbox"], [1], {"Steam": True}])
+@pytest.mark.parametrize("value", ["Steam", [1], {"Steam": True}])
 def test_a_malformed_list_is_refused(value):
     with pytest.raises(ValueError):
-        h_game.check_platform(value)
+        _tidy(value, H_GAME_PLATFORMS)
 
 
-def test_a_single_choice_is_checked_and_blank_is_none():
-    assert h_game.check_playstyle("ADV") == "ADV"
-    assert h_game.check_playstyle("  ") is None
-    with pytest.raises(ValueError):
-        h_game.check_playstyle("FPS")
-    with pytest.raises(ValueError):
-        h_game.check_language_availability("English")
+def test_a_value_off_its_list_is_refused_only_when_the_save_adds_it():
+    lists = ENTRY_CHOICES[h_game.MEDIA_TYPE]
+    check_changed(lists, {"playstyle": "ADV", "platform": ["Steam"]})
+    check_changed(lists, {"playstyle": None})
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"playstyle": "FPS"})
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"language_availability": "English"})
+    with pytest.raises(FixedChoiceError):
+        check_changed(lists, {"platform": ["Xbox"]})
+    # The mirror: Xbox already stored and kept, DLsite added, passes.
+    check_changed(
+        lists, {"platform": ["Steam", "Xbox", "DLsite"]}, stored=lambda _k: ["Xbox"]
+    )
 
 
 def test_the_sheet_form_drops_rather_than_raises():

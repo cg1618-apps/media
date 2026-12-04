@@ -171,7 +171,7 @@ export default function BookTrackerBlock({
               onChange={(e) => onStatusChange(e.target.value)}
               className={SELECT_CLS}
             >
-              <StatusOptions statuses={READING_STATUSES} />
+              <StatusOptions statuses={READING_STATUSES} value={book.reading_status} />
             </select>
           </div>
           <div className="space-y-1.5">

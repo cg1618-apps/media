@@ -93,16 +93,17 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Seasonal Rows No Anime Holds, Progress Above Total, Book Totals
-  and Unit Rows, Data Completeness, Check & Download Covers, Remove Uncast
-  Characters, Free Games With a List Price and Bought Copies Without a List
-  Price. Calculate All's toast is the server's `message`, which ends with a
-  line per count check ("3 list rows above their total - see Progress Above
-  Total.", "2 books whose unit rows pass their totals - see Book Totals and
-  Unit Rows.") and per structure check that found something, naming the check
-  to open ("2 media entries and
+  and Series, Values Not on Their List, Progress Above Total, Book Totals
+  and Unit Rows, Seasonal Rows No Anime Holds, Data Completeness, Check &
+  Download Covers, Remove Uncast Characters, Free Games With a List Price and
+  Bought Copies Without a List Price. Calculate All's toast is the server's
+  `message`, which ends with a line per count check ("3 list rows above their
+  total - see Progress Above Total.", "2 books whose unit rows pass their
+  totals - see Book Totals and Unit Rows.") and per structure check that
+  found something, naming the check to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
-  Franchise."). **Sync
+  Franchise."), and a line for step 8's count when it is not 0 ("3 values
+  not on their list - see Values Not on Their List."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -168,6 +169,15 @@ label reference and the RBAC pages — never the catalogue editors.
     /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
     then series, holding no media entry. With none, "Every franchise and
     series holds a media entry."
+  - **Values Not on Their List** (`checkValuesNotOnList`, `GET
+    /api/data-control/check/values-not-on-list`, `ValuesNotOnListModal`): a
+    count line ("2 values not on their list") and one row per stored
+    fixed-choice value its list does not offer - the media entry or record's
+    name, linked to its Modify page when it has one, what holds it ("Media
+    entry", "List row (owner)", "Game copy", ...), the field, the value and
+    the list. Changing the value to one on its list there fixes it; leaving
+    it as it is saves too ([options.md](../options.md#fixed-choice-fields-refused-on-change)).
+    Report only. With none, "Every value is on its list."
   - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
     /api/data-control/check/orphan-seasonal-rows`,
     `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
@@ -182,7 +192,7 @@ label reference and the RBAC pages — never the catalogue editors.
   the type twice over: the server does not list them, and the modal filters
   with `visibleByType` like the two game checks. A franchise or series
   carrying a label the session's mode hides is left out by the server. None
-  of the three is part of Find Duplicates, which compares media entries with
+  of the three structure checks is part of Find Duplicates, which compares media entries with
   no franchise with each other but does not list them.
   **The count checks**, after Empty Franchises and Series, read-only:
   - **Progress Above Total** (`checkProgressAboveTotal`, `GET

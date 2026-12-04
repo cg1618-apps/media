@@ -11,7 +11,6 @@ from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import AnimeLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import ExclusiveSourceWriteFields, SourceWriteFields
-from app.utils.constants import ANIME_ORIGINAL_OR_REMAKE
 from app.utils.ep_special import normalize_ep_special
 
 
@@ -79,20 +78,12 @@ class AnimeBase(BaseModel):
 
 class AnimeWriteChecks(BaseModel):
     """
-    The anime vocabulary checked on a write. Response schemas do not mix this
+    What an anime write needs beyond its fields' types: ep_special as text.
+    original_or_remake - never empty, one of its list - is the router's
+    fixed-choice check (fixed_choices.py). Response schemas do not mix this
     in: a stored row is served as it is, and a read must never 500 on a value
     a Pull restored.
     """
-
-    @field_validator("original_or_remake", check_fields=False)
-    @classmethod
-    def _original_or_remake(cls, v):
-        if v not in ANIME_ORIGINAL_OR_REMAKE:
-            raise ValueError(
-                f"'{v}' is not a valid original_or_remake; expected one of "
-                f"{', '.join(ANIME_ORIGINAL_OR_REMAKE)}."
-            )
-        return v
 
     # mode="before": a client still sending the number 17.5 gets "17.5",
     # where a str field would refuse it.

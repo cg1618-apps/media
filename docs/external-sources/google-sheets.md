@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -760,7 +760,18 @@ that includes the character-only genders (`中性/無性`, `雙性混和`, `其�
 since a person's vocabulary is `男` / `女`
 (`app/utils/entity_vocab.py`, the same rules the revision that closed the
 vocabularies applied to the stored rows), so a backup from before then cannot
-bring the free text back. Both tabs carry `photo_fallback_entry_id`, a plain
+bring the free text back.
+
+`Person`, `Studio` and `Publisher` carry `content_rating`, restored onto the
+three ratings (`normalize_content_rating`, `app/utils/content_rating.py`): a
+blank cell - or a sheet with no such column - is `normal`, and a value none
+of `normal`, `borderline` and `unrestricted` reads as is `unrestricted`, the
+narrowest reach, so a record whose rating cannot be read is shown only where
+every rating is. Each such row is named in the run's details
+(`unknown_content_ratings`): `Person: row 12 (Name) - content rating 'adult'
+is not normal, borderline or unrestricted; restored as unrestricted`.
+
+`Person` and `Character` both carry `photo_fallback_entry_id`, a plain
 entry uuid like `cover_entry_id`; a cell that is not a uuid restores as blank.
 `Person` carries its link columns too — `mal_id`, `mal_link`, `anilist_link`, `imdb_id`,
 `imdb_link`, `twitter_link`, `ig_link` and `pixiv_link` — restored as they are, and the Person parser names every
@@ -1142,6 +1153,8 @@ restoring them needs admin.authz."`
 - a row did not restore (`unresolved_refs`);
 - a franchise, series or collection link was left empty and the row restored
   without it (`empty_links`);
+- a content rating was not on its list and restored as `unrestricted`
+  (`unknown_content_ratings`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
 
@@ -1153,7 +1166,7 @@ names is the restore working.
 | Outcome | Master log row | Last event |
 |---|---|---|
 | every tab restored, nothing to warn about | `Pull` / `Pull All` / `Success`, totals, `details_json` = `{"pulled": {tab: processed}, ...}` | `{"status": "success", "message": "Pull complete.", "tabs": [...], "details": {...}, "warnings": [], ...}` |
-| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, empty link, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "empty_links": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
+| every tab pulled, with warnings | `Partial`, `error_message` = the message followed by every unresolved reference, empty link, unknown content rating, ambiguous link and skipped tab | `{"status": "warning", "message": "Pull completed with warnings: ...", "warnings": [...], "unresolved_refs": [...], "empty_links": [...], "unknown_content_ratings": [...], "credit_conflicts": [...], "skipped_tabs": [...], "created_entities": [...]}` |
 | the last Backup did not complete | `Failed` | `IncompleteBackup` raised; `{"status": "error", "message"}` |
 | one or more tabs unreadable | `Failed`, `error_message` = `"Pull All incomplete. Tabs not pulled: ..."`, `details_json` = `{"pulled": ..., "unread": ...}` | `SheetsUnavailableError` raised; `{"status": "error", "message"}` |
 | any other error | `Failed` with the message - the session is rolled back first, so a flush that failed mid-tab cannot take the audit row down with it | re-raised; `{"status": "error", "message"}` |

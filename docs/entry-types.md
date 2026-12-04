@@ -183,9 +183,12 @@ The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`
 | `platform` | JSONB list | `H_GAME_PLATFORMS`: `Steam`, `DLsite`, `Nintendo`, `Other` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
 | `all_cg` | string | `GAME_COMPLETION_FLAGS`, as Game's `all_endings` |
 
-A value outside a vocabulary is a 422 on create, update and the tracker PATCH
-(the registry's `progress_hook`, since PATCH has no schema). A list is
-de-duplicated and kept in vocabulary order; `[]` is kept as an answer ("none
+Each is a fixed choice, checked only where a save changes it
+([options.md](options.md#fixed-choice-fields-refused-on-change)): on Add every
+value sent, on Modify, the catalogue PATCH and the tracker each value the
+save adds, and a value off its list is a 422 naming the field, the value and
+the list. A list is de-duplicated and kept in vocabulary order, with any
+stored value off the list after the listed ones; `[]` is kept as an answer ("none
 of these") and differs from null. The Sheets parser keeps only known values
 and logs the rest rather than failing the tab. Game columns h_game does not
 have: `hours_played`, `metacritic_score`, `metacritic_user_score`,
@@ -207,7 +210,9 @@ on every tag field ([options.md](options.md#credit-roles-and-tag-fields-apputils
 
 A book is not one flat progress counter — it optionally holds `book_unit`
 child rows (volume / arc / story / chapter), and `book.type` decides which
-kinds the editor (`BookUnitsEditor`) offers:
+kinds it holds - the kinds the editor (`BookUnitsEditor`) offers, and the
+kinds the server accepts on a unit a save changes, or on every unit when the
+type changes ([business-rules.md](business-rules.md#a-books-units-fit-its-type)):
 
 | `book.type` | Kinds offered | Structure |
 |---|---|---|

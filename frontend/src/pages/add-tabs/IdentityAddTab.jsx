@@ -25,6 +25,7 @@ import { PERSON_NAME_FIELDS } from "../../lib/naming";
 import { firstsPayload, firstsToForm } from "../../lib/characterForm";
 import MyRatingFields from "../../components/forms/MyRatingFields";
 import { useFormRatingSaver } from "../../api/mutations/useMyRatingMutations";
+import OffListOption from "../../components/ui/OffListOption";
 
 export const IDENTITY_NAME_FIELDS = PERSON_NAME_FIELDS;
 
@@ -106,6 +107,7 @@ export function IdentityFields({ form, update, ownerId, characterGender }) {
         <Field label="Gender" hint="Empty means the same as the character.">
           <select aria-label="Gender" className={selectCls} value={form.gender ?? ""} onChange={(e) => update("gender", e.target.value)}>
             <option value="">Same as character{characterGender ? ` (${characterGender})` : ""}</option>
+            <OffListOption options={GENDERS} value={form.gender} />
             {GENDERS.map((g) => (
               <option key={g} value={g}>{g}</option>
             ))}

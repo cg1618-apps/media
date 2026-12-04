@@ -273,7 +273,7 @@ The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`,
 
 ## 6. Calculate All
 
-`run_calculate_all(db, viewer)` in `app/services/calculation.py` runs eight steps, in this order. Each logs a `Calculate` row of its own, named in the first column, under the `Calculate All` run's row (`parent_id`), the way Fill All's types do, and its stored details in `details_json`:
+`run_calculate_all(db, viewer)` in `app/services/calculation.py` runs nine steps, in this order. Each logs a `Calculate` row of its own, named in the first column, under the `Calculate All` run's row (`parent_id`), the way Fill All's types do, and its stored details in `details_json`:
 
 | Step | Function | What it does |
 |---|---|---|
@@ -285,11 +285,12 @@ The route `POST /replace/{key}/{entry_id}` calls it with `action_type="Manual"`,
 | Sync Display Names | `run_sync_character_display_names` | `prefer_cn_display_names`, `app/services/domain/character_display_names.py` - every character and identity with a NULL `display_name_field` and a filled `name_cn` is set to `cn`; an explicit choice is never changed - and a commit. Details: `display_names`, the rows set |
 | Check Cover Images | `bulk_check_cover_image(db)` | runs the cover check. Details: `missing_covers` and `unused_covers`, its two counts |
 | Progress Above Total | `find_progress_above_total(db, viewer)` | step 7, report only: the check of the same name (section 9), changing nothing. Details: `progress_above_total`, its count |
-| Book Totals and Unit Rows | `find_book_totals_over(db, viewer)` | step 9, report only: the check of the same name (section 9), changing nothing. Details: `book_totals_over`, its count. Step 8 is numbered for Values Not on Their List, which is not built here |
+| Values Not on Their List | `find_values_not_on_list(db, viewer)` | step 8, report only: the check of the same name (section 9), scoped to the caller as the check is, changing nothing. Details: `values_not_on_list`, its count, which the response carries too; not 0, the message gains `N values not on their list - see Values Not on Their List.` |
+| Book Totals and Unit Rows | `find_book_totals_over(db, viewer)` | step 9, report only: the check of the same name (section 9), changing nothing. Details: `book_totals_over`, its count |
 
 `run_sync` is the same Sync, Sync Cast and Sync Display Names in one call, for a caller that wants every sync and no log.
 
-Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "progress_above_total": 0, "book_totals_over": 0, "entries_without_franchise": 0, "series_without_franchise": 0, "franchises_without_type": 0, "empty_franchises": 0, "empty_series": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
+Each step's row records `started_at`. A step that raises is rolled back and logged `Failed` with its error, the run's row is logged `Failed` with `{step}: {error}` as its message, and the exception re-raises (500); the later steps do not run, since they read what the earlier ones derive. Otherwise the run's row is `Calculate` / `Calculate All` / `Manual` / `Success`. Response on success: `{"status": "success", "message": "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part).", "owner_missing": 0, "progress_above_total": 0, "values_not_on_list": 0, "book_totals_over": 0, "entries_without_franchise": 0, "series_without_franchise": 0, "franchises_without_type": 0, "empty_franchises": 0, "empty_series": 0}`, the relation counts coming from step 3; the admin page shows the message as its toast.
 
 **Catalogue structure.** After the steps, the run counts what the three
 structure checks of section 9 list (`structure_counts`,
@@ -476,13 +477,14 @@ the garbage into the sheet and destroy the evidence.
 
 ---
 
-## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / short of a tier
+## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / values not on their list / short of a tier
 
 | Route | Function | Returns |
 |---|---|---|
 | `GET /check/duplicates` | `find_all_duplicates(db, viewer)` (`app/services/domain/duplicates.py`) | one key per check: `franchise`, `series`, `collection`, `character`, `anime`, `anime_movie`, `cartoon`, `movie`, `tv_show`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`, `system_options`, `entities` — each a list of duplicate groups (lists of dicts, every row carrying its `system_id`). Media entries and series with no franchise are compared with each other. A gated type the caller's access mode cannot see is left out: its key is absent. Matching rules are in [business-rules.md](business-rules.md), section 9. |
 | `GET /check/without-franchise` | `find_without_franchise(db, viewer)` (`app/services/domain/structure_checks.py`) | `{entry_count, series_count, entries: [{system_id, public_id, media_type, name}], series: [{system_id, public_id, name}]}`: every media entry of the twelve types whose `media.franchise_id` is NULL, one query over the `media` supertable, sorted by `media_type` and then by name (case-folded), and every series whose `franchise_id` is NULL, by name; `name` is the display name, `media_type` the hyphenated owner type the Modify deep link takes. A gated type's media entries are left out, and not counted, for a caller whose access mode cannot see the type (`unseeable_gated_types`, `app/services/rbac/gated_types.py`), and a series carrying a label the mode hides likewise (`apply_series_visibility`). A check of its own, separate from `check/duplicates`. |
 | `GET /check/franchises-without-type` | `find_franchises_without_type(db, viewer)` | `{count, franchises: [{system_id, public_id, name}]}`: every franchise whose `franchise_type` is NULL or only spaces and commas, by name; a franchise carrying a label the mode hides is left out (`apply_franchise_visibility`). |
+| `GET /check/values-not-on-list` | `find_values_not_on_list(db, viewer)` (`app/services/domain/off_list_values.py`) | `{count, rows: [{record, name, link_type, link_id, field, value, list}]}`: one row per stored fixed-choice value its list does not offer ([options.md](options.md#the-values-not-on-their-list-check)) - on media entries, every account's list rows, game copies, book units (against their type's kinds), franchise type tokens, characters and identities, order steps and follows, Plan rows, notes and note marks. Tags are left out. A record of a media entry the caller cannot see (`apply_media_visibility`), and a franchise its mode hides, is left out and not counted. Read-only, logs nothing. |
 | `GET /check/empty-groups` | `find_empty_groups(db, viewer)` | `{franchise_count, series_count, franchises, series}`: every franchise and every series no `media` row points at, by name, gated groups left out as above. Deletes nothing. |
 | `GET /check/progress-above-total` | `find_progress_above_total(db, viewer)` (`app/services/domain/count_checks.py`) | `{count, rows: [{username, system_id, public_id, media_type, name, field, label, value, total, total_label, message}]}`: every list row of every account above the total it displays, by `progress_overruns` - the rule an edit is refused by ([business-rules.md](business-rules.md#progress-above-its-total-is-refused)) - one row per value above its total, by account, media type and name. A gated type the caller's mode cannot see is left out and not counted. Changes nothing. |
 | `GET /check/book-totals` | `find_book_totals_over(db, viewer)` | `{count, books: [{system_id, public_id, name, arc_rows, arc_total, arcs_over, ch_sum, ch_total, chapters_over}]}`: every book with more arc rows than `arc_total`, or whose arc rows' `ch_count`s add up to more than `ch_total`, each only when that total is set, by name. Fewer rows than a total is not listed. Changes nothing. |
@@ -586,6 +588,7 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | GET | `/check/remarks` | — | JSON, see section 9 | remark report |
 | GET | `/check/without-franchise` | — | JSON `{entry_count, series_count, entries, series}`, see section 9 | every media entry and series with no franchise; read-only, logs nothing |
 | GET | `/check/franchises-without-type` | — | JSON `{count, franchises}`, see section 9 | every untyped franchise; read-only, logs nothing |
+| GET | `/check/values-not-on-list` | — | JSON `{count, rows}`, see section 9 | every stored fixed-choice value off its list; read-only, logs nothing |
 | GET | `/check/empty-groups` | — | JSON `{franchise_count, series_count, franchises, series}`, see section 9 | every franchise and series holding no media entry; read-only, logs nothing |
 | GET | `/check/progress-above-total` | — | JSON `{count, rows}`, see section 9 | every list row above the total it displays; read-only, logs nothing |
 | GET | `/check/book-totals` | — | JSON `{count, books}`, see section 9 | every book whose arc rows pass its arc or chapter total; read-only, logs nothing |

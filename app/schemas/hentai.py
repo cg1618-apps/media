@@ -4,19 +4,13 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HentaiLinkFields
 from app.schemas.release_date_field import release_date_validator
 from app.schemas.sources import SourceWriteFields
-from app.services.domain.hentai import (
-    check_airing_status,
-    check_originality,
-    check_source_material,
-    check_usefulness,
-)
 from app.utils.name_order import display_order_for, first_name
 
 
@@ -62,41 +56,11 @@ class HentaiBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date")
 
 
-class _WriteChecks(BaseModel):
-    """
-    The hentai vocabularies, checked on a write. Response schemas do not mix
-    this in: a stored row is served as it is, and a read must never 500 on a
-    value a Pull restored. The tracker PATCH has no schema, so the registry's
-    progress hook checks the same things again there
-    (app/services/domain/hentai.py).
-    """
-
-    @field_validator("source_material", check_fields=False)
-    @classmethod
-    def _source_material(cls, v):
-        return check_source_material(v)
-
-    @field_validator("originality", check_fields=False)
-    @classmethod
-    def _originality(cls, v):
-        return check_originality(v)
-
-    @field_validator("airing_status", check_fields=False)
-    @classmethod
-    def _airing_status(cls, v):
-        return check_airing_status(v)
-
-    @field_validator("usefulness", check_fields=False)
-    @classmethod
-    def _usefulness(cls, v):
-        return check_usefulness(v)
-
-
-class HentaiCreate(NonNegativeCounts, _WriteChecks, HentaiBase, SourceWriteFields):
+class HentaiCreate(NonNegativeCounts, HentaiBase, SourceWriteFields):
     pass
 
 
-class HentaiUpdate(NonNegativeCounts, _WriteChecks, HentaiBase, SourceWriteFields):
+class HentaiUpdate(NonNegativeCounts, HentaiBase, SourceWriteFields):
     pass
 
 

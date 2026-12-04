@@ -1072,6 +1072,58 @@ function EmptyGroupsModal({ result, onClose }) {
   );
 }
 
+// Every stored fixed-choice value its list does not offer. Read only; a row
+// links to the Modify page of the media entry or record that holds it, where
+// a save changing it to a value on its list fixes it.
+function ValuesNotOnListModal({ result, onClose }) {
+  const auth = useAuth();
+  const rows = result.rows.filter(
+    (row) => !row.link_type || canSeeGatedType(auth, row.link_type),
+  );
+  return (
+    <ListCheckModal title="Values Not on Their List" onClose={onClose}>
+      {rows.length === 0 ? (
+        <AllClear message="Every value is on its list." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(rows.length, "value", "values")} not on{" "}
+            {rows.length === 1 ? "its" : "their"} list
+          </p>
+          <div className="max-h-96 overflow-y-auto space-y-2">
+            {rows.map((row, i) => (
+              <div key={i} className="text-xs text-text-muted min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  {row.link_id ? (
+                    <Link
+                      to={`/modify?id=${row.link_id}&type=${row.link_type}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate hover:text-brand hover:underline"
+                    >
+                      {row.name || row.record}
+                    </Link>
+                  ) : (
+                    <span className="truncate">{row.name || row.record}</span>
+                  )}
+                  <span className="text-text-faint font-mono shrink-0">
+                    {row.record}
+                  </span>
+                </div>
+                <div className="text-text-faint">
+                  {row.field}: <span className="font-mono text-danger">{row.value}</span>
+                  {" · "}
+                  {row.list.join(", ")}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
 // The count checks: list rows above the total they display, and books whose
 // arc rows pass their totals. Read only, nothing is changed; each row links
 // to the media entry. The server leaves out a gated type the session cannot
@@ -1282,6 +1334,7 @@ export default function Admin() {
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
+  const [offListResult, setOffListResult] = useState(null);
   const [progressAboveResult, setProgressAboveResult] = useState(null);
   const [bookTotalsResult, setBookTotalsResult] = useState(null);
   const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
@@ -1700,6 +1753,12 @@ export default function Admin() {
         <EmptyGroupsModal
           result={emptyGroupsResult}
           onClose={() => setEmptyGroupsResult(null)}
+        />
+      )}
+      {offListResult && (
+        <ValuesNotOnListModal
+          result={offListResult}
+          onClose={() => setOffListResult(null)}
         />
       )}
       {progressAboveResult && (
@@ -2150,6 +2209,24 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Empty Franchises and Series"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "offlist",
+                endpoints.dataControl.checkValuesNotOnList(),
+                setOffListResult,
+              )
+            }
+            disabled={!!calcLoading.offlist}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-list-ul text-lg"></i>
+            {calcLoading.offlist ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Values Not on Their List"
             )}
           </button>
           <button

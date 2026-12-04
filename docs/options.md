@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 ## What this is for
 
@@ -21,6 +21,7 @@ code.
 
 - [The three tiers](#the-three-tiers)
 - [Tier 1: closed enums in code](#tier-1-closed-enums-in-code)
+  - [Fixed-choice fields: refused on change](#fixed-choice-fields-refused-on-change)
   - [`app/utils/constants.py`](#apputilsconstantspy)
   - [Book unit kinds](#book-unit-kinds-apputilsconstantspy)
   - [Relation kinds](#relation-kinds-apputilsrelation_kindspy)
@@ -68,6 +69,68 @@ kept only as what the assignment tables cite; see
 
 ## Tier 1: closed enums in code
 
+### Fixed-choice fields: refused on change
+
+A fixed-choice field holds one value - or, on h-game's six list columns, a
+list of values, and on `franchise_type` comma-joined type tokens - from a
+list fixed in code. `FIXED_CHOICES` in `app/services/domain/fixed_choices.py`
+is the one registry of them: per media type (`ENTRY_CHOICES`, keyed by the
+write payload's key, the personal list values included) and per record
+(`RECORD_CHOICES`: `game-copy`, `book-unit`, `franchise`, `character`,
+`character-identity`, `order-item`, `order-follow`), which field reads which
+list. A field reads the list its own type's form offers: `watching_status`
+on a film (movie, anime movie) reads the watching statuses less `Watch When
+Airs`, on the four airing types less `Watch When Released`;
+`serialization_status` reads `BOOK_SERIALIZATION_STATUSES` on manga and
+book, `MANGA_SERIALIZATION_STATUSES` on comic and
+`H_COMIC_SERIALIZATION_STATUSES` on h-comic; `is_main` reads
+`GAME_IS_MAIN` on game and h-game and `IS_MAIN` elsewhere.
+
+The server checks **only what a save changes**:
+
+- **Add** checks every fixed-choice field it sends.
+- **Modify** (`PUT`), the catalogue `PATCH` and the tracker's
+  `PUT /api/me/list/{media_id}` check a field only when the value sent
+  differs from the stored one - the entry's column, or for a personal value
+  the caller's own list row. A list field or `franchise_type` checks each
+  value it adds and none it keeps.
+- A value off its list that the save changes to is a **422 naming the field,
+  the value and the list**: `Airing status 'Airng' is not on its list (Not
+  Yet Aired, Airing, Finished Airing, Canceled).`
+- Three fields are required and may not be blanked: `anime.original_or_remake`,
+  `anime_movies.release_type` and `h_comic.region`.
+
+So a value already stored and left as it is - restored by a Pull, or older
+data - never blocks a save. Each Add / Modify select offers its list and,
+for a stored value the list lacks, one extra option marked
+`<value> (not on its list)` (`OffListOption`,
+`frontend/src/components/ui/OffListOption.jsx`). The Control Center check
+**Values Not on Their List** lists every such stored value
+([below](#the-values-not-on-their-list-check)).
+
+`frontend/src/config/fixedChoices.json` is the registry written out
+(`python -m app.services.domain.fixed_choices`);
+`tests/unit/test_fixed_choices.py` pins it to the Python registry and
+`frontend/src/config/fixedChoices.test.js` pins every form's select to it.
+Tags (genres, labels, the game tag fields) are not fixed choices: their
+values are system options. Suggestion-style categories (Song Type, Character
+Group, ...) stay free text. Book unit kinds follow the same rule through
+their own check ([below](#book-unit-kinds-apputilsconstantspy)).
+
+#### The Values Not on Their List check
+
+`GET /api/data-control/check/values-not-on-list`
+(`app/services/domain/off_list_values.py`) is report only. One row per
+stored value no list offers, naming the media entry or record, the field,
+the value and the list, across: media entries, every account's list rows,
+game copies, book units (against their book type's kinds), franchises (each
+`franchise_type` token), characters and identities, order steps and
+follows, Plan rows (`kind`, and a `scope` its kind and media type do not
+take), notes (a kind or status of a section with a fixed list) and note
+marks (a personal value with options). Tags are left out. A record tied to a
+media entry the session cannot see, or a franchise its mode hides, is left
+out. Calculate All runs it as step 8 and reports the count.
+
 ### `app/utils/constants.py`
 
 Served by `GET /api/constants` under the key in the last column. Two
@@ -98,9 +161,9 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `COMPLETED_READ_STATUSES` | `{Completed, Completed (解說)}` | same, for reading types | not served |
 | `PlayStatus` (Enum) | `Might Play`, `Plan to Play`, `Play When Released`, `Active Playing`, `Passive Playing`, `Play Anytime`, `Paused`, `Completed`, `Temp Dropped`, `Dropped`, `Won't Play` | `playing_status` on games and h_game. `Play When Released` is `Watch When Airs`'s analogue and more load-bearing here: a pre-ordered or wishlisted unreleased title is an ordinary state in a collection organised by purchasable. `Play Anytime` covers titles with nothing to resume and nothing to finish - sandbox (Minecraft), live-service (Valorant) and roguelike (Slay the Spire) alike, because what differs between those three is the game, not the state | `playing_status` |
 | `COMPLETED_PLAY_STATUSES` | `{Completed}` | completion checks for games. One value: there is no games analogue of `Completed (解說)`. Declared anyway so it reads beside its two siblings | not served |
-| `AiringStatus` (Enum) | `Not Yet Aired`, `Airing`, `Finished Airing`, `Canceled` | `airing_status` on anime, tv_shows, cartoons and hentai (business logic compares string literals, the Enum itself is only served). `hentai.airing_status` is **checked** against it on every write, and it decides a derived h-comic `animation_status` (`Airing` / `Finished Airing` -> `Animated`) | `airing_status` |
+| `AiringStatus` (Enum) | `Not Yet Aired`, `Airing`, `Finished Airing`, `Canceled` | `airing_status` on anime, tv_shows, cartoons and hentai (business logic compares string literals, the Enum itself is only served). Checked on change on all four ([above](#fixed-choice-fields-refused-on-change)), and `hentai.airing_status` decides a derived h-comic `animation_status` (`Airing` / `Finished Airing` -> `Animated`) | `airing_status` |
 | `FILM_RELEASE_STATUSES` | `Not Released`, `Released`, `Canceled` | `movies.release_status`, `anime_movies.release_status` - a film is released once, so it has no `Airing`. `Not Released` (`FILM_RELEASE_STATUS_DEFAULT`) on a new entry | `film_release_status` |
-| `ANIME_MOVIE_RELEASE_TYPES` | `Cinema`, `ONA`, `Other` | `anime_movies.release_type`, checked on every write. `Cinema` (`ANIME_MOVIE_RELEASE_TYPE_DEFAULT`) on a new entry; an `ONA` has one release date, held in both `release_date_jp` and `release_date_tw`; `Other` is a film MAL types as neither Movie nor ONA | `anime_movie_release_type` |
+| `ANIME_MOVIE_RELEASE_TYPES` | `Cinema`, `ONA`, `Other` | `anime_movies.release_type`, required and checked on change. `Cinema` (`ANIME_MOVIE_RELEASE_TYPE_DEFAULT`) on a new entry; an `ONA` has one release date, held in both `release_date_jp` and `release_date_tw`; `Other` is a film MAL types as neither Movie nor ONA | `anime_movie_release_type` |
 | `AnimeAiringType` (Enum) | `TV`, `ONA`, `OVA`, `OAD`, `Special`, `Movie` | backend-internal only | not served |
 | `ANIME_AIRING_TYPES` | `TV`, `Movie`, `ONA`, `OVA`, `OAD`, `Special`, `Other` | `anime.airing_type` dropdown | `anime_airing_type` |
 | `CARTOON_AIRING_TYPES` | `TV`, `Movie`, `Special` | `cartoons.airing_type` dropdown (Fill only handles `TV` and `Movie`, see business-rules.md section 17) | `cartoon_airing_type` |
@@ -109,8 +172,8 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `FRANCHISE_TYPES` | `Anime`, `Manga`, `Anime Movie`, `TV`, `Movie`, `Cartoon`, `Comic`, `Book`, `Game`, `H-Comic`, `H-Game`, `Hentai` | `franchise.franchise_type` dropdown. `H-Comic`, `H-Game` and `Hentai` are the types code branches on: a franchise carrying one carries that gated type's label and only entries of its family resolve into it ([entry-types.md](entry-types.md#franchise_type-values)) | `franchise_type` |
 | `FRANCHISE_FAMILY_FOR_TYPE` | `H-Comic`, `Hentai` and `H-Game` -> `restricted` (`RESTRICTED_FAMILY`); any other type is `mainstream` (`MAINSTREAM_FAMILY`) | which franchise types may share a franchise, and which franchises an entry may sit in. A franchise type list spanning two families is refused (422) | not served |
 | `FRANCHISE_EXPECTATIONS` | `Highest`, `High`, `Medium`, `Low` | `user_rating.expectation`, the viewer's own expectation of a collection, franchise or series (served as `collection_expectation` / `franchise_expectation` / `series_expectation`). **Enforced** by `PUT /api/me/ratings`: anything else is a 422 | `franchise_expectation` |
-| `MY_RATINGS` | `S`, `A+`, `A`, `B`, `C`, `D`, `E`, `F` | `my_rating` on `user_media_list` (entries), `seasonal`, `user_book_unit_rating` and `user_rating` (collection, franchise, series, person, character, studio, publisher). **Enforced** on every `user_rating` and unit write through `PUT /api/me/ratings` and `PUT /api/me/book-units`: a write naming anything else is a 422 and `""` is NULL (`check_my_rating`, `app/utils/entity_vocab.py`) | `my_rating` |
-| `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. **Enforced**: a write naming anything else is a 422 and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing, the same rules the revision that closed both vocabularies applied to the stored rows | `gender` |
+| `MY_RATINGS` | `S`, `A+`, `A`, `B`, `C`, `D`, `E`, `F` | `my_rating` on `user_media_list` (entries), `seasonal`, `user_book_unit_rating` and `user_rating` (collection, franchise, series, person, character, studio, publisher). **Enforced** on every `user_rating` and unit write through `PUT /api/me/ratings` and `PUT /api/me/book-units`: a write naming anything else is a 422 and `""` is NULL (`check_my_rating`, `app/utils/entity_vocab.py`). On an entry's list row it is a fixed choice, checked on change | `my_rating` |
+| `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. A fixed choice, checked on change: a save changing it to anything else is a 422, and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing, the same rules the revision that closed both vocabularies applied to the stored rows | `gender` |
 | `PERSON_GENDERS` | `男`, `女` | `gender` on `person`, seiyuu included; a studio or publisher has no gender. NULL means not set. **Enforced** the same way as `GENDERS`, and a Pull restores a character-only value (`中性/無性`, `雙性混和`, `其他`) on a person as NULL | `person_gender` |
 | `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (formerly the `Main / Spinoff` system-option category; comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
 | `MOVIE_TYPES` | `Reality`, `Animation` | movie type | `movie_type` |
@@ -120,8 +183,8 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `BOOK_TYPES` | `輕小說`, `小說`, `網路小說`, `短篇集`, `指南/設定集`, `其他` | `book.type`; also the Plan page book grouping, the unit kinds a book offers (below), and which books Statistics' Novel section counts (`輕小說`, `小說`, `網路小說`, `短篇集`) | `book_type` |
 | `COMIC_TYPES` | `Ongoing`, `Limited`, `One-Shot`, `Annual` | `comic.comic_type` | `comic_type` |
 | `GAME_TYPES` | `Base Game`, `DLC`, `Expansion`, `Bundle` | `games.game_type`, `h_game.game_type`; `Base Game` is the value `ck_games_base_no_parent` / `ck_h_game_base_no_parent` name | `game_type` |
-| `GAME_IS_MAIN` | `Main`, `Remake`, `Remaster` | `games.is_main`, `h_game.is_main` - the game types' own `is_main` vocabulary in place of `IS_MAIN`. A plain label with no tie to the `remake` / `remaster` relation kinds. **Enforced** on both types: a write naming anything else is a 422 (on h-game's tracker PATCH too), and the Sheets parser drops an unknown cell to NULL. The Add form starts a new entry on `Main` | `game_is_main` |
-| `ANIME_ORIGINAL_OR_REMAKE` | `Original`, `Remake` | `anime.original_or_remake` - anime only, a column beside `is_main` rather than a vocabulary for it. A plain label with no tie to the `remake` relation kind. Never empty: `Original` is the column's default and the Add form's starting value. **Enforced**: a create or full update naming anything else, `null` or `""` included, is a 422; the Sheets parser reads a blank or unknown cell as `Original` | `anime_original_or_remake` |
+| `GAME_IS_MAIN` | `Main`, `Remake`, `Remaster` | `games.is_main`, `h_game.is_main` - the game types' own `is_main` vocabulary in place of `IS_MAIN`. A plain label with no tie to the `remake` / `remaster` relation kinds. Checked on change on both types, and the Sheets parser drops an unknown cell to NULL. The Add form starts a new entry on `Main` | `game_is_main` |
+| `ANIME_ORIGINAL_OR_REMAKE` | `Original`, `Remake` | `anime.original_or_remake` - anime only, a column beside `is_main` rather than a vocabulary for it. A plain label with no tie to the `remake` relation kind. Never empty: `Original` is the column's default and the Add form's starting value. Required and checked on change: a save changing it to anything else, `null` or `""` included, is a 422; the Sheets parser reads a blank or unknown cell as `Original` | `anime_original_or_remake` |
 | `COMPLETION_LEVELS` | `Main Story`, `Main + Extras`, `Post-game`, `Completionist` | `games.completion_level`, `h_game.completion_level`. A ladder of **content depth only** - every ending seen and achievements earned are separate columns, because they move independently of this | `completion_level` |
 | `GAME_RELEASE_STATUSES` | `Unreleased`, `Early Access`, `Released`, `Ongoing`, `Discontinued`, `Cancelled` | `games.release_status`, `h_game.release_status`. Pull reads a retired `Rumored` as `Unreleased` (`_game_release_status_from_sheet`) | `game_release_status` |
 | `GAME_COMPLETION_FLAGS` | `Yes`, `No`, `Inapplicable` | `games.all_endings`, `games.all_collected`, `h_game.all_endings`, `h_game.all_cg`. `NULL` is outside the vocabulary and means "not recorded yet"; `Inapplicable` means the game has none of that thing to find. `games.steam_progress_sync` is **not** one of these - it is a boolean lock on Steam writes | `game_completion_flag` |
@@ -130,16 +193,17 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `GAME_OWNERSHIP_KINDS` | `Owned`, `Wishlist`, `Subscription`, `Not Owned` | `game_copy.ownership` - whether I have the game, not how I got it: a copy claimed for nothing is `Owned`, with `Free` as its acquisition. `derive_game_ownership` reads them in the precedence Owned -> Subscription -> Wishlist -> Not Owned | `game_ownership` |
 | `GAME_COPY_FORMATS` | `Digital`, `Physical`, `Key Card` | `game_copy.copy_format`. `Key Card` is a boxed copy that holds only a download code | `game_copy_format` |
 | `GAME_ACQUISITION_KINDS` | `Bought`, `Gifted`, `Free`, `Bundled`, `Subscription` | `game_copy.acquisition` | `game_acquisition` |
+| `PRICE_CURRENCIES` | `USD`, `JPY`, `TWD`, `EUR`, `GBP`, `KRW`, `CNY` | `game_copy.price_currency` and `game_copy.sell_currency`; mirrored as `PRICE_CURRENCIES` in `frontend/src/config/fieldOptions.js` and pinned by `fixedChoices.test.js` | not served |
 | `MANGA_SERIALIZATION_STATUSES` | `連載中`, `停更`, `腰斬`, `完結` | `comic.serialization_status` | `manga_serialization_status` |
 | `H_COMIC_SERIALIZATION_STATUSES` | `未出`, `連載中`, `停更`, `腰斬`, `完結` | `h_comic.serialization_status`; `未出` is what MAL's Not yet published maps to | `h_comic_serialization_status` |
 | `BOOK_SERIALIZATION_STATUSES` | `未出`, `連載中`, `連載中 (不穩定)`, `連載中 (有生之年)`, `停更`, `可能更多`, `完結`, `腰斬` | `book.serialization_status`, `manga.serialization_status`; `完結` gates the volume/chapter checks, `未出` the MAL and AniList score checks | `book_serialization_status` |
-| `WEEKDAYS` | `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday` | `anime.broadcast_day`, `anime.my_watch_day` (plain strings, no validator) | `day_of_week` |
+| `WEEKDAYS` | `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday` | `anime.broadcast_day`, `anime.my_watch_day` (fixed choices, checked on change) | `day_of_week` |
 | `MUSIC_STATUSES` | `Need`, `Pending`, `No Full Version`, `Done` | A song's status on the `op`, `ed`, `insert_songs`, `ost` sections - each viewer's own, in its `note_mark`, read into `note.status`. `No Full Version` is a song whose full-length cut is not released yet. The note registry imports this tuple; it is not restated there | `music_status` |
 | `MUSIC_TYPE_STATUSES` | `All Done`, `Done`, `Need`, `Pending`, `No Full Version`, `Not Done` | A song list's status, on its `music_status` row - each viewer's own, in its `note_mark`, read into `note.status`: how far one whole song list of an anime has got. A viewer who has not set one reads `Not Done` (`MUSIC_TYPE_STATUS_DEFAULT`) | `music_type_status` |
 | `REQUEST_KINDS` | `new_entry`, `data_error`, `incomplete_data`, `bug`, `other` | `user_request.kind`, CHECK-constrained (`ck_user_request_kind`), so a new kind needs a migration too ([systems/requests.md](systems/requests.md)) | `request_kind` |
 | `REQUEST_STATUSES` | `open`, `done`, `declined` | `user_request.status`, CHECK-constrained (`ck_user_request_status`); only `open` counts against the open-request limit and only `open` is editable by the author | `request_status` |
-| `CHARACTER_ROLES` (`app/utils/character_roles.py`) | `Main`, `Core`, `Important Supporting`, `Supporting`, `Other` | Two independent columns: `character_casting.role` (what the character is in one entry) and `character.role` (what the character is overall). A NULL `character.role` is filled from the highest-ranked casting role (this order) on each cast save and by Calculate All; a set one is never overwritten, and nothing flows from it to a casting. Both are optional - blank or `""` is NULL - and a write naming anything else is a 422; a Sheets Pull restores a value outside the list as blank | `character_role` |
-| `H_COMIC_REGIONS` | `JP`, `KR` | `h_comic.region`, required on every write; decides which columns the entry keeps ([entry-types.md](entry-types.md#h-comic-regions-region_clears-appservicesdomainh_comicpy)) | `h_comic_region` |
+| `CHARACTER_ROLES` (`app/utils/character_roles.py`) | `Main`, `Core`, `Important Supporting`, `Supporting`, `Other` | Two independent columns: `character_casting.role` (what the character is in one entry) and `character.role` (what the character is overall). A NULL `character.role` is filled from the highest-ranked casting role (this order) on each cast save and by Calculate All; a set one is never overwritten, and nothing flows from it to a casting. Both are optional - blank or `""` is NULL. `character.role` is a fixed choice, checked on change; a casting's role is checked on every cast save. A Sheets Pull restores a value outside the list as blank | `character_role` |
+| `H_COMIC_REGIONS` | `JP`, `KR` | `h_comic.region`, required, and checked on change; decides which columns the entry keeps ([entry-types.md](entry-types.md#h-comic-regions-region_clears-appservicesdomainh_comicpy)) | `h_comic_region` |
 | `H_COMIC_ORIGINALITY` | `原版`, `同人` | `h_comic.originality` (JP only), `hentai.originality`. A Sheets Pull reads an older backup's `原創` as `原版` | `h_comic_originality` |
 | `H_COMIC_ANIMATION_STATUSES` | `Not Animated`, `Announced`, `Animated` | `h_comic.animation_status` (JP only): hand-set, or derived from hentai adaptations (`Announced` / `Animated`) | `h_comic_animation_status` |
 | `H_COMIC_USEFULNESS` | `非常實用`, `實用`, `特定情況實用`, `不實用` | `user_media_list.usefulness` (personal, on h-comic, h-game and hentai) and the `status` field of the `h_comic_highlights` and `h_game_highlights` note sections | `h_comic_usefulness` |
@@ -166,9 +230,8 @@ The four h-comic vocabularies are served under `h_comic_`-prefixed keys, and
 the six h-game ones under `h_game_`-prefixed keys, for the same
 one-flat-map reason - hentai reads `h_comic_originality` and
 `h_comic_usefulness` under those names rather than a copy - and hentai's own
-under `hentai_source_material`. Every h-game vocabulary is checked on every
-write path - a value outside it is a 422 through the API, and dropped (logged)
-by the Sheets parser.
+under `hentai_source_material`. Every h-game vocabulary is a fixed choice, checked on change through the
+API, and dropped (logged) by the Sheets parser.
 
 All eleven are wired into `CONSTANTS_FALLBACK` in
 `frontend/src/config/fieldOptions.js`, so `applyConstants()` overwrites each
@@ -198,9 +261,18 @@ the tracker renders.
 
 | Name | Values | Used by |
 |---|---|---|
-| `BOOK_UNIT_KINDS` | `volume`, `arc`, `story`, `chapter` | the closed set every `book_unit.unit_kind` and `BookUnitWrite.unit_kind` (Pydantic `Literal`) must be one of; also `ck_book_unit_kind` |
-| `BOOK_UNIT_KINDS_BY_TYPE` | `輕小說` -> `(volume,)`; `小說` -> `(volume,)`; `網路小說` -> `(arc,)`; `短篇集`, `指南/設定集` and `其他` -> `(volume, story, chapter)` | which kinds `BookUnitsEditor` offers for the book's `type`; mirrored in `frontend/src/lib/bookUnits.js` as `BOOK_UNIT_KINDS_BY_TYPE` and pinned to this map by `frontend/src/config/bookUnitKinds.test.js` |
+| `BOOK_UNIT_KINDS` | `volume`, `arc`, `story`, `chapter` | the closed set every `book_unit.unit_kind` must be one of; also `ck_book_unit_kind` |
+| `BOOK_UNIT_KINDS_BY_TYPE` | `輕小說` -> `(volume,)`; `小說` -> `(volume,)`; `網路小說` -> `(arc,)`; `短篇集`, `指南/設定集` and `其他` -> `(volume, story, chapter)` | which kinds a book of that `type` holds, checked on the server (`check_book_unit_kinds`, book's `save_check` in `app/registry.py`) and offered by `BookUnitsEditor`; a type with no entry - none, or one off its list - holds volumes; mirrored in `frontend/src/lib/bookUnits.js` as `BOOK_UNIT_KINDS_BY_TYPE` and pinned to this map by `frontend/src/config/bookUnitKinds.test.js` |
 | `BOOK_UNIT_KEY_PREFIX` | `volume` -> `Vol`, `arc` -> `Arc`, `story` -> `Story`, `chapter` -> `Ch` | the generated display key (`unit_display_key` / `unitDisplayKey`) when a unit has no explicit `unit_key`, e.g. `"Vol 1"` |
+
+**The server checks a book's units on change.** A unit a save sends with a
+kind off `BOOK_UNIT_KINDS`, or one its book's type does not hold, is a 422
+naming the kind and what the type holds. A unit whose kind the save leaves
+as it is, under a type the save leaves as it is, is not checked - a stored
+unit the type does not take (restored by a Pull) never blocks a save. A
+type change checks every unit, so a book is retyped only once its units fit
+the new type; `BookUnitsEditor` shows a stored kind the type does not take
+as a disabled option marked `<kind> (not on its list)`.
 
 Only `arc` rows are authoritative for progress derivation (Decision B in the
 design doc): a `volume`, `story` or `chapter` row is display-only enrichment.
@@ -771,7 +843,7 @@ the one new column.
 | Name | Values |
 |---|---|
 | `ITEM_IMPORTANCE` | `Essential`, `Recommended`, `Normal`, `Optional` (served as `/api/constants` `order_importance`) |
-| `DEFAULT_IMPORTANCE` | `Normal`; `normalize_importance` coerces anything unrecognised (NULL, a bad Sheets cell) to it |
+| `DEFAULT_IMPORTANCE` | `Normal`; the Sheets parser's `normalize_importance` coerces anything unrecognised (NULL, a bad cell) to it. The API does not: an importance is a fixed choice, and a save changing it to a value off `ITEM_IMPORTANCE` is a 422 |
 | `MEDIA_TYPE_MODELS` / `VALID_ORDER_MEDIA_TYPES` | all twelve hyphenated media types, games and the three gated types included, so one order can mix watching, reading and playing. Hand-written, not derived from `MEDIA_TABLES`: a new type is not an order step until it is added here |
 | `_STATUS_FIELDS` | `watching_status` for anime, anime-movie, movie, tv-show, cartoon; `reading_status` for manga, book, comic |
 | `_TOTAL_FIELDS` | `ep_total` (anime, tv-show, cartoon), `ch_total` (manga, book), `issue_total` (comic); movies and anime movies have none |
@@ -1329,6 +1401,7 @@ anime-movie, manga, book) and comic.
 | `frontend/src/utils/planNext.js` | `COMIC_BANDS` (a copy of the comic `SIZE_THRESHOLDS`) | hand-maintained |
 | `frontend/src/config/statusGroups.js` | `COMPLETED_STATUSES`; `WATCHING_STATUS_GROUP` / `READING_STATUS_GROUP` filter buckets (`Might Watch`/`Might Read`/`Might Play`, `Planned`, `Watching`/`Reading`/`Playing`, `Stopped` - Paused and Temp Dropped -, `Completed`, `Dropped`); `STATUS_PICKER_GROUP` / `groupStatusOptions()` picker groups (`Not Released`, `On-Going`, `Done`) | hand-maintained; both groupings exist only in the frontend. The picker groups are a **display aid only** - `components/ui/StatusOptions.jsx` renders them as `<optgroup>`s in every Add/Modify and detail-page status `<select>`, and nothing filters, sorts or counts by them. A status the map does not know still renders, ungrouped, at the end of the list. |
 | `frontend/src/components/tracker/OrderEditor.jsx` | `ITEM_IMPORTANCE` | hand-maintained mirror |
+| `frontend/src/config/fixedChoices.json` | the fixed-choice registry (`FIXED_CHOICES`), written by `python -m app.services.domain.fixed_choices` | read by `OffListOption` to know which fields are fixed choices; pinned to the Python registry by `tests/unit/test_fixed_choices.py` and to every form's select by `fixedChoices.test.js`, so a list changed on one side alone fails a test |
 | `fieldOptions.js` extras | `PROGRESS_DISPLAY_OPTIONS` - two entries, `""` (label "— Default (VOL JP/KR) —") and `vol_tw` (label "VOL TW (Taiwan Volumes)"): `book.type` drives structure, so the only genuine choice left is JP/KR volumes vs TW volumes. A book holding any other stored value (`ch`, `vol_original`, `arc_ch`) has it appended back by `withLegacyProgressDisplay()` as a selectable "(legacy)" entry rather than silently reverting to the default. Also `RELEASE_SEASONS` (`WIN`, `SPR`, `SUM`, `FAL`), `RELEASE_MONTHS`, `SEASON_NUMS` (1-10), `PART_NUMS` (1-7), `TRISTATE` (`"true"`, `"false"`) | frontend-only vocabularies with no backend list |
 
 Relation kinds and note sections are **not** copied: the frontend fetches

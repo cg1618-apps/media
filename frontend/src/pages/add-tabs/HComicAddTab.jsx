@@ -41,6 +41,7 @@ import { followRegion, restrictedSourcesFor } from "../../lib/restrictedSources"
 import { usePrefillPicks } from "../../contexts/RestrictedPrefillContext";
 import { getDisplayName, getSourceValues } from "../../utils/media";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
+import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultHComic } from "../../config/formFactories";
 
@@ -48,10 +49,11 @@ export { defaultHComic } from "../../config/formFactories";
 // offers the whole restricted family (FamilyLineageFields).
 export const H_COMIC_FRANCHISE_TYPE = "H-Comic";
 
-function Options({ values }) {
+function Options({ values, owner, field, value }) {
   return (
     <>
       <option value="">—</option>
+      <OffListOption owner={owner} field={field} options={values} value={value} />
       {values.map((v) => (
         <option key={v} value={v}>
           {v}
@@ -75,7 +77,12 @@ export function HComicRegionField({ f, u, onRegion = u }) {
           value={f.serialization_status ?? ""}
           onChange={(e) => u("serialization_status", e.target.value)}
         >
-          <Options values={H_COMIC_SERIALIZATION_STATUSES} />
+          <Options
+            values={H_COMIC_SERIALIZATION_STATUSES}
+            owner="h-comic"
+            field="serialization_status"
+            value={f.serialization_status}
+          />
         </select>
       </Field>
       <Field markKey="region"
@@ -90,6 +97,7 @@ export function HComicRegionField({ f, u, onRegion = u }) {
           onChange={(e) => onRegion("region", e.target.value)}
         >
           <option value="">Choose a region…</option>
+          <OffListOption options={H_COMIC_REGIONS} value={f.region} />
           {H_COMIC_REGIONS.map((r) => (
             <option key={r} value={r}>
               {r}
@@ -141,7 +149,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
         value={f[key] ?? ""}
         onChange={(e) => u(key, e.target.value)}
       >
-        <Options values={values} />
+        <Options values={values} owner="h-comic" field={key} value={f[key]} />
       </select>
     </Field>
   );
@@ -168,7 +176,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
             value={f.reading_status ?? ""}
             onChange={(e) => u("reading_status", e.target.value)}
           >
-            <StatusOptions statuses={READING_STATUSES} />
+            <StatusOptions statuses={READING_STATUSES} value={f.reading_status} />
           </select>
         </Field>
         {select("my_rating", "My Rating", MY_RATINGS)}

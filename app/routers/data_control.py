@@ -54,6 +54,7 @@ from app.services.domain.game_price_checks import (
     zero_free_games_list_price,
 )
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.seasonal import (
     find_orphan_seasonal_rows,
     remove_orphan_seasonal_rows,
@@ -612,6 +613,17 @@ def check_empty_groups(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     return JSONResponse(content=find_empty_groups(db, viewer))
+
+
+# Every stored fixed-choice value its list does not offer
+# (services/domain/off_list_values.py). Read-only, logs nothing; a record of
+# a media entry the session cannot see is left out.
+@router.get("/check/values-not-on-list")
+def check_values_not_on_list(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_values_not_on_list(db, viewer))
 
 
 # The count checks (services/domain/count_checks.py). Read-only, log nothing
