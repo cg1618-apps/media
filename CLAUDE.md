@@ -23,6 +23,12 @@ and its Markdown are always changed together and committed and pushed.
 change is built, not what the code does today. A rule that has been decided but
 not built is still written as plain present-tense rule text.
 
+**The owner may edit the doc by hand.**
+- **Information removed** to make the doc shorter: nothing to do. The Markdown
+  keeps the complete information, and it is not trimmed to match.
+- **Content changed** (the owner usually says so): change the Markdown to
+  match, and discuss the change with the owner first if it needs it.
+
 Two sessions run side by side:
 
 - **The discussion session** goes through the review with the owner, section by
