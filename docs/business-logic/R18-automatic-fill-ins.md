@@ -3,7 +3,7 @@
 ## What a save fetches and derives
 
 - A save fetches nothing, on every type (Add and Modify)
-- Anime Add (create), without fetching, derives: MAL id from the MAL link; episode total capped to a sane value (episode clamp); Bahamut availability from its Bahamut source; season from the release month; season part from the title, else Season 1; previous-episode counts for its franchise and series; missing seasonal rows
+- Anime Add (create), without fetching, derives: MAL id from the MAL link; Bahamut availability from its Bahamut source; season from the release month; season part from the title, else Season 1; previous-episode counts for its franchise and series; missing seasonal rows
     - On Add: a failure in these does not block the save; one empty music-status note per song list
     - Anime's local derivations, previous-episode counts and seasonal buckets: Add only, never on Modify's save (a partial update, PATCH), nor on the Seasonal page's bulk edits; Save & Replace re-derives through Autofill and Sync: Anime [GAP]
 
@@ -45,18 +45,20 @@
 
 | Type | Fetches from | Derived locally | After the save |
 | --- | --- | --- | --- |
-| Anime | MAL, AniList | Episode clamp, Bahamut, season from month (TV), Season 1; previous-episode counts for every anime franchise | Sync: Anime (seasonal rows) |
+| Anime | MAL, AniList | Bahamut, season from month (TV), Season 1; previous-episode counts for every anime franchise | Sync: Anime (seasonal rows) |
 | Anime Movie | MAL, AniList | Bahamut | Sync: Anime Movie (option sync) |
 | Movie | TMDB / OMDb by IMDb id | — | — |
-| TV Show | TMDB / OMDb by IMDb id | Episode clamp, Season 1 | — |
-| Cartoon | TMDB / OMDb | Episode clamp, Season 1 | Sync: Cartoon (option sync) |
+| TV Show | TMDB / OMDb by IMDb id | Season 1 | — |
+| Cartoon | TMDB / OMDb | Season 1 | Sync: Cartoon (option sync) |
 | Manga | MAL, AniList | Volume / chapter checks | Sync: Manga (option sync) |
 | Book | Open Library when no MAL link, else MAL, AniList | — | Sync: Book (option sync) |
 | Comic | Comic Vine, blanks only (hourly budget spent → warning) | — | Sync: Comic (option sync) |
 | Game | IGDB, Steam, HowLongToBeat, covers | — | Sync: Game (option sync) |
 | H-Comic | MAL | — | Sync: H-Comic, Sync: Gated labels |
 | H-Game | DLsite, IGDB, Steam, HowLongToBeat, covers | — | Sync: Game, Sync: Gated labels |
-| Hentai | MAL | Episode clamp | Sync: Hentai, Sync: Gated labels |
+| Hentai | MAL | — | Sync: Hentai, Sync: Gated labels |
+
+- Count cleanup (R7) on every type: Autofill, Fill, Replace, Pull, Calculate
 
 ## Fill and Replace: local derivations and after-steps
 
@@ -105,11 +107,10 @@
 
 ## Found while checking
 
-1. **Calculate skips Game and H-Game post-processing** (SteamDB link) **and Hentai's count cleanup** (episode clamp): they run on Replace only — rec: Calculate runs every type's post-processing
+1. **Calculate skips Game and H-Game post-processing** (SteamDB link): it runs on Replace only — rec: Calculate runs every type's post-processing
 2. **Only Anime post-processes on Add**: Anime Movie, TV Show, Cartoon, Manga wait for Fill, Replace or Calculate — rec: every save runs its type's post-processing, as Anime (touches R6)
-3. **Plain Save skips the local derivations and syncs Add runs**: Anime episode clamp, season, previous-episode counts, seasonal rows; option sync; h-* label sync — stale until Save & Replace or Calculate — rec: local derivations and syncs on every save; only the fetch belongs to Save & Replace
+3. **Plain Save skips the local derivations and syncs Add runs**: Anime season, previous-episode counts, seasonal rows; option sync; h-* label sync — stale until Save & Replace or Calculate — rec: local derivations and syncs on every save; only the fetch belongs to Save & Replace
 4. **TV Show Autofill skips Sync: TV Show**: bulk Fill and Replace run it — rec: add it to Autofill, as Cartoon
-5. **Hentai Fill does not clamp episodes**: Replace and Autofill do — rec: clamp in Fill's post-processing
-6. **Anime save commits mid-save**: new seasonal rows are committed inside the save, before its list row; a later failure leaves an entry without its list row — rec: one commit at the end of the save
+5. **Anime save commits mid-save**: new seasonal rows are committed inside the save, before its list row; a later failure leaves an entry without its list row — rec: one commit at the end of the save
 
-Corrected from the inventory: saves fetch nothing on every type — no write hooks, Anime's pre-commit keeps only local derivations; Anime save fetches nothing, and its mid-save commit is now the seasonal rows'; Anime's episode clamp and season derivations run on Anime Add (not on Modify's partial save), not only in the follow-up steps after a fetch; post-processing also runs on every Fill of its type, and on Add for Anime only
+Corrected from the inventory: saves fetch nothing on every type — no write hooks, Anime's pre-commit keeps only local derivations; Anime save fetches nothing, and its mid-save commit is now the seasonal rows'; Anime's season derivations run on Anime Add (not on Modify's partial save), not only in the follow-up steps after a fetch; post-processing also runs on every Fill of its type, and on Add for Anime only

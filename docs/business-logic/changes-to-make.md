@@ -10,6 +10,7 @@
 - [ ] **Fractional counts everywhere** (R7): H-Comic chapters behind and order step episodes take a fraction (schemas, inputs) and follow the − / + step rule; every other count already does
 - [ ] **Progress above total refused** (R7, R12): every edit form (Add, Modify, tracker, dashboard stepper) and the server refuse progress above a known total, every type; Pull, Fill, Replace keep it
 - [ ] **Check "Progress above total"** (R7, P3): lists list rows above their media entry's known total; its own Control Center button; Calculate All step 7, count in its report
+- [ ] **Below 0 refused; count cleanup on every type** (R7, R18): every edit form and the server refuse a negative count, total, previous episodes, runtime, progress, order step episodes or position; count cleanup (negative → 0, not a number / "?" → empty) on every type in Pull, Autofill, Fill, Replace and Calculate All, never on a person's edit; the per-type episode clamp goes
 
 ## Docs
 

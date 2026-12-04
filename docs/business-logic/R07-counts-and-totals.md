@@ -2,7 +2,7 @@
 
 ## What the server checks on counts and totals
 
-- Server accepts negative numbers on every type: episode, volume, chapter, arc, issue, page totals; runtime; progress; order step episodes, positions [prices, hours: R14]
+- Below 0 refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server: episode, volume, chapter, arc, issue, page totals; previous episodes; runtime; progress; order step episodes, positions [prices, hours: R14]
 - Progress above a known total: refused on every type by every edit form (Add, Modify, tracker, dashboard stepper) and by the server; total unknown ("?" or empty) → no limit
     - Pull, Fill and Replace do not refuse: a row already above its total (or whose total was lowered) is kept and listed by the check "Progress above total" (P3), run by Calculate All
 - Episode total "?" = unknown
@@ -16,17 +16,9 @@
 
 ## When a count is cleaned up or clamped to 0
 
-- Count cleanup (post-processing): negative → 0; not a number or "?" → empty
-
-| Type | Negative total set to 0 (clamp): on which saves |
-| --- | --- |
-| Anime | Episodes: Add (not Modify's partial save), Replace, Calculate |
-| TV Show, Cartoon | Episodes: Replace, Calculate |
-| Manga | Volumes, chapters: Replace, Calculate |
-| Hentai | Episodes: Replace only |
-| Every other type | Never |
-
-- Progress on a person's own list never clamped
+- Count cleanup: negative → 0; not a number or "?" → empty
+- Runs on every type, only on data no person typed: Pull, Autofill, Fill, Replace; and Calculate All's post-processing, which fixes counts already stored
+- Never on a person's edit: below 0 is refused instead
 
 ## Anime special-episode number
 
@@ -47,11 +39,6 @@
 
 ## Found while checking
 
-1. **Negative numbers accepted everywhere**: totals, progress, prices, hours, order step episodes stored negative — rec: server refuses below 0 on every type; drop the clamps
-2. **Clamp to 0 runs on different saves per type**: Anime on Add; TV Show, Cartoon, Manga on Replace and Calculate; Hentai on Replace only; others never — rec: settled by finding 1
-3. **No count range on the server**: negative counts accepted from any caller — rec: counts ≥ 0 in the schemas (with finding 1)
-4. **Previous-episode counts never corrected**: filled once; a changed episode total or season, or a deleted sibling (R4), leaves later seasons wrong — rec: recompute the whole group every run
-5. **Previous-episode count never starts without "Season 1"**: a group's first entry with season part "Part 1", "Cour 1" or no number never gets 0, so the whole group stays empty — rec: the season 1, part 1 entry gets 0, whatever its spelling
-6. **Previous-episode counts: same season and part chained in arbitrary order**: sequel seeding (R15) skips such a group — rec: skip it here too
-
-Corrected from the inventory: Hentai's clamp runs on Replace only, not Calculate
+1. **Previous-episode counts never corrected**: filled once; a changed episode total or season, or a deleted sibling (R4), leaves later seasons wrong — rec: recompute the whole group every run
+2. **Previous-episode count never starts without "Season 1"**: a group's first entry with season part "Part 1", "Cour 1" or no number never gets 0, so the whole group stays empty — rec: the season 1, part 1 entry gets 0, whatever its spelling
+3. **Previous-episode counts: same season and part chained in arbitrary order**: sequel seeding (R15) skips such a group — rec: skip it here too
