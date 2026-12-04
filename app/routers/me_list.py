@@ -35,6 +35,7 @@ from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
 from app.services.domain.count_limits import CountRefused
 from app.services.domain.plan_next import set_entry_flag
+from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
     LIST_FIELD_DEFAULTS,
@@ -204,6 +205,9 @@ def write_my_list_row(
             # Below 0, or above the total the row displays (R7).
             db.rollback()
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if media.media_type == "anime":
+        # A person's seasonal counts follow their list.
+        recount_user_seasonal(db, user_id)
     db.commit()
     db.refresh(row)
 

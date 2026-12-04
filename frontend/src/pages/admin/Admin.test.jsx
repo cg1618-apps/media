@@ -686,3 +686,89 @@ describe("Control Center Pull", () => {
     await waitFor(() => expect(showToast).toHaveBeenCalled());
   });
 });
+
+describe("Control Center current season", () => {
+  const SEASON = "/api/system/config/current_season";
+
+  function seasonPosts() {
+    return fetchMock.mock.calls
+      .filter(([url, init]) => url === SEASON && init?.method === "POST")
+      .map(([, init]) => JSON.parse(init.body));
+  }
+
+  it("Next sets the season after the stored one, FAL into WIN of the next year", async () => {
+    answering(SEASON, { current_season: "FAL 2026" });
+    renderPage();
+    expect(await screen.findByText("FAL 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next (WIN 2027)" }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: "WIN 2027" }]));
+    expect(await screen.findByText("WIN 2027")).toBeInTheDocument();
+  });
+
+  it("Next with nothing stored sets the season after today's", async () => {
+    answering(SEASON, { current_season: "Not Set" });
+    renderPage();
+    expect(await screen.findByText("Not Set")).toBeInTheDocument();
+    const now = new Date();
+    const index = Math.floor(now.getMonth() / 3) + 1;
+    const expected = `${["WIN", "SPR", "SUM", "FAL"][index % 4]} ${now.getFullYear() + (index === 4 ? 1 : 0)}`;
+    fireEvent.click(screen.getByRole("button", { name: `Next (${expected})` }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: expected }]));
+  });
+
+  it("Set manually saves the season and year picked in the pop-up", async () => {
+    answering(SEASON, { current_season: "SUM 2026" });
+    renderPage();
+    expect(await screen.findByText("SUM 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set manually" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Season" }), {
+      target: { value: "SPR" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Year" }), {
+      target: { value: "2030" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set" }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: "SPR 2030" }]));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Set Current Season" })).not.toBeInTheDocument(),
+    );
+  });
+});
+
+describe("Control Center Seasonal Rows No Anime Holds", () => {
+  const SCAN = "/api/data-control/check/orphan-seasonal-rows";
+  const REMOVE = "/api/data-control/calculate/remove-orphan-seasonal-rows";
+
+  it("removes only the rows left ticked", async () => {
+    answering(SCAN, {
+      status: "success",
+      count: 2,
+      rows: [
+        { user_id: "u1", username: "kana", seasonal: "SPR 2020" },
+        { user_id: "u2", username: "mio", seasonal: "SPR 2020" },
+      ],
+    });
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) =>
+      url === REMOVE
+        ? { ok: true, json: async () => ({ status: "success", message: "Removed 1 seasonal row." }) }
+        : base(url, init),
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Seasonal Rows No Anime Holds/ }));
+    const keep = await screen.findByRole("checkbox", { name: "SPR 2020 mio" });
+    expect(screen.getByRole("checkbox", { name: "SPR 2020 kana" })).toBeChecked();
+    fireEvent.click(keep);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Selected (1)" }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Removed 1 seasonal row."),
+    );
+    const call = fetchMock.mock.calls.find(([url]) => url === REMOVE);
+    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
+    expect(JSON.parse(call[1].body)).toEqual({
+      rows: [{ user_id: "u1", seasonal: "SPR 2020" }],
+    });
+  });
+});

@@ -303,6 +303,19 @@ export function buildAnimeMoviePayload(amf, { franchiseId } = {}) {
   };
 }
 
+// The inverse of buildAnimePayload's season_part: the stored value split
+// into the form's Season and Part numbers. A stored "Cour N" reads as Part
+// N, so saving the form does not drop it.
+export function parseSeasonPart(sp) {
+  if (!sp) return { season_num: "", part_num: "" };
+  const sMatch = sp.match(/\bSeason\s*(\d+)/i);
+  const pMatch = sp.match(/\b(?:Part|Cour)\s*(\d+)/i);
+  return {
+    season_num: sMatch ? sMatch[1] : "",
+    part_num: pMatch ? pMatch[1] : "",
+  };
+}
+
 export function buildAnimePayload(af, { franchiseId, seriesId } = {}) {
   let season_part = "";
   if (af.season_num) season_part = `Season ${af.season_num}`;

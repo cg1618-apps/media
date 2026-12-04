@@ -30,10 +30,25 @@ ANIDB_ANIME_PATH_PATTERN = re.compile(r"anidb\.net/(?:anime/|a)(\d+)(?![\d])", r
 ANIDB_PERL_PATTERN = re.compile(
     r"anidb\.net/perl-bin/animedb\.pl\?(?:[^#]*&)?aid=(\d+)(?![\d])", re.IGNORECASE
 )
-SEASON_PART_PATTERN = re.compile(r"(?i)(season\s*\d+|part\s*\d+|cour\s*\d+)")
-SEASON_PATTERN = re.compile(r"season\s*(\d+)", re.IGNORECASE)
-# "Cour N" is read as Part N: a split season's second cour is its Part 2.
-PART_PATTERN = re.compile(r"(?:part|cour)\s*(\d+)", re.IGNORECASE)
+# A stored season_part ("Season 2 Part 1"). A "Cour N" reads as Part N.
+SEASON_PATTERN = re.compile(r"\bseason\s*(\d+)", re.IGNORECASE)
+PART_PATTERN = re.compile(r"\b(?:part|cour)\s*(\d+)", re.IGNORECASE)
+# The season and part in an English or Roman name: "Season 2" or "2nd Season";
+# "Part 2" or "Cour 2". "Second Season" is not read.
+_NAME_SEASON_PATTERN = re.compile(
+    r"\bseason\s*(\d+)|\b(\d+)(?:st|nd|rd|th)\s+season\b", re.IGNORECASE
+)
+_NAME_PART_PATTERN = re.compile(r"\b(?:part|cour)\s*(\d+)", re.IGNORECASE)
+# The same in a Chinese name: 第N季; 上半 / 下半; 第N部分. N in digits or
+# Chinese numerals.
+_CN_NUMBER = r"[0-9０-９零〇一二兩两三四五六七八九十百]+"
+_CN_SEASON_PATTERN = re.compile(rf"第({_CN_NUMBER})季")
+_CN_PART_PATTERN = re.compile(rf"第({_CN_NUMBER})部分")
+_CN_HALF_PARTS = (("上半", 1), ("下半", 2))
+_CN_DIGITS = {
+    "零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "两": 2, "三": 3, "四": 4,
+    "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
 
 # ==========================================
 # CONSTANTS & MAPPINGS & CONFIGURATIONS
@@ -437,20 +452,79 @@ def extract_anidb_aid(url: Optional[str]) -> Optional[int]:
     return aid if aid > 0 else None
 
 
-def extract_season_from_title(title: str) -> Optional[str]:
+def _season_part_label(season: Optional[int], part: Optional[int]) -> Optional[str]:
+    """The stored form: "Season N", "Part N" or "Season N Part M"."""
+    words = []
+    if season is not None:
+        words.append(f"Season {season}")
+    if part is not None:
+        words.append(f"Part {part}")
+    return " ".join(words) or None
+
+
+def extract_season_from_title(title: Optional[str]) -> Optional[str]:
     """
-    Parses terms like 'Season 2' or 'Part 2' directly from the anime title.
-    Returns a normalized, title-cased string.
+    The season / part an English or Roman name states, in the stored form.
+
+    "Season 2" and "2nd Season" are Season 2; "Part 2" and "Cour 2" are
+    Part 2. None when the name states neither.
     """
     if not title:
         return None
+    season_match = _NAME_SEASON_PATTERN.search(title)
+    part_match = _NAME_PART_PATTERN.search(title)
+    season = (
+        int(season_match.group(1) or season_match.group(2)) if season_match else None
+    )
+    part = int(part_match.group(1)) if part_match else None
+    return _season_part_label(season, part)
 
-    matches = SEASON_PART_PATTERN.findall(title)
-    if matches:
-        parts = [m.strip().title() for m in matches]
-        return " ".join(parts)
 
-    return None
+def chinese_numeral_to_int(text: str) -> Optional[int]:
+    """
+    A number written in digits or in Chinese numerals, up to the hundreds:
+    二 → 2, 十二 → 12, 二十一 → 21, 一百 → 100. None when it is neither.
+    """
+    if not text:
+        return None
+    text = text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+    if text.isdigit():
+        return int(text)
+    total = 0
+    digit = None
+    for char in text:
+        if char in _CN_DIGITS:
+            digit = _CN_DIGITS[char]
+        elif char in ("十", "百"):
+            unit = 10 if char == "十" else 100
+            total += (1 if digit is None else digit) * unit
+            digit = None
+        else:
+            return None
+    return total + (digit or 0)
+
+
+def extract_season_from_chinese_title(title: Optional[str]) -> Optional[str]:
+    """
+    The season / part a Chinese name states, in the stored form.
+
+    第N季 is Season N; 上半 is Part 1, 下半 Part 2; 第N部分 is Part N.
+    None when the name states neither.
+    """
+    if not title:
+        return None
+    season_match = _CN_SEASON_PATTERN.search(title)
+    season = chinese_numeral_to_int(season_match.group(1)) if season_match else None
+    part = None
+    part_match = _CN_PART_PATTERN.search(title)
+    if part_match:
+        part = chinese_numeral_to_int(part_match.group(1))
+    else:
+        for marker, number in _CN_HALF_PARTS:
+            if marker in title:
+                part = number
+                break
+    return _season_part_label(season, part)
 
 
 def calculate_seasonal_from_month(month_str: str) -> Optional[str]:

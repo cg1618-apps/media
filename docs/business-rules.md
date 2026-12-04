@@ -41,6 +41,18 @@ release column and by `isValidReleaseDate()` in the frontend.
 | `sort_key`   | `(year, month, day)` tuple for ordering. Missing precision resolves to the **first** of the period: `2020` sorts as `(2020, 1, 1)`, `2025-11` as `(2025, 11, 1)`. Returns `None` when nothing parses.                                                                                                |
 | `display`    | The stored value verbatim (stripped). Deliberately **not** derived from `sort_key`, because that would show an invented `-01-01` day the entry never had.                                                                                                                                             |
 
+### Writes are checked against the calendar
+
+`release_date_validator` (`app/schemas/release_date_field.py`) runs `normalize`
+and `is_valid` on every write schema's date fields, so Add and Modify refuse a
+date that is not on the calendar with a 422 rather than a database error. It
+covers every type's release and end dates, Manga next-volume dates, book unit
+dates, a game copy's acquired date, and a studio's and a publisher's
+`founded_date` / `defunct_date`. The studio and publisher check sits on their
+Create and Update schemas only, not on the response, so a value stored before
+the check still reads; their `PATCH` routes apply the same check by hand
+(`coerce_release_date`).
+
 ### Undated entries sort last
 
 `UNDATED = (9999, 99, 99)`. List sorting substitutes this tuple when `sort_key`
@@ -256,13 +268,28 @@ rounded to one decimal (`hltb_utils.hltb_times`). IGDB is not asked for them.
 The matching rules and the search mechanism are in
 [external-sources/howlongtobeat.md](external-sources/howlongtobeat.md).
 
-### Season / Part from the title
+### Season / Part from the names
 
-`apply_extract_season_from_title` looks in the English title (`anime_name_en`
-or `anime_name_roman` for anime, `tv_name_en`, `cartoon_name_en`) for every
-`Season N`, `Part N`, `Cour N` token (case-insensitive), title-cases them and
-joins with a space: `"Attack on Titan Season 3 Part 2"` → `"Season 3 Part 2"`.
-It only runs when `season_part` is `None`.
+`apply_extract_season_from_title` fills `season_part` from the entry's names,
+for TV and ONA anime and for TV Shows and Cartoons of airing type `TV`; any
+other airing type is left alone. It runs from post-processing, and only while
+`season_part` is `None`.
+
+The names are read in order, and the first that states a season or a part is
+used: anime `anime_name_en`, then `anime_name_roman`, then `anime_name_cn`; a
+TV Show `tv_name_en`, then `tv_name_cn`; a Cartoon `cartoon_name_en`, then
+`cartoon_name_cn`. The Alt name is never read.
+
+| Name | Season N | Part N |
+| --- | --- | --- |
+| EN, Roman (`extract_season_from_title`) | `Season N`, `Nst` / `Nnd` / `Nrd` / `Nth Season` (`2nd Season`; `Second Season` is not read) | `Part N`, `Cour N` |
+| CN (`extract_season_from_chinese_title`) | `第N季` | `上半` (Part 1), `下半` (Part 2), `第N部分` |
+
+Case does not matter in EN and Roman. In CN, N is digits or Chinese numerals
+up to the hundreds (`chinese_numeral_to_int`: `二` → 2, `十二` → 12, `二十一`
+→ 21). The value is stored as `"Season N"`, `"Part N"` or `"Season N Part M"`,
+whatever order the name gives them in: `"Attack on Titan Season 3 Part 2"` and
+`"進擊的巨人 第三季 下半"` both store `"Season 3 Part 2"`.
 
 ### "Season 1" for a lone entry
 
@@ -290,9 +317,9 @@ that one group is processed; when omitted, every group in the franchise is.
 **Ordering inside a group.** Sort key is `season_part_sort_key`, shared with the
 sequel seed (section 13): `(season number, part number)` parsed
 from `season_part` with `SEASON_PATTERN` (`season\s*(\d+)`) and `PART_PATTERN`
-(`(?:part|cour)\s*(\d+)`); a missing number defaults to 1. So `"Season 2"`
-sorts as `(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`, and `"Cour 2"` reads as
-Part 2, `(1, 2)`.
+(`part\s*(\d+)` or `cour\s*(\d+)`); a missing number defaults to 1. So
+`"Season 2"` sorts as `(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`, and a stored
+`"Season 1 Cour 2"` as `(1, 2)`, the same as `"Season 1 Part 2"`.
 
 **A tie skips the group.** A group holding two entries with the same key
 (`"Season 1"` and `"Part 1"`, or `"Season 2"` and `"Season 2 Part 1"`) cannot
@@ -1374,9 +1401,10 @@ author `author_plot`, TV Show's and Cartoon's Official Source
 ## 6. Seasonal buckets (`seasonal.py`)
 
 **Key format is `"SSS YYYY"`** — season abbreviation first, then year, one
-space: `"SPR 2025"`, `"WIN 2024"`. (Older docs said `"2025 SPR"`; that is wrong.
-`system_configs.current_season` is free-form, so an admin typing the old order
-would point at a bucket that never matches.)
+space: `"SPR 2025"`, `"WIN 2024"`. `system_configs.current_season` is stored in
+the same form, and `POST /api/system/config/current_season` refuses anything
+else - a season code (`WIN`, `SPR`, `SUM`, `FAL`) and a 4-digit year - with a
+422 (`CurrentSeasonUpdate`).
 
 **A seasonal row is per user.** The primary key is
 `(user_id, seasonal)`, the rating is that user's, and so are the four counters.
@@ -1393,8 +1421,7 @@ Commits only if it added something.
 `sync_seasonal_counts` zeroes every seasonal's four counters and recounts from
 **that row's user's `user_media_list` rows** - statuses live there and on no
 entry table - joined through `media` to anime that have a season, a
-date, and `airing_type` in **`{TV, ONA, Movie, Special}`** (OVA, OAD, Other are
-excluded):
+date, **whatever its airing type** (OVA, OAD and Other count as TV does):
 
 | Counter           | Statuses                                              |
 | ----------------- | ----------------------------------------------------- |
@@ -1406,6 +1433,36 @@ excluded):
 `Might Watch` and `Won't Watch` are counted nowhere, and neither is an entry
 the user has no list row for at all. A `(user_id, key)` pair with no `Seasonal`
 row is skipped (run `create_missing_seasonal` first — `run_sync_anime` does).
+
+**A person's counts follow their list.** `recount_user_seasonal(db, user_id)`
+creates the rows that person is missing for the seasons the catalogue holds
+(`catalogue_seasons`), then recounts every one of their rows from their own
+list. It runs inside the write, before its commit, whenever one of their anime
+list rows changes:
+
+- `PUT /api/me/list/{media_id}` on an anime, every time;
+- an anime entry's `POST`, `PUT` and `PATCH` (`_factory._write_list`), when
+  the acting user's list row is new or its status changed;
+- an anime's `POST /complete`, when it changed the status.
+
+**An anime save does not recount on its own.** A save that changes an anime's
+season, JP date or airing type while leaving the person's status as it was
+leaves the counts as they were; Calculate's Sync (`sync_seasonal_counts`)
+brings them in line.
+
+**Rating a season creates its row.** `PATCH /api/seasonal/{seasonal}` on a
+season the caller has no row for creates the row when the value is a
+`"<CODE> <YEAR>"` some anime holds - the season year is
+[`anime_season_year`](#an-animes-season-year), so a `WIN` anime dated December
+makes next year's winter ratable (`season_some_anime_holds`). Any other value
+is a 404 and creates nothing.
+
+**Rows no anime holds are a check, not a step.** A seasonal row whose season
+no anime holds any longer, with all four counts zero and no rating, is listed
+by the Control Center's **Seasonal Rows No Anime Holds**
+(`find_orphan_seasonal_rows`) and removed only when ticked there
+(`remove_orphan_seasonal_rows`, which re-checks each row). Calculate All never
+removes a seasonal row.
 
 ---
 
@@ -1473,10 +1530,10 @@ airing or serialising, and only when the source it fetched says so.
 
 | Type        | Steps, in order                                                                                                                                                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from title, then Season-1 rule |
+| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from the names, then Season-1 rule |
 | Anime Movie | `apply_check_baha`                                                                                                                                                                                                                                                       |
-| TV Show     | validate episode math → if no `season_part`: extract from title, then Season-1 rule                                                                                                                                                              |
-| Cartoon     | validate episode math → if no `season_part`: extract from title, then Season-1 rule (TV cartoons only)                                                                                                                                            |
+| TV Show     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule                                                                                                                                                              |
+| Cartoon     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule (TV cartoons only)                                                                                                                                            |
 | Manga       | validate vol math → validate ch math                                                                                                                                                                                                                                      |
 
 ### Single-entry Replace (`apply_single_replace_<type>`)

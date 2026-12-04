@@ -54,6 +54,10 @@ from app.services.domain.game_price_checks import (
     zero_free_games_list_price,
 )
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.seasonal import (
+    find_orphan_seasonal_rows,
+    remove_orphan_seasonal_rows,
+)
 from app.services.domain.structure_checks import (
     find_empty_groups,
     find_franchises_without_type,
@@ -84,6 +88,15 @@ class DownloadCoversBody(BaseModel):
 
 class RemoveUncastCharactersBody(BaseModel):
     system_ids: list[UUID]
+
+
+class SeasonalRowKey(BaseModel):
+    user_id: UUID
+    seasonal: str
+
+
+class RemoveOrphanSeasonalRowsBody(BaseModel):
+    rows: list[SeasonalRowKey]
 
 
 class ZeroFreeGamesListPriceBody(BaseModel):
@@ -473,6 +486,39 @@ def trigger_remove_uncast_characters(
         raise
     log_data_control(
         db, "Calculate", "Remove Uncast Characters", "Manual", "Success",
+        rows_deleted=result["removed_count"],
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/check/orphan-seasonal-rows")
+def check_orphan_seasonal_rows(db: Session = Depends(get_db)):
+    # Read-only and logs nothing, like check/uncast-characters.
+    return JSONResponse(content=find_orphan_seasonal_rows(db))
+
+
+@router.post("/calculate/remove-orphan-seasonal-rows")
+def trigger_remove_orphan_seasonal_rows(
+    body: RemoveOrphanSeasonalRowsBody, db: Session = Depends(get_db)
+):
+    """
+    Delete the ticked seasonal rows, minus any that no longer qualify - a
+    season an anime now holds, a count above zero, a rating. Takes the
+    explicit list for the reason remove-uncast-characters does.
+    """
+    try:
+        result = remove_orphan_seasonal_rows(
+            db, [(row.user_id, row.seasonal) for row in body.rows]
+        )
+    except Exception as exc:
+        db.rollback()
+        log_data_control(
+            db, "Calculate", "Remove Seasonal Rows No Anime Holds", "Manual", "Failed",
+            error_message=str(exc),
+        )
+        raise
+    log_data_control(
+        db, "Calculate", "Remove Seasonal Rows No Anime Holds", "Manual", "Success",
         rows_deleted=result["removed_count"],
     )
     return JSONResponse(content=result)

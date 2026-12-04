@@ -93,13 +93,14 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Progress Above Total, Book Totals and Unit Rows, Data
-  Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
-  With a List Price and Bought Copies Without a List Price. Calculate All's
-  toast is the server's `message`, which ends with a line per count check
-  ("3 list rows above their total - see Progress Above Total.", "2 books
-  whose unit rows pass their totals - see Book Totals and Unit Rows.") and
-  per structure check that found something, naming the check to open ("2 media entries and
+  and Series, Seasonal Rows No Anime Holds, Progress Above Total, Book Totals
+  and Unit Rows, Data Completeness, Check & Download Covers, Remove Uncast
+  Characters, Free Games With a List Price and Bought Copies Without a List
+  Price. Calculate All's toast is the server's `message`, which ends with a
+  line per count check ("3 list rows above their total - see Progress Above
+  Total.", "2 books whose unit rows pass their totals - see Book Totals and
+  Unit Rows.") and per structure check that found something, naming the check
+  to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
   Franchise."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
@@ -167,6 +168,15 @@ label reference and the RBAC pages — never the catalogue editors.
     /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
     then series, holding no media entry. With none, "Every franchise and
     series holds a media entry."
+  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
+    /api/data-control/check/orphan-seasonal-rows`,
+    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
+    anime holds, with all four counts zero and no rating, as the season and
+    the username. Every row starts ticked; unticking one keeps it. Remove
+    Selected posts the ticked `{user_id, seasonal}` pairs to
+    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads the
+    log. With none, the modal says so. Its own button, not a Calculate All
+    step.
 
   A gated type's media entries are left out for a session that cannot see
   the type twice over: the server does not list them, and the modal filters
@@ -215,11 +225,19 @@ label reference and the RBAC pages — never the catalogue editors.
   refreshes the other. Drawn only for `has("manage.announcements")`, the key
   the writes ask — the admin and super both hold it beside
   `manage.pipelines`.
-- **Current season.** Reads and writes `/api/system/config/current_season`
-  (`"SPR 2025"` shape; not validated server-side). The season and year
-  pickers default to the season after today's (`nextSeason` in
-  `lib/season.js`; seasons are calendar quarters, so late September offers
-  `FAL` of the same year and December offers `WIN` of the next).
+- **Current season.** Shows the stored season (`/api/system/config/current_season`,
+  `"FAL 2026"`), or "Not Set", with two buttons:
+  - **Next (`<season>`)** sets the season after the stored one, named on
+    the button; `FAL` rolls over into `WIN` of the next year. With nothing
+    stored, or a stored value not in the `"CODE YYYY"` form, it sets the
+    season after today's, by calendar quarters (`followingSeason` in
+    `lib/season.js`).
+  - **Set manually** opens a pop-up with a season select (`WIN`, `SPR`,
+    `SUM`, `FAL`) and a year input, starting on the stored season (or the
+    one Next would set); **Set** saves `"<CODE> <YEAR>"` and closes it.
+
+  The server accepts only that form, a 422 otherwise. Neither button writes
+  to the Data Control Log.
 - **Remarks / Duplicates modals.** The Review Queue's own views, opened in
   place: both modals render `RemarksView` and `DuplicatesView` from
   `components/review/`, so the tab lists cannot drift apart.

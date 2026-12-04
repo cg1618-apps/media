@@ -348,7 +348,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `anime_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
-| `season_part` | String | yes | | "Season 2", "Part 1", "Cour 2"... parsed by `SEASON_PATTERN` / `PART_PATTERN`; part of the duplicate key. |
+| `season_part` | String | yes | | "Season 2", "Part 1", "Season 2 Part 1"; filled from the names only as these (a name's "Cour 2" is stored "Part 2"). Parsed by `SEASON_PATTERN` / `PART_PATTERN`, which read a hand-typed "Cour 2" as Part 2; part of the duplicate key. |
 | `airing_type` | String | yes | | ANIME_AIRING_TYPES |
 | `airing_status` | String | yes | | AiringStatus |
 | `is_main` | String | yes | | IS_MAIN (本傳/外傳/...) |
