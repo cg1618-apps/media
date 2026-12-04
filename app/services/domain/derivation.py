@@ -42,6 +42,7 @@ from app.utils.utils import (
     extract_mal_id_manga_book,
     extract_mal_id_person,
     extract_mal_id_producer,
+    extract_season_from_chinese_title,
     extract_season_from_title,
 )
 
@@ -237,16 +238,42 @@ def apply_extract_imdb_id(entry: Union[Movies, TVShows, Cartoon]) -> bool:
 
 
 def apply_extract_season_from_title(entry: Union[Anime, TVShows, Cartoon]) -> bool:
+    """
+    Fills season_part from the entry's names. Returns True when it wrote one.
+
+    TV and ONA anime, and TV Shows and Cartoons of type TV, only. The names
+    are read in order - EN, then Roman (anime only), then CN - and the first
+    that states a season or part is used; the Alt name is never read. The
+    caller decides whether season_part may be written (post-processing only
+    calls this while it is empty).
+    """
     if isinstance(entry, Cartoon):
-        title = entry.cartoon_name_en or ""
+        if entry.airing_type != "TV":
+            return False
+        names = [
+            (extract_season_from_title, entry.cartoon_name_en),
+            (extract_season_from_chinese_title, entry.cartoon_name_cn),
+        ]
     elif isinstance(entry, TVShows):
-        title = entry.tv_name_en or ""
+        if entry.airing_type != "TV":
+            return False
+        names = [
+            (extract_season_from_title, entry.tv_name_en),
+            (extract_season_from_chinese_title, entry.tv_name_cn),
+        ]
     else:
-        title = entry.anime_name_en or entry.anime_name_roman or ""
-    extracted = extract_season_from_title(title)
-    if extracted:
-        entry.season_part = extracted
-        return True
+        if entry.airing_type not in ("TV", "ONA"):
+            return False
+        names = [
+            (extract_season_from_title, entry.anime_name_en),
+            (extract_season_from_title, entry.anime_name_roman),
+            (extract_season_from_chinese_title, entry.anime_name_cn),
+        ]
+    for extract, name in names:
+        extracted = extract(name)
+        if extracted:
+            entry.season_part = extracted
+            return True
     return False
 
 
@@ -284,8 +311,8 @@ def season_part_sort_key(season_part: Any) -> tuple[int, int]:
     """
     Where a season_part sits in its series: (season, part).
 
-    A missing number counts as 1, so "Season 3" is (3, 1), "Part 2" is (1, 2)
-    and an unset value is (1, 1). Shared by derive_ep_previous_anime and
+    A missing number counts as 1, so "Season 3" is (3, 1), "Part 2" and
+    "Cour 2" are (1, 2) and an unset value is (1, 1). Shared by derive_ep_previous_anime and
     seed_sequel_relations (app/services/domain/media_relation.py), which order
     the same sibling group and must agree on what comes first.
     """
@@ -310,6 +337,13 @@ def derive_ep_previous_anime(
     When series_id is provided (including None for no-series), only that group is processed.
     When series_id is omitted, all groups in the franchise are processed.
     Only fills entries where ep_previous is currently None.
+
+    The Season 1 Part 1 entry - (1, 1) by season_part_sort_key, whatever its
+    spelling - gets 0; any other gets the previous entry's count plus its
+    episode total. A group stops at the first entry whose total or count is
+    unknown, or whose total is 0. A group holding two entries of the same
+    season and part cannot be ordered and is skipped, as seed_sequel_relations
+    skips it.
     """
     if not franchise_id:
         return
@@ -321,11 +355,13 @@ def derive_ep_previous_anime(
         if not siblings:
             return
         sorted_siblings = sorted(siblings, key=get_sort_key)
+        keys = [get_sort_key(a) for a in sorted_siblings]
+        if len(set(keys)) != len(keys):
+            return
         for i, entry in enumerate(sorted_siblings):
             if entry.ep_previous is not None:
                 continue
-            s_part_clean = str(entry.season_part).strip().lower()
-            if s_part_clean in ("season 1", "season 1 part 1"):
+            if keys[i] == (1, 1):
                 entry.ep_previous = 0
                 continue
             if i == 0:

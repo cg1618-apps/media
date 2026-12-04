@@ -371,8 +371,8 @@ def parse_order_item_from_sheet(raw: dict) -> dict:
         # Real FK, unlike entry_id: an unparseable cell becomes None and the
         # step restores ungrouped rather than pointing at nothing.
         "section_id": _uuid_or_none(raw.get("section_id")),
-        "ep_start": parse_from_sheet(raw.get("ep_start"), int),
-        "ep_end": parse_from_sheet(raw.get("ep_end"), int),
+        "ep_start": parse_from_sheet(raw.get("ep_start"), float),
+        "ep_end": parse_from_sheet(raw.get("ep_end"), float),
         # Coerced, not validated: a blank cell, or a row backed up before the
         # column existed, restores as "Normal" rather than failing the Pull.
         "importance": normalize_importance(
@@ -1423,7 +1423,7 @@ def parse_h_comic_from_sheet(raw: dict) -> dict:
         ),
         "page_total": parse_from_sheet(raw.get("page_total"), float),
         "ch_total": parse_from_sheet(raw.get("ch_total"), float),
-        "ch_behind": parse_from_sheet(raw.get("ch_behind"), int),
+        "ch_behind": parse_from_sheet(raw.get("ch_behind"), float),
         "release_date": release_date.normalize(
             parse_from_sheet(raw.get("release_date"), str)
         ),

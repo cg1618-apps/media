@@ -93,10 +93,14 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Values Not on Their List, Data Completeness, Check & Download Covers, Remove Uncast Characters, Free Games
-  With a List Price and Bought Copies Without a List Price. Calculate All's
-  toast is the server's `message`, which ends with a line per structure
-  check that found something, naming the check to open ("2 media entries and
+  and Series, Values Not on Their List, Progress Above Total, Book Totals
+  and Unit Rows, Seasonal Rows No Anime Holds, Data Completeness, Check &
+  Download Covers, Remove Uncast Characters, Free Games With a List Price and
+  Bought Copies Without a List Price. Calculate All's toast is the server's
+  `message`, which ends with a line per count check ("3 list rows above their
+  total - see Progress Above Total.", "2 books whose unit rows pass their
+  totals - see Book Totals and Unit Rows.") and per structure check that
+  found something, naming the check to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
   Franchise."), and a line for step 8's count when it is not 0 ("3 values
   not on their list - see Values Not on Their List."). **Sync
@@ -174,6 +178,15 @@ label reference and the RBAC pages — never the catalogue editors.
     the list. Changing the value to one on its list there fixes it; leaving
     it as it is saves too ([options.md](../options.md#fixed-choice-fields-refused-on-change)).
     Report only. With none, "Every value is on its list."
+  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
+    /api/data-control/check/orphan-seasonal-rows`,
+    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
+    anime holds, with all four counts zero and no rating, as the season and
+    the username. Every row starts ticked; unticking one keeps it. Remove
+    Selected posts the ticked `{user_id, seasonal}` pairs to
+    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads the
+    log. With none, the modal says so. Its own button, not a Calculate All
+    step.
 
   A gated type's media entries are left out for a session that cannot see
   the type twice over: the server does not list them, and the modal filters
@@ -181,7 +194,24 @@ label reference and the RBAC pages — never the catalogue editors.
   carrying a label the session's mode hides is left out by the server. None
   of the three structure checks is part of Find Duplicates, which compares media entries with
   no franchise with each other but does not list them.
-  **Data Completeness**, after Empty Franchises and Series, opens a
+  **The count checks**, after Empty Franchises and Series, read-only:
+  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
+    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
+    a count line ("2 list rows above their total") and one row per value
+    above its total, linked to the media entry's detail page, with the
+    account, the type and "Episodes watched 15 / 12". A gated type's rows are
+    left out by the server and filtered with `visibleByType` here. With
+    none, "No list row is above its total."
+  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
+    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
+    book whose arc rows pass its totals, linked to its detail page, with "3
+    arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
+    With none, "No book has more arc rows or chapters than its totals."
+
+  Neither fixes anything; Calculate All runs both as report-only steps and
+  its toast names the check to open when one found something.
+
+  **Data Completeness**, after Book Totals and Unit Rows, opens a
   `ListCheckModal` holding `ShortOfTierList`
   (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
   Complete, Temporarily complete, Sufficient and Minimum (Complete first),
@@ -205,11 +235,19 @@ label reference and the RBAC pages — never the catalogue editors.
   refreshes the other. Drawn only for `has("manage.announcements")`, the key
   the writes ask — the admin and super both hold it beside
   `manage.pipelines`.
-- **Current season.** Reads and writes `/api/system/config/current_season`
-  (`"SPR 2025"` shape; not validated server-side). The season and year
-  pickers default to the season after today's (`nextSeason` in
-  `lib/season.js`; seasons are calendar quarters, so late September offers
-  `FAL` of the same year and December offers `WIN` of the next).
+- **Current season.** Shows the stored season (`/api/system/config/current_season`,
+  `"FAL 2026"`), or "Not Set", with two buttons:
+  - **Next (`<season>`)** sets the season after the stored one, named on
+    the button; `FAL` rolls over into `WIN` of the next year. With nothing
+    stored, or a stored value not in the `"CODE YYYY"` form, it sets the
+    season after today's, by calendar quarters (`followingSeason` in
+    `lib/season.js`).
+  - **Set manually** opens a pop-up with a season select (`WIN`, `SPR`,
+    `SUM`, `FAL`) and a year input, starting on the stored season (or the
+    one Next would set); **Set** saves `"<CODE> <YEAR>"` and closes it.
+
+  The server accepts only that form, a 422 otherwise. Neither button writes
+  to the Data Control Log.
 - **Remarks / Duplicates modals.** The Review Queue's own views, opened in
   place: both modals render `RemarksView` and `DuplicatesView` from
   `components/review/`, so the tab lists cannot drift apart.
@@ -2231,11 +2269,12 @@ topic is a new entry in that array.
 The one topic is **Calculate All**, in `run_calculate_all`'s call order:
 per-entry checks, episodes before each season, the sequel-relation seed, the
 sync run (anime seasonal rows and counts, the option-scope refreshes, book
-totals, the h-comic region rule, restricted-type labels, size groups, then the
+arc position, the h-comic region rule, restricted-type labels, size groups, then the
 cast sync with its three groups - cast rows fill the character or identity,
 the original fills its cast rows, and how the original seiyuu are chosen,
 then the CN display names), the
-cover check whose result is discarded, and the log row. Each step is written
+cover check whose result is discarded, the Progress Above Total and Book
+Totals and Unit Rows counts, and the log row. Each step is written
 for an admin - what it changes and why - and the page states the code as it
 is, so it changes in the same commit as `app/services/calculation.py`. The
 prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).

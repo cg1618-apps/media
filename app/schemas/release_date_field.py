@@ -8,8 +8,11 @@ from app.utils.release_date import is_valid, normalize
 
 
 def coerce_release_date(value: Any) -> Optional[str]:
-    """A release date as stored: blank is None, anything normalize()
-    understands its canonical form. ValueError otherwise."""
+    """
+    The canonical form of a release-date value, or None for blank; ValueError
+    when it is not a date on the calendar. Shared with the PATCH routes, which
+    take a free-form dict and so check by hand.
+    """
     if value is None:
         return None
     if isinstance(value, str) and not value.strip():

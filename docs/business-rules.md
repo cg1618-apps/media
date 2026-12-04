@@ -41,6 +41,18 @@ release column and by `isValidReleaseDate()` in the frontend.
 | `sort_key`   | `(year, month, day)` tuple for ordering. Missing precision resolves to the **first** of the period: `2020` sorts as `(2020, 1, 1)`, `2025-11` as `(2025, 11, 1)`. Returns `None` when nothing parses.                                                                                                |
 | `display`    | The stored value verbatim (stripped). Deliberately **not** derived from `sort_key`, because that would show an invented `-01-01` day the entry never had.                                                                                                                                             |
 
+### Writes are checked against the calendar
+
+`release_date_validator` (`app/schemas/release_date_field.py`) runs `normalize`
+and `is_valid` on every write schema's date fields, so Add and Modify refuse a
+date that is not on the calendar with a 422 rather than a database error. It
+covers every type's release and end dates, Manga next-volume dates, book unit
+dates, a game copy's acquired date, and a studio's and a publisher's
+`founded_date` / `defunct_date`. The studio and publisher check sits on their
+Create and Update schemas only, not on the response, so a value stored before
+the check still reads; their `PATCH` routes apply the same check by hand
+(`coerce_release_date`).
+
 ### Undated entries sort last
 
 `UNDATED = (9999, 99, 99)`. List sorting substitutes this tuple when `sort_key`
@@ -256,13 +268,28 @@ rounded to one decimal (`hltb_utils.hltb_times`). IGDB is not asked for them.
 The matching rules and the search mechanism are in
 [external-sources/howlongtobeat.md](external-sources/howlongtobeat.md).
 
-### Season / Part from the title
+### Season / Part from the names
 
-`apply_extract_season_from_title` looks in the English title (`anime_name_en`
-or `anime_name_roman` for anime, `tv_name_en`, `cartoon_name_en`) for every
-`Season N`, `Part N`, `Cour N` token (case-insensitive), title-cases them and
-joins with a space: `"Attack on Titan Season 3 Part 2"` → `"Season 3 Part 2"`.
-It only runs when `season_part` is `None`.
+`apply_extract_season_from_title` fills `season_part` from the entry's names,
+for TV and ONA anime and for TV Shows and Cartoons of airing type `TV`; any
+other airing type is left alone. It runs from post-processing, and only while
+`season_part` is `None`.
+
+The names are read in order, and the first that states a season or a part is
+used: anime `anime_name_en`, then `anime_name_roman`, then `anime_name_cn`; a
+TV Show `tv_name_en`, then `tv_name_cn`; a Cartoon `cartoon_name_en`, then
+`cartoon_name_cn`. The Alt name is never read.
+
+| Name | Season N | Part N |
+| --- | --- | --- |
+| EN, Roman (`extract_season_from_title`) | `Season N`, `Nst` / `Nnd` / `Nrd` / `Nth Season` (`2nd Season`; `Second Season` is not read) | `Part N`, `Cour N` |
+| CN (`extract_season_from_chinese_title`) | `第N季` | `上半` (Part 1), `下半` (Part 2), `第N部分` |
+
+Case does not matter in EN and Roman. In CN, N is digits or Chinese numerals
+up to the hundreds (`chinese_numeral_to_int`: `二` → 2, `十二` → 12, `二十一`
+→ 21). The value is stored as `"Season N"`, `"Part N"` or `"Season N Part M"`,
+whatever order the name gives them in: `"Attack on Titan Season 3 Part 2"` and
+`"進擊的巨人 第三季 下半"` both store `"Season 3 Part 2"`.
 
 ### "Season 1" for a lone entry
 
@@ -290,21 +317,25 @@ that one group is processed; when omitted, every group in the franchise is.
 **Ordering inside a group.** Sort key is `season_part_sort_key`, shared with the
 sequel seed (section 13): `(season number, part number)` parsed
 from `season_part` with `SEASON_PATTERN` (`season\s*(\d+)`) and `PART_PATTERN`
-(`part\s*(\d+)`); a missing number defaults to 1. So `"Season 2"` sorts as
-`(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`. **"Cour N" is not read** by this sort
-(only by the title extractor), so `"Season 1 Cour 2"` sorts as `(1, 1)` — the
-same as `"Season 1"`, and the tie is broken by query order (the sequel seed
-skips a tied group instead).
+(`part\s*(\d+)` or `cour\s*(\d+)`); a missing number defaults to 1. So
+`"Season 2"` sorts as `(2, 1)`, `"Season 2 Part 2"` as `(2, 2)`, and a stored
+`"Season 1 Cour 2"` as `(1, 2)`, the same as `"Season 1 Part 2"`.
+
+**A tie skips the group.** A group holding two entries with the same key
+(`"Season 1"` and `"Part 1"`, or `"Season 2"` and `"Season 2 Part 1"`) cannot
+be ordered, so nothing in it is filled - as the sequel seed (section 13)
+skips it.
 
 **Assignment**, walking the sorted list:
 
 1. Entries whose `ep_previous` is already set are skipped — the rule **only
    fills `None`**, it never repairs a wrong value.
-2. `season_part` equal (case-insensitively) to `"season 1"` or
-   `"season 1 part 1"` gets `ep_previous = 0`.
+2. The Season 1 Part 1 entry - key `(1, 1)`, whatever its spelling:
+   `"Season 1"`, `"Season 1 Part 1"`, `"Part 1"`, `"Cour 1"`, or no number
+   at all - gets `ep_previous = 0`.
 3. Anything else that is first in the list stops the walk (`break`).
 4. Otherwise `ep_previous = prev.ep_previous + prev.ep_total`, where `prev` is
-   the entry just before it in sort order. If `prev.ep_total` is missing/0 or
+   the entry just before it in sort order. If `prev.ep_total` is missing or 0, or
    `prev.ep_previous` is `None`, the walk **breaks** — every later season in
    that group is left `None` on this run.
 
@@ -356,7 +387,7 @@ Every completion helper comes in halves, because "this finished airing" and
 | Anime, TV Show, Cartoon, Hentai | `mark_tv_catalog` - `airing_status = "Finished Airing"` | `mark_tv_list` - `status = "Completed"`, `ep_fin = ep_total` when the total is known, `time_fin` cleared |
 | Anime Movie, Movie | `mark_movie_catalog` - `release_status = "Released"` | `mark_movie_list` - `status = "Completed"`, `time_fin` cleared |
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
-| Book | `mark_book_catalog` - serialisation, and the volume totals agree on the largest **published** figure | `mark_book_list` - `status`, `vol_fin`, and the arc cursor closed |
+| Book | `mark_book_catalog` - `serialization_status = "完結"`, even over `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
 | Comic | `mark_comic_catalog` - serialisation | `mark_comic_list` - `status`, `issue_fin` |
 | H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
 | Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
@@ -364,9 +395,9 @@ Every completion helper comes in halves, because "this finished airing" and
 Two of those halves are narrower than the single helper they replace, on
 purpose:
 
-- `mark_book_catalog` does **not** read `vol_fin`. The original took the max
-  across it as well, so one reader's progress could set the work's published
-  length.
+- `mark_book_catalog` sets **no** total. One reader's `vol_fin` is not the
+  work's published length, the TW run can be shorter than the original, and
+  the arc rows are often incomplete.
 - `mark_comic_catalog` does **not** raise `issue_total` to meet a reader who
   is further along. One person being ahead of the recorded issue count is not
   evidence about how many issues were published.
@@ -449,8 +480,9 @@ source it fetched from says so — which `autofill` writes.
 
 Every progress count and total is a float: `ep_fin`, `ep_total`,
 `ep_previous`, `issue_fin`, `issue_total`, `page_fin`, `page_total`,
-`vol_fin`, `vol_total`, `ch_fin`, `ch_total`, and book's `arc_fin`,
-`ch_fin_in_arc` and totals. A viewer can be 2.5 episodes into a show whose
+`vol_fin`, `vol_total`, `ch_fin`, `ch_total`, book's `arc_fin`,
+`ch_fin_in_arc` and totals, H-Comic's `ch_behind`, and an order step's
+`ep_start` / `ep_end`. A viewer can be 2.5 episodes into a show whose
 total is 12.5. Not `achievements_total`, and not `vol_fin_page`, which is a
 page. Every way a value arrives keeps the fraction: the API schemas, the
 viewer's `PUT /api/me/list`, a Pull (`parse_from_sheet(..., float)`), and the
@@ -470,6 +502,101 @@ pages' trackers, the dashboard cards, and book's arc cursor (`arcStep`,
 Whole values display without `.0`, and a sum's float noise is rounded away
 for display (`formatProgress`): `ep_previous` 0.1 plus `ep_fin` 0.2 shows a
 cumulative 0.3.
+
+### No count is below 0
+
+Every person's edit refuses a negative count with a **422** naming the field
+("Episode total cannot be below 0."): episode, volume, chapter, arc, issue
+and page totals; previous episodes; runtime; every progress counter,
+`vol_fin_page`, `ch_fin_in_arc`, `ch_behind` and the achievement pair
+included; an order step's `ep_start` / `ep_end` and `position`; a book unit's
+`position` and `ch_count`. The labels are `COUNT_LABELS` in
+`app/services/domain/count_limits.py`.
+
+- **The write schemas** - every media type's `Create` / `Update`, a book's
+  `BookUnitWrite` and an order step's `OrderItemCreate` / `OrderItemUpdate` -
+  mix in `NonNegativeCounts` (`app/schemas/counts.py`). Response schemas do
+  not: a read serves whatever is stored.
+- **The raw-dict paths** check the same rule themselves: an entry `PATCH`
+  (its catalogue keys and each item of a nested list, such as a book's
+  `units`) and `PUT /api/me/list` (through `write_list_payload`).
+- **The forms refuse first, in the same words** (`frontend/src/lib/progressLimit.js`):
+  an Add or Modify save of a media entry (`formCountProblem`, a warning
+  toast), a typed tracker count (`ProgressInput`'s `limit`, or the card's own
+  handler, an error toast) and an order step's episodes in `OrderEditor`.
+- **Data no person typed is not refused.** Pull, Autofill, Fill and Replace
+  write what their source held; the per-type clamp
+  ([Episode / volume / chapter math](#episode--volume--chapter-math)) still
+  runs where it ran.
+
+### Progress above its total is refused
+
+A write that leaves the acting user's list row above the total it displays
+is refused with a **422** naming the field and both numbers: "Episodes
+watched (13) is above the episode total (12)." A blank total refuses
+nothing, and values the row's display does not show are not compared. The
+rule is `progress_overruns` in `app/services/domain/count_limits.py`, which
+the check "Progress Above Total" ([below](#the-check-progress-above-total)) shares, so the two agree on what
+"above" means.
+
+| Type | Compared |
+| --- | --- |
+| Anime, TV Show, Cartoon, Hentai | `ep_fin` ≤ `ep_total` |
+| Comic | `issue_fin` ≤ `issue_total` |
+| H-Comic | the region's counter: `page_fin` ≤ `page_total` (JP), `ch_fin` ≤ `ch_total` (KR) |
+| Manga | `vol_fin` ≤ `vol_total` and `ch_fin` ≤ `ch_total`; `vol_fin_page` has no total |
+| Book, VOL JP/KR | `vol_fin` ≤ `vol_total_original` |
+| Book, VOL TW | `vol_fin` ≤ `vol_total_tw` |
+| Book, CH | `ch_fin` ≤ `ch_total` |
+| Book, ARC | `arc_fin` ≤ the number of arc rows |
+| Book, ARC + CH | `arc_fin` ≤ the number of arc rows, and `ch_fin_in_arc` ≤ the current arc's `ch_count` |
+
+- **A book is checked by its effective progress display**: the row's
+  `progress_display` when the book can show it, else the type's default
+  (`effective_progress_display` in `book_units.py`, the server's mirror of
+  `effectiveProgressDisplay` in `frontend/src/lib/bookUnits.js`).
+- **The current arc** is the arc row at index `arc_fin` in position order.
+  Reading past the last arc row is allowed - an ongoing web novel is read
+  into an arc nobody has entered yet - so `arc_fin` equal to the row count
+  is not above it, and that arc has no chapter count to pass; nor has an arc
+  whose `ch_count` is blank or 0.
+- **Switching a row's display** to one whose total is below the volumes read
+  is refused like any other overrun.
+- **Every request path that writes a list row** checks it, in
+  `write_list_payload`: the entry endpoints' `POST`, `PUT` and `PATCH`, and
+  `PUT /api/me/list`. The check runs after the payload is applied and the
+  book cursor derived, and before a finish by count, which would set the
+  counter to its total and hide what was sent.
+- **Only a write answerable for the overrun is refused**: one carrying the
+  counted value, its total, or what picks the total (a book's display, type
+  or units; an h-comic's region). A Modify save that lowers a total below
+  the editor's **own** row is refused; another account's row never blocks
+  it. A row a Pull left above its total still takes a write that touches
+  none of these - a status change - and is listed by the check.
+- **Pull, Fill and Replace do not refuse.** Pull restores the row as backed
+  up; Fill and Replace never write a list row.
+- **The forms refuse first, in the same words**, by the same table
+  (`progressOverrunProblem` in `frontend/src/lib/progressLimit.js`): an Add
+  or Modify save of a media entry, whose form holds the editor's own row, as
+  a warning toast; a typed count on the dashboard cards (`DashboardCard`,
+  `BookDashboardCard`, `ComicDashboardCard`) and on the detail pages'
+  trackers (`EpisodeStepper`, `BookTrackerBlock`, the manga and h-comic
+  counters) as an error toast. A form's book in ARC + CH is checked for its
+  arcs only; the server also checks the chapters in the current arc.
+
+### The check "Progress Above Total"
+
+A row can still be above its total: a Pull restores rows as they were
+backed up, and a total another account read past can be lowered. The
+Control Center's **Progress Above Total** (`GET
+/api/data-control/check/progress-above-total`, `find_progress_above_total`
+in `app/services/domain/count_checks.py`) lists every such row of every
+account - account, media entry, value, total - by the same
+`progress_overruns` an edit is refused by, one line per value above its
+total. It is read-only, writes no log row, changes nothing, needs
+`manage.pipelines`, and leaves out a gated type the session's mode cannot
+see. Calculate All runs it as step 7, report only, and its answer carries
+the count (`progress_above_total`).
 
 ### A paused position is cleared by progress
 
@@ -611,9 +738,18 @@ counter: `arc_fin` counts arcs that are **fully finished**, and
 (`arcProgressView`, see [entry-types.md](entry-types.md)); what is stored is
 the finished count.
 
-**Derivation** (`derive_book_catalog` for the work's totals and
+**Derivation** (`derive_book_catalog` for the work's half and
 `derive_book_list` for each reader's cursor, called unconditionally on every
-create/update/patch by the router, whether or not the write touched `units`):
+create/update/patch by the router, whether or not the write touched `units`,
+and by Calculate's Sync: Book):
+
+- **The totals are never derived.** `arc_total`, `ch_total`,
+  `vol_total_original` and `vol_total_tw` are typed or filled from an
+  external source, and no save, Calculate step or Mark completed works them
+  out from the unit rows: a book's unit information is often incomplete, so
+  the rows' count or chapter sum is not the work's length. A book whose rows
+  go past its totals is listed by the check "Book totals and unit rows"
+  instead ([below](#book-totals-and-unit-rows)).
 
 - **Volume-only type first** (`type` in `BOOK_VOLUME_ONLY_TYPES`, i.e.
   `輕小說` and `小說`): nothing is derived. `arc_total` and `ch_total`
@@ -623,10 +759,9 @@ create/update/patch by the router, whether or not the write touched `units`):
   type that counts volumes has no chapter counter to derive. Because the rule
   lives here rather than in the forms, it also holds for Pull, Fill and
   Calculate.
-- With no arc rows: only `ch_fin_in_arc` is zeroed; `arc_total`, `arc_fin`,
-  `ch_total`, `ch_fin` are left as stored (flat) values.
-- With arc rows: `arc_total = len(arcs)`, `ch_total = sum(ch_count over arcs)`,
-  and `ch_fin = sum(ch_count of the arc_fin fully-finished arcs) + ch_fin_in_arc`.
+- With no arc rows: only `ch_fin_in_arc` is zeroed; `arc_fin` and `ch_fin`
+  are left as stored (flat) values.
+- With arc rows: `ch_fin = sum(ch_count of the arc_fin fully-finished arcs) + ch_fin_in_arc`.
   `arc_fin`/`ch_fin_in_arc` are first passed through the rollover rule below.
 
 **Choosing the counter** (`progressDisplayOptions` / `effectiveProgressDisplay`,
@@ -664,8 +799,9 @@ which deliberately runs past the last recorded arc.
 
 **Worked example** (the anchor case): arc 1 has `ch_count = 100`, arc 2 has
 `ch_count = 112`. A cursor of `arc_fin = 1, ch_fin_in_arc = 101` (into arc 2,
-101 chapters in) derives `ch_total = 212` and
+101 chapters in) derives
 `ch_fin = 100 (arc 1, fully finished) + 101 = 201` — **not** 101 or 213.
+`ch_total` stays whatever was typed or filled, blank included.
 
 **Display key** (`unit_display_key` / `unitDisplayKey`): a unit's shown
 label is its explicit `unit_key` if set, otherwise
@@ -680,6 +816,19 @@ enrichment: adding, editing or deleting them never changes `vol_fin`,
 volume-based progress exactly as they were before `book_unit` existed. The
 asymmetry exists because `ch_count` — the one number progress derivation
 needs — lives only on arc rows; a volume has no equivalent "width".
+
+### Book totals and unit rows
+
+Because the totals are never derived, a book's arc rows can pass them. The
+Control Center's **Book Totals and Unit Rows** (`GET
+/api/data-control/check/book-totals`, `find_book_totals_over` in
+`app/services/domain/count_checks.py`) lists every book with more arc rows
+than its `arc_total`, or whose arc rows' `ch_count`s add up to more than its
+`ch_total` - each only when that total is set. Fewer rows than the total is
+a book whose units are not all entered, which is normal, and is not listed.
+Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
+runs it as step 9, report only, and its answer carries the count
+(`book_totals_over`).
 
 ---
 
@@ -1252,9 +1401,10 @@ author `author_plot`, TV Show's and Cartoon's Official Source
 ## 6. Seasonal buckets (`seasonal.py`)
 
 **Key format is `"SSS YYYY"`** — season abbreviation first, then year, one
-space: `"SPR 2025"`, `"WIN 2024"`. (Older docs said `"2025 SPR"`; that is wrong.
-`system_configs.current_season` is free-form, so an admin typing the old order
-would point at a bucket that never matches.)
+space: `"SPR 2025"`, `"WIN 2024"`. `system_configs.current_season` is stored in
+the same form, and `POST /api/system/config/current_season` refuses anything
+else - a season code (`WIN`, `SPR`, `SUM`, `FAL`) and a 4-digit year - with a
+422 (`CurrentSeasonUpdate`).
 
 **A seasonal row is per user.** The primary key is
 `(user_id, seasonal)`, the rating is that user's, and so are the four counters.
@@ -1271,8 +1421,7 @@ Commits only if it added something.
 `sync_seasonal_counts` zeroes every seasonal's four counters and recounts from
 **that row's user's `user_media_list` rows** - statuses live there and on no
 entry table - joined through `media` to anime that have a season, a
-date, and `airing_type` in **`{TV, ONA, Movie, Special}`** (OVA, OAD, Other are
-excluded):
+date, **whatever its airing type** (OVA, OAD and Other count as TV does):
 
 | Counter           | Statuses                                              |
 | ----------------- | ----------------------------------------------------- |
@@ -1284,6 +1433,36 @@ excluded):
 `Might Watch` and `Won't Watch` are counted nowhere, and neither is an entry
 the user has no list row for at all. A `(user_id, key)` pair with no `Seasonal`
 row is skipped (run `create_missing_seasonal` first — `run_sync_anime` does).
+
+**A person's counts follow their list.** `recount_user_seasonal(db, user_id)`
+creates the rows that person is missing for the seasons the catalogue holds
+(`catalogue_seasons`), then recounts every one of their rows from their own
+list. It runs inside the write, before its commit, whenever one of their anime
+list rows changes:
+
+- `PUT /api/me/list/{media_id}` on an anime, every time;
+- an anime entry's `POST`, `PUT` and `PATCH` (`_factory._write_list`), when
+  the acting user's list row is new or its status changed;
+- an anime's `POST /complete`, when it changed the status.
+
+**An anime save does not recount on its own.** A save that changes an anime's
+season, JP date or airing type while leaving the person's status as it was
+leaves the counts as they were; Calculate's Sync (`sync_seasonal_counts`)
+brings them in line.
+
+**Rating a season creates its row.** `PATCH /api/seasonal/{seasonal}` on a
+season the caller has no row for creates the row when the value is a
+`"<CODE> <YEAR>"` some anime holds - the season year is
+[`anime_season_year`](#an-animes-season-year), so a `WIN` anime dated December
+makes next year's winter ratable (`season_some_anime_holds`). Any other value
+is a 404 and creates nothing.
+
+**Rows no anime holds are a check, not a step.** A seasonal row whose season
+no anime holds any longer, with all four counts zero and no rating, is listed
+by the Control Center's **Seasonal Rows No Anime Holds**
+(`find_orphan_seasonal_rows`) and removed only when ticked there
+(`remove_orphan_seasonal_rows`, which re-checks each row). Calculate All never
+removes a seasonal row.
 
 ---
 
@@ -1351,10 +1530,10 @@ airing or serialising, and only when the source it fetched says so.
 
 | Type        | Steps, in order                                                                                                                                                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from title, then Season-1 rule |
+| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from the names, then Season-1 rule |
 | Anime Movie | `apply_check_baha`                                                                                                                                                                                                                                                       |
-| TV Show     | validate episode math → if no `season_part`: extract from title, then Season-1 rule                                                                                                                                                              |
-| Cartoon     | validate episode math → if no `season_part`: extract from title, then Season-1 rule (TV cartoons only)                                                                                                                                            |
+| TV Show     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule                                                                                                                                                              |
+| Cartoon     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule (TV cartoons only)                                                                                                                                            |
 | Manga       | validate vol math → validate ch math                                                                                                                                                                                                                                      |
 
 ### Single-entry Replace (`apply_single_replace_<type>`)

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_current_user_id, get_db
 from app.services.domain.catalogue_stats import anime_season_counts
+from app.services.domain.seasonal import season_some_anime_holds
 from app.services.rbac.permissions import PERM_SELF_LIST
 from app.services.rbac.resolver import Viewer, get_viewer, require_permission
 
@@ -122,8 +123,10 @@ def update_seasonal(
 ):
     """Updates my_rating on the CALLER'S OWN row for this season.
 
-    Any real account may write theirs; a missing row still 404s, because
-    create_missing_seasonal mints rows, not this endpoint."""
+    Any real account may write theirs. A missing row is created when the
+    season is one some anime holds ("<CODE> <YEAR>", with an anime's season
+    year - a WIN anime dated December is next year's winter); any other
+    season is a 404."""
     record = (
         db.query(models.Seasonal)
         .filter(
@@ -133,7 +136,12 @@ def update_seasonal(
         .first()
     )
     if not record:
-        raise HTTPException(status_code=404, detail=f"Seasonal '{seasonal_id}' not found.")
+        if not season_some_anime_holds(db, seasonal_id):
+            raise HTTPException(
+                status_code=404, detail=f"Seasonal '{seasonal_id}' not found."
+            )
+        record = models.Seasonal(user_id=user_id, seasonal=seasonal_id)
+        db.add(record)
     record.my_rating = payload.my_rating
     db.commit()
     db.refresh(record)

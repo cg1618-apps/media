@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HComicLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -38,7 +39,7 @@ class HComicBase(BaseModel):
     serialization_status: Optional[str] = None
     page_total: Optional[float] = None
     ch_total: Optional[float] = None
-    ch_behind: Optional[int] = None
+    ch_behind: Optional[float] = None
 
     release_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -82,11 +83,11 @@ class _WriteChecks(BaseModel):
         return check_region(v)
 
 
-class HComicCreate(_WriteChecks, HComicBase, SourceWriteFields):
+class HComicCreate(NonNegativeCounts, _WriteChecks, HComicBase, SourceWriteFields):
     region: str
 
 
-class HComicUpdate(_WriteChecks, HComicBase, SourceWriteFields):
+class HComicUpdate(NonNegativeCounts, _WriteChecks, HComicBase, SourceWriteFields):
     pass
 
 

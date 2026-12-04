@@ -97,7 +97,7 @@ class HComic(Base, NameFallbackMixin):
     page_total = Column(Float, nullable=True)  # JP
     ch_total = Column(Float, nullable=True)  # KR
     # Chapters behind the official source. Hand-set, never derived. KR.
-    ch_behind = Column(Integer, nullable=True)
+    ch_behind = Column(Float, nullable=True)
 
     release_date = Column(String, nullable=True)
     end_date = Column(String, nullable=True)

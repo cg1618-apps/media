@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import GameLinkFields, GameRef
 from app.schemas.release_date_field import release_date_validator
@@ -110,13 +111,13 @@ class GameBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date")
 
 
-class GameCreate(GameBase, SourceWriteFields):
+class GameCreate(NonNegativeCounts, GameBase, SourceWriteFields):
     # None means "not supplied", [] means "clear them" - the contract
     # write_book_units established for a nested collection.
     copies: Optional[List[GameCopyIO]] = None
 
 
-class GameUpdate(GameBase, SourceWriteFields):
+class GameUpdate(NonNegativeCounts, GameBase, SourceWriteFields):
     copies: Optional[List[GameCopyIO]] = None
 
 

@@ -2,7 +2,8 @@
 derive_book_progress splits into a catalogue half and a per-user half.
 
 The arithmetic is unchanged - normalize_arc_progress still does the folding -
-but arc_total and ch_total are the work's, while arc_fin, ch_fin_in_arc and
+but arc_total and ch_total are the work's - typed or filled, never derived
+from the arc rows - while arc_fin, ch_fin_in_arc and
 ch_fin are the reader's and live on their list row. Two people reading the
 same web novel fold their own cursors through the same arc widths and land in
 different places, which is the whole point.
@@ -24,11 +25,13 @@ def _book_with_arcs(*counts):
     return entry
 
 
-def test_catalog_half_sets_the_totals_only():
+def test_catalog_half_leaves_the_totals_as_typed():
     entry = _book_with_arcs(10, 20, 30)
+    entry.arc_total = 5.0
+    entry.ch_total = None
     derive_book_catalog(entry)
-    assert entry.arc_total == 3.0
-    assert entry.ch_total == 60.0
+    assert entry.arc_total == 5.0
+    assert entry.ch_total is None
 
 
 def test_list_half_folds_an_overflowing_cursor_into_the_next_arc():

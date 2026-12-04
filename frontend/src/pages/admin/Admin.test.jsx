@@ -539,6 +539,89 @@ describe("Control Center Values Not on Their List", () => {
   });
 });
 
+describe("Control Center Progress Above Total", () => {
+  const ROUTE = "/api/data-control/check/progress-above-total";
+
+  it("lists each row above its total, with its account and counts", async () => {
+    answering(ROUTE, {
+      count: 1,
+      rows: [
+        {
+          username: "reader",
+          system_id: "a1",
+          public_id: 3,
+          media_type: "anime",
+          name: "Overrun",
+          field: "ep_fin",
+          label: "Episodes watched",
+          value: 15,
+          total: 12,
+          total_label: "the episode total",
+          message: "Episodes watched (15) is above the episode total (12).",
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Progress Above Total/ }));
+
+    expect(await screen.findByRole("link", { name: "Overrun" })).toBeInTheDocument();
+    expect(screen.getByText("1 list row above its total")).toBeInTheDocument();
+    expect(screen.getByText("reader")).toBeInTheDocument();
+    expect(screen.getByText("Episodes watched 15 / 12")).toBeInTheDocument();
+  });
+
+  it("says so when no row is above its total", async () => {
+    answering(ROUTE, { count: 0, rows: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Progress Above Total/ }));
+
+    expect(await screen.findByText("No list row is above its total.")).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Book Totals and Unit Rows", () => {
+  const ROUTE = "/api/data-control/check/book-totals";
+
+  it("lists each book whose arc rows pass its totals", async () => {
+    answering(ROUTE, {
+      count: 1,
+      books: [
+        {
+          system_id: "b1",
+          public_id: 8,
+          name: "Long Novel",
+          arc_rows: 3,
+          arc_total: 2,
+          arcs_over: true,
+          ch_sum: 30,
+          ch_total: 40,
+          chapters_over: false,
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
+
+    expect(await screen.findByRole("link", { name: "Long Novel" })).toBeInTheDocument();
+    expect(screen.getByText("3 arc rows / arc total 2")).toBeInTheDocument();
+    expect(screen.queryByText(/chapters in arcs/)).toBeNull();
+  });
+
+  it("says so when every book's rows fit its totals", async () => {
+    answering(ROUTE, { count: 0, books: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
+
+    expect(
+      await screen.findByText("No book has more arc rows or chapters than its totals."),
+    ).toBeInTheDocument();
+  });
+});
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -651,5 +734,91 @@ describe("Control Center Pull", () => {
     );
     // The stubbed answer carries no event stream; let the run settle.
     await waitFor(() => expect(showToast).toHaveBeenCalled());
+  });
+});
+
+describe("Control Center current season", () => {
+  const SEASON = "/api/system/config/current_season";
+
+  function seasonPosts() {
+    return fetchMock.mock.calls
+      .filter(([url, init]) => url === SEASON && init?.method === "POST")
+      .map(([, init]) => JSON.parse(init.body));
+  }
+
+  it("Next sets the season after the stored one, FAL into WIN of the next year", async () => {
+    answering(SEASON, { current_season: "FAL 2026" });
+    renderPage();
+    expect(await screen.findByText("FAL 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next (WIN 2027)" }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: "WIN 2027" }]));
+    expect(await screen.findByText("WIN 2027")).toBeInTheDocument();
+  });
+
+  it("Next with nothing stored sets the season after today's", async () => {
+    answering(SEASON, { current_season: "Not Set" });
+    renderPage();
+    expect(await screen.findByText("Not Set")).toBeInTheDocument();
+    const now = new Date();
+    const index = Math.floor(now.getMonth() / 3) + 1;
+    const expected = `${["WIN", "SPR", "SUM", "FAL"][index % 4]} ${now.getFullYear() + (index === 4 ? 1 : 0)}`;
+    fireEvent.click(screen.getByRole("button", { name: `Next (${expected})` }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: expected }]));
+  });
+
+  it("Set manually saves the season and year picked in the pop-up", async () => {
+    answering(SEASON, { current_season: "SUM 2026" });
+    renderPage();
+    expect(await screen.findByText("SUM 2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set manually" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Season" }), {
+      target: { value: "SPR" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Year" }), {
+      target: { value: "2030" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set" }));
+    await waitFor(() => expect(seasonPosts()).toEqual([{ current_season: "SPR 2030" }]));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Set Current Season" })).not.toBeInTheDocument(),
+    );
+  });
+});
+
+describe("Control Center Seasonal Rows No Anime Holds", () => {
+  const SCAN = "/api/data-control/check/orphan-seasonal-rows";
+  const REMOVE = "/api/data-control/calculate/remove-orphan-seasonal-rows";
+
+  it("removes only the rows left ticked", async () => {
+    answering(SCAN, {
+      status: "success",
+      count: 2,
+      rows: [
+        { user_id: "u1", username: "kana", seasonal: "SPR 2020" },
+        { user_id: "u2", username: "mio", seasonal: "SPR 2020" },
+      ],
+    });
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) =>
+      url === REMOVE
+        ? { ok: true, json: async () => ({ status: "success", message: "Removed 1 seasonal row." }) }
+        : base(url, init),
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Seasonal Rows No Anime Holds/ }));
+    const keep = await screen.findByRole("checkbox", { name: "SPR 2020 mio" });
+    expect(screen.getByRole("checkbox", { name: "SPR 2020 kana" })).toBeChecked();
+    fireEvent.click(keep);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Selected (1)" }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Removed 1 seasonal row."),
+    );
+    const call = fetchMock.mock.calls.find(([url]) => url === REMOVE);
+    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
+    expect(JSON.parse(call[1].body)).toEqual({
+      rows: [{ user_id: "u1", seasonal: "SPR 2020" }],
+    });
   });
 });

@@ -24,6 +24,7 @@ from app.schemas.image_focus import coerce_image_focus
 from app.schemas.release_date_field import release_date_fields
 from app.services.domain.completeness import clear_filled_marks
 from app.services.domain.content_labels import attach_content_labels
+from app.services.domain.count_limits import CountRefused, below_zero_problem
 from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
 from app.services.domain.duplicates import find_name_matches
@@ -45,6 +46,7 @@ from app.services.domain.plan_next import (
     set_entry_flag,
 )
 from app.services.domain.record_merge import merge_media_entries
+from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
     DEFAULT_STATUS,
@@ -246,7 +248,12 @@ def make_media_router(spec) -> APIRouter:
             finish_list_row(row, entry, spec)
 
     def _write_list(
-        db: Session, entry, personal: dict, viewer, complete_on_total: bool = False
+        db: Session,
+        entry,
+        personal: dict,
+        viewer,
+        complete_on_total: bool = False,
+        catalog_keys=(),
     ) -> None:
         """Apply the personal half of a payload to the acting user's row.
 
@@ -263,20 +270,43 @@ def make_media_router(spec) -> APIRouter:
         the admin edit form's save (Modify, and Add's create), and saving a
         form is not finishing something. A finish is dated by the tracker's
         routes - /complete and PUT /api/me/list - and by a finish by count.
+
+        `catalog_keys` are the catalogue keys the write carried: a total the
+        write lowers below the acting user's own progress is refused (422),
+        as progress sent above a total is. Rolled back before raising, as
+        _check_write is.
         """
         user_id = acting_user_id(db, viewer)
         if user_id is None:
             return
+        before = list_row(db, user_id, entry.system_id)
+        status_before = before.status if before is not None else None
         row = ensure_list_row(db, user_id, entry.system_id, spec.owner_type)
-        if write_list_payload(
-            row,
-            entry,
-            personal,
-            spec,
-            complete_on_total=complete_on_total,
-            stamp_status=False,
-        ):
+        try:
+            finished = write_list_payload(
+                row,
+                entry,
+                personal,
+                spec,
+                complete_on_total=complete_on_total,
+                stamp_status=False,
+                catalog_keys=catalog_keys,
+            )
+        except CountRefused as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if finished:
             spec.mark_completed(entry)
+        if row.status != status_before:
+            _recount_seasonal(db, user_id)
+
+    def _recount_seasonal(db: Session, user_id) -> None:
+        """An anime list row's status changed: recount that person's
+        seasonal counts. Only a list change recounts - a save that moves the
+        anime's season, date or airing type alone does not."""
+        if spec.owner_type == "anime":
+            db.flush()
+            recount_user_seasonal(db, user_id)
 
     def _finish(db: Session, entry, viewer=None):
         user_id = acting_user_id(db, viewer)
@@ -325,6 +355,18 @@ def make_media_router(spec) -> APIRouter:
     def _derive(db: Session, entry) -> None:
         if spec.progress_hook:
             spec.progress_hook(db, entry)
+
+    def _check_counts(payload: dict, nested: dict) -> None:
+        """Below 0 on PATCH, whose body is a raw dict that no schema checked:
+        the catalogue keys, and each item of a nested list (a book's units).
+        The personal half is write_list_payload's to check."""
+        problem = below_zero_problem(payload)
+        for items in nested.values():
+            for item in items or []:
+                if problem is None and isinstance(item, dict):
+                    problem = below_zero_problem(item)
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
 
     def _check_write(db: Session, entry, nested: dict) -> None:
         # Rolled back before raising, so a refused write leaves nothing
@@ -466,7 +508,7 @@ def make_media_router(spec) -> APIRouter:
         db.flush()
         if spec.create_hook:
             spec.create_hook(db, entry, viewer)
-        _write_list(db, entry, personal, viewer)
+        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
         db.commit()
         db.refresh(entry)
 
@@ -517,7 +559,7 @@ def make_media_router(spec) -> APIRouter:
                 user_id=viewer_user_id(viewer),
             )
 
-        _write_list(db, entry, personal, viewer)
+        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
         _resolve_parents(db, entry)
         if spec.pre_commit_hook:
             spec.pre_commit_hook(db, entry)
@@ -545,6 +587,7 @@ def make_media_router(spec) -> APIRouter:
         _check_choices(db, payload, viewer, entry)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_counts(payload, nested)
         _check_names(payload, entry)
         _check_family(db, payload.get("franchise_id"))
         _patch_cover_focus(entry, payload)
@@ -563,7 +606,14 @@ def make_media_router(spec) -> APIRouter:
                 user_id=viewer_user_id(viewer),
             )
 
-        _write_list(db, entry, personal, viewer, complete_on_total=True)
+        _write_list(
+            db,
+            entry,
+            personal,
+            viewer,
+            complete_on_total=True,
+            catalog_keys=[*payload, *nested],
+        )
         clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
@@ -592,7 +642,10 @@ def make_media_router(spec) -> APIRouter:
             if user_id is not None
             else None
         )
+        status_before = row.status if row is not None else None
         _mark_completed(entry, row)
+        if row is not None and row.status != status_before:
+            _recount_seasonal(db, user_id)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)

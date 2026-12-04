@@ -13,6 +13,7 @@
 import { useMemo, useState } from "react";
 import { compareTitles, getSortName } from "../../lib/naming";
 import { animeSeasonYear, releaseYear } from "../../lib/releaseDate";
+import { isUnreleased } from "../../lib/comingNext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import FutureReleaseCard from "../../components/cards/FutureReleaseCard";
@@ -61,17 +62,11 @@ function getAnimeSeasonKey(anime) {
   return "Z_TBD";
 }
 
-// A film is not out yet while Not Released; the airing types while Not Yet
-// Aired.
-function isNotOutYet(entry) {
-  if (entry._type === "movie" || entry._type === "anime_movie") {
-    return entry.release_status === "Not Released";
-  }
-  return entry.airing_status === "Not Yet Aired";
-}
-
-function isFutureRelease(entry, currentSeasonKey) {
-  if (!isNotOutYet(entry)) return false;
+// Not out yet the way orders read it (isUnreleased): a film while Not
+// Released, the airing types while Not Yet Aired, and with no status set,
+// while the main release date is after today.
+function isFutureRelease(entry, currentSeasonKey, today) {
+  if (!isUnreleased(entry, TYPE_MAP[entry._type], today)) return false;
   if (entry._type === "anime" && currentSeasonKey) {
     const key = getAnimeSeasonKey(entry);
     if (key.startsWith("S_") && key < currentSeasonKey) return false;
@@ -135,9 +130,10 @@ export function usePlanFuture({ allAnime, allAnimeMovies, allMovies, allTVShows,
   );
 
   const grouped = useMemo(() => {
+    const today = new Date();
     const filtered = combined.filter((e) => {
       if (!tab.statuses.includes(e.watching_status)) return false;
-      if (activeTab === "planned") return isFutureRelease(e, currentSeasonKey);
+      if (activeTab === "planned") return isFutureRelease(e, currentSeasonKey, today);
       return true;
     });
     const groups = {};

@@ -249,7 +249,9 @@ CALCULATE_STEPS = [
     "Sync Cast",
     "Sync Display Names",
     "Check Cover Images",
+    "Progress Above Total",
     "Values Not on Their List",
+    "Book Totals and Unit Rows",
 ]
 
 
@@ -262,9 +264,10 @@ def test_calculate_all_logs_each_step_under_the_run(db_session, quiet_calculate)
     children = [r for r in logged if r.parent_id == run.id]
     assert [c.action_specific for c in children] == CALCULATE_STEPS
     assert {c.status for c in children} == {"Success"}
-    covers = children[-2]
+    covers = children[CALCULATE_STEPS.index("Check Cover Images")]
     assert json.loads(covers.details_json)["missing_covers"] == 3
-    assert json.loads(children[-1].details_json) == {"values_not_on_list": 0}
+    off_list = children[CALCULATE_STEPS.index("Values Not on Their List")]
+    assert json.loads(off_list.details_json) == {"values_not_on_list": 0}
 
 
 def test_a_failed_step_names_itself_and_stops_the_run(db_session, quiet_calculate):

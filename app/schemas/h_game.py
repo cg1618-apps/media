@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 
+from app.schemas.counts import NonNegativeCounts
 from app.schemas.game import GameCopyIO
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import GameRef, HGameLinkFields
@@ -109,12 +110,12 @@ class _WriteChecks(BaseModel):
         return clean_choice_list(v, allowed, label)
 
 
-class HGameCreate(_WriteChecks, HGameBase, SourceWriteFields):
+class HGameCreate(NonNegativeCounts, _WriteChecks, HGameBase, SourceWriteFields):
     # None means "not supplied", [] means "clear them" - Game's contract.
     copies: Optional[List[GameCopyIO]] = None
 
 
-class HGameUpdate(_WriteChecks, HGameBase, SourceWriteFields):
+class HGameUpdate(NonNegativeCounts, _WriteChecks, HGameBase, SourceWriteFields):
     copies: Optional[List[GameCopyIO]] = None
 
 

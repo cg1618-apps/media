@@ -22,6 +22,7 @@ import {
   stepUp,
 } from "../../lib/progressStep";
 import { focusStyle, thumbUrl } from "../../lib/covers";
+import { countRefusal } from "../../lib/progressLimit";
 
 const STEPPER_INPUT =
   "font-mono text-[13px] text-text text-center w-14 px-1 py-0.5 border border-border-strong bg-surface focus:outline-none focus:ring-2 focus:ring-brand appearance-none";
@@ -92,11 +93,18 @@ export default function DashboardCard({
 
   async function handleEpChange(newVal) {
     if (!canTrack) return;
-    const target = Math.max(0, newVal);
-    if (localTotal !== "?" && target > localTotal) {
-      showToast("error", "Cannot exceed total episodes.");
+    // Below 0 and above the total are refused, in the server's words
+    // (lib/progressLimit.js).
+    const problem = countRefusal(
+      isReading ? "ch_fin" : "ep_fin",
+      newVal,
+      isReading ? anime.ch_total : anime.ep_total,
+    );
+    if (problem) {
+      showToast("error", problem);
       return;
     }
+    const target = newVal;
     if (target === localFin) return;
     onEpChange(anime.system_id, target, localFin, anime._ui_type);
   }

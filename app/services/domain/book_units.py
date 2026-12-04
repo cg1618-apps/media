@@ -70,30 +70,21 @@ def clear_chapter_list(row) -> None:
 
 def derive_book_catalog(entry) -> None:
     """
-    Recompute the work's arc_total and ch_total from its arc rows.
+    The work's half of a book save: clear the chapter and arc totals on a
+    volume-only type, and nothing else.
 
-    Decision B: only arcs are authoritative. Volume rows are optional
-    enrichment, so vol_total_original / vol_total_tw are never touched here.
-    The type gates all of it - a volume-only type is cleared outright and
-    never derives, even when arc rows are present, which a Pull can carry in.
+    arc_total, ch_total and both volume totals are typed or filled from an
+    external source and never worked out from the unit rows: a book's unit
+    information is often incomplete, so the rows' count or chapter sum is not
+    the work's length. The check "Book totals and unit rows" lists a book
+    whose rows go past its totals. A volume-only type is cleared even when
+    arc rows are present, which a Pull can carry in.
 
     Pure: no session, no queries, and idempotent, because it is called from
     every write path and from Calculate.
     """
     if getattr(entry, "type", None) in BOOK_VOLUME_ONLY_TYPES:
         clear_chapter_catalog(entry)
-        return
-
-    arcs = sorted(
-        (u for u in (entry.units or []) if u.unit_kind == "arc"),
-        key=lambda u: _num(u.position),
-    )
-    if not arcs:
-        return
-
-    counts = [_num(u.ch_count) for u in arcs]
-    entry.arc_total = float(len(arcs))
-    entry.ch_total = float(sum(counts))
 
 
 def derive_book_list(row, entry) -> None:
@@ -101,10 +92,8 @@ def derive_book_list(row, entry) -> None:
     Recompute one reader's arc_fin, ch_fin_in_arc and ch_fin from the work's
     arc rows and their own cursor.
 
-    The arithmetic is exactly what derive_book_catalog did; what changed is
-    where the answer is written. Two people reading the same web novel fold
-    their own cursors through the same arc widths and land in different
-    places, which is the whole point.
+    Two people reading the same web novel fold their own cursors through the
+    same arc widths and land in different places, which is the whole point.
     """
     if getattr(entry, "type", None) in BOOK_VOLUME_ONLY_TYPES:
         clear_chapter_list(row)
@@ -116,7 +105,7 @@ def derive_book_list(row, entry) -> None:
     )
     if not arcs:
         # No arcs: the flat ch_fin the reader typed stands, and only the
-        # in-arc cursor is meaningless. Same rule derive_book_catalog had.
+        # in-arc cursor is meaningless.
         row.ch_fin_in_arc = 0
         return
 
@@ -126,6 +115,66 @@ def derive_book_list(row, entry) -> None:
     row.arc_fin = float(fin)
     row.ch_fin_in_arc = float(ch)
     row.ch_fin = float(sum(counts[:fin]) + ch)
+
+
+# ---------------------------------------------------------------------------
+# Progress display: which counter a reader's row shows. Mirror of
+# progressDisplayOptions / derivedProgressDisplay / effectiveProgressDisplay in
+# frontend/src/lib/bookUnits.js - a row is checked against the total it
+# displays, so the two must agree on which that is.
+# ---------------------------------------------------------------------------
+
+BOOK_WEB_TYPE = "網路小說"
+
+# The types that follow 其他's rules: a progress display derived from which
+# kind of unit rows the book has.
+_FLAT_KIND_TYPES = ("短篇集", "指南/設定集", "其他")
+
+# Which total each volume display reads.
+VOLUME_TOTAL_BY_DISPLAY = {"vol_original": "vol_total_original", "vol_tw": "vol_total_tw"}
+
+
+def arc_rows(entry) -> list:
+    """The book's arc rows in position order."""
+    return sorted(
+        (u for u in (getattr(entry, "units", None) or []) if u.unit_kind == "arc"),
+        key=lambda u: _num(u.position),
+    )
+
+
+def progress_display_options(entry) -> tuple[str, ...]:
+    """The progress_display values this book may show: volume counters except
+    on 網路小說, a chapter counter except on the volume-only types, and the two
+    arc counters only once the book has arc rows."""
+    book_type = getattr(entry, "type", None)
+    values: list[str] = []
+    if book_type != BOOK_WEB_TYPE:
+        values += ["vol_original", "vol_tw"]
+    if book_type not in BOOK_VOLUME_ONLY_TYPES:
+        values.append("ch")
+        if arc_rows(entry):
+            values += ["arc", "arc_ch"]
+    return tuple(values)
+
+
+def derived_progress_display(entry) -> str:
+    """The display a row with no progress_display of its own shows."""
+    book_type = getattr(entry, "type", None)
+    if book_type == BOOK_WEB_TYPE:
+        return "arc_ch" if arc_rows(entry) else "ch"
+    if book_type in _FLAT_KIND_TYPES:
+        kinds = {u.unit_kind for u in (getattr(entry, "units", None) or [])}
+        return "ch" if kinds & {"story", "chapter"} else "vol_original"
+    return "vol_original"
+
+
+def effective_progress_display(entry, progress_display) -> str:
+    """The row's own progress_display when the book can show it, else the
+    derived one - a Pull or a type change can leave a value behind that the
+    type no longer has."""
+    if progress_display and progress_display in progress_display_options(entry):
+        return progress_display
+    return derived_progress_display(entry)
 
 
 def unit_display_key(unit_kind, position, unit_key) -> str:

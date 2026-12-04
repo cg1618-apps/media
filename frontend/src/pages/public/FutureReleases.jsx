@@ -9,6 +9,12 @@
 // section draws too: the type at the cover's top left, the viewer's own
 // expectation at its top right, and each type's dates under the title.
 //
+// The anime, anime movie, TV show, cartoon and game tabs read "not released"
+// the way orders do (lib/comingNext.js, isUnreleased): the release status
+// when set - "Early Access" counts as out - and, with none set, a main
+// release date after today. The TV shows tab also keeps an Airing show. The
+// movies tab lists what its query asks for, Not Released.
+//
 // Books and manga have no release status: they are upcoming by date alone. A
 // book is listed while its own JP or TW date, or one of its units', is still
 // ahead (lib/releaseDate.js, isUpcomingReleaseDate), with those units under
@@ -24,6 +30,7 @@ import {
   releaseYear,
   todayIso,
 } from "../../lib/releaseDate";
+import { isUnreleased } from "../../lib/comingNext";
 import { PLAN_FLAG_KEYS } from "../../hooks/useStatusToggle";
 import { useViewScope } from "../../hooks/useViewScope";
 import { useQueryClient } from "@tanstack/react-query";
@@ -140,10 +147,6 @@ function FutureCard({ ownData, ...cardProps }) {
     </div>
   );
 }
-
-// A game is "future" while it is one of these. "Early Access" is already
-// out, and "Cancelled" is never coming - neither belongs on this page.
-const GAME_UNRELEASED_STATUSES = ["Unreleased"];
 
 // games.release_date is ISO and may be a bare year, a year-month or a full
 // date (ck_games_release_date_iso), so the year is always its first four
@@ -360,7 +363,7 @@ export default function FutureReleases() {
   const allAnime = useMemo(
     () =>
       (animeQuery.data || []).filter((anime) => {
-        if (anime.airing_status !== "Not Yet Aired") return false;
+        if (!isUnreleased(anime, "anime", new Date())) return false;
         if (currentSeasonKey) {
           const key = getGroupKey(anime);
           if (key.startsWith("S_") && key < currentSeasonKey) return false;
@@ -371,8 +374,8 @@ export default function FutureReleases() {
   );
   const allAnimeMovies = useMemo(
     () =>
-      (animeMovieQuery.data || []).filter(
-        (movie) => movie.release_status === "Not Released",
+      (animeMovieQuery.data || []).filter((movie) =>
+        isUnreleased(movie, "anime-movie", new Date()),
       ),
     [animeMovieQuery.data],
   );
@@ -385,24 +388,25 @@ export default function FutureReleases() {
   );
   const allTvShows = useMemo(
     () =>
+      // The one stated exception: an Airing show stays listed.
       (tvShowQuery.data || []).filter(
         (show) =>
-          show.airing_status === "Not Yet Aired" ||
+          isUnreleased(show, "tv-show", new Date()) ||
           show.airing_status === "Airing",
       ),
     [tvShowQuery.data],
   );
   const allCartoons = useMemo(
     () =>
-      (cartoonQuery.data || []).filter(
-        (cartoon) => cartoon.airing_status === "Not Yet Aired",
+      (cartoonQuery.data || []).filter((cartoon) =>
+        isUnreleased(cartoon, "cartoon", new Date()),
       ),
     [cartoonQuery.data],
   );
   const allGames = useMemo(
     () =>
       (gameQuery.data || []).filter((game) =>
-        GAME_UNRELEASED_STATUSES.includes(game.release_status),
+        isUnreleased(game, "game", new Date()),
       ),
     [gameQuery.data],
   );

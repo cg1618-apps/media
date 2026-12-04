@@ -19,6 +19,7 @@ import LazyImage from "../ui/LazyImage";
 import ProgressInput from "./ProgressInput";
 import { formatProgress, stepDown, stepUp } from "../../lib/progressStep";
 import { focusStyle, thumbUrl } from "../../lib/covers";
+import { countRefusal } from "../../lib/progressLimit";
 
 const STEPPER_INPUT =
   "font-mono text-[13px] text-text text-center px-1 py-0.5 border border-border-strong bg-surface focus:outline-none focus:ring-2 focus:ring-brand appearance-none";
@@ -50,9 +51,9 @@ export default function BookDashboardCard({
   const imageUrl = getCoverUrl(book.cover_image_file);
   const pd = effectiveProgressDisplay(book);
 
-  // Decision B/D: arc rows are authoritative for arc_ch books. ch_fin and
-  // arc_total are derived server-side from arc_fin + ch_fin_in_arc + these
-  // rows on every write (see derive_book_catalog), so the admin controls
+  // Decision B/D: arc rows drive the reader's cursor on arc_ch books. ch_fin
+  // is derived server-side from arc_fin + ch_fin_in_arc + these rows on
+  // every write (see derive_book_list), so the admin controls
   // below must drive that same two-stage cursor — patching ch_fin or
   // arc_fin alone gets silently recomputed away by the very PATCH that sent
   // it, or leaves a stale ch_fin_in_arc pointing into the wrong arc.
@@ -92,13 +93,17 @@ export default function BookDashboardCard({
 
   // ── Admin change handlers ────────────────────────────────────────
   function handleVolChange(newVal) {
-    const target = Math.max(0, newVal);
-    const maxVol =
-      pd === "vol_tw" ? book.vol_total_tw : book.vol_total_original;
-    if (maxVol != null && target > maxVol) {
-      showToast("error", "Cannot exceed total volumes.");
+    // Below 0 and above the total the row displays are refused, in the
+    // server's words (lib/progressLimit.js).
+    const problem =
+      pd === "vol_tw"
+        ? countRefusal("vol_fin", newVal, book.vol_total_tw, "the TW volume total")
+        : countRefusal("vol_fin", newVal, book.vol_total_original, "the original volume total");
+    if (problem) {
+      showToast("error", problem);
       return;
     }
+    const target = newVal;
     const prev = book.vol_fin ?? 0;
     if (target === prev) return;
     onProgressChange(book.system_id, { vol_fin: target }, { vol_fin: prev });
@@ -111,11 +116,12 @@ export default function BookDashboardCard({
   // cursor here too when rows exist, since _derive recomputes ch_fin from
   // them and would otherwise discard a bare ch_fin write in the same request.
   function handleChChange(newVal) {
-    const target = Math.max(0, newVal);
-    if (book.ch_total != null && target > book.ch_total) {
-      showToast("error", "Cannot exceed total chapters.");
+    const problem = countRefusal("ch_fin", newVal, book.ch_total);
+    if (problem) {
+      showToast("error", problem);
       return;
     }
+    const target = newVal;
     const prev = book.ch_fin ?? 0;
     if (target === prev) return;
     if (arcs.length > 0) {
@@ -159,14 +165,22 @@ export default function BookDashboardCard({
   }
 
   function handleArcInput(newVal) {
-    if (newVal > arcs.length + 1) {
-      showToast("error", "Cannot exceed total arcs.");
+    // The typed number is the arc being read, so the arcs read are one
+    // fewer: arc rows + 1 is the furthest it goes.
+    const problem = countRefusal("arc_fin", newVal - 1, arcs.length);
+    if (problem) {
+      showToast("error", problem);
       return;
     }
     handleArcCursorInput(arcCursorFromView(arcs, newVal, 0));
   }
 
   function handleChInArcInput(newVal) {
+    const problem = countRefusal("ch_fin_in_arc", newVal);
+    if (problem) {
+      showToast("error", problem);
+      return;
+    }
     handleArcCursorInput(arcCursorFromView(arcs, arcView.arcNumber, newVal));
   }
 

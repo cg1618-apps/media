@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-02
+Last verified: 2026-12-04
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -109,7 +109,7 @@ A one-time seed of the obvious anime sequel chains, run by Calculate All (`run_s
 | Eligible entries | Anime with `airing_type` `TV` or `ONA`, a non-blank `season_part` and `ep_special` NULL - the entries `derive_ep_previous_anime` chains |
 | Groups | Partitioned by `series_id`; entries with no series form one group of their own, also in a franchise that has series. Never chained across groups |
 | Order | `season_part_sort_key` (`app/services/domain/derivation.py`): `(season, part)`, a missing number counting as 1 - the key `ep_previous` sorts by |
-| Ties | Two entries in a group with the same key (e.g. `Season 2` and `Season 2 Part 1`, or a `Cour` the key does not read) skip the whole group, which is counted |
+| Ties | Two entries in a group with the same key (e.g. `Season 2` and `Season 2 Part 1`, or `Season 1` and `Cour 1`) skip the whole group, which is counted |
 | Small groups | Fewer than two entries write nothing |
 | Rows | One `sequel` row per adjacent pair: `from` the later entry, `to` the earlier, both `anime`, no remark. Built through `normalize_relation` and checked with `find_duplicate`, the same rules the router applies |
 | Idempotence | A seeded franchise has rows, so the gate skips it on every later run. A season added afterwards is linked by hand |

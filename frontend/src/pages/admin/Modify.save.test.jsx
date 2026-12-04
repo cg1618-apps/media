@@ -8,7 +8,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Modify from "./Modify";
 import * as notesApi from "../notes/api";
@@ -223,5 +223,52 @@ describe("Modify save keeps what the entry holds", () => {
         }),
       );
     });
+  });
+});
+
+describe("Modify refuses a count the server would refuse", () => {
+  async function pressSave(entry) {
+    const entryPath = `/api/anime/${entry.system_id}`;
+    const fetchMock = mockFetch("/api/anime", entryPath, entry);
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/modify?type=anime&id=${entry.system_id}`]}>
+          <Modify />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /save changes|save & replace/i }),
+    );
+    const saved = () =>
+      fetchMock.mock.calls.some(
+        ([url, opts]) => String(url) === entryPath && ["PATCH", "PUT"].includes(opts?.method),
+      );
+    return { saved, fetchMock };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("refuses the editor's own episodes above the episode total, and sends nothing", async () => {
+    const { saved } = await pressSave({
+      system_id: "anime-9", anime_name_en: "A", ep_total: 12, ep_fin: 13,
+    });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        "warning",
+        "Episodes watched (13) is above the episode total (12).",
+      ),
+    );
+    expect(saved()).toBe(false);
+  });
+
+  it("saves the episodes at the total", async () => {
+    const { saved } = await pressSave({
+      system_id: "anime-10", anime_name_en: "A", ep_total: 12, ep_fin: 12,
+    });
+    await waitFor(() => expect(saved()).toBe(true));
   });
 });

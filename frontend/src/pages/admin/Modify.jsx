@@ -1,4 +1,5 @@
 // Frontend: page component file for Modify.
+import { formCountProblem } from "../../lib/progressLimit";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { editorTitle } from "../../lib/pageTitle";
 import { useState, useEffect, useRef } from "react";
@@ -25,6 +26,7 @@ import {
   tvShowFieldsPayload,
 } from "../../utils/media";
 import { entryHasName, entryNameRefusal } from "../../lib/naming";
+import { parseSeasonPart } from "../../lib/payloads";
 import { clearedForRegion } from "../../lib/hComicRegion";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
@@ -147,16 +149,6 @@ const CAST_MEDIA_TYPES = new Set([
   "hentai",
   "game",
 ]);
-
-function parseSeasonPart(sp) {
-  if (!sp) return { season_num: "", part_num: "" };
-  const sMatch = sp.match(/Season (\d+)/i);
-  const pMatch = sp.match(/Part (\d+)/i);
-  return {
-    season_num: sMatch ? sMatch[1] : "",
-    part_num: pMatch ? pMatch[1] : "",
-  };
-}
 
 function animeToForm(anime, allFranchises, allSeries, defaults) {
   const { season_num, part_num } = parseSeasonPart(anime.season_part);
@@ -1427,6 +1419,14 @@ export default function Modify() {
       exclusiveForm && exclusiveSourceProblem(exclusiveForm);
     if (exclusiveProblem) {
       showToast("warning", exclusiveProblem);
+      return;
+    }
+    // A count below 0, or the editor's own progress above the total the
+    // save leaves - refused by the server with the same words
+    // (lib/progressLimit.js). Other accounts' rows never block a save.
+    const countProblem = formCountProblem(editingType, completenessForm);
+    if (countProblem) {
+      showToast("warning", countProblem);
       return;
     }
     // Every name of the media entry against those of the other media entries
