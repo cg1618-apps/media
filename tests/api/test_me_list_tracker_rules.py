@@ -154,3 +154,114 @@ def test_an_editor_sending_a_status_leaves_the_work_alone(
     assert db_session.get(models.Anime, twelve_episodes.system_id).airing_status == (
         "Currently Airing"
     )
+
+
+# ---------------------------------------------------------------------------
+# Volume progress completes the row too
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ten_volume_manga(db_session, sample_franchise):
+    entry = models.Manga(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        manga_name_en="Volume Rules Manga",
+        serialization_status="連載中",
+        vol_total=10,
+        ch_total=100,
+    )
+    db_session.add(entry)
+    db_session.flush()
+    return entry
+
+
+def _light_novel(db_session, sample_franchise, **totals):
+    entry = models.Book(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        book_name_en="Volume Rules Novel",
+        type="輕小說",
+        serialization_status="連載中",
+        **totals,
+    )
+    db_session.add(entry)
+    db_session.flush()
+    return entry
+
+
+def test_manga_volumes_reaching_the_volume_total_finish_the_row(
+    client, member, ten_volume_manga
+):
+    _put(client, ten_volume_manga, reading_status="Active Reading", vol_fin=9, ch_fin=50)
+    body = _put(client, ten_volume_manga, vol_fin=10)
+    assert body["reading_status"] == "Completed"
+
+
+def test_manga_chapters_reaching_the_chapter_total_still_finish_the_row(
+    client, member, ten_volume_manga
+):
+    _put(client, ten_volume_manga, reading_status="Active Reading", vol_fin=3, ch_fin=99)
+    body = _put(client, ten_volume_manga, ch_fin=100)
+    assert body["reading_status"] == "Completed"
+
+
+def test_manga_volumes_below_the_volume_total_do_not_finish(
+    client, member, ten_volume_manga
+):
+    """Mirror: one volume short leaves the row as it was."""
+    _put(client, ten_volume_manga, reading_status="Active Reading", vol_fin=8)
+    body = _put(client, ten_volume_manga, vol_fin=9)
+    assert body["reading_status"] == "Active Reading"
+
+
+def test_manga_volumes_already_at_the_total_do_not_refinish(
+    client, member, ten_volume_manga
+):
+    """A crossing, not a level: volumes already at the total, chapters moving
+    below theirs, finish nothing."""
+    _put(client, ten_volume_manga, reading_status="Active Reading", vol_fin=10)
+    _put(client, ten_volume_manga, reading_status="Paused")
+    body = _put(client, ten_volume_manga, ch_fin=5)
+    assert body["reading_status"] == "Paused"
+
+
+def test_light_novel_volumes_reaching_the_shown_total_finish_the_row(
+    db_session, client, member, sample_franchise
+):
+    novel = _light_novel(db_session, sample_franchise, vol_total_original=8, vol_total_tw=5)
+    _put(client, novel, reading_status="Active Reading", progress_display="vol_tw", vol_fin=4)
+    body = _put(client, novel, vol_fin=5)
+    assert body["reading_status"] == "Completed"
+
+
+def test_light_novel_volumes_below_the_shown_total_do_not_finish(
+    db_session, client, member, sample_franchise
+):
+    """Mirror: the row shows the original total (8), so reaching the TW total
+    (5) is not the end."""
+    novel = _light_novel(db_session, sample_franchise, vol_total_original=8, vol_total_tw=5)
+    _put(client, novel, reading_status="Active Reading", progress_display="vol_original", vol_fin=4)
+    body = _put(client, novel, vol_fin=5)
+    assert body["reading_status"] == "Active Reading"
+
+
+def test_other_book_types_count_chapters_only(
+    db_session, client, member, sample_franchise
+):
+    """A book that is not volume-only finishes by chapters, never by volumes."""
+    book = models.Book(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        book_name_en="Chapter Rules Book",
+        type="其他",
+        vol_total_original=5,
+        ch_total=40,
+    )
+    db_session.add(book)
+    db_session.flush()
+    _put(client, book, reading_status="Active Reading", progress_display="vol_original", vol_fin=4)
+    body = _put(client, book, vol_fin=5)
+    assert body["reading_status"] == "Active Reading"
+    body = _put(client, book, progress_display="ch", ch_fin=40)
+    assert body["reading_status"] == "Completed"

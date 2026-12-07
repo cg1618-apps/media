@@ -24,7 +24,7 @@ from app.database import get_taipei_now
 from app.models.system import USER_STATUS_ACTIVE
 from app.services.domain.completion import (
     apply_list_completion_timestamp,
-    reached_total,
+    reached_any_total,
 )
 from app.services.domain.count_limits import (
     CountRefused,
@@ -495,8 +495,8 @@ def write_list_payload(
     completed_at when `stamp_status` asks for it, and the type's
     progress_hook_list runs after the payload, never before, because the
     derivation folds the cursor the writer just sent. With
-    `complete_on_total`, a write that carries the progress counter up to its
-    total finishes the row, exactly as Mark completed would; a payload naming
+    `complete_on_total`, a write that carries any of the type's progress
+    counters up to its total finishes the row, exactly as Mark completed would; a payload naming
     a status of its own is left alone - the writer said what the status is.
 
     `stamp_status` is False for the catalogue entry endpoints, which are the
@@ -525,7 +525,7 @@ def write_list_payload(
     media_type = spec.owner_type
     status_field = STATUS_FIELD[media_type]
     counter = spec.progress_counter if complete_on_total else None
-    fin_before = counter(row, entry)[0] if counter else None
+    counts_before = counter(row, entry) if counter else None
     status_before = row.status
     apply_list_payload(row, personal, media_type)
     if stamp_status:
@@ -534,8 +534,7 @@ def write_list_payload(
         spec.progress_hook_list(row, entry)
     check_list_write(media_type, row, entry, set(personal) | set(catalog_keys))
     if counter and status_field not in personal:
-        fin_after, total = counter(row, entry)
-        if reached_total(fin_before, fin_after, total):
+        if reached_any_total(counts_before, counter(row, entry)):
             finish_list_row(row, entry, spec)
             return True
     return False

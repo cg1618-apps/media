@@ -442,16 +442,26 @@ half too. This is the tracker's stepper - pressing `+` on 9 / 10, or typing
 10 - which goes through `PUT /api/me/list` on every page that has one: the
 detail pages, the dashboard, and the seasonal pages.
 
-- **The counter** is the type's `progress_counter` in `app/registry.py`:
-  `ep_fin / ep_total` for anime, TV show, cartoon and hentai,
-  `ch_fin / ch_total` for manga and book, `issue_fin / issue_total` for
-  comic, and the region's own counter for h-comic (`page_fin / page_total` for
-  JP, `ch_fin / ch_total` for KR). Movies, games and h-games have none, so a
-  `PATCH` never finishes them.
-- **It is a crossing, not a level** (`reached_total`): the counter was below
-  the total before the write and is at or above it after. Re-saving a counter
+- **The counters** are the type's `progress_counter` in `app/registry.py`
+  (`app/services/domain/completion.py`), and any one of them reaching its
+  total finishes the row:
+  - anime, TV show, cartoon and hentai: `ep_fin / ep_total`;
+  - manga: `ch_fin / ch_total`, and `vol_fin / vol_total` (`manga_counter`);
+  - book: a volume-only type (輕小說, 小說) counts `vol_fin` against the
+    volume total its row shows - `vol_total_tw` on a VOL TW display,
+    `vol_total_original` on VOL JP / KR; every other book counts
+    `ch_fin / ch_total` (`book_counter`);
+  - comic: `issue_fin / issue_total`;
+  - h-comic: the region's own counter (`page_fin / page_total` for JP,
+    `ch_fin / ch_total` for KR), none without a region.
+
+  Movies, games and h-games have none, so a save never finishes them by count.
+- **It is a crossing, not a level** (`reached_total`): a counter was below
+  its total before the write and is at or above it after. Re-saving a counter
   that already sat at its total - a rewatch left at 10 / 10 - changes nothing,
-  and neither does an unknown total.
+  and neither does an unknown total. With two counters each is compared with
+  itself: a manga whose volumes already sit at the volume total is finished by
+  its chapters crossing theirs, not by the volumes.
 - **A status in the same payload wins.** The Modify form sends the status it
   shows, so a form save that reaches the total while saying `Dropped` stays
   `Dropped`.
