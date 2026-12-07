@@ -347,6 +347,41 @@ def identity_visible(db: Session, viewer, identity_id) -> bool:
     return shared_record_visible(db, viewer, models.Character, character_id)
 
 
+# The view gate an entity answers to, as its own page does: one per entity
+# kind (the keys of media_resolver.ENTITY_TABLES), an identity reading as its
+# character.
+ENTITY_VIEW_KEY: dict[str, str] = {
+    "studio": "studio",
+    "publisher": "publisher",
+    "person": "person",
+    "character": "character",
+    "identity": "character",
+}
+
+
+def entity_visible(db: Session, viewer, entity_type: str, entity_id) -> bool:
+    """
+    Whether one entity (studio, publisher, person, character, identity) may
+    be seen, as its own page answers: it exists, the viewer holds its view
+    gate, and the record is visible. An entity that does not exist is not.
+
+    An identity is not a shared record of its own - it has no connections for
+    shared_record_visible to read - so it is seen exactly when its character
+    is (identity_visible), as its own page and its photo are.
+    """
+    from app.services.rbac.permissions import view_perm
+    from app.utils.media_resolver import ENTITY_TABLES
+
+    ref = ENTITY_TABLES[entity_type]
+    if db.get(ref.model, entity_id) is None:
+        return False
+    if viewer is not None and not viewer.has(view_perm(ENTITY_VIEW_KEY[entity_type])):
+        return False
+    if entity_type == "identity":
+        return identity_visible(db, viewer, entity_id)
+    return shared_record_visible(db, viewer, ref.model, entity_id)
+
+
 def require_visible_shared(
     db: Session, viewer, model, record_id, detail: str
 ) -> None:

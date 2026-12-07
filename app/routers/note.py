@@ -68,12 +68,10 @@ from app.services.rbac.gated_types import unseeable_gated_types
 from app.services.rbac.permissions import (
     PERM_MANAGE_CATALOG,
     PERM_SELF_PERSONAL_NOTES,
-    view_perm,
 )
 from app.services.rbac.resolver import Viewer, get_viewer, require_permission
 from app.services.rbac.shared_visibility import (
-    identity_visible,
-    shared_record_visible,
+    entity_visible,
 )
 from app.utils.media_resolver import (
     ENTITY_TABLES,
@@ -142,35 +140,6 @@ def _owner_columns(owner_type: str, owner_id) -> dict:
     return {"media_id": owner_id}
 
 
-# The view gate an entity answers to, as its own page does: one per entity
-# kind, an identity reading as its character.
-_ENTITY_VIEW = {
-    "studio": "studio",
-    "publisher": "publisher",
-    "person": "person",
-    "character": "character",
-    "identity": "character",
-}
-
-
-def _entity_visible(db: Session, viewer: Viewer, owner_type: str, owner_id) -> bool:
-    """
-    An entity owner's visibility: it exists, its view gate, and its labels.
-
-    An identity is not a shared record of its own - it has no connections for
-    shared_record_visible to read - so it is seen exactly when its character
-    is (identity_visible), as its own page and its photo are.
-    """
-    ref = ENTITY_TABLES[owner_type]
-    if db.get(ref.model, owner_id) is None:
-        return False
-    if viewer is not None and not viewer.has(view_perm(_ENTITY_VIEW[owner_type])):
-        return False
-    if owner_type == "identity":
-        return identity_visible(db, viewer, owner_id)
-    return shared_record_visible(db, viewer, ref.model, owner_id)
-
-
 def _entity_type_of(db: Session, owner_id) -> Optional[str]:
     """Which entity `owner_id` is, read from the tables rather than a claim."""
     for owner_type, ref in ENTITY_TABLES.items():
@@ -213,7 +182,7 @@ def _require_visible_owner(
     if claimed_type in ENTITY_TABLES and entity_type != claimed_type:
         raise HTTPException(status_code=404, detail=detail)
     if entity_type is not None:
-        if not _entity_visible(db, viewer, entity_type, owner_id):
+        if not entity_visible(db, viewer, entity_type, owner_id):
             raise HTTPException(status_code=404, detail=detail)
         return
     require_visible_owner(db, viewer, owner_id, detail)
@@ -628,7 +597,7 @@ def list_notes(
     if owner_type in MEDIA_TABLES:
         visible = entry_visible(db, viewer, owner_type, owner_id)
     elif owner_type in ENTITY_TABLES:
-        visible = _entity_visible(db, viewer, owner_type, owner_id)
+        visible = entity_visible(db, viewer, owner_type, owner_id)
     else:
         visible = tier_visible(db, viewer, owner_id)
     if not visible:

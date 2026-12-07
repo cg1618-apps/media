@@ -1,6 +1,6 @@
 # Requests and reports
 
-Last verified: 2026-11-14
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -62,9 +62,15 @@ Owner: `app/services/domain/requests.py`. The business-rules summary is
 - **`super` is never limited.** `effective_request_limit` answers none for the
   super role whatever is stored, and `/users` refuses a non-null limit on a
   super account with **422** (`UNLIMITED_ROLES`, `limit_is_fixed`).
-- **A target must exist, not be visible.** An unknown `target_type`, a
-  `target_id` naming no row, or half a pair is **422**. The filer's access mode
-  is not consulted: requesting something your mode hides is allowed.
+- **A target must be visible to the filer.** An unknown `target_type` or half
+  a pair is **422**. A `target_id` naming no row, or a target the filer cannot
+  see, is **404** "`<type>` not found." - one answer for both, so filing tells
+  nothing about a hidden record, and its name is never copied into
+  `target_label`. Visibility is asked as the target's own page asks it: an
+  entry by `entry_visible`, a collection, franchise or series by its tier's
+  check, a person, studio, publisher, character or identity by its view key
+  and the shared-record rule (`entity_visible`). The target is checked before
+  the open-request limit, so a hidden target is a 404 even at the limit.
 
 ### Editing your own
 

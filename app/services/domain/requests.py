@@ -18,8 +18,10 @@ The rules, each in one place below:
   404: writes follow reads.
 - **Handling** sets the status. Closing records who and when; reopening
   clears both and re-enables the author's editing.
-- **A target** must exist (422), but its visibility is not checked:
-  requesting something the filer's mode hides is allowed.
+- **A target** names a known type with both halves given (422 otherwise),
+  and must be visible to the filer: a hidden target is a 404, in the same
+  words a missing one gets, and its name is never copied. Checked before
+  the limit.
 
 Every write logs one line with the id, the kind and the actor - for a
 deletion, that line is the only record left.
@@ -34,14 +36,23 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_taipei_now
+from app.services.rbac.enforcement import (
+    collection_visible,
+    entry_visible,
+    franchise_visible,
+    series_visible,
+)
 from app.services.rbac.permissions import (
     SHARED_ROLE_NAME,
     SUPER_ROLE_NAME,
     USER_ROLE_NAME,
 )
 from app.services.rbac.resolver import Viewer
+from app.services.rbac.shared_visibility import entity_visible
 from app.utils.constants import REQUEST_STATUS_OPEN
 from app.utils.media_resolver import (
+    ENTITY_TABLES,
+    MEDIA_TABLES,
     REQUEST_TARGET_TABLES,
     entry_ref_for,
     resolve_entries,
@@ -190,11 +201,39 @@ def _get_or_404(db: Session, request_id: UUID) -> models.UserRequest:
 # ---------------------------------------------------------------------------
 
 
-def _target_label_or_422(
-    db: Session, target_type: Optional[str], target_id: Optional[UUID]
+# A grouping tier's visibility check, by target type.
+_TIER_VISIBLE = {
+    "collection": collection_visible,
+    "franchise": franchise_visible,
+    "series": series_visible,
+}
+
+
+def _target_visible(db: Session, viewer: Viewer, target_type: str, target_id) -> bool:
+    """Whether the filer can see the target, as its own page answers: an
+    entry by entry_visible, a group by its tier's check, an entity by its
+    view key and the shared-record rule."""
+    if target_type in MEDIA_TABLES:
+        return entry_visible(db, viewer, target_type, target_id)
+    if target_type in _TIER_VISIBLE:
+        return _TIER_VISIBLE[target_type](db, viewer, target_id)
+    if target_type in ENTITY_TABLES:
+        return entity_visible(db, viewer, target_type, target_id)
+    return False
+
+
+def _target_label_or_404(
+    db: Session,
+    viewer: Viewer,
+    target_type: Optional[str],
+    target_id: Optional[UUID],
 ) -> Optional[str]:
-    """The target's name now, for target_label. Existence only - not
-    visibility."""
+    """
+    The target's name now, for target_label. 422 for a half-given target or
+    an unknown type; 404 for one that does not exist or that the filer cannot
+    see - one answer for both, so filing reveals nothing about a hidden
+    record, and its name is never copied.
+    """
     if target_type is None and target_id is None:
         return None
     if target_type is None or target_id is None:
@@ -208,10 +247,8 @@ def _target_label_or_422(
             status_code=422, detail=f"Unknown target type: {target_type}."
         )
     row = db.get(table.model, target_id)
-    if row is None:
-        raise HTTPException(
-            status_code=422, detail=f"No {table.label} with id {target_id}."
-        )
+    if row is None or not _target_visible(db, viewer, target_type, target_id):
+        raise HTTPException(status_code=404, detail=f"{table.label} not found.")
     return row.display_name
 
 
@@ -224,6 +261,8 @@ def file_request(
         # session whose account vanished mid-request.
         raise HTTPException(status_code=401, detail="Not signed in.")
 
+    # The target first: a hidden one is a 404 whatever the author's count.
+    label = _target_label_or_404(db, viewer, payload.target_type, payload.target_id)
     limit = effective_request_limit(author)
     if limit is not None:
         held = (
@@ -243,7 +282,6 @@ def file_request(
                 ),
             )
 
-    label = _target_label_or_422(db, payload.target_type, payload.target_id)
     row = models.UserRequest(
         author_id=author.id,
         kind=payload.kind,

@@ -1329,7 +1329,7 @@ type's nav row, routes, tabs and pickers out rather than render them empty.
 | own ratings (`/api/me/ratings/{owner_type}/{owner_id}`, `/api/me/book-units/{unit_id}`) | `routers/me_ratings.py`, behind `self.list` on the router **and** the owner's own read check (`franchise_visible`, `series_visible`, the kind's view key (`view.studio`, `view.publisher`, `view.person`, `view.character`) plus `shared_record_visible` for an entity, `entry_visible` on the unit's book). Writes follow reads: 404 with the owner's not-found message |
 | own favourites (`PUT /api/me/favorites/{kind}/{id}`) | `routers/me_favorites.py`, behind the `favourites` **and** `quotes_memes` features on the router **and** the item's own read check (`entry_visible` on a quote's entry, `drop_hidden_rows` on a meme's owner): 404 "Quote not found." / "Meme not found." for a hidden or missing one. Read back as each quote's and meme's `is_favorite` (`user_favorite.attach_favorites`) |
 | account settings (`/api/account/settings`) | `routers/account.py` - a read of the caller's own username and role; no path takes a user id, and there is no write |
-| requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. **No object check**: a target must exist, not be visible - see [Accepted residuals](#accepted-residuals) |
+| requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. Filing checks the target is visible to the filer (404 as missing, `requests._target_visible`); the inbox serves every target unfiltered - see [Accepted residuals](#accepted-residuals) |
 | 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. **No object check**, as on the inbox: an owner must exist, not be visible, and the page names every marked owner - see [Accepted residuals](#accepted-residuals) |
 | `data_control` / `system` GETs | behind `require_manage_pipelines` |
 | Pull's six authorization tabs (`Users`, `Content Label`, `Media Content Label`, `Franchise Content Label`, `Collection Content Label`, `Series Content Label`) | `routers/data_control.py` passes `may_restore_authz=viewer.has(PERM_ADMIN_AUTHZ)` into `pull.py`. Without it each returns `status: "skipped"` and is named in `unresolved_refs`, so the rest of the restore still lands and the gap is visible. Stops a `manage.pipelines` holder promoting themselves by typing `admin` into the sheet's Users tab. **Backup is not gated** - it writes local -> sheet and cannot change this database |
@@ -1450,13 +1450,12 @@ is a **422**, checked before anything is deleted - see
   served by `routers/covers.py`, which asks the same gates the API does before
   opening the file.
 - Franchise/series hubs may render empty rather than 404 when all children are hidden.
-- **A request names its target whatever anyone's mode.** Filing checks that
-  the target exists, not that the filer may see it, and the inbox serves every
-  request's target name and link to its handler unfiltered. So a filer can
-  report an entry their mode hides, and a `super` sitting in a narrow mode
-  sees the name of a hidden entry somebody reported. Both readers already hold
-  the id or the inbox, and the link still 404s for a session that may not see
-  it.
+- **The inbox names every request's target whatever the handler's mode.**
+  Filing refuses a target the filer cannot see, but the inbox serves every
+  request's target name and link to its handler unfiltered, so a `super`
+  sitting in a narrow mode sees the name of a hidden entry somebody reported
+  from a wider one. The handler already holds the inbox, and the link still
+  404s for a session that may not see it.
 - **The Needs Work page names every marked owner whatever the reader's
   mode**, for the same reason and to the same two readers. Its readers are
   `manage.requests` holders - `super` and the admin - and the admin account
