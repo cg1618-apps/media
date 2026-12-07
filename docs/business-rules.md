@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -1790,7 +1790,10 @@ The four MAL autofills (anime and anime movie `studio`; manga and book
 **only into a role the entry has no credits for** (`fill_mal_credits`). A
 match is reused; no match creates the row — a studio under its MAL name in
 `name_en`, a person under the western-order name in the column
-`name_slot_for` picks — carrying MAL's `mal_id` and `mal_link`. A reused or
+`name_slot_for` picks (a CJK book author in `name_cn`, unless the book is a
+`輕小說`, which puts it in `name_jp`; see
+[credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy))
+— carrying MAL's `mal_id` and `mal_link`. A reused or
 created person is given the role on the media type, as `resolve_person` does.
 A role that already has credits keeps them exactly; a credited row whose name
 matches a MAL studio or author is only given MAL's id.

@@ -44,9 +44,9 @@ def loose_name_key(raw: str) -> str:
 # out even for a mostly Latin string like "Studio五組".
 _CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿豈-﫿]")
 
-# Book types whose authors this collection records in Japanese rather than in
-# Chinese-rendered kanji. Values are app/models/book.py's `type` column.
-_JP_BOOK_TYPES = frozenset({"輕小說", "網路小說"})
+# The one book type whose authors this collection records in Japanese rather
+# than in Chinese-rendered kanji. Values are app/models/book.py's `type` column.
+_JP_BOOK_TYPE = "輕小說"
 
 # (role, scope) pairs whose CJK names this collection records in
 # Chinese-rendered kanji.
@@ -70,19 +70,15 @@ def name_slot_for(
     """
     Which of person's name columns a name belongs in: "en", "cn" or "jp".
 
-    Anime staff and translated literary novelists are recorded in this
-    collection as Chinese-rendered kanji; manga, comic and light-novel creators
-    are recorded in Japanese. Latin names are English. Measured on the live data
-    2026-09-04: 218 Latin, 167 in the cn bucket, 169 in the jp bucket.
+    Anime staff and book authors are recorded in this collection as
+    Chinese-rendered kanji; manga, comic and light-novel creators are recorded
+    in Japanese. Latin names are English.
 
-    The rule is shared by the reshape migration and by resolve_person so that a
-    name cannot land in one column during the migration and another the next
-    day - the migration is not the only writer of a new person.
-
-    `book_type` is only knowable where a join to `book` exists: the migration
-    passes it, resolve_person cannot and passes None. None therefore means
-    "assume light novel", which is the majority of this collection's books
-    (55 輕小說/網路小說 against 43 that are not).
+    `book_type` is the type of the book being saved, for a book author: a
+    輕小說's author is recorded in Japanese, every other book's - a 網路小說,
+    and a book whose type is not known (None) included - in Chinese. The
+    illustrator is not affected. The rule places a NEW person only; a person
+    already stored keeps the column it was given.
 
     Never returns "alt". That slot means "a name that is none of these three",
     which only a human can assert; a writer guessing its way in would make the
@@ -93,7 +89,7 @@ def name_slot_for(
     if (role, scope) in _CN_ROLE_SCOPES:
         return "cn"
     if role == "author" and scope == "book":
-        return "jp" if book_type is None or book_type in _JP_BOOK_TYPES else "cn"
+        return "jp" if book_type == _JP_BOOK_TYPE else "cn"
     return "jp"
 
 

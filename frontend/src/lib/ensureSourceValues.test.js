@@ -102,6 +102,18 @@ describe("buildCreateRequest", () => {
     });
   });
 
+  it("sends a book author's book type, so the server places the name by it", () => {
+    const [, init] = buildCreateRequest(
+      { kind: "person", role: "author", scope: "book", bookType: "輕小說" },
+      "鴨志田一",
+    );
+    expect(JSON.parse(init.body)).toEqual({
+      name: "鴨志田一",
+      roles: [{ role: "author", scope: "book" }],
+      book_type: "輕小說",
+    });
+  });
+
   it("carries a non-anime scope through unchanged", () => {
     const [, init] = buildCreateRequest(
       { kind: "person", role: "illustrator", scope: "comic" },

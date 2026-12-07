@@ -429,3 +429,23 @@ def test_the_response_carries_every_role_the_person_holds(owner_client):
         ("director", "movie"),
         ("producer", "anime"),
     }
+
+
+def test_a_new_book_author_lands_by_the_book_type_sent(owner_client):
+    """The Book form creates a typed author before the book is saved, so it
+    sends the book type it is saving: a 輕小說 author in JP, any other in CN."""
+    author = [{"role": "author", "scope": "book"}]
+    light = owner_client.post(
+        "/api/person/",
+        json={"name": "鴨志田一", "roles": author, "book_type": "輕小說"},
+    ).json()
+    web = owner_client.post(
+        "/api/person/",
+        json={"name": "天蠶土豆", "roles": author, "book_type": "網路小說"},
+    ).json()
+    unknown = owner_client.post(
+        "/api/person/", json={"name": "金庸", "roles": author}
+    ).json()
+    assert (light["name_jp"], light["name_cn"]) == ("鴨志田一", None)
+    assert (web["name_cn"], web["name_jp"]) == ("天蠶土豆", None)
+    assert (unknown["name_cn"], unknown["name_jp"]) == ("金庸", None)

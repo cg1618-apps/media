@@ -166,6 +166,10 @@ class PersonCreate(PersonWrite):
     # are given; on an existing person found by name, these are added to
     # the ones they already have.
     studio_ids: List[UUID] = []
+    # The type of the book whose form typed `name`, when the person is a book
+    # author: it decides the column a CJK name lands in (name_slot_for).
+    # Stored nowhere.
+    book_type: Optional[str] = None
 
     @model_validator(mode="after")
     def _named_somehow(self):

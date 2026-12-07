@@ -748,7 +748,9 @@ def create_person(
     unslotted `name` (every other writer); see schemas.PersonCreate. An
     unslotted name is placed by name_slot_for, using the first requested role
     for context, so the column it lands in matches what resolve_person would
-    have chosen for the same name.
+    have chosen for the same name. `book_type` is the type of the book whose
+    form typed the name, so a new book author lands where resolve_person would
+    put it for that book.
 
     Metadata on an existing person is left untouched - use PUT to edit it.
     A photo_fallback_entry_id is a 422: a new person is linked to nothing,
@@ -764,7 +766,9 @@ def create_person(
             status_code=422,
             detail="photo_fallback_entry_id must name an entry this person is linked to.",
         )
-    data = without_unset_rating(payload.model_dump(exclude={"roles", "name", "studio_ids"}))
+    data = without_unset_rating(
+        payload.model_dump(exclude={"roles", "name", "studio_ids", "book_type"})
+    )
     # name_alt is a comma-separated list, so its first name is looked up,
     # never the whole value.
     lookup = payload.name or next(
@@ -779,6 +783,7 @@ def create_person(
                 payload.name.strip(),
                 role=first.role if first else "",
                 scope=(first.scope or "") if first else "",
+                book_type=payload.book_type,
             )
             data[f"name_{slot}"] = payload.name.strip()
         person = models.Person(**data)

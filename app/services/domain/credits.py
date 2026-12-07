@@ -133,10 +133,19 @@ def find_publisher(db: Session, name: str):
     return _find_by_name(db, models.Publisher, name)
 
 
-def _new_person(db: Session, name: str, *, role: str, scope: Optional[str], **columns):
-    """A new person under `name`, in the column name_slot_for picks."""
+def _new_person(
+    db: Session,
+    name: str,
+    *,
+    role: str,
+    scope: Optional[str],
+    book_type: Optional[str] = None,
+    **columns,
+):
+    """A new person under `name`, in the column name_slot_for picks.
+    `book_type` is the type of the book being credited, for a book author."""
     stripped = name.strip()
-    slot = name_slot_for(stripped, role=role, scope=scope or "")
+    slot = name_slot_for(stripped, role=role, scope=scope or "", book_type=book_type)
     person = models.Person(**{f"name_{slot}": stripped}, **columns)
     db.add(person)
     db.flush()
@@ -151,12 +160,18 @@ def _ensure_person_role(
 
 
 def resolve_person(
-    db: Session, name: str, *, role: str, scope: Optional[str] = None
+    db: Session,
+    name: str,
+    *,
+    role: str,
+    scope: Optional[str] = None,
+    book_type: Optional[str] = None,
 ) -> models.Person:
-    """Find or create the person, and make sure they hold the given role."""
+    """Find or create the person, and make sure they hold the given role.
+    `book_type` places a new book author's name (name_slot_for)."""
     person = _find_by_name(db, models.Person, name)
     if person is None:
-        person = _new_person(db, name, role=role, scope=scope)
+        person = _new_person(db, name, role=role, scope=scope, book_type=book_type)
     _ensure_person_role(db, person, role, scope)
     return person
 
@@ -281,13 +296,15 @@ def resolve_person_for_mal(
     *,
     role: str,
     scope: Optional[str],
+    book_type: Optional[str] = None,
 ) -> Optional[models.Person]:
     """
     Find or create the person a MAL people record names (`name` as MAL
     writes it), and make sure they hold the role on this scope - as
     resolve_person does. A new one is created under the western-order name,
-    in the column name_slot_for picks, with MAL's id and link; a name-matched
-    one is linked. None, with a warning, when a name is ambiguous.
+    in the column name_slot_for picks (`book_type` for a book author), with
+    MAL's id and link; a name-matched one is linked. None, with a warning,
+    when a name is ambiguous.
     """
     try:
         person = find_person_for_mal(db, mal_id, name)
@@ -297,7 +314,7 @@ def resolve_person_for_mal(
     if person is None:
         person = _new_person(
             db, _mal_person_names(name)[0], role=role, scope=scope,
-            mal_id=mal_id, mal_link=mal_link,
+            book_type=book_type, mal_id=mal_id, mal_link=mal_link,
         )
     else:
         _link_mal(db, person, mal_id, mal_link)
@@ -388,6 +405,18 @@ _TARGET_COLUMNS = {
 }
 
 
+def book_type_of(db: Session, media_type: str, media_id: UUID) -> Optional[str]:
+    """
+    The stored type of the book `media_id` names, for placing a new author's
+    name (name_slot_for); None for any other media type. Every credit writer
+    runs after the book itself is saved, so this is the type being saved.
+    """
+    if media_type != "book":
+        return None
+    book = db.get(models.Book, media_id)
+    return book.type if book is not None else None
+
+
 def replace_credits(
     db: Session,
     media_type: str,
@@ -413,14 +442,17 @@ def replace_credits(
     `names` is not a removal (replace_credit_targets).
     """
     spec = CREDIT_ROLES[role]
+    book_type = book_type_of(db, media_type, media_id) if spec.target == "person" else None
 
     targets = []
     for name in names:
         if spec.target == "person":
-            # The scope is the media type - nothing left to derive. Before the
-            # collapse, director alone was scoped, anime/non_anime, by
-            # director_scope_for().
-            targets.append(resolve_person(db, name, role=role, scope=media_type))
+            # The scope is the media type - nothing left to derive.
+            targets.append(
+                resolve_person(
+                    db, name, role=role, scope=media_type, book_type=book_type
+                )
+            )
         elif spec.target == "publisher":
             # Same rule, same reason: a publisher is offered where it is used.
             targets.append(resolve_publisher(db, name, scope=media_type))
@@ -611,6 +643,7 @@ def fill_mal_credits(
     existing = _credited_entities(db, media_id, role)
 
     if not existing:
+        book_type = book_type_of(db, media_type, media_id)
         resolved = {}
         for item in items:
             if target == "studio":
@@ -618,7 +651,7 @@ def fill_mal_credits(
             else:
                 row = resolve_person_for_mal(
                     db, item.get("mal_id"), item.get("name_mal") or item["name"],
-                    item.get("url"), role=role, scope=media_type,
+                    item.get("url"), role=role, scope=media_type, book_type=book_type,
                 )
             if row is not None:
                 resolved.setdefault(row.system_id, row)
@@ -668,6 +701,7 @@ def fill_credits_by_name(
     an ambiguous name outright.
     """
     target = CREDIT_ROLES[role].target
+    book_type = book_type_of(db, media_type, media_id) if target == "person" else None
     result = NameCredits()
     resolved = {}
     for name in names:
@@ -678,7 +712,9 @@ def fill_credits_by_name(
                 person = _find_by_name(db, models.Person, name)
                 if person is not None and not _holds_role(person, role):
                     result.given_role.append(name)
-                row = resolve_person(db, name, role=role, scope=media_type)
+                row = resolve_person(
+                    db, name, role=role, scope=media_type, book_type=book_type
+                )
             elif target == "publisher":
                 row = resolve_publisher(db, name, scope=media_type)
             else:

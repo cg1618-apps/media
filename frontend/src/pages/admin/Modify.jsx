@@ -1996,7 +1996,12 @@ export default function Modify() {
     // Auto-create missing entities for author, illustrator and the publisher
     await ensureSourceValues([
       {
-        source: { kind: "person", role: "author", scope: "book" },
+        source: {
+          kind: "person",
+          role: "author",
+          scope: "book",
+          bookType: cnvf.type || null,
+        },
         values: splitTags(cnvf.author),
       },
       {

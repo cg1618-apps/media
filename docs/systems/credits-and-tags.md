@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-02
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -266,8 +266,16 @@ and the sheets share one vocabulary.
 
 `name_slot_for(name, role=, scope=, book_type=None)` decides **which** of a
 person's four name columns an automatically created name lands in: `"en"` for a
-name with no CJK, `"cn"` for anime staff and Chinese-rendered literary
-novelists, `"jp"` otherwise. It never returns `"alt"` — that slot means "a name
+name with no CJK; `"cn"` for anime director (Anime and Anime Movie), producer
+and composer; for a book author, `"jp"` when the book being saved is a
+`輕小說` and `"cn"` for every other type — `網路小說` and an unknown type
+included; `"jp"` for everyone else, the book illustrator included. It places a
+new person only: a person already stored keeps the column it was given. The
+book type reaches it from every writer that creates an author:
+`replace_credits`, `fill_credits_by_name` and `fill_mal_credits` read the
+book's stored `type` (`book_type_of` — each runs after the book is saved), and
+`POST /api/person/` takes it as `book_type` from the Book form, which creates a
+typed author before the book itself is saved. It never returns `"alt"` — that slot means "a name
 that is none of these three", which only a human can assert. The rule lives in
 one place because the reshape migration is not its only caller: `resolve_person`
 mints a person whenever Fill/Pull, the Sheets restore or a typed dropdown value
@@ -292,7 +300,7 @@ Sheets restore — so a Tenrai name and a hand-typed name land on the same row.
 | Function | What it does |
 |---|---|
 | `find_person` / `find_studio` / `find_publisher` | Linear scan matching `normalize_name` against any of the model's `_name_fields` — all four names, for a person as for a studio or a publisher; returns the row or None, and raises `AmbiguousNameError` when several rows match. Python-side because the fold is not expressible in portable SQL and the tables are small. |
-| `resolve_person(db, name, role=, scope=)` | Find-or-create, then ensure the `(role, scope)` `person_role` row exists. A newly created person's name goes into the column `name_slot_for` picks, not a fixed one. |
+| `resolve_person(db, name, role=, scope=, book_type=None)` | Find-or-create, then ensure the `(role, scope)` `person_role` row exists. A newly created person's name goes into the column `name_slot_for` picks, not a fixed one; `book_type` is the credited book's type, for an author. |
 | `resolve_studio(db, name)` | Find-or-create. |
 | `resolve_publisher(db, name, *, scope=None)` | Find-or-create, under `name_en` when new, and — when a scope is given — make sure the publisher holds a `publisher_scope` row for that media type. Additive, never subtractive, exactly like `resolve_person`: crediting a publisher on a manga can only widen where it is offered. Safe precisely because zero scope rows means "offered nowhere". `replace_credits` dispatches to it by name rather than through `_RESOLVERS`, since it takes a scope and `resolve_studio` does not. |
 | `resolve_option(db, category, value, scope=None)` | Find-or-create the `system_option`; adds a scope row only when `scope` is passed explicitly (backfill seeding, admin edits) — never derived from the caller's media type. |
@@ -330,7 +338,7 @@ All.
 | `GET /api/person/role-scopes` | `view.person` | `{role: [legal media types]}`, derived from the same `CreditRole.media_types` that validates writes, so the admin form and the validator cannot drift. Declared before `/{system_id}`. |
 | `GET /api/person/{id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)` with the derived label, filtered through the same `filter_visible_pairs` as `credit_count`. 404 when the person is hidden — every connection hidden, or rated above the viewer's access mode, see [authorization.md](../authorization.md#shared-records); a visible person's credits on label-hidden entries are omitted, group and all. |
 | `GET /api/person/{id}` | `view.person` | 404 if absent or hidden. |
-| `POST /api/person/` | admin | **Find-or-create** on normalized name (matches `resolve_person`), then adds any missing roles; metadata of an existing person is untouched. Find-or-create because `ensureSourceValues.js` POSTs whenever a typed name is absent from a *role-filtered* list. The body carries either the four labelled name columns (the admin form) or one unslotted `name` (every other writer), which the endpoint places through `name_slot_for` — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. |
+| `POST /api/person/` | admin | **Find-or-create** on normalized name (matches `resolve_person`), then adds any missing roles; metadata of an existing person is untouched. Find-or-create because `ensureSourceValues.js` POSTs whenever a typed name is absent from a *role-filtered* list. The body carries either the four labelled name columns (the admin form) or one unslotted `name` (every other writer), which the endpoint places through `name_slot_for` — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. The Book form adds `book_type`, the type of the book it is saving, when it creates an author. |
 | `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` on its create branch, and `POST /{id}/autofill` (the detail page's Autofill & update, the Modify tab's Save & Replace), fill the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
 | `PATCH /api/person/{id}` | admin | Partial update of the person's own columns (not roles), for the detail page's inline edits; the viewer's rating goes through `PUT /api/me/ratings/person/{id}`. The `PUT` rules - vocabularies, at least one name, the fallback check - are checked first; server columns are a 422. A `mal_link` or `imdb_link` re-derives its id; no MAL or TMDB fetch. |
 | `DELETE /api/person/{id}?credits=N` | admin | Credits and voice rows cascade away — wrong fix for a duplicate; the castings those voices sat on stay (Decision H). `credits` is **required** and is the count the confirmation dialog showed — `media_credit` rows plus `character_casting_voice` rows; a mismatch is a 409, because an admin who agreed to destroy three credits did not agree to destroy the five that exist now. |

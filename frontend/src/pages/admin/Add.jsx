@@ -1721,7 +1721,12 @@ export default function Add() {
     // Auto-create missing entities for author, illustrator and the publisher
     await ensureSourceValues([
       {
-        source: { kind: "person", role: "author", scope: "book" },
+        source: {
+          kind: "person",
+          role: "author",
+          scope: "book",
+          bookType: nvf.type || null,
+        },
         values: splitTags(nvf.author),
       },
       {

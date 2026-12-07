@@ -105,6 +105,9 @@ export function buildCreateRequest(source, value) {
           // a 422. The fallback was the right shape when a role could be
           // offered everywhere; there is no such state any more.
           roles: [{ role: source.role, scope: source.scope }],
+          // A book author's column also follows the type of the book being
+          // saved (name_slot_for), so the Book form sends it along.
+          ...(source.bookType ? { book_type: source.bookType } : {}),
         }),
         credentials: "include",
       },
