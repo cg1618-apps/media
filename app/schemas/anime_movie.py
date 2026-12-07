@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import AnimeMovieLinkFields
@@ -53,7 +54,7 @@ class AnimeMovieBase(BaseModel):
     to_rewatch: Optional[bool] = None
     cover_image_file: Optional[str] = None
     cover_image_focus: ImageFocus = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     _validate_release_dates = release_date_validator("release_date_jp", "release_date_tw")
 

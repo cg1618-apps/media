@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import MangaLinkFields
@@ -57,7 +58,7 @@ class MangaBase(BaseModel):
     to_reread: Optional[bool] = None
     cover_image_file: Optional[str] = None
     cover_image_focus: ImageFocus = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     _validate_release_dates = release_date_validator(
         "release_date", "end_date", "next_vol_release_date_jp", "next_vol_release_date_tw"

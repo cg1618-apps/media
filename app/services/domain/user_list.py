@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.database import get_taipei_now
 from app.models.system import USER_STATUS_ACTIVE
+from app.schemas.completed_at_field import resolve_completed_at
 from app.services.domain.completion import (
     apply_list_completion_timestamp,
     reached_any_total,
@@ -562,6 +563,9 @@ def apply_list_payload(row, personal: dict, media_type: str) -> None:
         elif key == "is_pinged":
             # NOT NULL: a null from an untyped payload reads as unpinned.
             row.is_pinged = bool(value)
+        elif key == "completed_at":
+            # A date alone keeps the stored time on the stored day.
+            row.completed_at = resolve_completed_at(row.completed_at, value)
         else:
             setattr(row, key, value)
     if "time_fin" in LIST_FIELDS[media_type]:

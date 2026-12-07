@@ -433,6 +433,26 @@ and `PUT /api/me/list` does not. A finish by count is still a finish and
 stamps on every route that runs it, but the form always sends its status, so
 it never runs from a form save (see "A status in the same payload wins").
 
+### A completed date sent by hand
+
+A write may also carry `completed_at` itself - `PUT /api/me/list` and every
+media entry `POST`, `PUT` and `PATCH`. It takes two forms and nothing else
+(`app/schemas/completed_at_field.py`):
+
+- a date, `YYYY-MM-DD`;
+- an ISO date-time, `YYYY-MM-DDTHH:MM`, with optional `:SS` and a fraction
+  of a second - the form the API serves it in.
+
+A unix number, another separator (`2026/01/02`, a space before the time), a
+time zone suffix or a day off the calendar is **422** `"completed_at: ... is
+not a date. Use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS]."`; a blank clears it.
+
+The time of day is kept: the completion page orders the finishes of one day by
+it. A date alone carries no time, so it keeps the stored time when it names the
+day already stored - a form that shows only the date saves back without
+reordering that day - and is stored at 00:00 otherwise
+(`resolve_completed_at`, run by `apply_list_payload`).
+
 ### Reaching the total completes
 
 A write that carries the acting user's progress counter **up to** its total

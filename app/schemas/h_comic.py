@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HComicLinkFields
@@ -58,7 +59,7 @@ class HComicBase(BaseModel):
     page_fin: Optional[float] = 0
     ch_fin: Optional[float] = 0
     usefulness: Optional[str] = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     read_next: Optional[bool] = None
     to_reread: Optional[bool] = None
