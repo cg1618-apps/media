@@ -18,6 +18,7 @@ from app.services.fetch_report import collecting
 from app.services.integrations.igdb import RecordNotFound
 from app.utils.game_vocabulary import seed_game_vocabulary
 
+
 def company(name, igdb_id=None, url=None):
     return {"igdb_id": igdb_id, "name": name, "url": url}
 
