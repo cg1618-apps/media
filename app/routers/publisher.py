@@ -2,9 +2,9 @@
 routers/publisher.py
 CRUD for publishers and distributors credited on media entries, plus merge.
 
-Mirrors app/routers/studio.py endpoint for endpoint, minus the MAL derivation
-and autofill: MAL has no record of a games publisher or a Taiwanese
-distributor, so there is nothing to enrich a publisher from.
+Mirrors app/routers/studio.py endpoint for endpoint, with IGDB as the one
+source: MAL has no record of a games publisher or a Taiwanese distributor.
+No save fetches; POST /{id}/autofill fills from IGDB.
 
 Deleting a publisher cascades its credits away (see MediaCredit.publisher_id
 ondelete="CASCADE") - merge is the fix for a duplicate, repointing every
@@ -23,16 +23,23 @@ from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch
 from app.routers._patching import apply_column_patch
 from app.schemas.release_date_field import coerce_release_date
+from app.services.domain.autofill import autofill_publisher_from_igdb
+from app.services.domain.checking import has_igdb_source
 from app.services.domain.credit_cards import company_credit_groups
 from app.services.domain.credits import (
     CreditSummary,
     credit_summaries,
     find_publisher,
 )
+from app.services.domain.derivation import (
+    apply_extract_igdb_id_company,
+    keep_igdb_id_across_write,
+)
 from app.services.domain.image_release import release_owner_images
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.peer_relation import COMPANY_RELATIONS
 from app.services.domain.user_rating import ratings_by_owner
+from app.services.fetch_report import collecting
 from app.services.rbac.resolver import (
     Viewer,
     require_manage_catalog,
@@ -114,6 +121,8 @@ def _to_response(
         defunct_date=publisher.defunct_date,
         country=publisher.country,
         website_url=publisher.website_url,
+        igdb_id=publisher.igdb_id,
+        igdb_link=publisher.igdb_link,
         content_rating=publisher.content_rating,
         scopes=sorted(
             without_hidden_scopes((s.scope for s in publisher.scopes), hidden)
@@ -318,6 +327,8 @@ def create_publisher(
     normalized name, the key resolve_publisher uses.
 
     Metadata on an existing publisher is left untouched - use PUT to edit it.
+    A new publisher's igdb_id is derived from its link; nothing is fetched -
+    the Add page runs POST /{system_id}/autofill after the save.
     """
     # name_alt is a comma-separated list, so its first name is looked up,
     # never the whole value.
@@ -329,6 +340,7 @@ def create_publisher(
     publisher = find_publisher(db, first_name)
     if publisher is None:
         publisher = models.Publisher(**data)
+        apply_extract_igdb_id_company(publisher)
         db.add(publisher)
         db.flush()
 
@@ -377,8 +389,12 @@ def update_publisher(
 
     data = without_unset_rating(payload.model_dump())
     wanted = list(dict.fromkeys(data.pop("scopes", [])))
+    old_link, old_id = publisher.igdb_link, publisher.igdb_id
     for key, value in data.items():
         setattr(publisher, key, value)
+    keep_igdb_id_across_write(
+        publisher, old_link, old_id, "igdb_id" in payload.model_fields_set
+    )
 
     hidden = hidden_scopes(db, admin)
     replaced = db.query(models.PublisherScope).filter_by(publisher_id=system_id)
@@ -416,13 +432,15 @@ def patch_publisher(
     display_name_field is en / cn / jp / alt, and
     at least one name survives the patch. Server columns (system_id,
     public_id, timestamps) are a 422; keys that are not columns are ignored
-    (_patching.apply_column_patch).
+    (_patching.apply_column_patch). An igdb_link in the patch re-derives
+    igdb_id; nothing is fetched.
     """
     publisher = db.get(models.Publisher, system_id)
     if publisher is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
 
+    old_link, old_id = publisher.igdb_link, publisher.igdb_id
     apply_column_patch(
         publisher,
         prepare_patch(
@@ -433,10 +451,53 @@ def patch_publisher(
             }
         ),
     )
+    if "igdb_link" in payload:
+        keep_igdb_id_across_write(publisher, old_link, old_id, "igdb_id" in payload)
 
     db.commit()
     db.refresh(publisher)
     return _to_response(db, publisher, admin)
+
+
+@router.post(
+    "/{system_id}/autofill",
+    response_model=schemas.PublisherAutofillResponse,
+    summary="Autofill Publisher from IGDB",
+)
+def autofill_publisher(
+    system_id: UUID,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    The detail page's Autofill & update, and the Add page's after its save:
+    IGDB's company record fills the blank logo, country, founded date,
+    website and IGDB link. A page link with no id has the id looked up by
+    its slug first.
+
+    A publisher with no IGDB link is a 422 - there is nothing to fetch. A
+    failed fetch is not an error: the publisher comes back with IGDB's
+    failure in `autofill_warnings`.
+    """
+    publisher = db.get(models.Publisher, system_id)
+    if publisher is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
+
+    apply_extract_igdb_id_company(publisher)
+    if not has_igdb_source(publisher):
+        raise HTTPException(
+            status_code=422, detail="This publisher has no IGDB link to autofill from."
+        )
+    with collecting() as report:
+        autofill_publisher_from_igdb(publisher)
+
+    db.commit()
+    db.refresh(publisher)
+    return schemas.PublisherAutofillResponse(
+        **_to_response(db, publisher, admin).model_dump(),
+        autofill_warnings=report.reasons,
+    )
 
 
 @router.delete("/{system_id}", summary="Delete Publisher")

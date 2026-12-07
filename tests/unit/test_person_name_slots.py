@@ -24,12 +24,13 @@ from app.utils.name_normalize import name_slot_for
         ("荒木哲郎", "director", "anime-movie", None, "cn"),
         ("伊藤智彥", "producer", "anime", None, "cn"),
         ("梶浦由記", "composer", "anime", None, "cn"),
-        # CJK author of a plain book -> cn; of a light/web novel -> jp.
+        # CJK book author -> cn, unless the book is a 輕小說 (-> jp). An
+        # unknown type and a 網路小說 are cn.
         ("金庸", "author", "book", "小說", "cn"),
         ("金庸", "author", "book", "其他", "cn"),
-        ("金庸", "author", "book", None, "jp"),
+        ("金庸", "author", "book", None, "cn"),
         ("鴨志田一", "author", "book", "輕小說", "jp"),
-        ("鴨志田一", "author", "book", "網路小說", "jp"),
+        ("天蠶土豆", "author", "book", "網路小說", "cn"),
         # Every other CJK -> jp.
         ("諫山創", "author", "manga", None, "jp"),
         ("えれっと", "illustrator", "book", None, "jp"),

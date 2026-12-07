@@ -102,10 +102,10 @@ const SELF_GROUP_COLUMN = {
 
 // A game's or an h-game's group is not the entry's at all: it is the plan
 // row's own platform_group, picked on the card or the detail page. An anime
-// entry groups by its airing type before its size.
+// media entry groups by its own airing type and episode total.
 function selfGroupValue(row, entry) {
   if (PLATFORM_GROUP_TYPES.includes(row.media_type)) return row.platform_group ?? null;
-  if (row.media_type === "anime") return entry?.airing_type ?? null;
+  if (row.media_type === "anime") return entry ?? null;
   const column = SELF_GROUP_COLUMN[row.media_type];
   return column ? (entry?.[column] ?? null) : null;
 }

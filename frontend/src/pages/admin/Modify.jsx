@@ -30,7 +30,7 @@ import { parseSeasonPart } from "../../lib/payloads";
 import { clearedForRegion } from "../../lib/hComicRegion";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
-import { gamePickOnlyFields, gameSourceFields } from "../../lib/gameForm";
+import { gameSourceFields } from "../../lib/gameForm";
 import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
@@ -40,7 +40,6 @@ import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
 import {
   ensureSourceValues as ensureSourceValuesLib,
-  pickOnlyRefusal,
 } from "../../lib/ensureSourceValues";
 import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import OptionCategorySelect from "../../components/forms/OptionCategorySelect";
@@ -202,6 +201,7 @@ function animeToForm(anime, allFranchises, allSeries, defaults) {
     sources: anime.sources || [],
     is_pinged: !!anime.is_pinged,
     watch_next: anime.watch_next ?? false,
+    to_rewatch: anime.to_rewatch ?? false,
     cover_image_file: anime.cover_image_file || "",
     cover_image_focus: anime.cover_image_focus || null,
   };
@@ -854,7 +854,7 @@ export default function Modify() {
       release_status: m.release_status || "",
       watching_status: m.watching_status || md("movie").watching_status,
       my_rating: m.my_rating || "",
-      imdb_rating: m.imdb_rating || "",
+      imdb_rating: m.imdb_rating ?? "",
       time_fin: m.time_fin || "",
       is_main: m.is_main || "",
       movie_type: m.movie_type || "",
@@ -900,8 +900,8 @@ export default function Modify() {
       runtime_min: t.runtime_min ?? "",
       time_fin: t.time_fin || "",
       my_rating: t.my_rating || "",
-      imdb_rating: t.imdb_rating || "",
-      imdb_series_rating: t.imdb_series_rating || "",
+      imdb_rating: t.imdb_rating ?? "",
+      imdb_series_rating: t.imdb_series_rating ?? "",
       release_date: t.release_date || "",
       imdb_id: t.imdb_id ?? "",
       imdb_link: t.imdb_link || "",
@@ -936,8 +936,8 @@ export default function Modify() {
       ep_fin: c.ep_fin ?? "",
       time_fin: c.time_fin || "",
       my_rating: c.my_rating || "",
-      imdb_rating: c.imdb_rating || "",
-      imdb_series_rating: c.imdb_series_rating || "",
+      imdb_rating: c.imdb_rating ?? "",
+      imdb_series_rating: c.imdb_series_rating ?? "",
       runtime_min: c.runtime_min ?? "",
       // original_source: see the comment in animeToForm - loaded from
       // GET /api/credits/cartoon/{id} via loadCreditsIntoForm(), not here.
@@ -947,6 +947,7 @@ export default function Modify() {
       sources: c.sources || [],
       is_pinged: !!c.is_pinged,
       watch_next: c.watch_next ?? false,
+      to_rewatch: c.to_rewatch ?? false,
       cover_image_file: c.cover_image_file || "",
       cover_image_focus: c.cover_image_focus || null,
     };
@@ -1996,7 +1997,12 @@ export default function Modify() {
     // Auto-create missing entities for author, illustrator and the publisher
     await ensureSourceValues([
       {
-        source: { kind: "person", role: "author", scope: "book" },
+        source: {
+          kind: "person",
+          role: "author",
+          scope: "book",
+          bookType: cnvf.type || null,
+        },
         values: splitTags(cnvf.author),
       },
       {
@@ -2128,15 +2134,6 @@ export default function Modify() {
   }
 
   async function saveGame({ replace }) {
-    // The developer and publisher are picked, never created here: refuse
-    // before anything is saved, so nothing - not even a new franchise -
-    // is left behind (lib/gameForm.js).
-    const refusal = pickOnlyRefusal(gamePickOnlyFields(cgmf, splitTags), sources);
-    if (refusal) {
-      showToast("warning", refusal);
-      return;
-    }
-
     let franchiseId = cgmf.franchise_id;
     let seriesId = cgmf.series_id;
     const groups = await createMissingGroups({
@@ -2153,8 +2150,8 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every other game credit/tag field is quick-created when new; the
-    // developer and publisher were checked above and are never created.
+    // Every game credit/tag field is quick-created when new, the developer
+    // and publisher included (lib/gameForm.js).
     await ensureSourceValues(gameSourceFields(cgmf, splitTags));
 
     const payload = {

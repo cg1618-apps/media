@@ -34,11 +34,11 @@ def season(*ratings):
 
 
 def test_season_rating_is_the_mean_of_its_episodes_to_one_decimal():
-    assert season_rating(season("8.0", "8.5", "9.2")) == "8.6"
+    assert season_rating(season("8.0", "8.5", "9.2")) == 8.6
 
 
 def test_season_rating_leaves_unrated_episodes_out():
-    assert season_rating(season("8.0", "N/A", "9.0", "")) == "8.5"
+    assert season_rating(season("8.0", "N/A", "9.0", "")) == 8.5
 
 
 def test_a_season_with_no_rated_episode_has_no_rating():
@@ -56,19 +56,19 @@ def test_the_season_and_the_show_each_get_their_own_rating():
     mapped = map_omdb_to_tv_data(
         {"imdbRating": "8.9", "totalSeasons": "4"}, season("7.0", "8.0")
     )
-    assert mapped == {"imdb_rating": "7.5", "imdb_series_rating": "8.9"}
+    assert mapped == {"imdb_rating": 7.5, "imdb_series_rating": 8.9}
 
 
 def test_an_unrated_season_of_a_longer_show_does_not_borrow_the_show_rating():
     mapped = map_omdb_to_tv_data(
         {"imdbRating": "8.9", "totalSeasons": "4"}, season("N/A")
     )
-    assert mapped == {"imdb_rating": None, "imdb_series_rating": "8.9"}
+    assert mapped == {"imdb_rating": None, "imdb_series_rating": 8.9}
 
 
 def test_a_one_season_show_without_episode_ratings_takes_the_show_rating():
     mapped = map_omdb_to_tv_data({"imdbRating": "8.2", "totalSeasons": "1"}, None)
-    assert mapped == {"imdb_rating": "8.2", "imdb_series_rating": "8.2"}
+    assert mapped == {"imdb_rating": 8.2, "imdb_series_rating": 8.2}
 
 
 # ---------------------------------------------------------------------------
@@ -117,11 +117,11 @@ def omdb(monkeypatch):
     "autofill", [autofill_tv_show_from_imdb, autofill_cartoon_from_imdb]
 )
 def test_autofill_writes_the_season_rating_and_the_show_rating(omdb, autofill):
-    entry = make_entry(imdb_rating="8.9")  # the show's, as stored before
+    entry = make_entry(imdb_rating=8.9)  # the show's, as stored before
     autofill(entry, db=None)
     assert omdb == [("tt0000001", 2)]
-    assert entry.imdb_rating == "7.5"
-    assert entry.imdb_series_rating == "8.9"
+    assert entry.imdb_rating == 7.5
+    assert entry.imdb_series_rating == 8.9
 
 
 def test_a_movie_cartoon_keeps_its_title_rating_and_asks_for_no_season(
@@ -133,13 +133,13 @@ def test_a_movie_cartoon_keeps_its_title_rating_and_asks_for_no_season(
     entry = make_entry(airing_type="Movie", season_part=None)
     autofill_cartoon_from_imdb(entry, db=None)
     assert omdb == []
-    assert entry.imdb_rating == "7.7"
+    assert entry.imdb_rating == 7.7
     assert entry.imdb_series_rating is None
 
 
 def test_no_season_is_asked_for_when_omdb_did_not_find_the_show(omdb, monkeypatch):
     monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: None)
-    entry = make_entry(imdb_rating="6.0")
+    entry = make_entry(imdb_rating=6.0)
     autofill_tv_show_from_imdb(entry, db=None)
     assert omdb == []
-    assert entry.imdb_rating == "6.0"
+    assert entry.imdb_rating == 6.0

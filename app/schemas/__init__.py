@@ -217,6 +217,7 @@ from app.schemas.plan_next import (
     PlanNextUpdate,
 )
 from app.schemas.publisher import (
+    PublisherAutofillResponse,
     PublisherBase,
     PublisherCreate,
     PublisherResponse,
@@ -576,6 +577,7 @@ __all__ = [
     "PublisherBase",
     "PublisherCreate",
     "PublisherUpdate",
+    "PublisherAutofillResponse",
     "PublisherResponse",
     "PublisherRef",
     "MergeRequest",

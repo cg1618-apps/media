@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.game import GameCopyIO
 from app.schemas.image_focus import ImageFocus
@@ -85,7 +86,7 @@ class HGameBase(BaseModel):
     playing_status: str = "Might Play"
     my_rating: Optional[str] = None
     usefulness: Optional[str] = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     # Virtual: the router factory sets these from plan_next rows.
     play_next: Optional[bool] = None

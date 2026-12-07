@@ -30,8 +30,8 @@ IGDB = {
     "steam_appid": 1245620,
     "steam_link": "https://store.steampowered.com/app/1245620/",
     "cover_image_url": "https://images.igdb.com/big.jpg",
-    "developers": ["Zvornik Dev"],
-    "publishers": ["Zvornik Pub"],
+    "developers": [{"igdb_id": 9001, "name": "Zvornik Dev", "url": None}],
+    "publishers": [{"igdb_id": 9002, "name": "Zvornik Pub", "url": None}],
     "genres": ["Role-playing (RPG)"],
     "themes": ["Fantasy"],
     "game_modes": ["Single player"],
@@ -108,21 +108,22 @@ def test_igdb_fills_the_h_game_columns(db_session, patched):
 
 @pytest.fixture
 def companies(db_session):
-    """IGDB credits existing companies only, never creating one."""
     db_session.add_all(
         [models.Studio(name_en="Zvornik Dev"), models.Publisher(name_en="Zvornik Pub")]
     )
     db_session.flush()
 
 
-def test_igdb_never_creates_an_h_game_developer(db_session, patched):
-    # Another studio exists, so the skip is a non-match and not an empty table.
-    db_session.add(models.Studio(name_en="Zvornik Other Dev"))
-    db_session.flush()
+def test_igdb_creates_a_new_h_game_developer_and_no_publisher(db_session, patched):
+    """A developer IGDB names and no studio matches is created, keyed by its
+    IGDB id; IGDB's publisher is not used on an h-game, which has no
+    publisher role - so none is created either."""
     entry = _h_game(db_session)
     autofill_game_from_igdb(entry, db_session)
-    assert credit_names(db_session, entry.system_id, "studio") == []
-    assert db_session.query(models.Studio).filter_by(name_en="Zvornik Dev").count() == 0
+    assert credit_names(db_session, entry.system_id, "studio") == ["Zvornik Dev"]
+    created = db_session.query(models.Studio).filter_by(name_en="Zvornik Dev").one()
+    assert created.igdb_id == 9001
+    assert db_session.query(models.Publisher).filter_by(name_en="Zvornik Pub").count() == 0
 
 
 def test_igdb_writes_the_studio_and_no_tag(db_session, patched, companies):

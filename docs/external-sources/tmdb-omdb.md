@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-03
+Last verified: 2026-12-07
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
 
@@ -95,7 +95,7 @@ A person is reached through the same **Find** endpoint, by the IMDb **name** id:
 
 Deliberately dropped: `biography`, `birthday`, `place_of_birth` and the rest - the person table has no columns for them.
 
-`autofill_person_from_tmdb(person, db)` is fill-only for every column and **runs after the MAL fill** wherever both run: in Fill All (`person-mal` precedes `person-tmdb` in `PIPELINES`), on the create (`POST /api/person`) and on **Autofill & update** (`POST /api/person/{id}/autofill`, which Modify's Save & Replace also calls) - so TMDB only ever fills what MAL left blank. A Modify save (`PUT /api/person/{id}`) fetches nothing. A failure is logged; inside the autofill route it is also reported in the answer's `autofill_warnings`, while the create's fetch only logs it. Fill selects a person while a column TMDB writes is blank (`has_missing_values_person_tmdb`: `name_en`, `photo_file`, `gender`). A person TMDB reports no gender for therefore stays eligible, at two requests per Fill run.
+`autofill_person_from_tmdb(person, db)` is fill-only for every column and **runs after the MAL fill** wherever both run: in Fill All (`person-mal` precedes `person-tmdb` in `PIPELINES`) and on **Autofill & update** (`POST /api/person/{id}/autofill`, which the Add page after its save and Modify's Save & Replace also call) - so TMDB only ever fills what MAL left blank. No save fetches. A failure is logged and reported in the autofill answer's `autofill_warnings`. Fill selects a person while a column TMDB writes is blank (`has_missing_values_person_tmdb`: `name_en`, `photo_file`, `gender`). A person TMDB reports no gender for therefore stays eligible, at two requests per Fill run.
 
 ## OMDb
 
@@ -110,7 +110,7 @@ OMDb is called for the one thing TMDB does not expose: IMDb ratings. A movie, a 
 | Server error | A 5xx returns `None` without retrying. |
 | Not found | A body with `"Response": "False"` (e.g. `Incorrect IMDb ID.`, `Series or season not found!`) raises `omdb.RecordNotFound`, not retried. |
 | 401 | Read by its `Error` text: `Request limit reached!` is the spent quota (`QuotaSpent`, see below); anything else - `Invalid API key!`, `No API key provided.` - raises `omdb.KeyRejected`, a real error. |
-| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating`, stripped string; `"N/A"` → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
+| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
 | Season number | `_parse_season_number(season_part)`: the `N` of `Season N`, and 1 for anything else - the same number the TMDB season call uses. |
 
 ## When each source is asked

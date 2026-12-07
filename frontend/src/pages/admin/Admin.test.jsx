@@ -622,6 +622,93 @@ describe("Control Center Book Totals and Unit Rows", () => {
   });
 });
 
+describe("Control Center Sequels Not Linked", () => {
+  const ROUTE = "/api/data-control/check/sequels-not-linked";
+
+  it("lists each neighbouring pair with its franchise", async () => {
+    answering(ROUTE, {
+      count: 1,
+      rows: [
+        {
+          franchise: { system_id: "f1", public_id: 4, name: "Long Show" },
+          media_type: "tv-show",
+          earlier: { media_type: "tv-show", system_id: "t2", public_id: 12, name: "Season Two" },
+          later: { media_type: "tv-show", system_id: "t3", public_id: 13, name: "Season Three" },
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Sequels Not Linked/ }));
+
+    expect(await screen.findByRole("link", { name: "Season Two" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Season Three" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Long Show" })).toBeInTheDocument();
+    expect(screen.getByText("1 neighbouring season pair with no relation")).toBeInTheDocument();
+  });
+
+  it("says so when every pair is related", async () => {
+    answering(ROUTE, { count: 0, rows: [] });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Sequels Not Linked/ }));
+
+    expect(
+      await screen.findByText("Every neighbouring season pair is related."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Relations Breaking the Pair Rules", () => {
+  const ROUTE = "/api/data-control/check/relation-pair-rules";
+  const A = { media_type: "anime", system_id: "a1", public_id: 1, name: "Show A" };
+  const B = { media_type: "anime", system_id: "a2", public_id: 2, name: "Show B" };
+  const G = { media_type: "game", system_id: "g1", public_id: 3, name: "Base Game" };
+
+  it("lists pairs related more than once and DLC off games", async () => {
+    answering(ROUTE, {
+      count: 3,
+      pairs: [
+        {
+          a: A,
+          b: B,
+          relations: [
+            { system_id: "r1", relation_type: "alternative", label: "Alternative", from: A, to: B },
+            { system_id: "r2", relation_type: "sequel", label: "Sequel", from: B, to: A },
+          ],
+        },
+      ],
+      dlc: [{ system_id: "r3", relation_type: "dlc", label: "DLC", from: A, to: G }],
+    });
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Relations Breaking the Pair Rules/ }),
+    );
+
+    expect(await screen.findByText("1 pair related more than once")).toBeInTheDocument();
+    expect(screen.getByText("1 DLC with a media entry that is not a game")).toBeInTheDocument();
+    expect(screen.getByText("is the Alternative of")).toBeInTheDocument();
+    expect(screen.getByText("is the DLC of")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Base Game" })).toBeInTheDocument();
+  });
+
+  it("says so when nothing breaks the rules", async () => {
+    answering(ROUTE, { count: 0, pairs: [], dlc: [] });
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Relations Breaking the Pair Rules/ }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Every pair holds one relation, and every DLC joins two games.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 function renderPage() {
   return render(
     <MemoryRouter>

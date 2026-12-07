@@ -106,17 +106,16 @@ COMBINATIONS: dict[str, str] = {
 WHEN_ASKED: tuple[tuple[str, str], ...] = (
     (
         "Save",
-        "Add's create and Modify's Save write the form and fetch nothing. A "
-        "studio's create and save (while a column MAL fills is blank), and a "
-        "person's or character's create, fill from MAL and TMDB inside the "
-        "request.",
+        "Add's create and Modify's Save write the form and fetch nothing, on "
+        "every media type and on a person, character, studio or publisher.",
     ),
     (
         "Autofill & update",
         "One entry, every source: the single Replace. The Add page and "
         "Modify's Save & Replace call it after the save, so a source's credits "
-        "land after the form's. A failed source leaves the rest written and "
-        "answers a yellow warning.",
+        "land after the form's; a person, character, studio or publisher Add "
+        "runs its own Autofill after the save when it has a source link. A "
+        "failed source leaves the rest written and answers a yellow warning.",
     ),
     (
         "Fill",
@@ -918,15 +917,15 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "studio",
                         "credit",
                         "if-absent",
-                        "IGDB's developer - a game's developer is its studio; "
-                        "credited only when it matches exactly one existing "
-                        "studio, else skipped with a warning",
+                        "IGDB's developers - a game's developer is its studio; "
+                        "found by IGDB id, then name, created when new; a role "
+                        "with credits only has IGDB's ids added to its companies",
                     ),
                     Write(
                         "publisher",
                         "credit",
                         "if-absent",
-                        "as the studio: one existing publisher or a warning",
+                        "IGDB's publishers, as the studio",
                     ),
                     Write(
                         "game_genre",
@@ -1163,7 +1162,7 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                         "studio",
                         "credit",
                         "if-absent",
-                        "IGDB's developer; one existing studio or a warning",
+                        "IGDB's developers, as on a game",
                     ),
                     Write(
                         "h_game_genre",
@@ -1270,14 +1269,15 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
     Coverage(
         key="studio",
         keyed_by="mal_id",
-        combination="single",
-        requests_per_entry="1",
+        combination="merged",
+        requests_per_entry="1 Tenrai + 1 IGDB",
         note=(
-            "MAL's producer record, from the /anime/producer/<id> link. Runs on "
-            "a create, on a save while a column it fills is blank, from "
-            "Autofill & update and in Fill; no Replace - a producer carries "
-            "nothing that drifts. A failure never fails the save; Autofill & "
-            "update answers it as a warning."
+            "MAL's producer record, from the /anime/producer/<id> link, then "
+            "IGDB's company record for what MAL left blank, from the IGDB id or "
+            "a page link's slug. Runs from Autofill & update (the Add page runs "
+            "it after the save) and in Fill; a save fetches nothing. No Replace "
+            "- a company carries nothing that drifts. Autofill & update answers "
+            "a failure as a warning."
         ),
         sources=(
             SourceBlock(
@@ -1309,6 +1309,64 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     Write("logo_file", "image", "if-empty"),
                 ),
             ),
+            SourceBlock(
+                source="igdb",
+                writes=(
+                    Write("igdb_link", "column", "fill-only"),
+                    Write(
+                        "founded_date",
+                        "column",
+                        "fill-only",
+                        "start_date cut to what IGDB knows: a day, a month (YYYY-MM) "
+                        "or a year (YYYY)",
+                    ),
+                    Write("website_url", "column", "fill-only", "the official site only"),
+                    Write(
+                        "countries",
+                        "column",
+                        "fill-only",
+                        "IGDB's ISO country code as the stored name (Japan, USA, ...); "
+                        "a code the fixed table lacks fills nothing, and only while the studio holds none",
+                    ),
+                    Write("logo_file", "image", "if-empty"),
+                ),
+            ),
+        ),
+    ),
+    Coverage(
+        key="publisher",
+        keyed_by="igdb_id",
+        combination="single",
+        requests_per_entry="1",
+        note=(
+            "IGDB's company record, from the IGDB id or a page link's slug. "
+            "Runs from Autofill & update (the Add page runs it after the save) "
+            "and in Fill, right after Studio; a save fetches nothing. No "
+            "Replace. Autofill & update answers a failure as a warning."
+        ),
+        sources=(
+            SourceBlock(
+                source="igdb",
+                writes=(
+                    Write("igdb_link", "column", "fill-only"),
+                    Write(
+                        "founded_date",
+                        "column",
+                        "fill-only",
+                        "start_date cut to what IGDB knows: a day, a month (YYYY-MM) "
+                        "or a year (YYYY)",
+                    ),
+                    Write("website_url", "column", "fill-only", "the official site only"),
+                    Write(
+                        "country",
+                        "column",
+                        "fill-only",
+                        "IGDB's ISO country code as the stored name (Japan, USA, ...); "
+                        "a code the fixed table lacks fills nothing",
+                    ),
+                    Write("logo_file", "image", "if-empty"),
+                ),
+            ),
         ),
     ),
     Coverage(
@@ -1317,9 +1375,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "Every person with a MAL id, whatever role they hold. Runs on a "
-            "create, from Autofill & update (and Modify's Save & Replace) and "
-            "in Fill; a Modify save fetches nothing. No Replace. Runs before "
+            "Every person with a MAL id, whatever role they hold. Runs from "
+            "Autofill & update (the Add page after the save, and Modify's Save "
+            "& Replace) and in Fill; a save fetches nothing. No Replace. Runs before "
             "Person (TMDB), so MAL's values win. The names are written together "
             "or not at all: if they would equal another person's, they are "
             "skipped with a warning and the photo and link still land."
@@ -1407,8 +1465,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         combination="single",
         requests_per_entry="1",
         note=(
-            "Runs on a create, from Autofill & update (and Modify's Save & "
-            "Replace) and in Fill; a Modify save fetches nothing. No Replace. "
+            "Runs from Autofill & update (the Add page after the save, and "
+            "Modify's Save & Replace) and in Fill; a save fetches nothing. No "
+            "Replace. "
             "An identity has no MAL record and is never filled. No "
             "name-collision check: character names are not unique."
         ),

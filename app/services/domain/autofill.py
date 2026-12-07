@@ -36,11 +36,10 @@ from app.models import (
 from app.services.domain.aliases import needs_source_values, record_source_values
 from app.services.domain.anime_movie import sync_ona_release_date
 from app.services.domain.credits import (
-    credit_existing,
     credit_names,
     fill_credits_by_name,
+    fill_igdb_company_credits,
     fill_mal_credits,
-    match_existing_credits,
     replace_credits,
 )
 from app.services.fetch_report import fetch_failed, fetch_warning
@@ -51,7 +50,12 @@ from app.services.integrations.dlsite import RecordNotFound as DLsiteNotFound
 from app.services.integrations.dlsite import fetch_dlsite_product
 from app.services.integrations.hltb import HLTBUnavailable, find_hltb_game
 from app.services.integrations.igdb import RecordNotFound as IGDBNotFound
-from app.services.integrations.igdb import fetch_igdb_game, fetch_igdb_id_by_slug
+from app.services.integrations.igdb import (
+    fetch_igdb_company,
+    fetch_igdb_company_id_by_slug,
+    fetch_igdb_game,
+    fetch_igdb_id_by_slug,
+)
 from app.services.integrations.image_manager import (
     cover_needs_download,
     download_cover_image,
@@ -88,7 +92,12 @@ from app.utils.constants import ANIME_MOVIE_RELEASE_TYPE_DEFAULT, H_COMIC_REGION
 from app.utils.credit_roles import CREDIT_ROLES
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
 from app.utils.hltb_utils import hltb_game_id_from_link, hltb_link_for, hltb_times
-from app.utils.igdb_utils import igdb_slug, map_igdb_to_game_data
+from app.utils.igdb_utils import (
+    igdb_company_slug,
+    igdb_slug,
+    map_igdb_to_company_data,
+    map_igdb_to_game_data,
+)
 from app.utils.imdb_utils import (
     _derive_tv_season_airing_status,
     _parse_season_number,
@@ -807,7 +816,7 @@ def _status_from_date(raw_date: Optional[str], released: str, unreleased: str) -
     return released if when <= date.today() else unreleased
 
 
-def _write_rating(entry, field: str, value: Optional[str], force: bool) -> None:
+def _write_rating(entry, field: str, value: Optional[float], force: bool) -> None:
     """A fetched rating: overwrites when `force`, else fills; None never writes."""
     if value is None:
         return
@@ -1254,6 +1263,104 @@ def autofill_studio_from_mal(studio: Studio) -> None:
         fetch_failed("MAL", str(e))
 
 
+def autofill_company_igdb_id_from_link(company) -> None:
+    """
+    The igdb_id of a studio or publisher whose IGDB link is a public page
+    (`www.igdb.com/companies/<slug>`) and which has no id, looked up by the
+    slug in one request - as autofill_igdb_id_from_link does for a game.
+    Does not commit. An unknown slug is reported as "no such record", an
+    IGDB that could not be asked as "unavailable".
+    """
+    if company.igdb_id is not None:
+        return
+    slug = igdb_company_slug(company.igdb_link)
+    if not slug:
+        return
+    try:
+        igdb_id = fetch_igdb_company_id_by_slug(slug)
+    except IGDBNotFound:
+        logger.warning("IGDB has no company with the slug %r (%s)", slug, company.system_id)
+        fetch_failed("IGDB", "no such record")
+        return
+    except Exception as e:
+        logger.error("IGDB company slug lookup failed for %r (%s): %s", slug, company.system_id, e)
+        fetch_failed("IGDB", "unavailable")
+        return
+    if igdb_id is None:
+        fetch_failed("IGDB", "unavailable")
+        return
+    company.igdb_id = igdb_id
+
+
+def autofill_company_from_igdb(company, owner_type: str) -> None:
+    """
+    Fills a studio's or publisher's blank columns from its IGDB company
+    record: the IGDB link, the founding date, the official website, the
+    country - a studio's `countries` as a one-name list, and only while it
+    holds none - and, last, the logo. Never overwrites. `owner_type` is
+    "studio" or "publisher", the logo's folder. Does not commit; a failure
+    is logged and reported (fetch_failed), never raised.
+    """
+    igdb_id = company.igdb_id
+    if not igdb_id:
+        return
+    try:
+        raw_data = fetch_igdb_company(igdb_id)
+        if not raw_data:
+            fetch_failed("IGDB", "unavailable")
+            return
+        c_data = map_igdb_to_company_data(raw_data)
+
+        for column in ("igdb_link", "founded_date", "website_url"):
+            if _is_blank(getattr(company, column, None)) and c_data.get(column):
+                setattr(company, column, c_data[column])
+        country = c_data.get("country")
+        if country:
+            if owner_type == "studio":
+                if not company.countries:
+                    company.countries = [country]
+            elif _is_blank(company.country):
+                company.country = country
+
+        # Last, so a download failure cannot cost us the cheap columns above.
+        if c_data.get("logo_url") and cover_needs_download(
+            company.logo_file, owner_type, str(company.system_id)
+        ):
+            key = _download_cover(company, owner_type, c_data["logo_url"])
+            if key:
+                company.logo_file = key
+    except IGDBNotFound:
+        logger.warning("IGDB has no company %s (%s %s)", igdb_id, owner_type, company.system_id)
+        fetch_failed("IGDB", "no such record")
+    except RetryError as e:
+        logger.error("IGDB company fill gave up for %s %s: %s", owner_type, company.system_id, e)
+        fetch_failed("IGDB", "unavailable")
+    except Exception as e:
+        logger.error(
+            "IGDB Autofill failed for %s ID %s (IGDB %s): %s",
+            owner_type,
+            company.system_id,
+            igdb_id,
+            e,
+        )
+        fetch_failed("IGDB", str(e))
+
+
+def autofill_studio_from_sources(studio: Studio) -> None:
+    """A studio's Autofill and Fill: MAL first, then IGDB, each when its id
+    is present (an IGDB page's slug looked up first), blank columns only -
+    so IGDB fills only what MAL left blank."""
+    autofill_studio_from_mal(studio)
+    autofill_company_igdb_id_from_link(studio)
+    autofill_company_from_igdb(studio, "studio")
+
+
+def autofill_publisher_from_igdb(publisher) -> None:
+    """A publisher's Autofill and Fill: IGDB, blank columns only."""
+    autofill_company_igdb_id_from_link(publisher)
+    autofill_company_from_igdb(publisher, "publisher")
+
+
 _PERSON_NAME_COLUMNS = ("name_en", "name_cn", "name_jp", "name_alt")
 
 
@@ -1462,8 +1569,9 @@ def autofill_game_from_igdb(
 
     A fetch that fails is reported (fetch_failed): "no such record" when IGDB
     answers that no game has the id, "unavailable" when IGDB could not be
-    asked. A studio or publisher IGDB names that matches no company, or
-    several, is skipped with a warning (fetch_warning).
+    asked. A developer or publisher IGDB names that cannot be credited - a
+    name several companies answer to, an IGDB id two of them hold - is
+    skipped with a warning (fetch_warning).
 
     IGDB's `summary` is mapped but not stored: the games table has no summary
     column by design — a synopsis lives in the entry's notes, written by hand.
@@ -1509,43 +1617,25 @@ def autofill_game_from_igdb(
             game.steam_link = g_data["steam_link"]
 
         # A game's developer IS its studio; the publisher is the third entity
-        # target, which is why the publisher credit role exists. Both are
-        # credited only when the company already exists - IGDB never creates
-        # one - and an unmatched or ambiguous name is skipped with a warning
-        # on the result, so it surfaces as a company to add or to tell apart.
-        for role, values in (
+        # target. Each role is written only while the media entry has no
+        # credit in it; otherwise IGDB's ids are only added to the companies
+        # already credited. A company is found by IGDB id, then by name, and
+        # created when new (fill_igdb_company_credits); what cannot be
+        # credited is reported as a warning on the result. H-game has no
+        # publisher role, so IGDB's publishers are not used there.
+        for role, companies in (
             ("studio", g_data.get("developers")),
             ("publisher", g_data.get("publishers")),
         ):
             if owner_type not in CREDIT_ROLES[role].media_types:
                 continue
-            if credit_names(db, game.system_id, role):
-                continue
-            match = match_existing_credits(db, role, values or [])
-            target = CREDIT_ROLES[role].target
-            for name in match.unknown:
+            for problem in fill_igdb_company_credits(
+                db, owner_type, game.system_id, role, companies or []
+            ):
                 logger.warning(
-                    "IGDB %s '%s' matches no existing %s; skipped for %s %s",
-                    role,
-                    name,
-                    target,
-                    owner_type,
-                    game.system_id,
+                    "IGDB %s for %s %s: %s", role, owner_type, game.system_id, problem
                 )
-                fetch_warning("IGDB", f"'{name}' matches no {target}; not credited")
-            for error in match.ambiguous:
-                logger.warning(
-                    "IGDB %s skipped for %s %s: %s",
-                    role,
-                    owner_type,
-                    game.system_id,
-                    error,
-                )
-                fetch_warning(
-                    "IGDB", f"'{error.name}' matches several {target}s; not credited"
-                )
-            if match.found:
-                credit_existing(db, owner_type, game.system_id, role, match)
+                fetch_warning("IGDB", problem)
 
         # IGDB speaks English; the vocabulary is Chinese. Every value is
         # recorded against the entry, and one no alias resolves is pending
@@ -1759,8 +1849,8 @@ def autofill_h_game_from_dlsite(h_game, db: Session) -> None:
 
     The studio credit is written through replace_credits under the entry's
     own media type, which resolves the name to its company record or creates
-    one - unlike IGDB's, which credits existing companies only - and only
-    when the entry has no studio credit yet.
+    one - by name alone, DLsite giving no company id - and only when the
+    entry has no studio credit yet.
 
     A failed fetch is reported (fetch_failed): "no such record" when DLsite
     has no product under the id, "unavailable" when it could not be asked.

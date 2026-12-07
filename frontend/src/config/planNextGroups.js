@@ -21,16 +21,17 @@ export const PLATFORM_GROUPS = ["PC", "Console", "Handheld Console", "Switch"];
 export const PLATFORM_GROUP_TYPES = ["game", "h-game"];
 
 // Anime's two groups after its size buckets on the Do next tab. They are read
-// off the entry's own airing type at display time (entryBucket in
-// utils/planNext.js), not derived by Calculate, so they are not size buckets
-// and are absent from SIZE_GROUPS and from app/utils/plan_next_kinds.py: the
-// size override dropdown, which reads SIZE_GROUPS, cannot offer them.
-// Movie holds a Movie-airing entry; Others holds every other non-TV airing
-// type (OVA, ONA, Special and the rest) and a series or franchise row that
-// has no size bucket.
+// off the media entry's own airing type and episode total at display time
+// (entryBucket in utils/planNext.js), not derived by Calculate, so they are
+// not size buckets and are absent from SIZE_GROUPS and from
+// app/utils/plan_next_kinds.py: the size override dropdown, which reads
+// SIZE_GROUPS, cannot offer them. Movie holds a Movie-airing media entry;
+// Other holds an OVA, OAD, Special, an ONA under 6 episodes, a media entry
+// with no airing type or an unknown episode total, and a series or franchise
+// row that has no size group.
 export const ANIME_AIRING_GROUPS = [
   { key: "movie", label: "Movie" },
-  { key: "others", label: "Others" },
+  { key: "other", label: "Other" },
 ];
 
 export const SIZE_GROUPS = {
@@ -64,7 +65,7 @@ export const SIZE_GROUPS = {
   game: PLATFORM_GROUPS.map((key) => ({ key, label: key })),
   // H-comic and hentai are absent on purpose, exactly as anime-movie is
   // empty: there is no axis either groups by, so each Plan tab renders one
-  // ungrouped list. Hentai has no airing type, so anime's Movie and Others
+  // ungrouped list. Hentai has no airing type, so anime's Movie and Other
   // groups do not reach it. H-game groups by platform, as game does, through
   // planNextGroups below rather than here: a franchise or series h-game row
   // is offered the size override, which must not list platforms.
@@ -162,13 +163,14 @@ export const ALLOWED_SCOPES = {
     hentai: ["entry"],
   },
   rewatch: {
-    // Anime and cartoon are rewatched as whole franchises; books are reread
-    // at every tier though they are only ever queued one book at a time.
-    anime: ["franchise"],
+    // Anime and cartoon are rewatched one media entry or a whole franchise
+    // at a time, never by series; books are reread at every tier though they
+    // are only ever queued one book at a time.
+    anime: ["entry", "franchise"],
     "anime-movie": ["entry"],
     movie: ["entry", "series", "franchise"],
     "tv-show": ["entry", "series", "franchise"],
-    cartoon: ["franchise"],
+    cartoon: ["entry", "franchise"],
     manga: ["entry"],
     book: ["entry", "series", "franchise"],
     comic: ["entry", "series"],

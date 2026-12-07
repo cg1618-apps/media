@@ -10,6 +10,7 @@ from app.services.domain.book_units import (
     effective_progress_display,
 )
 from app.utils.constants import (
+    BOOK_VOLUME_ONLY_TYPES,
     COMPLETED_WATCH_STATUSES,
 )
 
@@ -41,11 +42,17 @@ def mark_movie_list(row, entry) -> None:
     row.time_fin = None
 
 
-def mark_reading_catalog(entry) -> None:
-    """Manga's catalogue half. A cancelled serialization stays cancelled -
-    finishing what exists does not make 腰斬 into 完結."""
+def close_serialization(entry) -> None:
+    """A reading type's serialization is finished by Mark completed. A
+    cancelled serialization stays cancelled, on every type - finishing what
+    exists does not make 腰斬 into 完結."""
     if entry.serialization_status != "腰斬":
         entry.serialization_status = "完結"
+
+
+def mark_reading_catalog(entry) -> None:
+    """Manga's catalogue half: the serialization closes (close_serialization)."""
+    close_serialization(entry)
 
 
 def mark_reading_list(row, entry) -> None:
@@ -58,7 +65,7 @@ def mark_reading_list(row, entry) -> None:
 
 
 def mark_comic_catalog(entry) -> None:
-    entry.serialization_status = "完結"
+    close_serialization(entry)
     issue_vals = [v for v in [entry.issue_total] if v is not None]
     if issue_vals:
         entry.issue_total = max(issue_vals)
@@ -85,13 +92,14 @@ def mark_game_list(row, entry) -> None:
 
 def mark_book_catalog(entry) -> None:
     """
-    Book's catalogue half: the serialization is finished, even over 腰斬.
+    Book's catalogue half: the serialization closes (close_serialization),
+    and 腰斬 stays 腰斬.
 
     Every total is left as typed: the two volume totals are kept apart (a
     TW run can be shorter than the original), and arc_total and ch_total are
     never worked out from the arc rows, which are often incomplete.
     """
-    entry.serialization_status = "完結"
+    close_serialization(entry)
 
 
 def mark_book_list(row, entry) -> None:
@@ -126,22 +134,40 @@ def mark_book_list(row, entry) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Progress counters: the (finished, total) pair a type's tracker steps through.
-# A PATCH that carries the counter up to its total finishes the entry - see
-# reached_total and the patch endpoint in app/routers/_factory.py.
+# Progress counters: the (finished, total) pairs a type's tracker steps through.
+# A save that carries any one of them up to its total finishes the entry - see
+# reached_total and write_list_payload in app/services/domain/user_list.py.
 # ---------------------------------------------------------------------------
 
 
-def episode_counter(row, entry) -> tuple:
-    return row.ep_fin, entry.ep_total
+def episode_counter(row, entry) -> list[tuple]:
+    return [(row.ep_fin, entry.ep_total)]
 
 
-def chapter_counter(row, entry) -> tuple:
-    return row.ch_fin, entry.ch_total
+def chapter_counter(row, entry) -> list[tuple]:
+    return [(row.ch_fin, entry.ch_total)]
 
 
-def issue_counter(row, entry) -> tuple:
-    return row.issue_fin, entry.issue_total
+def issue_counter(row, entry) -> list[tuple]:
+    return [(row.issue_fin, entry.issue_total)]
+
+
+def manga_counter(row, entry) -> list[tuple]:
+    """Chapters against the chapter total, and volumes against the volume
+    total: either one reaching its total is the end."""
+    return [(row.ch_fin, entry.ch_total), (row.vol_fin, entry.vol_total)]
+
+
+def book_counter(row, entry) -> list[tuple]:
+    """A volume-only book (輕小說, 小說) counts volumes read against the volume
+    total its row shows (VOL TW -> the TW total, VOL JP/KR -> the original
+    total); every other book counts chapters."""
+    if getattr(entry, "type", None) not in BOOK_VOLUME_ONLY_TYPES:
+        return chapter_counter(row, entry)
+    display = effective_progress_display(entry, getattr(row, "progress_display", None))
+    volume_total = VOLUME_TOTAL_BY_DISPLAY.get(display)
+    total = getattr(entry, volume_total, None) if volume_total else None
+    return [(row.vol_fin, total)]
 
 
 def reached_total(fin_before, fin_after, total) -> bool:
@@ -154,6 +180,15 @@ def reached_total(fin_before, fin_after, total) -> bool:
     if not total or fin_after is None:
         return False
     return (fin_before or 0) < total <= fin_after
+
+
+def reached_any_total(before: list[tuple], after: list[tuple]) -> bool:
+    """True when the write carried any one of a type's counters across its
+    total (reached_total), each compared with the same counter before it."""
+    return any(
+        reached_total(fin_before, fin_after, total)
+        for (fin_before, _), (fin_after, total) in zip(before, after)
+    )
 
 
 def apply_list_completion_timestamp(

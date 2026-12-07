@@ -10,16 +10,60 @@ from app import models
 from app.services.domain.plan_next import derive_size_groups
 
 
-def _anime(db, franchise, series, ep_total):
+def _anime(db, franchise, series, ep_total, airing_type="TV", ep_special=None):
     a = models.Anime(
         system_id=uuid.uuid4(),
         franchise_id=franchise.system_id,
         series_id=series.system_id if series else None,
-        anime_name_en=f"Anime {ep_total}",
+        anime_name_en=f"Anime {airing_type} {ep_total}",
+        airing_type=airing_type,
         ep_total=ep_total,
+        ep_special=ep_special,
     )
     db.add(a)
     return a
+
+
+def test_anime_counts_tv_and_ona_of_six_or_more(
+    db_session, sample_franchise, sample_series
+):
+    """Movies, OVAs, specials, shorter ONAs and special-episode rows are not
+    counted: 12 TV + 6 ONA = 18, a 24 EP series."""
+    _anime(db_session, sample_franchise, sample_series, 12)
+    _anime(db_session, sample_franchise, sample_series, 6, airing_type="ONA")
+    _anime(db_session, sample_franchise, sample_series, 5, airing_type="ONA")
+    _anime(db_session, sample_franchise, sample_series, 1, airing_type="Movie")
+    _anime(db_session, sample_franchise, sample_series, 2, airing_type="OVA")
+    _anime(db_session, sample_franchise, sample_series, 3, airing_type="Special")
+    _anime(db_session, sample_franchise, sample_series, 13, ep_special="13.5")
+    db_session.flush()
+
+    derive_size_groups(db_session)
+    db_session.flush()
+
+    assert sample_series.size_group_derived == {"anime": "24ep"}
+
+
+def test_anime_of_only_uncounted_kinds_has_no_group(
+    db_session, sample_franchise, sample_series
+):
+    _anime(db_session, sample_franchise, sample_series, 1, airing_type="Movie")
+    _anime(db_session, sample_franchise, sample_series, 4, airing_type="ONA")
+    db_session.flush()
+
+    derive_size_groups(db_session)
+    db_session.flush()
+
+    assert (sample_series.size_group_derived or {}).get("anime") is None
+
+
+def test_twenty_nine_episodes_is_24_ep(db_session, sample_franchise, sample_series):
+    """13-29 is 24 EP; the open band starts at 30."""
+    _anime(db_session, sample_franchise, sample_series, 29)
+    db_session.flush()
+    derive_size_groups(db_session)
+    db_session.flush()
+    assert sample_series.size_group_derived == {"anime": "24ep"}
 
 
 def _movie(db, franchise, series, name):

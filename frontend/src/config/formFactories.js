@@ -71,6 +71,7 @@ export const defaultAnime = () => ({
   sources: defaultRestrictedSources("anime"),
   is_pinged: false,
   watch_next: false,
+  to_rewatch: false,
   cover_image_file: "",
   cover_image_focus: null,
   pending_image_id: null,
@@ -216,6 +217,7 @@ export const defaultCartoon = () => ({
   sources: defaultRestrictedSources("cartoon"),
   is_pinged: false,
   watch_next: false,
+  to_rewatch: false,
   cover_image_file: "",
   cover_image_focus: null,
   pending_image_id: null,
@@ -648,13 +650,14 @@ export const defaultStudio = () => ({
   mal_id: "",
   mal_link: "",
   anilist_link: "",
+  igdb_link: "",
   content_rating: CONTENT_RATING_NORMAL,
   my_rating: "",
 });
 
 // A publisher carries the same shape as a studio minus the two MAL columns:
-// MAL has no record of a games publisher or a Taiwanese distributor, so there
-// is nothing to autofill from.
+// MAL has no record of a games publisher or a Taiwanese distributor. IGDB is
+// its one source.
 export const defaultPublisher = () => ({
   name_en: "",
   name_cn: "",
@@ -668,6 +671,7 @@ export const defaultPublisher = () => ({
   website_url: "",
   founded_date: "",
   defunct_date: "",
+  igdb_link: "",
   // Which media types offer this publisher. Empty means offered NOWHERE, not
   // everywhere - see PublisherScope in app/models/staff.py.
   scopes: [],

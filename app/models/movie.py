@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Float,
     ForeignKeyConstraint,
     Integer,
     String,
@@ -63,7 +64,7 @@ class Movies(Base, NameFallbackMixin):
     # FILM_RELEASE_STATUSES: Not Released / Released / Canceled. A film is
     # released, not aired, so it does not share AiringStatus.
     release_status = Column(String, nullable=True)
-    imdb_rating = Column(String, nullable=True)
+    imdb_rating = Column(Float, nullable=True)
     # When OMDb last answered for this entry (Taipei time, naive like created_at).
     # Bulk Replace takes the oldest first, never-refreshed first. Not shown.
     ratings_refreshed_at = Column(DateTime, nullable=True)

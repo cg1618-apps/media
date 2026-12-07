@@ -15,12 +15,13 @@ from types import SimpleNamespace
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
+from app.registry import MEDIA_REGISTRY
 from app.routers._patching import apply_column_patch
 from app.services.domain import order_follow as follow_progress
 from app.services.domain.count_limits import below_zero_problem
@@ -35,18 +36,22 @@ from app.services.domain.order import (
     VALID_ORDER_MEDIA_TYPES,
     build_release_items,
     entry_exists,
+    entry_unit_total,
     first_section_break,
     list_candidate_entries,
     normalize_importance,
     resolve_items,
+    step_range_problem,
 )
 from app.services.rbac.enforcement import (
+    apply_media_visibility,
     apply_owner_visibility,
     entry_visible,
     tier_visible,
     visible_scope,
 )
-from app.services.rbac.permissions import PERM_SELF_LIST
+from app.services.rbac.gated_types import unseeable_gated_types
+from app.services.rbac.permissions import PERM_SELF_LIST, media_type_perm
 from app.services.rbac.resolver import (
     Viewer,
     get_viewer,
@@ -88,12 +93,34 @@ def _get_visible_list_or_404(
     db_list = _get_list_or_404(db, list_id)
     if not tier_visible(db, viewer, _owner_id(db_list)):
         raise HTTPException(status_code=404, detail="Order not found.")
+    if db_list.auto_source in _hidden_built_in_sources(db, viewer):
+        raise HTTPException(status_code=404, detail="Order not found.")
     return db_list
 
 
+def _hidden_built_in_sources(db: Session, viewer) -> List[str]:
+    """
+    The per-type built-in orders this viewer does not see: those of every
+    media type the viewer cannot see - a type the role lacks
+    (`media_type.<key>`) or a gated type the mode hides. The order is hidden
+    as its type is, so its name never tells the viewer the type is there.
+    """
+    if viewer is None:
+        return []
+    hidden_gated = unseeable_gated_types(db, viewer)
+    return [
+        source
+        for media_type, source in PER_TYPE_SOURCES.items()
+        if media_type in hidden_gated or not viewer.has(media_type_perm(media_type))
+    ]
+
+
 def _visible_lists(query, db: Session, viewer):
-    """Narrow an OrderList query to orders whose owner the viewer sees."""
-    return apply_owner_visibility(
+    """
+    Narrow an OrderList query to orders whose owner the viewer sees, leaving
+    out the per-type built-in orders of media types the viewer cannot see.
+    """
+    query = apply_owner_visibility(
         query,
         db,
         viewer,
@@ -101,6 +128,15 @@ def _visible_lists(query, db: Session, viewer):
         franchise_id_column=models.OrderList.franchise_id,
         series_id_column=models.OrderList.series_id,
     )
+    hidden = _hidden_built_in_sources(db, viewer)
+    if hidden:
+        query = query.filter(
+            or_(
+                models.OrderList.auto_source.is_(None),
+                models.OrderList.auto_source.notin_(hidden),
+            )
+        )
+    return query
 
 
 def _get_item_or_404(db: Session, item_id: str) -> models.OrderItem:
@@ -265,18 +301,63 @@ def _validate_importance(value, stored=None, record: str = "order-item") -> None
     )
 
 
+def _validate_range(db: Session, media_type, entry_id, ep_start, ep_end) -> None:
+    """
+    422 for a step range the media entry cannot hold: any range on a
+    whole-only type, an end before the start, or a start or end past the
+    media entry's known total (step_range_problem).
+    """
+    problem = step_range_problem(
+        media_type, ep_start, ep_end, entry_unit_total(db, media_type, entry_id)
+    )
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+
+
+def _range_number(value):
+    """A PATCH body's ep_start / ep_end as a number, None for blank; 422 else."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="A step's range must be a number.")
+
+
+_RANGE_KEYS = ("media_type", "entry_id", "ep_start", "ep_end")
+
+
 RELEASE_SOURCE = "release"
-RELEASE_ANIME_SOURCE = "release-anime"
+
+
+def per_type_source(media_type: str) -> str:
+    """The auto_source of one media type's built-in order: release-<type key>."""
+    return f"release-{media_type}"
+
+
+# Human labels by hyphenated type key, for the per-type orders' names.
+_TYPE_LABELS = {spec.owner_type: spec.label for spec in MEDIA_REGISTRY.values()}
 
 # The built-in orders, by auto_source. Each says how it is named and which
-# media types it draws on; None means every type.
+# media types it draws on; None means every type. Release Order spans the
+# owner; each per-type order holds one media type's media entries.
 BUILT_IN_KINDS = {
     RELEASE_SOURCE: {"name": "Release Order", "media_types": None},
-    RELEASE_ANIME_SOURCE: {"name": "Release Order (Anime)", "media_types": ["anime"]},
+    **{
+        per_type_source(media_type): {
+            "name": f"Release Order ({_TYPE_LABELS[media_type]})",
+            "media_types": [media_type],
+        }
+        for media_type in MEDIA_TYPE_MODELS
+    },
 }
 
+# The per-type sources, by the media type each one holds.
+PER_TYPE_SOURCES = {media_type: per_type_source(media_type) for media_type in MEDIA_TYPE_MODELS}
+
 # A franchise holding a single work - one movie, one TV series, one book - has
-# nothing to put in an order. Below this, a release order is just noise.
+# nothing to put in an order. Below this, a release order is just noise. A
+# per-type order needs this many media entries of its own type.
 MIN_ENTRIES_FOR_RELEASE = 2
 
 
@@ -407,7 +488,7 @@ def _summarize(db: Session, list_ids: List[Any]) -> dict:
     return summary
 
 
-def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
+def _summarize_generated(db: Session, auto_lists: List[Any], viewer=None) -> dict:
     """
     Item count and media types for built-in lists, batched.
 
@@ -417,6 +498,10 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     once, then each media table is grouped by franchise_id and by series_id in
     a single query, so a page costs a fixed number of queries however many
     built-in lists it holds.
+
+    Counted for `viewer`, so the count agrees with the steps the detail
+    serves them: media entries hidden from them are not counted. None counts
+    every media entry, for the admin writes that echo an order back.
     """
     if not auto_lists:
         return {}
@@ -453,13 +538,13 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     # and media_type is a column there, so what used to be nine grouped queries
     # per owner is now one grouped query per owner kind.
     if every_franchise:
+        query = db.query(
+            models.Media.media_type,
+            models.Media.franchise_id,
+            func.count(models.Media.system_id),
+        ).filter(models.Media.franchise_id.in_(list(every_franchise)))
         for media_type, franchise_id, count in (
-            db.query(
-                models.Media.media_type,
-                models.Media.franchise_id,
-                func.count(models.Media.system_id),
-            )
-            .filter(models.Media.franchise_id.in_(list(every_franchise)))
+            apply_media_visibility(query, db, viewer)
             .group_by(models.Media.media_type, models.Media.franchise_id)
             .all()
         ):
@@ -467,13 +552,13 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     if every_series:
         # anime_movies has no series, so its media rows carry series_id NULL
         # and never match here - the same exclusion the per-model loop made.
+        query = db.query(
+            models.Media.media_type,
+            models.Media.series_id,
+            func.count(models.Media.system_id),
+        ).filter(models.Media.series_id.in_(list(every_series)))
         for media_type, series_key, count in (
-            db.query(
-                models.Media.media_type,
-                models.Media.series_id,
-                func.count(models.Media.system_id),
-            )
-            .filter(models.Media.series_id.in_(list(every_series)))
+            apply_media_visibility(query, db, viewer)
             .group_by(models.Media.media_type, models.Media.series_id)
             .all()
         ):
@@ -541,20 +626,24 @@ _SINGLE_WINNER_FLAGS = ("is_default", "is_most_recommended")
 def _clear_other_winners(
     db: Session, db_list: models.OrderList, flag: str
 ) -> None:
-    """Strips `flag` from the owner's other lists, leaving this one holding it."""
+    """
+    Strips `flag` from the owner's other lists, leaving this one holding it.
+
+    An order has exactly one owner column set (collection, franchise or
+    series), so matching on that column alone reaches the same owner's
+    orders and nobody else's.
+    """
     column = getattr(models.OrderList, flag)
+    owner_column, owner_id = next(
+        (getattr(models.OrderList, name), getattr(db_list, name))
+        for name in ("series_id", "franchise_id", "collection_id")
+        if getattr(db_list, name) is not None
+    )
     query = db.query(models.OrderList).filter(
         models.OrderList.system_id != db_list.system_id,
         column.is_(True),
+        owner_column == owner_id,
     )
-    if db_list.franchise_id:
-        query = query.filter(
-            models.OrderList.franchise_id == db_list.franchise_id
-        )
-    else:
-        query = query.filter(
-            models.OrderList.collection_id == db_list.collection_id
-        )
     for sibling in query.all():
         setattr(sibling, flag, False)
 
@@ -631,7 +720,7 @@ def get_order_lists(
     stored = [row for row in rows if not row.auto_source]
     generated = [row for row in rows if row.auto_source]
     summaries = _summarize(db, [row.system_id for row in stored])
-    summaries.update(_summarize_generated(db, generated))
+    summaries.update(_summarize_generated(db, generated, viewer))
     return [_serialize(row, summaries.get(row.system_id)) for row in rows]
 
 
@@ -648,12 +737,15 @@ def _resolved_steps(
     if db_list.auto_source in BUILT_IN_KINDS:
         # Generated on read, so entries added since last time are simply there.
         scope = _generated_scope(db, db_list)
+        # Built for the viewer: a media entry their mode, content labels
+        # or media-type permissions hide is not a step of theirs.
         return build_release_items(
             db,
             scope["franchise_ids"],
             db_list.system_id,
             series_ids=scope["series_ids"],
             media_types=scope["media_types"],
+            viewer=viewer,
         )
     items = (
         db.query(models.OrderItem)
@@ -784,51 +876,74 @@ def create_order_list(
         )
 
 
-def _count_owner_entries(
-    db: Session,
-    franchise_ids: List[Any],
-    series_ids: List[Any] = None,
-    media_types: List[str] = None,
-) -> int:
-    """How many entries the owner holds within the given scope."""
-    wanted = media_types or list(MEDIA_TYPE_MODELS)
-    total = 0
-    for media_type, model in MEDIA_TYPE_MODELS.items():
-        if media_type not in wanted:
-            continue
-        if series_ids is not None:
-            if not hasattr(model, "series_id") or not series_ids:
-                continue
-            column = model.series_id
-            values = series_ids
-        else:
-            if not franchise_ids:
-                continue
-            column = model.franchise_id
-            values = franchise_ids
-        total += (
-            db.query(func.count(model.system_id)).filter(column.in_(values)).scalar()
-            or 0
-        )
-    return total
+def _type_counts(
+    db: Session, franchise_ids: List[Any], series_ids: List[Any] = None
+) -> dict:
+    """How many media entries the owner holds, by media type."""
+    if series_ids is not None:
+        if not series_ids:
+            return {}
+        column, values = models.Media.series_id, series_ids
+    else:
+        if not franchise_ids:
+            return {}
+        column, values = models.Media.franchise_id, franchise_ids
+    return dict(
+        db.query(models.Media.media_type, func.count(models.Media.system_id))
+        .filter(column.in_(values))
+        .group_by(models.Media.media_type)
+        .all()
+    )
 
 
-def _collection_blocks_built_ins(db: Session, franchise_id) -> bool:
+def _qualifying_sources(counts: dict, per_type: bool = True) -> set:
     """
-    True when the franchise sits under a collection that opts out.
+    The built-in orders an owner holding `counts` media entries should have.
+
+    Release Order needs MIN_ENTRIES_FOR_RELEASE media entries of any types. A
+    per-type order needs the owner to hold media entries of 2+ media types
+    and MIN_ENTRIES_FOR_RELEASE of its own type; a collection (`per_type`
+    False) gets Release Order only.
+    """
+    sources = set()
+    if sum(counts.values()) >= MIN_ENTRIES_FOR_RELEASE:
+        sources.add(RELEASE_SOURCE)
+    if not per_type:
+        return sources
+    held = [t for t, n in counts.items() if n and t in PER_TYPE_SOURCES]
+    if len(held) < 2:
+        return sources
+    for media_type in held:
+        if counts[media_type] >= MIN_ENTRIES_FOR_RELEASE:
+            sources.add(PER_TYPE_SOURCES[media_type])
+    return sources
+
+
+def _owner_opted_out(
+    db: Session, franchise_id=None, collection_id=None, series_id=None
+) -> bool:
+    """
+    True when the owner is, or sits under, a collection that opts out of
+    built-in orders: the collection itself, its franchises, and their series.
 
     Umbrellas like 迪士尼 group unrelated standalone works, so a release order
     over one of their members is meaningless.
     """
-    row = (
-        db.query(models.Collection.no_built_in_orders)
-        .join(
+    query = db.query(models.Collection.no_built_in_orders)
+    if collection_id:
+        query = query.filter(models.Collection.system_id == collection_id)
+    else:
+        query = query.join(
             models.Franchise,
             models.Franchise.collection_id == models.Collection.system_id,
         )
-        .filter(models.Franchise.system_id == franchise_id)
-        .first()
-    )
+        if franchise_id:
+            query = query.filter(models.Franchise.system_id == franchise_id)
+        else:
+            query = query.join(
+                models.Series, models.Series.franchise_id == models.Franchise.system_id
+            ).filter(models.Series.system_id == series_id)
+    row = query.first()
     return bool(row and row[0])
 
 
@@ -880,20 +995,34 @@ def create_release_list(
     franchise_id: Optional[str] = None,
     collection_id: Optional[str] = None,
     series_id: Optional[str] = None,
-    anime_only: bool = False,
+    media_type: Optional[str] = None,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
     Gives one owner a built-in order whose steps are generated on read.
 
-    `anime_only` selects the anime-only variant instead of the cross-type one.
-    Idempotent per kind: an owner that already has that kind gets it back, so
-    the button cannot produce duplicates.
+    Without `media_type` it is Release Order; with one, that media type's
+    Release Order (<type>) - franchise and series only, and only when the
+    owner holds media entries of 2+ media types. Idempotent per kind: an
+    owner that already has that kind gets it back, so the button cannot
+    produce duplicates.
     """
     _validate_owner(franchise_id, collection_id, series_id)
 
-    source = RELEASE_ANIME_SOURCE if anime_only else RELEASE_SOURCE
+    if media_type is None:
+        source = RELEASE_SOURCE
+    elif media_type in PER_TYPE_SOURCES:
+        source = PER_TYPE_SOURCES[media_type]
+    else:
+        raise HTTPException(
+            status_code=400, detail=f"Unknown media type '{media_type}'."
+        )
+    if collection_id and source != RELEASE_SOURCE:
+        raise HTTPException(
+            status_code=400,
+            detail="A collection has Release Order only, no per-type order.",
+        )
 
     existing = _existing_release_list(
         db, franchise_id, collection_id, series_id, source
@@ -901,12 +1030,16 @@ def create_release_list(
     if existing:
         return _with_count(db, existing)
 
-    if franchise_id and _collection_blocks_built_ins(db, franchise_id):
+    if _owner_opted_out(db, franchise_id, collection_id, series_id):
+        owner = "collection" if collection_id else (
+            "franchise" if franchise_id else "series"
+        )
         raise HTTPException(
             status_code=400,
             detail=(
-                "This franchise belongs to a collection that opts out of "
-                "built-in orders."
+                f"This {owner} "
+                + ("opts out" if collection_id else "belongs to a collection that opts out")
+                + " of built-in orders."
             ),
         )
 
@@ -925,15 +1058,23 @@ def create_release_list(
             None,
         )
 
-    count = _count_owner_entries(
-        db, franchise_ids, series_ids, BUILT_IN_KINDS[source]["media_types"]
-    )
+    counts = _type_counts(db, franchise_ids, series_ids)
+    if source != RELEASE_SOURCE and sum(1 for n in counts.values() if n) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "A per-type order needs media entries of at least 2 media "
+                "types under the owner."
+            ),
+        )
+    wanted = BUILT_IN_KINDS[source]["media_types"]
+    count = sum(n for t, n in counts.items() if wanted is None or t in wanted)
     if count < MIN_ENTRIES_FOR_RELEASE:
         raise HTTPException(
             status_code=400,
             detail=(
                 f"A built-in order needs at least {MIN_ENTRIES_FOR_RELEASE} "
-                "entries in scope. A single work has nothing to order."
+                "media entries in scope. A single work has nothing to order."
             ),
         )
 
@@ -952,27 +1093,36 @@ def backfill_release_lists(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Gives every franchise, series and collection its built-in orders, skipping
-    owners that already have them. Safe to re-run, and hand-built lists are
-    never touched.
+    Brings every owner's built-in orders in line with what it holds. Safe to
+    re-run, and hand-built orders are never touched.
 
-    Skipped: owners with fewer than MIN_ENTRIES_FOR_RELEASE entries in scope,
-    and franchises under a collection that opts out.
+    Created: Release Order for every franchise, series and collection with
+    MIN_ENTRIES_FOR_RELEASE media entries; a per-type order for every
+    franchise and series holding media entries of 2+ media types, per type
+    with MIN_ENTRIES_FOR_RELEASE of its own.
+
+    Removed, with their follows and skips (ON DELETE CASCADE): a per-type
+    order its owner no longer qualifies for, any per-type order on a
+    collection, and every built-in order on an opted-out collection, its
+    franchises and their series.
+
+    Counted, once per owner: owners left without Release Order for holding
+    under MIN_ENTRIES_FOR_RELEASE media entries (`skipped_too_small`), and
+    owners given nothing because of an opt-out (`skipped_opted_out`).
     """
-    owned = {
-        (row.franchise_id, row.collection_id, row.series_id, row.auto_source)
-        for row in db.query(models.OrderList)
+    existing = (
+        db.query(models.OrderList)
         .filter(models.OrderList.auto_source.isnot(None))
         .all()
+    )
+    owned = {
+        (row.franchise_id, row.collection_id, row.series_id, row.auto_source)
+        for row in existing
     }
 
-    created = 0
-    skipped_too_small = 0
-    skipped_opted_out = 0
-
-    # Entries per franchise and per series, split by media type. The parent
-    # links live on `media`, which also carries media_type, so this is two
-    # grouped queries in total rather than two per table.
+    # Media entries per franchise and per series, split by media type. The
+    # parent links live on `media`, which also carries media_type, so this is
+    # two grouped queries in total rather than two per table.
     by_franchise: dict = {}
     by_series: dict = {}
     for media_type, franchise_id, count in (
@@ -985,8 +1135,7 @@ def backfill_release_lists(
         .all()
     ):
         if franchise_id is not None:
-            bucket = by_franchise.setdefault(franchise_id, {})
-            bucket[media_type] = bucket.get(media_type, 0) + count
+            by_franchise.setdefault(franchise_id, {})[media_type] = count
 
     for media_type, series_key, count in (
         db.query(
@@ -998,51 +1147,15 @@ def backfill_release_lists(
         .all()
     ):
         if series_key is not None:
-            bucket = by_series.setdefault(series_key, {})
-            bucket[media_type] = bucket.get(media_type, 0) + count
+            by_series.setdefault(series_key, {})[media_type] = count
 
-    # Franchises whose collection opts out.
-    blocked = {
+    # An opted-out collection blocks itself, its franchises and their series.
+    blocked_collections = {
         row[0]
-        for row in db.query(models.Franchise.system_id)
-        .join(
-            models.Collection,
-            models.Franchise.collection_id == models.Collection.system_id,
-        )
+        for row in db.query(models.Collection.system_id)
         .filter(models.Collection.no_built_in_orders.is_(True))
         .all()
     }
-
-    def scoped_count(counts: dict, source: str) -> int:
-        wanted = BUILT_IN_KINDS[source]["media_types"]
-        if wanted is None:
-            return sum(counts.values())
-        return sum(counts.get(t, 0) for t in wanted)
-
-    for source in BUILT_IN_KINDS:
-        for franchise_id, counts in by_franchise.items():
-            if (franchise_id, None, None, source) in owned:
-                continue
-            if franchise_id in blocked:
-                skipped_opted_out += 1
-                continue
-            if scoped_count(counts, source) < MIN_ENTRIES_FOR_RELEASE:
-                skipped_too_small += 1
-                continue
-            db.add(_create_release_list(db, franchise_id=franchise_id, source=source))
-            created += 1
-
-        for series_key, counts in by_series.items():
-            if (None, None, series_key, source) in owned:
-                continue
-            if scoped_count(counts, source) < MIN_ENTRIES_FOR_RELEASE:
-                skipped_too_small += 1
-                continue
-            db.add(_create_release_list(db, series_id=series_key, source=source))
-            created += 1
-
-    # Collections get the cross-type order only; an anime-only order across an
-    # umbrella has not been asked for.
     members_by_collection: dict = {}
     for fid, cid in (
         db.query(models.Franchise.system_id, models.Franchise.collection_id)
@@ -1050,30 +1163,92 @@ def backfill_release_lists(
         .all()
     ):
         members_by_collection.setdefault(cid, []).append(fid)
+    blocked_franchises = {
+        fid
+        for cid in blocked_collections
+        for fid in members_by_collection.get(cid, [])
+    }
+    blocked_series = {
+        row[0]
+        for row in db.query(models.Series.system_id)
+        .filter(models.Series.franchise_id.in_(list(blocked_franchises)))
+        .all()
+    } if blocked_franchises else set()
 
-    for row in db.query(
-        models.Collection.system_id, models.Collection.no_built_in_orders
-    ).all():
-        collection_id, opted_out = row
-        if (None, collection_id, None, RELEASE_SOURCE) in owned:
-            continue
-        if opted_out:
+    def collection_counts(collection_id) -> dict:
+        totals: dict = {}
+        for fid in members_by_collection.get(collection_id, []):
+            for media_type, n in by_franchise.get(fid, {}).items():
+                totals[media_type] = totals.get(media_type, 0) + n
+        return totals
+
+    # What each owner should hold: (franchise_id, collection_id, series_id)
+    # -> the set of sources. A blocked owner should hold none.
+    expected: dict = {}
+    created = 0
+    skipped_too_small = 0
+    skipped_opted_out = 0
+
+    owners = (
+        [((fid, None, None), counts, fid in blocked_franchises, True)
+         for fid, counts in by_franchise.items()]
+        + [((None, None, sid), counts, sid in blocked_series, True)
+           for sid, counts in by_series.items()]
+        + [((None, cid, None), collection_counts(cid), opted_out, False)
+           for cid, opted_out in db.query(
+               models.Collection.system_id, models.Collection.no_built_in_orders
+           ).all()]
+    )
+    for key, counts, blocked, per_type in owners:
+        if blocked:
+            expected[key] = set()
             skipped_opted_out += 1
             continue
-        total = sum(
-            sum(by_franchise.get(fid, {}).values())
-            for fid in members_by_collection.get(collection_id, [])
-        )
-        if total < MIN_ENTRIES_FOR_RELEASE:
+        sources = _qualifying_sources(counts, per_type=per_type)
+        expected[key] = sources
+        if RELEASE_SOURCE not in sources:
             skipped_too_small += 1
+        franchise_id, collection_id, series_id = key
+        for source in sorted(sources):
+            if (franchise_id, collection_id, series_id, source) in owned:
+                continue
+            db.add(
+                _create_release_list(
+                    db,
+                    franchise_id=franchise_id,
+                    collection_id=collection_id,
+                    series_id=series_id,
+                    source=source,
+                )
+            )
+            created += 1
+
+    # Built-ins that should not exist. Release Order on an owner that merely
+    # shrank below the minimum stays; per-type orders and opted-out owners'
+    # orders go.
+    removed = 0
+    for row in existing:
+        if row.auto_source not in BUILT_IN_KINDS:
             continue
-        db.add(_create_release_list(db, collection_id=collection_id))
-        created += 1
+        key = (row.franchise_id, row.collection_id, row.series_id)
+        should_hold = expected.get(key, set())
+        blocked = (
+            row.collection_id in blocked_collections
+            or row.franchise_id in blocked_franchises
+            or row.series_id in blocked_series
+        )
+        if row.auto_source in should_hold:
+            continue
+        if row.auto_source == RELEASE_SOURCE and not blocked:
+            continue
+        db.delete(row)
+        removed += 1
 
     db.commit()
     return {
         "status": "success",
         "created": created,
+        "removed": removed,
         "skipped_too_small": skipped_too_small,
         "skipped_opted_out": skipped_opted_out,
     }
@@ -1280,6 +1455,9 @@ def create_order_item(
     _validate_entry(db, payload.media_type, payload.entry_id, admin)
     _validate_importance(payload.importance)
     _validate_section(db, db_list, payload.section_id)
+    _validate_range(
+        db, payload.media_type, payload.entry_id, payload.ep_start, payload.ep_end
+    )
 
     data = payload.model_dump(exclude_unset=True)
     if data.get("position") is None:
@@ -1318,6 +1496,11 @@ def update_order_item(
     update_data = payload.model_dump(exclude_unset=True)
     if "importance" in update_data:
         _validate_importance(update_data["importance"], db_item)
+    # Checked on the merged step, and only when the save touches the range or
+    # the media entry: a stored range the save leaves as it is passes.
+    if any(key in update_data for key in _RANGE_KEYS):
+        merged = {key: update_data.get(key, getattr(db_item, key)) for key in _RANGE_KEYS}
+        _validate_range(db, **merged)
     for key, value in update_data.items():
         setattr(db_item, key, value)
 
@@ -1351,6 +1534,12 @@ def patch_order_item(
 
     if "importance" in payload:
         _validate_importance(payload["importance"], db_item)
+    if any(key in payload for key in _RANGE_KEYS):
+        for key in ("ep_start", "ep_end"):
+            if key in payload:
+                payload[key] = _range_number(payload[key])
+        merged = {key: payload.get(key, getattr(db_item, key)) for key in _RANGE_KEYS}
+        _validate_range(db, **merged)
     apply_column_patch(db_item, payload)
 
     _validate_entry(db, db_item.media_type, db_item.entry_id, admin)

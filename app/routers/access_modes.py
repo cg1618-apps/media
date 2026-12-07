@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_db
 from app.services.rbac import cache
-from app.services.rbac.labels import labels_shown_in
+from app.services.rbac.labels import display_position, labels_shown_in
 from app.services.rbac.resolver import require_admin_authz
 from app.services.rbac.seed_modes import (
     MODE_ORDER,
@@ -48,12 +48,8 @@ def _label_keys(db: Session, mode: models.AccessMode) -> List[str]:
     label row, a row the code does not name included; the rest what the code
     says."""
     if mode.key == MODE_UNRESTRICTED:
-        return [
-            key
-            for (key,) in db.query(models.ContentLabel.key).order_by(
-                models.ContentLabel.sort_order, models.ContentLabel.key
-            )
-        ]
+        keys = [key for (key,) in db.query(models.ContentLabel.key)]
+        return sorted(keys, key=lambda key: (display_position(key), key))
     return list(labels_shown_in(mode.key))
 
 

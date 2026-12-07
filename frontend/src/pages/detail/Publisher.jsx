@@ -11,13 +11,14 @@
 // and the left column holds the logo, My rating, the links card
 // (components/info/EntityLinksCard.jsx), then the Related companies.
 //
-// Two divergences from Studio: the links card carries the website alone - MAL
-// has no record of a games publisher or a Taiwanese distributor, so a
-// publisher carries no mal_id/mal_link at all - and the Profile is one row of
-// country, the media types it is offered on (`scopes`), and active span.
+// Two divergences from Studio: the links card carries the IGDB link and the
+// website - MAL has no record of a games publisher or a Taiwanese
+// distributor, so a publisher carries no mal_id/mal_link at all - and the
+// Profile is one row of country, the media types it is offered on
+// (`scopes`), and active span.
 //
 // An admin gets the controls Person.jsx has (EntityProfileControls): the jump
-// to the full editor. The remark list, resources and personal notes are a
+// to the full editor, and Autofill & update when there is an IGDB link. The remark list, resources and personal notes are a
 // notes block (NotesTemplate, owner type "publisher"). My rating is the
 // viewer's own, set by a holder of self.list through PUT /api/me/ratings.
 import { useEffect, useState } from "react";
@@ -151,7 +152,14 @@ export default function Publisher() {
         />
       </div>
 
-      {isAdmin && <AdminToolbar ownerType="publisher" systemId={publisher.system_id} />}
+      {isAdmin && (
+        <AdminToolbar
+          ownerType="publisher"
+          systemId={publisher.system_id}
+          // Only a publisher with an IGDB record to fetch from offers it.
+          onAutofilled={publisher.igdb_link || publisher.igdb_id ? setPublisher : undefined}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         {/* ========== LEFT COLUMN: the profile ========== */}

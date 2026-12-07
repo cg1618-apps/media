@@ -51,9 +51,10 @@ from app.services.domain.anime_movie import sync_ona_release_date
 from app.services.domain.anime_write import prepare_anime_write
 from app.services.domain.book_unit_writer import check_book_unit_kinds
 from app.services.domain.completion import (
-    chapter_counter,
+    book_counter,
     episode_counter,
     issue_counter,
+    manga_counter,
 )
 from app.services.domain.h_comic import (
     h_comic_counter,
@@ -107,10 +108,11 @@ class MediaTypeSpec:
     # /complete endpoint. Kept beside its
     # catalogue twin so a type can never declare one without the other.
     mark_completed_list: Optional[Callable] = None
-    # (row, entry) -> (finished, total): the counter the tracker steps
-    # through. A PATCH that carries it up to its total finishes the entry, as
-    # though Mark completed had been pressed. None for a type with no counter
-    # (movies, games, h-games), which a PATCH never finishes.
+    # (row, entry) -> [(finished, total), ...]: the counters the tracker steps
+    # through (manga has two: chapters and volumes). A save that carries any
+    # of them up to its total finishes the entry, as though Mark completed had
+    # been pressed. None for a type with no counter (movies, games, h-games),
+    # which a save never finishes by count.
     progress_counter: Optional[Callable] = None
     pre_commit_hook: Optional[Callable] = None  # (db, entry) inside the create/update transaction
     # (db, entry, viewer) -> None, on CREATE only, inside its transaction and
@@ -337,7 +339,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         resolve_hierarchy=resolve_manga_parent_hierarchy,
         mark_completed=mark_reading_catalog,
         mark_completed_list=mark_reading_list,
-        progress_counter=chapter_counter,
+        progress_counter=manga_counter,
         nested_collections={"sources": media_sources_writer("manga")},
     ),
     "book": MediaTypeSpec(
@@ -357,7 +359,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         resolve_hierarchy=resolve_book_parent_hierarchy,
         mark_completed=mark_book_catalog,
         mark_completed_list=mark_book_list,
-        progress_counter=chapter_counter,
+        progress_counter=book_counter,
         nested_collections={
             "units": write_book_units,
             "sources": media_sources_writer("book"),

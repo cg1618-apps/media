@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.utils import release_date
 from app.utils.comicvine_utils import extract_comicvine_id
-from app.utils.igdb_utils import extract_igdb_id
+from app.utils.igdb_utils import extract_igdb_company_id, extract_igdb_id
 from app.utils.openlibrary_utils import extract_openlibrary_id
 from app.utils.steam_utils import extract_steam_appid, steamdb_link_for
 from app.utils.utils import (
@@ -82,6 +82,40 @@ def apply_extract_mal_id_studio(studio: Studio) -> bool:
         studio.mal_id = mal_id
         return True
     return False
+
+
+def apply_extract_igdb_id_company(company) -> bool:
+    """Extracts the IGDB company id from a studio's or publisher's igdb_link
+    (an API URL) onto igdb_id. True if set. A public page carries only a
+    slug, which Autofill and Fill look up (autofill_company_igdb_id_from_link);
+    an existing id is left untouched."""
+    igdb_id = extract_igdb_company_id(company.igdb_link)
+    if igdb_id:
+        company.igdb_id = igdb_id
+        return True
+    return False
+
+
+def keep_igdb_id_across_write(company, old_link, old_id, id_sent: bool) -> None:
+    """
+    A write that does not send igdb_id keeps the one the company holds while
+    its igdb_link is unchanged - an id looked up from a page link's slug is
+    not in the link, so re-deriving alone would lose it - and clears it when
+    the link changed, so a new link is never paired with the old company's
+    id. A write that sends igdb_id keeps what it sent. Then the id is derived
+    from the link (apply_extract_igdb_id_company).
+    """
+    if not id_sent:
+        company.igdb_id = old_id if company.igdb_link == old_link else None
+    apply_extract_igdb_id_company(company)
+
+
+def apply_extract_studio_ids(studio: Studio) -> bool:
+    """Both of a studio's external ids, MAL and IGDB. Each extractor runs,
+    rather than short-circuiting on the first (as apply_extract_game_ids)."""
+    mal = apply_extract_mal_id_studio(studio)
+    igdb = apply_extract_igdb_id_company(studio)
+    return mal or igdb
 
 
 def apply_extract_mal_id_person(person: Person) -> bool:

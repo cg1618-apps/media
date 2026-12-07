@@ -6,7 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
+from app.schemas.external_ratings import ExternalRatingLimits
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import BookLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -121,16 +123,16 @@ class BookBase(BaseModel):
     to_reread: Optional[bool] = None
     cover_image_file: Optional[str] = None
     cover_image_focus: ImageFocus = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     _validate_release_dates = release_date_validator("release_date_jp", "release_date_tw", "end_date")
 
 
-class BookCreate(NonNegativeCounts, BookBase, SourceWriteFields):
+class BookCreate(NonNegativeCounts, ExternalRatingLimits, BookBase, SourceWriteFields):
     pass
 
 
-class BookUpdate(NonNegativeCounts, BookBase, SourceWriteFields):
+class BookUpdate(NonNegativeCounts, ExternalRatingLimits, BookBase, SourceWriteFields):
     pass
 
 

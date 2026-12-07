@@ -25,7 +25,7 @@ import { mergeHComicAutofill } from "../../lib/restrictedSources";
 import { RestrictedPrefillProvider } from "../../contexts/RestrictedPrefillContext";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
-import { gamePickOnlyFields, gameSourceFields } from "../../lib/gameForm";
+import { gameSourceFields } from "../../lib/gameForm";
 import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
@@ -75,7 +75,6 @@ import ContentLabelPicker, {
 import { errorMessage, fetchJson, jsonBody } from "../../api/client";
 import {
   ensureSourceValues as ensureSourceValuesLib,
-  pickOnlyRefusal,
 } from "../../lib/ensureSourceValues";
 import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import { useReplaceCasting } from "../../hooks/useCasting";
@@ -133,7 +132,12 @@ import AdminTabBar from "../../components/layout/AdminTabBar";
 import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
 import { characterTagsPayload, firstsPayload } from "../../lib/characterForm";
-import { enrichEntry, showEnrichToast } from "../../lib/enrich";
+import {
+  autofillAfterAdd,
+  enrichEntry,
+  showEnrichToast,
+  showEntityAddToast,
+} from "../../lib/enrich";
 import useLabelTagSync from "../../hooks/useLabelTagSync";
 import NeedsWorkAddField, {
   EMPTY_NEEDS_WORK,
@@ -1187,8 +1191,11 @@ export default function Add() {
         "cover",
         "Person",
       );
-      showToast("success", "Person appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("person", created);
+      showEntityAddToast(showToast, "Person", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setPersonForm(freshForm("person"));
       setSources(await fetchAllSources());
     } else {
@@ -1240,8 +1247,11 @@ export default function Add() {
         "cover",
         "Character",
       );
-      showToast("success", "Character appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("character", created);
+      showEntityAddToast(showToast, "Character", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setCharacterForm(freshForm("character"));
       setSources(await fetchAllSources());
     } else {
@@ -1275,6 +1285,7 @@ export default function Add() {
         mal_id: studioForm.mal_id ? parseInt(studioForm.mal_id, 10) : null,
         mal_link: studioForm.mal_link || null,
         anilist_link: studioForm.anilist_link?.trim() || null,
+        igdb_link: studioForm.igdb_link?.trim() || null,
         content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
       }),
       credentials: "include",
@@ -1290,8 +1301,11 @@ export default function Add() {
         "cover",
         "Studio",
       );
-      showToast("success", "Studio appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("studio", created);
+      showEntityAddToast(showToast, "Studio", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setStudioForm(freshForm("studio"));
       setSources(await fetchAllSources());
     } else {
@@ -1300,7 +1314,7 @@ export default function Add() {
   }
 
   // Mirrors submitStudio() minus the two MAL columns - a publisher has no
-  // MAL record to carry.
+  // MAL record to carry; IGDB is its one source.
   async function submitPublisher() {
     const hasName = STUDIO_NAME_FIELDS.some(
       ({ field }) => publisherForm[field]?.trim(),
@@ -1324,6 +1338,7 @@ export default function Add() {
         website_url: publisherForm.website_url || null,
         founded_date: publisherForm.founded_date || null,
         defunct_date: publisherForm.defunct_date || null,
+        igdb_link: publisherForm.igdb_link?.trim() || null,
         // Which media types offer this publisher. POST is additive, so this
         // can only widen a publisher that already exists under this name.
         scopes: publisherForm.scopes || [],
@@ -1342,8 +1357,10 @@ export default function Add() {
         "cover",
         "Publisher",
       );
-      showToast("success", "Publisher appended successfully.");
-      setLastAdded(created.display_name);
+      // As for a studio: Autofill after the save, when there is an IGDB link.
+      const filled = await autofillAfterAdd("publisher", created);
+      showEntityAddToast(showToast, "Publisher", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setPublisherForm(freshForm("publisher"));
       setSources(await fetchAllSources());
     } else {
@@ -1721,7 +1738,12 @@ export default function Add() {
     // Auto-create missing entities for author, illustrator and the publisher
     await ensureSourceValues([
       {
-        source: { kind: "person", role: "author", scope: "book" },
+        source: {
+          kind: "person",
+          role: "author",
+          scope: "book",
+          bookType: nvf.type || null,
+        },
         values: splitTags(nvf.author),
       },
       {
@@ -1887,15 +1909,6 @@ export default function Add() {
       return;
     }
 
-    // The developer and publisher are picked, never created here: refuse
-    // before anything is saved, so nothing - not even a new franchise -
-    // is left behind (lib/gameForm.js).
-    const refusal = pickOnlyRefusal(gamePickOnlyFields(gmf, splitTags), sources);
-    if (refusal) {
-      showToast("warning", refusal);
-      return;
-    }
-
     if (!(await confirmNotDuplicate("game", gmf))) return;
 
     let franchiseId = gmf.franchise_id;
@@ -1914,8 +1927,8 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every other game credit/tag field is quick-created when new; the
-    // developer and publisher were checked above and are never created.
+    // Every game credit/tag field is quick-created when new, the developer
+    // and publisher included (lib/gameForm.js).
     await ensureSourceValues(gameSourceFields(gmf, splitTags));
 
     const payload = {

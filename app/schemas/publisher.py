@@ -28,6 +28,9 @@ class PublisherBase(BaseModel):
     defunct_date: Optional[str] = None
     country: Optional[str] = None
     website_url: Optional[str] = None
+    # The IGDB company page; igdb_id is derived from an API URL on every write.
+    igdb_id: Optional[int] = None
+    igdb_link: Optional[str] = None
     # Which media types this publisher is offered on. A bare list, not the
     # {role, scope} pairs PersonRoleIn carries: a publisher holds exactly one
     # role, so there is no second axis to name.
@@ -114,3 +117,11 @@ class PublisherResponse(PublisherBase):
     has_relations: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PublisherAutofillResponse(PublisherResponse):
+    """POST /api/publisher/{id}/autofill: the publisher as GET answers it,
+    plus what IGDB said when it failed ("IGDB: fetch failed (no such
+    record)"); empty when the fetch went through."""
+
+    autofill_warnings: List[str] = []

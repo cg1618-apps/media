@@ -318,6 +318,23 @@ def shared_record_visible(db: Session, viewer, model, record_id) -> bool:
     )
 
 
+def hidden_record_ids(db: Session, viewer, model, record_ids: Iterable) -> set:
+    """The ids among `record_ids` of one shared-record model hidden from
+    `viewer`, in one query. An id naming no row is not hidden."""
+    ids = {record_id for record_id in record_ids if record_id is not None}
+    if not ids:
+        return set()
+    hiding = _hiding(db, viewer)
+    if not hiding:
+        return set()
+    return {
+        system_id
+        for (system_id,) in db.query(model.system_id).filter(
+            model.system_id.in_(ids), _hidden_condition(model, hiding)
+        )
+    }
+
+
 def identity_visible(db: Session, viewer, identity_id) -> bool:
     """Whether `viewer` may see this identity - i.e. its character."""
     character_id = (
@@ -328,6 +345,41 @@ def identity_visible(db: Session, viewer, identity_id) -> bool:
     if character_id is None:
         return False
     return shared_record_visible(db, viewer, models.Character, character_id)
+
+
+# The view gate an entity answers to, as its own page does: one per entity
+# kind (the keys of media_resolver.ENTITY_TABLES), an identity reading as its
+# character.
+ENTITY_VIEW_KEY: dict[str, str] = {
+    "studio": "studio",
+    "publisher": "publisher",
+    "person": "person",
+    "character": "character",
+    "identity": "character",
+}
+
+
+def entity_visible(db: Session, viewer, entity_type: str, entity_id) -> bool:
+    """
+    Whether one entity (studio, publisher, person, character, identity) may
+    be seen, as its own page answers: it exists, the viewer holds its view
+    gate, and the record is visible. An entity that does not exist is not.
+
+    An identity is not a shared record of its own - it has no connections for
+    shared_record_visible to read - so it is seen exactly when its character
+    is (identity_visible), as its own page and its photo are.
+    """
+    from app.services.rbac.permissions import view_perm
+    from app.utils.media_resolver import ENTITY_TABLES
+
+    ref = ENTITY_TABLES[entity_type]
+    if db.get(ref.model, entity_id) is None:
+        return False
+    if viewer is not None and not viewer.has(view_perm(ENTITY_VIEW_KEY[entity_type])):
+        return False
+    if entity_type == "identity":
+        return identity_visible(db, viewer, entity_id)
+    return shared_record_visible(db, viewer, ref.model, entity_id)
 
 
 def require_visible_shared(

@@ -92,12 +92,12 @@ const CALCULATE_ALL = {
       title: "Seed sequel relations",
       fn: "run_seed_sequel_relations",
       summary:
-        "Writes the obvious anime sequel chains into Anime franchises that have no relations yet. Relations are curated by hand; this is a one-time starting point, not a derivation.",
+        "Writes the obvious sequel chains into franchises typed Anime, TV or Cartoon that have no relations yet. Relations are curated by hand; this is a one-time starting point, not a derivation.",
       points: [
-        "A franchise is skipped if any relation touches any of its entries, of any type, at either end — someone has started curating it.",
-        "The same anime as the step above (TV or ONA, a season part, no special), grouped by series and ordered by season. Each neighbouring pair becomes one sequel relation.",
-        "A group where two entries share the same season is skipped whole rather than guessed at.",
-        "A franchise seeded once has relations, so later runs leave it alone; a season added afterwards is linked by hand.",
+        "A franchise is skipped if any relation touches any of its media entries, of any type, at either end — someone has started curating it.",
+        "The same anime as the step above (TV or ONA, a season part, no special), and TV Shows and Cartoons of airing type TV with a season part, grouped by media type and series and ordered by season. Each neighbouring pair becomes one sequel relation.",
+        "A group where two media entries share the same season is skipped whole rather than guessed at.",
+        "A franchise seeded once has relations, so later runs leave it alone; a season added afterwards is linked by hand, and the Sequels Not Linked check lists it until it is.",
         "The counts in Calculate All's closing message — relations created, franchises seeded, groups skipped — come from this step.",
       ],
     },
@@ -198,6 +198,24 @@ const CALCULATE_ALL = {
       fn: "find_book_totals_over",
       summary:
         "Counts the books with more arc rows than their arc total, or whose arcs' chapter counts add up to more than their chapter total. Fewer rows than the total is not counted. Report only: the Book Totals and Unit Rows button on the Control Center lists them.",
+    },
+    {
+      title: "Companies on games without an IGDB link",
+      fn: "find_companies_without_igdb_link",
+      summary:
+        "Counts the studios and publishers credited on a Game or H-Game that has an IGDB id, where the company itself has none. Report only: the Companies on Games Without an IGDB Link button on the Control Center lists them, each with the media entries it is credited on.",
+    },
+    {
+      title: "Sequels not linked",
+      fn: "find_sequels_not_linked",
+      summary:
+        "In the franchises the sequel seed skips because they hold a relation, counts the neighbouring season pairs its rule finds with no relation of any kind between them. Report only: the Sequels Not Linked button on the Control Center lists them.",
+    },
+    {
+      title: "Relations breaking the pair rules",
+      fn: "find_relations_breaking_pair_rules",
+      summary:
+        "Counts the stored relations a new one would be refused for: a pair related more than once, and a DLC with a media entry that is not a game. Report only: the Relations Breaking the Pair Rules button on the Control Center lists them.",
     },
     {
       title: "Log the run",

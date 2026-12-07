@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -387,8 +387,8 @@ Every completion helper comes in halves, because "this finished airing" and
 | Anime, TV Show, Cartoon, Hentai | `mark_tv_catalog` - `airing_status = "Finished Airing"` | `mark_tv_list` - `status = "Completed"`, `ep_fin = ep_total` when the total is known, `time_fin` cleared |
 | Anime Movie, Movie | `mark_movie_catalog` - `release_status = "Released"` | `mark_movie_list` - `status = "Completed"`, `time_fin` cleared |
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
-| Book | `mark_book_catalog` - `serialization_status = "完結"`, even over `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
-| Comic | `mark_comic_catalog` - serialisation | `mark_comic_list` - `status`, `issue_fin` |
+| Book | `mark_book_catalog` - `serialization_status = "完結"` unless it is `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
+| Comic | `mark_comic_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_comic_list` - `status`, `issue_fin` |
 | H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
 | Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
 
@@ -433,6 +433,26 @@ and `PUT /api/me/list` does not. A finish by count is still a finish and
 stamps on every route that runs it, but the form always sends its status, so
 it never runs from a form save (see "A status in the same payload wins").
 
+### A completed date sent by hand
+
+A write may also carry `completed_at` itself - `PUT /api/me/list` and every
+media entry `POST`, `PUT` and `PATCH`. It takes two forms and nothing else
+(`app/schemas/completed_at_field.py`):
+
+- a date, `YYYY-MM-DD`;
+- an ISO date-time, `YYYY-MM-DDTHH:MM`, with optional `:SS` and a fraction
+  of a second - the form the API serves it in.
+
+A unix number, another separator (`2026/01/02`, a space before the time), a
+time zone suffix or a day off the calendar is **422** `"completed_at: ... is
+not a date. Use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS]."`; a blank clears it.
+
+The time of day is kept: the completion page orders the finishes of one day by
+it. A date alone carries no time, so it keeps the stored time when it names the
+day already stored - a form that shows only the date saves back without
+reordering that day - and is stored at 00:00 otherwise
+(`resolve_completed_at`, run by `apply_list_payload`).
+
 ### Reaching the total completes
 
 A write that carries the acting user's progress counter **up to** its total
@@ -442,29 +462,46 @@ half too. This is the tracker's stepper - pressing `+` on 9 / 10, or typing
 10 - which goes through `PUT /api/me/list` on every page that has one: the
 detail pages, the dashboard, and the seasonal pages.
 
-- **The counter** is the type's `progress_counter` in `app/registry.py`:
-  `ep_fin / ep_total` for anime, TV show, cartoon and hentai,
-  `ch_fin / ch_total` for manga and book, `issue_fin / issue_total` for
-  comic, and the region's own counter for h-comic (`page_fin / page_total` for
-  JP, `ch_fin / ch_total` for KR). Movies, games and h-games have none, so a
-  `PATCH` never finishes them.
-- **It is a crossing, not a level** (`reached_total`): the counter was below
-  the total before the write and is at or above it after. Re-saving a counter
+- **The counters** are the type's `progress_counter` in `app/registry.py`
+  (`app/services/domain/completion.py`), and any one of them reaching its
+  total finishes the row:
+  - anime, TV show, cartoon and hentai: `ep_fin / ep_total`;
+  - manga: `ch_fin / ch_total`, and `vol_fin / vol_total` (`manga_counter`);
+  - book: a volume-only type (輕小說, 小說) counts `vol_fin` against the
+    volume total its row shows - `vol_total_tw` on a VOL TW display,
+    `vol_total_original` on VOL JP / KR; every other book counts
+    `ch_fin / ch_total` (`book_counter`);
+  - comic: `issue_fin / issue_total`;
+  - h-comic: the region's own counter (`page_fin / page_total` for JP,
+    `ch_fin / ch_total` for KR), none without a region.
+
+  Movies, games and h-games have none, so a save never finishes them by count.
+- **It is a crossing, not a level** (`reached_total`): a counter was below
+  its total before the write and is at or above it after. Re-saving a counter
   that already sat at its total - a rewatch left at 10 / 10 - changes nothing,
-  and neither does an unknown total.
+  and neither does an unknown total. With two counters each is compared with
+  itself: a manga whose volumes already sit at the volume total is finished by
+  its chapters crossing theirs, not by the volumes.
 - **A status in the same payload wins.** The Modify form sends the status it
   shows, so a form save that reaches the total while saying `Dropped` stays
   `Dropped`.
 - **`PATCH` and the caller's own `PUT /api/me/list`.** The entry endpoints'
   `POST` and `PUT` never finish an entry by count.
-- **`PUT /api/me/list` finishes the row, not the work.** It runs the personal
-  half and the stamp, never the catalogue half: an airing or serialization
-  status is a catalogue fact, and the list route is open to accounts that may
-  not edit the catalogue. Both paths share `write_list_payload` in
+- **`PUT /api/me/list` finishes the work only for an editor.** It always
+  runs the personal half and the stamp. The catalogue half - the airing or
+  serialization status, as Mark completed sets it - runs too, and the
+  entry's `updated_at` moves, only when the caller holds `manage.catalog`:
+  that status is a catalogue fact, and the list route is open to members who
+  may not edit the catalogue. Any other member finishes their own row and
+  nothing else. Both paths share `write_list_payload` in
   `services/domain/user_list.py`, so the rule cannot drift between them. The
   tracker's controls use `PUT /api/me/list`; the catalogue `PATCH` is the
   admin edit form's save, whose own status never stamps `completed_at` (see
   "Only the tracker dates a finish").
+- **The pages show the work's new status at once.** After a save that
+  finished the row, the dashboard stepper, the detail pages' tracker and the
+  library status button refetch the media entry and the library lists, so an
+  editor sees Finished Airing / 完結 without reloading.
 
 The response carries the new status, and the frontend's toast says "Marked as
 Completed!" rather than "Episodes updated!" when a write changed the status
@@ -502,6 +539,34 @@ pages' trackers, the dashboard cards, and book's arc cursor (`arcStep`,
 Whole values display without `.0`, and a sum's float noise is rounded away
 for display (`formatProgress`): `ep_previous` 0.1 plus `ep_fin` 0.2 shows a
 cumulative 0.3.
+
+### External ratings and ranks have limits
+
+Every person's edit refuses an external rating or rank past its limit with a
+**422** naming the field ("MAL rating must be between 0 and 10."):
+
+| Field | Allowed |
+|---|---|
+| `mal_rating` | 0 to 10 |
+| `anilist_rating` | 0 to 100 |
+| `anilist_rank`, `anilist_popularity_rank` | 1 or more |
+| `imdb_rating`, `imdb_series_rating` | 0 to 10 |
+
+Both ends are allowed. `mal_rank` is free text (`#1234`) and is not checked.
+The limits are `EXTERNAL_RATING_LIMITS` in
+`app/services/domain/external_ratings.py`.
+
+- **The write schemas** of anime, anime movie, manga, book, movie, TV show and
+  cartoon mix in `ExternalRatingLimits` (`app/schemas/external_ratings.py`).
+  Response schemas do not: a read serves whatever is stored.
+- **The entry `PATCH`**, whose body is a raw dict, checks the same limits
+  (`normalize_patch_ratings`). A numeric string is read as its number, a blank
+  string clears the value, and any other string is refused ("IMDb rating must
+  be a number.").
+- **The forms** take these as number inputs with the same `min` and `max`.
+- **Data no person typed is not refused.** Pull, Fill, Autofill and Replace
+  write the source's value whatever it is. An OMDb or sheet value that is not
+  a number ("N/A") is stored as empty, since the IMDb columns are numbers.
 
 ### No count is below 0
 
@@ -622,16 +687,16 @@ tracker, the Add and Modify forms, the dashboard's `+` and the seasonal pages
    **It is a transition, not a level.** A write that re-sends `Completed` on
    a row that already was Completed is not becoming anything, so a rewatch of
    a finished entry can record where it paused.
-2. **`ep_fin` going up clears it** - anime, TV show, cartoon and hentai - because
-   the position belonged to the episode that has just been counted as
-   watched. Up means the written `ep_fin` is greater than the stored one,
-   with no stored value counting as 0; re-saving the same count or stepping
-   it down leaves the position alone.
+2. **`ep_fin` changing clears it** - anime, TV show, cartoon and hentai -
+   up or down, blank included, because the position belonged to the episode
+   after the old count and a new count points at another one. A blank counts
+   as 0, so only a different number is a change; re-saving the same count
+   leaves the position alone.
    **A new position in the same write wins.** When that write also carries a
    non-empty `time_fin` that differs from the stored one, the writer has said
-   where the next episode is paused, and that value stands. Re-sending the
-   stored value is not new: the Modify form sends every field back as it
-   loaded them, so bumping the episode there still clears the position.
+   where the episode is paused, and that value stands. Re-sending the stored
+   value is not new: the Modify form sends every field back as it loaded
+   them, so changing the episode there still clears the position.
 
 `POST /{id}/complete`, and a `PATCH` that carries `ep_fin` to its total (see
 above), finish through `mark_tv_list` / `mark_movie_list`, which clear
@@ -695,8 +760,32 @@ The list filter `?ownership=` (registry `extra_filters=_game_ownership`) is
 therefore an `EXISTS` over `game_copy`, not a column comparison — it asks for
 games with at least one copy row saying that word, which is a slightly wider
 question than "the derived value equals it" for a game holding several kinds
-of copy. `GameResponse` declares an `ownership` field, but **no read path
-populates it today**, so it is `null` in every response.
+of copy. The `ownership` on `GameResponse` and `HGameResponse` is
+`derive_game_ownership` over the copies the response carries, which are the
+viewer's own.
+
+### Game copies are the account's own
+
+A `game_copy` row is one account's purchase record (`user_id`), on a game or
+an h-game; nothing else keeps one. Every account holding `self.list` writes
+its own copies from the detail page's My tracker card, through
+`PUT /api/me/copies/{media_id}`, and an editor also through the Add / Modify
+form's `copies`. Both go through `write_game_copies`
+(`app/services/domain/game_copies.py`), which reconciles **only the saver's
+rows**:
+
+- a save that does not send `copies` leaves them unchanged; `[]` deletes the
+  saver's copies; a row with the `system_id` of one of the saver's copies
+  updates it, a row without one is inserted, a copy the list omits is
+  deleted - another account's copies are never matched, read or deleted;
+- an account without `self.list` keeps no copies: on the Add / Modify form
+  its `copies` are skipped and the rest of the save goes through, and the
+  `/api/me/copies` route answers it 401;
+- nothing makes a copy unique beyond its id, so one account may hold several
+  copies of a game on one storefront and format;
+- the acquired date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, and the storefront,
+  ownership, format, acquisition and both currencies are fixed choices,
+  refused (422) when a save changes them to a value off their list.
 
 ### A list price and the copies held
 
@@ -829,6 +918,13 @@ a book whose units are not all entered, which is normal, and is not listed.
 Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
 runs it as step 9, report only, and its answer carries the count
 (`book_totals_over`).
+
+**Companies on Games Without an IGDB Link** (`company_checks.py`) lists every
+studio and publisher credited on a Game or H-Game that has an `igdb_id`,
+where the company itself has none, each with the media entries it is
+credited on. Read-only, no log row, changes nothing, `manage.pipelines`; a
+gated type's media entries are left out for a session that cannot see it.
+Calculate All runs it as step 10, report only (`companies_without_igdb_link`).
 
 ---
 
@@ -1481,7 +1577,7 @@ present and truthy, else the derived key, else `None`.
 
 | Type      | Measure                              | Bands (upper bound → key)                          |
 | --------- | ------------------------------------ | -------------------------------------------------- |
-| `anime`   | sum of `ep_total` over the group     | ≤12 → `12ep`; ≤24 → `24ep`; else `30ep_plus`       |
+| `anime`   | sum of `ep_total` over the group's TV anime and ONA anime of 6+ episodes (`anime_counts_toward_size`: movies, OVAs, OADs, specials, shorter ONAs, no airing type and a row with `ep_special` are not counted) | ≤12 → `12ep`; below 30 → `24ep`; 30 and up → `30ep_plus` (a fraction banded by value: 12.5 and 29.5 are `24ep`) |
 | `tv-show` | entry count                          | 1 → `1season`; 2 → `2season`; else `3season_plus`  |
 | `cartoon` | entry count                          | same as tv-show                                     |
 | `movie`   | entry count                          | 1 → `standalone`; 2–3 → `2_3movies`; else `4movies_plus` |
@@ -1494,23 +1590,29 @@ is not "small". Anime movie, manga and book have no bucket vocabulary.
 
 For every franchise and every series, build the map `{media_type: bucket}` for
 the five bucketed types from the entries whose `franchise_id` / `series_id`
-points at the group (a null `ep_total` counts as 0 in the sum). Comic is
+points at the group (a null `ep_total` counts as 0 in the sum; anime sums
+only its counted media entries, and a group whose sum is 0 has no anime
+key). Comic is
 **series-only** — it is skipped at franchise tier. The map is written to
 `size_group_derived` only if it differs; the function returns how many groups
 changed. Runs as the last step of `run_sync` in Calculate All.
 
-Entry-level buckets are never stored: a comic run buckets on its own
-`issue_total`; every other entry inherits its series' effective bucket, then its
-franchise's (`entry_bucket` implements this but is currently unused by the app —
-see section 14).
+A media entry's group is never stored and never set by hand; the Plan page
+works it out when it draws the row (`entryBucket`,
+`frontend/src/utils/planNext.js`). A comic run buckets on its own
+`issue_total`. An anime media entry is sized by its own `ep_total`, never by
+its series or franchise: a TV anime, or an ONA of 6+ episodes, takes the band
+its own total falls in (the same test as `anime_counts_toward_size`); a Movie
+is filed under **Movie**; an OVA, OAD, Special, an ONA under 6 episodes, one
+with no airing type and one numbered as a special episode under **Other**. A
+TV anime whose total is unknown is filed under **12 EP**. Every other type's media entry inherits its series'
+effective bucket, then its franchise's.
 
-On the Plan page the frontend's `entryBucket` puts anime's airing type first:
-an entry whose `airing_type` is Movie is filed under **Movie**, one with any
-other non-TV airing type (OVA, ONA, Special, or none) under **Others**, and
-only a TV entry inherits a size bucket. An anime series or franchise row with
-no size bucket is filed under **Others** too (`groupRowBucket`). Neither group
-is a size bucket, so neither is stored, derived or overridable. Hentai has no
-airing type and is not grouped.
+The anime tab's headings are 12 EP, 24 EP, 30+ EP, Movie and Other, in that
+order. An anime series or franchise row with no size group is filed under
+**Other** too (`groupRowBucket`). Neither Movie nor Other is a size bucket, so
+neither is stored, derived or overridable. Hentai has no airing type and is
+not grouped.
 
 ---
 
@@ -1790,7 +1892,10 @@ The four MAL autofills (anime and anime movie `studio`; manga and book
 **only into a role the entry has no credits for** (`fill_mal_credits`). A
 match is reused; no match creates the row — a studio under its MAL name in
 `name_en`, a person under the western-order name in the column
-`name_slot_for` picks — carrying MAL's `mal_id` and `mal_link`. A reused or
+`name_slot_for` picks (a CJK book author in `name_cn`, unless the book is a
+`輕小說`, which puts it in `name_jp`; see
+[credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy))
+— carrying MAL's `mal_id` and `mal_link`. A reused or
 created person is given the role on the media type, as `resolve_person` does.
 A role that already has credits keeps them exactly; a credited row whose name
 matches a MAL studio or author is only given MAL's id.
@@ -2366,6 +2471,22 @@ hold skips and reports that row rather than failing the tab.
 `find_duplicate` is checked before insert so the API answers 409 rather than a
 500 from the unique constraint.
 
+### What a write refuses
+
+- **One relation per pair.** Create refuses a pair already joined by a stored
+  row, of any kind and either way round (409, "These two media entries are
+  already related (…)"); the kind of the row there is changed instead. Only
+  stored rows count: a pair a chain of Alternatives only implies takes one.
+  PATCH never changes the pair, so it is not refused by this rule. Pairs
+  stored with several rows before the rule, or by a Pull, are kept and stay
+  editable; the check Relations Breaking the Pair Rules lists them. Nothing
+  in the table enforces it - `uq_media_relation_pair` stays per kind.
+- **DLC only between games.** A `dlc` row needs a Game or an H-Game at both
+  ends, mixed or not (`kind_allowed_between`, `app/utils/relation_kinds.py`);
+  anything else is 422, on create and on a PATCH to `dlc`. Every other kind
+  takes any types at either end. DLC rows already stored off games are kept
+  and listed by the same check.
+
 ### Reading an entry's relations (`relations_for_entry`)
 
 Rows are read from both endpoints. The `label` describes the **far** entry, so
@@ -2395,18 +2516,22 @@ intermediate the viewer may not see is **removed**, not blanked.
 ### The sequel seed (`seed_sequel_relations`)
 
 Relations are curated by hand, except for one seed Calculate All runs: the
-anime sequel chains of an Anime franchise that has no relations yet.
+sequel chains of a franchise typed Anime, TV or Cartoon that has no relations
+yet.
 
-- **Franchises**: `franchise_type` holds the token `Anime` (a `Manga`
-  franchise is not seeded).
+- **Franchises**: `franchise_type` holds the token `Anime`, `TV` or `Cartoon`
+  (a `Manga` franchise is not seeded).
 - **Gate**: a franchise is skipped whole if any `media_relation` row names any
-  of its entries (any media type, via `media.franchise_id`) at either end. A
-  seeded franchise therefore never seeds again, and a later season is linked
-  by hand.
-- **Entries**: anime, `airing_type` `TV` or `ONA`, `season_part` set and not
-  blank, `ep_special` `NULL` - the `ep_previous` eligibility (section 3).
-- **Groups**: by `series_id`, entries with no series forming their own group;
-  never chained across groups. Fewer than two entries writes nothing.
+  of its media entries (any media type, via `media.franchise_id`) at either
+  end. A seeded franchise therefore never seeds again, and a later season is
+  linked by hand.
+- **Media entries**: anime with `airing_type` `TV` or `ONA` and `ep_special`
+  `NULL` - the `ep_previous` eligibility (section 3) - and TV Shows and
+  Cartoons with `airing_type` `TV`; each with `season_part` set and not blank.
+  A Cartoon with no airing type does not take part.
+- **Groups**: by franchise, media type and `series_id`, media entries of a
+  type with no series forming their own group; never chained across groups
+  or across types. Fewer than two media entries writes nothing.
 - **Order**: `season_part_sort_key`, the `ep_previous` sort key. A group with
   two equal keys is **skipped and counted**, not guessed at.
 - **Rows**: per adjacent pair, `later —sequel→ earlier`, no remark, through
@@ -2459,13 +2584,12 @@ The entry schemas carry the entry-scope rows as **virtual** boolean fields
 
 | Types | `next` field | `rewatch` field |
 | --- | --- | --- |
-| anime, cartoon | `watch_next` | — |
-| anime-movie, movie, tv-show, hentai | `watch_next` | `to_rewatch` |
+| anime, anime-movie, movie, tv-show, cartoon, hentai | `watch_next` | `to_rewatch` |
 | manga, book, comic, h-comic | `read_next` | `to_reread` |
 | game, h-game | `play_next` | `to_replay` |
 
-Anime and cartoon have no entry-level rewatch flag: their rewatch scope is
-franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
+Anime and cartoon are rewatched by media entry or franchise, never by
+series. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
 scopes each type may use per kind (`GET /api/plan-next/kinds` exposes it;
 `frontend/src/config/planNextGroups.js` is a hand-kept copy). A game's or an
 H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,
@@ -2528,7 +2652,6 @@ relying on any of them - a symbol acquires a caller.
 | Symbol                                   | Where                                   | Status                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MONTH_MAP`                              | `app/utils/utils.py`                    | `"JAN" → "01"` map; no reference. Superseded by `release_date._MONTH_ABBREVIATIONS`.                                                                                          |
-| `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |

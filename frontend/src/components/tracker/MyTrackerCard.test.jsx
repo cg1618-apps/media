@@ -2,7 +2,7 @@
 // card's own controls and its self.list gate (`canTrack`).
 //
 // Saved on blur (and Enter), only when the text changed, a blank as null.
-// The server clears the position when ep_fin goes up or the entry becomes
+// The server clears the position when ep_fin goes up or down or the entry becomes
 // Completed, so the input must also show a value that changed under it.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -206,5 +206,21 @@ describe("MyTrackerCard's Pinged toggle", () => {
   it("is absent when the page passes no handler", () => {
     render(card({ pinged: true }));
     expect(screen.queryByRole("checkbox", { name: "Pinged" })).toBeNull();
+  });
+});
+
+describe("MyTrackerCard's copies slot", () => {
+  beforeEach(() => {
+    mockAuth.username = "member";
+  });
+
+  it("draws the copies editor a game passes", () => {
+    render(card({ copiesEditor: <div>copies editor</div> }));
+    expect(screen.getByText("copies editor")).toBeInTheDocument();
+  });
+
+  it("is absent, with the card, without self.list", () => {
+    render(card({ canTrack: false, copiesEditor: <div>copies editor</div> }));
+    expect(screen.queryByText("copies editor")).toBeNull();
   });
 });

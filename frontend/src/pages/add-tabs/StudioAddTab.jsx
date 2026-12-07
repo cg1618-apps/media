@@ -129,6 +129,14 @@ export function StudioFields({ studioForm, usf, ownerId }) {
             placeholder="https://anilist.co/studio/..."
           />
         </Field>
+        <Field label="IGDB Link">
+          <input
+            className={inputCls}
+            value={studioForm.igdb_link ?? ""}
+            onChange={(e) => usf("igdb_link", e.target.value)}
+            placeholder="https://www.igdb.com/companies/..."
+          />
+        </Field>
       </div>
     </div>
   );

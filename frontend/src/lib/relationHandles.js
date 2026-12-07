@@ -52,3 +52,18 @@ export function familyGroup(family) {
 export function kindsForGroup(kinds, group) {
   return (kinds || []).filter((k) => familyGroup(k.family) === group);
 }
+
+// The media types a DLC may join: a DLC needs a Game or an H-Game at both
+// ends, and the server refuses any other pair (422).
+const DLC_MEDIA_TYPES = new Set(["game", "h-game"]);
+
+/**
+ * The kinds that may join media entries of these types: DLC goes when any
+ * known end is not a game. An end not picked yet (null) rules nothing out.
+ * `keep` is a kind to leave on the list whatever the ends - the one a stored
+ * row already holds, so its select can still show it.
+ */
+export function kindsForEnds(kinds, mediaTypes, keep = null) {
+  const offGame = mediaTypes.some((t) => t && !DLC_MEDIA_TYPES.has(t));
+  return (kinds || []).filter((k) => !offGame || k.key !== "dlc" || k.key === keep);
+}

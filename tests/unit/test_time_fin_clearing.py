@@ -117,7 +117,7 @@ def test_a_blank_position_in_the_same_write_is_not_a_new_one():
     assert row.time_fin is None
 
 
-# The mirrors: writes that do not carry ep_fin upward leave it alone.
+# The mirrors: writes that do not change ep_fin leave it alone.
 
 
 def test_a_write_without_ep_fin_leaves_it_alone():
@@ -132,10 +132,30 @@ def test_resaving_the_same_ep_fin_leaves_it_alone():
     assert row.time_fin == "14:35"
 
 
-def test_stepping_ep_fin_down_leaves_it_alone():
+def test_stepping_ep_fin_down_clears_it():
+    """The position belonged to the episode after the old count; stepping
+    back puts the viewer before an episode it does not describe."""
     row = _row()
     apply_list_payload(row, {"ep_fin": 2}, "anime")
-    assert row.time_fin == "14:35"
+    assert row.time_fin is None
+
+
+def test_blanking_ep_fin_clears_it():
+    row = _row()
+    apply_list_payload(row, {"ep_fin": None}, "anime")
+    assert row.time_fin is None
+
+
+def test_stepping_ep_fin_down_with_a_new_position_keeps_the_new_one():
+    row = _row()
+    apply_list_payload(row, {"ep_fin": 2, "time_fin": "05:00"}, "anime")
+    assert row.time_fin == "05:00"
+
+
+def test_stepping_ep_fin_down_echoing_the_stored_position_clears_it():
+    row = _row()
+    apply_list_payload(row, {"ep_fin": 2, "time_fin": "14:35"}, "anime")
+    assert row.time_fin is None
 
 
 # ---------------------------------------------------------------------------

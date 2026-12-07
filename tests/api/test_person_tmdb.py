@@ -228,15 +228,14 @@ def test_autofill_swallows_a_failing_fetch(db_session, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_create_derives_the_imdb_id_and_fills_from_tmdb(owner_client, calls):
+def test_create_derives_the_imdb_id_and_fetches_nothing(owner_client, calls):
     body = owner_client.post(
         "/api/person/", json={"name_jp": "花澤香菜", "imdb_link": KANA_IMDB}
     ).json()
     assert body["imdb_id"] == "nm2017929"
     assert body["imdb_link"] == KANA_IMDB
-    assert calls["fetches"] == [("tmdb", "nm2017929")]
-    assert body["name_en"] == "Kana Hanazawa (TMDB)"
-    assert body["gender"] == "女"
+    assert calls["fetches"] == []
+    assert body["name_en"] is None and body["gender"] is None
 
 
 def test_patch_derives_the_imdb_id(owner_client, calls):
@@ -248,10 +247,12 @@ def test_patch_derives_the_imdb_id(owner_client, calls):
     assert calls["fetches"] == []
 
 
-def test_save_runs_mal_first_and_tmdb_fills_only_what_is_left(owner_client, calls):
-    body = owner_client.post(
+def test_autofill_runs_mal_first_and_tmdb_fills_only_what_is_left(owner_client, calls):
+    created = owner_client.post(
         "/api/person/", json={"name_cn": "花澤香菜", "mal_link": KANA_MAL, "imdb_link": KANA_IMDB}
     ).json()
+    assert calls["fetches"] == []
+    body = owner_client.post(f"/api/person/{created['system_id']}/autofill").json()
     assert calls["fetches"] == [("mal", 185), ("tmdb", "nm2017929")]
     # MAL's name and photo, never TMDB's.
     assert body["name_en"] == "Kana Hanazawa"

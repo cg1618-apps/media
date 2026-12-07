@@ -163,9 +163,9 @@ export default function TV() {
 
 
   const imdbScore =
-    show.imdb_rating && show.imdb_rating !== "N/A" ? show.imdb_rating : "—";
+    show.imdb_rating != null ? show.imdb_rating : "—";
   const showScore =
-    show.imdb_series_rating && show.imdb_series_rating !== "N/A"
+    show.imdb_series_rating != null
       ? show.imdb_series_rating
       : null;
 

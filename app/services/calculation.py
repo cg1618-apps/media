@@ -47,6 +47,7 @@ from app.services.domain import (
 )
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
+from app.services.domain.company_checks import find_companies_without_igdb_link
 from app.services.domain.count_checks import (
     find_book_totals_over,
     find_progress_above_total,
@@ -57,6 +58,10 @@ from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.media_relation import seed_sequel_relations
 from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.plan_next import derive_size_groups
+from app.services.domain.relation_checks import (
+    find_relations_breaking_pair_rules,
+    find_sequels_not_linked,
+)
 from app.services.domain.structure_checks import structure_counts
 from app.services.domain.user_list import (
     installation_owner_id,
@@ -736,8 +741,9 @@ def run_sync_game(db: Session) -> dict:
 
 def run_seed_sequel_relations(db: Session) -> dict:
     """
-    The one-time seed of anime sequel chains in Anime franchises with no
-    relations yet (seed_sequel_relations, app/services/domain/media_relation.py).
+    The one-time seed of sequel chains in franchises typed Anime, TV or
+    Cartoon with no relations yet (seed_sequel_relations,
+    app/services/domain/media_relation.py).
     """
     counts = seed_sequel_relations(db)
     db.commit()
@@ -751,9 +757,12 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
-    Steps 7, 8 and 9 are checks, report only: Progress Above Total, Values
-    Not on Their List (off_list_values.py) and Book Totals and Unit Rows
-    (count_checks), scoped to `viewer` as their Control Center buttons are.
+    Steps 7 to 12 are checks, report only: Progress Above Total, Values
+    Not on Their List (off_list_values.py), Book Totals and Unit Rows
+    (count_checks), Companies on Games Without an IGDB Link
+    (company_checks), Sequels Not Linked and Relations Breaking the Pair
+    Rules (relation_checks.py), scoped to `viewer` as their Control Center
+    buttons are.
     They change nothing; each logs its row with its count, and the message
     names the check to open when it found something.
 
@@ -832,6 +841,21 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
             lambda db: find_book_totals_over(db, viewer),
             lambda result: {"book_totals_over": result["count"]},
         )
+        unlinked = step(
+            "Companies on Games Without an IGDB Link",
+            lambda db: find_companies_without_igdb_link(db, viewer),
+            lambda result: {"companies_without_igdb_link": result["count"]},
+        )
+        sequels_unlinked = step(
+            "Sequels Not Linked",
+            lambda db: find_sequels_not_linked(db, viewer),
+            lambda result: {"sequels_not_linked": result["count"]},
+        )
+        pair_rules = step(
+            "Relations Breaking the Pair Rules",
+            lambda db: find_relations_breaking_pair_rules(db, viewer),
+            lambda result: {"relations_breaking_pair_rules": result["count"]},
+        )
     except Exception as e:
         log_run(
             db, child_ids, "Calculate", "Calculate All", "Manual", "Failed",
@@ -861,6 +885,16 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
             f" {'its' if off_list_count == 1 else 'their'} list"
             " - see Values Not on Their List."
         )
+    unlinked_count = unlinked["count"]
+    if unlinked_count:
+        message += (
+            f" {_counted(unlinked_count, 'company', 'companies')} on IGDB-linked"
+            " games without an IGDB link - see Companies on Games Without an"
+            " IGDB Link."
+        )
+    message += relation_check_message(
+        sequels_unlinked["count"], pair_rules["count"]
+    )
     return {
         "status": "success",
         "message": message,
@@ -868,8 +902,28 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
         "progress_above_total": above["count"],
         "values_not_on_list": off_list_count,
         "book_totals_over": book_totals["count"],
+        "companies_without_igdb_link": unlinked_count,
+        "sequels_not_linked": sequels_unlinked["count"],
+        "relations_breaking_pair_rules": pair_rules["count"],
         **counts,
     }
+
+
+def relation_check_message(unlinked: int, breaking: int) -> str:
+    """Calculate All's message lines for the relation checks that found
+    something, each naming the check to open; "" when neither did."""
+    out = ""
+    if unlinked:
+        out += (
+            f" {_counted(unlinked, 'neighbouring season pair', 'neighbouring season pairs')}"
+            " with no relation - see Sequels Not Linked."
+        )
+    if breaking:
+        out += (
+            f" {_counted(breaking, 'relation', 'relations')} breaking the pair rules"
+            " - see Relations Breaking the Pair Rules."
+        )
+    return out
 
 
 def count_check_message(above: int, book_totals: int) -> str:

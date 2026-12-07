@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -551,13 +551,21 @@ counter.
 **Optimistic handlers.** Each handler patches every `["media-list", type]`
 cache with `queryClient.setQueriesData`, writes the caller's own row through
 `putMyListRow` (`api/myList.js`, `PUT /api/me/list/{id}`), folds the saved row
-back in - its status may have moved, since reaching the total finishes it -
-and on failure restores the previous value and toasts "Network error.
-Progress reverted.":
+back in with `foldListRow` (`lib/listRowFold.js`, which recomputes anime's
+`cum_ep_fin = ep_previous + ep_fin`) - its status may have moved, since
+reaching the total finishes it - and on failure restores the previous value
+and toasts "Network error. Progress reverted.". Every save marks the type's
+`["media-item", type]` caches stale without refetching an open one
+(`refreshAfterListSave`), so a detail page opened next reads the new count;
+a save that finished the row also refetches the type's library lists, which
+carry the work's own status (Finished Airing, 完結) when an editor's finish
+set it. The seasonal pages' steppers settle the same way
+(`settleListSave`), re-reading the media entry itself on a finish because
+they hold their rows in local state:
 
 | Handler | Body to `PUT /api/me/list/{id}` |
 |---|---|
-| `handleEpChange` (anime, TV show, cartoon; anime also recomputes `cum_ep_fin = ep_previous + ep_fin` locally) | `{ ep_fin }` |
+| `handleEpChange` (anime, TV show, cartoon) | `{ ep_fin }` |
 | `handleChChange` (manga) | `{ ch_fin }` |
 | `handleBookProgressChange` | any of `{ vol_fin | ch_fin | arc_fin }` (the card picks by `progress_display`: `vol_tw`, `vol_original`, `arc_ch`, `ch`) |
 | `handleComicProgressChange` | `{ issue_fin }` |
@@ -779,11 +787,11 @@ viewer. In the table below the personal defs are marked *(p)*.
 
 | Type | Series? | Filters (key: type) | Sorts | Table columns |
 |---|---|---|---|---|
-| anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)* |
+| anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA/Other; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | movie | no | airingStatus "Release Status" · movieType (Reality/Animation) · watchingStatus *(p)* | title, release_date (year of `release_date_usa` only), my_rating *(p)*, imdb_rating | franchise, title, status, my *(p)*, imdb, director, release, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | tv-show | no | airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* · airingType: set (TV/Special) and region: set-dynamic on one line, Airing Type at the left | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title, season, status, ep *(p)*, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
-| cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)* |
+| cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | manga | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus: set-grouped *(p)* · region (MANGA_REGIONS order: 日漫 韓漫 國漫 台漫 其他) | title, release_date, end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, ch *(p)*, vol *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | book | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus *(p)* · type (BOOK_TYPES order: 小說 輕小說 網路小說 短篇集 指南/設定集 其他) · region (BOOK_REGIONS order: 歐美 日本 中國 韓國 台灣) | title, release_date (jp→tw), end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, progress (`getBookProgress`) *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | comic | yes | comicType: set-dynamic · readingStatus *(p)* (Era and Event are advanced filters, below) | title (EN-first), release_date, my_rating *(p)* | franchise, title_en, title_cn, volume_label, comic_type, era, progress (`issue_fin / issue_total ISS`) *(p)*, my *(p)*, read *(p)*, to_reread *(p)* |
@@ -1460,7 +1468,10 @@ distributor, built as `Studio.jsx` is and behaving identically: two raw
 fetches (`GET /api/publisher/{id}`, then `.../entries` by the `system_id` it
 returns), the profile call failing being the page's 404 while the entries
 call failing is not, a breadcrumb back to `/library/publisher`, the admin
-strip with Edit to `/modify?id=<system_id>&type=publisher`, the left column —
+strip with Edit to `/modify?id=<system_id>&type=publisher` and, for a
+publisher with an IGDB link, **Autofill & update**
+(`POST /api/publisher/{system_id}/autofill`, blank columns only from IGDB's
+company record, then the response is the page's state), the left column —
 logo and rating stamp, the viewer's own My rating select (`self.list`,
 `PUT /api/me/ratings/publisher/{system_id}`), the **Links** card, the
 **Related companies** slip (`RelatedRecords type="publisher"`) and the
@@ -1471,9 +1482,9 @@ Two differences from the studio page. The **Profile** card is one row, in
 the order **Country**, **Types** (the media types the publisher is offered
 on, `scopes`, by their media-type labels), **Active** (`founded –
 defunct`, as on the studio page) and **Content rating**, labelled as on the
-person page. And the Links card carries the **Website**
-alone: `PublisherResponse` has no `mal_id` / `mal_link` / `anilist_link`,
-because MAL has no record of a games publisher or a TW distributor.
+person page. And the Links card carries **IGDB** and the **Website**:
+`PublisherResponse` has no `mal_id` / `mal_link` / `anilist_link`, because
+MAL has no record of a games publisher or a TW distributor.
 
 ### Studio — `/studio/:system_id`
 
@@ -1494,12 +1505,13 @@ Layout:
 1. **Breadcrumb** `/library/studio` → display name.
 2. **Admin strip** (admin only) — **Edit** to
    `/modify?id=<system_id>&type=studio`, and **Autofill & update** for a
-   studio with a MAL link (`POST /api/studio/{system_id}/autofill`, as on the
-   person page: blank columns only, then the response is the page's state).
+   studio with a MAL or IGDB link (`POST /api/studio/{system_id}/autofill`,
+   as on the person page: MAL, then IGDB, blank columns only, then the
+   response is the page's state).
 3. **Left column** — logo with the rating stamp (`display_logo_file` /
    `display_logo_focus`, the logo or the server-resolved fallback cover, else
    `logo_file`), (holder of `self.list`) the **My rating** select, the
-   **Links** card (MyAnimeList, AniList, Website), the **Related companies**
+   **Links** card (MyAnimeList, AniList, IGDB, Website), the **Related companies**
    slip (`RelatedRecords type="studio"`: studios and publishers, each marked
    with its kind) — the place a media entry keeps Related Entries, under its
    Sources — then the **Naming** card (`NamingCard`, each of the four names
@@ -1865,8 +1877,8 @@ progress stepper with cumulative counts, status select, rating select,
 an optional **Paused at** text input (`time_fin`, `PausedAtInput`), an
 optional **Pinged** checkbox (`is_pinged`, drawn when the page passes
 `onPingedChange` - all seven of its ordinary-type pages do), optional
-Watch/Read Next and To Rewatch/Reread checkboxes) on Anime, TV (`watch_next`
-+ `to_rewatch`), Cartoon (`watch_next`), AnimeMovie and Movie (no stepper,
+Watch/Read Next and To Rewatch/Reread checkboxes) on Anime, TV and Cartoon
+(`watch_next` + `to_rewatch`), AnimeMovie and Movie (no stepper,
 `watch_next` + `to_rewatch`, Paused at placeholder `1:10:00`) - those five
 pass `onTimeFinChange` - Comic (`issue_fin`, `reading_status`, `to_reread`),
 Game and H-Game (`playing_status`, `play_next`, `to_replay`). Game and H-Game pass **no**
@@ -1875,7 +1887,15 @@ off, and playtime lives in its own Progress slip instead. Both pass
 `watchNextGroup`: while the entry is queued to play next, a **Platform
 group** select after the Play Next toggle (`PlanPlatformGroupField`) files
 the viewer's own plan row under PC, Console, Handheld Console or Switch, the
-same picker the Plan page's card carries.
+same picker the Plan page's card carries. Both also pass `copiesEditor`, a
+`MyCopiesEditor` (`components/tracker/MyCopiesEditor.jsx`) drawn under the
+card's fields: the viewer's own copies in `GameCopiesEditor`, the Add /
+Modify form's copies editor, over a draft. Editing shows **Save copies** and
+**Discard**; Save sends the whole list to `PUT /api/me/copies/{media_id}`
+(`useSaveMyGameCopies`), and a refusal - a value off its list, a malformed
+acquired date - is shown under the editor with the draft kept. A save
+invalidates the type's `media-item` and `media-list` queries, so the page's
+read-only Copies slip and the Library card's Ownership and Copies follow.
 Game also renders `components/tracker/GameCompletionBlock` directly below the
 tracker: `completion_level` plus the three completion axes as four selects -
 `all_endings` and `all_collected` over `GAME_COMPLETION_FLAGS`,
@@ -1906,7 +1926,7 @@ status select, which goes through `/api/me/list`.
 | Manga | in rows: Region, 本傳/外傳; Serialization Status, Release Date and End Date (End Date only when set); Next Volume (JP) and (TW), each only when set and the row only when either is; Volume Total, Chapter Total | 作者 or 原作/作畫, 台灣出版社 (linked), Anime Studio (card shown only when any value) | **Genres** card (`GenresCard`), below Production |
 | Book | in rows: Region, Type, 本傳 / 外傳, Version (only when set); Serialization Status, Release Date JP (only when set), Release Date TW, End Date; Total Volumes (JP/KR), Vol Total (TW), Arc Total, Chapter Total, each only when set and the row only when any is | in rows: Author, Illustrator (only when set); 台灣出版社 (linked), Anime Studio - the card drawn when any of them is set | **Genres** card (`GenresCard`), below Production; **Units** card (`BookUnitsEditor` over the `units` relationship — volume/arc/story/chapter rows with a key, CN/EN name and, on an arc, a chapter count; a `manage.catalog` holder gets the editor with drag-to-reorder/add/remove and a Save → PATCH carrying each unit's own fields only (`bookUnitPayload`), everyone else a plain list keyed by each row's server-computed `display_key`. For a holder of `self.list` each row of that list carries the viewer's own rating select (`MY_RATINGS`, saved on change) and remark field (saved on blur), both through `useSaveMyBookUnit` → `PUT /api/me/book-units/{unit_id}`; an account holding both keys gets the editor and, under it, that list headed **My ratings**. The admin holds no `self.list` and gets no such control. Hidden entirely for a viewer when the book has no units) |
 | Comic | in rows: 出版商 (linked), Type, Continuity, Era; Serialization Status, Release Year, Volume Label, Issue Total | — (no Production card) | cards in the order Information, **Events** (red pills), **Genres** (`GenresCard`); no `RelationsSection`, no `ScoreBlock` |
-| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, HowLongToBeat's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`, and rendered only when the game has copies, so the Library card's count is not their only trace on the page; editing still happens in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
+| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, HowLongToBeat's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`, and rendered only when the game has copies, so the Library card's count is not their only trace on the page; the viewer edits them on the My tracker card, and an editor also in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
 
 **H-Comic** (`pages/detail/HComic.jsx`) is a gated type's page: App.jsx
 routes to it only for a session that can see h-comic
@@ -2591,11 +2611,12 @@ so a row of cards lines up. A series or franchise row carries a **Series** or
 carries none.
 
 - **Do next** (`PLAN_TABS`, `kind === "next"`, grouped by `planNextGroups`,
-  with manga's empties under "其他"). The **Anime** tab draws its size buckets
-  (12 EP, 24 EP, 30+ EP) for TV-airing rows, then **Movie** (an entry whose
-  `airing_type` is Movie) and **Others** (any other non-TV airing type - OVA,
-  ONA, Special - and a series or franchise row with no size bucket), then
-  "Ungrouped" for a TV entry whose group has no bucket. The **Game** and
+  with manga's empties under "其他"). The **Anime** tab's headings are
+  **12 EP**, **24 EP** and **30+ EP** - a TV anime or an ONA of 6+ episodes
+  banded by its own episode total, never its series' - then **Movie** (a media
+  entry whose `airing_type` is Movie) and **Other** (an OVA, OAD, Special, an
+  ONA under 6 episodes, no airing type, an unknown total, and a series or
+  franchise row with no size group). The **Game** and
   **H-Game** tabs group by the plan row's own `platform_group` - PC, Console,
   Handheld Console, Switch (`PLATFORM_GROUPS`), then the rows with none under
   "Ungrouped" - and each such card carries a picker beneath it, outside the

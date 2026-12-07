@@ -78,8 +78,8 @@ def _derive_and_fill_from_mal(db: Session, character: models.Character) -> None:
     values win and only blank columns are filled. Flushed first: a new
     character's portrait is stored under its system_id.
 
-    Called by the create and by the /autofill route (Autofill & update, and
-    Modify's Save & Replace). Modify's Save - PUT - fetches nothing.
+    Called by the /autofill route only (Autofill & update, the Add page after
+    its save, and Modify's Save & Replace). No save fetches.
     """
     apply_extract_mal_id_character(character)
     if character.mal_id is None:
@@ -302,7 +302,9 @@ def create_character(
     db.add(character)
     db.flush()
     write_character_tags(db, character.system_id, tags)
-    _derive_and_fill_from_mal(db, character)
+    # Nothing is fetched: the Add page runs POST /{system_id}/autofill after
+    # the save. Only the id is derived from the link.
+    apply_extract_mal_id_character(character)
     prefer_cn_display_name(character)
     db.commit()
     db.refresh(character)

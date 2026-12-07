@@ -153,8 +153,25 @@ def test_patch_derives_the_mal_id_from_the_link(owner_client, tenrai_calls):
     assert r.json()["mal_id"] == 185
 
 
-def test_saving_a_seiyuu_with_a_mal_id_fills_it(owner_client, tenrai_calls):
-    body = owner_client.post(
+def test_creating_a_person_with_a_mal_link_fetches_nothing(owner_client, tenrai_calls):
+    """The Add page runs Autofill after the save; the save itself asks no
+    source, whatever role the person holds."""
+    for name, roles in (
+        ("Kana Hanazawa", [{"role": "seiyuu", "scope": "anime"}]),
+        ("Some Director", [{"role": "director", "scope": "anime"}]),
+        ("Nobody Yet", []),
+    ):
+        body = owner_client.post(
+            "/api/person/", json={"name_en": name, "mal_link": KANA_LINK, "roles": roles}
+        ).json()
+        assert body["mal_id"] == 185
+        assert body["name_jp"] is None
+    assert tenrai_calls == []
+
+
+def test_autofill_after_the_create_fills_it(owner_client, tenrai_calls):
+    """The mirror: the Add page's Autofill fills the new person."""
+    created = owner_client.post(
         "/api/person/",
         json={
             "name_en": "Kana Hanazawa",
@@ -162,36 +179,13 @@ def test_saving_a_seiyuu_with_a_mal_id_fills_it(owner_client, tenrai_calls):
             "roles": [{"role": "seiyuu", "scope": "anime"}],
         },
     ).json()
+    body = owner_client.post(f"/api/person/{created['system_id']}/autofill").json()
     assert tenrai_calls == [185]
     assert body["name_jp"] == "花澤香菜"
     assert body["name_alt"] == "HanaKana, KanaHana"
     assert body["photo_file"] == f"staff/{body['system_id']}.jpg"
     # Typed by the admin, so the fill leaves it alone.
     assert body["name_en"] == "Kana Hanazawa"
-
-
-def test_saving_a_non_seiyuu_with_a_mal_id_fills_it_too(owner_client, tenrai_calls):
-    """MAL serves directors and authors from the same people endpoint, so the
-    role no longer decides who is filled."""
-    body = owner_client.post(
-        "/api/person/",
-        json={
-            "name_en": "Some Director",
-            "mal_link": KANA_LINK,
-            "roles": [{"role": "director", "scope": "anime"}],
-        },
-    ).json()
-    assert body["mal_id"] == 185
-    assert tenrai_calls == [185]
-    assert body["name_jp"] == "花澤香菜"
-
-
-def test_saving_a_person_with_no_role_and_a_mal_id_fills_it(owner_client, tenrai_calls):
-    body = owner_client.post(
-        "/api/person/", json={"name_en": "Kana Hanazawa", "mal_link": KANA_LINK}
-    ).json()
-    assert tenrai_calls == [185]
-    assert body["name_jp"] == "花澤香菜"
 
 
 def test_put_saves_the_link_and_fetches_nothing(owner_client, tenrai_calls):

@@ -12,13 +12,14 @@ any of the twelve media tables and across franchises, so the frontend has no
 reason to already hold the referenced entry.
 """
 
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
-from app.models import Anime, Franchise, Media, MediaRelation
+from app.models import Anime, Cartoon, Franchise, Media, MediaRelation, TVShows
 from app.services.domain.derivation import season_part_sort_key
 from app.services.domain.hierarchy import franchise_type_tokens
 from app.services.domain.order import (
@@ -177,30 +178,195 @@ def find_duplicate(
     return query.first()
 
 
-# The airing types that make a sibling group, the same ones
-# derive_ep_previous_anime chains ep_previous across.
-_SEED_AIRING_TYPES = ("TV", "ONA")
+def find_pair_relations(
+    db: Session,
+    a_type: str,
+    a_id: UUID,
+    b_type: str,
+    b_id: UUID,
+    exclude_id: Optional[UUID] = None,
+) -> List[MediaRelation]:
+    """
+    Every stored row between these two entries, of any kind, either way round.
+
+    A pair holds one relation, so create refuses a pair this finds anything
+    for. Only stored rows count: a pair a chain of Alternatives implies has no
+    row and does not block one. `exclude_id` leaves out the row being edited.
+    """
+    query = db.query(MediaRelation).filter(
+        or_(
+            and_(
+                MediaRelation.from_type == a_type,
+                MediaRelation.from_id == a_id,
+                MediaRelation.to_type == b_type,
+                MediaRelation.to_id == b_id,
+            ),
+            and_(
+                MediaRelation.from_type == b_type,
+                MediaRelation.from_id == b_id,
+                MediaRelation.to_type == a_type,
+                MediaRelation.to_id == a_id,
+            ),
+        )
+    )
+    if exclude_id is not None:
+        query = query.filter(MediaRelation.system_id != exclude_id)
+    return query.order_by(MediaRelation.created_at).all()
+
+
+def related_pairs(db: Session) -> set:
+    """Every pair some stored row joins, as unordered frozensets of endpoints."""
+    return {
+        frozenset(((from_type, from_id), (to_type, to_id)))
+        for from_type, from_id, to_type, to_id in db.query(
+            MediaRelation.from_type,
+            MediaRelation.from_id,
+            MediaRelation.to_type,
+            MediaRelation.to_id,
+        ).all()
+    }
+
+
+# The franchise types the sequel rule reads: a franchise whose type tokens
+# include any of them.
+_SEQUEL_FRANCHISE_TYPES = frozenset(
+    {FranchiseType.ANIME.value, FranchiseType.TV.value, FranchiseType.CARTOON.value}
+)
+
+
+@dataclass(frozen=True)
+class SequelPair:
+    """Two neighbouring media entries of one sequel group, earlier first."""
+
+    franchise_id: UUID
+    media_type: str
+    earlier: Any
+    later: Any
+
+
+def sequel_rule_franchise_ids(db: Session) -> List[UUID]:
+    """Every franchise typed Anime, TV or Cartoon (any one token of several)."""
+    return [
+        fid
+        for fid, franchise_type in db.query(
+            Franchise.system_id, Franchise.franchise_type
+        ).all()
+        if _SEQUEL_FRANCHISE_TYPES & set(franchise_type_tokens(franchise_type))
+    ]
+
+
+def curated_franchise_ids(db: Session, franchise_ids: List[UUID]) -> set:
+    """
+    The franchises among these in which some relation names a media entry, of
+    any type, at either end - somebody has started curating them.
+    """
+    if not franchise_ids:
+        return set()
+    # Every endpoint any relation names. The table is hand-curated and small,
+    # so one read of it beats an IN list over every entry of every franchise.
+    related: set = set()
+    for pair in related_pairs(db):
+        related.update(pair)
+
+    # The franchise's media entries are its `media` rows, every type at once -
+    # the parent link lives there, as list_candidate_entries reads it.
+    curated: set = set()
+    for media_type, entry_id, franchise_id in (
+        db.query(Media.media_type, Media.system_id, Media.franchise_id)
+        .filter(Media.franchise_id.in_(franchise_ids))
+        .all()
+    ):
+        if (media_type, entry_id) in related:
+            curated.add(franchise_id)
+    return curated
+
+
+def _sequel_candidates(db: Session, franchise_ids: List[UUID]):
+    """
+    (media_type, media entry) for every media entry the sequel rule orders:
+    TV / ONA anime with no ep_special, and TV Shows and Cartoons of airing
+    type TV, each with a non-blank season_part. A Cartoon with no airing type
+    is not one of them.
+    """
+    sources = (
+        ("anime", Anime, (
+            Anime.airing_type.in_(("TV", "ONA")),
+            Anime.ep_special.is_(None),
+        )),
+        ("tv-show", TVShows, (TVShows.airing_type == "TV",)),
+        ("cartoon", Cartoon, (Cartoon.airing_type == "TV",)),
+    )
+    for media_type, model, criteria in sources:
+        rows = (
+            db.query(model)
+            .join(model.media_row)
+            .filter(
+                Media.franchise_id.in_(franchise_ids),
+                model.season_part.isnot(None),
+                *criteria,
+            )
+            .all()
+        )
+        for entry in rows:
+            if str(entry.season_part).strip():
+                yield media_type, entry
+
+
+def neighbouring_sequel_pairs(
+    db: Session, franchise_ids: List[UUID]
+) -> Tuple[List[SequelPair], int]:
+    """
+    The neighbouring pairs the sequel rule finds in these franchises, and the
+    number of groups it skipped for a tie.
+
+    Media entries are grouped by franchise, media type and series (those of a
+    type with no series form one group) and each group is ordered by
+    season_part_sort_key - season, then part, a missing number counting as 1.
+    A group in which two media entries share a key cannot be ordered and gives
+    no pairs; a group of one gives none either. Seed Sequel Relations links
+    these pairs in uncurated franchises, and the check Sequels Not Linked
+    lists them in curated ones.
+    """
+    if not franchise_ids:
+        return [], 0
+    groups: Dict[Tuple[UUID, str, Optional[UUID]], List[Any]] = {}
+    for media_type, entry in _sequel_candidates(db, franchise_ids):
+        groups.setdefault(
+            (entry.franchise_id, media_type, entry.series_id), []
+        ).append(entry)
+
+    pairs: List[SequelPair] = []
+    tied = 0
+    for (franchise_id, media_type, _series_id), siblings in groups.items():
+        if len(siblings) < 2:
+            continue
+        keyed = sorted(
+            ((season_part_sort_key(e.season_part), e) for e in siblings),
+            key=lambda pair: pair[0],
+        )
+        keys = [key for key, _ in keyed]
+        if len(set(keys)) != len(keys):
+            tied += 1
+            continue
+        for (_, earlier), (_, later) in zip(keyed, keyed[1:]):
+            pairs.append(SequelPair(franchise_id, media_type, earlier, later))
+    return pairs, tied
 
 
 def seed_sequel_relations(db: Session) -> Dict[str, int]:
     """
-    Writes the obvious anime sequel chains into Anime franchises that have no
-    relations at all yet.
+    Writes the obvious sequel chains into franchises typed Anime, TV or
+    Cartoon that have no relations at all yet.
 
     Relations are curated by hand; this is a one-time seed, not a derivation.
-    So the gate is the whole franchise: one row touching any of its entries,
-    of any type, at either end, means somebody has started curating it and
-    nothing is written. A franchise seeded once has rows, so every later run
-    skips it - idempotent by construction, and a season added afterwards is
-    linked by hand.
+    So the gate is the whole franchise: one row touching any of its media
+    entries, of any type, at either end, means somebody has started curating
+    it and nothing is written. A franchise seeded once has rows, so every
+    later run skips it - idempotent by construction, and a season added
+    afterwards is linked by hand.
 
-    Eligible entries are those derive_ep_previous_anime chains: anime with an
-    airing_type of TV or ONA, a non-blank season_part and no ep_special. They
-    are grouped by series, entries with no series forming one group of their
-    own, and each group is ordered by season_part_sort_key - the same key
-    ep_previous uses. Each adjacent pair becomes one `sequel` row with the
-    later entry at `from`. A group in which two entries share a key is
-    skipped whole rather than guessed at.
+    The pairs are neighbouring_sequel_pairs': each becomes one `sequel` row
+    with the later media entry at `from`.
 
     Commits nothing; the caller does. Returns relations_created,
     franchises_seeded and groups_skipped_tied.
@@ -211,91 +377,31 @@ def seed_sequel_relations(db: Session) -> Dict[str, int]:
         "groups_skipped_tied": 0,
     }
 
-    anime = FranchiseType.ANIME.value
-    franchise_ids = [
-        fid
-        for fid, franchise_type in db.query(
-            Franchise.system_id, Franchise.franchise_type
-        ).all()
-        if anime in franchise_type_tokens(franchise_type)
-    ]
-    if not franchise_ids:
-        return counts
-
-    # Every endpoint any relation names. The table is hand-curated and small,
-    # so one read of it beats an IN list over every entry of every franchise.
-    related: set = set()
-    for from_type, from_id, to_type, to_id in db.query(
-        MediaRelation.from_type,
-        MediaRelation.from_id,
-        MediaRelation.to_type,
-        MediaRelation.to_id,
-    ).all():
-        related.add((from_type, from_id))
-        related.add((to_type, to_id))
-
-    # The franchise's entries are its `media` rows, every type at once - the
-    # parent link lives there, as list_candidate_entries and
-    # derive_ep_previous_anime both read it.
-    curated: set = set()
-    for media_type, entry_id, franchise_id in (
-        db.query(Media.media_type, Media.system_id, Media.franchise_id)
-        .filter(Media.franchise_id.in_(franchise_ids))
-        .all()
-    ):
-        if (media_type, entry_id) in related:
-            curated.add(franchise_id)
+    franchise_ids = sequel_rule_franchise_ids(db)
+    curated = curated_franchise_ids(db, franchise_ids)
     seedable = [fid for fid in franchise_ids if fid not in curated]
-    if not seedable:
-        return counts
-
-    eligible = (
-        db.query(Anime)
-        .join(Anime.media_row)
-        .filter(
-            Media.franchise_id.in_(seedable),
-            Anime.airing_type.in_(_SEED_AIRING_TYPES),
-            Anime.ep_special.is_(None),
-            Anime.season_part.isnot(None),
-        )
-        .all()
-    )
-    groups: Dict[Tuple[UUID, Optional[UUID]], List[Anime]] = {}
-    for anime in eligible:
-        if not str(anime.season_part).strip():
-            continue
-        groups.setdefault((anime.franchise_id, anime.series_id), []).append(anime)
+    pairs, counts["groups_skipped_tied"] = neighbouring_sequel_pairs(db, seedable)
 
     seeded: set = set()
-    for (franchise_id, _series_id), siblings in groups.items():
-        if len(siblings) < 2:
-            continue
-        keyed = sorted(
-            ((season_part_sort_key(a.season_part), a) for a in siblings),
-            key=lambda pair: pair[0],
+    for pair in pairs:
+        row = normalize_relation(
+            pair.media_type, pair.later.system_id, "sequel",
+            pair.media_type, pair.earlier.system_id,
         )
-        keys = [key for key, _ in keyed]
-        if len(set(keys)) != len(keys):
-            counts["groups_skipped_tied"] += 1
+        if find_duplicate(db, *row) is not None:
             continue
-        for (_, earlier), (_, later) in zip(keyed, keyed[1:]):
-            row = normalize_relation(
-                "anime", later.system_id, "sequel", "anime", earlier.system_id
+        from_type, from_id, kind, to_type, to_id = row
+        db.add(
+            MediaRelation(
+                from_type=from_type,
+                from_id=from_id,
+                relation_type=kind,
+                to_type=to_type,
+                to_id=to_id,
             )
-            if find_duplicate(db, *row) is not None:
-                continue
-            from_type, from_id, kind, to_type, to_id = row
-            db.add(
-                MediaRelation(
-                    from_type=from_type,
-                    from_id=from_id,
-                    relation_type=kind,
-                    to_type=to_type,
-                    to_id=to_id,
-                )
-            )
-            counts["relations_created"] += 1
-            seeded.add(franchise_id)
+        )
+        counts["relations_created"] += 1
+        seeded.add(pair.franchise_id)
 
     db.flush()
     counts["franchises_seeded"] = len(seeded)

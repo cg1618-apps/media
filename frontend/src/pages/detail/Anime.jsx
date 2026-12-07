@@ -395,6 +395,8 @@ export default function Anime() {
               watchingStatus={anime.watching_status}
               myRating={anime.my_rating}
               timeFin={anime.time_fin}
+              watchNext={anime.watch_next}
+              toRewatch={anime.to_rewatch}
               canTrack={ownData}
               pinged={anime.is_pinged}
               onPingedChange={(v) =>
@@ -411,6 +413,18 @@ export default function Anime() {
               }
               onTimeFinChange={(v) =>
                 saveOwn({ time_fin: v }, "Paused position saved")
+              }
+              onWatchNextChange={(v) =>
+                saveOwn(
+                  { watch_next: v },
+                  v ? "Added to Watch Next" : "Removed from Watch Next",
+                )
+              }
+              onToRewatchChange={(v) =>
+                saveOwn(
+                  { to_rewatch: v },
+                  v ? "Marked for rewatch" : "Removed from rewatch",
+                )
               }
               statusOptions={AIRING_WATCHING_STATUSES}
               ratingOptions={MY_RATINGS}

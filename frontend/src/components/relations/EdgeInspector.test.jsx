@@ -14,6 +14,7 @@ const KINDS = [
   { key: "sequel", label: "Sequel", symmetric: false },
   { key: "adaptation", label: "Adaptation", symmetric: false },
   { key: "alternative", label: "Alternative", symmetric: true },
+  { key: "dlc", label: "DLC", symmetric: false },
 ];
 
 const EDGE = {
@@ -42,6 +43,23 @@ function setup(props = {}) {
 }
 
 describe("EdgeInspector", () => {
+  it("offers DLC only when both ends are games", () => {
+    setup({ edge: { ...EDGE, from: "game:a", to: "h-game:b" } });
+    expect(screen.getByRole("option", { name: "DLC" })).toBeInTheDocument();
+  });
+
+  it("leaves DLC out when an end is not a game, unless the row already is one", () => {
+    setup({ edge: { ...EDGE, from: "anime:a", to: "game:b" } });
+    expect(screen.queryByRole("option", { name: "DLC" })).toBeNull();
+  });
+
+  it("still shows the kind of a stored DLC off games", () => {
+    setup({
+      edge: { ...EDGE, relation_type: "dlc", label: "DLC", from: "anime:a", to: "game:b" },
+    });
+    expect(screen.getByRole("option", { name: "DLC" })).toBeInTheDocument();
+  });
+
   it("offers the kind, remark and delete controls by default", () => {
     setup();
     expect(screen.getByRole("combobox")).toHaveValue("sequel");

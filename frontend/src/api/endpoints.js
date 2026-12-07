@@ -122,6 +122,9 @@ export const endpoints = {
     // The caller's own plan flags on one entry: a PUT of `{watch_next: bool}`
     // and the type's other spellings; answers every flag the type has.
     planFlags: (mediaId) => `/api/me/plan-flags/${mediaId}`,
+    // The caller's own copies of one game or h-game: GET reads them, a PUT of
+    // `{copies: [...]}` replaces them (rows omitted are deleted, [] clears).
+    copies: (mediaId) => `/api/me/copies/${mediaId}`,
     rating: (ownerType, ownerId) => `/api/me/ratings/${ownerType}/${ownerId}`,
     bookUnit: (unitId) => `/api/me/book-units/${unitId}`,
     highlightGroupOrder: (mediaId) => `/api/me/highlight-group-order/${mediaId}`,
@@ -366,6 +369,10 @@ export const endpoints = {
     detail: (id) => `/api/publisher/${id}`,
     create: () => "/api/publisher/",
     update: (id) => `/api/publisher/${id}`,
+    // POST: IGDB's company record, blank columns only - the detail page's
+    // Autofill & update, and the Add page's after its save. 422 when the
+    // publisher has no IGDB link.
+    autofill: (id) => `/api/publisher/${id}/autofill`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/publisher/${id}`,
     remove: (id) => `/api/publisher/${id}`,
@@ -383,9 +390,9 @@ export const endpoints = {
     update: (id) => `/api/studio/${id}`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/studio/${id}`,
-    // POST: the MAL fill a save runs, blank columns only - the detail
-    // page's Autofill & update. Answers the studio as GET does; 422 when
-    // there is nothing to fetch.
+    // POST: MAL, then IGDB, blank columns only - the detail page's
+    // Autofill & update, and the Add page's after its save. Answers the
+    // studio as GET does; 422 when there is nothing to fetch.
     autofill: (id) => `/api/studio/${id}/autofill`,
     remove: (id) => `/api/studio/${id}`,
     merge: (id) => `/api/studio/${id}/merge`,
@@ -597,6 +604,10 @@ export const endpoints = {
     checkValuesNotOnList: () => "/api/data-control/check/values-not-on-list",
     checkProgressAboveTotal: () => "/api/data-control/check/progress-above-total",
     checkBookTotals: () => "/api/data-control/check/book-totals",
+    checkCompaniesWithoutIgdbLink: () =>
+      "/api/data-control/check/companies-without-igdb-link",
+    checkSequelsNotLinked: () => "/api/data-control/check/sequels-not-linked",
+    checkRelationPairRules: () => "/api/data-control/check/relation-pair-rules",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

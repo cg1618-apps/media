@@ -1,9 +1,13 @@
 """Mapping IGDB's payload onto game columns."""
 
+from app.utils.countries import country_for_iso_numeric
 from app.utils.igdb_utils import (
+    extract_igdb_company_id,
     extract_igdb_id,
+    igdb_company_slug,
     igdb_localized_names,
     igdb_slug,
+    map_igdb_to_company_data,
     map_igdb_to_game_data,
 )
 
@@ -20,8 +24,12 @@ RAW = {
     "game_modes": [{"name": "Single player"}, {"name": "Multiplayer"}],
     "platforms": [{"name": "PlayStation 5"}, {"name": "PC (Microsoft Windows)"}],
     "involved_companies": [
-        {"company": {"name": "FromSoftware"}, "developer": True, "publisher": False},
-        {"company": {"name": "Bandai Namco"}, "developer": False, "publisher": True},
+        {
+            "company": {"id": 1012, "name": "FromSoftware",
+                        "url": "https://www.igdb.com/companies/fromsoftware"},
+            "developer": True, "publisher": False,
+        },
+        {"company": {"id": 248, "name": "Bandai Namco"}, "developer": False, "publisher": True},
         {"company": {"name": "A Porter"}, "developer": False, "publisher": False},
     ],
     "parent_game": 1029,
@@ -40,13 +48,18 @@ def test_cover_url_is_upgraded_from_thumb_and_given_a_scheme():
 
 def test_developers_and_publishers_are_separated():
     mapped = map_igdb_to_game_data(RAW)
-    assert mapped["developers"] == ["FromSoftware"]
-    assert mapped["publishers"] == ["Bandai Namco"]
+    assert mapped["developers"] == [{
+        "igdb_id": 1012, "name": "FromSoftware",
+        "url": "https://www.igdb.com/companies/fromsoftware",
+    }]
+    assert mapped["publishers"] == [{"igdb_id": 248, "name": "Bandai Namco", "url": None}]
 
 
 def test_a_company_that_is_neither_is_dropped():
     """porting and supporting companies are not credits we keep."""
-    assert "A Porter" not in map_igdb_to_game_data(RAW)["developers"]
+    mapped = map_igdb_to_game_data(RAW)
+    names = [c["name"] for c in mapped["developers"] + mapped["publishers"]]
+    assert "A Porter" not in names
 
 
 def test_vocabularies_come_through_as_raw_english_for_the_alias_layer():
@@ -197,3 +210,63 @@ class TestLocalizedNames:
 
     def test_nothing_yields_two_nones(self):
         assert igdb_localized_names({}) == {"name_cn": None, "name_jp": None}
+
+
+COMPANY = {
+    "id": 1012,
+    "name": "FromSoftware",
+    "url": "https://www.igdb.com/companies/fromsoftware",
+    "logo": {"url": "//images.igdb.com/igdb/image/upload/t_thumb/cl1.jpg"},
+    "country": 392,
+    # 1986-11-01 UTC
+    "start_date": 531187200,
+    "start_date_category": 0,
+    "websites": [
+        {"url": "https://twitter.com/fromsoftware", "category": 5},
+        {"url": "https://www.fromsoftware.jp", "category": 1},
+    ],
+}
+
+
+def test_a_company_maps_onto_the_columns_it_fills():
+    mapped = map_igdb_to_company_data(COMPANY)
+    assert mapped["igdb_link"] == "https://www.igdb.com/companies/fromsoftware"
+    assert mapped["logo_url"].startswith("https://")
+    assert "t_thumb" not in mapped["logo_url"]
+    assert mapped["country"] == "Japan"
+    assert mapped["founded_date"] == "1986-11-01"
+    assert mapped["website_url"] == "https://www.fromsoftware.jp"
+
+
+def test_a_partial_founding_date_keeps_only_what_igdb_knows():
+    month = map_igdb_to_company_data(dict(COMPANY, start_date_category=1))
+    year = map_igdb_to_company_data(dict(COMPANY, start_date_category=2))
+    tbd = map_igdb_to_company_data(dict(COMPANY, start_date_category=7))
+    assert month["founded_date"] == "1986-11"
+    assert year["founded_date"] == "1986"
+    assert tbd["founded_date"] is None
+
+
+def test_the_website_type_field_is_read_when_category_is_absent():
+    raw = dict(COMPANY, websites=[{"url": "https://x.example", "type": {"id": 1}}])
+    assert map_igdb_to_company_data(raw)["website_url"] == "https://x.example"
+
+
+def test_no_official_website_fills_nothing():
+    raw = dict(COMPANY, websites=[{"url": "https://twitter.com/x", "category": 5}])
+    assert map_igdb_to_company_data(raw)["website_url"] is None
+
+
+def test_country_codes_become_the_stored_names():
+    assert country_for_iso_numeric(840) == "USA"
+    assert country_for_iso_numeric(826) == "UK"
+    assert country_for_iso_numeric(392) == "Japan"
+    assert country_for_iso_numeric(999) is None
+    assert country_for_iso_numeric(None) is None
+
+
+def test_company_id_comes_from_an_api_url_and_a_slug_from_a_page():
+    assert extract_igdb_company_id("https://api.igdb.com/v4/companies/1012") == 1012
+    assert extract_igdb_company_id("https://www.igdb.com/companies/fromsoftware") is None
+    assert igdb_company_slug("https://www.igdb.com/companies/fromsoftware") == "fromsoftware"
+    assert igdb_company_slug("https://www.igdb.com/games/elden-ring") is None

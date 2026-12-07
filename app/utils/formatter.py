@@ -998,7 +998,7 @@ def parse_movie_from_sheet(raw: dict) -> dict:
         "movie_name_cn": parse_from_sheet(raw.get("movie_name_cn"), str),
         "movie_name_alt": parse_from_sheet(raw.get("movie_name_alt"), str),
         "release_status": _film_release_status_from_sheet(raw),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "movie_type": parse_from_sheet(raw.get("movie_type"), str),
         "is_main": parse_from_sheet(raw.get("is_main"), str),
@@ -1050,8 +1050,8 @@ def parse_tv_show_from_sheet(raw: dict) -> dict:
         "is_main": parse_from_sheet(raw.get("is_main"), str),
         "ep_total": parse_from_sheet(raw.get("ep_total"), float),
         "runtime_min": parse_from_sheet(raw.get("runtime_min"), int),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
-        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
+        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
@@ -1090,8 +1090,8 @@ def parse_cartoon_from_sheet(raw: dict) -> dict:
         "runtime_min": parse_from_sheet(
             _renamed(raw, "runtime_min", "length_ep_min"), int
         ),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
-        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
+        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
@@ -1854,6 +1854,20 @@ def _anilist_link_from_sheet(raw: dict) -> dict:
     return {"anilist_link": parse_from_sheet(raw.get("anilist_link"), str)}
 
 
+def _igdb_company_from_sheet(raw: dict) -> dict:
+    """
+    A studio's or publisher's igdb_id and igdb_link, only when the sheet has
+    the columns: a backup from before they existed leaves the local values as
+    they are rather than clearing them, as _anilist_link_from_sheet does.
+    """
+    out = {}
+    if "igdb_id" in raw:
+        out["igdb_id"] = parse_from_sheet(raw.get("igdb_id"), int)
+    if "igdb_link" in raw:
+        out["igdb_link"] = parse_from_sheet(raw.get("igdb_link"), str)
+    return out
+
+
 def parse_person_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Person sheet into typed data ready for
@@ -2064,6 +2078,7 @@ def parse_studio_from_sheet(raw: dict) -> dict:
         "mal_id": parse_from_sheet(raw.get("mal_id"), int),
         "mal_link": parse_from_sheet(raw.get("mal_link"), str),
         **_anilist_link_from_sheet(raw),
+        **_igdb_company_from_sheet(raw),
         "type_slots": _safe_json(raw.get("type_slots")),
         # Folded onto the three ratings; a blank cell (a sheet with no such
         # column) is `normal`, an unknown one `unrestricted` - see
@@ -2083,7 +2098,7 @@ def parse_publisher_from_sheet(raw: dict) -> dict:
 
     Mirrors parse_studio_from_sheet minus mal_id/mal_link: the publisher table
     carries no MAL columns, because MAL has no record of a games publisher or
-    a Taiwanese distributor.
+    a Taiwanese distributor. Its IGDB columns are the studio's.
     """
     parsed = {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
@@ -2103,6 +2118,7 @@ def parse_publisher_from_sheet(raw: dict) -> dict:
         "defunct_date": parse_from_sheet(raw.get("defunct_date"), str),
         "country": parse_from_sheet(raw.get("country"), str),
         "website_url": parse_from_sheet(raw.get("website_url"), str),
+        **_igdb_company_from_sheet(raw),
         # Folded onto the three ratings; a blank cell (a sheet with no such
         # column) is `normal`, an unknown one `unrestricted` - see
         # app/utils/content_rating.py.
@@ -2309,18 +2325,15 @@ def parse_content_label_from_sheet(raw: dict) -> dict:
     Parses a raw dictionary from the Content Label sheet into typed data ready
     for the Database.
 
-    `key` is the identity, not `system_id`: the labels are typed into the admin
-    page on each machine, so the uuid is minted per database - see pull.py's
-    DERIVED_IDENTITY_KEYS.
+    `key` is the identity, not `system_id`: each database mints its own label
+    uuids, so the uuid is translated by key - see pull.py's
+    DERIVED_IDENTITY_KEYS. A row holds only its id and key; any other column
+    an older sheet carries (name, description, order) is ignored, because the
+    code defines those.
     """
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "key": parse_from_sheet(raw.get("key"), str),
-        "label": parse_from_sheet(raw.get("label"), str),
-        "description": parse_from_sheet(raw.get("description"), str),
-        "sort_order": parse_from_sheet(raw.get("sort_order"), int),
-        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
-        "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
 
 

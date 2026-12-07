@@ -163,11 +163,11 @@ export default function Cartoon() {
 
 
   const imdbScore =
-    cartoon.imdb_rating && cartoon.imdb_rating !== "N/A"
+    cartoon.imdb_rating != null
       ? cartoon.imdb_rating
       : "—";
   const showScore =
-    cartoon.imdb_series_rating && cartoon.imdb_series_rating !== "N/A"
+    cartoon.imdb_series_rating != null
       ? cartoon.imdb_series_rating
       : null;
 
@@ -378,6 +378,7 @@ export default function Cartoon() {
               myRating={cartoon.my_rating}
               timeFin={cartoon.time_fin}
               watchNext={cartoon.watch_next}
+              toRewatch={cartoon.to_rewatch}
               canTrack={ownData}
               pinged={cartoon.is_pinged}
               onPingedChange={(v) =>
@@ -399,6 +400,12 @@ export default function Cartoon() {
                 saveOwn(
                   { watch_next: v },
                   v ? "Added to Watch Next" : "Removed from Watch Next",
+                )
+              }
+              onToRewatchChange={(v) =>
+                saveOwn(
+                  { to_rewatch: v },
+                  v ? "Marked for rewatch" : "Removed from rewatch",
                 )
               }
               statusOptions={AIRING_WATCHING_STATUSES}

@@ -632,8 +632,11 @@ class TestSingleWorkFranchisesGetNoOrder:
         assert second["created"] == 0
 
 
-class TestAnimeOnlyBuiltIn:
-    """The anime-only variant sits alongside the cross-type one."""
+class TestPerTypeBuiltIn:
+    """
+    Release Order (<type>) sits alongside Release Order, one per media type,
+    on an owner holding media entries of 2+ media types.
+    """
 
     @pytest.fixture
     def mixed_franchise(self, db_session, sample_franchise, sample_anime):
@@ -664,7 +667,7 @@ class TestAnimeOnlyBuiltIn:
         ).json()
         anime = owner_client.post(
             "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&anime_only=true"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
         ).json()
 
         assert cross["system_id"] != anime["system_id"]
@@ -674,7 +677,7 @@ class TestAnimeOnlyBuiltIn:
     def test_anime_only_excludes_other_types(self, owner_client, mixed_franchise):
         created = owner_client.post(
             "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&anime_only=true"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
         ).json()
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
@@ -700,12 +703,78 @@ class TestAnimeOnlyBuiltIn:
         )
         owner_client.post(
             "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&anime_only=true"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
         )
         rows = client.get("/api/order/lists?auto=only").json()
         by_source = {r["auto_source"]: r for r in rows}
         assert by_source["release"]["item_count"] == 3
         assert by_source["release-anime"]["item_count"] == 2
+
+    def test_named_after_its_type(self, owner_client, mixed_franchise):
+        created = owner_client.post(
+            "/api/order/lists/release"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
+        ).json()
+        assert created["list_name"] == "Release Order (Anime)"
+
+    def test_every_media_type_has_its_kind(
+        self, owner_client, db_session, mixed_franchise
+    ):
+        """A TV Show order on a franchise holding two TV shows beside anime."""
+        db_session.add_all(
+            [
+                models.TVShows(
+                    system_id=uuid.uuid4(),
+                    franchise_id=mixed_franchise.system_id,
+                    tv_name_en=f"Show {n}",
+                )
+                for n in (1, 2)
+            ]
+        )
+        db_session.flush()
+        response = owner_client.post(
+            "/api/order/lists/release"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=tv-show"
+        )
+        assert response.status_code == 200, response.text
+        created = response.json()
+        assert created["auto_source"] == "release-tv-show"
+        assert created["list_name"] == "Release Order (TV Show)"
+        assert created["media_types"] == ["tv-show"]
+        assert created["item_count"] == 2
+
+    def test_single_type_owner_is_refused(self, owner_client, orderable_franchise):
+        """Two anime and nothing else: Release Order already says it all."""
+        response = owner_client.post(
+            "/api/order/lists/release"
+            f"?franchise_id={orderable_franchise.system_id}&media_type=anime"
+        )
+        assert response.status_code == 400
+        assert "2 media types" in response.json()["detail"]
+        # The mirror: the same owner still gets Release Order.
+        assert (
+            owner_client.post(
+                f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
+            ).status_code
+            == 200
+        )
+
+    def test_unknown_media_type_is_refused(self, owner_client, mixed_franchise):
+        response = owner_client.post(
+            "/api/order/lists/release"
+            f"?franchise_id={mixed_franchise.system_id}&media_type=podcast"
+        )
+        assert response.status_code == 400
+
+    def test_a_collection_gets_release_order_only(
+        self, owner_client, sample_collection
+    ):
+        response = owner_client.post(
+            "/api/order/lists/release"
+            f"?collection_id={sample_collection.system_id}&media_type=anime"
+        )
+        assert response.status_code == 400
+        assert "Release Order only" in response.json()["detail"]
 
     def test_anime_only_refused_without_enough_anime(
         self, owner_client, db_session, sample_franchise, sample_anime
@@ -732,7 +801,7 @@ class TestAnimeOnlyBuiltIn:
         assert (
             owner_client.post(
                 "/api/order/lists/release"
-                f"?franchise_id={sample_franchise.system_id}&anime_only=true"
+                f"?franchise_id={sample_franchise.system_id}&media_type=anime"
             ).status_code
             == 400
         )
@@ -812,13 +881,33 @@ class TestSeriesOwnedBuiltIn:
         )
         assert response.status_code == 400
 
-    def test_series_anime_only_variant(self, owner_client, stocked_series):
+    def test_series_per_type_variant(
+        self, owner_client, db_session, sample_franchise, stocked_series
+    ):
+        db_session.add(
+            models.Manga(
+                system_id=uuid.uuid4(),
+                franchise_id=sample_franchise.system_id,
+                series_id=stocked_series.system_id,
+                manga_name_en="Series Manga",
+            )
+        )
+        db_session.flush()
         created = owner_client.post(
             "/api/order/lists/release"
-            f"?series_id={stocked_series.system_id}&anime_only=true"
+            f"?series_id={stocked_series.system_id}&media_type=anime"
         ).json()
         assert created["auto_source"] == "release-anime"
         assert created["item_count"] == 2
+
+    def test_single_type_series_gets_no_per_type_order(
+        self, owner_client, stocked_series
+    ):
+        response = owner_client.post(
+            "/api/order/lists/release"
+            f"?series_id={stocked_series.system_id}&media_type=anime"
+        )
+        assert response.status_code == 400
 
 
 class TestCollectionOptOut:
@@ -860,6 +949,83 @@ class TestCollectionOptOut:
         rows = client.get("/api/order/lists?auto=only").json()
         assert all(r["franchise_id"] != str(opted_out.system_id) for r in rows)
 
+    @pytest.fixture
+    def opted_out_series(self, db_session, opted_out):
+        series = models.Series(
+            system_id=uuid.uuid4(),
+            franchise_id=opted_out.system_id,
+            series_name_en="Opted-out Series",
+        )
+        db_session.add(series)
+        db_session.flush()
+        for entry in db_session.query(models.Anime).filter(
+            models.Anime.franchise_id == opted_out.system_id
+        ):
+            entry.series_id = series.system_id
+        db_session.flush()
+        return series
+
+    def test_series_under_it_is_refused(self, owner_client, opted_out_series):
+        response = owner_client.post(
+            f"/api/order/lists/release?series_id={opted_out_series.system_id}"
+        )
+        assert response.status_code == 400
+        assert "opts out" in response.json()["detail"]
+
+    def test_the_collection_itself_is_refused(
+        self, owner_client, sample_collection, opted_out
+    ):
+        response = owner_client.post(
+            f"/api/order/lists/release?collection_id={sample_collection.system_id}"
+        )
+        assert response.status_code == 400
+        assert "opts out" in response.json()["detail"]
+
+    def test_backfill_skips_the_series(self, owner_client, client, opted_out_series):
+        data = owner_client.post("/api/order/lists/release/backfill").json()
+        # The collection, its franchise and the series.
+        assert data["skipped_opted_out"] == 3
+        rows = client.get("/api/order/lists?auto=only").json()
+        assert all(r["series_id"] != str(opted_out_series.system_id) for r in rows)
+
+    def test_backfill_removes_built_ins_already_there(
+        self, owner_client, db_session, sample_collection, opted_out, opted_out_series
+    ):
+        """Built-ins made before the opt-out go: on the series, the franchise
+        and the collection. A hand-built order on the series stays."""
+        stale = [
+            models.OrderList(
+                system_id=uuid.uuid4(),
+                list_name="Release Order",
+                list_type="Release",
+                auto_source="release",
+                **owner,
+            )
+            for owner in (
+                {"series_id": opted_out_series.system_id},
+                {"franchise_id": opted_out.system_id},
+                {"collection_id": sample_collection.system_id},
+            )
+        ]
+        hand_built = models.OrderList(
+            system_id=uuid.uuid4(),
+            series_id=opted_out_series.system_id,
+            list_name="Mine",
+            list_type="Custom",
+        )
+        db_session.add_all(stale + [hand_built])
+        db_session.flush()
+
+        stale_ids = [row.system_id for row in stale]
+        hand_built_id = hand_built.system_id
+
+        data = owner_client.post("/api/order/lists/release/backfill").json()
+
+        assert data["removed"] == 3
+        db_session.expire_all()
+        assert all(db_session.get(models.OrderList, i) is None for i in stale_ids)
+        assert db_session.get(models.OrderList, hand_built_id) is not None
+
     def test_a_normal_collection_still_gets_one(
         self, owner_client, client, db_session, sample_collection,
         sample_collected_franchise,
@@ -881,6 +1047,330 @@ class TestCollectionOptOut:
         owner_client.post("/api/order/lists/release/backfill")
         rows = client.get("/api/order/lists?auto=only").json()
         assert any(r["collection_id"] == str(sample_collection.system_id) for r in rows)
+
+
+class TestBackfillPerType:
+    """
+    Backfill gives each franchise and series a per-type order for every media
+    type it holds 2+ media entries of, once it holds 2+ media types, and
+    removes the per-type orders an owner no longer qualifies for.
+    """
+
+    @pytest.fixture
+    def mixed(self, db_session, sample_franchise):
+        """Two anime, two manga and one book: anime and manga qualify."""
+        db_session.add_all(
+            [
+                models.Anime(
+                    system_id=uuid.uuid4(),
+                    franchise_id=sample_franchise.system_id,
+                    anime_name_en=f"Anime {n}",
+                    airing_type="TV",
+                )
+                for n in (1, 2)
+            ]
+            + [
+                models.Manga(
+                    system_id=uuid.uuid4(),
+                    franchise_id=sample_franchise.system_id,
+                    manga_name_en=f"Manga {n}",
+                )
+                for n in (1, 2)
+            ]
+            + [
+                models.Book(
+                    system_id=uuid.uuid4(),
+                    franchise_id=sample_franchise.system_id,
+                    book_name_en="Lone Book",
+                )
+            ]
+        )
+        db_session.flush()
+        return sample_franchise
+
+    def _sources(self, client, franchise):
+        return sorted(
+            r["auto_source"]
+            for r in client.get(
+                f"/api/order/lists?franchise_id={franchise.system_id}"
+            ).json()
+        )
+
+    def test_creates_one_per_qualifying_type(self, owner_client, mixed):
+        owner_client.post("/api/order/lists/release/backfill")
+        assert self._sources(owner_client, mixed) == [
+            "release",
+            "release-anime",
+            "release-manga",
+        ]
+
+    def test_single_type_owner_gets_release_order_only(
+        self, owner_client, orderable_franchise
+    ):
+        owner_client.post("/api/order/lists/release/backfill")
+        assert self._sources(owner_client, orderable_franchise) == ["release"]
+
+    def test_removes_a_per_type_order_on_a_single_type_owner(
+        self, owner_client, db_session, owner_user, orderable_franchise
+    ):
+        """
+        An existing Release Order (Anime) on an anime-only franchise goes,
+        and the follow on it goes with it. The Release Order beside it, also
+        followed by nobody, stays - the mirror that says the removal is about
+        the kind and not every built-in.
+        """
+        stale = models.OrderList(
+            system_id=uuid.uuid4(),
+            franchise_id=orderable_franchise.system_id,
+            list_name="Release Order (Anime)",
+            list_type="Release",
+            auto_source="release-anime",
+            is_default=True,
+        )
+        db_session.add(stale)
+        db_session.flush()
+        follow = models.OrderFollow(
+            system_id=uuid.uuid4(),
+            user_id=owner_user.id,
+            list_id=stale.system_id,
+            franchise_id=orderable_franchise.system_id,
+        )
+        db_session.add(follow)
+        db_session.flush()
+
+        stale_id, follow_id = stale.system_id, follow.system_id
+
+        data = owner_client.post("/api/order/lists/release/backfill").json()
+
+        assert data["removed"] == 1
+        assert self._sources(owner_client, orderable_franchise) == ["release"]
+        db_session.expire_all()
+        assert db_session.get(models.OrderList, stale_id) is None
+        assert db_session.get(models.OrderFollow, follow_id) is None
+
+    def test_removes_a_per_type_order_on_a_collection(
+        self, owner_client, db_session, sample_collection
+    ):
+        stale = models.OrderList(
+            system_id=uuid.uuid4(),
+            collection_id=sample_collection.system_id,
+            list_name="Release Order (Anime)",
+            list_type="Release",
+            auto_source="release-anime",
+        )
+        db_session.add(stale)
+        db_session.flush()
+        data = owner_client.post("/api/order/lists/release/backfill").json()
+        assert data["removed"] == 1
+
+    def test_keeps_hand_built_orders(
+        self, owner_client, db_session, sample_list, orderable_franchise
+    ):
+        owner_client.post("/api/order/lists/release/backfill")
+        db_session.expire_all()
+        assert db_session.get(models.OrderList, sample_list.system_id) is not None
+
+    def test_rerun_creates_and_removes_nothing(self, owner_client, mixed):
+        owner_client.post("/api/order/lists/release/backfill")
+        second = owner_client.post("/api/order/lists/release/backfill").json()
+        assert (second["created"], second["removed"]) == (0, 0)
+
+
+class TestPerTypeOrderOfAHiddenType:
+    """
+    A per-type order is hidden as its media type is. Hentai is gated: a
+    logged-out visitor's mode lacks its label, the owner's carries it.
+    """
+
+    @pytest.fixture
+    def hentai_order(self, db_session, sample_franchise, sample_anime):
+        db_session.add_all(
+            [
+                models.Anime(
+                    system_id=uuid.uuid4(),
+                    franchise_id=sample_franchise.system_id,
+                    anime_name_en="Second Anime",
+                    airing_type="TV",
+                )
+            ]
+            + [
+                models.Hentai(
+                    system_id=uuid.uuid4(),
+                    franchise_id=sample_franchise.system_id,
+                    hentai_name_en=f"Hentai {n}",
+                )
+                for n in (1, 2)
+            ]
+        )
+        db_session.flush()
+        lists = {}
+        for source, name in (
+            ("release-hentai", "Release Order (Hentai)"),
+            ("release-anime", "Release Order (Anime)"),
+        ):
+            row = models.OrderList(
+                system_id=uuid.uuid4(),
+                franchise_id=sample_franchise.system_id,
+                list_name=name,
+                list_type="Release",
+                auto_source=source,
+            )
+            db_session.add(row)
+            lists[source] = row
+        db_session.flush()
+        return lists
+
+    def test_left_out_of_the_listing(self, client, owner_client, hentai_order):
+        guest = {r["auto_source"] for r in client.get("/api/order/lists").json()}
+        owner = {
+            r["auto_source"] for r in owner_client.get("/api/order/lists").json()
+        }
+        assert "release-hentai" in owner
+        assert "release-hentai" not in guest
+        # The mirror: the guest still sees the anime one on the same owner.
+        assert "release-anime" in guest
+
+    def test_detail_answers_as_missing(self, client, owner_client, hentai_order):
+        url = f"/api/order/lists/{hentai_order['release-hentai'].system_id}"
+        assert owner_client.get(url).status_code == 200
+        assert client.get(url).status_code == 404
+
+
+class TestStepRangesAreChecked:
+    """
+    A range is numbered within its media entry (1..its own total): it may not
+    end before it starts nor pass the known total, and a whole-only type
+    takes none. sample_anime has 12 episodes.
+    """
+
+    def _add(self, owner_client, sample_list, media_type, entry_id, **rng):
+        return owner_client.post(
+            f"/api/order/lists/{sample_list.system_id}/items",
+            json={"media_type": media_type, "entry_id": str(entry_id), **rng},
+        )
+
+    def test_end_before_start_is_refused(self, owner_client, sample_list, sample_anime):
+        response = self._add(
+            owner_client, sample_list, "anime", sample_anime.system_id,
+            ep_start=5, ep_end=3,
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == "A step's range cannot end before it starts."
+
+    def test_end_past_the_total_is_refused(self, owner_client, sample_list, sample_anime):
+        response = self._add(
+            owner_client, sample_list, "anime", sample_anime.system_id,
+            ep_start=1, ep_end=13,
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == (
+            "A step's range cannot go past the media entry's last episode (12)."
+        )
+
+    def test_start_past_the_total_is_refused(self, owner_client, sample_list, sample_anime):
+        response = self._add(
+            owner_client, sample_list, "anime", sample_anime.system_id, ep_start=13
+        )
+        assert response.status_code == 422
+
+    def test_a_range_within_the_total_is_kept(self, owner_client, sample_list, sample_anime):
+        response = self._add(
+            owner_client, sample_list, "anime", sample_anime.system_id,
+            ep_start=1, ep_end=12,
+        )
+        assert response.status_code == 200, response.text
+
+    def test_unknown_total_sets_no_limit(
+        self, owner_client, db_session, sample_list, sample_anime
+    ):
+        sample_anime.ep_total = None
+        db_session.flush()
+        response = self._add(
+            owner_client, sample_list, "anime", sample_anime.system_id,
+            ep_start=1, ep_end=500,
+        )
+        assert response.status_code == 200, response.text
+
+    def test_a_comic_counts_issues(
+        self, owner_client, db_session, sample_list, sample_franchise
+    ):
+        comic = models.Comic(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_franchise.system_id,
+            comic_name_en="Run",
+            issue_total=6,
+        )
+        db_session.add(comic)
+        db_session.flush()
+        refused = self._add(
+            owner_client, sample_list, "comic", comic.system_id, ep_start=1, ep_end=7
+        )
+        assert refused.status_code == 422
+        assert "last issue (6)" in refused.json()["detail"]
+        assert (
+            self._add(
+                owner_client, sample_list, "comic", comic.system_id,
+                ep_start=1, ep_end=6,
+            ).status_code
+            == 200
+        )
+
+    @pytest.mark.parametrize("ranged", [{"ep_start": 1}, {"ep_end": 2}])
+    def test_a_whole_only_type_takes_no_range(
+        self, owner_client, db_session, sample_list, sample_franchise, ranged
+    ):
+        manga = models.Manga(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_franchise.system_id,
+            manga_name_en="Whole",
+        )
+        db_session.add(manga)
+        db_session.flush()
+        refused = self._add(owner_client, sample_list, "manga", manga.system_id, **ranged)
+        assert refused.status_code == 422
+        assert "takes no range" in refused.json()["detail"]
+        # The mirror: the same step without a range is added.
+        assert (
+            self._add(owner_client, sample_list, "manga", manga.system_id).status_code
+            == 200
+        )
+
+    def test_put_checks_the_merged_step(self, owner_client, sample_items):
+        """Step 1 is anime 1-10: a new start of 11 ends before it starts."""
+        response = owner_client.put(
+            f"/api/order/items/{sample_items[0].system_id}", json={"ep_start": 11}
+        )
+        assert response.status_code == 422
+
+    def test_patch_checks_the_merged_step(self, owner_client, sample_items):
+        refused = owner_client.patch(
+            f"/api/order/items/{sample_items[0].system_id}", json={"ep_end": 13}
+        )
+        assert refused.status_code == 422
+        kept = owner_client.patch(
+            f"/api/order/items/{sample_items[0].system_id}", json={"ep_end": 12}
+        )
+        assert kept.status_code == 200
+
+    def test_patch_refuses_a_range_on_a_whole_only_step(self, owner_client, sample_items):
+        """Step 2 is an anime movie."""
+        response = owner_client.patch(
+            f"/api/order/items/{sample_items[1].system_id}", json={"ep_start": 1}
+        )
+        assert response.status_code == 422
+
+    def test_a_stored_range_the_save_leaves_alone_passes(
+        self, owner_client, db_session, sample_items
+    ):
+        """A range stored before the check (a Pull restored it) does not
+        block a note edit."""
+        step = sample_items[0]
+        step.ep_end = 99
+        db_session.flush()
+        response = owner_client.patch(
+            f"/api/order/items/{step.system_id}", json={"note": "kept"}
+        )
+        assert response.status_code == 200, response.text
 
 
 class TestCandidates:
@@ -1219,6 +1709,95 @@ class TestMostRecommended:
         by_id = {r["system_id"]: r for r in rows}
         assert by_id[second["system_id"]]["is_most_recommended"] is True
         assert by_id[first["system_id"]]["is_most_recommended"] is False
+
+
+class TestSingleWinnerFlagsStayWithinTheOwner:
+    """
+    Setting Default or Most recommended clears it on the same owner's other
+    orders only. A series order is the case that reaches furthest: every
+    other owner - another series, the franchise above it - keeps its flag.
+    """
+
+    @pytest.fixture
+    def second_series(self, db_session, sample_franchise):
+        s = models.Series(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_franchise.system_id,
+            series_name_en="Second Series",
+        )
+        db_session.add(s)
+        db_session.flush()
+        return s
+
+    @staticmethod
+    def _flagged(db_session, flag, **owner):
+        order = models.OrderList(
+            system_id=uuid.uuid4(), list_name="Flagged", **owner, **{flag: True}
+        )
+        db_session.add(order)
+        db_session.flush()
+        return order
+
+    @pytest.mark.parametrize("flag", ["is_default", "is_most_recommended"])
+    def test_a_series_order_clears_only_its_own_series(
+        self,
+        flag,
+        db_session,
+        owner_client,
+        sample_franchise,
+        sample_collection,
+        sample_series,
+        second_series,
+    ):
+        own = self._flagged(db_session, flag, series_id=sample_series.system_id)
+        other_series = self._flagged(
+            db_session, flag, series_id=second_series.system_id
+        )
+        franchise = self._flagged(
+            db_session, flag, franchise_id=sample_franchise.system_id
+        )
+        collection = self._flagged(
+            db_session, flag, collection_id=sample_collection.system_id
+        )
+
+        response = owner_client.post(
+            "/api/order/lists",
+            json={
+                "series_id": str(sample_series.system_id),
+                "list_name": "New winner",
+                flag: True,
+            },
+        )
+        assert response.status_code in (200, 201), response.text
+
+        for order in (own, other_series, franchise, collection):
+            db_session.refresh(order)
+        assert getattr(own, flag) is False
+        assert getattr(other_series, flag) is True
+        assert getattr(franchise, flag) is True
+        assert getattr(collection, flag) is True
+
+    @pytest.mark.parametrize("flag", ["is_default", "is_most_recommended"])
+    def test_a_franchise_order_leaves_its_series_alone(
+        self, flag, db_session, owner_client, sample_franchise, sample_series
+    ):
+        own = self._flagged(db_session, flag, franchise_id=sample_franchise.system_id)
+        series = self._flagged(db_session, flag, series_id=sample_series.system_id)
+
+        response = owner_client.post(
+            "/api/order/lists",
+            json={
+                "franchise_id": str(sample_franchise.system_id),
+                "list_name": "New winner",
+                flag: True,
+            },
+        )
+        assert response.status_code in (200, 201), response.text
+
+        db_session.refresh(own)
+        db_session.refresh(series)
+        assert getattr(own, flag) is False
+        assert getattr(series, flag) is True
 
 
 class TestUpdateOrderList:

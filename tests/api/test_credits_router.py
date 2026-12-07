@@ -173,8 +173,7 @@ def test_every_type_with_a_studio_role_carries_linkable_studio_refs(
     """A game's developer links to its studio page the way its 發行商 links
     to the publisher's: studio_refs is offered to every type whose roles
     include studio, not to anime and anime-movie alone. The studio exists
-    and is credited, so an empty list means the refs were never built. It is
-    made first because a game's developer is picked, never created."""
+    and is credited, so an empty list means the refs were never built."""
     db_session.add(models.Studio(name_en="Zvornik Dev Studio"))
     db_session.commit()
     body = owner_client.post(f"/api/{route}/", json={name_field: "Zvornik Developer Entry"})
@@ -199,15 +198,14 @@ def test_every_type_with_a_studio_role_carries_linkable_studio_refs(
 
 
 # ---------------------------------------------------------------------------
-# A game's developer and publisher are picked, never created by the credit.
-# Each test seeds an existing studio and publisher beside the unknown name, so
-# a refusal proves the names were checked one by one, not that the table was
-# empty.
+# A game's developer and publisher are typed, matched and created like
+# anime's studio. Each test seeds an existing studio and publisher beside the
+# new name, so a match proves the names were looked up one by one.
 # ---------------------------------------------------------------------------
 
 
 def _game_with_companies(db_session):
-    g = models.Game(game_name_en="Zvornik Pick Game")
+    g = models.Game(game_name_en="Zvornik Typed Game")
     studio = models.Studio(name_en="Zvornik Known Studio")
     publisher = models.Publisher(name_en="Zvornik Known Publisher")
     db_session.add_all([g, studio, publisher])
@@ -215,66 +213,21 @@ def _game_with_companies(db_session):
     return g, studio, publisher
 
 
-@pytest.mark.parametrize(
-    "role, model, known",
-    [
-        ("studio", models.Studio, "Zvornik Known Studio"),
-        ("publisher", models.Publisher, "Zvornik Known Publisher"),
-    ],
-)
-def test_a_game_credit_naming_an_unknown_company_is_refused(
-    owner_client, db_session, role, model, known
-):
-    g, _, _ = _game_with_companies(db_session)
-    before = db_session.query(model).count()
-
-    r = owner_client.put(
-        f"/api/credits/game/{g.system_id}",
-        json={"credits": {role: [known, "Zvornik Nobody"]}},
-    )
-
-    assert r.status_code == 422, r.text
-    assert "Zvornik Nobody" in r.json()["detail"]
-    assert known not in r.json()["detail"]
-    db_session.expire_all()
-    assert db_session.query(model).count() == before
-    assert db_session.query(model).filter_by(name_en="Zvornik Nobody").count() == 0
-    # Nothing was written, not even the half that matched.
-    assert owner_client.get(f"/api/credits/game/{g.system_id}").json()["credits"] == {}
-
-
-def test_a_refused_game_credit_writes_no_other_role_or_tag(owner_client, db_session):
-    g, _, _ = _game_with_companies(db_session)
-    r = owner_client.put(
-        f"/api/credits/game/{g.system_id}",
-        json={
-            "credits": {"studio": ["Zvornik Nobody"], "director": ["Zvornik Director"]},
-            "tags": {"label": ["神作"]},
-        },
-    )
-    assert r.status_code == 422, r.text
-    body = owner_client.get(f"/api/credits/game/{g.system_id}").json()
-    assert body == {"credits": {}, "tags": {}}
-    assert db_session.query(models.Person).filter_by(name_en="Zvornik Director").count() == 0
-
-
-def test_a_game_credits_existing_companies_and_offers_the_publisher_on_game(
+def test_a_game_credit_matches_known_companies_and_creates_new_ones(
     owner_client, db_session
 ):
-    """The mirror: existing names are credited, and a publisher scoped only to
-    manga is widened to game - widening creates no company."""
+    """A known name lands on its row (a publisher scoped to manga is widened
+    to game); a new one is created, the publisher offered on game."""
     g, studio, publisher = _game_with_companies(db_session)
     db_session.add(models.PublisherScope(publisher_id=publisher.system_id, scope="manga"))
     db_session.commit()
-    studios_before = db_session.query(models.Studio).count()
-    publishers_before = db_session.query(models.Publisher).count()
 
     r = owner_client.put(
         f"/api/credits/game/{g.system_id}",
         json={
             "credits": {
-                "studio": ["zvornik known studio"],
-                "publisher": ["Zvornik Known Publisher"],
+                "studio": ["zvornik known studio", "Zvornik New Studio"],
+                "publisher": ["Zvornik Known Publisher", "Zvornik New Publisher"],
             }
         },
     )
@@ -282,39 +235,88 @@ def test_a_game_credits_existing_companies_and_offers_the_publisher_on_game(
     assert r.status_code == 200, r.text
     credits = owner_client.get(f"/api/credits/game/{g.system_id}").json()["credits"]
     assert credits == {
-        "studio": ["Zvornik Known Studio"],
-        "publisher": ["Zvornik Known Publisher"],
+        "studio": ["Zvornik Known Studio", "Zvornik New Studio"],
+        "publisher": ["Zvornik Known Publisher", "Zvornik New Publisher"],
     }
     db_session.expire_all()
-    assert db_session.query(models.Studio).count() == studios_before
-    assert db_session.query(models.Publisher).count() == publishers_before
+    assert db_session.query(models.Studio).filter_by(name_en="Zvornik Known Studio").count() == 1
+    new_publisher = (
+        db_session.query(models.Publisher).filter_by(name_en="Zvornik New Publisher").one()
+    )
+    assert {s.scope for s in new_publisher.scopes} == {"game"}
     scopes = {s.scope for s in db_session.get(models.Publisher, publisher.system_id).scopes}
     assert scopes == {"manga", "game"}
 
 
-def test_an_ambiguous_game_developer_is_refused(owner_client, db_session):
-    g, _, _ = _game_with_companies(db_session)
-    db_session.add_all(
-        [models.Studio(name_en="Zvornik Twin"), models.Studio(name_jp="Zvornik Twin")]
+@pytest.mark.parametrize("media_type", ["game", "anime"])
+@pytest.mark.parametrize(
+    "role, twins",
+    [
+        ("studio", lambda: [models.Studio(name_en="Zvornik Twin"), models.Studio(name_jp="Zvornik Twin")]),
+        (
+            "publisher",
+            lambda: [models.Publisher(name_en="Zvornik Twin"), models.Publisher(name_cn="Zvornik Twin")],
+        ),
+    ],
+)
+def test_an_ambiguous_company_name_is_refused_naming_the_clash(
+    owner_client, db_session, media_type, role, twins
+):
+    """Several companies answer to the typed name: 422 naming it and the
+    clashing records, and nothing written - not the other role, not a tag."""
+    entry = models.Game(game_name_en="Zvornik G") if media_type == "game" else models.Anime(
+        anime_name_cn="Zvornik A"
     )
+    db_session.add(entry)
+    db_session.add_all(twins())
     db_session.commit()
+
     r = owner_client.put(
-        f"/api/credits/game/{g.system_id}",
-        json={"credits": {"studio": ["Zvornik Twin"]}},
+        f"/api/credits/{media_type}/{entry.system_id}",
+        json={
+            "credits": {role: ["Zvornik Twin"], "director": ["Zvornik Director"]},
+            "tags": {"label": ["神作"]},
+        },
     )
+
     assert r.status_code == 422, r.text
-    assert "Zvornik Twin" in r.json()["detail"]
+    detail = r.json()["detail"]
+    assert '"Zvornik Twin" matches 2' in detail
+    body = owner_client.get(f"/api/credits/{media_type}/{entry.system_id}").json()
+    assert body == {"credits": {}, "tags": {}}
+    db_session.expire_all()
+    assert db_session.query(models.Person).filter_by(name_en="Zvornik Director").count() == 0
 
 
-def test_another_type_still_creates_its_studio(owner_client, db_session):
-    """Pick-only is the game's rule alone: anime's studio stays find-or-create."""
-    a = _anime(db_session)
-    r = owner_client.put(
-        f"/api/credits/anime/{a.system_id}",
-        json={"credits": {"studio": ["Zvornik New Anime Studio"]}},
-    )
-    assert r.status_code == 200, r.text
-    assert (
-        db_session.query(models.Studio).filter_by(name_en="Zvornik New Anime Studio").count()
-        == 1
-    )
+@pytest.mark.parametrize(
+    "route, body, twins",
+    [
+        (
+            "/api/studio/",
+            {"name_en": "Zvornik Twin"},
+            lambda: [models.Studio(name_en="Zvornik Twin"), models.Studio(name_jp="Zvornik Twin")],
+        ),
+        (
+            "/api/publisher/",
+            {"name_en": "Zvornik Twin", "scopes": ["game"]},
+            lambda: [models.Publisher(name_en="Zvornik Twin"), models.Publisher(name_cn="Zvornik Twin")],
+        ),
+        (
+            "/api/person/",
+            {"name": "Zvornik Twin", "roles": [{"role": "director", "scope": "game"}]},
+            lambda: [models.Person(name_en="Zvornik Twin"), models.Person(name_jp="Zvornik Twin")],
+        ),
+    ],
+)
+def test_a_quick_create_naming_several_records_is_refused(
+    owner_client, db_session, route, body, twins
+):
+    """The forms' quick-create (ensureSourceValues) on an ambiguous name: a
+    422 naming the clash rather than a server error."""
+    db_session.add_all(twins())
+    db_session.commit()
+
+    r = owner_client.post(route, json=body)
+
+    assert r.status_code == 422, r.text
+    assert '"Zvornik Twin" matches 2' in r.json()["detail"]

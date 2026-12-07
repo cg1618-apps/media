@@ -51,6 +51,7 @@ from app.routers import (
     hentai,
     images,
     manga,
+    me_copies,
     me_favorites,
     me_highlights,
     me_list,
@@ -81,6 +82,7 @@ from app.routers import (
     users,
 )
 from app.schema_guard import ensure_schema
+from app.services.domain.credits import AmbiguousNameError
 from app.services.domain.gated_labels import ensure_labels
 from app.services.integrations.image_manager import (
     COVER_DIR,
@@ -160,9 +162,9 @@ async def lifespan(app: FastAPI):
         # should find both seeds in one place. Idempotent for the same reason
         # ensure_rbac_seed is.
         ensure_access_mode_seed(db)
-        # The content labels, as rows in step with app/services/rbac/labels.py:
-        # a missing one created, a renamed one renamed back. Which modes show
-        # each is derived, so nothing is granted.
+        # The content labels, one row per label in app/services/rbac/labels.py:
+        # a missing one created. A row holds only its id and key, and which
+        # modes show each is derived, so nothing is granted.
         ensure_labels(db)
         # The two shared accounts, after the roles and the modes they name.
         # Re-asserts each one's role on every boot, and a mode if it has none.
@@ -250,6 +252,18 @@ app.mount(
 app.mount(
     "/static/quotes", StaticFiles(directory="static/quotes"), name="static-quotes"
 )
+
+
+@app.exception_handler(AmbiguousNameError)
+async def ambiguous_name_handler(request: Request, exc: AmbiguousNameError):
+    """
+    A typed person, studio or publisher name that matches several records -
+    on any route that resolves one (POST /api/person, /api/studio,
+    /api/publisher, PUT /api/credits) - is the editor's to fix, not a server
+    fault: a 422 naming the clash. Nothing is committed; the request's
+    session closes unflushed work away.
+    """
+    return JSONResponse(status_code=422, content={"detail": exc.detail})
 
 
 @app.exception_handler(Exception)
@@ -366,6 +380,7 @@ app.include_router(me_list.router)
 app.include_router(me_ratings.router)
 app.include_router(me_favorites.router)
 app.include_router(me_highlights.router)
+app.include_router(me_copies.router)
 app.include_router(content_labels.router)
 app.include_router(requests.router)
 app.include_router(needs_work.router)

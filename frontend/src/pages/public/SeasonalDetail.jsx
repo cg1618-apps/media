@@ -1,8 +1,10 @@
 // Frontend: page component file for SeasonalDetail.
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { putMyListRow } from "../../api/myList";
+import { settleListSave } from "../../lib/listRowFold";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { useViewScope } from "../../hooks/useViewScope";
 import { useToast } from "../../hooks/useToast";
@@ -96,6 +98,7 @@ function StatFigure({ label, value }) {
 }
 
 function SeasonalDetailWithList() {
+  const queryClient = useQueryClient();
   const { seasonal_id } = useParams();
   const seasonalId = decodeURIComponent(seasonal_id);
   const navigate = useNavigate();
@@ -188,11 +191,16 @@ function SeasonalDetailWithList() {
     );
     try {
       const saved = await putMyListRow(sysId, { ep_fin: newVal });
-      if (saved) {
-        setAnimeData((prev) =>
-          prev.map((a) => (a.system_id === sysId ? { ...a, ...saved } : a)),
-        );
-      }
+      const settle = await settleListSave(
+        queryClient,
+        "anime",
+        before,
+        saved,
+        `/api/anime/${sysId}`,
+      );
+      setAnimeData((prev) =>
+        prev.map((a) => (a.system_id === sysId ? settle(a) : a)),
+      );
       showToast("success", progressToast(before, saved, "Episodes updated!"));
     } catch {
       setAnimeData((prev) =>

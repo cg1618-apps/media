@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -65,15 +65,17 @@ label reference and the RBAC pages — never the catalogue editors.
   **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
   way too; both fetch Tenrai's airing status, release date and cover over the
   hentai table, and both are fill-only - Replace completes what is blank and
-  overwrites nothing. The Fill box ends on the four entity buttons, which have
+  overwrites nothing. The Fill box ends on the five entity buttons, which have
   no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
-  facts from MAL's producer record), **Person (MAL)** (`/fill/person-mal`,
+  facts from MAL's producer record, then what is still blank from IGDB's
+  company record), **Publisher** (`/fill/publisher`, a publisher's logo,
+  country, founding date and website from IGDB's company record), **Person (MAL)** (`/fill/person-mal`,
   every person with a MAL link, whatever their role, from MAL's people
   record), **Person (TMDB)** (`/fill/person-tmdb`, every person with an IMDb
   link, from TMDB's person record, filling only what MAL left blank) and
   **Character** (`/fill/character`, characters with a MAL link, from MAL's
-  character record). Fill All runs all four, Person (MAL) before Person
-  (TMDB).
+  character record). Fill All runs all five, Publisher right after Studio and Person (MAL)
+  before Person (TMDB).
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
   endpoint's event stream: the busy button counts tabs (`12/60`). The area
@@ -94,7 +96,8 @@ label reference and the RBAC pages — never the catalogue editors.
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
   and Series, Values Not on Their List, Progress Above Total, Book Totals
-  and Unit Rows, Seasonal Rows No Anime Holds, Data Completeness, Check &
+  and Unit Rows, Companies on Games Without an IGDB Link, Sequels Not
+  Linked, Relations Breaking the Pair Rules, Seasonal Rows No Anime Holds, Data Completeness, Check &
   Download Covers, Remove Uncast Characters, Free Games With a List Price and
   Bought Copies Without a List Price. Calculate All's toast is the server's
   `message`, which ends with a line per count check ("3 list rows above their
@@ -102,8 +105,13 @@ label reference and the RBAC pages — never the catalogue editors.
   totals - see Book Totals and Unit Rows.") and per structure check that
   found something, naming the check to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
-  Franchise."), and a line for step 8's count when it is not 0 ("3 values
-  not on their list - see Values Not on Their List."). **Sync
+  Franchise."), a line for step 8's count when it is not 0 ("3 values
+  not on their list - see Values Not on Their List."), a line for step 10's
+  count when it is not 0 ("2 companies on IGDB-linked games without an IGDB
+  link - see Companies on Games Without an IGDB Link."), and one per relation
+  check that found something ("2 neighbouring season pairs with no relation
+  - see Sequels Not Linked.", "3 relations breaking the pair rules - see
+  Relations Breaking the Pair Rules."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -207,11 +215,39 @@ label reference and the RBAC pages — never the catalogue editors.
     book whose arc rows pass its totals, linked to its detail page, with "3
     arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
     With none, "No book has more arc rows or chapters than its totals."
+  - **Companies on Games Without an IGDB Link**
+    (`checkCompaniesWithoutIgdbLink`, `GET
+    /api/data-control/check/companies-without-igdb-link`,
+    `CompaniesWithoutIgdbModal`): a count line ("2 companies without an IGDB
+    link") and one row per studio or publisher credited on an IGDB-linked
+    Game or H-Game with no IGDB id of its own, marked Studio or Publisher,
+    linked to its detail page, with the media entries it is credited on
+    linked beneath. With none, "Every studio and publisher on an IGDB-linked
+    game has an IGDB link."
 
-  Neither fixes anything; Calculate All runs both as report-only steps and
+  None fixes anything; Calculate All runs each as a report-only step and
   its toast names the check to open when one found something.
 
-  **Data Completeness**, after Book Totals and Unit Rows, opens a
+  **The relation checks**, after Companies on Games Without an IGDB Link,
+  read-only:
+  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
+    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
+    count line ("2 neighbouring season pairs with no relation") and one row
+    per pair - the franchise, linked to its page, with the media type, then
+    the earlier and the later media entry, each linked to its detail page.
+    With none, "Every neighbouring season pair is related."
+  - **Relations Breaking the Pair Rules** (`checkRelationPairRules`, `GET
+    /api/data-control/check/relation-pair-rules`, `RelationPairRulesModal`):
+    "N pairs related more than once", each pair's relations as sentences
+    ("A is the Sequel of B", both media entries linked), and "N DLCs with a
+    media entry that is not a game", one sentence each. With neither, "Every
+    pair holds one relation, and every DLC joins two games."
+
+  The server leaves out a row naming a media entry the session cannot see;
+  the modals filter by type too. Neither links nor deletes anything - the
+  fix is made on `/relations`; Calculate All runs both as its steps 11 and 12.
+
+  **Data Completeness**, after Seasonal Rows No Anime Holds, opens a
   `ListCheckModal` holding `ShortOfTierList`
   (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
   Complete, Temporarily complete, Sufficient and Minimum (Complete first),
@@ -480,7 +516,7 @@ and meme are excluded — those four have no factory in
 the six watching types' forms - beside the episode pair on anime, TV show,
 cartoon and hentai, under status and rating on movie and anime movie. It
 posts as typed, a blank as `null`; the server strips it and clears it when
-`ep_fin` goes up or the entry becomes Completed, and the Modify form's echo
+`ep_fin` goes up or down or the entry becomes Completed, and the Modify form's echo
 of the stored value does not count as a new one
 ([business-rules.md](../business-rules.md#a-paused-position-is-cleared-by-progress)).
 It takes no default and auto-fill never copies it (`defaultable: false`,
@@ -507,12 +543,20 @@ offered everywhere and would be narrowed by gaining a scope. Auto-fill from an e
 Genre Sub, as anime's does, and not the label.
 
 Below the three pickers, **Replace genres & labels from…** (`forms/TagReplace.jsx`)
-lists the other entries of the form's series, then of the rest of its
+lists the other media entries of the form's series, then of the rest of its
 franchise, of the same type; picking one overwrites all three fields with that
-entry's, clearing any it has empty, and nothing is saved until the form is.
-Game offers it for its Genre
-and Label, and h-game, h-comic and hentai for their genres, as **Replace genres
-from…**.
+media entry's tags as they are stored now - read afresh at the pick, so a media
+entry saved a moment ago on this page gives its saved tags - clearing any it
+has empty, and nothing is saved until the form is. Beside it, **Compare with…**
+offers the same media entries and replaces nothing: once one is picked, each
+field shows that media entry's tags and this form's current, unsaved ones as
+read-only chips in three runs, **Shared**, **Only here** and **Only there**
+(`forms/TagCompare.jsx`). The comparison follows the form as it is edited, and
+is dropped when the franchise, the series or the media entry being edited
+changes, when the compared media entry is no longer offered, or on the picker's
+blank option. Game offers both for its Genre and Label, and h-game, h-comic and
+hentai for their genres, as **Replace genres from…** and **Compare genres
+with**; a game's theme is in neither.
 
 **Data loaded on mount.** Collections, franchises and series (read by every
 tab's pickers and by `buildAutofillPatch`), the form defaults and the
@@ -608,8 +652,8 @@ The pages differ otherwise only in their wrappers and in `ownerId`:
 - **`ownerId`** is the only thing a body does differently between the pages:
   it goes to `ImagePicker` (and decides whether an upload is held as
   `pending_image_id` until the entry exists), to `CastEditor`'s `entryId`, and
-  to `TagReplace` / `GenreLabelFields` as `entryId`, so an entry is never
-  offered as its own source. Game and h-game also pass the entry to leave out
+  to `useTagSources` / `GenreLabelFields` as `entryId`, so a media entry is
+  never offered as its own source. Game and h-game also pass the entry to leave out
   of their Base Game picker. There is no mode flag.
 
 What stays in the pages, never in a body: Add's name requirement and the
@@ -1033,8 +1077,8 @@ platforms first, picking a platform console picks its family too, the main
 platforms stay ahead of the consoles in the field, and a family stays picked
 while one of its consoles is (`lib/gamePlatforms.js`); Genre, Theme and Label; Production (Developer
 is a **studio** row, Publisher a **publisher** row offered from the
-`game`-scoped list, both **picked, never created here** - the field has no
-add row, and a new company is made on the Studio or Publisher tab first;
+`game`-scoped list; a typed name that matches no company creates it on save,
+as Anime's studio does;
 director and composer are people scoped to `game`); the three **Prices** (the MSRP per region); **Copies**; **Cast** (`CastEditor`
 with `mediaType="game"`, seiyuu included - and no `franchiseId` or `malLink`,
 so neither **Import cast from…** nor the MAL import is offered; **Sync from
@@ -1216,6 +1260,14 @@ to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
 scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
 `ck_person_has_a_name`. `POST /api/person/` is find-or-create, like studio.
+The save fetches nothing. Once it answers, the page runs the person's
+Autofill (`POST /api/person/{id}/autofill`, `autofillAfterAdd` in
+`lib/enrich.js`) on the record it answered with - one that already existed
+included - when that record has a MAL or IMDb id; a record with neither is
+not fetched. The toast (`showEntityAddToast`) is green "Person appended
+successfully.", yellow "Person appended, but: <reasons>" when a source failed,
+and yellow "Saved, but autofill failed: <message> - run Autofill later." when
+the call did - the media entry wording.
 `PersonFields` is exported so the Modify tab renders the same inputs.
 
 **Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, as for characters, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
@@ -1234,8 +1286,9 @@ arrays the `POST` sends, `[]` for an empty list, and a typed value the
 vocabulary lacks is created by the character write itself, so the tab runs no
 `ensureSourceValues`; the sources are refetched after the save), then a
 **Links & Photos** section: a **MAL Link** (`mal_link`, the character's `myanimelist.net/character/<id>`
-page; the server reads the MAL id from it and, on save, fills the blank names
-and the photo from MAL — see [api.md](../api.md#character--apicharacter)),
+page; the server reads the MAL id from it on save, and the Autofill the page
+runs after the save, as on the person tab, fills the blank names and the
+photo from MAL — see [api.md](../api.md#character--apicharacter)),
 an **AniList Link** (`anilist_link`, placeholder
 `https://anilist.co/character/...`; stored as typed, a blank one as null,
 nothing filled from it) side by side, the photo and, on Modify, the photo fallback; then a **First Appearances** section
@@ -1384,14 +1437,19 @@ to show, plus logo key, countries (`CountryInput`: any number, a `MultiSelect`
 suggesting the `Country` common options as it is typed into; a country not
 in the list is kept as typed and never added to it), founded/defunct dates
 (`ReleaseDateInput`, so partial precision is allowed), website, MAL
-id/link and **AniList Link** (`anilist_link`, placeholder
+id/link, **AniList Link** (`anilist_link`, placeholder
 `https://anilist.co/studio/...`; stored as typed, a blank one as null,
-nothing filled from it), a **Content rating** select (`ContentRatingField`,
+nothing filled from it) and **IGDB Link** (`igdb_link`, placeholder
+`https://www.igdb.com/companies/...`; the server derives `igdb_id` from an
+API link, and Autofill looks it up by a page link's slug), a **Content rating** select (`ContentRatingField`,
 as on the person tab, sent as `content_rating`), with **My Rating** for a list
 keeper (see "The viewer's own rating" above). Submit is blocked client-side until at least one name is filled,
 matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/` is
 find-or-create: posting a name that already exists returns the existing
 studio rather than splitting its credits, and leaves its metadata untouched.
+The save fetches nothing; the page then runs the studio's Autofill on the
+record it answered with, as on the person tab, when that record has a MAL id
+or an IGDB id or link.
 `StudioFields` is exported from this file so the Modify tab renders the exact
 same inputs.
 
@@ -1403,10 +1461,11 @@ fields with the "Display name" select — it is the third consumer of the shared
 logo key, country (one, free text: a `SuggestInput` suggesting the
 `Country` common options the studio Countries field reads, with no chip
 picks; what is typed is stored, and never added to the list),
-founded/defunct `ReleaseDateInput`s, website and the **Content rating**
-select the studio tab has. **MAL ID and MAL Link are deliberately absent**: the `publisher` table
-carries no MAL columns, because MAL has no record of a games publisher or a
-Taiwanese distributor. Submit is blocked until at least one name is filled,
+founded/defunct `ReleaseDateInput`s, website, the **Content rating**
+select the studio tab has, and the studio tab's **IGDB Link**. **MAL ID and
+MAL Link are deliberately absent**: the `publisher` table carries no MAL
+columns, because MAL has no record of a games publisher or a Taiwanese
+distributor. Submit is blocked until at least one name is filled,
 matching `ck_publisher_has_a_name`. Below the name fields sits
 `PublisherScopePills` (`components/forms/PublisherScopePills.jsx`): one row of
 media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing the
@@ -1414,7 +1473,9 @@ media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing th
 offered in the entry forms' pickers. A publisher with no pill lit is offered
 **nowhere**, which is the deliberate rule, not an oversight; the studio tab has
 no counterpart, because studios carry no scope. `POST /api/publisher/` is
-find-or-create exactly as studio's is.
+find-or-create exactly as studio's is. The save fetches nothing; the page
+then runs the publisher's Autofill on the record it answered with, when that
+record has an IGDB id or link, with the studio tab's toast.
 
 **Quote / Meme tabs.** `QuoteForm` / `MemeForm` with `QuoteEntryPicker` /
 `MemeOwnerPicker`, and an `ImagePicker` for the image itself (see
@@ -1621,8 +1682,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   form layout" under /add); besides the entry's id it passes `excludeGameId`,
   which drops the row being edited from its own Base Game picker. The Modify
   tab has **no IGDB search box** — identification happens once, on Add — and
-  it saves with `PUT /api/game/{id}`, as above, under the Add
-  tab's pick-only rule for Developer and Publisher.
+  it saves with `PUT /api/game/{id}`, as above.
 - **H-Comic tab.** `HComicModifyTab.jsx` renders `HComicAddTab`'s exported
   `HComicRegionField`, `HComicLineageFields` and `HComicFormBody`, the game
   pattern. It loads the cast like the other cast-carrying tabs, and saves with
@@ -1745,8 +1805,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
   `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
   "Person updated and autofilled.", or yellow "Person saved, but: <reasons>"
-  when a source failed (`autofill_warnings`) and "Person saved, but autofill
-  failed: <message>" when the call did (a person with no MAL or IMDb link is
+  when a source failed (`autofill_warnings`) and "Saved, but autofill
+  failed: <message> - run Autofill later." when the call did (a person with no MAL or IMDb link is
   a 422).
 - **Identity tab (Entity).** `IdentityModifyTab.jsx`, self-contained over `GET /api/character-identity/` (query key `["identities-admin"]`): `IdentityPicker`, a search box over every name of the identity and its character plus a grid of every identity showing "identity of <character>", then the `IdentityFields` form with the owning character shown read-only. At the very top of the editor, **Other identities of the character** (`IdentityRibbon`, drawn like the media editors' "Other entries in this franchise") lists the character's other identities from the same admin list, each a chip that opens that identity's editor; an identity with no sibling has none. Save is `PUT /api/character-identity/{id}`, then the viewer's changed rating through `useFormRatingSaver` (the listed row carries the stored one). A deep link `type=identity` hands the id to it as `initialId`.
 - **Character tab (Entity).** `CharacterModifyTab.jsx`, self-contained the
@@ -2210,7 +2270,7 @@ The page has no subtitle; under the title, links to System Options, Alias
 Conversion, Alias Review and the Control Center. Then two lists up front:
 
 - **When a source is asked** — the catalog's `when_asked` rows: a save
-  fetches nothing (bar a studio's, and a person's or character's create);
+  fetches nothing, on every media type and entity;
   Autofill & update is the single Replace the Add page and Save & Replace
   also call; Fill takes entries with something missing; Replace takes every
   linked entry; Download missing covers writes covers only.
@@ -2268,8 +2328,9 @@ arc position, the h-comic region rule, restricted-type labels, size groups, then
 cast sync with its three groups - cast rows fill the character or identity,
 the original fills its cast rows, and how the original seiyuu are chosen,
 then the CN display names), the
-cover check whose result is discarded, the Progress Above Total and Book
-Totals and Unit Rows counts, and the log row. Each step is written
+cover check whose result is discarded, the Progress Above Total, Values Not
+on Their List, Book Totals and Unit Rows, Companies on Games Without an IGDB
+Link, Sequels Not Linked and Relations Breaking the Pair Rules counts, and the log row. Each step is written
 for an admin - what it changes and why - and the page states the code as it
 is, so it changes in the same commit as `app/services/calculation.py`. The
 prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
@@ -2360,8 +2421,9 @@ prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
 - **Content Labels** — the read-only label reference: each label's name, key
   and description, a chip for every mode that shows it, whether it also
   carries NSFW, and how many entries, collections, franchises and series
-  carry it directly. Labels are
-  defined in code, so the page creates, renames and deletes nothing. It is
+  carry it directly, in the code's order. Labels, with their names and
+  descriptions, are defined in code, so the page creates, renames and deletes
+  nothing. It is
   read by `admin` and `super` (`admin.authz` **or** `manage.catalog`) and sits
   under Note in the nav; **assigning** a label is on Add/Modify, which is
   `manage.catalog`.

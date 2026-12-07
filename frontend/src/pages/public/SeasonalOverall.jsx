@@ -1,8 +1,10 @@
 // Frontend: page component file for SeasonalOverall.
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { putMyListRow } from "../../api/myList";
+import { settleListSave } from "../../lib/listRowFold";
 import { useViewScope } from "../../hooks/useViewScope";
 import { useToast } from "../../hooks/useToast";
 import { getRatingWeight } from "../../utils/media";
@@ -278,6 +280,7 @@ function SeasonalBlock({
 // ─── With a list ──────────────────────────────────────────────────────────────
 
 function SeasonalOverallWithList() {
+  const queryClient = useQueryClient();
   const { isAdmin } = useAuth();
   // The season's rating and the episode steppers are the viewer's own, so
   // they ask for a list; isAdmin is kept for the editor's hint only.
@@ -389,11 +392,16 @@ function SeasonalOverallWithList() {
       );
       try {
         const saved = await putMyListRow(sysId, { ep_fin: newVal });
-        if (saved) {
-          setter((prev) =>
-            prev.map((a) => (a.system_id === sysId ? { ...a, ...saved } : a)),
-          );
-        }
+        const settle = await settleListSave(
+          queryClient,
+          "anime",
+          before,
+          saved,
+          `/api/anime/${sysId}`,
+        );
+        setter((prev) =>
+          prev.map((a) => (a.system_id === sysId ? settle(a) : a)),
+        );
         showToast("success", progressToast(before, saved, "Episodes updated!"));
       } catch {
         setter((prev) =>

@@ -6,19 +6,20 @@
 //
 // Comic, manga and book are different: they group by a column on the entry
 // itself and never inherit. Game and h-game are different again: they group
-// by the plan row's own platform_group, which the caller picks. Anime groups
-// by its airing type first: a Movie is "movie", any other non-TV airing type
-// "others", and only a TV anime inherits a size bucket. The manga, book and
-// anime airing vocabularies are frontend-only - the Python side covers
-// derived size buckets and the platform groups, which these are not.
+// by the plan row's own platform_group, which the caller picks. An anime
+// media entry is sized by its own episode total and never inherits: a Movie
+// is "movie", a TV anime or an ONA of 6+ episodes is banded by its total, and
+// everything else is "other". The manga, book and anime airing vocabularies
+// are frontend-only - the Python side covers derived size buckets and the
+// platform groups, which these are not.
 
 import { PLATFORM_GROUP_TYPES, planNextGroups } from "../config/planNextGroups";
 import { compareTitles } from "../lib/naming";
 
-// Upper bound of each band, in vocabulary order. Only comic is read here -
-// every other type inherits its bucket rather than computing one client-side.
-// Hand-maintained copy of the "comic" entry in SIZE_THRESHOLDS in
-// app/utils/plan_next_kinds.py - keep the two in sync by hand.
+// Upper bound of each band, in vocabulary order. Only comic and anime media
+// entries are banded here - every other type inherits its bucket rather than
+// computing one client-side. Hand-maintained copies of SIZE_THRESHOLDS in
+// app/utils/plan_next_kinds.py - keep them in sync by hand.
 const COMIC_BANDS = [
   [3, "1_3"],
   [10, "4_10"],
@@ -61,36 +62,58 @@ function inheritedBucket(mediaType, series, franchise) {
   return groupBucket(series, mediaType) ?? groupBucket(franchise, mediaType);
 }
 
-// A Movie is filed as one, whatever its series measures; anything that is
-// neither TV nor Movie (OVA, ONA, Special, or no airing type at all) is
-// "others". Only a TV anime is sized.
-function animeBucket(airingType, series, franchise) {
-  if (airingType === "Movie") return "movie";
-  if (airingType !== "TV") return "others";
-  return inheritedBucket("anime", series, franchise);
+// Anime's bands by value: up to 12 is 12 EP, from 30 is 30+ EP, and anything
+// between - 12.5 and 29.5 included - is 24 EP.
+function animeBand(epTotal) {
+  if (!epTotal || epTotal <= 0) return null;
+  if (epTotal <= 12) return "12ep";
+  if (epTotal < 30) return "24ep";
+  return "30ep_plus";
+}
+
+// Whether an anime media entry is a season: a TV anime, or an ONA of 6+
+// episodes, never one numbered as a special episode. The same test as
+// anime_counts_toward_size in app/services/domain/size_group.py, which
+// decides what a series' or franchise's size sums.
+function animeCountsTowardSize({ airing_type, ep_total, ep_special }) {
+  if (ep_special) return false;
+  if (airing_type === "TV") return true;
+  return airing_type === "ONA" && (ep_total || 0) >= 6;
+}
+
+// An anime media entry's group is its own, never its series' or franchise's:
+// a Movie is "movie"; a season is banded by its own episode total; an OVA,
+// OAD, Special, shorter ONA and a row with no airing type are "other". A TV
+// anime whose total is unknown is 12 EP.
+function animeEntryBucket(entry) {
+  if (!entry) return "other";
+  if (entry.airing_type === "Movie") return "movie";
+  if (!animeCountsTowardSize(entry)) return "other";
+  return animeBand(entry.ep_total) ?? (entry.airing_type === "TV" ? "12ep" : "other");
 }
 
 // An entry's bucket is never stored. Comic, manga and book resolve it from
 // their own column instead of inheriting it, because each has a grouping of
 // its own that says more than its franchise's size would: comic by issue
-// count, manga by serialization status, book by type. Anime reads its airing
-// type first. `selfValue` carries whichever column the type reads (the plan
-// row's platform_group for game and h-game). Every other type inherits:
-// series first, then franchise.
+// count, manga by serialization status, book by type. Anime reads its own
+// airing type and episode total. `selfValue` carries whichever column the
+// type reads (the media entry itself for anime, the plan row's
+// platform_group for game and h-game). Every other type inherits: series
+// first, then franchise.
 export function entryBucket(mediaType, selfValue, series, franchise) {
   if (mediaType === "comic") return comicBucket(selfValue);
   if (mediaType === "manga") return selfBucket("manga", selfValue);
   if (mediaType === "book") return selfBucket("book", selfValue, "其他");
   if (PLATFORM_GROUP_TYPES.includes(mediaType)) return selfBucket(mediaType, selfValue);
-  if (mediaType === "anime") return animeBucket(selfValue, series, franchise);
+  if (mediaType === "anime") return animeEntryBucket(selfValue);
   return inheritedBucket(mediaType, series, franchise);
 }
 
 // A series- or franchise-scope row's bucket: the group's own size. An anime
-// group that has none is filed under "others" with the unsized airing types;
+// group that has none is filed under "other" with the unsized airing types;
 // any other type's lands in the trailing ungrouped pile.
 export function groupRowBucket(mediaType, series, franchise) {
-  if (mediaType === "anime") return inheritedBucket("anime", series, franchise) ?? "others";
+  if (mediaType === "anime") return inheritedBucket("anime", series, franchise) ?? "other";
   return entryBucket(mediaType, null, series, franchise);
 }
 

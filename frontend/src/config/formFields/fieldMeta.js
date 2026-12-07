@@ -1650,6 +1650,7 @@ export const TYPE_FIELD_META = {
     mal_link: { autofillable: false },
     // Entered by hand; no source fills it.
     anilist_link: { autofillable: false },
+    igdb_link: { label: "IGDB Link", control: "url", group: "Links", autofillable: false },
     remark: { autofillable: false },
   },
 
@@ -1709,6 +1710,7 @@ export const TYPE_FIELD_META = {
       group: "Links",
       autofillable: false,
     },
+    igdb_link: { label: "IGDB Link", control: "url", group: "Links", autofillable: false },
     remark: { autofillable: false },
   },
 

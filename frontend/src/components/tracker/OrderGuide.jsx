@@ -60,6 +60,33 @@ const WHOLE_ONLY_TYPES = new Set([
 export const supportsEpisodeRange = (mediaType) =>
   !WHOLE_ONLY_TYPES.has(mediaType);
 
+// What a step's range counts in, for the refusal below; a comic run counts
+// issues. Mirrors RANGE_UNITS in app/services/domain/order.py.
+const RANGE_UNIT_WORDS = { comic: "issue" };
+
+/**
+ * Why a step's range is refused, or null - the server's refusal, word for
+ * word (step_range_problem in app/services/domain/order.py). `start` and
+ * `end` are numbers or blank ("" / null); `total` is the media entry's
+ * episode or issue total, null when unknown, which sets no limit.
+ */
+export function rangeProblem(mediaType, start, end, total) {
+  const from = start === "" || start == null ? null : Number(start);
+  const to = end === "" || end == null ? null : Number(end);
+  if (from == null && to == null) return null;
+  if (!supportsEpisodeRange(mediaType)) {
+    return "A step of this media type covers the whole media entry and takes no range.";
+  }
+  if (from != null && to != null && to < from) {
+    return "A step's range cannot end before it starts.";
+  }
+  if (total != null && [from, to].some((v) => v != null && v > total)) {
+    const unit = RANGE_UNIT_WORDS[mediaType] || "episode";
+    return `A step's range cannot go past the media entry's last ${unit} (${total}).`;
+  }
+  return null;
+}
+
 // The unit a step's from/to pair is counted in. Manga and books store chapter
 // numbers, a comic run stores issue numbers, and everything else stores
 // episodes. An unlisted or null type falls back to "Ep", matching the label

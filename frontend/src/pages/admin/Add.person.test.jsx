@@ -332,3 +332,45 @@ describe("Add page — Person tab image attach", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("Add page — Person tab Autofill after the save", () => {
+  it("runs the person's Autofill when the saved record has a source link", async () => {
+    const fetchMock = mockFetch({
+      system_id: "person-5",
+      display_name: "Kana Hanazawa",
+      mal_id: 185,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    mount();
+    await goToPersonTab(user);
+    await user.type(firstNameInput(), "Kana Hanazawa");
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/person/person-5/autofill",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("asks nothing when the saved record has no source link", async () => {
+    const fetchMock = mockFetch({ system_id: "person-6", display_name: "Nobody" });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    mount();
+    await goToPersonTab(user);
+    await user.type(firstNameInput(), "Nobody");
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Person appended successfully."),
+    );
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/autofill"))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});

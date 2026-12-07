@@ -8,9 +8,10 @@ it - and a rule the code branches on must not be editable out from under it.
 The admin attaches and detaches labels; nobody creates, renames or deletes one
 in the app.
 
-`content_label` rows still exist, as the foreign-key target of the two
-assignment tables. They are a mirror of this tuple, kept so by
-gated_labels.ensure_labels on every start.
+`content_label` rows still exist, as the foreign-key target of the label
+assignment tables, and hold only an id and a key: name, description and
+display order are read from here. gated_labels.ensure_labels makes sure every
+label has its row, on every start.
 
 The modes form the order in seed_modes.MODE_ORDER, so a label's lowest mode
 decides every mode's answer: a mode shows the label when it is at or above
@@ -42,7 +43,7 @@ class ContentLabelDef:
     brings_nsfw: bool = False
 
 
-# Order is display order, and is written into content_label.sort_order.
+# Order is display order: every list of labels follows it.
 CONTENT_LABELS: tuple[ContentLabelDef, ...] = (
     ContentLabelDef(
         key="nsfw",
@@ -100,6 +101,12 @@ _BY_KEY: dict[str, ContentLabelDef] = {label.key: label for label in CONTENT_LAB
 
 def label_by_key(key: str) -> Optional[ContentLabelDef]:
     return _BY_KEY.get(key)
+
+
+def display_position(key: str) -> int:
+    """A label's place in display order; a key the code does not name comes
+    after every label it does."""
+    return LABEL_KEYS.index(key) if key in _BY_KEY else len(LABEL_KEYS)
 
 
 def brings_nsfw(key: str) -> bool:

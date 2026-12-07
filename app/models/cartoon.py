@@ -66,8 +66,8 @@ class Cartoon(Base, NameFallbackMixin):
     runtime_min = Column(Integer, nullable=True)
 
     # A season's own rating (its episodes' mean); the show's is beside it.
-    imdb_rating = Column(String, nullable=True)
-    imdb_series_rating = Column(String, nullable=True)
+    imdb_rating = Column(Float, nullable=True)
+    imdb_series_rating = Column(Float, nullable=True)
     # When OMDb last answered for this entry (Taipei time, naive like created_at).
     # Bulk Replace takes the oldest first, never-refreshed first. Not shown.
     ratings_refreshed_at = Column(DateTime, nullable=True)

@@ -48,7 +48,7 @@ def stray_label(db_session, access_modes):
     hide from `normal`.
     """
     label = models.ContentLabel(
-        system_id=uuid.uuid4(), key="stray-row", label="Stray", sort_order=99
+        system_id=uuid.uuid4(), key="stray-row"
     )
     db_session.add(label)
     db_session.flush()

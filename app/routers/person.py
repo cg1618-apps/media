@@ -184,8 +184,8 @@ def _derive_and_fill(db: Session, person: models.Person) -> None:
     are fill-only, so TMDB writes only what MAL left blank. Runs after the
     payload is copied, so the payload's own values win.
 
-    Called by the create and by the /autofill route (Autofill & update, and
-    Modify's Save & Replace). Modify's Save - PUT - fetches nothing.
+    Called by the /autofill route only (Autofill & update, the Add page after
+    its save, and Modify's Save & Replace). No save fetches.
     """
     apply_extract_person_ids(person)
     if person.mal_id is None and person.imdb_id is None:
@@ -748,23 +748,25 @@ def create_person(
     unslotted `name` (every other writer); see schemas.PersonCreate. An
     unslotted name is placed by name_slot_for, using the first requested role
     for context, so the column it lands in matches what resolve_person would
-    have chosen for the same name.
+    have chosen for the same name. `book_type` is the type of the book whose
+    form typed the name, so a new book author lands where resolve_person would
+    put it for that book.
 
     Metadata on an existing person is left untouched - use PUT to edit it.
     A photo_fallback_entry_id is a 422: a new person is linked to nothing,
     and an existing one's metadata is not written here.
 
-    A new person's mal_id and imdb_id are derived from its links, and the
-    new person is filled from MAL, then TMDB, for whichever ids it has - only
-    on the create branch, so the routine find-or-create for an existing name
-    spends nothing on either.
+    A new person's mal_id and imdb_id are derived from its links. Nothing is
+    fetched: the Add page runs POST /{system_id}/autofill after the save.
     """
     if payload.photo_fallback_entry_id is not None:
         raise HTTPException(
             status_code=422,
             detail="photo_fallback_entry_id must name an entry this person is linked to.",
         )
-    data = without_unset_rating(payload.model_dump(exclude={"roles", "name", "studio_ids"}))
+    data = without_unset_rating(
+        payload.model_dump(exclude={"roles", "name", "studio_ids", "book_type"})
+    )
     # name_alt is a comma-separated list, so its first name is looked up,
     # never the whole value.
     lookup = payload.name or next(
@@ -779,6 +781,7 @@ def create_person(
                 payload.name.strip(),
                 role=first.role if first else "",
                 scope=(first.scope or "") if first else "",
+                book_type=payload.book_type,
             )
             data[f"name_{slot}"] = payload.name.strip()
         person = models.Person(**data)
@@ -797,7 +800,7 @@ def create_person(
         replace_affiliations(db, admin, person.system_id, held + payload.studio_ids)
 
     if created:
-        _derive_and_fill(db, person)
+        apply_extract_person_ids(person)
 
     db.commit()
     db.refresh(person)

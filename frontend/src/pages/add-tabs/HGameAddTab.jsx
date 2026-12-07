@@ -17,7 +17,9 @@ import ChoiceChips from "../../components/forms/ChoiceChips";
 import GameCopiesEditor from "../../components/forms/GameCopiesEditor";
 import MultiSelect from "../../components/forms/MultiSelect";
 import SourcesEditor from "../../components/forms/SourcesEditor";
+import TagCompare from "../../components/forms/TagCompare";
 import TagReplace from "../../components/forms/TagReplace";
+import useTagSources from "../../hooks/useTagSources";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryNameFields from "../../components/forms/EntryNameFields";
 import {
@@ -85,6 +87,15 @@ const nameSearchText = (g) =>
  * once the entry is saved.
  */
 export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerId }) {
+  const tags = useTagSources({
+    mediaType: "h-game",
+    franchiseId: f.franchise_id,
+    seriesId: f.series_id,
+    entryId: ownerId,
+    fields: ["h_game_genre", "h_genre_plot", "h_genre_appearance", "h_genre_relation"],
+    what: "genres",
+    onChange: u,
+  });
   const { has } = useAuth();
   const canOwnCopies = has("self.list");
   // ck_h_game_not_self_parent: an h-game is never its own base game. The
@@ -255,6 +266,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
             { kind: "option", category: "H Game Genre", scope: "h-game" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_game_genre" value={f.h_game_genre} />
         </Field>
         <Field markKey="h_game_theme" label="Theme">
           {tagField(
@@ -271,6 +283,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
             { kind: "option", category: "H Genre Plot", scope: "h-game" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_plot" value={f.h_genre_plot} />
         </Field>
         <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField(
@@ -278,6 +291,7 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
             { kind: "option", category: "H Genre Appearance", scope: "h-game" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_appearance" value={f.h_genre_appearance} />
         </Field>
         <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField(
@@ -285,17 +299,10 @@ export function HGameFormBody({ f, u, allHGames = [], excludeId, sources, ownerI
             { kind: "option", category: "H Genre Relation", scope: "h-game" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_relation" value={f.h_genre_relation} />
         </Field>
       </div>
-      <TagReplace
-        mediaType="h-game"
-        franchiseId={f.franchise_id}
-        seriesId={f.series_id}
-        entryId={ownerId}
-        fields={["h_game_genre", "h_genre_plot", "h_genre_appearance", "h_genre_relation"]}
-        what="genres"
-        onChange={u}
-      />
+      <TagReplace tags={tags} />
 
       {/* The fixed sets, in the detail page's order. None and Unknown are two
           different answers (ChoiceChips). Dialogue audio and sound effect

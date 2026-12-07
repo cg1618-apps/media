@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-02
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -461,8 +461,8 @@ column a field claims; a field with no arrow lives in `fields`.
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
 | `collectibles` / `items` / `weapons_and_gear` | type → `kind` (free-text select; suggested from `Collectible Type` / `Item Type` / `Weapon & Gear Type`), name → `title`, variant, description → `content`, links → `links`, collected → `status` *(default `not collected`; personal, NG-reset)*, **has_amount** *(label "Amount", `yes` / `no`, default `no`, `view_hidden`)*, **amount_total** *(label "Total", text; shown when has_amount is yes)*, **amount_collected** *(label "Collected amount", text; personal, NG-reset; shown when has_amount is yes)*, **ng_reset** *(label "NG Reset", `yes` / `no`, default `yes`; read only as "Won't Reset" on a `no` row)*; `groupable_by = "type"` |
-| `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`; `groupable_by = "group"` |
-| `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*; `groupable_by = "tier"` |
+| `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
+| `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
 | `geography` | group → `kind` (free-text select, suggested from `Geography Group`; top-level rows only), name → `title`, description → `content`; `hierarchical`, `groupable_by = "group"`, `require_any = (("name",),)` |
 | `endings` | name → `title`, completion → `status` *(personal)*, description → `content`, links → `links` |
 | `mods_and_tools` | type → `kind`, name → `title`, developer, description → `content`, status → `status` *(personal, granted by `mod_status`)*; `groupable_by = "type"` |
@@ -598,8 +598,9 @@ Personal rows are private to their author. There is no way to read another accou
 
 ### Personal values on catalogue rows (note marks)
 
-Eleven catalogue sections split: the **row** — the item, enemy, ending, stat,
-song or mod — is catalogue, and some of its **values** are each viewer's own.
+Fourteen catalogue sections split: the **row** — the item, character, enemy,
+side quest, ending, stat, song or mod — is catalogue, and some of its
+**values** are each viewer's own.
 The registry says which (`personal_values(section)` in
 `app/utils/note_sections.py`):
 
@@ -608,6 +609,8 @@ The registry says which (`personal_values(section)` in
 | 武器&裝備 `weapons_and_gear`, 道具 `items`, 收集物 `collectibles` | `collected` | `status` | `not collected` | — | yes, on rows whose `ng_reset` is yes |
 | the same three | `amount_collected` | `fields.amount_collected` | absent | — | as above |
 | 敵人 `enemies` | `beaten` | `status` | `to beat` | — | yes, every row |
+| 角色 `characters_guide`, 敵人 `enemies` | `my_remark` (multi-line) | `fields.my_remark` | absent | — | no |
+| 支線任務 `side_quests` | `done` | `status` | `to do` | — | yes, every row |
 | 結局 `endings` | `completion` | `status` | null | — | no |
 | 屬性&配點 `stats_and_points` | `my_value` | `fields.my_value` | absent | — | no |
 | 模組&工具 `mods_and_tools` | `status` | `status` | null | `mod_status` | no |
@@ -618,7 +621,7 @@ A personal value is a `NoteField` with `personal=True` (plus `granted` and
 `ng_resets`), or, for the two shapes with no field spec, a section with
 `personal_status=True` (plus `status_granted`), whose `status` is the value
 under the mark key `"status"`. Import-time checks (`_check_personal`) keep a
-personal value a plain text or select field on a catalogue section: never
+personal value a plain text, textarea or select field on a catalogue section: never
 required, never nested, never what a row is grouped by, and `granted` /
 `ng_resets` only on a personal one. `note_marks.py` checks at import that
 every `granted` names one of `FEATURE_NAMES`. OP/ED 變動 does not split.
@@ -808,7 +811,7 @@ Router: `app/routers/note.py`, prefix `/api/notes`. Thin fetch wrappers on the f
 | PUT | `/api/notes/{note_id}/mark` | `self.personal_notes` | body `NoteMarkWrite` `{"values": {key: value｜null}}` — a key is one of the row's personal values; a value sets it, null or blank clears it, an unnamed key is left alone | the `NoteResponse` as the caller now reads it | 401 without the permission (the admin included) or for a value granted by a feature the caller lacks; 404 note missing or its owner not visible; 422 a key that is not personal on the row's section, a value outside its vocabulary |
 | POST | `/api/notes/ng-reset` | `self.personal_notes` | body `{owner_type, owner_id}` | `{"cleared": n}` — how many of the caller's marks changed | 400 unknown owner_type; 401 as above; 404 owner not visible |
 
-The NG reset clears, from the caller's own marks only, every value the registry marks `ng_resets`: `collected` and `amount_collected` on the 物品 rows whose `ng_reset` is yes (a row without the key reads yes), and `beaten` on every enemy. Rows marked no, every other value and other accounts' marks stay.
+The NG reset clears, from the caller's own marks only, every value the registry marks `ng_resets`: `collected` and `amount_collected` on the 物品 rows whose `ng_reset` is yes (a row without the key reads yes), `beaten` on every enemy and `done` on every side quest. Rows marked no, every other value (My Remark included) and other accounts' marks stay.
 
 "By scope" means the section decides: a **catalogue** section needs `manage.catalog`, a **personal** one needs an account holding `self.personal_notes` and reaches only that account's own rows. Somebody else's personal note answers **404**, worded exactly as a missing one — there is no 403 anywhere in this router, because a 403 confirms the row exists as surely as a 200 does. A reorder over a personal section renumbers the caller's rows alone. A **mixed** section decides by `manage.catalog` (except where its writer picks the kind - see [Picking the kind](#picking-the-kind)): its holders write and reorder catalogue rows, every other account holding `self.personal_notes` writes and reorders its own personal rows, and a personal row is edited or deleted by its author alone — 404 to anyone else, the admin included. See [Scope](#scope) and [Mixed sections](#mixed-sections). There is no way to ask for another account's personal rows: an `author` query parameter is ignored.
 

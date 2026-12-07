@@ -55,6 +55,7 @@ function studioToForm(s) {
     mal_id: s.mal_id ?? "",
     mal_link: s.mal_link || "",
     anilist_link: s.anilist_link || "",
+    igdb_link: s.igdb_link || "",
     content_rating: s.content_rating || CONTENT_RATING_NORMAL,
     // The viewer's own, not a column: PUT /api/me/ratings on save.
     my_rating: s.my_rating || "",
@@ -157,6 +158,9 @@ export default function StudioModifyTab({ initialId = null } = {}) {
           mal_id: studioForm.mal_id ? parseInt(studioForm.mal_id, 10) : null,
           mal_link: studioForm.mal_link || null,
           anilist_link: studioForm.anilist_link?.trim() || null,
+          // No igdb_id: the server keeps the one the studio holds while the
+          // link is unchanged, and derives it from an API link.
+          igdb_link: studioForm.igdb_link?.trim() || null,
           content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
         }),
       });

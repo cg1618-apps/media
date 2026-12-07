@@ -288,7 +288,7 @@ def test_a_label_key_is_unique(db_session, nsfw_label):
     """The key is the identity a Pull and every assignment translate by, so a
     second row under it is refused by the database itself."""
     savepoint = db_session.begin_nested()
-    db_session.add(models.ContentLabel(key=nsfw_label.key, label="Again"))
+    db_session.add(models.ContentLabel(key=nsfw_label.key))
     with pytest.raises(IntegrityError):
         db_session.flush()
     savepoint.rollback()
