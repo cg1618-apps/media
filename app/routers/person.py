@@ -184,8 +184,8 @@ def _derive_and_fill(db: Session, person: models.Person) -> None:
     are fill-only, so TMDB writes only what MAL left blank. Runs after the
     payload is copied, so the payload's own values win.
 
-    Called by the create and by the /autofill route (Autofill & update, and
-    Modify's Save & Replace). Modify's Save - PUT - fetches nothing.
+    Called by the /autofill route only (Autofill & update, the Add page after
+    its save, and Modify's Save & Replace). No save fetches.
     """
     apply_extract_person_ids(person)
     if person.mal_id is None and person.imdb_id is None:
@@ -756,10 +756,8 @@ def create_person(
     A photo_fallback_entry_id is a 422: a new person is linked to nothing,
     and an existing one's metadata is not written here.
 
-    A new person's mal_id and imdb_id are derived from its links, and the
-    new person is filled from MAL, then TMDB, for whichever ids it has - only
-    on the create branch, so the routine find-or-create for an existing name
-    spends nothing on either.
+    A new person's mal_id and imdb_id are derived from its links. Nothing is
+    fetched: the Add page runs POST /{system_id}/autofill after the save.
     """
     if payload.photo_fallback_entry_id is not None:
         raise HTTPException(
@@ -802,7 +800,7 @@ def create_person(
         replace_affiliations(db, admin, person.system_id, held + payload.studio_ids)
 
     if created:
-        _derive_and_fill(db, person)
+        apply_extract_person_ids(person)
 
     db.commit()
     db.refresh(person)

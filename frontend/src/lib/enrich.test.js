@@ -1,4 +1,12 @@
-import { enrichEntry, runAutofill, runEntityAutofill, showEnrichToast } from "./enrich";
+import {
+  autofillAfterAdd,
+  enrichEntry,
+  runAutofill,
+  runEntityAutofill,
+  showEnrichToast,
+  showEntityAddToast,
+  showEntitySaveToast,
+} from "./enrich";
 
 function response(ok, body, status = ok ? 200 : 500) {
   return Promise.resolve({ ok, status, json: () => Promise.resolve(body) });
@@ -170,5 +178,44 @@ describe("runEntityAutofill", () => {
       status: "error",
       message: "This person has no MAL or IMDb link.",
     });
+  });
+});
+
+describe("autofillAfterAdd", () => {
+  it("fetches nothing for a record with no source link", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    await expect(autofillAfterAdd("person", { system_id: "p1", mal_id: null })).resolves.toBeNull();
+    await expect(autofillAfterAdd("publisher", { system_id: "b1" })).resolves.toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("runs the entity's Autofill when it has one", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => response(true, { system_id: "s1", autofill_warnings: [] })));
+    const result = await autofillAfterAdd("studio", { system_id: "s1", igdb_id: 70 });
+    expect(result.status).toBe("success");
+    expect(fetch.mock.calls[0][0]).toBe("/api/studio/s1/autofill");
+  });
+});
+
+describe("the entity toasts", () => {
+  it("say an Autofill failure in the media entry wording, on Add and Modify", () => {
+    const showToast = vi.fn();
+    const failed = { status: "error", message: "HTTP 500" };
+    showEntityAddToast(showToast, "Studio", failed);
+    showEntitySaveToast(showToast, "Person", failed);
+    expect(showToast.mock.calls).toEqual([
+      ["warning", "Saved, but autofill failed: HTTP 500 - run Autofill later."],
+      ["warning", "Saved, but autofill failed: HTTP 500 - run Autofill later."],
+    ]);
+  });
+
+  it("is green on Add when nothing ran or everything went through", () => {
+    const showToast = vi.fn();
+    showEntityAddToast(showToast, "Character", null);
+    showEntityAddToast(showToast, "Character", { status: "success" });
+    expect(showToast.mock.calls).toEqual([
+      ["success", "Character appended successfully."],
+      ["success", "Character appended successfully."],
+    ]);
   });
 });

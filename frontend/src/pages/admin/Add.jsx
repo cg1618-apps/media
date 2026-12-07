@@ -132,7 +132,12 @@ import AdminTabBar from "../../components/layout/AdminTabBar";
 import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
 import { characterTagsPayload, firstsPayload } from "../../lib/characterForm";
-import { enrichEntry, showEnrichToast } from "../../lib/enrich";
+import {
+  autofillAfterAdd,
+  enrichEntry,
+  showEnrichToast,
+  showEntityAddToast,
+} from "../../lib/enrich";
 import useLabelTagSync from "../../hooks/useLabelTagSync";
 import NeedsWorkAddField, {
   EMPTY_NEEDS_WORK,
@@ -1186,8 +1191,11 @@ export default function Add() {
         "cover",
         "Person",
       );
-      showToast("success", "Person appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("person", created);
+      showEntityAddToast(showToast, "Person", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setPersonForm(freshForm("person"));
       setSources(await fetchAllSources());
     } else {
@@ -1239,8 +1247,11 @@ export default function Add() {
         "cover",
         "Character",
       );
-      showToast("success", "Character appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("character", created);
+      showEntityAddToast(showToast, "Character", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setCharacterForm(freshForm("character"));
       setSources(await fetchAllSources());
     } else {
@@ -1289,8 +1300,11 @@ export default function Add() {
         "cover",
         "Studio",
       );
-      showToast("success", "Studio appended successfully.");
-      setLastAdded(created.display_name);
+      // The save fetches nothing; Autofill runs after it, on the record the
+      // POST answered with, when that record has a source link.
+      const filled = await autofillAfterAdd("studio", created);
+      showEntityAddToast(showToast, "Studio", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setStudioForm(freshForm("studio"));
       setSources(await fetchAllSources());
     } else {

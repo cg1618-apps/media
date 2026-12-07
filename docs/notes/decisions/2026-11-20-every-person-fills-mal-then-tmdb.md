@@ -1,8 +1,9 @@
 # Every person fills from MAL, then from TMDB through an IMDb link
 
 A person is filled by two Fill pipelines, `person-mal` and `person-tmdb`, and
-the same two run on save and on the person page's Autofill & update — MAL
-first, each when its id is present, whatever role the person holds.
+the same two run in the person's Autofill (the person page's Autofill &
+update, the Add page after its save, Modify's Save & Replace) — MAL first,
+each when its id is present, whatever role the person holds.
 
 - **One MAL pipeline for every person, not one for seiyuu.** MAL serves
   directors, authors and seiyuu from the same people endpoint, in the same

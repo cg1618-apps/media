@@ -1216,6 +1216,14 @@ to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
 scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
 `ck_person_has_a_name`. `POST /api/person/` is find-or-create, like studio.
+The save fetches nothing. Once it answers, the page runs the person's
+Autofill (`POST /api/person/{id}/autofill`, `autofillAfterAdd` in
+`lib/enrich.js`) on the record it answered with - one that already existed
+included - when that record has a MAL or IMDb id; a record with neither is
+not fetched. The toast (`showEntityAddToast`) is green "Person appended
+successfully.", yellow "Person appended, but: <reasons>" when a source failed,
+and yellow "Saved, but autofill failed: <message> - run Autofill later." when
+the call did - the media entry wording.
 `PersonFields` is exported so the Modify tab renders the same inputs.
 
 **Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, as for characters, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
@@ -1234,8 +1242,9 @@ arrays the `POST` sends, `[]` for an empty list, and a typed value the
 vocabulary lacks is created by the character write itself, so the tab runs no
 `ensureSourceValues`; the sources are refetched after the save), then a
 **Links & Photos** section: a **MAL Link** (`mal_link`, the character's `myanimelist.net/character/<id>`
-page; the server reads the MAL id from it and, on save, fills the blank names
-and the photo from MAL — see [api.md](../api.md#character--apicharacter)),
+page; the server reads the MAL id from it on save, and the Autofill the page
+runs after the save, as on the person tab, fills the blank names and the
+photo from MAL — see [api.md](../api.md#character--apicharacter)),
 an **AniList Link** (`anilist_link`, placeholder
 `https://anilist.co/character/...`; stored as typed, a blank one as null,
 nothing filled from it) side by side, the photo and, on Modify, the photo fallback; then a **First Appearances** section
@@ -1392,6 +1401,8 @@ keeper (see "The viewer's own rating" above). Submit is blocked client-side unti
 matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/` is
 find-or-create: posting a name that already exists returns the existing
 studio rather than splitting its credits, and leaves its metadata untouched.
+The save fetches nothing; the page then runs the studio's Autofill on the
+record it answered with, as on the person tab, when that record has a MAL id.
 `StudioFields` is exported from this file so the Modify tab renders the exact
 same inputs.
 
@@ -1744,8 +1755,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
   `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
   "Person updated and autofilled.", or yellow "Person saved, but: <reasons>"
-  when a source failed (`autofill_warnings`) and "Person saved, but autofill
-  failed: <message>" when the call did (a person with no MAL or IMDb link is
+  when a source failed (`autofill_warnings`) and "Saved, but autofill
+  failed: <message> - run Autofill later." when the call did (a person with no MAL or IMDb link is
   a 422).
 - **Identity tab (Entity).** `IdentityModifyTab.jsx`, self-contained over `GET /api/character-identity/` (query key `["identities-admin"]`): `IdentityPicker`, a search box over every name of the identity and its character plus a grid of every identity showing "identity of <character>", then the `IdentityFields` form with the owning character shown read-only. At the very top of the editor, **Other identities of the character** (`IdentityRibbon`, drawn like the media editors' "Other entries in this franchise") lists the character's other identities from the same admin list, each a chip that opens that identity's editor; an identity with no sibling has none. Save is `PUT /api/character-identity/{id}`, then the viewer's changed rating through `useFormRatingSaver` (the listed row carries the stored one). A deep link `type=identity` hands the id to it as `initialId`.
 - **Character tab (Entity).** `CharacterModifyTab.jsx`, self-contained the
@@ -2209,7 +2220,7 @@ The page has no subtitle; under the title, links to System Options, Alias
 Conversion, Alias Review and the Control Center. Then two lists up front:
 
 - **When a source is asked** — the catalog's `when_asked` rows: a save
-  fetches nothing (bar a studio's, and a person's or character's create);
+  fetches nothing, on every media type and entity;
   Autofill & update is the single Replace the Add page and Save & Replace
   also call; Fill takes entries with something missing; Replace takes every
   linked entry; Download missing covers writes covers only.
