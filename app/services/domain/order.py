@@ -87,6 +87,18 @@ _TOTAL_FIELDS = {
 
 VALID_ORDER_MEDIA_TYPES = frozenset(MEDIA_TYPE_MODELS)
 
+# The types whose steps may name a range of the media entry, and the unit the
+# range counts in. Numbered within the media entry, 1..its own total, so the
+# total in _TOTAL_FIELDS is the limit. Every other type is whole-only: a step
+# names the media entry, never a part of it. Mirrors supportsEpisodeRange in
+# frontend/src/components/tracker/OrderGuide.jsx.
+RANGE_UNITS = {
+    "anime": "episode",
+    "tv-show": "episode",
+    "cartoon": "episode",
+    "comic": "issue",
+}
+
 # The rungs a step can sit on, most important first. Mirrors
 # ITEM_IMPORTANCE in frontend/src/components/tracker/OrderEditor.jsx.
 # One column rather than a pair of booleans, because a step has exactly one.
@@ -477,6 +489,51 @@ def build_release_items(
             }
         )
     return items
+
+
+def _shown(number: float) -> str:
+    """12.0 as "12", 12.5 as "12.5"."""
+    return str(int(number)) if float(number).is_integer() else str(number)
+
+
+def step_range_problem(
+    media_type: str, ep_start: Any, ep_end: Any, total: Any
+) -> Optional[str]:
+    """
+    Why a step's range is refused, or None when it is not.
+
+    A range on a whole-only type, one that ends before it starts, and one
+    with a start or end past the media entry's known total are refused. An
+    unknown total (None) sets no limit. Mirrors rangeProblem in
+    frontend/src/components/tracker/OrderGuide.jsx, word for word.
+    """
+    if ep_start is None and ep_end is None:
+        return None
+    unit = RANGE_UNITS.get(media_type)
+    if unit is None:
+        return "A step of this media type covers the whole media entry and takes no range."
+    if ep_start is not None and ep_end is not None and ep_end < ep_start:
+        return "A step's range cannot end before it starts."
+    if total is not None:
+        for value in (ep_start, ep_end):
+            if value is not None and value > total:
+                return (
+                    f"A step's range cannot go past the media entry's last "
+                    f"{unit} ({_shown(total)})."
+                )
+    return None
+
+
+def entry_unit_total(db: Session, media_type: str, entry_id: UUID) -> Optional[float]:
+    """The media entry's episode or issue total, or None when unknown."""
+    field = _TOTAL_FIELDS.get(media_type)
+    model = MEDIA_TYPE_MODELS.get(media_type)
+    if field is None or model is None or entry_id is None:
+        return None
+    row = (
+        db.query(getattr(model, field)).filter(model.system_id == entry_id).first()
+    )
+    return row[0] if row else None
 
 
 def entry_exists(db: Session, media_type: str, entry_id: UUID) -> bool:
