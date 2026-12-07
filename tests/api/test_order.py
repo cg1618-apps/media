@@ -1711,6 +1711,95 @@ class TestMostRecommended:
         assert by_id[first["system_id"]]["is_most_recommended"] is False
 
 
+class TestSingleWinnerFlagsStayWithinTheOwner:
+    """
+    Setting Default or Most recommended clears it on the same owner's other
+    orders only. A series order is the case that reaches furthest: every
+    other owner - another series, the franchise above it - keeps its flag.
+    """
+
+    @pytest.fixture
+    def second_series(self, db_session, sample_franchise):
+        s = models.Series(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_franchise.system_id,
+            series_name_en="Second Series",
+        )
+        db_session.add(s)
+        db_session.flush()
+        return s
+
+    @staticmethod
+    def _flagged(db_session, flag, **owner):
+        order = models.OrderList(
+            system_id=uuid.uuid4(), list_name="Flagged", **owner, **{flag: True}
+        )
+        db_session.add(order)
+        db_session.flush()
+        return order
+
+    @pytest.mark.parametrize("flag", ["is_default", "is_most_recommended"])
+    def test_a_series_order_clears_only_its_own_series(
+        self,
+        flag,
+        db_session,
+        owner_client,
+        sample_franchise,
+        sample_collection,
+        sample_series,
+        second_series,
+    ):
+        own = self._flagged(db_session, flag, series_id=sample_series.system_id)
+        other_series = self._flagged(
+            db_session, flag, series_id=second_series.system_id
+        )
+        franchise = self._flagged(
+            db_session, flag, franchise_id=sample_franchise.system_id
+        )
+        collection = self._flagged(
+            db_session, flag, collection_id=sample_collection.system_id
+        )
+
+        response = owner_client.post(
+            "/api/order/lists",
+            json={
+                "series_id": str(sample_series.system_id),
+                "list_name": "New winner",
+                flag: True,
+            },
+        )
+        assert response.status_code in (200, 201), response.text
+
+        for order in (own, other_series, franchise, collection):
+            db_session.refresh(order)
+        assert getattr(own, flag) is False
+        assert getattr(other_series, flag) is True
+        assert getattr(franchise, flag) is True
+        assert getattr(collection, flag) is True
+
+    @pytest.mark.parametrize("flag", ["is_default", "is_most_recommended"])
+    def test_a_franchise_order_leaves_its_series_alone(
+        self, flag, db_session, owner_client, sample_franchise, sample_series
+    ):
+        own = self._flagged(db_session, flag, franchise_id=sample_franchise.system_id)
+        series = self._flagged(db_session, flag, series_id=sample_series.system_id)
+
+        response = owner_client.post(
+            "/api/order/lists",
+            json={
+                "franchise_id": str(sample_franchise.system_id),
+                "list_name": "New winner",
+                flag: True,
+            },
+        )
+        assert response.status_code in (200, 201), response.text
+
+        db_session.refresh(own)
+        db_session.refresh(series)
+        assert getattr(own, flag) is False
+        assert getattr(series, flag) is True
+
+
 class TestUpdateOrderList:
     def test_admin_can_patch(self, owner_client, sample_list):
         response = owner_client.patch(
