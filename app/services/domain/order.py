@@ -438,15 +438,24 @@ def build_release_items(
     list_id: UUID = None,
     series_ids: List[UUID] = None,
     media_types: List[str] = None,
+    viewer=None,
 ) -> List[Dict[str, Any]]:
     """
     Those entries as an ordered release-order step list.
 
     Computed on read rather than stored, so entries added later appear without
     anyone regenerating anything. Undated entries sort to the bottom by name.
+
+    Built for `viewer`: a media entry hidden from them - by their media-type
+    permissions or by a content label their mode does not carry - is not a
+    step. None builds every media entry, for internal callers.
     """
     candidates = list_candidate_entries(
-        db, franchise_ids, series_ids=series_ids, media_types=media_types
+        db,
+        franchise_ids,
+        series_ids=series_ids,
+        media_types=media_types,
+        viewer=viewer,
     )
 
     # Sorted on the key list_candidate_entries already computed - no second

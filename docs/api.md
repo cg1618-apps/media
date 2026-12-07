@@ -732,7 +732,7 @@ per-entry `watch_order` Float column, which has been dropped.
 | Method   | Path                          | Auth   | Description                                                                                                                                        |
 | -------- | ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/lists`                      | Public | List order summaries (no items). Optional params: `franchise_id`, `collection_id`, `series_id` (owner filters), `search_query`, `auto` (`exclude` hides generated lists, `only` shows just them), `limit` (≤2000), `offset`. Sorted most-recommended, then default, then `sort_index`, then name. An order whose owning collection, franchise or series the viewer's mode hides is left out. |
-| `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. 404 when its owning group is hidden from the viewer, as for a missing order. |
+| `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. A step naming a media entry hidden from the viewer is left out, on a hand-built and a built-in order alike. 404 when its owning group is hidden from the viewer, as for a missing order. |
 | `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
 | `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `media_type=<type key>` for that type's Release Order (<type>), omitted for Release Order). Idempotent per kind. 400 below 2 media entries in scope; for a collection that opts out, or a franchise or series under one; for an unknown `media_type`, one on a collection, or one on an owner holding media entries of fewer than 2 media types. |
@@ -772,7 +772,11 @@ is.
 
 **Built-in orders.** A list with an `auto_source` (`release` or `release-<type key>`) has no
 `order_item` rows: `GET /lists/{id}` computes its steps from the entries'
-release dates each time, so entries added later appear on their own. Every item
+release dates each time, so entries added later appear on their own. The
+steps are built for the viewer: a media entry hidden from them by their
+role's media-type permission or their mode's content labels is not a step,
+and `GET /lists` counts the order's `item_count` and `media_types` the same
+way. Every item
 endpoint (add, update, delete, reorder) returns 400 for such a list, while the
 list's own name, type, note and flags stay editable. The one exception is
 `POST /lists/{id}/duplicate`, which is how a built-in becomes editable: it
@@ -816,8 +820,9 @@ are in [systems/orders.md](systems/orders.md#progress), the release rule in
 
 **Single-winner flags.** `is_default` (opens first) and `is_most_recommended`
 (the one to follow) are independent, and each is limited to one list per owner:
-setting either on create, `PUT`, or `PATCH` clears it on the owner's other
-lists. Listing sorts most-recommended first, then default, then `sort_index`,
+setting either on create, `PUT`, or `PATCH` clears it on the same owner's
+other lists only — the same collection, franchise or series. Another series,
+or the franchise above a series, keeps its own. Listing sorts most-recommended first, then default, then `sort_index`,
 then name.
 
 **Derived scope.** Every list response carries `media_types` — the distinct

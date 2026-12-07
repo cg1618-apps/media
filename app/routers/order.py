@@ -44,6 +44,7 @@ from app.services.domain.order import (
     step_range_problem,
 )
 from app.services.rbac.enforcement import (
+    apply_media_visibility,
     apply_owner_visibility,
     entry_visible,
     tier_visible,
@@ -487,7 +488,7 @@ def _summarize(db: Session, list_ids: List[Any]) -> dict:
     return summary
 
 
-def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
+def _summarize_generated(db: Session, auto_lists: List[Any], viewer=None) -> dict:
     """
     Item count and media types for built-in lists, batched.
 
@@ -497,6 +498,10 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     once, then each media table is grouped by franchise_id and by series_id in
     a single query, so a page costs a fixed number of queries however many
     built-in lists it holds.
+
+    Counted for `viewer`, so the count agrees with the steps the detail
+    serves them: media entries hidden from them are not counted. None counts
+    every media entry, for the admin writes that echo an order back.
     """
     if not auto_lists:
         return {}
@@ -533,13 +538,13 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     # and media_type is a column there, so what used to be nine grouped queries
     # per owner is now one grouped query per owner kind.
     if every_franchise:
+        query = db.query(
+            models.Media.media_type,
+            models.Media.franchise_id,
+            func.count(models.Media.system_id),
+        ).filter(models.Media.franchise_id.in_(list(every_franchise)))
         for media_type, franchise_id, count in (
-            db.query(
-                models.Media.media_type,
-                models.Media.franchise_id,
-                func.count(models.Media.system_id),
-            )
-            .filter(models.Media.franchise_id.in_(list(every_franchise)))
+            apply_media_visibility(query, db, viewer)
             .group_by(models.Media.media_type, models.Media.franchise_id)
             .all()
         ):
@@ -547,13 +552,13 @@ def _summarize_generated(db: Session, auto_lists: List[Any]) -> dict:
     if every_series:
         # anime_movies has no series, so its media rows carry series_id NULL
         # and never match here - the same exclusion the per-model loop made.
+        query = db.query(
+            models.Media.media_type,
+            models.Media.series_id,
+            func.count(models.Media.system_id),
+        ).filter(models.Media.series_id.in_(list(every_series)))
         for media_type, series_key, count in (
-            db.query(
-                models.Media.media_type,
-                models.Media.series_id,
-                func.count(models.Media.system_id),
-            )
-            .filter(models.Media.series_id.in_(list(every_series)))
+            apply_media_visibility(query, db, viewer)
             .group_by(models.Media.media_type, models.Media.series_id)
             .all()
         ):
@@ -621,20 +626,24 @@ _SINGLE_WINNER_FLAGS = ("is_default", "is_most_recommended")
 def _clear_other_winners(
     db: Session, db_list: models.OrderList, flag: str
 ) -> None:
-    """Strips `flag` from the owner's other lists, leaving this one holding it."""
+    """
+    Strips `flag` from the owner's other lists, leaving this one holding it.
+
+    An order has exactly one owner column set (collection, franchise or
+    series), so matching on that column alone reaches the same owner's
+    orders and nobody else's.
+    """
     column = getattr(models.OrderList, flag)
+    owner_column, owner_id = next(
+        (getattr(models.OrderList, name), getattr(db_list, name))
+        for name in ("series_id", "franchise_id", "collection_id")
+        if getattr(db_list, name) is not None
+    )
     query = db.query(models.OrderList).filter(
         models.OrderList.system_id != db_list.system_id,
         column.is_(True),
+        owner_column == owner_id,
     )
-    if db_list.franchise_id:
-        query = query.filter(
-            models.OrderList.franchise_id == db_list.franchise_id
-        )
-    else:
-        query = query.filter(
-            models.OrderList.collection_id == db_list.collection_id
-        )
     for sibling in query.all():
         setattr(sibling, flag, False)
 
@@ -711,7 +720,7 @@ def get_order_lists(
     stored = [row for row in rows if not row.auto_source]
     generated = [row for row in rows if row.auto_source]
     summaries = _summarize(db, [row.system_id for row in stored])
-    summaries.update(_summarize_generated(db, generated))
+    summaries.update(_summarize_generated(db, generated, viewer))
     return [_serialize(row, summaries.get(row.system_id)) for row in rows]
 
 
@@ -728,12 +737,15 @@ def _resolved_steps(
     if db_list.auto_source in BUILT_IN_KINDS:
         # Generated on read, so entries added since last time are simply there.
         scope = _generated_scope(db, db_list)
+        # Built for the viewer: a media entry their mode, content labels
+        # or media-type permissions hide is not a step of theirs.
         return build_release_items(
             db,
             scope["franchise_ids"],
             db_list.system_id,
             series_ids=scope["series_ids"],
             media_types=scope["media_types"],
+            viewer=viewer,
         )
     items = (
         db.query(models.OrderItem)
