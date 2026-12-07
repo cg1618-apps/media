@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import HentaiLinkFields
@@ -46,7 +47,7 @@ class HentaiBase(BaseModel):
     # "Paused at": free text, stored stripped and NULL when blank.
     time_fin: Optional[str] = None
     usefulness: Optional[str] = None
-    completed_at: Optional[datetime] = None
+    completed_at: CompletedAt = None
 
     watch_next: Optional[bool] = None
     to_rewatch: Optional[bool] = None

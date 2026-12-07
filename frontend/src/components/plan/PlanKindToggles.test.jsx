@@ -16,7 +16,7 @@ describe("PlanKindToggles", () => {
         onToggle={() => {}}
       />,
     );
-    // Anime rewatches at franchise scope only, so it must not appear here.
+    // Anime is never rewatched by series, so it must not appear here.
     expect(screen.queryByLabelText("Anime")).toBeNull();
     expect(screen.getByLabelText("Movie")).toBeInTheDocument();
     expect(screen.getByLabelText("Book")).toBeInTheDocument();

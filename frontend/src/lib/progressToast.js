@@ -18,8 +18,10 @@ export const COMPLETED_TOAST = "Marked as Completed!";
 // `before` is the row as it stood before the write, `after` the one the
 // server returned. Only a change INTO Completed counts: stepping an entry that
 // was already finished is an ordinary progress save.
+export function justCompleted(before, after) {
+  return statusOf(after) === COMPLETED && statusOf(before) !== COMPLETED;
+}
+
 export function progressToast(before, after, savedMessage) {
-  const justCompleted =
-    statusOf(after) === COMPLETED && statusOf(before) !== COMPLETED;
-  return justCompleted ? COMPLETED_TOAST : savedMessage;
+  return justCompleted(before, after) ? COMPLETED_TOAST : savedMessage;
 }

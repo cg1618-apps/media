@@ -15,14 +15,18 @@
 // the catalogue PATCH, and only an editor is offered such a control.
 //
 // The answer is the entry as the caller's caches hold it with every saved
-// value folded in, so a caller that replaces its row with the result keeps
-// the catalogue half it did not send. A caller that holds the entry itself -
+// value folded in (lib/listRowFold.js, which also recomputes anime's
+// cumulative count), so a caller that replaces its row with the result keeps
+// the catalogue half it did not send. A save that finished the row by count
+// re-reads the media entry first: for an editor the work finished too
+// (Finished Airing, 完結), and only the media entry says so. A caller that holds the entry itself -
 // a detail page, whose cache is keyed by the public id - passes it as
 // `entry`, and the saved values are folded into that instead.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchJson, jsonBody } from "../api/client";
 import { endpoints } from "../api/endpoints";
 import { putMyListRow } from "../api/myList";
+import { finishedBySave, foldListRow, refreshAfterListSave } from "../lib/listRowFold";
 import { MEDIA_CONFIG } from "../utils/media";
 import { mediaItemQueryKey } from "./useMediaItem";
 
@@ -77,6 +81,9 @@ export function useStatusToggle(type) {
       const saved = {};
       if (Object.keys(list).length) {
         Object.assign(saved, await putMyListRow(id, list));
+        const finished = finishedBySave(entry, saved, list, statusField);
+        if (finished) entry = await fetchJson(`${apiEndpoint}/${id}`);
+        refreshAfterListSave(queryClient, type, finished);
       }
       if (Object.keys(planFlags).length) {
         Object.assign(
@@ -87,7 +94,7 @@ export function useStatusToggle(type) {
           }),
         );
       }
-      return { ...entry, ...saved };
+      return foldListRow(entry, saved);
     },
     onSuccess: (updated, variables) => {
       queryClient.setQueryData(mediaItemQueryKey(type, variables.id), (old) =>

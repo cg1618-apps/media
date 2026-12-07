@@ -387,8 +387,8 @@ Every completion helper comes in halves, because "this finished airing" and
 | Anime, TV Show, Cartoon, Hentai | `mark_tv_catalog` - `airing_status = "Finished Airing"` | `mark_tv_list` - `status = "Completed"`, `ep_fin = ep_total` when the total is known, `time_fin` cleared |
 | Anime Movie, Movie | `mark_movie_catalog` - `release_status = "Released"` | `mark_movie_list` - `status = "Completed"`, `time_fin` cleared |
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
-| Book | `mark_book_catalog` - `serialization_status = "完結"`, even over `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
-| Comic | `mark_comic_catalog` - serialisation | `mark_comic_list` - `status`, `issue_fin` |
+| Book | `mark_book_catalog` - `serialization_status = "完結"` unless it is `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
+| Comic | `mark_comic_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_comic_list` - `status`, `issue_fin` |
 | H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
 | Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
 
@@ -433,6 +433,26 @@ and `PUT /api/me/list` does not. A finish by count is still a finish and
 stamps on every route that runs it, but the form always sends its status, so
 it never runs from a form save (see "A status in the same payload wins").
 
+### A completed date sent by hand
+
+A write may also carry `completed_at` itself - `PUT /api/me/list` and every
+media entry `POST`, `PUT` and `PATCH`. It takes two forms and nothing else
+(`app/schemas/completed_at_field.py`):
+
+- a date, `YYYY-MM-DD`;
+- an ISO date-time, `YYYY-MM-DDTHH:MM`, with optional `:SS` and a fraction
+  of a second - the form the API serves it in.
+
+A unix number, another separator (`2026/01/02`, a space before the time), a
+time zone suffix or a day off the calendar is **422** `"completed_at: ... is
+not a date. Use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS]."`; a blank clears it.
+
+The time of day is kept: the completion page orders the finishes of one day by
+it. A date alone carries no time, so it keeps the stored time when it names the
+day already stored - a form that shows only the date saves back without
+reordering that day - and is stored at 00:00 otherwise
+(`resolve_completed_at`, run by `apply_list_payload`).
+
 ### Reaching the total completes
 
 A write that carries the acting user's progress counter **up to** its total
@@ -442,29 +462,46 @@ half too. This is the tracker's stepper - pressing `+` on 9 / 10, or typing
 10 - which goes through `PUT /api/me/list` on every page that has one: the
 detail pages, the dashboard, and the seasonal pages.
 
-- **The counter** is the type's `progress_counter` in `app/registry.py`:
-  `ep_fin / ep_total` for anime, TV show, cartoon and hentai,
-  `ch_fin / ch_total` for manga and book, `issue_fin / issue_total` for
-  comic, and the region's own counter for h-comic (`page_fin / page_total` for
-  JP, `ch_fin / ch_total` for KR). Movies, games and h-games have none, so a
-  `PATCH` never finishes them.
-- **It is a crossing, not a level** (`reached_total`): the counter was below
-  the total before the write and is at or above it after. Re-saving a counter
+- **The counters** are the type's `progress_counter` in `app/registry.py`
+  (`app/services/domain/completion.py`), and any one of them reaching its
+  total finishes the row:
+  - anime, TV show, cartoon and hentai: `ep_fin / ep_total`;
+  - manga: `ch_fin / ch_total`, and `vol_fin / vol_total` (`manga_counter`);
+  - book: a volume-only type (輕小說, 小說) counts `vol_fin` against the
+    volume total its row shows - `vol_total_tw` on a VOL TW display,
+    `vol_total_original` on VOL JP / KR; every other book counts
+    `ch_fin / ch_total` (`book_counter`);
+  - comic: `issue_fin / issue_total`;
+  - h-comic: the region's own counter (`page_fin / page_total` for JP,
+    `ch_fin / ch_total` for KR), none without a region.
+
+  Movies, games and h-games have none, so a save never finishes them by count.
+- **It is a crossing, not a level** (`reached_total`): a counter was below
+  its total before the write and is at or above it after. Re-saving a counter
   that already sat at its total - a rewatch left at 10 / 10 - changes nothing,
-  and neither does an unknown total.
+  and neither does an unknown total. With two counters each is compared with
+  itself: a manga whose volumes already sit at the volume total is finished by
+  its chapters crossing theirs, not by the volumes.
 - **A status in the same payload wins.** The Modify form sends the status it
   shows, so a form save that reaches the total while saying `Dropped` stays
   `Dropped`.
 - **`PATCH` and the caller's own `PUT /api/me/list`.** The entry endpoints'
   `POST` and `PUT` never finish an entry by count.
-- **`PUT /api/me/list` finishes the row, not the work.** It runs the personal
-  half and the stamp, never the catalogue half: an airing or serialization
-  status is a catalogue fact, and the list route is open to accounts that may
-  not edit the catalogue. Both paths share `write_list_payload` in
+- **`PUT /api/me/list` finishes the work only for an editor.** It always
+  runs the personal half and the stamp. The catalogue half - the airing or
+  serialization status, as Mark completed sets it - runs too, and the
+  entry's `updated_at` moves, only when the caller holds `manage.catalog`:
+  that status is a catalogue fact, and the list route is open to members who
+  may not edit the catalogue. Any other member finishes their own row and
+  nothing else. Both paths share `write_list_payload` in
   `services/domain/user_list.py`, so the rule cannot drift between them. The
   tracker's controls use `PUT /api/me/list`; the catalogue `PATCH` is the
   admin edit form's save, whose own status never stamps `completed_at` (see
   "Only the tracker dates a finish").
+- **The pages show the work's new status at once.** After a save that
+  finished the row, the dashboard stepper, the detail pages' tracker and the
+  library status button refetch the media entry and the library lists, so an
+  editor sees Finished Airing / 完結 without reloading.
 
 The response carries the new status, and the frontend's toast says "Marked as
 Completed!" rather than "Episodes updated!" when a write changed the status
@@ -650,16 +687,16 @@ tracker, the Add and Modify forms, the dashboard's `+` and the seasonal pages
    **It is a transition, not a level.** A write that re-sends `Completed` on
    a row that already was Completed is not becoming anything, so a rewatch of
    a finished entry can record where it paused.
-2. **`ep_fin` going up clears it** - anime, TV show, cartoon and hentai - because
-   the position belonged to the episode that has just been counted as
-   watched. Up means the written `ep_fin` is greater than the stored one,
-   with no stored value counting as 0; re-saving the same count or stepping
-   it down leaves the position alone.
+2. **`ep_fin` changing clears it** - anime, TV show, cartoon and hentai -
+   up or down, blank included, because the position belonged to the episode
+   after the old count and a new count points at another one. A blank counts
+   as 0, so only a different number is a change; re-saving the same count
+   leaves the position alone.
    **A new position in the same write wins.** When that write also carries a
    non-empty `time_fin` that differs from the stored one, the writer has said
-   where the next episode is paused, and that value stands. Re-sending the
-   stored value is not new: the Modify form sends every field back as it
-   loaded them, so bumping the episode there still clears the position.
+   where the episode is paused, and that value stands. Re-sending the stored
+   value is not new: the Modify form sends every field back as it loaded
+   them, so changing the episode there still clears the position.
 
 `POST /{id}/complete`, and a `PATCH` that carries `ep_fin` to its total (see
 above), finish through `mark_tv_list` / `mark_movie_list`, which clear
@@ -1533,7 +1570,7 @@ present and truthy, else the derived key, else `None`.
 
 | Type      | Measure                              | Bands (upper bound → key)                          |
 | --------- | ------------------------------------ | -------------------------------------------------- |
-| `anime`   | sum of `ep_total` over the group     | ≤12 → `12ep`; ≤24 → `24ep`; else `30ep_plus`       |
+| `anime`   | sum of `ep_total` over the group's TV anime and ONA anime of 6+ episodes (`anime_counts_toward_size`: movies, OVAs, OADs, specials, shorter ONAs, no airing type and a row with `ep_special` are not counted) | ≤12 → `12ep`; below 30 → `24ep`; 30 and up → `30ep_plus` (a fraction banded by value: 12.5 and 29.5 are `24ep`) |
 | `tv-show` | entry count                          | 1 → `1season`; 2 → `2season`; else `3season_plus`  |
 | `cartoon` | entry count                          | same as tv-show                                     |
 | `movie`   | entry count                          | 1 → `standalone`; 2–3 → `2_3movies`; else `4movies_plus` |
@@ -1546,23 +1583,29 @@ is not "small". Anime movie, manga and book have no bucket vocabulary.
 
 For every franchise and every series, build the map `{media_type: bucket}` for
 the five bucketed types from the entries whose `franchise_id` / `series_id`
-points at the group (a null `ep_total` counts as 0 in the sum). Comic is
+points at the group (a null `ep_total` counts as 0 in the sum; anime sums
+only its counted media entries, and a group whose sum is 0 has no anime
+key). Comic is
 **series-only** — it is skipped at franchise tier. The map is written to
 `size_group_derived` only if it differs; the function returns how many groups
 changed. Runs as the last step of `run_sync` in Calculate All.
 
-Entry-level buckets are never stored: a comic run buckets on its own
-`issue_total`; every other entry inherits its series' effective bucket, then its
-franchise's (`entry_bucket` implements this but is currently unused by the app —
-see section 14).
+A media entry's group is never stored and never set by hand; the Plan page
+works it out when it draws the row (`entryBucket`,
+`frontend/src/utils/planNext.js`). A comic run buckets on its own
+`issue_total`. An anime media entry is sized by its own `ep_total`, never by
+its series or franchise: a TV anime, or an ONA of 6+ episodes, takes the band
+its own total falls in (the same test as `anime_counts_toward_size`); a Movie
+is filed under **Movie**; an OVA, OAD, Special, an ONA under 6 episodes, one
+with no airing type and one numbered as a special episode under **Other**. A
+TV anime whose total is unknown is filed under **12 EP**. Every other type's media entry inherits its series'
+effective bucket, then its franchise's.
 
-On the Plan page the frontend's `entryBucket` puts anime's airing type first:
-an entry whose `airing_type` is Movie is filed under **Movie**, one with any
-other non-TV airing type (OVA, ONA, Special, or none) under **Others**, and
-only a TV entry inherits a size bucket. An anime series or franchise row with
-no size bucket is filed under **Others** too (`groupRowBucket`). Neither group
-is a size bucket, so neither is stored, derived or overridable. Hentai has no
-airing type and is not grouped.
+The anime tab's headings are 12 EP, 24 EP, 30+ EP, Movie and Other, in that
+order. An anime series or franchise row with no size group is filed under
+**Other** too (`groupRowBucket`). Neither Movie nor Other is a size bucket, so
+neither is stored, derived or overridable. Hentai has no airing type and is
+not grouped.
 
 ---
 
@@ -2531,13 +2574,12 @@ The entry schemas carry the entry-scope rows as **virtual** boolean fields
 
 | Types | `next` field | `rewatch` field |
 | --- | --- | --- |
-| anime, cartoon | `watch_next` | — |
-| anime-movie, movie, tv-show, hentai | `watch_next` | `to_rewatch` |
+| anime, anime-movie, movie, tv-show, cartoon, hentai | `watch_next` | `to_rewatch` |
 | manga, book, comic, h-comic | `read_next` | `to_reread` |
 | game, h-game | `play_next` | `to_replay` |
 
-Anime and cartoon have no entry-level rewatch flag: their rewatch scope is
-franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
+Anime and cartoon are rewatched by media entry or franchise, never by
+series. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
 scopes each type may use per kind (`GET /api/plan-next/kinds` exposes it;
 `frontend/src/config/planNextGroups.js` is a hand-kept copy). A game's or an
 H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,
@@ -2600,7 +2642,6 @@ relying on any of them - a symbol acquires a caller.
 | Symbol                                   | Where                                   | Status                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MONTH_MAP`                              | `app/utils/utils.py`                    | `"JAN" → "01"` map; no reference. Superseded by `release_date._MONTH_ABBREVIATIONS`.                                                                                          |
-| `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |

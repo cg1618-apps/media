@@ -6,6 +6,7 @@
 // one grid and the All Seasons table from /api/seasonal/catalogue, with no
 // read of /api/seasonal/ (a self.list route that refuses such a viewer).
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,9 +63,11 @@ function respond(url) {
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <SeasonalOverall />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <SeasonalOverall />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

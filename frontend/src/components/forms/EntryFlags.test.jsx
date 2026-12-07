@@ -29,12 +29,14 @@ describe("EntryFlags", () => {
     expect(u).toHaveBeenCalledWith("play_next", false);
   });
 
-  it("offers no pin on a gated type and no Redo on a cartoon", () => {
-    const { unmount } = render(<EntryFlags type="hentai" f={{}} u={vi.fn()} />);
+  it("offers no pin on a gated type", () => {
+    render(<EntryFlags type="hentai" f={{}} u={vi.fn()} />);
     expect(names()).toEqual(["Plan Next", "Redo"]);
-    unmount();
-    render(<EntryFlags type="cartoon" f={{}} u={vi.fn()} />);
-    expect(names()).toEqual(["Pin to dashboard", "Plan Next"]);
+  });
+
+  it.each(["anime", "cartoon"])("offers Redo on %s", (type) => {
+    render(<EntryFlags type={type} f={{}} u={vi.fn()} />);
+    expect(names()).toEqual(["Pin to dashboard", "Plan Next", "Redo"]);
   });
 
   it("draws nothing for a tab without flags", () => {

@@ -24,20 +24,20 @@ describe("effectiveBucket", () => {
 });
 
 describe("entryBucket", () => {
-  const series = { size_group_derived: { anime: "24ep" }, size_group_manual: null };
-  const franchise = { size_group_derived: { anime: "12ep" }, size_group_manual: null };
+  const series = { size_group_derived: { "tv-show": "2season" }, size_group_manual: null };
+  const franchise = { size_group_derived: { "tv-show": "1season" }, size_group_manual: null };
 
   it("inherits from the series", () => {
-    expect(entryBucket("anime", "TV", series, franchise)).toBe("24ep");
+    expect(entryBucket("tv-show", null, series, franchise)).toBe("2season");
   });
 
   it("falls back to the franchise", () => {
-    expect(entryBucket("anime", "TV", null, franchise)).toBe("12ep");
+    expect(entryBucket("tv-show", null, null, franchise)).toBe("1season");
   });
 
   it("falls back when the series lacks that media type key", () => {
-    const other = { size_group_derived: { "tv-show": "2season" }, size_group_manual: null };
-    expect(entryBucket("anime", "TV", other, franchise)).toBe("12ep");
+    const other = { size_group_derived: { movie: "standalone" }, size_group_manual: null };
+    expect(entryBucket("tv-show", null, other, franchise)).toBe("1season");
   });
 
   it("buckets a comic on its own issue total, ignoring its series", () => {
@@ -52,30 +52,59 @@ describe("entryBucket", () => {
   });
 
   it("returns null with no group at all", () => {
-    expect(entryBucket("anime", "TV", null, null)).toBeNull();
+    expect(entryBucket("tv-show", null, null, null)).toBeNull();
     expect(entryBucket("movie", null, null, null)).toBeNull();
   });
 });
 
-// Anime groups by airing type before size: a Movie is "movie", anything that
-// is neither TV nor Movie is "others", and only a TV anime takes the size
-// bucket its series or franchise carries.
-describe("entryBucket: anime by airing type", () => {
-  const sized = { size_group_derived: { anime: "24ep" }, size_group_manual: null };
+// An anime media entry's group is its own: a Movie is "movie"; a TV anime,
+// or an ONA of 6+ episodes, is banded by its own episode total; everything
+// else - OVA, OAD, Special, a shorter ONA, no airing type -
+// is "other". A TV anime whose total is unknown is 12 EP. Its series' or franchise's size is never read.
+describe("entryBucket: an anime media entry", () => {
+  const sized = { size_group_derived: { anime: "30ep_plus" }, size_group_manual: null };
+  const anime = (airing_type, ep_total, ep_special = null) => ({ airing_type, ep_total, ep_special });
 
-  it("files a Movie under movie, even inside a sized series", () => {
-    expect(entryBucket("anime", "Movie", sized, sized)).toBe("movie");
+  it("files a Movie under movie", () => {
+    expect(entryBucket("anime", anime("Movie", 1), sized, sized)).toBe("movie");
   });
 
-  it.each(["OVA", "ONA", "Special", "TV Special", null, ""])(
-    "files airing type %j under others, even inside a sized series",
-    (airingType) => {
-      expect(entryBucket("anime", airingType, sized, sized)).toBe("others");
-    },
-  );
+  it.each([
+    [12, "12ep"],
+    [12.5, "24ep"],
+    [13, "24ep"],
+    [29, "24ep"],
+    [29.5, "24ep"],
+    [30, "30ep_plus"],
+  ])("bands a TV anime of %s episodes by its own total", (total, key) => {
+    expect(entryBucket("anime", anime("TV", total), sized, sized)).toBe(key);
+  });
 
-  it("gives a TV anime its size bucket", () => {
-    expect(entryBucket("anime", "TV", sized, null)).toBe("24ep");
+  it.each([null, 0])("files a TV anime whose total is %j under 12 EP", (total) => {
+    expect(entryBucket("anime", anime("TV", total), sized, sized)).toBe("12ep");
+  });
+
+  it("bands an ONA of 6 or more episodes", () => {
+    expect(entryBucket("anime", anime("ONA", 6), null, null)).toBe("12ep");
+  });
+
+  it.each([
+    ["OVA", 6],
+    ["OAD", 2],
+    ["Special", 1],
+    ["ONA", 5],
+    [null, 12],
+    ["", 12],
+  ])("files %j with %j episodes under other, whatever its series says", (airingType, total) => {
+    expect(entryBucket("anime", anime(airingType, total), sized, sized)).toBe("other");
+  });
+
+  it("files a special episode under other", () => {
+    expect(entryBucket("anime", anime("TV", 1, "13.5"), null, null)).toBe("other");
+  });
+
+  it("files an anime with no media entry under other", () => {
+    expect(entryBucket("anime", null, sized, sized)).toBe("other");
   });
 });
 
@@ -87,10 +116,10 @@ describe("groupRowBucket: a series or franchise row", () => {
     expect(groupRowBucket("anime", null, sized)).toBe("30ep_plus");
   });
 
-  it("files an anime group that cannot be sized under others", () => {
-    expect(groupRowBucket("anime", null, null)).toBe("others");
+  it("files an anime group that cannot be sized under other", () => {
+    expect(groupRowBucket("anime", null, null)).toBe("other");
     expect(groupRowBucket("anime", { size_group_derived: {}, size_group_manual: null }, null)).toBe(
-      "others",
+      "other",
     );
   });
 
@@ -188,9 +217,9 @@ describe("groupByBucket", () => {
     expect(Object.keys(grouped)).toEqual(["1season", "2season", "3season_plus", "ungrouped"]);
   });
 
-  it("follows anime's size buckets with Movie and Others", () => {
+  it("follows anime's size buckets with Movie and Other", () => {
     expect(Object.keys(groupByBucket([], "anime"))).toEqual([
-      "12ep", "24ep", "30ep_plus", "movie", "others", "ungrouped",
+      "12ep", "24ep", "30ep_plus", "movie", "other", "ungrouped",
     ]);
   });
 
@@ -233,7 +262,7 @@ import {
 
 // app/utils/plan_next_kinds.py: SIZE_THRESHOLDS for the Calculate-derived
 // buckets, PLATFORM_GROUPS / PLATFORM_GROUP_MEDIA_TYPES for the game groups.
-// Anime's Movie and Others are not in SIZE_THRESHOLDS: they are read off the
+// Anime's Movie and Other are not in SIZE_THRESHOLDS: they are read off the
 // entry's airing type at display time, so neither Calculate nor the size
 // override can produce them.
 describe("the Plan groups agree with app/utils/plan_next_kinds.py", () => {
@@ -258,7 +287,7 @@ describe("the Plan groups agree with app/utils/plan_next_kinds.py", () => {
     expect(SIZE_GROUPS["h-game"]).toBeUndefined();
     expect(planNextGroups("anime").map((g) => [g.key, g.label]).slice(3)).toEqual([
       ["movie", "Movie"],
-      ["others", "Others"],
+      ["other", "Other"],
     ]);
   });
 });
@@ -278,11 +307,11 @@ describe("kind vocabulary", () => {
 describe("scopesFor", () => {
   // Must agree with app/utils/plan_next_kinds.py for every pair listed.
   it.each([
-    ["rewatch", "anime", ["franchise"]],
+    ["rewatch", "anime", ["entry", "franchise"]],
     ["rewatch", "anime-movie", ["entry"]],
     ["rewatch", "movie", ["entry", "series", "franchise"]],
     ["rewatch", "tv-show", ["entry", "series", "franchise"]],
-    ["rewatch", "cartoon", ["franchise"]],
+    ["rewatch", "cartoon", ["entry", "franchise"]],
     ["rewatch", "manga", ["entry"]],
     ["rewatch", "book", ["entry", "series", "franchise"]],
     ["rewatch", "comic", ["entry", "series"]],

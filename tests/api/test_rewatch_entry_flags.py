@@ -93,10 +93,16 @@ def test_comic_uses_to_reread(owner_client, db, seeded_comic):
     assert (row.kind, row.media_type) == ("rewatch", "comic")
 
 
-def test_cartoon_has_no_rewatch_field(owner_client, seeded_cartoon):
-    # Cartoon rewatches at franchise scope only.
-    body = owner_client.get(f"/api/cartoon/{seeded_cartoon}").json()
-    assert "to_rewatch" not in body
+@pytest.mark.parametrize("route", ["cartoon", "anime"])
+def test_cartoon_and_anime_take_to_rewatch(owner_client, db, seeded_cartoon, sample_anime, route):
+    target = seeded_cartoon if route == "cartoon" else sample_anime.system_id
+    res = owner_client.patch(f"/api/{route}/{target}", json={"to_rewatch": True})
+    assert res.status_code == 200, res.text
+    assert res.json()["to_rewatch"] is True
+    row = db.query(models.PlanNext).filter_by(media_id=target, kind="rewatch").one()
+    assert row.scope == "entry"
+    body = owner_client.get(f"/api/{route}/{target}").json()
+    assert body["to_rewatch"] is True
 
 
 def test_cartoon_list_ignores_the_dropped_filter(client, seeded_cartoon):

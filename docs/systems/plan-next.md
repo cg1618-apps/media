@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-12-02
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -51,7 +51,7 @@ A bucket is a standing property of a grouping tier ("this series *is* 2 Seasons"
 
 Effective bucket = `manual[media_type]` if present, else `derived[media_type]` (`effective_bucket`). Two maps instead of one map plus an "overridden" flag means Calculate can never stomp an edit and clearing an override is just deleting a key.
 
-Entries have no stored bucket. `entry_bucket` resolves it at display time: comic buckets on its own `issue_total`; every other type inherits its series' effective bucket, then its franchise's.
+Media entries have no stored bucket; the Plan page resolves one at display time (`entryBucket`, `frontend/src/utils/planNext.js`): a comic and an anime media entry are sized by their own total and never inherit; every other type takes its series' effective bucket, then its franchise's.
 
 Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in `app/utils/formatter.py`) must carry both JSONB keys via `_safe_json`, and `app/schemas/franchise.py` exposes both fields on the Franchise and Series schemas; the derived one is Calculate-owned and the API does not write it back.
 
@@ -63,10 +63,10 @@ Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in 
 
 | Media type | `next` | `rewatch` |
 | --- | --- | --- |
-| anime | entry, series, franchise | franchise |
+| anime | entry, series, franchise | entry, franchise |
 | movie | entry, series, franchise | entry, series, franchise |
 | tv-show | entry, series, franchise | entry, series, franchise |
-| cartoon | entry, series, franchise | franchise |
+| cartoon | entry, series, franchise | entry, franchise |
 | comic | entry, series | entry, series |
 | anime-movie | entry | entry |
 | manga | entry | entry |
@@ -75,7 +75,7 @@ Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in 
 | h-game | entry, series, franchise | entry, series, franchise |
 | h-comic, hentai | entry | entry |
 
-The two maps differ on purpose: anime is queued one season at a time but rewatched as a whole franchise; books and games are queued one at a time but reread or replayed at any tier; comic has no franchise scope at all. A game's Play Next lives on the entry - the detail page's My tracker and the library's Play Next column - never on its franchise or series.
+The two maps differ on purpose: anime and cartoon are queued by series too but rewatched one media entry or a whole franchise at a time, never by series; books and games are queued one at a time but reread or replayed at any tier; comic has no franchise scope at all. A game's Play Next lives on the entry - the detail page's My tracker and the library's Play Next column - never on its franchise or series.
 
 ### Size thresholds and measures
 
@@ -83,14 +83,14 @@ The two maps differ on purpose: anime is queued one season at a time but rewatch
 
 | Media type | Measure | Bucket keys (upper bound → key) | Labels |
 | --- | --- | --- | --- |
-| anime | `sum_ep_total` over the group's anime entries | ≤12 → `12ep`, ≤24 → `24ep`, else `30ep_plus` | 12 EP / 24 EP / 30+ EP |
+| anime | `sum_ep_total`: the `ep_total` over the group's TV anime and ONA anime of 6+ episodes (`anime_counts_toward_size`: movies, OVAs, OADs, specials, shorter ONAs, no airing type and a row with `ep_special` are not counted) | ≤12 → `12ep`, below 30 → `24ep`, 30 and up → `30ep_plus` | 12 EP / 24 EP / 30+ EP |
 | tv-show | count of entries | ≤1 → `1season`, ≤2 → `2season`, else `3season_plus` | 1 Season / 2 Seasons / 3+ Seasons |
 | cartoon | count of entries | same as tv-show | same |
 | movie | count of entries | ≤1 → `standalone`, ≤3 → `2_3movies`, else `4movies_plus` | Standalone / 2-3 Movies / 4+ Movies |
 | comic | `sum_issue_total` (series only) | ≤3 → `1_3`, ≤10 → `4_10`, else `11_plus` | 1-3 Issues / 4-10 Issues / 11+ Issues |
 | anime-movie, manga, book | none | no bucket vocabulary on the backend | see UI section for their frontend-only groupings |
 
-Note that anime's `24ep` band covers 13-24 episodes and `30ep_plus` is really "25+"; the labels are round names, not exact bounds. Comic thresholds were chosen from real data, to split the collection into three roughly equal bands across `1-3` / `4-10` / `11+`.
+A fraction is banded by its value: anime's `24ep` band runs from just above 12 to just below 30 (its bound is `_BELOW_30`, the largest number below 30), so 12.5 and 29.5 are 24 EP and 30 is 30+ EP. Comic thresholds were chosen from real data, to split the collection into three roughly equal bands across `1-3` / `4-10` / `11+`.
 
 ### Calculate derivation
 
@@ -104,11 +104,11 @@ The entry Pydantic schemas still expose boolean flags so Add/Modify forms, detai
 
 | Media type | `next` flag | `rewatch` flag |
 | --- | --- | --- |
-| anime | `watch_next` | none (anime rewatches only at franchise scope; it never had one) |
+| anime | `watch_next` | `to_rewatch` |
 | anime-movie | `watch_next` | `to_rewatch` |
 | movie | `watch_next` | `to_rewatch` |
 | tv-show | `watch_next` | `to_rewatch` |
-| cartoon | `watch_next` | none (dropped; cartoon rewatches at franchise scope) |
+| cartoon | `watch_next` | `to_rewatch` |
 | manga | `read_next` | `to_reread` |
 | book | `read_next` | `to_reread` |
 | comic | `read_next` | `to_reread` |
@@ -182,7 +182,7 @@ There is no runtime guard; `GET /api/plan-next/kinds` is unused by the frontend 
 
 The frontend also carries two groupings the backend does not: manga tabs group by the entry's `serialization_status` (完結 / 連載中 / 腰斬 / 停更, empties under "其他") and book tabs by the entry's `type` (網路小說 / 輕小說 / 小說 / 短篇集 / 指南/設定集 / 其他, empties under 其他). These are categorical self-groupings, never derived by Calculate, and live only in `planNextGroups.js` (`SELF_GROUP_COLUMN` in `usePlanData.js` picks the column). Anime-movie has an empty vocabulary and renders one ungrouped list.
 
-Anime groups by its airing type before its size: after the three size buckets come **Movie** (an entry whose `airing_type` is Movie) and **Others** (any other non-TV airing type, and a series or franchise row with no size bucket); only a TV entry inherits a size bucket, and one whose group has none lands in the trailing ungrouped pile. These two (`ANIME_AIRING_GROUPS`) are read off the entry at display time, so they are frontend-only and absent from `SIZE_GROUPS`, which the size override dropdown reads: Calculate cannot derive them and an admin cannot set them. Hentai has no airing type and keeps its one ungrouped list.
+The anime tab's headings are **12 EP**, **24 EP**, **30+ EP**, **Movie** and **Other**. An anime media entry's group is computed from itself, never stored, never set by hand and never inherited from its series or franchise: a Movie is **Movie**; a TV anime, or an ONA of 6+ episodes not numbered as a special episode, is banded by its own `ep_total`; an OVA, OAD, Special, an ONA under 6 episodes, and a media entry with no airing type are **Other**; a TV anime whose total is unknown is **12 EP**. A series or franchise row takes the group's size group, its hand-set one first, and **Other** when it has none. Movie and Other (`ANIME_AIRING_GROUPS`) are read off the media entry at display time, so they are frontend-only and absent from `SIZE_GROUPS`, which the size override dropdown reads: Calculate cannot derive them and an admin cannot set them. Hentai has no airing type and keeps its one ungrouped list.
 
 The game and h-game tabs group by the plan row's own `platform_group` (`PLATFORM_GROUPS` and `PLATFORM_GROUP_TYPES` in `planNextGroups.js`, mirroring `plan_next_kinds.py`; empties under "Ungrouped"), the one bucket the caller chooses: each such card in Do next carries a picker below it (`PlatformGroupSelect`), outside the card's link, which PATCHes the row through `usePlanPlatformGroup` and refetches `["plan-next"]`. The game and h-game detail pages draw the same picker beside the Play Next toggle while the entry is queued (`PlanPlatformGroupField`).
 

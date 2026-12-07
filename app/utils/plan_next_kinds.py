@@ -22,6 +22,7 @@ hand whenever this module changes. SIZE_THRESHOLDS below has its own
 frontend-side copy too - see COMIC_BANDS in frontend/src/utils/planNext.js.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Optional
 
@@ -44,9 +45,9 @@ SCOPES: tuple[str, ...] = ("entry", "series", "franchise")
 KINDS: tuple[str, ...] = ("next", "rewatch")
 
 # Which scopes each media type may use, per kind. The two maps differ on
-# purpose: anime is queued one season at a time but rewatched as a whole
-# franchise, and books are reread at every tier though they are only ever
-# queued one book at a time.
+# purpose: anime and cartoon are queued by series too but rewatched one media
+# entry or a whole franchise at a time, and books are reread at every tier
+# though they are only ever queued one book at a time.
 ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
     "next": {
         "anime": frozenset({"entry", "series", "franchise"}),
@@ -63,10 +64,10 @@ ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
         "h-game": frozenset({"entry", "series", "franchise"}),
     },
     "rewatch": {
-        "anime": frozenset({"franchise"}),
+        "anime": frozenset({"entry", "franchise"}),
         "movie": frozenset({"entry", "series", "franchise"}),
         "tv-show": frozenset({"entry", "series", "franchise"}),
-        "cartoon": frozenset({"franchise"}),
+        "cartoon": frozenset({"entry", "franchise"}),
         "comic": frozenset({"entry", "series"}),
         "anime-movie": frozenset({"entry"}),
         "manga": frozenset({"entry"}),
@@ -78,13 +79,17 @@ ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
     },
 }
 
-# Upper bound of each band, paired with the bucket key it yields. Read in
-# order; a None bound is the open-ended last band. A type absent from this dict
-# has no bucket vocabulary at all.
+# Upper bound of each band (inclusive), paired with the bucket key it yields.
+# Read in order; a None bound is the open-ended last band. A type absent from
+# this dict has no bucket vocabulary at all. A fraction is banded by its value:
+# anime's 24 EP band runs to just below 30 (_BELOW_30), so 12.5 is 24 EP,
+# 29.5 is 24 EP and 30 is 30+ EP.
 # Keep in sync with COMIC_BANDS in frontend/src/utils/planNext.js (comic only)
 # and with frontend/src/config/planNextGroups.js (all media types).
-SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[int], str], ...]] = {
-    "anime": ((12, "12ep"), (24, "24ep"), (None, "30ep_plus")),
+_BELOW_30 = math.nextafter(30, 0)  # the largest number below 30
+
+SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[float], str], ...]] = {
+    "anime": ((12, "12ep"), (_BELOW_30, "24ep"), (None, "30ep_plus")),
     "tv-show": ((1, "1season"), (2, "2season"), (None, "3season_plus")),
     "cartoon": ((1, "1season"), (2, "2season"), (None, "3season_plus")),
     "movie": ((1, "standalone"), (3, "2_3movies"), (None, "4movies_plus")),
@@ -93,7 +98,8 @@ SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[int], str], ...]] = {
 
 # What number the thresholds are read against. "count" is the number of the
 # group's entries of that type; the two sums add a per-entry column, so two
-# 12-episode anime seasons read as one 24ep commitment.
+# 12-episode anime seasons read as one 24ep commitment. Anime sums TV anime
+# and ONAs of 6+ episodes only (size_group.anime_counts_toward_size).
 SIZE_MEASURE: dict[str, str] = {
     "anime": "sum_ep_total",
     "tv-show": "count",
@@ -170,8 +176,7 @@ def size_group_keys(media_type: str) -> tuple[str, ...]:
 # The schema field name(s) each media type uses for its plan flags, paired
 # with the plan_next kind each one is backed by. Keys are
 # MediaTypeSpec.owner_type, which is already the hyphenated media_type value.
-# A type absent from a pair has no such virtual field - anime has no rewatch
-# flag (it rewatches at franchise scope), cartoon has neither rewatch field.
+# Every type has both: a Next flag and a Redo flag.
 #
 # Lives here rather than in app/services/domain/plan_next.py (which imports
 # it) because it must sit beside ALLOWED_SCOPES for the invariant assertion
@@ -179,11 +184,11 @@ def size_group_keys(media_type: str) -> tuple[str, ...]:
 # an "entry" rewatch scope. Domain code importing vocabulary is the normal
 # direction; the reverse would be circular.
 PLAN_FLAG_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
-    "anime": (("watch_next", "next"),),
+    "anime": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "anime-movie": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "movie": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "tv-show": (("watch_next", "next"), ("to_rewatch", "rewatch")),
-    "cartoon": (("watch_next", "next"),),
+    "cartoon": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "manga": (("read_next", "next"), ("to_reread", "rewatch")),
     "book": (("read_next", "next"), ("to_reread", "rewatch")),
     "comic": (("read_next", "next"), ("to_reread", "rewatch")),

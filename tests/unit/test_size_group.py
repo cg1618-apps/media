@@ -3,9 +3,9 @@
 import pytest
 
 from app.services.domain.size_group import (
+    anime_counts_toward_size,
     bucket_for,
     effective_bucket,
-    entry_bucket,
 )
 
 # --- bucket_for: boundaries ------------------------------------------------
@@ -13,10 +13,41 @@ from app.services.domain.size_group import (
 
 @pytest.mark.parametrize(
     "measure,expected",
-    [(1, "12ep"), (12, "12ep"), (13, "24ep"), (24, "24ep"), (25, "30ep_plus")],
+    [
+        (1, "12ep"),
+        (12, "12ep"),
+        (12.5, "24ep"),
+        (13, "24ep"),
+        (24, "24ep"),
+        (25, "24ep"),
+        (29, "24ep"),
+        (29.5, "24ep"),
+        (30, "30ep_plus"),
+        (51, "30ep_plus"),
+    ],
 )
 def test_anime_bucket_boundaries(measure, expected):
     assert bucket_for("anime", measure) == expected
+
+
+@pytest.mark.parametrize(
+    "airing_type,ep_total,ep_special,expected",
+    [
+        ("TV", 12, None, True),
+        ("TV", None, None, True),
+        ("ONA", 6, None, True),
+        ("ONA", 5.5, None, False),
+        ("ONA", None, None, False),
+        ("Movie", 1, None, False),
+        ("OVA", 6, None, False),
+        ("OAD", 6, None, False),
+        ("Special", 6, None, False),
+        (None, 12, None, False),
+        ("TV", 1, "13.5", False),
+    ],
+)
+def test_which_anime_count_toward_a_size(airing_type, ep_total, ep_special, expected):
+    assert anime_counts_toward_size(airing_type, ep_total, ep_special) is expected
 
 
 @pytest.mark.parametrize(
@@ -83,43 +114,3 @@ def test_derived_is_used_when_no_manual_key_exists():
 def test_missing_key_everywhere_yields_none():
     assert effective_bucket({"anime": "24ep"}, {}, "movie") is None
     assert effective_bucket(None, None, "anime") is None
-
-
-# --- entry_bucket: comic self-buckets, everything else inherits ------------
-
-
-def test_comic_entry_buckets_on_its_own_issue_total():
-    series = ({"comic": "11_plus"}, None)
-    assert entry_bucket("comic", 5, series, None) == "4_10"
-
-
-def test_comic_entry_with_no_issue_total_has_no_bucket():
-    series = ({"comic": "11_plus"}, None)
-    assert entry_bucket("comic", None, series, None) is None
-
-
-def test_entry_inherits_from_its_series():
-    series = ({"anime": "24ep"}, None)
-    franchise = ({"anime": "12ep"}, None)
-    assert entry_bucket("anime", None, series, franchise) == "24ep"
-
-
-def test_entry_falls_back_to_its_franchise():
-    franchise = ({"anime": "12ep"}, None)
-    assert entry_bucket("anime", None, None, franchise) == "12ep"
-
-
-def test_entry_falls_back_when_the_series_lacks_that_media_type_key():
-    series = ({"tv-show": "2season"}, None)
-    franchise = ({"anime": "30ep_plus"}, None)
-    assert entry_bucket("anime", None, series, franchise) == "30ep_plus"
-
-
-def test_entry_series_manual_override_wins_over_franchise():
-    series = ({"anime": "24ep"}, {"anime": "12ep"})
-    franchise = ({"anime": "30ep_plus"}, None)
-    assert entry_bucket("anime", None, series, franchise) == "12ep"
-
-
-def test_entry_with_no_group_has_no_bucket():
-    assert entry_bucket("anime", None, None, None) is None

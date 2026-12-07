@@ -22,9 +22,10 @@ from sqlalchemy.orm import Session
 from app import models
 from app.database import get_taipei_now
 from app.models.system import USER_STATUS_ACTIVE
+from app.schemas.completed_at_field import resolve_completed_at
 from app.services.domain.completion import (
     apply_list_completion_timestamp,
-    reached_total,
+    reached_any_total,
 )
 from app.services.domain.count_limits import (
     CountRefused,
@@ -429,13 +430,14 @@ def clear_stale_time_fin(
        write carried: a finished work has nothing paused part-way. A write
        that re-sends Completed on a row that already was Completed is not
        becoming anything, so a rewatch can record where it paused.
-    2. **ep_fin going up** clears time_fin, because the position belonged to
-       the episode that has just been counted as watched - unless the same
-       write sets a NEW non-empty time_fin, one that differs from what the
-       row held, in which case the writer has said where the next episode is
-       paused and that value stands. Re-sending the stored value is not new:
-       the Modify form sends every field back as it loaded them, and bumping
-       the episode there must still clear it.
+    2. **ep_fin changing**, up or down or to blank, clears time_fin: the
+       position belonged to the episode after the old count, and a new count
+       points at another episode - unless the same write sets a NEW non-empty
+       time_fin, one that differs from what the row held, in which case the
+       writer has said where the episode is paused and that value stands.
+       Re-sending the stored value is not new: the Modify form sends every
+       field back as it loaded them, and changing the episode there must
+       still clear it.
 
     Mark completed (and a PATCH that carries ep_fin to its total) finishes
     through mark_tv_list / mark_movie_list, which clear time_fin themselves.
@@ -447,12 +449,10 @@ def clear_stale_time_fin(
         row.time_fin = None
         return
 
-    advanced = (
-        "ep_fin" in personal
-        and row.ep_fin is not None
-        and row.ep_fin > (ep_fin_before or 0)
-    )
-    if not advanced:
+    # A blank count reads as 0, so a form sending a blank back over 0 (or 0
+    # over a blank) has not moved anything.
+    moved = "ep_fin" in personal and (row.ep_fin or 0) != (ep_fin_before or 0)
+    if not moved:
         return
     sent_new = (
         "time_fin" in personal
@@ -495,8 +495,8 @@ def write_list_payload(
     completed_at when `stamp_status` asks for it, and the type's
     progress_hook_list runs after the payload, never before, because the
     derivation folds the cursor the writer just sent. With
-    `complete_on_total`, a write that carries the progress counter up to its
-    total finishes the row, exactly as Mark completed would; a payload naming
+    `complete_on_total`, a write that carries any of the type's progress
+    counters up to its total finishes the row, exactly as Mark completed would; a payload naming
     a status of its own is left alone - the writer said what the status is.
 
     `stamp_status` is False for the catalogue entry endpoints, which are the
@@ -525,7 +525,7 @@ def write_list_payload(
     media_type = spec.owner_type
     status_field = STATUS_FIELD[media_type]
     counter = spec.progress_counter if complete_on_total else None
-    fin_before = counter(row, entry)[0] if counter else None
+    counts_before = counter(row, entry) if counter else None
     status_before = row.status
     apply_list_payload(row, personal, media_type)
     if stamp_status:
@@ -534,8 +534,7 @@ def write_list_payload(
         spec.progress_hook_list(row, entry)
     check_list_write(media_type, row, entry, set(personal) | set(catalog_keys))
     if counter and status_field not in personal:
-        fin_after, total = counter(row, entry)
-        if reached_total(fin_before, fin_after, total):
+        if reached_any_total(counts_before, counter(row, entry)):
             finish_list_row(row, entry, spec)
             return True
     return False
@@ -563,6 +562,9 @@ def apply_list_payload(row, personal: dict, media_type: str) -> None:
         elif key == "is_pinged":
             # NOT NULL: a null from an untyped payload reads as unpinned.
             row.is_pinged = bool(value)
+        elif key == "completed_at":
+            # A date alone keeps the stored time on the stored day.
+            row.completed_at = resolve_completed_at(row.completed_at, value)
         else:
             setattr(row, key, value)
     if "time_fin" in LIST_FIELDS[media_type]:

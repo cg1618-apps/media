@@ -103,4 +103,46 @@ describe("useStatusToggle", () => {
     ]);
     expect(updated).toMatchObject({ airing_status: "Finished Airing", watching_status: "Completed" });
   });
+
+  it("re-reads the media entry when a save finishes the row by count", async () => {
+    stubFetch();
+    const { result } = renderToggle();
+    let updated;
+    await act(async () => {
+      updated = await result.current.mutateAsync({
+        id: "a1",
+        fields: { ep_fin: 12 },
+        entry: { system_id: "a1", airing_status: "Currently Airing", watching_status: "Watching" },
+      });
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/me/list/a1", "/api/anime/a1"]);
+    expect(updated).toMatchObject({ airing_status: "Finished Airing", watching_status: "Completed" });
+  });
+
+  it("does not re-read the media entry on an ordinary progress save", async () => {
+    stubFetch();
+    const { result } = renderToggle();
+    await act(async () => {
+      await result.current.mutateAsync({
+        id: "a1",
+        fields: { ep_fin: 12 },
+        entry: { system_id: "a1", watching_status: "Completed" },
+      });
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/me/list/a1"]);
+  });
+
+  it("recomputes the cumulative episode count from the saved episodes", async () => {
+    stubFetch();
+    const { result } = renderToggle();
+    let updated;
+    await act(async () => {
+      updated = await result.current.mutateAsync({
+        id: "a1",
+        fields: { ep_fin: 12 },
+        entry: { system_id: "a1", ep_previous: 24, ep_fin: 3, cum_ep_fin: 27, watching_status: "Completed" },
+      });
+    });
+    expect(updated.cum_ep_fin).toBe(36);
+  });
 });

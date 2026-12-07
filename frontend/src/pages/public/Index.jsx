@@ -26,9 +26,10 @@ import { useMediaList } from "../../hooks/useMediaList";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { endpoints } from "../../api/endpoints";
 import { putMyListRow } from "../../api/myList";
+import { foldListRow, refreshAfterListSave } from "../../lib/listRowFold";
 import { Eyebrow } from "../../components/ui/primitives";
 import { parseSeason, seasonAfter, seasonOfDate } from "../../lib/comingNext";
-import { progressToast } from "../../lib/progressToast";
+import { justCompleted, progressToast } from "../../lib/progressToast";
 import AdminDashboard from "../../components/dashboard/AdminDashboard";
 import DashboardSummary from "../../components/dashboard/DashboardSummary";
 import DivisionHeader from "../../components/dashboard/DivisionHeader";
@@ -794,15 +795,17 @@ function CatalogueDashboard() {
 
   // A progress write can finish the entry on the server (the counter reached
   // its total), so the saved row replaces the optimistic one: its status is
-  // the part the stepper could not have guessed. `list` is the pre-write
-  // data, read for the status the entry had before.
+  // the part the stepper could not have guessed, and a finish re-reads the
+  // library lists for the work's own status (an editor's finish sets it).
+  // `list` is the pre-write data, read for the status the entry had before.
   function settleProgress(type, list, sysId, saved, savedMessage) {
     const before = list.find((x) => x.system_id === sysId);
     if (saved) {
       updateCachedList(type, (x) =>
-        x.system_id === sysId ? { ...x, ...saved } : x,
+        x.system_id === sysId ? foldListRow(x, saved) : x,
       );
     }
+    refreshAfterListSave(queryClient, type, justCompleted(before, saved));
     showToast("success", progressToast(before, saved, savedMessage));
   }
 

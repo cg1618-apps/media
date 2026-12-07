@@ -111,11 +111,11 @@ class TestRewatchScopes:
     @pytest.mark.parametrize(
         "media_type,expected",
         [
-            ("anime", {"franchise"}),
+            ("anime", {"entry", "franchise"}),
             ("anime-movie", {"entry"}),
             ("movie", {"entry", "series", "franchise"}),
             ("tv-show", {"entry", "series", "franchise"}),
-            ("cartoon", {"franchise"}),
+            ("cartoon", {"entry", "franchise"}),
             ("manga", {"entry"}),
             ("book", {"entry", "series", "franchise"}),
             ("comic", {"entry", "series"}),
@@ -125,9 +125,10 @@ class TestRewatchScopes:
         assert set(ALLOWED_SCOPES["rewatch"][media_type]) == expected
 
     def test_anime_differs_between_kinds(self):
-        # Anime is queued one season at a time but rewatched whole.
-        assert scope_allowed("next", "anime", "entry")
-        assert not scope_allowed("rewatch", "anime", "entry")
+        # Anime is queued by series too, but never rewatched by series.
+        assert scope_allowed("next", "anime", "series")
+        assert not scope_allowed("rewatch", "anime", "series")
+        assert scope_allowed("rewatch", "anime", "entry")
         assert scope_allowed("rewatch", "anime", "franchise")
 
     def test_book_differs_between_kinds(self):
@@ -154,7 +155,9 @@ class TestEntryRewatchFieldInvariant:
     """
 
     EXPECTED_MEMBERS = {
+        "anime",
         "anime-movie",
+        "cartoon",
         "movie",
         "tv-show",
         "manga",
@@ -165,7 +168,7 @@ class TestEntryRewatchFieldInvariant:
         "hentai",
         "h-game",
     }
-    EXPECTED_NON_MEMBERS = {"anime", "cartoon"}
+    EXPECTED_NON_MEMBERS: set[str] = set()
 
     def test_expected_and_non_member_sets_cover_all_media_types(self):
         assert self.EXPECTED_MEMBERS | self.EXPECTED_NON_MEMBERS == set(MEDIA_TYPE_KEYS)
@@ -181,17 +184,6 @@ class TestEntryRewatchFieldInvariant:
 
         kinds = {kind for _field, kind in PLAN_FLAG_FIELDS.get(media_type, ())}
         assert "rewatch" in kinds, media_type
-
-    @pytest.mark.parametrize("media_type", sorted(EXPECTED_NON_MEMBERS))
-    def test_non_member_has_no_entry_rewatch_scope(self, media_type):
-        assert "entry" not in ALLOWED_SCOPES["rewatch"][media_type], media_type
-
-    @pytest.mark.parametrize("media_type", sorted(EXPECTED_NON_MEMBERS))
-    def test_non_member_has_no_rewatch_field(self, media_type):
-        from app.utils.plan_next_kinds import PLAN_FLAG_FIELDS
-
-        kinds = {kind for _field, kind in PLAN_FLAG_FIELDS.get(media_type, ())}
-        assert "rewatch" not in kinds, media_type
 
     def test_invariant_holds_for_every_media_type_both_directions(self):
         from app.utils.plan_next_kinds import PLAN_FLAG_FIELDS

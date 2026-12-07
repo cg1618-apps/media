@@ -997,3 +997,15 @@ describe("parseSeasonPart", () => {
     expect(parseSeasonPart(null)).toEqual({ season_num: "", part_num: "" });
   });
 });
+
+describe("To Rewatch on anime and cartoon", () => {
+  it("sends the anime form's to_rewatch", () => {
+    expect(buildAnimePayload({ to_rewatch: true }).to_rewatch).toBe(true);
+    expect(buildAnimePayload({}).to_rewatch).toBe(false);
+  });
+
+  it("sends the cartoon form's to_rewatch", () => {
+    expect(cartoonFieldsPayload({ to_rewatch: true }).to_rewatch).toBe(true);
+    expect(cartoonFieldsPayload({}).to_rewatch).toBe(false);
+  });
+});

@@ -7,6 +7,7 @@
 // Without a list (no self.list) the page is the catalogue's season instead:
 // one grid, no status split, and no read of the viewer's own seasonal row.
 import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,13 +64,15 @@ function respond(url) {
 
 function renderAt(seasonalId = "SPR 2026") {
   return render(
-    <MemoryRouter initialEntries={[`/seasonal/${encodeURIComponent(seasonalId)}`]}>
-      <PageTitleProvider>
-        <Routes>
-          <Route path="/seasonal/:seasonal_id" element={<SeasonalDetail />} />
-        </Routes>
-      </PageTitleProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/seasonal/${encodeURIComponent(seasonalId)}`]}>
+        <PageTitleProvider>
+          <Routes>
+            <Route path="/seasonal/:seasonal_id" element={<SeasonalDetail />} />
+          </Routes>
+        </PageTitleProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

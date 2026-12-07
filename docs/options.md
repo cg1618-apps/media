@@ -495,21 +495,20 @@ the page is in [systems/plan-next.md](systems/plan-next.md).
 
 | Media type | `next` | `rewatch` |
 |---|---|---|
-| `anime` | entry, series, franchise | franchise |
+| `anime` | entry, series, franchise | entry, franchise |
 | `anime-movie` | entry | entry |
 | `movie` | entry, series, franchise | entry, series, franchise |
 | `tv-show` | entry, series, franchise | entry, series, franchise |
-| `cartoon` | entry, series, franchise | franchise |
+| `cartoon` | entry, series, franchise | entry, franchise |
 | `manga` | entry | entry |
 | `book` | entry | entry, series, franchise |
 | `comic` | entry, series | entry, series |
 | `game` | entry | entry, series, franchise |
 
 `PLAN_FLAG_FIELDS` (the virtual API fields that front `plan_next` at entry
-scope): `watch_next` on anime, anime-movie, movie, tv-show, cartoon;
-`to_rewatch` on anime-movie, movie, tv-show; `read_next` and `to_reread` on
-manga, book, comic; `play_next` and `to_replay` on game. Anime and cartoon
-have no entry-level rewatch field.
+scope): `watch_next` and `to_rewatch` on anime, anime-movie, movie, tv-show,
+cartoon and hentai; `read_next` and `to_reread` on manga, book, comic and
+h-comic; `play_next` and `to_replay` on game and h-game.
 
 Naming a field here is only half the wiring: the router factory sets it on
 every listed entry, but pydantic drops a field the response schema does not
@@ -535,8 +534,8 @@ vocabulary of `plan_next.platform_group`, taken by a game's or an h-game's
 `next` row only (`PLATFORM_GROUP_MEDIA_TYPES`).
 
 The Plan page's anime tab adds two groups after the size buckets, **Movie**
-(`movie`) and **Others** (`others`), read off the entry's `airing_type` at
-display time (`ANIME_AIRING_GROUPS` in `frontend/src/config/planNextGroups.js`).
+(`movie`) and **Other** (`other`), read off the media entry's own airing type
+and episode total at display time (`ANIME_AIRING_GROUPS` in `frontend/src/config/planNextGroups.js`).
 They are not size buckets: they are not in `SIZE_GROUPS`, Calculate never
 derives them and the size override cannot set them.
 
@@ -1397,8 +1396,8 @@ anime-movie, manga, book) and comic.
 |---|---|---|
 | `frontend/src/config/fieldOptions.js` | every `/api/constants` list (`WATCHING_STATUSES`, `FRANCHISE_TYPES`, `PERSON_ROLES`, `MEDIA_TYPES`, ...) plus `CONSTANTS_FALLBACK` | a pre-fetch **fallback only**. `frontend/src/config/useConstants.js` fetches `/api/constants` once and `applyConstants()` overwrites each array's contents in place, so every Add/Modify `<select>` shows API values after the first paint. `App.jsx` calls the hook at the root to force that re-render. |
 | `frontend/src/config/weekdays.js` | `WEEKDAYS` | same in-place overwrite via `day_of_week` |
-| `frontend/src/config/planNextGroups.js` | `SIZE_GROUPS`, `ALLOWED_SCOPES`, `KINDS`, `PLATFORM_GROUPS` and `PLATFORM_GROUP_MEDIA_TYPES` (as `PLATFORM_GROUP_TYPES`) from `plan_next_kinds.py` | **hand-maintained**; `GET /api/plan-next/kinds` is not called. `planNext.test.js` guards `ALLOWED_SCOPES`, `KINDS`, the five types' `SIZE_GROUPS` keys and `PLATFORM_GROUP_TYPES` against drift. It also adds three frontend-only groupings: manga by `serialization_status` (`完結`, `連載中`, `腰斬`, `停更`, ungrouped label `其他`), book by `type` (`網路小說` first, then `輕小說`, `小說`, `短篇集`, `指南/設定集`, `其他`; an empty type falls into `其他`), and anime's `movie` "Movie" and `others` "Others" by `airing_type`, after its size buckets (`planNextGroups(mediaType)` returns a tab's whole list). |
-| `frontend/src/utils/planNext.js` | `COMIC_BANDS` (a copy of the comic `SIZE_THRESHOLDS`) | hand-maintained |
+| `frontend/src/config/planNextGroups.js` | `SIZE_GROUPS`, `ALLOWED_SCOPES`, `KINDS`, `PLATFORM_GROUPS` and `PLATFORM_GROUP_MEDIA_TYPES` (as `PLATFORM_GROUP_TYPES`) from `plan_next_kinds.py` | **hand-maintained**; `GET /api/plan-next/kinds` is not called. `planNext.test.js` guards `ALLOWED_SCOPES`, `KINDS`, the five types' `SIZE_GROUPS` keys and `PLATFORM_GROUP_TYPES` against drift. It also adds three frontend-only groupings: manga by `serialization_status` (`完結`, `連載中`, `腰斬`, `停更`, ungrouped label `其他`), book by `type` (`網路小說` first, then `輕小說`, `小說`, `短篇集`, `指南/設定集`, `其他`; an empty type falls into `其他`), and anime's `movie` "Movie" and `other` "Other" by the media entry's own airing type and episode total, after its size buckets (`planNextGroups(mediaType)` returns a tab's whole list). |
+| `frontend/src/utils/planNext.js` | `COMIC_BANDS` (a copy of the comic `SIZE_THRESHOLDS`) and `animeBand` (the anime bands) | hand-maintained |
 | `frontend/src/config/statusGroups.js` | `COMPLETED_STATUSES`; `WATCHING_STATUS_GROUP` / `READING_STATUS_GROUP` filter buckets (`Might Watch`/`Might Read`/`Might Play`, `Planned`, `Watching`/`Reading`/`Playing`, `Stopped` - Paused and Temp Dropped -, `Completed`, `Dropped`); `STATUS_PICKER_GROUP` / `groupStatusOptions()` picker groups (`Not Released`, `On-Going`, `Done`) | hand-maintained; both groupings exist only in the frontend. The picker groups are a **display aid only** - `components/ui/StatusOptions.jsx` renders them as `<optgroup>`s in every Add/Modify and detail-page status `<select>`, and nothing filters, sorts or counts by them. A status the map does not know still renders, ungrouped, at the end of the list. |
 | `frontend/src/components/tracker/OrderEditor.jsx` | `ITEM_IMPORTANCE` | hand-maintained mirror |
 | `frontend/src/config/fixedChoices.json` | the fixed-choice registry (`FIXED_CHOICES`), written by `python -m app.services.domain.fixed_choices` | read by `OffListOption` to know which fields are fixed choices; pinned to the Python registry by `tests/unit/test_fixed_choices.py` and to every form's select by `fixedChoices.test.js`, so a list changed on one side alone fails a test |

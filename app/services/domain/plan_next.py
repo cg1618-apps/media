@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app import models
-from app.services.domain.size_group import bucket_for
+from app.services.domain.size_group import anime_counts_toward_size, bucket_for
 from app.utils.media_resolver import OWNER_TABLES
 from app.utils.plan_next_kinds import (
     PLAN_FLAG_FIELDS,
@@ -39,7 +39,14 @@ _SERIES_ONLY = {"comic"}
 
 
 def _measure(entries: list, media_type: str) -> Optional[float]:
-    """The number this type's thresholds are read against."""
+    """The number this type's thresholds are read against. Anime sums only
+    the media entries that are seasons (anime_counts_toward_size)."""
+    if media_type == "anime":
+        entries = [
+            e
+            for e in entries
+            if anime_counts_toward_size(e.airing_type, e.ep_total, e.ep_special)
+        ]
     kind = SIZE_MEASURE[media_type]
     if kind == "count":
         return len(entries)

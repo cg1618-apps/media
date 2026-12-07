@@ -551,13 +551,21 @@ counter.
 **Optimistic handlers.** Each handler patches every `["media-list", type]`
 cache with `queryClient.setQueriesData`, writes the caller's own row through
 `putMyListRow` (`api/myList.js`, `PUT /api/me/list/{id}`), folds the saved row
-back in - its status may have moved, since reaching the total finishes it -
-and on failure restores the previous value and toasts "Network error.
-Progress reverted.":
+back in with `foldListRow` (`lib/listRowFold.js`, which recomputes anime's
+`cum_ep_fin = ep_previous + ep_fin`) - its status may have moved, since
+reaching the total finishes it - and on failure restores the previous value
+and toasts "Network error. Progress reverted.". Every save marks the type's
+`["media-item", type]` caches stale without refetching an open one
+(`refreshAfterListSave`), so a detail page opened next reads the new count;
+a save that finished the row also refetches the type's library lists, which
+carry the work's own status (Finished Airing, 完結) when an editor's finish
+set it. The seasonal pages' steppers settle the same way
+(`settleListSave`), re-reading the media entry itself on a finish because
+they hold their rows in local state:
 
 | Handler | Body to `PUT /api/me/list/{id}` |
 |---|---|
-| `handleEpChange` (anime, TV show, cartoon; anime also recomputes `cum_ep_fin = ep_previous + ep_fin` locally) | `{ ep_fin }` |
+| `handleEpChange` (anime, TV show, cartoon) | `{ ep_fin }` |
 | `handleChChange` (manga) | `{ ch_fin }` |
 | `handleBookProgressChange` | any of `{ vol_fin | ch_fin | arc_fin }` (the card picks by `progress_display`: `vol_tw`, `vol_original`, `arc_ch`, `ch`) |
 | `handleComicProgressChange` | `{ issue_fin }` |
@@ -779,11 +787,11 @@ viewer. In the table below the personal defs are marked *(p)*.
 
 | Type | Series? | Filters (key: type) | Sorts | Table columns |
 |---|---|---|---|---|
-| anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)* |
+| anime | yes | airingType: set (TV/Movie/ONA/OVA/OAD/Special) · airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* | title (franchise→series→entry), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, runtime_min ("Runtime", longest first, last) | franchise, title, type, season, status, ep (`cum_ep_fin/cum_ep_total`) *(p)*, my *(p)*, mal, studio, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | anime-movie | no | releaseStatus: set (`FILM_RELEASE_STATUSES`) · releaseType: set (`ANIME_MOVIE_RELEASE_TYPES`: Cinema/ONA/Other; the column is never empty, so no Not set chip) · watchingStatus *(p)* | title (en→roman→alt→cn→jp), release_date (jp→tw), my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank, length_min ("Runtime", longest first, last) | franchise, title, status, my *(p)*, mal, studio, director, baha, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | movie | no | airingStatus "Release Status" · movieType (Reality/Animation) · watchingStatus *(p)* | title, release_date (year of `release_date_usa` only), my_rating *(p)*, imdb_rating | franchise, title, status, my *(p)*, imdb, director, release, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | tv-show | no | airingStatus: set (Not Yet Aired/Airing/Finished Airing/Canceled) · watchingStatus *(p)* · airingType: set (TV/Special) and region: set-dynamic on one line, Airing Type at the left | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title, season, status, ep *(p)*, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
-| cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)* |
+| cartoon | yes | airingStatus: set (as anime) · airingType: set (TV/Movie/Special) · watchingStatus *(p)* · officialSource: set-dynamic | title, release_date, my_rating *(p)*, imdb_rating, imdb_series_rating | franchise, title_cn, title_en, type, season, airing, ep *(p)*, source, my *(p)*, imdb, imdb_show, watch *(p)*, watch_next *(p)*, to_rewatch *(p)* |
 | manga | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus: set-grouped *(p)* · region (MANGA_REGIONS order: 日漫 韓漫 國漫 台漫 其他) | title, release_date, end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, ch *(p)*, vol *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | book | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus *(p)* · type (BOOK_TYPES order: 小說 輕小說 網路小說 短篇集 指南/設定集 其他) · region (BOOK_REGIONS order: 歐美 日本 中國 韓國 台灣) | title, release_date (jp→tw), end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, progress (`getBookProgress`) *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | comic | yes | comicType: set-dynamic · readingStatus *(p)* (Era and Event are advanced filters, below) | title (EN-first), release_date, my_rating *(p)* | franchise, title_en, title_cn, volume_label, comic_type, era, progress (`issue_fin / issue_total ISS`) *(p)*, my *(p)*, read *(p)*, to_reread *(p)* |
@@ -1865,8 +1873,8 @@ progress stepper with cumulative counts, status select, rating select,
 an optional **Paused at** text input (`time_fin`, `PausedAtInput`), an
 optional **Pinged** checkbox (`is_pinged`, drawn when the page passes
 `onPingedChange` - all seven of its ordinary-type pages do), optional
-Watch/Read Next and To Rewatch/Reread checkboxes) on Anime, TV (`watch_next`
-+ `to_rewatch`), Cartoon (`watch_next`), AnimeMovie and Movie (no stepper,
+Watch/Read Next and To Rewatch/Reread checkboxes) on Anime, TV and Cartoon
+(`watch_next` + `to_rewatch`), AnimeMovie and Movie (no stepper,
 `watch_next` + `to_rewatch`, Paused at placeholder `1:10:00`) - those five
 pass `onTimeFinChange` - Comic (`issue_fin`, `reading_status`, `to_reread`),
 Game and H-Game (`playing_status`, `play_next`, `to_replay`). Game and H-Game pass **no**
@@ -2599,11 +2607,12 @@ so a row of cards lines up. A series or franchise row carries a **Series** or
 carries none.
 
 - **Do next** (`PLAN_TABS`, `kind === "next"`, grouped by `planNextGroups`,
-  with manga's empties under "其他"). The **Anime** tab draws its size buckets
-  (12 EP, 24 EP, 30+ EP) for TV-airing rows, then **Movie** (an entry whose
-  `airing_type` is Movie) and **Others** (any other non-TV airing type - OVA,
-  ONA, Special - and a series or franchise row with no size bucket), then
-  "Ungrouped" for a TV entry whose group has no bucket. The **Game** and
+  with manga's empties under "其他"). The **Anime** tab's headings are
+  **12 EP**, **24 EP** and **30+ EP** - a TV anime or an ONA of 6+ episodes
+  banded by its own episode total, never its series' - then **Movie** (a media
+  entry whose `airing_type` is Movie) and **Other** (an OVA, OAD, Special, an
+  ONA under 6 episodes, no airing type, an unknown total, and a series or
+  franchise row with no size group). The **Game** and
   **H-Game** tabs group by the plan row's own `platform_group` - PC, Console,
   Handheld Console, Switch (`PLATFORM_GROUPS`), then the rows with none under
   "Ungrouped" - and each such card carries a picker beneath it, outside the
