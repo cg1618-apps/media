@@ -51,6 +51,7 @@ from app.routers import (
     hentai,
     images,
     manga,
+    me_copies,
     me_favorites,
     me_highlights,
     me_list,
@@ -366,6 +367,7 @@ app.include_router(me_list.router)
 app.include_router(me_ratings.router)
 app.include_router(me_favorites.router)
 app.include_router(me_highlights.router)
+app.include_router(me_copies.router)
 app.include_router(content_labels.router)
 app.include_router(requests.router)
 app.include_router(needs_work.router)

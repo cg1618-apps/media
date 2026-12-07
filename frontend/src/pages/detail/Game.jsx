@@ -24,6 +24,7 @@ import { creditLabel, creditValue } from "../../components/info/PersonLinks";
 import { publisherLabel, publisherValue, studioValue } from "../../components/info/StudioLinks";
 import NamingCard from "../../components/info/NamingCard";
 import SourcesCard from "../../components/info/SourcesCard";
+import MyCopiesEditor from "../../components/tracker/MyCopiesEditor";
 import MyTrackerCard from "../../components/tracker/MyTrackerCard";
 import GameCompletionBlock from "../../components/tracker/GameCompletionBlock";
 import ChoiceGraphCard from "../../components/game-choices/ChoiceGraphCard";
@@ -157,9 +158,10 @@ function copySale(copy) {
 /**
  * Read-only list of the copies a game is owned in, one row per storefront.
  *
- * Copies are created and edited in the Add/Modify form (GameCopiesEditor);
- * the detail page only shows them, which is why there is no inline editor
- * here. Renders nothing when there are no copies - the rule CastSection
+ * The viewer's own copies, edited on the My tracker card (MyCopiesEditor) or
+ * in the Add/Modify form; this section only shows them, and follows a save on
+ * either because both refresh the entry. Renders nothing when there are no
+ * copies - the rule CastSection
  * follows on the AniManga pages, since an empty "Copies" slip is a title over a
  * blank box. The Info card's "Copies" figure counts these same rows.
  */
@@ -500,6 +502,13 @@ export default function Game() {
                 myRating={game.my_rating}
                 ratingOptions={MY_RATINGS}
                 canTrack={ownData}
+                copiesEditor={
+                  <MyCopiesEditor
+                    ownerType="game"
+                    mediaId={game.system_id}
+                    copies={game.copies}
+                  />
+                }
                 pinged={game.is_pinged}
                 onPingedChange={(v) =>
                   saveOwn({ is_pinged: v }, v ? "Pinned to the dashboard" : "Unpinned")

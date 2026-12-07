@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -695,8 +695,32 @@ The list filter `?ownership=` (registry `extra_filters=_game_ownership`) is
 therefore an `EXISTS` over `game_copy`, not a column comparison — it asks for
 games with at least one copy row saying that word, which is a slightly wider
 question than "the derived value equals it" for a game holding several kinds
-of copy. `GameResponse` declares an `ownership` field, but **no read path
-populates it today**, so it is `null` in every response.
+of copy. The `ownership` on `GameResponse` and `HGameResponse` is
+`derive_game_ownership` over the copies the response carries, which are the
+viewer's own.
+
+### Game copies are the account's own
+
+A `game_copy` row is one account's purchase record (`user_id`), on a game or
+an h-game; nothing else keeps one. Every account holding `self.list` writes
+its own copies from the detail page's My tracker card, through
+`PUT /api/me/copies/{media_id}`, and an editor also through the Add / Modify
+form's `copies`. Both go through `write_game_copies`
+(`app/services/domain/game_copies.py`), which reconciles **only the saver's
+rows**:
+
+- a save that does not send `copies` leaves them unchanged; `[]` deletes the
+  saver's copies; a row with the `system_id` of one of the saver's copies
+  updates it, a row without one is inserted, a copy the list omits is
+  deleted - another account's copies are never matched, read or deleted;
+- an account without `self.list` keeps no copies: on the Add / Modify form
+  its `copies` are skipped and the rest of the save goes through, and the
+  `/api/me/copies` route answers it 401;
+- nothing makes a copy unique beyond its id, so one account may hold several
+  copies of a game on one storefront and format;
+- the acquired date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, and the storefront,
+  ownership, format, acquisition and both currencies are fixed choices,
+  refused (422) when a save changes them to a value off their list.
 
 ### A list price and the copies held
 

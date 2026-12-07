@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** The building blocks under `frontend/src/` that pages are
 assembled from: how data is fetched and cached, how auth and theme reach
@@ -450,7 +450,11 @@ columns.
   `BookTrackerBlock` (the detail-page reading-progress widget; both drive
   the book two-stage arc/chapter cursor via `arcStep` in `lib/bookUnits.js`),
   `ComicDashboardCard`, `GameDashboardCard`, `DashboardTable`,
-  `MyTrackerCard`, `GameCompletionBlock` (the game detail page's four
+  `MyTrackerCard`, `MyCopiesEditor` (the viewer's own copies on a game's or
+  h-game's `MyTrackerCard`, passed as `copiesEditor`: `GameCopiesEditor` over
+  a draft, saved whole by **Save copies** through `useSaveMyGameCopies`
+  (`PUT /api/me/copies/{media_id}`), a refusal shown under it with the draft
+  kept), `GameCompletionBlock` (the game detail page's four
   completion selects — game-only columns, so deliberately not folded into
   `MyTrackerCard`, which eight detail pages render (anime, anime movie, movie,
   TV show, cartoon, comic, game, H-Game); manga, book, H-Comic and hentai draw
@@ -819,7 +823,8 @@ columns.
   beside the Gender select, a character's own Role, a cast row's role from
   `lg` up, and the 待補充 note's common notes),
   `GameCopiesEditor`
-  (the `game_copy` rows a game's or an h-game's Add/Modify tab sends as `copies`; controlled
+  (the `game_copy` rows a game's or an h-game's Add/Modify tab sends as `copies`, and the
+  My tracker card's `MyCopiesEditor` sends to `/api/me/copies`; controlled
   exactly like `BookUnitsEditor` — the parent owns the array, every add /
   remove / edit / reorder goes out through `onChange` with `position`
   renumbered 1..n, and the array handed in is never mutated), `ImagePicker`
