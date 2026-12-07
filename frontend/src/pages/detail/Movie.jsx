@@ -160,7 +160,7 @@ export default function Movie() {
     : null;
 
   const imdbScore =
-    movie.imdb_rating && movie.imdb_rating !== "N/A" ? movie.imdb_rating : "—";
+    movie.imdb_rating != null ? movie.imdb_rating : "—";
 
   return (
     <DetailContents>

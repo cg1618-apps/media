@@ -215,10 +215,9 @@ def test_a_type_the_viewer_lacks_is_absent_from_every_count(
 
 
 def test_the_imdb_and_metacritic_distributions(client, db_session, sample_franchise):
-    """IMDb's rating is a string column, so a value that is not a number
-    ("N/A") must be in no bucket rather than fail the whole request; the
-    fixture holds one to make that bite. Metacritic is 0-100 on games."""
-    for name, rating in (("A", "7.9"), ("B", "7.2"), ("C", "10"), ("D", "N/A")):
+    """IMDb's rating is a number; an unrated movie is in no bucket.
+    Metacritic is 0-100 on games."""
+    for name, rating in (("A", 7.9), ("B", 7.2), ("C", 10.0), ("D", None)):
         db_session.add(
             models.Movies(
                 system_id=uuid.uuid4(),

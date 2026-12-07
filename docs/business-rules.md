@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -502,6 +502,34 @@ pages' trackers, the dashboard cards, and book's arc cursor (`arcStep`,
 Whole values display without `.0`, and a sum's float noise is rounded away
 for display (`formatProgress`): `ep_previous` 0.1 plus `ep_fin` 0.2 shows a
 cumulative 0.3.
+
+### External ratings and ranks have limits
+
+Every person's edit refuses an external rating or rank past its limit with a
+**422** naming the field ("MAL rating must be between 0 and 10."):
+
+| Field | Allowed |
+|---|---|
+| `mal_rating` | 0 to 10 |
+| `anilist_rating` | 0 to 100 |
+| `anilist_rank`, `anilist_popularity_rank` | 1 or more |
+| `imdb_rating`, `imdb_series_rating` | 0 to 10 |
+
+Both ends are allowed. `mal_rank` is free text (`#1234`) and is not checked.
+The limits are `EXTERNAL_RATING_LIMITS` in
+`app/services/domain/external_ratings.py`.
+
+- **The write schemas** of anime, anime movie, manga, book, movie, TV show and
+  cartoon mix in `ExternalRatingLimits` (`app/schemas/external_ratings.py`).
+  Response schemas do not: a read serves whatever is stored.
+- **The entry `PATCH`**, whose body is a raw dict, checks the same limits
+  (`normalize_patch_ratings`). A numeric string is read as its number, a blank
+  string clears the value, and any other string is refused ("IMDb rating must
+  be a number.").
+- **The forms** take these as number inputs with the same `min` and `max`.
+- **Data no person typed is not refused.** Pull, Fill, Autofill and Replace
+  write the source's value whatever it is. An OMDb or sheet value that is not
+  a number ("N/A") is stored as empty, since the IMDb columns are numbers.
 
 ### No count is below 0
 

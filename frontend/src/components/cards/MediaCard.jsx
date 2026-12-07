@@ -102,7 +102,7 @@ const SCORE_LABEL = {
 };
 
 function imdbValue(value) {
-  return value && value !== "N/A" ? value : null;
+  return value != null && value !== "" && value !== "N/A" ? value : null;
 }
 
 // A TV show's or cartoon's IMDb figure. The show's own rating leads and the

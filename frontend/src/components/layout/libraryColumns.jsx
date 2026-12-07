@@ -106,7 +106,7 @@ export function malRatingColumn({ hidden = "lg" } = {}) {
 
 function imdbValue(item, field) {
   const value = item[field];
-  return value && value !== "N/A" ? value : null;
+  return value != null && value !== "" && value !== "N/A" ? value : null;
 }
 
 // On a TV show or cartoon, imdb_rating is the season's own and

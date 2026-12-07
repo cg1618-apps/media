@@ -411,7 +411,7 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 |---|---|:-:|---|---|
 | `movie_name_en` / `_cn` / `_alt` | String | yes | | Three names only |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `imdb_rating` | String | yes | | From OMDb |
+| `imdb_rating` | Float | yes | | From OMDb |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this movie (see below) |
 | `movie_type` | String | yes | | MOVIE_TYPES (`Reality` / `Animation`) |
 | `is_main` | String | yes | | IS_MAIN |
@@ -445,8 +445,8 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
-| `imdb_rating` | String | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
-| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
+| `imdb_rating` | Float | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_series_rating` | Float | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
@@ -470,8 +470,8 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
-| `imdb_rating` | String | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
-| `imdb_series_rating` | String | yes | | The whole show's on the TV path; empty on any other |
+| `imdb_rating` | Float | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_series_rating` | Float | yes | | The whole show's on the TV path; empty on any other |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |

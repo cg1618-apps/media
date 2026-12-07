@@ -112,7 +112,7 @@ def tv_show(**kwargs):
 def full_tv(**kwargs):
     values = dict(
         airing_status="Finished Airing", release_date="2018-01-01", ep_total=2,
-        runtime_min=23, imdb_rating="8.5", imdb_series_rating="7.4",
+        runtime_min=23, imdb_rating=8.5, imdb_series_rating=7.4,
         cover_image_file="x.jpg",
     )
     values.update(kwargs)
@@ -140,7 +140,7 @@ def test_a_special_tmdb_calls_a_movie_takes_the_movie_path(net):
     assert entry.runtime_min == 80
     assert entry.airing_status == "Finished Airing"
     assert net.downloaded == [f"{POSTER}/movie.jpg"]
-    assert entry.imdb_rating == "7.4"
+    assert entry.imdb_rating == 7.4
     assert entry.imdb_series_rating is None
     assert "tmdb_season" not in net.made and "omdb_season" not in net.made
 
@@ -154,8 +154,8 @@ def test_a_special_tmdb_calls_a_show_takes_the_tv_path(net):
     assert entry.release_date == "2018-01-01"
     assert entry.ep_total == 2
     assert entry.runtime_min == 23
-    assert entry.imdb_rating == "8.5"
-    assert entry.imdb_series_rating == "7.4"
+    assert entry.imdb_rating == 8.5
+    assert entry.imdb_series_rating == 7.4
     assert net.downloaded == [f"{POSTER}/season.jpg"]
 
 
@@ -168,7 +168,7 @@ def test_a_special_tmdb_calls_an_episode_takes_the_episode_path(net):
     assert entry.runtime_min == 44
     # The show's portrait poster, not the episode's landscape still.
     assert net.downloaded == [f"{POSTER}/show.jpg"]
-    assert entry.imdb_rating == "7.4"  # OMDb for the episode's own id
+    assert entry.imdb_rating == 7.4  # OMDb for the episode's own id
     assert entry.imdb_series_rating is None
     assert entry.airing_status is None
     assert entry.ep_total is None
@@ -202,7 +202,7 @@ def test_a_tv_show_on_tv_takes_the_tv_path_whatever_tmdb_calls_it(net):
     net.answers["omdb_title"] = OMDB_TITLE
     entry = tv_show()
     autofill_tv_show_from_imdb(entry, db=None)
-    assert entry.imdb_series_rating == "7.4"
+    assert entry.imdb_series_rating == 7.4
     assert "tmdb_season" in net.made
 
 
@@ -238,7 +238,7 @@ def test_only_omdb_is_asked_when_only_a_rating_is_empty(net):
     entry = full_tv(imdb_series_rating=None)
     autofill_tv_show_from_imdb(entry, db=None)
     assert net.made == ["omdb_title", "omdb_season"]
-    assert entry.imdb_series_rating == "7.4"
+    assert entry.imdb_series_rating == 7.4
 
 
 def test_only_tmdb_is_asked_when_only_a_tmdb_field_is_empty(net):
@@ -265,7 +265,7 @@ def test_the_bulk_replace_asks_both_for_a_complete_entry(net):
 def test_a_complete_movie_fetches_nothing(net):
     entry = movie(
         length_min=100, release_status="Released", release_date_usa="2020-05-01",
-        imdb_rating="7.0", cover_image_file="m.jpg",
+        imdb_rating=7.0, cover_image_file="m.jpg",
     )
     autofill_movie_from_imdb(entry, db=None)
     assert net.made == []
@@ -274,7 +274,7 @@ def test_a_complete_movie_fetches_nothing(net):
 def test_a_movie_with_a_not_released_status_still_asks_tmdb(net):
     entry = movie(
         length_min=100, release_status="Not Released", release_date_usa="2020-05-01",
-        imdb_rating="7.0", cover_image_file="m.jpg",
+        imdb_rating=7.0, cover_image_file="m.jpg",
     )
     autofill_movie_from_imdb(entry, db=None)
     assert net.made == ["tmdb_title"]
@@ -286,30 +286,30 @@ def test_a_movie_with_a_not_released_status_still_asks_tmdb(net):
 
 def test_fill_writes_a_rating_only_where_it_is_empty(net):
     net.answers["omdb_title"] = OMDB_TITLE
-    entry = full_tv(imdb_rating=None, imdb_series_rating="6.0")
+    entry = full_tv(imdb_rating=None, imdb_series_rating=6.0)
     autofill_tv_show_from_imdb(entry, db=None, force_replace_ratings=False)
-    assert entry.imdb_rating == "8.5"
-    assert entry.imdb_series_rating == "6.0"
+    assert entry.imdb_rating == 8.5
+    assert entry.imdb_series_rating == 6.0
 
 
 def test_replace_overwrites_the_ratings(net):
     net.answers["omdb_title"] = OMDB_TITLE
-    entry = full_tv(imdb_rating=None, imdb_series_rating="6.0")
+    entry = full_tv(imdb_rating=None, imdb_series_rating=6.0)
     autofill_tv_show_from_imdb(entry, db=None)
-    assert entry.imdb_series_rating == "7.4"
+    assert entry.imdb_series_rating == 7.4
 
 
 def test_fill_keeps_a_movie_rating(net):
-    entry = movie(imdb_rating="6.0")
+    entry = movie(imdb_rating=6.0)
     autofill_movie_from_imdb(entry, db=None, force_replace_ratings=False, always_fetch=True)
-    assert entry.imdb_rating == "6.0"
+    assert entry.imdb_rating == 6.0
 
 
 def test_na_never_blanks_a_rating(net):
     net.answers["omdb_title"] = {"Response": "True", "imdbRating": "N/A"}
-    entry = movie(imdb_rating="6.0")
+    entry = movie(imdb_rating=6.0)
     autofill_movie_from_imdb(entry, db=None, always_fetch=True)
-    assert entry.imdb_rating == "6.0"
+    assert entry.imdb_rating == 6.0
 
 
 # ---------------------------------------------------- ratings_refreshed_at

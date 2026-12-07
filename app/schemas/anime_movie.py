@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.counts import NonNegativeCounts
+from app.schemas.external_ratings import ExternalRatingLimits
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import AnimeMovieLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -58,11 +59,11 @@ class AnimeMovieBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date_jp", "release_date_tw")
 
 
-class AnimeMovieCreate(NonNegativeCounts, AnimeMovieBase, SourceWriteFields, ExclusiveSourceWriteFields):
+class AnimeMovieCreate(NonNegativeCounts, ExternalRatingLimits, AnimeMovieBase, SourceWriteFields, ExclusiveSourceWriteFields):
     pass
 
 
-class AnimeMovieUpdate(NonNegativeCounts, AnimeMovieBase, SourceWriteFields, ExclusiveSourceWriteFields):
+class AnimeMovieUpdate(NonNegativeCounts, ExternalRatingLimits, AnimeMovieBase, SourceWriteFields, ExclusiveSourceWriteFields):
     pass
 
 
