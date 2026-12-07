@@ -59,8 +59,8 @@ describe("entryBucket", () => {
 
 // An anime media entry's group is its own: a Movie is "movie"; a TV anime,
 // or an ONA of 6+ episodes, is banded by its own episode total; everything
-// else - OVA, OAD, Special, a shorter ONA, no airing type, an unknown total -
-// is "other". Its series' or franchise's size is never read.
+// else - OVA, OAD, Special, a shorter ONA, no airing type -
+// is "other". A TV anime whose total is unknown is 12 EP. Its series' or franchise's size is never read.
 describe("entryBucket: an anime media entry", () => {
   const sized = { size_group_derived: { anime: "30ep_plus" }, size_group_manual: null };
   const anime = (airing_type, ep_total, ep_special = null) => ({ airing_type, ep_total, ep_special });
@@ -80,6 +80,10 @@ describe("entryBucket: an anime media entry", () => {
     expect(entryBucket("anime", anime("TV", total), sized, sized)).toBe(key);
   });
 
+  it.each([null, 0])("files a TV anime whose total is %j under 12 EP", (total) => {
+    expect(entryBucket("anime", anime("TV", total), sized, sized)).toBe("12ep");
+  });
+
   it("bands an ONA of 6 or more episodes", () => {
     expect(entryBucket("anime", anime("ONA", 6), null, null)).toBe("12ep");
   });
@@ -91,8 +95,6 @@ describe("entryBucket: an anime media entry", () => {
     ["ONA", 5],
     [null, 12],
     ["", 12],
-    ["TV", null],
-    ["TV", 0],
   ])("files %j with %j episodes under other, whatever its series says", (airingType, total) => {
     expect(entryBucket("anime", anime(airingType, total), sized, sized)).toBe("other");
   });

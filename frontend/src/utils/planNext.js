@@ -83,13 +83,13 @@ function animeCountsTowardSize({ airing_type, ep_total, ep_special }) {
 
 // An anime media entry's group is its own, never its series' or franchise's:
 // a Movie is "movie"; a season is banded by its own episode total; an OVA,
-// OAD, Special, shorter ONA, a row with no airing type and a season whose
-// total is unknown are "other".
+// OAD, Special, shorter ONA and a row with no airing type are "other". A TV
+// anime whose total is unknown is 12 EP.
 function animeEntryBucket(entry) {
   if (!entry) return "other";
   if (entry.airing_type === "Movie") return "movie";
   if (!animeCountsTowardSize(entry)) return "other";
-  return animeBand(entry.ep_total) ?? "other";
+  return animeBand(entry.ep_total) ?? (entry.airing_type === "TV" ? "12ep" : "other");
 }
 
 // An entry's bucket is never stored. Comic, manga and book resolve it from

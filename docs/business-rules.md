@@ -1545,8 +1545,8 @@ works it out when it draws the row (`entryBucket`,
 its series or franchise: a TV anime, or an ONA of 6+ episodes, takes the band
 its own total falls in (the same test as `anime_counts_toward_size`); a Movie
 is filed under **Movie**; an OVA, OAD, Special, an ONA under 6 episodes, one
-with no airing type, one numbered as a special episode and one whose total is
-unknown under **Other**. Every other type's media entry inherits its series'
+with no airing type and one numbered as a special episode under **Other**. A
+TV anime whose total is unknown is filed under **12 EP**. Every other type's media entry inherits its series'
 effective bucket, then its franchise's.
 
 The anime tab's headings are 12 EP, 24 EP, 30+ EP, Movie and Other, in that
