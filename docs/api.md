@@ -322,7 +322,7 @@ library's Relation filter reads it.
 
 | Method   | Path                    | Auth   | Description                                                                                                                        |
 | -------- | ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`                     | Public | List all cartoons. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `search_query`. No `to_rewatch` filter — cartoon has no rewatch field at all (see Plan Next below); passing it is silently ignored like any unknown filter. |
+| `GET`    | `/`                     | Public | List all cartoons. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `search_query`. No `to_rewatch` filter: the flag is on the response and on the writes, but the list does not filter by it, and passing it is silently ignored like any unknown filter. |
 | `GET`    | `/search-tmdb`          | `manage.catalog` | `?q=`, `limit`. Searches TMDB movies and TV series together (`/search/multi`). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`         | `manage.catalog` | `?ref=movie/…` or `tv/…`. As on Movie. |
 | `GET`    | `/{entry_id}`         | Public | Get a single cartoon entry by UUID.                                                                                                |
@@ -957,7 +957,7 @@ still sends and accepts `scope` and `target_id`, derived from the row's owner
 foreign key.
 
 Replaces the `watch_next` / `read_next` booleans, `franchise.watch_next_group`,
-and the nine `to_rewatch` / `to_reread` booleans — see data-model.md and
+and the `to_rewatch` / `to_reread` / `to_replay` booleans — see data-model.md and
 business-rules.md.
 
 | Method   | Path           | Description |

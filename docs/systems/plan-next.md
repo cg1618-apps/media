@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-12-02
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -63,10 +63,10 @@ Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in 
 
 | Media type | `next` | `rewatch` |
 | --- | --- | --- |
-| anime | entry, series, franchise | franchise |
+| anime | entry, series, franchise | entry, franchise |
 | movie | entry, series, franchise | entry, series, franchise |
 | tv-show | entry, series, franchise | entry, series, franchise |
-| cartoon | entry, series, franchise | franchise |
+| cartoon | entry, series, franchise | entry, franchise |
 | comic | entry, series | entry, series |
 | anime-movie | entry | entry |
 | manga | entry | entry |
@@ -75,7 +75,7 @@ Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in 
 | h-game | entry, series, franchise | entry, series, franchise |
 | h-comic, hentai | entry | entry |
 
-The two maps differ on purpose: anime is queued one season at a time but rewatched as a whole franchise; books and games are queued one at a time but reread or replayed at any tier; comic has no franchise scope at all. A game's Play Next lives on the entry - the detail page's My tracker and the library's Play Next column - never on its franchise or series.
+The two maps differ on purpose: anime and cartoon are queued by series too but rewatched one media entry or a whole franchise at a time, never by series; books and games are queued one at a time but reread or replayed at any tier; comic has no franchise scope at all. A game's Play Next lives on the entry - the detail page's My tracker and the library's Play Next column - never on its franchise or series.
 
 ### Size thresholds and measures
 
@@ -104,11 +104,11 @@ The entry Pydantic schemas still expose boolean flags so Add/Modify forms, detai
 
 | Media type | `next` flag | `rewatch` flag |
 | --- | --- | --- |
-| anime | `watch_next` | none (anime rewatches only at franchise scope; it never had one) |
+| anime | `watch_next` | `to_rewatch` |
 | anime-movie | `watch_next` | `to_rewatch` |
 | movie | `watch_next` | `to_rewatch` |
 | tv-show | `watch_next` | `to_rewatch` |
-| cartoon | `watch_next` | none (dropped; cartoon rewatches at franchise scope) |
+| cartoon | `watch_next` | `to_rewatch` |
 | manga | `read_next` | `to_reread` |
 | book | `read_next` | `to_reread` |
 | comic | `read_next` | `to_reread` |

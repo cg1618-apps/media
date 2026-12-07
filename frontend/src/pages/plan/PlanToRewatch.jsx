@@ -1,8 +1,8 @@
 // Frontend: plan page file for PlanToRewatch.
 //
-// One render path for all eight tabs. Which scopes a tab shows comes from the
-// rewatch scope map, so anime shows only a Franchise section and comic only
-// Series and Entries - the page never hardcodes a tier again.
+// One render path for every tab. Which scopes a tab shows comes from the
+// rewatch scope map, so anime shows Franchises and Entries and comic Series
+// and Entries - the page never hardcodes a tier again.
 import { useState } from "react";
 import { REWATCH_TABS, scopesFor } from "../../config/planNextGroups";
 import { Eyebrow } from "../../components/ui/primitives";

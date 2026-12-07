@@ -278,11 +278,11 @@ describe("kind vocabulary", () => {
 describe("scopesFor", () => {
   // Must agree with app/utils/plan_next_kinds.py for every pair listed.
   it.each([
-    ["rewatch", "anime", ["franchise"]],
+    ["rewatch", "anime", ["entry", "franchise"]],
     ["rewatch", "anime-movie", ["entry"]],
     ["rewatch", "movie", ["entry", "series", "franchise"]],
     ["rewatch", "tv-show", ["entry", "series", "franchise"]],
-    ["rewatch", "cartoon", ["franchise"]],
+    ["rewatch", "cartoon", ["entry", "franchise"]],
     ["rewatch", "manga", ["entry"]],
     ["rewatch", "book", ["entry", "series", "franchise"]],
     ["rewatch", "comic", ["entry", "series"]],

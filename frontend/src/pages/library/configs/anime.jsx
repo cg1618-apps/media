@@ -7,6 +7,7 @@ import {
   malRatingSort,
   myRatingColumn,
   myRatingSort,
+  planFlagColumn,
   runtimeSort,
   watchButtonColumn,
 } from "../../../components/layout/libraryColumns";
@@ -190,6 +191,8 @@ const ANIME_LIBRARY_CONFIG = {
       },
     },
     watchButtonColumn(),
+    planFlagColumn("watch_next", "Watch Next"),
+    planFlagColumn("to_rewatch", "To Rewatch"),
   ],
 };
 

@@ -2496,13 +2496,12 @@ The entry schemas carry the entry-scope rows as **virtual** boolean fields
 
 | Types | `next` field | `rewatch` field |
 | --- | --- | --- |
-| anime, cartoon | `watch_next` | — |
-| anime-movie, movie, tv-show, hentai | `watch_next` | `to_rewatch` |
+| anime, anime-movie, movie, tv-show, cartoon, hentai | `watch_next` | `to_rewatch` |
 | manga, book, comic, h-comic | `read_next` | `to_reread` |
 | game, h-game | `play_next` | `to_replay` |
 
-Anime and cartoon have no entry-level rewatch flag: their rewatch scope is
-franchise-only. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
+Anime and cartoon are rewatched by media entry or franchise, never by
+series. `ALLOWED_SCOPES[kind][media_type]` is the full matrix of which
 scopes each type may use per kind (`GET /api/plan-next/kinds` exposes it;
 `frontend/src/config/planNextGroups.js` is a hand-kept copy). A game's or an
 H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,

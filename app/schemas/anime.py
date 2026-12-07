@@ -70,6 +70,7 @@ class AnimeBase(BaseModel):
     mal_link: Optional[str] = None
 
     watch_next: Optional[bool] = None
+    to_rewatch: Optional[bool] = None
     cover_image_file: Optional[str] = None
     cover_image_focus: ImageFocus = None
     completed_at: CompletedAt = None

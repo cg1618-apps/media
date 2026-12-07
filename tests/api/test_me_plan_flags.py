@@ -70,8 +70,8 @@ def test_a_guest_cannot_set_plan_flags(client, user_client, movie):
 
 def test_a_flag_the_type_lacks_is_refused(user_client, sample_anime):
     """Anime has watch_next and no rewatch flag at entry level."""
-    assert flags(user_client, sample_anime.system_id, to_rewatch=True).status_code == 422
-    assert flags(user_client, sample_anime.system_id, watch_next=True).status_code == 200
+    assert flags(user_client, sample_anime.system_id, to_reread=True).status_code == 422
+    assert flags(user_client, sample_anime.system_id, to_rewatch=True).status_code == 200
 
 
 def test_another_accounts_plan_flags_are_untouched(

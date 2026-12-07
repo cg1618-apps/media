@@ -7,6 +7,7 @@ import {
   imdbSeriesRatingSort,
   myRatingColumn,
   myRatingSort,
+  planFlagColumn,
   watchButtonColumn,
 } from "../../../components/layout/libraryColumns";
 import { compareTitles, getDisplayName, getSortName } from "../../../lib/naming";
@@ -137,6 +138,8 @@ const CARTOON_LIBRARY_CONFIG = {
     imdbRatingColumn(),
     imdbRatingColumn({ field: "imdb_series_rating", key: "imdb_show", header: "Show" }),
     watchButtonColumn(),
+    planFlagColumn("watch_next", "Watch Next"),
+    planFlagColumn("to_rewatch", "To Rewatch"),
   ],
 };
 

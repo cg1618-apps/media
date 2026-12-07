@@ -368,6 +368,7 @@ export function buildAnimePayload(af, { franchiseId, seriesId } = {}) {
     ...exclusiveSourceField(af),
     is_pinged: !!af.is_pinged,
     watch_next: af.watch_next ?? null,
+    to_rewatch: af.to_rewatch ?? false,
     cover_image_file: af.cover_image_file || null,
     cover_image_focus: af.cover_image_focus || null,
   };
@@ -552,6 +553,7 @@ export function cartoonFieldsPayload(f, { defaultStatus } = {}) {
     sources: sourcesPayload(f.sources),
     is_pinged: !!f.is_pinged,
     watch_next: f.watch_next ?? null,
+    to_rewatch: f.to_rewatch ?? false,
     cover_image_file: f.cover_image_file || null,
     cover_image_focus: f.cover_image_focus || null,
   };

@@ -44,9 +44,9 @@ SCOPES: tuple[str, ...] = ("entry", "series", "franchise")
 KINDS: tuple[str, ...] = ("next", "rewatch")
 
 # Which scopes each media type may use, per kind. The two maps differ on
-# purpose: anime is queued one season at a time but rewatched as a whole
-# franchise, and books are reread at every tier though they are only ever
-# queued one book at a time.
+# purpose: anime and cartoon are queued by series too but rewatched one media
+# entry or a whole franchise at a time, and books are reread at every tier
+# though they are only ever queued one book at a time.
 ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
     "next": {
         "anime": frozenset({"entry", "series", "franchise"}),
@@ -63,10 +63,10 @@ ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
         "h-game": frozenset({"entry", "series", "franchise"}),
     },
     "rewatch": {
-        "anime": frozenset({"franchise"}),
+        "anime": frozenset({"entry", "franchise"}),
         "movie": frozenset({"entry", "series", "franchise"}),
         "tv-show": frozenset({"entry", "series", "franchise"}),
-        "cartoon": frozenset({"franchise"}),
+        "cartoon": frozenset({"entry", "franchise"}),
         "comic": frozenset({"entry", "series"}),
         "anime-movie": frozenset({"entry"}),
         "manga": frozenset({"entry"}),
@@ -170,8 +170,7 @@ def size_group_keys(media_type: str) -> tuple[str, ...]:
 # The schema field name(s) each media type uses for its plan flags, paired
 # with the plan_next kind each one is backed by. Keys are
 # MediaTypeSpec.owner_type, which is already the hyphenated media_type value.
-# A type absent from a pair has no such virtual field - anime has no rewatch
-# flag (it rewatches at franchise scope), cartoon has neither rewatch field.
+# Every type has both: a Next flag and a Redo flag.
 #
 # Lives here rather than in app/services/domain/plan_next.py (which imports
 # it) because it must sit beside ALLOWED_SCOPES for the invariant assertion
@@ -179,11 +178,11 @@ def size_group_keys(media_type: str) -> tuple[str, ...]:
 # an "entry" rewatch scope. Domain code importing vocabulary is the normal
 # direction; the reverse would be circular.
 PLAN_FLAG_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
-    "anime": (("watch_next", "next"),),
+    "anime": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "anime-movie": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "movie": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "tv-show": (("watch_next", "next"), ("to_rewatch", "rewatch")),
-    "cartoon": (("watch_next", "next"),),
+    "cartoon": (("watch_next", "next"), ("to_rewatch", "rewatch")),
     "manga": (("read_next", "next"), ("to_reread", "rewatch")),
     "book": (("read_next", "next"), ("to_reread", "rewatch")),
     "comic": (("read_next", "next"), ("to_reread", "rewatch")),

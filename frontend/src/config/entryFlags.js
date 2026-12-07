@@ -3,8 +3,8 @@
 // of both pages (components/forms/EntryFlags.jsx).
 //
 // Each is a boolean column of the entry, saved with the form. A type lists
-// only the flags its schema has: cartoon has no to_rewatch, and the gated
-// types have no is_pinged (their APIs refuse the key with a 422).
+// only the flags its schema has: the gated types have no is_pinged (their
+// APIs refuse the key with a 422).
 
 // The checkbox text, which is also its accessible name. The three plan
 // columns of each kind - watch, read, play - read the same on every type.
@@ -20,11 +20,11 @@ export const ENTRY_FLAG_LABELS = Object.freeze({
 
 // The form keys each media type's form carries, in display order.
 export const ENTRY_FLAGS = Object.freeze({
-  anime: ["is_pinged", "watch_next"],
+  anime: ["is_pinged", "watch_next", "to_rewatch"],
   "anime-movie": ["is_pinged", "watch_next", "to_rewatch"],
   movie: ["is_pinged", "watch_next", "to_rewatch"],
   "tv-show": ["is_pinged", "watch_next", "to_rewatch"],
-  cartoon: ["is_pinged", "watch_next"],
+  cartoon: ["is_pinged", "watch_next", "to_rewatch"],
   manga: ["is_pinged", "read_next", "to_reread"],
   book: ["is_pinged", "read_next", "to_reread"],
   comic: ["is_pinged", "read_next", "to_reread"],

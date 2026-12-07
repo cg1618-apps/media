@@ -80,14 +80,24 @@ def test_unknown_kind_is_422(super_client, seeded_movie):
     assert res.status_code == 422
 
 
-def test_anime_entry_is_legal_for_next_but_not_rewatch(super_client, seeded_anime):
-    # The scope map differs by kind; the router must consult the right one.
+def test_anime_entry_is_legal_for_both_kinds(super_client, seeded_anime):
+    # An anime media entry is queued and marked To Rewatch alike.
     assert super_client.post(
         "/api/plan-next/", json=_payload("entry", seeded_anime, media_type="anime")
     ).status_code == 201
-    res = super_client.post(
+    assert super_client.post(
         "/api/plan-next/",
         json=_payload("entry", seeded_anime, media_type="anime", kind="rewatch"),
+    ).status_code == 201
+
+
+def test_anime_series_is_legal_for_next_but_not_rewatch(
+    super_client, db_session, sample_series
+):
+    # The scope map differs by kind; the router must consult the right one.
+    res = super_client.post(
+        "/api/plan-next/",
+        json=_payload("series", sample_series.system_id, media_type="anime", kind="rewatch"),
     )
     # This is a "combination disallowed" failure, the same branch that
     # test_a_disallowed_scope_is_rejected (tests/api/test_plan_next.py)
@@ -136,4 +146,4 @@ def test_kinds_endpoint_exposes_both_maps(super_client):
     body = super_client.get("/api/plan-next/kinds").json()
     assert body["kinds"] == ["next", "rewatch"]
     assert body["allowed_scopes"]["next"]["anime"] == ["entry", "series", "franchise"]
-    assert body["allowed_scopes"]["rewatch"]["anime"] == ["franchise"]
+    assert body["allowed_scopes"]["rewatch"]["anime"] == ["entry", "franchise"]

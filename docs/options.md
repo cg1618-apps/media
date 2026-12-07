@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -495,21 +495,20 @@ the page is in [systems/plan-next.md](systems/plan-next.md).
 
 | Media type | `next` | `rewatch` |
 |---|---|---|
-| `anime` | entry, series, franchise | franchise |
+| `anime` | entry, series, franchise | entry, franchise |
 | `anime-movie` | entry | entry |
 | `movie` | entry, series, franchise | entry, series, franchise |
 | `tv-show` | entry, series, franchise | entry, series, franchise |
-| `cartoon` | entry, series, franchise | franchise |
+| `cartoon` | entry, series, franchise | entry, franchise |
 | `manga` | entry | entry |
 | `book` | entry | entry, series, franchise |
 | `comic` | entry, series | entry, series |
 | `game` | entry | entry, series, franchise |
 
 `PLAN_FLAG_FIELDS` (the virtual API fields that front `plan_next` at entry
-scope): `watch_next` on anime, anime-movie, movie, tv-show, cartoon;
-`to_rewatch` on anime-movie, movie, tv-show; `read_next` and `to_reread` on
-manga, book, comic; `play_next` and `to_replay` on game. Anime and cartoon
-have no entry-level rewatch field.
+scope): `watch_next` and `to_rewatch` on anime, anime-movie, movie, tv-show,
+cartoon and hentai; `read_next` and `to_reread` on manga, book, comic and
+h-comic; `play_next` and `to_replay` on game and h-game.
 
 Naming a field here is only half the wiring: the router factory sets it on
 every listed entry, but pydantic drops a field the response schema does not

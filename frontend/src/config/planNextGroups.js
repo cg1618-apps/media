@@ -162,13 +162,14 @@ export const ALLOWED_SCOPES = {
     hentai: ["entry"],
   },
   rewatch: {
-    // Anime and cartoon are rewatched as whole franchises; books are reread
-    // at every tier though they are only ever queued one book at a time.
-    anime: ["franchise"],
+    // Anime and cartoon are rewatched one media entry or a whole franchise
+    // at a time, never by series; books are reread at every tier though they
+    // are only ever queued one book at a time.
+    anime: ["entry", "franchise"],
     "anime-movie": ["entry"],
     movie: ["entry", "series", "franchise"],
     "tv-show": ["entry", "series", "franchise"],
-    cartoon: ["franchise"],
+    cartoon: ["entry", "franchise"],
     manga: ["entry"],
     book: ["entry", "series", "franchise"],
     comic: ["entry", "series"],

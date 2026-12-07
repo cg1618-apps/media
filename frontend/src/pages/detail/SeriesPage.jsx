@@ -266,7 +266,7 @@ export default function SeriesPage() {
 
   // Media types this series actually holds entries for. PlanKindToggles
   // further filters this down to what rewatch allows at series scope (movie,
-  // tv-show, book, comic - anime and cartoon rewatch at franchise scope only).
+  // tv-show, book, comic - anime and cartoon are never rewatched by series).
   const seriesMediaTypes = useMemo(() => {
     const list = [];
     if (animeList.length) list.push("anime");

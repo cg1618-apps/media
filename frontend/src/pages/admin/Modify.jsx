@@ -202,6 +202,7 @@ function animeToForm(anime, allFranchises, allSeries, defaults) {
     sources: anime.sources || [],
     is_pinged: !!anime.is_pinged,
     watch_next: anime.watch_next ?? false,
+    to_rewatch: anime.to_rewatch ?? false,
     cover_image_file: anime.cover_image_file || "",
     cover_image_focus: anime.cover_image_focus || null,
   };
@@ -947,6 +948,7 @@ export default function Modify() {
       sources: c.sources || [],
       is_pinged: !!c.is_pinged,
       watch_next: c.watch_next ?? false,
+      to_rewatch: c.to_rewatch ?? false,
       cover_image_file: c.cover_image_file || "",
       cover_image_focus: c.cover_image_focus || null,
     };
