@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -551,13 +551,21 @@ counter.
 **Optimistic handlers.** Each handler patches every `["media-list", type]`
 cache with `queryClient.setQueriesData`, writes the caller's own row through
 `putMyListRow` (`api/myList.js`, `PUT /api/me/list/{id}`), folds the saved row
-back in - its status may have moved, since reaching the total finishes it -
-and on failure restores the previous value and toasts "Network error.
-Progress reverted.":
+back in with `foldListRow` (`lib/listRowFold.js`, which recomputes anime's
+`cum_ep_fin = ep_previous + ep_fin`) - its status may have moved, since
+reaching the total finishes it - and on failure restores the previous value
+and toasts "Network error. Progress reverted.". Every save marks the type's
+`["media-item", type]` caches stale without refetching an open one
+(`refreshAfterListSave`), so a detail page opened next reads the new count;
+a save that finished the row also refetches the type's library lists, which
+carry the work's own status (Finished Airing, 完結) when an editor's finish
+set it. The seasonal pages' steppers settle the same way
+(`settleListSave`), re-reading the media entry itself on a finish because
+they hold their rows in local state:
 
 | Handler | Body to `PUT /api/me/list/{id}` |
 |---|---|
-| `handleEpChange` (anime, TV show, cartoon; anime also recomputes `cum_ep_fin = ep_previous + ep_fin` locally) | `{ ep_fin }` |
+| `handleEpChange` (anime, TV show, cartoon) | `{ ep_fin }` |
 | `handleChChange` (manga) | `{ ch_fin }` |
 | `handleBookProgressChange` | any of `{ vol_fin | ch_fin | arc_fin }` (the card picks by `progress_display`: `vol_tw`, `vol_original`, `arc_ch`, `ch`) |
 | `handleComicProgressChange` | `{ issue_fin }` |

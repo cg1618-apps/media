@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -387,8 +387,8 @@ Every completion helper comes in halves, because "this finished airing" and
 | Anime, TV Show, Cartoon, Hentai | `mark_tv_catalog` - `airing_status = "Finished Airing"` | `mark_tv_list` - `status = "Completed"`, `ep_fin = ep_total` when the total is known, `time_fin` cleared |
 | Anime Movie, Movie | `mark_movie_catalog` - `release_status = "Released"` | `mark_movie_list` - `status = "Completed"`, `time_fin` cleared |
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
-| Book | `mark_book_catalog` - `serialization_status = "完結"`, even over `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
-| Comic | `mark_comic_catalog` - serialisation | `mark_comic_list` - `status`, `issue_fin` |
+| Book | `mark_book_catalog` - `serialization_status = "完結"` unless it is `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
+| Comic | `mark_comic_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_comic_list` - `status`, `issue_fin` |
 | H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
 | Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
 
@@ -457,14 +457,21 @@ detail pages, the dashboard, and the seasonal pages.
   `Dropped`.
 - **`PATCH` and the caller's own `PUT /api/me/list`.** The entry endpoints'
   `POST` and `PUT` never finish an entry by count.
-- **`PUT /api/me/list` finishes the row, not the work.** It runs the personal
-  half and the stamp, never the catalogue half: an airing or serialization
-  status is a catalogue fact, and the list route is open to accounts that may
-  not edit the catalogue. Both paths share `write_list_payload` in
+- **`PUT /api/me/list` finishes the work only for an editor.** It always
+  runs the personal half and the stamp. The catalogue half - the airing or
+  serialization status, as Mark completed sets it - runs too, and the
+  entry's `updated_at` moves, only when the caller holds `manage.catalog`:
+  that status is a catalogue fact, and the list route is open to members who
+  may not edit the catalogue. Any other member finishes their own row and
+  nothing else. Both paths share `write_list_payload` in
   `services/domain/user_list.py`, so the rule cannot drift between them. The
   tracker's controls use `PUT /api/me/list`; the catalogue `PATCH` is the
   admin edit form's save, whose own status never stamps `completed_at` (see
   "Only the tracker dates a finish").
+- **The pages show the work's new status at once.** After a save that
+  finished the row, the dashboard stepper, the detail pages' tracker and the
+  library status button refetch the media entry and the library lists, so an
+  editor sees Finished Airing / 完結 without reloading.
 
 The response carries the new status, and the frontend's toast says "Marked as
 Completed!" rather than "Episodes updated!" when a write changed the status

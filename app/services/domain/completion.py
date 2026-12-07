@@ -41,11 +41,17 @@ def mark_movie_list(row, entry) -> None:
     row.time_fin = None
 
 
-def mark_reading_catalog(entry) -> None:
-    """Manga's catalogue half. A cancelled serialization stays cancelled -
-    finishing what exists does not make 腰斬 into 完結."""
+def close_serialization(entry) -> None:
+    """A reading type's serialization is finished by Mark completed. A
+    cancelled serialization stays cancelled, on every type - finishing what
+    exists does not make 腰斬 into 完結."""
     if entry.serialization_status != "腰斬":
         entry.serialization_status = "完結"
+
+
+def mark_reading_catalog(entry) -> None:
+    """Manga's catalogue half: the serialization closes (close_serialization)."""
+    close_serialization(entry)
 
 
 def mark_reading_list(row, entry) -> None:
@@ -58,7 +64,7 @@ def mark_reading_list(row, entry) -> None:
 
 
 def mark_comic_catalog(entry) -> None:
-    entry.serialization_status = "完結"
+    close_serialization(entry)
     issue_vals = [v for v in [entry.issue_total] if v is not None]
     if issue_vals:
         entry.issue_total = max(issue_vals)
@@ -85,13 +91,14 @@ def mark_game_list(row, entry) -> None:
 
 def mark_book_catalog(entry) -> None:
     """
-    Book's catalogue half: the serialization is finished, even over 腰斬.
+    Book's catalogue half: the serialization closes (close_serialization),
+    and 腰斬 stays 腰斬.
 
     Every total is left as typed: the two volume totals are kept apart (a
     TW run can be shorter than the original), and arc_total and ch_total are
     never worked out from the arc rows, which are often incomplete.
     """
-    entry.serialization_status = "完結"
+    close_serialization(entry)
 
 
 def mark_book_list(row, entry) -> None:

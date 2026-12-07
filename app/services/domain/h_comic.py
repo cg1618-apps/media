@@ -46,6 +46,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.domain import gated_labels
+from app.services.domain.completion import close_serialization
 from app.utils.choice_values import clean_choice
 from app.utils.constants import (
     H_COMIC_REGION_JP,
@@ -196,9 +197,8 @@ def h_comic_progress_hook_list(row, entry) -> None:
 
 
 def mark_h_comic_catalog(entry) -> None:
-    """Manga's rule: a cancelled serialization stays cancelled."""
-    if entry.serialization_status != "腰斬":
-        entry.serialization_status = "完結"
+    """Every reading type's rule: a cancelled serialization stays cancelled."""
+    close_serialization(entry)
 
 
 def mark_h_comic_list(row, entry) -> None:

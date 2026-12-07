@@ -7,8 +7,9 @@ and an entry. No session, no database.
 
 import pytest
 
-from app.models import Anime, Comic, Manga, Movies, UserMediaList
+from app.models import Anime, Book, Comic, Manga, Movies, UserMediaList
 from app.services.domain.completion import (
+    mark_book_catalog,
     mark_comic_catalog,
     mark_comic_list,
     mark_movie_catalog,
@@ -91,6 +92,28 @@ def test_mark_comic_halves():
     mark_comic_list(r, entry)
     assert r.status == "Completed"
     assert r.issue_fin == 6
+
+
+@pytest.mark.parametrize(
+    ("model", "mark"),
+    [(Manga, mark_reading_catalog), (Book, mark_book_catalog), (Comic, mark_comic_catalog)],
+)
+def test_mark_completed_keeps_a_cancelled_serialization_on_every_type(model, mark):
+    """Finishing what exists does not make 腰斬 into 完結, on any type."""
+    entry = model(serialization_status="腰斬")
+    mark(entry)
+    assert entry.serialization_status == "腰斬"
+
+
+@pytest.mark.parametrize(
+    ("model", "mark"),
+    [(Manga, mark_reading_catalog), (Book, mark_book_catalog), (Comic, mark_comic_catalog)],
+)
+def test_mark_completed_closes_a_running_serialization(model, mark):
+    """Mirror of the above: a running serialization does become 完結."""
+    entry = model(serialization_status="連載中")
+    mark(entry)
+    assert entry.serialization_status == "完結"
 
 
 def test_no_catalog_half_writes_a_status_or_a_fin_column():

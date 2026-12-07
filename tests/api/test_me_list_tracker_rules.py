@@ -112,3 +112,45 @@ def test_another_accounts_row_is_untouched(
     theirs = _row(db_session, plain_user.username, twelve_episodes)
     assert theirs.status == "Active Watching"
     assert theirs.ep_fin == 3
+
+
+def test_an_editor_reaching_the_total_finishes_the_work(
+    db_session, catalog_writer, twelve_episodes
+):
+    """An account that can edit the catalogue finishes the work too, as Mark
+    completed does: the anime has finished airing."""
+    editor = catalog_writer("tracker-editor", label_keys=())
+    before = twelve_episodes.updated_at
+    _put(editor, twelve_episodes, watching_status="Active Watching", ep_fin=11)
+    body = _put(editor, twelve_episodes, ep_fin=12)
+    assert body["watching_status"] == "Completed"
+    db_session.expire_all()
+    anime = db_session.get(models.Anime, twelve_episodes.system_id)
+    assert anime.airing_status == "Finished Airing"
+    assert anime.updated_at != before
+
+
+def test_an_editor_below_the_total_leaves_the_work_alone(
+    db_session, catalog_writer, twelve_episodes
+):
+    """Mirror of the above: the same editor, one episode short."""
+    editor = catalog_writer("tracker-editor", label_keys=())
+    _put(editor, twelve_episodes, watching_status="Active Watching", ep_fin=11)
+    db_session.expire_all()
+    assert db_session.get(models.Anime, twelve_episodes.system_id).airing_status == (
+        "Currently Airing"
+    )
+
+
+def test_an_editor_sending_a_status_leaves_the_work_alone(
+    db_session, catalog_writer, twelve_episodes
+):
+    """The row is not finished by count when the save names a status, so the
+    work is not finished either."""
+    editor = catalog_writer("tracker-editor", label_keys=())
+    _put(editor, twelve_episodes, watching_status="Active Watching", ep_fin=11)
+    _put(editor, twelve_episodes, watching_status="Dropped", ep_fin=12)
+    db_session.expire_all()
+    assert db_session.get(models.Anime, twelve_episodes.system_id).airing_status == (
+        "Currently Airing"
+    )

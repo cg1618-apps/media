@@ -14,8 +14,8 @@ entry it could not see.
 
 Deliberately narrow. Every write here is the caller's own - its list row, its
 plan flags - and none can address anyone else's, because no route takes a
-user id. Catalogue writes stay where they are; nothing here can touch a
-detail table.
+user id. The one catalogue write is the work's half of a finish by count,
+and only for a caller holding manage.catalog (write_my_list_row).
 
 The payload keys are the type's own, not the storage column names: an anime
 takes `watching_status` and a manga `reading_status`, exactly as the entry
@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models
+from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
 from app.routers._patching import coerce_patch_dates
@@ -53,7 +54,7 @@ from app.services.domain.user_list import (
     write_list_payload,
 )
 from app.services.rbac.enforcement import entry_visible
-from app.services.rbac.permissions import PERM_SELF_LIST
+from app.services.rbac.permissions import PERM_MANAGE_CATALOG, PERM_SELF_LIST
 from app.services.rbac.resolver import Viewer, require_permission
 from app.utils.plan_next_kinds import PLAN_FLAG_FIELDS
 
@@ -209,18 +210,24 @@ def write_my_list_row(
         apply_list_payload(row, payload, media.media_type)
     else:
         # The tracker's rules, as the catalogue PATCH applies them: reaching
-        # the total finishes this row. Never the work's catalogue half
-        # (airing or serialization status) - that is a catalogue edit. A
-        # status moving into Completed stamps completed_at here, unlike the
-        # catalogue endpoints: this is the tracker, where a finish is dated.
+        # the total finishes this row. A status moving into Completed stamps
+        # completed_at here, unlike the catalogue endpoints: this is the
+        # tracker, where a finish is dated.
         try:
-            write_list_payload(
+            finished = write_list_payload(
                 row, entry, payload, spec, complete_on_total=True, stamp_status=True
             )
         except CountRefused as exc:
             # Below 0, or above the total the row displays (R7).
             db.rollback()
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if finished and viewer.has(PERM_MANAGE_CATALOG):
+            # A finish by count finishes the work too, as Mark completed
+            # does (airing or serialization status) - but only for an
+            # account that may edit the catalogue. Any other member
+            # finishes their own row and nothing else.
+            spec.mark_completed(entry)
+            entry.updated_at = get_taipei_now()
     if media.media_type == "anime":
         # A person's seasonal counts follow their list.
         recount_user_seasonal(db, user_id)
