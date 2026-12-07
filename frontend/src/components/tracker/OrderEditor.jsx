@@ -28,6 +28,7 @@ import {
   buildBlocks,
   MediaScopeLine,
   specialLabel,
+  rangeProblem,
   supportsEpisodeRange,
   TYPE_LABELS,
 } from "./OrderGuide";
@@ -177,10 +178,34 @@ function ItemRow({
     setSlot(String(index));
   }, [index]);
 
+  // The server's range refusals, shown under the inputs as the admin types;
+  // a refused range is not sent.
+  const rangeError = rangeProblem(
+    item.media_type,
+    epStart,
+    epEnd,
+    item.total_episodes
+  );
+
   function commit(field, raw) {
     const value = raw === "" ? null : raw;
     if ((item[field] ?? null) === value) return;
     onPatch(item.system_id, { [field]: value });
+  }
+
+  // Both ends in one save, so fixing a refused range by editing the other
+  // end sends the pair as the admin now sees it.
+  function commitRange() {
+    if (rangeError) return;
+    const patch = {};
+    for (const [field, raw] of [
+      ["ep_start", epStart],
+      ["ep_end", epEnd],
+    ]) {
+      const value = raw === "" ? null : Number(raw);
+      if ((item[field] ?? null) !== value) patch[field] = value;
+    }
+    if (Object.keys(patch).length) onPatch(item.system_id, patch);
   }
 
   /**
@@ -332,9 +357,7 @@ function ItemRow({
               step={FLOAT_PROGRESS_FIELDS.has("ep_start") ? "any" : undefined}
               value={epStart}
               onChange={(e) => setEpStart(e.target.value)}
-              onBlur={() =>
-                commit("ep_start", epStart === "" ? "" : Number(epStart))
-              }
+              onBlur={commitRange}
               placeholder="from"
               className="w-20 px-2 py-1 font-mono text-xs border border-border-strong bg-surface text-text placeholder:text-text-faint focus:outline-none focus:ring-2 focus:ring-brand"
             />
@@ -344,13 +367,19 @@ function ItemRow({
               step={FLOAT_PROGRESS_FIELDS.has("ep_end") ? "any" : undefined}
               value={epEnd}
               onChange={(e) => setEpEnd(e.target.value)}
-              onBlur={() => commit("ep_end", epEnd === "" ? "" : Number(epEnd))}
+              onBlur={commitRange}
               placeholder="to"
               className="w-20 px-2 py-1 font-mono text-xs border border-border-strong bg-surface text-text placeholder:text-text-faint focus:outline-none focus:ring-2 focus:ring-brand"
             />
-            <span className="font-mono text-[10px] text-text-faint">
-              leave blank for the whole entry
-            </span>
+            {rangeError ? (
+              <span role="alert" className="font-mono text-[10px] text-danger">
+                {rangeError}
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] text-text-faint">
+                leave blank for the whole entry
+              </span>
+            )}
           </>
         )}
 

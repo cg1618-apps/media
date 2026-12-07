@@ -316,6 +316,34 @@ def test_an_option_outside_the_vocabulary_is_refused(db, alice_and_bob, owner_us
     assert _mark(a.as_("alice"), enemy, beaten="cheesed").status_code == 200
 
 
+def test_my_remark_keeps_its_line_breaks_on_catalogue_and_own_rows(
+    db, alice_and_bob, owner_user, game
+):
+    a = alice_and_bob
+    enemy = _row(db, owner_user, game, "enemies", title="Malenia")
+    character = _row(db, owner_user, game, "characters_guide", title="Ranni")
+    own = _row(
+        db, a.user("alice"), game, "characters_guide", title="Blaidd", personal=True
+    )
+    remark = "Parry the second swing.\nWaterfowl: run."
+    for note in (enemy, character, own):
+        r = _mark(a.as_("alice"), note, my_remark=remark)
+        assert r.status_code == 200, r.text
+        assert r.json()["fields"] == {"my_remark": remark}
+        assert _stored(db, a.user("alice"), note) == {"my_remark": remark}
+    # Bob marked nothing and reads nothing of Alice's.
+    theirs = _notes(a.as_("bob"), game)
+    assert theirs[str(enemy.system_id)]["fields"] is None
+    assert str(own.system_id) not in theirs
+    # A remark is not part of a run: the NG reset leaves it.
+    assert _mark(a.as_("alice"), enemy, beaten="beaten").status_code == 200
+    r = a.as_("alice").post(
+        "/api/notes/ng-reset", json={"owner_type": "game", "owner_id": str(game.system_id)}
+    )
+    assert r.status_code == 200, r.text
+    assert _stored(db, a.user("alice"), enemy) == {"my_remark": remark}
+
+
 def test_a_note_on_an_owner_the_viewer_cannot_see_is_404(db, accounts, owner_user, game):
     accounts.add("alice")
     accounts.add("nogames", default_user_permissions() - {media_type_perm("game")})

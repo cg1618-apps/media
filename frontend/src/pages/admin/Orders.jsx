@@ -527,8 +527,8 @@ export default function Orders() {
     if (
       !window.confirm(
         "Give every franchise, series and collection its built-in orders? " +
-          "Owners that already have them are skipped, and hand-built orders " +
-          "are untouched."
+          "Built-in orders an owner no longer qualifies for are removed, with " +
+          "their follows. Hand-built orders are untouched."
       )
     )
       return;
@@ -542,7 +542,10 @@ export default function Orders() {
       if (!res.ok) throw new Error(res.statusText);
       const data = await res.json();
       await loadLists();
-      showToast("success", `Created ${data.created} built-in orders.`);
+      showToast(
+        "success",
+        `Created ${data.created} built-in orders, removed ${data.removed}.`
+      );
     } catch (e) {
       showToast("error", e.message);
     } finally {

@@ -742,8 +742,10 @@ filter dropped.
 A game's **ownership is derived from these rows and stored nowhere**:
 `derive_game_ownership` (`app/services/domain/game_copies.py`) returns the
 first of Owned -> Subscription -> Wishlist -> Not Owned that any copy
-carries, and `None` when there are no copies. The rows are written as a
-nested collection by `write_game_copies`, on the `write_book_units` contract:
+carries, and `None` when there are no copies. The rows are written by
+`write_game_copies` - for the entry routes' `copies` and for the caller's own
+`PUT /api/me/copies/{media_id}` alike - on the `write_book_units` contract,
+over the saver's own rows only:
 a row with a `system_id` is updated, one without is inserted, one the payload
 omits is deleted; `copies=None` means "not supplied", `copies=[]` means
 "clear them".
@@ -922,7 +924,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `sound_effect` | JSONB | yes | | Which parts have sound effects: a list over the same vocabulary |
 | `h_presentation` | JSONB | yes | | H 演出形式: a list over H_GAME_H_PRESENTATIONS (靜態 / 動態 / 間接互動 / 直接互動 / null / unknown) |
 | `art_style` | JSONB | yes | | A list over H_GAME_ART_STYLES (2D / 2.5D / 3D / Pixel / Live2D / Live-action-like / Live-action): what the game looks like, independent of `h_presentation` |
-| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Live-action-like / Live-action / null / unknown): what the H scenes look like |
+| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Pixel / Live-action-like / Live-action / null / unknown): what the H scenes look like |
 | `platform` | JSONB | yes | | A list over H_GAME_PLATFORMS (Steam / DLsite / Nintendo / Other). Hand-set, never filled |
 | `igdb_id` / `igdb_link` | Integer / String | yes | | As on `games` |
 | `steam_appid` / `steam_link` | Integer / String | yes | | As on `games`; the SteamDB reference row is derived from the appid |
@@ -995,7 +997,7 @@ read and written through the notes API like any other section.
 | Field | Where it comes from | Tables |
 |---|---|---|
 | `display_name` | `NameFallbackMixin` property, first non-empty name in language order. | all entries and tiers |
-| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Declared on `GameResponse` but **not yet populated by any read path** - the list filter `?ownership=` is an EXISTS over `game_copy` and does not need it. | games, h_game |
+| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Computed on every `GameResponse` and `HGameResponse` from the copies the response carries, which are the viewer's own; the list filter `?ownership=` is an EXISTS over `game_copy` and does not read it. | games, h_game |
 | `copies` | The game's `game_copy` rows, in `position` order, through the ORM relationship; written back through the `copies` payload key (`nested_collections`). | games, h_game |
 | `names_dict` | `{en, cn, roman, jp, alt}` for hierarchy resolution. | anime, anime_movies, series |
 | `cum_ep_fin`, `cum_ep_total` | Pydantic `computed_field` on `AnimeResponse`: `ep_previous + ep_fin` and `ep_previous + ep_total` (None if `ep_total` unknown). | anime |
@@ -2207,7 +2209,10 @@ Constraints: `ck_media_relation_no_self` CHECK `NOT (from_type = to_type AND
 from_id = to_id)`; `uq_media_relation_pair` UNIQUE (`from_type`, `from_id`,
 `relation_type`, `to_type`, `to_id`) - the service normalises direction
 (symmetric kinds sort their endpoints) so this actually catches the
-"same fact from the other side" duplicate; indexes `ix_media_relation_from`,
+"same fact from the other side" duplicate. The wider rule - one relation per
+pair, whatever its kind, and a DLC only between two games - is the router's
+(`app/routers/media_relation.py`), not the table's, so rows stored before it
+are kept; indexes `ix_media_relation_from`,
 `ix_media_relation_to`. `fk_media_relation_from` (`from_id`, `from_type`) and
 `fk_media_relation_to` (`to_id`, `to_type`) each reference
 `media(system_id, media_type)` ON DELETE CASCADE, so deleting an entry deletes
@@ -2229,7 +2234,7 @@ series. Model: `OrderList` (`app/models/order.py`).
 | `list_type` | String | yes | `"Custom"` | `Custom`, `Recommended`, or `Release` (stamped on generated lists) - plain string, not validated as an enum |
 | `is_default` | Boolean | yes | `False` | The list that opens first |
 | `is_most_recommended` | Boolean | yes | `False` | The single one to follow; need not be the default |
-| `auto_source` | String | yes | | NULL for an ordinary list. `release` / `release-anime` mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
+| `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's Release Order (<type>)) mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
 | `sort_index` | Float | yes | | |
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |

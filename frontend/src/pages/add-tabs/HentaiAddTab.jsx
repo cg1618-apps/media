@@ -18,7 +18,9 @@ import EntryNameFields from "../../components/forms/EntryNameFields";
 import MultiSelect from "../../components/forms/MultiSelect";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
+import TagCompare from "../../components/forms/TagCompare";
 import TagReplace from "../../components/forms/TagReplace";
+import useTagSources from "../../hooks/useTagSources";
 import StatusOptions from "../../components/ui/StatusOptions";
 import {
   AIRING_STATUSES,
@@ -63,6 +65,15 @@ function Options({ values, owner, field, value }) {
  * once the entry is saved.
  */
 export function HentaiFormBody({ f, u, sources, ownerId }) {
+  const tags = useTagSources({
+    mediaType: "hentai",
+    franchiseId: f.franchise_id,
+    seriesId: f.series_id,
+    entryId: ownerId,
+    fields: ["h_genre_plot", "h_genre_appearance", "h_genre_relation"],
+    what: "genres",
+    onChange: u,
+  });
   const tagField = (key, placeholder) => (
     <MultiSelect
       options={getSourceValues(sources, HENTAI_SOURCES[key])}
@@ -164,23 +175,20 @@ export function HentaiFormBody({ f, u, sources, ownerId }) {
 
       <SectionHeader icon="fa-tags" title="Genres" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Field markKey="h_genre_plot" label="Genre Plot">{tagField("h_genre_plot", "Select or type genre...")}</Field>
+        <Field markKey="h_genre_plot" label="Genre Plot">
+          {tagField("h_genre_plot", "Select or type genre...")}
+          <TagCompare tags={tags} field="h_genre_plot" value={f.h_genre_plot} />
+        </Field>
         <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField("h_genre_appearance", "Select or type genre...")}
+          <TagCompare tags={tags} field="h_genre_appearance" value={f.h_genre_appearance} />
         </Field>
         <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField("h_genre_relation", "Select or type genre...")}
+          <TagCompare tags={tags} field="h_genre_relation" value={f.h_genre_relation} />
         </Field>
       </div>
-      <TagReplace
-        mediaType="hentai"
-        franchiseId={f.franchise_id}
-        seriesId={f.series_id}
-        entryId={ownerId}
-        fields={["h_genre_plot", "h_genre_appearance", "h_genre_relation"]}
-        what="genres"
-        onChange={u}
-      />
+      <TagReplace tags={tags} />
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

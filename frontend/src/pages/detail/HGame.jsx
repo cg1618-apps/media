@@ -35,6 +35,7 @@ import { usePageTitle } from "../../contexts/PageTitleContext";
 import GameCompletionBlock, {
   H_GAME_COMPLETION_AXES,
 } from "../../components/tracker/GameCompletionBlock";
+import MyCopiesEditor from "../../components/tracker/MyCopiesEditor";
 import MyTrackerCard from "../../components/tracker/MyTrackerCard";
 import {
   Button,
@@ -431,6 +432,13 @@ export default function HGame() {
                 myRating={hGame.my_rating}
                 ratingOptions={MY_RATINGS}
                 canTrack={ownData}
+                copiesEditor={
+                  <MyCopiesEditor
+                    ownerType="h-game"
+                    mediaId={hGame.system_id}
+                    copies={hGame.copies}
+                  />
+                }
                 onStatusChange={(v) => saveOwn({ playing_status: v }, "Status updated")}
                 onRatingChange={(v) => saveOwn({ my_rating: v || null }, "Rating saved")}
                 watchNext={hGame.play_next}

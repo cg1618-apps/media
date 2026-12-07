@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useGlobalMediaSearch } from "../../hooks/useGlobalMediaSearch";
-import { kindsForGroup, TIMELINE } from "../../lib/relationHandles";
+import { kindsForEnds, kindsForGroup, TIMELINE } from "../../lib/relationHandles";
 import FittedName from "../layout/FittedName";
 
 export default function ConnectPopup({
@@ -57,14 +57,20 @@ export default function ConnectPopup({
   // Prequel first: "what came before" is the commonest edit. It only survives
   // the filter in the timeline group, so the middle group simply falls through
   // to its own first kind.
+  // DLC only joins two games, so it goes once either end is not one.
   const ordered = useMemo(() => {
-    const allowed = kindsForGroup(kinds, group);
+    const allowed = kindsForEnds(kindsForGroup(kinds, group), [
+      source?.media_type,
+      far?.media_type,
+    ]);
     const rest = allowed.filter((k) => k.key !== "prequel");
     const prequel = allowed.filter((k) => k.key === "prequel");
     return [...prequel, ...rest];
-  }, [kinds, group]);
+  }, [kinds, group, source?.media_type, far?.media_type]);
 
-  const kind = chosenKind ?? ordered[0]?.key ?? "";
+  const kind = ordered.some((k) => k.key === chosenKind)
+    ? chosenKind
+    : ordered[0]?.key ?? "";
   const subject = swapped ? far : source;
   const object = swapped ? source : far;
   const label = ordered.find((k) => k.key === kind)?.label || kind;

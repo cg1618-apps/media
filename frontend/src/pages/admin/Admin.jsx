@@ -1248,6 +1248,116 @@ function CompaniesWithoutIgdbModal({ result, onClose }) {
   );
 }
 
+// The relation checks. Read only, nothing is changed; each row links to both
+// media entries. The server leaves out a row naming a media entry the session
+// cannot see; rows are filtered by type here too.
+function SequelsNotLinkedModal({ result, onClose }) {
+  const auth = useAuth();
+  const rows = visibleByType(auth, result.rows, (r) => r.media_type);
+  return (
+    <ListCheckModal title="Sequels Not Linked" onClose={onClose}>
+      {rows.length === 0 ? (
+        <AllClear message="Every neighbouring season pair is related." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(rows.length, "neighbouring season pair", "neighbouring season pairs")}{" "}
+            with no relation
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-2">
+            {rows.map((row) => (
+              <div
+                key={`${row.earlier.system_id}-${row.later.system_id}`}
+                className="text-xs text-text-muted min-w-0"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    to={entityPath("franchise", {
+                      public_id: row.franchise.public_id,
+                      display_name: row.franchise.name,
+                    })}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate font-bold hover:text-brand hover:underline"
+                  >
+                    {row.franchise.name}
+                  </Link>
+                  <span className="text-text-faint font-mono shrink-0">
+                    {ownerTypeLabel(row.media_type)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <GameEntryLink row={row.earlier} />
+                  <i className="fas fa-arrow-right text-text-faint shrink-0"></i>
+                  <GameEntryLink row={row.later} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
+function RelationLine({ relation }) {
+  return (
+    <div className="flex items-center gap-1.5 min-w-0">
+      <GameEntryLink row={relation.from} />
+      <span className="text-text-faint shrink-0">is the {relation.label} of</span>
+      <GameEntryLink row={relation.to} />
+    </div>
+  );
+}
+
+function RelationPairRulesModal({ result, onClose }) {
+  const auth = useAuth();
+  const seen = (entry) => canSeeGatedType(auth, entry.media_type);
+  const pairs = result.pairs.filter((p) => seen(p.a) && seen(p.b));
+  const dlc = result.dlc.filter((r) => seen(r.from) && seen(r.to));
+  return (
+    <ListCheckModal title="Relations Breaking the Pair Rules" onClose={onClose}>
+      {pairs.length === 0 && dlc.length === 0 ? (
+        <AllClear message="Every pair holds one relation, and every DLC joins two games." />
+      ) : (
+        <>
+          {pairs.length > 0 && (
+            <div className="bg-surface-2 border border-border rounded-xl p-4">
+              <p className="text-sm font-bold text-text mb-2">
+                {counted(pairs.length, "pair", "pairs")} related more than once
+              </p>
+              <div className="max-h-80 overflow-y-auto space-y-2">
+                {pairs.map((pair) => (
+                  <div
+                    key={`${pair.a.system_id}-${pair.b.system_id}`}
+                    className="text-xs text-text-muted min-w-0 space-y-0.5"
+                  >
+                    {pair.relations.map((relation) => (
+                      <RelationLine key={relation.system_id} relation={relation} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {dlc.length > 0 && (
+            <div className="bg-surface-2 border border-border rounded-xl p-4">
+              <p className="text-sm font-bold text-text mb-2">
+                {counted(dlc.length, "DLC", "DLCs")} with a media entry that is not a game
+              </p>
+              <div className="max-h-80 overflow-y-auto space-y-1.5 text-xs text-text-muted">
+                {dlc.map((relation) => (
+                  <RelationLine key={relation.system_id} relation={relation} />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </ListCheckModal>
+  );
+}
+
 // The Remarks and Duplicates checks, opened in place. The views are the
 // review queue's own (components/review), so the two screens cannot drift.
 function ReviewModal({ title, summary, onClose, children }) {
@@ -1381,6 +1491,8 @@ export default function Admin() {
   const [progressAboveResult, setProgressAboveResult] = useState(null);
   const [bookTotalsResult, setBookTotalsResult] = useState(null);
   const [unlinkedCompaniesResult, setUnlinkedCompaniesResult] = useState(null);
+  const [sequelsUnlinkedResult, setSequelsUnlinkedResult] = useState(null);
+  const [pairRulesResult, setPairRulesResult] = useState(null);
   const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
   const [orphanSeasonalRemoving, setOrphanSeasonalRemoving] = useState(false);
   const [completenessOpen, setCompletenessOpen] = useState(false);
@@ -1821,6 +1933,18 @@ export default function Admin() {
         <BookTotalsModal
           result={bookTotalsResult}
           onClose={() => setBookTotalsResult(null)}
+        />
+      )}
+      {sequelsUnlinkedResult && (
+        <SequelsNotLinkedModal
+          result={sequelsUnlinkedResult}
+          onClose={() => setSequelsUnlinkedResult(null)}
+        />
+      )}
+      {pairRulesResult && (
+        <RelationPairRulesModal
+          result={pairRulesResult}
+          onClose={() => setPairRulesResult(null)}
         />
       )}
       {orphanSeasonalResult && (
@@ -2334,6 +2458,42 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Companies on Games Without an IGDB Link"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "sequelsunlinked",
+                endpoints.dataControl.checkSequelsNotLinked(),
+                setSequelsUnlinkedResult,
+              )
+            }
+            disabled={!!calcLoading.sequelsunlinked}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-link-slash text-lg"></i>
+            {calcLoading.sequelsunlinked ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Sequels Not Linked"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "pairrules",
+                endpoints.dataControl.checkRelationPairRules(),
+                setPairRulesResult,
+              )
+            }
+            disabled={!!calcLoading.pairrules}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-diagram-project text-lg"></i>
+            {calcLoading.pairrules ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Relations Breaking the Pair Rules"
             )}
           </button>
           <button

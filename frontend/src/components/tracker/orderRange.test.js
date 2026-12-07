@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { supportsEpisodeRange } from "./OrderGuide";
+import { rangeProblem, supportsEpisodeRange } from "./OrderGuide";
 
 describe("supportsEpisodeRange", () => {
   it("allows a range for the episodic types", () => {
@@ -30,5 +30,38 @@ describe("supportsEpisodeRange", () => {
     expect(supportsEpisodeRange(null)).toBe(true);
     expect(supportsEpisodeRange(undefined)).toBe(true);
     expect(supportsEpisodeRange("audio-drama")).toBe(true);
+  });
+});
+
+describe("rangeProblem", () => {
+  it("passes a blank range and one inside the total", () => {
+    expect(rangeProblem("anime", "", "", 12)).toBeNull();
+    expect(rangeProblem("anime", 1, 12, 12)).toBeNull();
+  });
+
+  it("refuses an end before the start", () => {
+    expect(rangeProblem("anime", 5, 3, 12)).toBe(
+      "A step's range cannot end before it starts."
+    );
+  });
+
+  it("refuses a start or end past the known total, in the type's unit", () => {
+    expect(rangeProblem("anime", 1, 13, 12)).toBe(
+      "A step's range cannot go past the media entry's last episode (12)."
+    );
+    expect(rangeProblem("anime", 13, "", 12)).not.toBeNull();
+    expect(rangeProblem("comic", 1, 7, 6)).toBe(
+      "A step's range cannot go past the media entry's last issue (6)."
+    );
+  });
+
+  it("sets no limit when the total is unknown", () => {
+    expect(rangeProblem("anime", 1, 500, null)).toBeNull();
+  });
+
+  it("refuses any range on a whole-only type", () => {
+    expect(rangeProblem("manga", 1, "", null)).toBe(
+      "A step of this media type covers the whole media entry and takes no range."
+    );
   });
 });

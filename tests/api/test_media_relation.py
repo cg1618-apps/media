@@ -231,50 +231,166 @@ def test_a_related_chain_does_not_expand_on_the_entry_page(
     assert rows[0]["label"] == "Related"
 
 
+@pytest.fixture
+def two_games(db_session, sample_franchise):
+    made = []
+    for name in ("Base Game", "Expansion"):
+        g = models.Game(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_franchise.system_id,
+            game_name_en=name,
+        )
+        db_session.add(g)
+        made.append(g)
+    db_session.flush()
+    return made
+
+
+def _post(client, left_type, left, kind, right_type, right):
+    return client.post(
+        "/api/media-relation/",
+        json={
+            "from_type": left_type, "from_id": str(left.system_id),
+            "kind": kind,
+            "to_type": right_type, "to_id": str(right.system_id),
+        },
+    )
+
+
 def test_a_dlc_reads_as_base_game_from_the_other_side(
-    owner_client, client, sample_anime, second_anime
+    owner_client, client, two_games
 ):
     # Directional: the row stores the DLC as `from`, and the base game's page
     # reads the same row back through the inverse label.
-    res = owner_client.post(
-        "/api/media-relation/",
-        json={
-            "from_type": "anime", "from_id": str(second_anime.system_id),
-            "kind": "dlc",
-            "to_type": "anime", "to_id": str(sample_anime.system_id),
-        },
-    )
+    base_game, expansion = two_games
+    res = _post(owner_client, "game", expansion, "dlc", "game", base_game)
     assert res.status_code == 201, res.text
     assert res.json()["relation_type"] == "dlc"
 
     base = client.get(
         "/api/media-relation/for-entry",
-        params={"media_type": "anime", "entry_id": str(sample_anime.system_id)},
+        params={"media_type": "game", "entry_id": str(base_game.system_id)},
     ).json()
     dlc = client.get(
         "/api/media-relation/for-entry",
-        params={"media_type": "anime", "entry_id": str(second_anime.system_id)},
+        params={"media_type": "game", "entry_id": str(expansion.system_id)},
     ).json()
     assert [r["label"] for r in base] == ["DLC"]
     assert [r["label"] for r in dlc] == ["Base Game"]
 
 
-def test_corresponding_and_alternative_are_separate_rows_on_one_pair(
+def test_a_dlc_may_join_a_game_and_an_h_game(
+    owner_client, db_session, sample_franchise, two_games
+):
+    h_game = models.HGame(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        h_game_name_en="Adult Expansion",
+    )
+    db_session.add(h_game)
+    db_session.flush()
+    res = _post(owner_client, "h-game", h_game, "dlc", "game", two_games[0])
+    assert res.status_code == 201, res.text
+
+
+def test_a_dlc_with_a_media_entry_that_is_not_a_game_is_refused(
+    owner_client, db_session, sample_anime, two_games
+):
+    # Either end: the anime as the DLC, and as the base game.
+    for left_type, left, right_type, right in (
+        ("anime", sample_anime, "game", two_games[0]),
+        ("game", two_games[0], "anime", sample_anime),
+    ):
+        res = _post(owner_client, left_type, left, "dlc", right_type, right)
+        assert res.status_code == 422, res.text
+        assert "game" in res.json()["detail"].lower()
+    assert db_session.query(models.MediaRelation).count() == 0
+    # The mirror: the same pair takes any other kind.
+    res = _post(owner_client, "anime", sample_anime, "adaptation", "game", two_games[0])
+    assert res.status_code == 201, res.text
+
+
+def test_patching_a_relation_into_a_dlc_off_games_is_refused(
+    owner_client, db_session, sample_anime, second_anime, two_games
+):
+    created = _post(
+        owner_client, "anime", second_anime, "sequel", "anime", sample_anime
+    ).json()
+    res = owner_client.patch(
+        f"/api/media-relation/{created['system_id']}", json={"kind": "dlc"}
+    )
+    assert res.status_code == 422
+    db_session.expire_all()
+    assert db_session.query(models.MediaRelation).one().relation_type == "sequel"
+
+    # The mirror: between two games the same edit is taken.
+    games = _post(owner_client, "game", two_games[1], "related", "game", two_games[0]).json()
+    res = owner_client.patch(
+        f"/api/media-relation/{games['system_id']}", json={"kind": "dlc"}
+    )
+    assert res.status_code == 200, res.text
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_second_relation_on_a_related_pair_is_refused(
+    owner_client, db_session, sample_anime, second_anime, reverse
+):
+    # One relation per pair, whatever the kinds and whichever way round.
+    first = _post(owner_client, "anime", sample_anime, "alternative", "anime", second_anime)
+    assert first.status_code == 201, first.text
+
+    left, right = (second_anime, sample_anime) if reverse else (sample_anime, second_anime)
+    res = _post(owner_client, "anime", left, "sequel", "anime", right)
+    assert res.status_code == 409
+    assert "already related (Alternative)" in res.json()["detail"]
+    assert db_session.query(models.MediaRelation).count() == 1
+
+
+def test_a_pair_only_a_chain_implies_takes_a_relation(
+    owner_client, db_session, sample_franchise, sample_anime, second_anime
+):
+    # A-alt-B and B-alt-C imply A-alt-C, but no row joins A and C, so the
+    # pair is free. The mirror, A-B, is refused.
+    third = models.Anime(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        anime_name_en="Third Work",
+    )
+    db_session.add(third)
+    db_session.flush()
+    for left, right in ((sample_anime, second_anime), (second_anime, third)):
+        assert _post(owner_client, "anime", left, "alternative", "anime", right).status_code == 201
+
+    assert _post(owner_client, "anime", third, "sequel", "anime", sample_anime).status_code == 201
+    assert _post(owner_client, "anime", second_anime, "sequel", "anime", sample_anime).status_code == 409
+
+
+def test_a_pair_stored_twice_stays_editable(
     owner_client, db_session, sample_anime, second_anime
 ):
-    # The unique index is over the pair AND the kind, so the two neighbouring
-    # equivalence kinds do not shadow each other: a pair may be marked both.
+    # Rows stored before the rule, or restored by a Pull: both are kept, and
+    # either can still be re-kinded, swapped or remarked.
+    rows = []
     for kind in ("alternative", "corresponding"):
-        res = owner_client.post(
-            "/api/media-relation/",
-            json={
-                "from_type": "anime", "from_id": str(sample_anime.system_id),
-                "kind": kind,
-                "to_type": "anime", "to_id": str(second_anime.system_id),
-            },
+        row = models.MediaRelation(
+            system_id=uuid.uuid4(),
+            from_type="anime", from_id=sample_anime.system_id,
+            relation_type=kind,
+            to_type="anime", to_id=second_anime.system_id,
         )
-        assert res.status_code == 201, res.text
+        db_session.add(row)
+        rows.append(row)
+    db_session.flush()
 
+    res = owner_client.patch(
+        f"/api/media-relation/{rows[1].system_id}", json={"kind": "sequel"}
+    )
+    assert res.status_code == 200, res.text
+    res = owner_client.patch(
+        f"/api/media-relation/{rows[1].system_id}", json={"remark": "kept"}
+    )
+    assert res.status_code == 200, res.text
+    db_session.expire_all()
     assert db_session.query(models.MediaRelation).count() == 2
 
 
@@ -565,14 +681,17 @@ def test_swapping_into_an_existing_relation_is_refused(
             "to_type": "anime", "to_id": str(sample_anime.system_id),
         },
     ).json()
-    other = owner_client.post(
-        "/api/media-relation/",
-        json={
-            "from_type": "anime", "from_id": str(sample_anime.system_id),
-            "kind": "adaptation",
-            "to_type": "manga", "to_id": str(sample_manga_entry.system_id),
-        },
-    ).json()
+    # The second row of the pair is one stored before the one-relation rule:
+    # create would refuse it now.
+    other_row = models.MediaRelation(
+        system_id=uuid.uuid4(),
+        from_type="anime", from_id=sample_anime.system_id,
+        relation_type="adaptation",
+        to_type="manga", to_id=sample_manga_entry.system_id,
+    )
+    db_session.add(other_row)
+    db_session.flush()
+    other = {"system_id": str(other_row.system_id)}
 
     res = owner_client.patch(
         f"/api/media-relation/{other['system_id']}",

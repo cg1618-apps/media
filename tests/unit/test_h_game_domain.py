@@ -48,6 +48,7 @@ def test_the_vocabularies():
         "Live2D",
         "2.5D",
         "3D模型",
+        "Pixel",
         "Live-action-like",
         "Live-action",
         "null",

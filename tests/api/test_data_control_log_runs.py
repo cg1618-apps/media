@@ -253,6 +253,8 @@ CALCULATE_STEPS = [
     "Values Not on Their List",
     "Book Totals and Unit Rows",
     "Companies on Games Without an IGDB Link",
+    "Sequels Not Linked",
+    "Relations Breaking the Pair Rules",
 ]
 
 

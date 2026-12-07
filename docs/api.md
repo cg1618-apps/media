@@ -90,6 +90,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [System — `/api/system`](#system--apisystem)
 - [Order — Sections](#order--sections)
 - [My List — `/api/me`](#my-list--apime)
+- [My Copies — `/api/me`](#my-copies--apime)
 - [My Ratings — `/api/me`](#my-ratings--apime)
 - [My Highlight Group Order — `/api/me`](#my-highlight-group-order--apime)
 - [Account — `/api/account`](#account--apiaccount)
@@ -492,6 +493,11 @@ hold several copies of a game on one storefront and format, and two accounts
 each hold their own. Beside the purchase, a copy carries `sell_price` / `sell_currency`
 and `hours_played` (decimal hours); both are stored as sent and nothing
 reads them back into the game's own `hours_played` or the spend checks.
+The `copies` of these entry routes are the editor's own, written from the
+Add / Modify form; every holder of `self.list` writes its own through
+[`PUT /api/me/copies/{media_id}`](#my-copies--apime), on the same contract,
+from the detail page's My tracker card. A caller without `self.list` has its
+`copies` skipped and the rest of the save goes through.
 
 **The `copies` array carries only the acting user's rows**, on the read side
 of both the list and the detail route (`attach_own_copies`). A copy is a
@@ -510,9 +516,9 @@ there is no `games.ownership`, so the filter is an `EXISTS` over `game_copy`
 for a row whose `ownership` equals the value passed. A game with a Wishlist
 copy on one store and an Owned copy on another therefore matches **both**
 `?ownership=Owned` and `?ownership=Wishlist`. The `ownership` field on
-`GameResponse` (the single word `derive_game_ownership` computes, precedence
-Owned → Subscription → Wishlist → Not Owned) is declared but **not
-populated by any read path yet**, so it comes back `null`.
+`GameResponse` is the single word `derive_game_ownership` computes from the
+copies the response carries - the caller's own - with precedence Owned →
+Subscription → Wishlist → Not Owned, and `null` when none of them holds one.
 
 `steam_appid` / `steam_link` are normally adopted from IGDB by the fill, and
 Steam's autofill keys off `steam_appid` - see
@@ -729,15 +735,15 @@ per-entry `watch_order` Float column, which has been dropped.
 | `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. 404 when its owning group is hidden from the viewer, as for a missing order. |
 | `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
-| `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `anime_only=true` for the anime variant). Idempotent per kind. 400 below 2 entries in scope, or for a collection that opts out. |
-| `POST`   | `/lists/release/backfill`     | Admin  | Give every franchise, series and collection its built-in orders, skipping owners that already have them, those below 2 entries, and opted-out collections. Safe to re-run; returns `created`, `skipped_too_small` and `skipped_opted_out`. |
+| `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `media_type=<type key>` for that type's Release Order (<type>), omitted for Release Order). Idempotent per kind. 400 below 2 media entries in scope; for a collection that opts out, or a franchise or series under one; for an unknown `media_type`, one on a collection, or one on an owner holding media entries of fewer than 2 media types. |
+| `POST`   | `/lists/release/backfill`     | Admin  | Bring every owner's built-in orders in line: create each missing one an owner qualifies for, and remove a per-type order its owner no longer qualifies for, any per-type order on a collection, and every built-in on an opted-out collection, its franchises and their series (their follows and skips with them). Hand-built orders are untouched. Safe to re-run; returns `created`, `removed`, `skipped_too_small` and `skipped_opted_out` (owners, not orders). |
 | `PUT`    | `/lists/{system_id}`          | Admin  | Full update. Body: `OrderListUpdate`. 400 if it names a different owner - an order's owner is fixed at creation.                              |
 | `PATCH`  | `/lists/{system_id}`          | Admin  | Partial update (inline edits). Body: raw JSON dict. 400 if it names a different owner.                                                             |
 | `DELETE` | `/lists/{system_id}`          | Admin  | Delete an order. Items cascade; the media entries are untouched. Not recorded in Data History.                                    |
 | `POST`   | `/lists/{system_id}/duplicate` | Admin | Copy an order and its steps into a new, editable list named `"<name> (Copy)"`. Keeps the owner, type, note and `sort_index`; clears `is_default` and `is_most_recommended`; always sets `auto_source` to null. A built-in source has its generated steps written out as real rows. 404 on an unknown id. |
-| `POST`   | `/lists/{system_id}/items`    | Admin  | Add a step. Appends unless `position` is given. Body: `OrderItemCreate`. 400 on an unknown media type or a nonexistent entry; 422 on a negative `ep_start`, `ep_end` or `position` ("Start episode cannot be below 0."). |
-| `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`. 422 on a negative range or position, as `POST`.                                                |
-| `PATCH`  | `/items/{item_id}`            | Admin  | Partial update (episode range, optional flag, note). Body: raw JSON dict. 422 on a negative range or position, as `POST`.                                                                          |
+| `POST`   | `/lists/{system_id}/items`    | Admin  | Add a step. Appends unless `position` is given. Body: `OrderItemCreate`. 400 on an unknown media type or a nonexistent entry; 422 on a negative `ep_start`, `ep_end` or `position` ("Start episode cannot be below 0."), and on a refused range: any range on a whole-only type, an end before the start, or a start or end past the media entry's known total (`ep_total`, or `issue_total` for a comic; none when unknown). |
+| `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`. 422 on a negative range or position, or a refused range, as `POST` - checked on the step as it will be saved, when the body touches the range or the media entry.                                                |
+| `PATCH`  | `/items/{item_id}`            | Admin  | Partial update (episode range, optional flag, note). Body: raw JSON dict. 422 on a negative range or position, or a refused range, as `PUT`.                                                                          |
 | `DELETE` | `/items/{item_id}`            | Admin  | Remove one step.                                                                                                                                   |
 | `GET`    | `/follows`                    | `self.list` | The caller's followed orders, each a `OrderFollowSummary`: `list`, `owner` (`tier`, `system_id`, `public_id`, `display_name`), `importance` (the follow's rung), `skipped` (the step ids it skips), `done`, `total`, `now` (every active step), `up_next` (the first pending, unskipped step at or above the follow's importance, or null) and `up_next_released` (only when `up_next` is unreleased: the first such step after it that is out, or null when there is none). |
 | `GET`    | `/follows/entry/{entry_id}`   | `self.list` | The followed orders that step through one entry (`media.system_id`), each a `OrderEntryFollow`: `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming the entry, with `step`, `next` (the direct next from that step), `coming_up` (the next Recommended and/or Essential steps after it) and `next_released` (only when `next` is unreleased: the first candidate after it that is out, or null when there is none). `[]` when none does. |
@@ -764,7 +770,7 @@ the wrong step. The editor sends it on every move, so moving a part — steps
 and all, or empty — is one request. Omitting it leaves every part where it
 is.
 
-**Built-in orders.** A list with `auto_source = "release"` has no
+**Built-in orders.** A list with an `auto_source` (`release` or `release-<type key>`) has no
 `order_item` rows: `GET /lists/{id}` computes its steps from the entries'
 release dates each time, so entries added later appear on their own. Every item
 endpoint (add, update, delete, reorder) returns 400 for such a list, while the
@@ -781,15 +787,20 @@ year is 1 January, a month and year the 1st of that month, so a year-only manga
 ties with a 1 January release rather than sorting just ahead of it, and the two
 are separated by name. Entries with no parseable date at all sink to the bottom.
 
-There are two built-in kinds: `release` (cross-type) and `release-anime`
-(anime only). Both are available to a franchise or a series; a collection gets
-the cross-type one only. A series-owned order cannot contain anime movies —
-`anime_movies` has no `series_id` column.
+The built-in kinds are `release` (Release Order, every type) and one per
+media type, `release-<type key>` (Release Order (<type label>), that type's
+media entries only: `release-anime`, `release-tv-show`, ...). A per-type
+order exists for a franchise or series only when the owner holds media
+entries of 2+ media types and 2+ media entries of its type; a collection gets
+Release Order only. A series-owned order cannot contain anime movies —
+`anime_movies` has no `series_id` column. A per-type order is hidden as its
+media type is: `GET /lists` leaves it out and its detail is 404 for a viewer
+whose role lacks the type or whose mode hides the gated type.
 
-A built-in order is refused when the scope holds fewer than **2** entries — a
-franchise that is a single movie, TV series or book has nothing to order —
-and when the franchise belongs to a collection with `no_built_in_orders` set
-(迪士尼, whose members are unrelated standalone works).
+A built-in order is refused when the scope holds fewer than **2** media
+entries — a franchise that is a single movie, TV series or book has nothing
+to order — and for a collection with `no_built_in_orders` set (迪士尼, whose
+members are unrelated standalone works), its franchises and their series.
 
 **Following.** The four follow routes are gated on `self.list` (401 otherwise,
 an admin account included) and read or write only the caller's own
@@ -844,8 +855,8 @@ admin-only, matching orders. Replaces the per-entry `prequel_id` /
 | `GET`    | `/for-entry?media_type=&entry_id=`       | Public | Every relation touching one entry, from **both** endpoints, each resolved to the far entry's display data and labelled for the side being viewed. |
 | `GET`    | `/?franchise_id=`, `?collection_id=` or `?series_id=` | Public | Every relation with at least one endpoint among a scope's entries (a series scope: the entries whose own `series_id` is that series). Backs the admin page's count badges in one request. Exactly one scope param, else 400. 404 when the scope is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `GET`    | `/graph?franchise_id=`, `?collection_id=` or `?series_id=` | Public | Everything the `/relations` canvas draws for one scope, in one request: `{nodes, edges}`. Exactly one scope param, else 400. A series scope resolves against `series_id` directly (an anime movie has no `series_id`, so it can only appear as a ghost). **Viewer-filtered**: nodes and edges touching an entry the viewer may not see are dropped. A hidden scope, at any tier, is 404. |
-| `POST`   | `/`                                      | Admin  | Create. Body is the relation as typed; direction is normalized before writing.                                             |
-| `PATCH`  | `/{system_id}`                           | Admin  | Edit `kind`, `swap` and/or `remark`. Changing the kind re-normalizes, so Sequel → Prequel flips the stored endpoints; `swap: true` trades the endpoints over keeping the kind, which is the only way to turn an Adaptation or a Spin-off around. Swapping a symmetric kind is a no-op, and one that would duplicate an existing row is a 409. |
+| `POST`   | `/`                                      | Admin  | Create. Body is the relation as typed; direction is normalized before writing. A pair already related, under any kind and either way round, is refused: one relation per pair. A DLC needs a Game or an H-Game at both ends. |
+| `PATCH`  | `/{system_id}`                           | Admin  | Edit `kind`, `swap` and/or `remark`. Changing the kind re-normalizes, so Sequel → Prequel flips the stored endpoints; `swap: true` trades the endpoints over keeping the kind, which is the only way to turn an Adaptation or a Spin-off around. Swapping a symmetric kind is a no-op, and one that would duplicate an existing row is a 409. A change to `dlc` off games is a 422. A pair stored with several rows before the one-relation rule stays editable. |
 | `DELETE` | `/{system_id}`                           | Admin  | Delete. Not recorded in Data History. The two entries are untouched.                                  |
 | `DELETE` | `/scope?franchise_id=`, `?collection_id=` or `?series_id=` | Admin  | Reset: every relation the `/graph` endpoint would draw for that scope, deleted in one transaction. Returns `{status, deleted, message}`. Rows with only one endpoint in scope (the canvas's ghost links) go too. Not recorded in Data History, and the page offers no undo for it. Exactly one scope param, else 400. Declared above `/{system_id}` so the path is not read as a relation id. |
 
@@ -869,7 +880,12 @@ admin-only, matching orders. Replaces the per-entry `prequel_id` /
 - `400` — unknown `kind`, unknown media type, or an endpoint that does not exist.
 - `409` — self-relation, or a duplicate. The duplicate message names the
   existing row's id and notes it may have been entered from the other side.
-  Both mirror table constraints so neither surfaces as a 500.
+  Both mirror table constraints so neither surfaces as a 500. Also, on
+  create, a pair already related under another kind: "These two media
+  entries are already related (Sequel). A pair holds one relation: change
+  its kind instead." Only stored rows count, not a pair a chain implies.
+- `422` — a DLC with a media entry that is not a Game or an H-Game at
+  either end, on create or on a PATCH to `dlc`; or a malformed body.
 
 **Reading direction.** A row reads `from` → `to` ("`from` is the *label* of
 `to`"). `/for-entry` labels the entry at the **far** end, so viewing `from`
@@ -2794,7 +2810,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 
 | Method   | Path                                 | Description                                                                                 |
 | -------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `POST`   | `/calculate/all`                     | Run full Calculate All pipeline (post-processing, derive, sync, cover check, and the Progress Above Total, Values Not on Their List, Book Totals and Unit Rows, and Companies on Games Without an IGDB Link checks as report-only steps 7 to 10). Returns `{status, message, owner_missing, progress_above_total, values_not_on_list, book_totals_over, companies_without_igdb_link, entries_without_franchise, series_without_franchise, franchises_without_type, empty_franchises, empty_series}`. `progress_above_total`, `values_not_on_list`, `book_totals_over` and `companies_without_igdb_link` are the four checks' counts, scoped to the caller as their routes are; each one not 0 adds a line to `message` - `N list rows above their total - see Progress Above Total.`, `N books whose unit rows pass their totals - see Book Totals and Unit Rows.`, `N values not on their list - see Values Not on Their List.`, `N companies on IGDB-linked games without an IGDB link - see Companies on Games Without an IGDB Link.` The five counts are the structure checks' below, counted after the steps and scoped to the caller the way the checks are (a gated record the caller cannot see is not counted), so the two agree; each one not 0 adds a line to `message` naming the check to open - `N media entries and M series without a franchise - see Media Entries and Series Without a Franchise.`, `N franchises without a type - see Franchises Without a Type.`, `N franchises and M series with no media entry - see Empty Franchises and Series.` The counts are a report, not a step: they log no row of their own. See [data-actions.md](data-actions.md). |
+| `POST`   | `/calculate/all`                     | Run full Calculate All pipeline (post-processing, derive, sync, cover check, and the Progress Above Total, Values Not on Their List, Book Totals and Unit Rows, Companies on Games Without an IGDB Link, Sequels Not Linked and Relations Breaking the Pair Rules checks as report-only steps 7 to 12). Returns `{status, message, owner_missing, progress_above_total, values_not_on_list, book_totals_over, companies_without_igdb_link, sequels_not_linked, relations_breaking_pair_rules, entries_without_franchise, series_without_franchise, franchises_without_type, empty_franchises, empty_series}`. `progress_above_total`, `values_not_on_list`, `book_totals_over`, `companies_without_igdb_link`, `sequels_not_linked` and `relations_breaking_pair_rules` are the six checks' counts, scoped to the caller as their routes are; each one not 0 adds a line to `message` - `N list rows above their total - see Progress Above Total.`, `N books whose unit rows pass their totals - see Book Totals and Unit Rows.`, `N values not on their list - see Values Not on Their List.`, `N companies on IGDB-linked games without an IGDB link - see Companies on Games Without an IGDB Link.`, `N neighbouring season pairs with no relation - see Sequels Not Linked.`, `N relations breaking the pair rules - see Relations Breaking the Pair Rules.` The five counts are the structure checks' below, counted after the steps and scoped to the caller the way the checks are (a gated record the caller cannot see is not counted), so the two agree; each one not 0 adds a line to `message` naming the check to open - `N media entries and M series without a franchise - see Media Entries and Series Without a Franchise.`, `N franchises without a type - see Franchises Without a Type.`, `N franchises and M series with no media entry - see Empty Franchises and Series.` The counts are a report, not a step: they log no row of their own. See [data-actions.md](data-actions.md). |
 | `POST`   | `/calculate/sync-cast`               | Run Calculate All's cast sync on its own: fill-only, between cast rows and the characters and identities they cast - role, photo and seiyuu both ways, a remark only from cast row to original - the first row of an original's Remark list, when that list is empty. Returns `{status, message, counts}`. |
 | `POST`   | `/calculate/sync-display-names`      | Run Calculate All's CN display-name step on its own: every character and identity with a null `display_name_field` and a filled `name_cn` is set to `cn`. Returns `{status, message, counts}`, `counts` keyed `character`, `identity`. |
 | `GET`    | `/calculate/check-cover-image`       | Report on missing and orphaned cover images. Optional query param `entry_type`.             |
@@ -2815,6 +2831,8 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `GET`    | `/check/progress-above-total`        | Every list row, of every account, above the total it displays, by the rule an edit is refused by ([business-rules.md](business-rules.md#progress-above-its-total-is-refused)): `{count, rows: [{username, system_id, public_id, media_type, name, field, label, value, total, total_label, message}]}`, one row per value above its total, sorted by account, media type and name. A gated type the caller's mode cannot see is left out and not counted. Needs `manage.pipelines`. Read-only, logs nothing, changes nothing. `find_progress_above_total` in `app/services/domain/count_checks.py`. |
 | `GET`    | `/check/book-totals`                 | Every book with more arc rows than its `arc_total`, or whose arc rows' `ch_count`s add up to more than its `ch_total` - each only when that total is set; fewer rows than the total is not listed: `{count, books: [{system_id, public_id, name, arc_rows, arc_total, arcs_over, ch_sum, ch_total, chapters_over}]}`, by name. Needs `manage.pipelines`. Read-only, logs nothing, changes nothing. `find_book_totals_over` in `app/services/domain/count_checks.py`. |
 | `GET`    | `/check/companies-without-igdb-link` | Every studio and publisher credited on a Game or H-Game that has an `igdb_id`, where the company has none: `{count, companies: [{kind, system_id, public_id, name, entries: [{system_id, public_id, media_type, name}]}]}`, `kind` `studio` or `publisher`, studios first, then by name. Needs `manage.pipelines`. Read-only, logs nothing, changes nothing; a media entry of a gated type the caller cannot see is left out. `find_companies_without_igdb_link` in `app/services/domain/company_checks.py`. |
+| `GET`    | `/check/sequels-not-linked`          | In the franchises Seed Sequel Relations skips because a relation names one of their media entries, every neighbouring pair its rule finds with no relation of any kind between the two: `{count, rows: [{franchise: {system_id, public_id, name}, media_type, earlier, later}]}`, each media entry `{media_type, system_id, public_id, name}`. Needs `manage.pipelines`. Read-only, logs nothing, changes nothing; a pair naming a media entry the caller cannot see is left out. `find_sequels_not_linked` in `app/services/domain/relation_checks.py`. |
+| `GET`    | `/check/relation-pair-rules`         | Every stored relation in a pair related more than once, and every DLC with a media entry that is not a Game or an H-Game: `{count, pairs: [{a, b, relations}], dlc: [relation]}`, a relation `{system_id, relation_type, label, from, to}`; `count` is the distinct relations listed. Needs `manage.pipelines`. Read-only, logs nothing, changes nothing; a row naming a media entry the caller cannot see is left out. `find_relations_breaking_pair_rules` in `app/services/domain/relation_checks.py`. |
 | `GET`    | `/check/short-of-tier?tier=`         | Every media entry, of all twelve types, whose data completeness tier is below `tier` (`Complete`, `Temporarily complete`, `Sufficient` or `Minimum`; any other is **422**). Needs `manage.pipelines`. `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label}], marks}]}`, sorted by media type then name, `tier` the media entry's own and `missing` the fields it still needs for the asked tier. A tier ranks by the tier shown, so a media entry showing Temporarily complete is not short of Sufficient, and `Temporarily complete` lists only on-going Manga, Book and Comic. A gated type is left out, and not counted, for a caller whose access mode cannot see it (`unseeable_gated_types`). Read-only, logs nothing. `find_entries_short_of` in `app/services/domain/completeness.py`. |
 | `GET`    | `/check/duplicates`                  | Every duplicate group, one key per check: `franchise`, `series`, `collection`, `character`, the twelve media types (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `h_game`, `hentai`), `system_options`, `entities`. Each group is a list of rows carrying `system_id` and the columns its key was built from (an `entities` group is one `{kind, key, ids, names}`). A gated type the caller's access mode cannot see is left out: its key is absent. Read-only, logs nothing. `find_all_duplicates` in `app/services/domain/duplicates.py`; the rules are [business-rules.md](business-rules.md), section 9. |
 | `GET`    | `/check/alone-groups`                | Every franchise and series holding exactly one media entry (any of the twelve types), less those whose lone entry was marked reviewed: `{franchise: [...], series: [...]}`, each `{system_id, public_id, display_name, entry: {system_id, media_type, public_id, display_name}}`. |
@@ -2945,6 +2963,26 @@ which keys a type owns.
 Neither route takes a user id, so there is no shape of request that writes
 somebody else's list. Catalogue writes are unaffected and stay behind
 `Depends(require_manage_catalog)` on the per-type entry endpoints.
+
+---
+
+## My Copies — `/api/me`
+
+The caller's own copies of one game or h-game (`app/routers/me_copies.py`).
+Gated at **router level** on `self.list`, as My List is: an anonymous
+visitor, a viewer without the permission and the admin all get **401**.
+`media_id` is the game's or h-game's `system_id`; a media entry of any other
+type, an unknown id and a media entry the caller cannot see are the same
+**404** `"Entry not found"`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/me/copies/{media_id}` | `{media_id, copies: [GameCopyIO]}` - the caller's copies, in `position` order. Another account's copies are never in it. |
+| PUT | `/api/me/copies/{media_id}` | Replaces the caller's copies. Body `{copies: [GameCopyIO]}`; the key is required and nothing else is accepted (**422**). The `copies` contract of the entry routes ([Game](#game--apigame)): a row with a `system_id` of one of the caller's copies updates it, a row without one - or with the id of a copy that is not the caller's - is inserted, a copy the list omits is deleted, and `[]` deletes every one. Several copies on one storefront and format are kept. A storefront, ownership, format, acquisition or currency off its list is **422** when the row is new or the value changed, and an `acquired_date` that is not `YYYY`, `YYYY-MM` or `YYYY-MM-DD` is **422**; a refused list writes nothing. Answers as `GET` does. |
+
+Only the caller's copies are read, matched or deleted, and no route takes a
+user id. `write_game_copies` (`app/services/domain/game_copies.py`) is the
+one reconciliation behind this route and the entry routes' `copies`.
 
 ---
 

@@ -695,8 +695,32 @@ The list filter `?ownership=` (registry `extra_filters=_game_ownership`) is
 therefore an `EXISTS` over `game_copy`, not a column comparison — it asks for
 games with at least one copy row saying that word, which is a slightly wider
 question than "the derived value equals it" for a game holding several kinds
-of copy. `GameResponse` declares an `ownership` field, but **no read path
-populates it today**, so it is `null` in every response.
+of copy. The `ownership` on `GameResponse` and `HGameResponse` is
+`derive_game_ownership` over the copies the response carries, which are the
+viewer's own.
+
+### Game copies are the account's own
+
+A `game_copy` row is one account's purchase record (`user_id`), on a game or
+an h-game; nothing else keeps one. Every account holding `self.list` writes
+its own copies from the detail page's My tracker card, through
+`PUT /api/me/copies/{media_id}`, and an editor also through the Add / Modify
+form's `copies`. Both go through `write_game_copies`
+(`app/services/domain/game_copies.py`), which reconciles **only the saver's
+rows**:
+
+- a save that does not send `copies` leaves them unchanged; `[]` deletes the
+  saver's copies; a row with the `system_id` of one of the saver's copies
+  updates it, a row without one is inserted, a copy the list omits is
+  deleted - another account's copies are never matched, read or deleted;
+- an account without `self.list` keeps no copies: on the Add / Modify form
+  its `copies` are skipped and the rest of the save goes through, and the
+  `/api/me/copies` route answers it 401;
+- nothing makes a copy unique beyond its id, so one account may hold several
+  copies of a game on one storefront and format;
+- the acquired date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, and the storefront,
+  ownership, format, acquisition and both currencies are fixed choices,
+  refused (422) when a save changes them to a value off their list.
 
 ### A list price and the copies held
 
@@ -2376,6 +2400,22 @@ hold skips and reports that row rather than failing the tab.
 `find_duplicate` is checked before insert so the API answers 409 rather than a
 500 from the unique constraint.
 
+### What a write refuses
+
+- **One relation per pair.** Create refuses a pair already joined by a stored
+  row, of any kind and either way round (409, "These two media entries are
+  already related (…)"); the kind of the row there is changed instead. Only
+  stored rows count: a pair a chain of Alternatives only implies takes one.
+  PATCH never changes the pair, so it is not refused by this rule. Pairs
+  stored with several rows before the rule, or by a Pull, are kept and stay
+  editable; the check Relations Breaking the Pair Rules lists them. Nothing
+  in the table enforces it - `uq_media_relation_pair` stays per kind.
+- **DLC only between games.** A `dlc` row needs a Game or an H-Game at both
+  ends, mixed or not (`kind_allowed_between`, `app/utils/relation_kinds.py`);
+  anything else is 422, on create and on a PATCH to `dlc`. Every other kind
+  takes any types at either end. DLC rows already stored off games are kept
+  and listed by the same check.
+
 ### Reading an entry's relations (`relations_for_entry`)
 
 Rows are read from both endpoints. The `label` describes the **far** entry, so
@@ -2405,18 +2445,22 @@ intermediate the viewer may not see is **removed**, not blanked.
 ### The sequel seed (`seed_sequel_relations`)
 
 Relations are curated by hand, except for one seed Calculate All runs: the
-anime sequel chains of an Anime franchise that has no relations yet.
+sequel chains of a franchise typed Anime, TV or Cartoon that has no relations
+yet.
 
-- **Franchises**: `franchise_type` holds the token `Anime` (a `Manga`
-  franchise is not seeded).
+- **Franchises**: `franchise_type` holds the token `Anime`, `TV` or `Cartoon`
+  (a `Manga` franchise is not seeded).
 - **Gate**: a franchise is skipped whole if any `media_relation` row names any
-  of its entries (any media type, via `media.franchise_id`) at either end. A
-  seeded franchise therefore never seeds again, and a later season is linked
-  by hand.
-- **Entries**: anime, `airing_type` `TV` or `ONA`, `season_part` set and not
-  blank, `ep_special` `NULL` - the `ep_previous` eligibility (section 3).
-- **Groups**: by `series_id`, entries with no series forming their own group;
-  never chained across groups. Fewer than two entries writes nothing.
+  of its media entries (any media type, via `media.franchise_id`) at either
+  end. A seeded franchise therefore never seeds again, and a later season is
+  linked by hand.
+- **Media entries**: anime with `airing_type` `TV` or `ONA` and `ep_special`
+  `NULL` - the `ep_previous` eligibility (section 3) - and TV Shows and
+  Cartoons with `airing_type` `TV`; each with `season_part` set and not blank.
+  A Cartoon with no airing type does not take part.
+- **Groups**: by franchise, media type and `series_id`, media entries of a
+  type with no series forming their own group; never chained across groups
+  or across types. Fewer than two media entries writes nothing.
 - **Order**: `season_part_sort_key`, the `ep_previous` sort key. A group with
   two equal keys is **skipped and counted**, not guessed at.
 - **Rows**: per adjacent pair, `later —sequel→ earlier`, no remark, through

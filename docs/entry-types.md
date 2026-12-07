@@ -1,6 +1,6 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -181,7 +181,7 @@ The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`
 | `sound_effect` | JSONB list | `H_GAME_AUDIO_AVAILABILITY` - which parts have sound effects |
 | `h_presentation` (H 演出形式) | JSONB list | `H_GAME_H_PRESENTATIONS`: `靜態`, `動態`, `間接互動`, `直接互動`, `null`, `unknown` - `null` and `unknown` are options the owner picks, stored as those strings - not the column's null |
 | `art_style` | JSONB list | `H_GAME_ART_STYLES`: `2D`, `2.5D`, `3D`, `Pixel`, `Live2D`, `Live-action-like`, `Live-action` - what the game looks like; `h_presentation` is how the H scenes are delivered, and the two are recorded independently |
-| `h_art_style` (H 演出 art style) | JSONB list | `H_GAME_H_ART_STYLES`: `2D`, `Live2D`, `2.5D`, `3D模型`, `Live-action-like`, `Live-action`, `null`, `unknown` - what the H scenes look like, beside `art_style`, which is the whole game's look |
+| `h_art_style` (H 演出 art style) | JSONB list | `H_GAME_H_ART_STYLES`: `2D`, `Live2D`, `2.5D`, `3D模型`, `Pixel`, `Live-action-like`, `Live-action`, `null`, `unknown` - what the H scenes look like, beside `art_style`, which is the whole game's look |
 | `platform` | JSONB list | `H_GAME_PLATFORMS`: `Steam`, `DLsite`, `Nintendo`, `Other` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
 | `all_cg` | string | `GAME_COMPLETION_FLAGS`, as Game's `all_endings` |
 

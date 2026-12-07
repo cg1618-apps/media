@@ -249,7 +249,7 @@ def test_the_four_named_thing_sections_share_one_spec():
 
 
 def test_characters_carry_a_group_and_an_alias_and_no_links():
-    assert _keys("characters_guide") == ["group", "name", "alias", "description"]
+    assert _keys("characters_guide") == ["group", "name", "alias", "description", "my_remark"]
 
 
 def test_enemies_carry_a_tier_a_region_and_a_closed_beaten_status():
@@ -260,6 +260,7 @@ def test_enemies_carry_a_tier_a_region_and_a_closed_beaten_status():
         "alias",
         "description",
         "beaten",
+        "my_remark",
     ]
     assert _field("enemies", "beaten").options == ("to beat", "beaten", "cheesed", "skip")
 
