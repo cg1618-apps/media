@@ -21,6 +21,7 @@ from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
+from app.services.domain.quote_meme_content import require_text_or_image
 from app.services.domain.user_favorite import (
     attach_favorites,
     favorite_filter,
@@ -320,6 +321,7 @@ def create_quote(
     """Creates a new Quote attached to a media entry."""
     _validate_media_type(payload.media_type)
     _require_visible_entry(db, admin, payload.entry_id)
+    require_text_or_image("quote", payload.text, payload.image_file)
     try:
         data = payload.model_dump(exclude_unset=True)
         # The author is who is asking, not who the payload says they are.
@@ -356,6 +358,11 @@ def update_quote(
     update_data = payload.model_dump(exclude_unset=True)
     if "entry_id" in update_data:
         _require_visible_entry(db, admin, update_data["entry_id"])
+    require_text_or_image(
+        "quote",
+        update_data.get("text", db_quote.text),
+        update_data.get("image_file", db_quote.image_file),
+    )
     try:
         for key, value in payload.model_dump(exclude_unset=True).items():
             setattr(db_quote, key, value)
@@ -383,6 +390,11 @@ def patch_quote(
     _validate_media_type(payload.get("media_type"))
     if "entry_id" in payload:
         _require_visible_entry(db, admin, payload["entry_id"])
+    require_text_or_image(
+        "quote",
+        payload.get("text", db_quote.text),
+        payload.get("image_file", db_quote.image_file),
+    )
     try:
         apply_column_patch(db_quote, payload)
         db_quote.updated_at = get_taipei_now()

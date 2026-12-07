@@ -8,6 +8,8 @@ string and every column must survive Backup -> Pull unchanged.
 import uuid
 from datetime import datetime
 
+import pytest
+
 from app.utils.formatter import (
     parse_order_item_from_sheet,
     parse_order_list_from_sheet,
@@ -68,6 +70,13 @@ class TestOrderListParser:
         assert parsed["sort_index"] == 2.5
         assert parsed["remark"] == "start here"
         assert parsed["created_at"] == datetime(2026, 8, 22, 10, 0, 0)
+
+    @pytest.mark.parametrize(
+        "source", ["release", "release-anime", "release-tv-show", "release-h-game"]
+    )
+    def test_built_in_sources_round_trip(self, source):
+        """Every built-in kind, per-type ones included, survives a Pull."""
+        assert parse_order_list_from_sheet({"auto_source": source})["auto_source"] == source
 
     def test_collection_owned_row(self):
         collection_id = uuid.uuid4()

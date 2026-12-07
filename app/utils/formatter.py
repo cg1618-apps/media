@@ -998,7 +998,7 @@ def parse_movie_from_sheet(raw: dict) -> dict:
         "movie_name_cn": parse_from_sheet(raw.get("movie_name_cn"), str),
         "movie_name_alt": parse_from_sheet(raw.get("movie_name_alt"), str),
         "release_status": _film_release_status_from_sheet(raw),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "movie_type": parse_from_sheet(raw.get("movie_type"), str),
         "is_main": parse_from_sheet(raw.get("is_main"), str),
@@ -1050,8 +1050,8 @@ def parse_tv_show_from_sheet(raw: dict) -> dict:
         "is_main": parse_from_sheet(raw.get("is_main"), str),
         "ep_total": parse_from_sheet(raw.get("ep_total"), float),
         "runtime_min": parse_from_sheet(raw.get("runtime_min"), int),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
-        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
+        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
@@ -1090,8 +1090,8 @@ def parse_cartoon_from_sheet(raw: dict) -> dict:
         "runtime_min": parse_from_sheet(
             _renamed(raw, "runtime_min", "length_ep_min"), int
         ),
-        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), str),
-        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), str),
+        "imdb_rating": parse_from_sheet(raw.get("imdb_rating"), float),
+        "imdb_series_rating": parse_from_sheet(raw.get("imdb_series_rating"), float),
         "ratings_refreshed_at": parse_from_sheet(raw.get("ratings_refreshed_at"), datetime),
         "release_date": release_date.normalize(parse_from_sheet(raw.get("release_date"), str)),
         "imdb_id": parse_from_sheet(raw.get("imdb_id"), str),
@@ -2309,18 +2309,15 @@ def parse_content_label_from_sheet(raw: dict) -> dict:
     Parses a raw dictionary from the Content Label sheet into typed data ready
     for the Database.
 
-    `key` is the identity, not `system_id`: the labels are typed into the admin
-    page on each machine, so the uuid is minted per database - see pull.py's
-    DERIVED_IDENTITY_KEYS.
+    `key` is the identity, not `system_id`: each database mints its own label
+    uuids, so the uuid is translated by key - see pull.py's
+    DERIVED_IDENTITY_KEYS. A row holds only its id and key; any other column
+    an older sheet carries (name, description, order) is ignored, because the
+    code defines those.
     """
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "key": parse_from_sheet(raw.get("key"), str),
-        "label": parse_from_sheet(raw.get("label"), str),
-        "description": parse_from_sheet(raw.get("description"), str),
-        "sort_order": parse_from_sheet(raw.get("sort_order"), int),
-        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
-        "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
 
 

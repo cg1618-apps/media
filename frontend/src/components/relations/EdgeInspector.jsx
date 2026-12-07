@@ -9,6 +9,8 @@
 // exactly what an admin sees without a control that could write.
 import { useEffect, useState } from "react";
 
+import { kindsForEnds } from "../../lib/relationHandles";
+
 export default function EdgeInspector({
   edge,
   // Absent on a read-only surface, which renders no kind control at all.
@@ -84,7 +86,11 @@ export default function EdgeInspector({
             onChange={(e) => onPatch({ kind: e.target.value })}
             className="mt-1 w-full rounded-lg border border-border px-2 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand"
           >
-            {kinds.map((k) => (
+            {kindsForEnds(
+              kinds,
+              [String(edge.from).split(":")[0], String(edge.to).split(":")[0]],
+              edge.relation_type,
+            ).map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
               </option>

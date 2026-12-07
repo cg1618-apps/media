@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
+from app.schemas.external_ratings import ExternalRatingLimits
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import MovieLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -31,7 +32,7 @@ class MovieBase(BaseModel):
     is_pinged: bool = False
     # "Paused at": free text, stored stripped and NULL when blank.
     time_fin: Optional[str] = None
-    imdb_rating: Optional[str] = None
+    imdb_rating: Optional[float] = None
     movie_type: Optional[str] = None
     is_main: Optional[str] = None
 
@@ -52,11 +53,11 @@ class MovieBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date_usa", "release_date_tw")
 
 
-class MovieCreate(NonNegativeCounts, MovieBase, SourceWriteFields):
+class MovieCreate(NonNegativeCounts, ExternalRatingLimits, MovieBase, SourceWriteFields):
     pass
 
 
-class MovieUpdate(NonNegativeCounts, MovieBase, SourceWriteFields):
+class MovieUpdate(NonNegativeCounts, ExternalRatingLimits, MovieBase, SourceWriteFields):
     pass
 
 

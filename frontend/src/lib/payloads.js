@@ -482,8 +482,8 @@ export function movieFieldsPayload(f, { defaultStatus } = {}) {
     watching_status: f.watching_status || defaultStatus || "Might Watch",
     my_rating: f.my_rating || null,
     time_fin: f.time_fin || null,
-    // A string column (OMDb's "7.8"), sent as typed like TV and cartoon's.
-    imdb_rating: f.imdb_rating || null,
+    // A number, like every other rating.
+    imdb_rating: float(f.imdb_rating),
     movie_type: f.movie_type || null,
     length_min: int(f.length_min),
     release_date_usa: f.release_date_usa || null,
@@ -516,8 +516,8 @@ export function tvShowFieldsPayload(f, { defaultStatus } = {}) {
     runtime_min: int(f.runtime_min),
     time_fin: f.time_fin || null,
     my_rating: f.my_rating || null,
-    imdb_rating: f.imdb_rating || null,
-    imdb_series_rating: f.imdb_series_rating || null,
+    imdb_rating: float(f.imdb_rating),
+    imdb_series_rating: float(f.imdb_series_rating),
     release_date: f.release_date || null,
     imdb_id: f.imdb_id || null,
     imdb_link: f.imdb_link || null,
@@ -544,8 +544,8 @@ export function cartoonFieldsPayload(f, { defaultStatus } = {}) {
     ep_fin: float(f.ep_fin),
     time_fin: f.time_fin || null,
     my_rating: f.my_rating || null,
-    imdb_rating: f.imdb_rating || null,
-    imdb_series_rating: f.imdb_series_rating || null,
+    imdb_rating: float(f.imdb_rating),
+    imdb_series_rating: float(f.imdb_series_rating),
     runtime_min: int(f.runtime_min),
     release_date: f.release_date || null,
     imdb_id: f.imdb_id || null,
@@ -782,7 +782,8 @@ function sourcesPayload(rows) {
     }));
 }
 
-function copiesPayload(rows) {
+// Also the body of the My tracker card's PUT /api/me/copies (MyCopiesEditor).
+export function copiesPayload(rows) {
   return (rows || [])
     .filter((c) => c.storefront || c.ownership || c.copy_format)
     .map((c, i) => ({

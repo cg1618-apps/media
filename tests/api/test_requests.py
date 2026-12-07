@@ -14,7 +14,9 @@ from fastapi.testclient import TestClient
 
 from app import models
 from app.main import app
-from app.services.rbac.seed_modes import MODE_SAFE
+from app.services.rbac import cache as rbac_cache
+from app.services.rbac.permissions import view_perm
+from app.services.rbac.seed_modes import MODE_NORMAL, MODE_SAFE
 from app.services.security import create_access_token, get_password_hash
 from tests.api.conftest import role_id_for, seed_modes_and_grant
 
@@ -297,12 +299,13 @@ def test_an_unknown_kind_is_422(user_client):
     assert user_client.post(REQUESTS, json=_bug(kind="praise")).status_code == 422
 
 
-def test_an_unknown_target_is_422(user_client, sample_anime):
+def test_an_unknown_target_is_422_and_a_missing_one_404(user_client, sample_anime):
     missing = user_client.post(
         REQUESTS,
         json=_bug(kind="data_error", target_type="anime", target_id=str(uuid.uuid4())),
     )
-    assert missing.status_code == 422
+    # Not found, as a hidden target is, so the answer tells nothing apart.
+    assert missing.status_code == 404
     bad_type = user_client.post(
         REQUESTS,
         json=_bug(kind="data_error", target_type="planet", target_id=str(sample_anime.system_id)),
@@ -342,7 +345,25 @@ def test_a_target_is_resolved_and_its_name_kept(db_session, user_client, sample_
     assert target["nav_path"] is None
 
 
-def test_an_entity_can_be_a_target(user_client, person):
+def _grant_user_view(db_session, key):
+    """The entity-page view keys are not seeded on `user`; the admin switches
+    them on. Filing about an entity needs its page, as reading it does."""
+    db_session.add(
+        models.RolePermission(role_id=role_id_for(db_session, "user"), permission=view_perm(key))
+    )
+    db_session.commit()
+    rbac_cache.bump()
+
+
+def test_an_entity_target_needs_the_entitys_view_key(user_client, db_session, person):
+    body = _bug(kind="incomplete_data", target_type="person", target_id=str(person.system_id))
+    assert user_client.post(REQUESTS, json=body).status_code == 404
+    _grant_user_view(db_session, "person")
+    assert user_client.post(REQUESTS, json=body).status_code == 201
+
+
+def test_an_entity_can_be_a_target(user_client, db_session, person):
+    _grant_user_view(db_session, "person")
     filed = _file(
         user_client,
         kind="incomplete_data",
@@ -364,10 +385,13 @@ def test_a_series_target_links_to_its_page(user_client, sample_series):
     assert filed["target"]["nav_path"] == f"/series/{sample_series.system_id}"
 
 
-def test_a_target_the_filers_mode_hides_is_accepted(mode_client, plain_user, hidden_anime):
-    """Requesting something your mode hides is allowed. The GET proves the
-    entry IS hidden from this session, so the 201 is not vacuous. `safe`,
-    because hidden_anime carries nsfw and nsfw is shown from `normal` up."""
+def test_a_target_the_filers_mode_hides_is_not_found(
+    db_session, mode_client, plain_user, hidden_anime
+):
+    """A target hidden from the filer answers as a missing one, and nothing
+    is stored - so its name is never copied. The GET proves the entry IS
+    hidden from this session. `safe`, because hidden_anime carries nsfw and
+    nsfw is shown from `normal` up."""
     c = mode_client(MODE_SAFE, user=plain_user)
     assert c.get(f"/api/anime/{hidden_anime.system_id}").status_code == 404
     response = c.post(
@@ -378,7 +402,82 @@ def test_a_target_the_filers_mode_hides_is_accepted(mode_client, plain_user, hid
             target_id=str(hidden_anime.system_id),
         ),
     )
+    assert response.status_code == 404, response.text
+    assert db_session.query(models.UserRequest).count() == 0
+    # The mirror: a mode that shows nsfw files against the same entry.
+    shown = mode_client(MODE_NORMAL, user=plain_user)
+    response = shown.post(
+        REQUESTS,
+        json=_bug(
+            kind="data_error",
+            target_type="anime",
+            target_id=str(hidden_anime.system_id),
+        ),
+    )
     assert response.status_code == 201, response.text
+
+
+def test_a_hidden_group_or_entity_target_is_not_found(
+    db_session, mode_client, plain_user, hidden_anime, sample_franchise, nsfw_label
+):
+    """A franchise carrying nsfw, and a character cast only on an nsfw
+    entry, are hidden from `safe` as the entry is."""
+    db_session.add(
+        models.FranchiseContentLabel(
+            franchise_id=sample_franchise.system_id, label_id=nsfw_label.system_id
+        )
+    )
+    character = models.Character(system_id=uuid.uuid4(), name_en="Hidden cast")
+    db_session.add(character)
+    db_session.flush()
+    db_session.add(
+        models.CharacterCasting(
+            character_id=character.system_id,
+            media_type="anime",
+            entry_id=hidden_anime.system_id,
+        )
+    )
+    db_session.commit()
+    targets = [
+        ("franchise", sample_franchise.system_id),
+        ("character", character.system_id),
+    ]
+    _grant_user_view(db_session, "character")
+
+    hidden = mode_client(MODE_SAFE, user=plain_user)
+    for target_type, target_id in targets:
+        response = hidden.post(
+            REQUESTS,
+            json=_bug(kind="data_error", target_type=target_type, target_id=str(target_id)),
+        )
+        assert response.status_code == 404, (target_type, response.text)
+
+    shown = mode_client(MODE_NORMAL, user=plain_user)
+    for target_type, target_id in targets:
+        response = shown.post(
+            REQUESTS,
+            json=_bug(kind="data_error", target_type=target_type, target_id=str(target_id)),
+        )
+        assert response.status_code == 201, (target_type, response.text)
+
+
+def test_the_target_is_checked_before_the_open_request_limit(
+    db_session, mode_client, plain_user, hidden_anime
+):
+    plain_user.open_request_limit = 0
+    db_session.commit()
+    c = mode_client(MODE_SAFE, user=plain_user)
+    response = c.post(
+        REQUESTS,
+        json=_bug(
+            kind="data_error",
+            target_type="anime",
+            target_id=str(hidden_anime.system_id),
+        ),
+    )
+    assert response.status_code == 404
+    # The mirror: with no target the limit answers.
+    assert c.post(REQUESTS, json=_bug()).status_code == 409
 
 
 # ---------------------------------------------------------------------------

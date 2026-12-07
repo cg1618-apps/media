@@ -163,11 +163,11 @@ export default function Cartoon() {
 
 
   const imdbScore =
-    cartoon.imdb_rating && cartoon.imdb_rating !== "N/A"
+    cartoon.imdb_rating != null
       ? cartoon.imdb_rating
       : "—";
   const showScore =
-    cartoon.imdb_series_rating && cartoon.imdb_series_rating !== "N/A"
+    cartoon.imdb_series_rating != null
       ? cartoon.imdb_series_rating
       : null;
 

@@ -411,7 +411,7 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 |---|---|:-:|---|---|
 | `movie_name_en` / `_cn` / `_alt` | String | yes | | Three names only |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `imdb_rating` | String | yes | | From OMDb |
+| `imdb_rating` | Float | yes | | From OMDb |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this movie (see below) |
 | `movie_type` | String | yes | | MOVIE_TYPES (`Reality` / `Animation`) |
 | `is_main` | String | yes | | IS_MAIN |
@@ -445,8 +445,8 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
-| `imdb_rating` | String | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
-| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
+| `imdb_rating` | Float | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_series_rating` | Float | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
@@ -470,8 +470,8 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
-| `imdb_rating` | String | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
-| `imdb_series_rating` | String | yes | | The whole show's on the TV path; empty on any other |
+| `imdb_rating` | Float | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_series_rating` | Float | yes | | The whole show's on the TV path; empty on any other |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
@@ -742,8 +742,10 @@ filter dropped.
 A game's **ownership is derived from these rows and stored nowhere**:
 `derive_game_ownership` (`app/services/domain/game_copies.py`) returns the
 first of Owned -> Subscription -> Wishlist -> Not Owned that any copy
-carries, and `None` when there are no copies. The rows are written as a
-nested collection by `write_game_copies`, on the `write_book_units` contract:
+carries, and `None` when there are no copies. The rows are written by
+`write_game_copies` - for the entry routes' `copies` and for the caller's own
+`PUT /api/me/copies/{media_id}` alike - on the `write_book_units` contract,
+over the saver's own rows only:
 a row with a `system_id` is updated, one without is inserted, one the payload
 omits is deleted; `copies=None` means "not supplied", `copies=[]` means
 "clear them".
@@ -922,7 +924,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `sound_effect` | JSONB | yes | | Which parts have sound effects: a list over the same vocabulary |
 | `h_presentation` | JSONB | yes | | H 演出形式: a list over H_GAME_H_PRESENTATIONS (靜態 / 動態 / 間接互動 / 直接互動 / null / unknown) |
 | `art_style` | JSONB | yes | | A list over H_GAME_ART_STYLES (2D / 2.5D / 3D / Pixel / Live2D / Live-action-like / Live-action): what the game looks like, independent of `h_presentation` |
-| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Live-action-like / Live-action / null / unknown): what the H scenes look like |
+| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Pixel / Live-action-like / Live-action / null / unknown): what the H scenes look like |
 | `platform` | JSONB | yes | | A list over H_GAME_PLATFORMS (Steam / DLsite / Nintendo / Other). Hand-set, never filled |
 | `igdb_id` / `igdb_link` | Integer / String | yes | | As on `games` |
 | `steam_appid` / `steam_link` | Integer / String | yes | | As on `games`; the SteamDB reference row is derived from the appid |
@@ -995,7 +997,7 @@ read and written through the notes API like any other section.
 | Field | Where it comes from | Tables |
 |---|---|---|
 | `display_name` | `NameFallbackMixin` property, first non-empty name in language order. | all entries and tiers |
-| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Declared on `GameResponse` but **not yet populated by any read path** - the list filter `?ownership=` is an EXISTS over `game_copy` and does not need it. | games, h_game |
+| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Computed on every `GameResponse` and `HGameResponse` from the copies the response carries, which are the viewer's own; the list filter `?ownership=` is an EXISTS over `game_copy` and does not read it. | games, h_game |
 | `copies` | The game's `game_copy` rows, in `position` order, through the ORM relationship; written back through the `copies` payload key (`nested_collections`). | games, h_game |
 | `names_dict` | `{en, cn, roman, jp, alt}` for hierarchy resolution. | anime, anime_movies, series |
 | `cum_ep_fin`, `cum_ep_total` | Pydantic `computed_field` on `AnimeResponse`: `ep_previous + ep_fin` and `ep_previous + ep_total` (None if `ep_total` unknown). | anime |
@@ -2203,7 +2205,10 @@ Constraints: `ck_media_relation_no_self` CHECK `NOT (from_type = to_type AND
 from_id = to_id)`; `uq_media_relation_pair` UNIQUE (`from_type`, `from_id`,
 `relation_type`, `to_type`, `to_id`) - the service normalises direction
 (symmetric kinds sort their endpoints) so this actually catches the
-"same fact from the other side" duplicate; indexes `ix_media_relation_from`,
+"same fact from the other side" duplicate. The wider rule - one relation per
+pair, whatever its kind, and a DLC only between two games - is the router's
+(`app/routers/media_relation.py`), not the table's, so rows stored before it
+are kept; indexes `ix_media_relation_from`,
 `ix_media_relation_to`. `fk_media_relation_from` (`from_id`, `from_type`) and
 `fk_media_relation_to` (`to_id`, `to_type`) each reference
 `media(system_id, media_type)` ON DELETE CASCADE, so deleting an entry deletes
@@ -2225,7 +2230,7 @@ series. Model: `OrderList` (`app/models/order.py`).
 | `list_type` | String | yes | `"Custom"` | `Custom`, `Recommended`, or `Release` (stamped on generated lists) - plain string, not validated as an enum |
 | `is_default` | Boolean | yes | `False` | The list that opens first |
 | `is_most_recommended` | Boolean | yes | `False` | The single one to follow; need not be the default |
-| `auto_source` | String | yes | | NULL for an ordinary list. `release` / `release-anime` mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
+| `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's Release Order (<type>)) mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
 | `sort_index` | Float | yes | | |
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -2792,10 +2797,6 @@ resolution is a union. Kept out of
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `key` | String | no | | UNIQUE, indexed |
-| `label` | String | no | | |
-| `description` | Text | yes | | |
-| `sort_order` | Integer | no | `0` (server default) | |
-| `created_at` / `updated_at` | DateTime | yes | now | Yes, labels have timestamps. |
 
 **The labels are defined in code**, not here: `CONTENT_LABELS` in
 `app/services/rbac/labels.py` names six — `nsfw`, `ecchi`, `erotica`,
@@ -2804,11 +2805,14 @@ access mode that shows it, and `hentai`, `h-game` and `h-comic` with the gated
 type that requires them. The rows exist because `media_content_label`, the
 three group join tables (`collection_content_label`,
 `franchise_content_label`, `series_content_label`) and
-`user_access_mode_denial` cite labels by id.
-`gated_labels.ensure_labels` keeps them a mirror of the code on every start:
-it inserts a missing label and rewrites `label`, `description` and
-`sort_order` (the label's position in `CONTENT_LABELS`) to the code's. It never
-deletes a row. No route creates, renames or deletes one.
+`user_access_mode_denial` cite labels by id, so a row holds its id and key
+only. Its name, description and display order are read from the code by key
+(the model's `label`, `description` and `sort_order` properties; `sort_order`
+is the label's position in `CONTENT_LABELS`), and a row whose key the code
+does not name shows its key as its name and sorts last.
+`gated_labels.ensure_labels` inserts a missing label on every start, in Sync
+and after a Pull; it never rewrites or deletes a row. No route creates,
+renames or deletes one.
 
 ### `media_content_label`
 

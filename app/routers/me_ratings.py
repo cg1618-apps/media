@@ -39,6 +39,7 @@ from app.services.domain.user_rating import (
     write_rating,
 )
 from app.services.rbac.enforcement import (
+    collection_visible,
     entry_visible,
     franchise_visible,
     series_visible,
@@ -152,6 +153,8 @@ def _caller_id(viewer: Viewer) -> UUID:
 
 def _visible(db: Session, viewer: Viewer, owner_type: str, owner) -> bool:
     """Whether the owner's own GET would answer this viewer."""
+    if owner_type == "collection":
+        return collection_visible(db, viewer, owner.system_id)
     if owner_type == "franchise":
         return franchise_visible(db, viewer, owner.system_id)
     if owner_type == "series":
@@ -167,7 +170,6 @@ def _visible(db: Session, viewer: Viewer, owner_type: str, owner) -> bool:
         return viewer.has(view_perm("character")) and identity_visible(
             db, viewer, owner.system_id
         )
-    # A collection's GET applies no visibility rule.
     return True
 
 

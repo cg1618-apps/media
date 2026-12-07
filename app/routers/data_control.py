@@ -55,6 +55,10 @@ from app.services.domain.game_price_checks import (
 )
 from app.services.domain.music_review import find_flagged_music
 from app.services.domain.off_list_values import find_values_not_on_list
+from app.services.domain.relation_checks import (
+    find_relations_breaking_pair_rules,
+    find_sequels_not_linked,
+)
 from app.services.domain.seasonal import (
     find_orphan_seasonal_rows,
     remove_orphan_seasonal_rows,
@@ -644,6 +648,26 @@ def check_book_totals(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     return JSONResponse(content=find_book_totals_over(db, viewer))
+
+
+# The relation checks (services/domain/relation_checks.py). Read-only, log
+# nothing and change nothing; also Calculate All's last two steps.
+
+
+@router.get("/check/sequels-not-linked")
+def check_sequels_not_linked(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_sequels_not_linked(db, viewer))
+
+
+@router.get("/check/relation-pair-rules")
+def check_relation_pair_rules(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_relations_breaking_pair_rules(db, viewer))
 
 
 @router.get("/check/short-of-tier")

@@ -1,7 +1,7 @@
 // Frontend: the Genre Main / Genre Sub / Label section the eight
 // GENRE_LABEL_TYPES share. The scope is the point: a value scoped to manga must
 // not be offered on a movie, while an unscoped one is offered on both.
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -97,6 +97,7 @@ describe("GenreLabelFields", () => {
     const picker = await screen.findByLabelText("Replace genres & labels from");
     expect(fetchMock.mock.calls[0][0]).toBe("/api/movies/?franchise_id=f1");
     await userEvent.selectOptions(picker, "m1");
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(3));
     expect(Object.fromEntries(onChange.mock.calls)).toEqual({
       genre_main: "Action",
       genre_sub: "",
@@ -109,5 +110,50 @@ describe("GenreLabelFields", () => {
     await openPicker(1);
     await userEvent.click(screen.getByRole("option", { name: "Isekai" }));
     expect(onChange).toHaveBeenLastCalledWith("genre_sub", "Isekai");
+  });
+
+  it("shows a compared media entry's tags under each field, marked against the form's", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve([
+              { system_id: "m1", movie_name_cn: "前作", genre_main: "Action, Drama", label: "必看" },
+            ]),
+        }),
+      ),
+    );
+    const onChange = vi.fn();
+    render(
+      <GenreLabelFields
+        mediaType="movie"
+        values={{ genre_main: "Drama", genre_sub: "Noir", label: "" }}
+        onChange={onChange}
+        sources={SOURCES}
+        franchiseId="f1"
+        entryId="m2"
+      />,
+    );
+
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Compare genres & labels with"),
+      "m1",
+    );
+    const main = await waitFor(() => {
+      const box = document.querySelector('[data-compare="genre_main"]');
+      expect(box).not.toBeNull();
+      return box;
+    });
+    // Drawn inside the Genre Main field, under its picker.
+    expect(main.closest("label, div").parentElement.textContent).toContain("Genre Main");
+    expect(within(main.querySelector('[data-run="Shared"]')).getByText("Drama")).toBeTruthy();
+    expect(within(main.querySelector('[data-run="Only there"]')).getByText("Action")).toBeTruthy();
+    const sub = document.querySelector('[data-compare="genre_sub"]');
+    expect(within(sub.querySelector('[data-run="Only here"]')).getByText("Noir")).toBeTruthy();
+    const label = document.querySelector('[data-compare="label"]');
+    expect(within(label.querySelector('[data-run="Only there"]')).getByText("必看")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

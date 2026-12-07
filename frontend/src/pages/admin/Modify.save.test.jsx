@@ -148,9 +148,9 @@ describe("Modify save keeps what the entry holds", () => {
     const { body } = await saveAndReadBody({
       type: "movie",
       listPath: "/api/movies",
-      entry: { system_id: "movie-1", movie_name_en: "Mv", imdb_rating: "7.8" },
+      entry: { system_id: "movie-1", movie_name_en: "Mv", imdb_rating: 7.8 },
     });
-    expect(body.imdb_rating).toBe("7.8");
+    expect(body.imdb_rating).toBe(7.8);
   });
 
   it("comic keeps its Comic Vine id", async () => {

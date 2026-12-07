@@ -58,7 +58,7 @@ def test_denials_for_an_untouched_account_is_empty(db_session, owner_user):
 
 
 def test_denials_for_reads_both_kinds(db_session, owner_user):
-    label = models.ContentLabel(key="cache-denial-label", label="L")
+    label = models.ContentLabel(key="cache-denial-label")
     db_session.add(label)
     db_session.flush()
     db_session.add(

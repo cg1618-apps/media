@@ -140,7 +140,7 @@ def test_deleting_the_entry_unattaches_its_quotes_but_keeps_them(db_session, own
 def test_deleting_the_entry_cascades_to_its_content_labels(db_session):
     from sqlalchemy import text
 
-    label = models.ContentLabel(key="nsfw-cascade", label="NSFW", sort_order=0)
+    label = models.ContentLabel(key="nsfw-cascade")
     a = models.Anime(anime_name_cn="有標籤的作品")
     db_session.add_all([label, a])
     db_session.commit()

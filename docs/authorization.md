@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -246,10 +246,11 @@ content labels and field groups and nothing else, so there is nowhere
 - **The six labels are code.** `content_label` rows still exist, as the
   foreign-key target of `media_content_label`, the three group join tables
   (`collection_content_label`, `franchise_content_label`,
-  `series_content_label`) and the label denials, and `gated_labels.ensure_labels` keeps them a mirror of
-  the code on every start: a missing label is inserted, and a row's name,
-  description and `sort_order` are rewritten to the code's. It never deletes a
-  row. A row the code does not name is the migration's to handle
+  `series_content_label`) and the label denials, and hold only an id and a
+  key: every reader (the picker, the chips, `/api/content-labels`) takes a
+  label's name, description and order from the code by key.
+  `gated_labels.ensure_labels` inserts a missing label on every start, in
+  Sync and after a Pull, and never rewrites or deletes a row. A row the code does not name is the migration's to handle
   (`l1a2belcode3`), which deletes it when nothing cites it and otherwise
   stops, naming it. An `access_mode` row whose key is not one of the four is
   deleted outright: `ck_users_mode_keys` means no account can be using one.
@@ -318,6 +319,7 @@ The matrix above is the grants; this is what holding one means.
 | keep a plan queue | — | **never** | yes | yes | **never** |
 | write their own highlights and other personal notes, their own highlight group order on an h-comic or h-game, and their own values on catalogue note rows - collected, beaten, completion, my value, the NG reset (`self.personal_notes`) | — | **never** | yes | yes | **never** |
 | rate a season | — | **never** | yes | yes | **never** |
+| keep their own game copies, on a game's or h-game's My tracker card (`self.list`) | — | **never** | yes | yes | **never** |
 | rate a collection, franchise, series, character, person, studio or publisher, set a tier's expectation, rate and remark on a book unit (`self.list`) | — | **never** | yes | yes | **never** |
 | read their own account settings — username and role | — (no account) | through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn | yes | yes | yes, through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn for `admin` |
 | change their own password (`self.password`) — the admin sets its own, and a shared account's, on `/users` | — | **never** | **always** | **always** | **never** |
@@ -388,7 +390,7 @@ restated here, or the two copies drift.
 |---|---|---|
 | `role` | one named bundle of permissions | `name` unique — exactly the five in `ROLE_NAMES`, each read by name, none renamed, created or deleted through the API — `label`, `description`, `sort_order`. No flag makes a role hold anything beyond its `role_permission` rows |
 | `role_permission` | one grant | `role_id` FK → role (`CASCADE`), `permission` string; unique `(role_id, permission)` |
-| `content_label` | the row for one code-defined label (`app/services/rbac/labels.py`), kept as the foreign-key target of the four tables below | `key` unique, `label`, `description`, `sort_order` — all four written from code by `gated_labels.ensure_labels` on every start |
+| `content_label` | the row for one code-defined label (`app/services/rbac/labels.py`), kept as the foreign-key target of the four tables below | `system_id` and `key` (unique) only — name, description and order are read from the code by key; `gated_labels.ensure_labels` inserts a missing row on every start |
 | `media_content_label` | one label on one entry | `media_id` FK → `media.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(media_id, label_id)`. A label on a deleted entry is cleaned up by the database |
 | `franchise_content_label` | one label on one franchise | `franchise_id` FK → `franchise.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(franchise_id, label_id)`. A second table rather than a nullable owner pair on the one above: a pair could name both owners or neither, and nothing in the database would say which was meant |
 | `collection_content_label` | one label on one collection | the same shape: `collection_id` FK → `collection.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(collection_id, label_id)` |
@@ -1317,17 +1319,19 @@ type's nav row, routes, tabs and pickers out rather than render them empty.
 | random picker defaults (`/api/random-picker-defaults/{mode}`) | `routers/random_picker_defaults.py` — the read is behind `view.random_picker`, writes `require_manage_catalog` |
 | relations `for-entry`, `scope`, `graph` | `routers/media_relation.py` — hidden anchor → 404; a hidden scope (collection, franchise or series) → 404; an edge naming a hidden entry is dropped whole; graph is viewer-filtered |
 | a game's choice graph and its marks | `routers/game_choice.py` (`require_visible_media`) — a hidden game → 404 "Game not found." on the read and on every write; graph writes are `require_manage_catalog`, marks need `self.personal_notes` and the read returns only the viewer's own |
-| attaching an image to a media entry or an entity | `routers/images.py` → 404 "Entry not found." An entity owner is asked through `shared_record_visible`; quote/meme owners carry no label and are not checked |
+| attaching, detaching or clearing an image on a media entry, an entity, a quote or a meme | `routers/images.py` → 404 ("Entry not found." on attach and clear, "Attachment not found." on detach). An entity owner is asked through `shared_record_visible`, a quote through its entry and a meme through its entry or group. On detach an owner that no longer exists is not hidden, so its attachment can still be taken off |
+| the image library list and delete | `routers/images.py` → an attachment or cast photo whose owner is hidden is left out of the image, the `owner_type` filter, the cast photo count and the delete refusal's count; an image every use of which is hidden is left out of the list and `total`, and 404s on delete |
 | serving a cover image (`/api/covers/{owner_type}/{id}.jpg`) | `routers/covers.py` → 404, with its viewer from `cover_viewer.get_cover_viewer` ([cached for 5 s](#the-cover-routes-viewer-cache-cover_viewerpy)). The media type is resolved from the `media` row, never read out of the path: both halves of the pair are caller-supplied there, so trusting the folder would gate an entry under another type's permission. An id naming no `media` row is an entity owner (staff, character, publisher, studio), a shared record asked through `shared_record_visible` (a `character-identity` owner is asked through its character, `identity_visible`); its folder is read from the path, which is safe because the folder names the file |
 | orders, their items, addable candidates, follows | `routers/order.py` (`apply_owner_visibility`, `tier_visible`, `resolve_items`, `list_candidate_entries`) — an order whose owning group is hidden is absent from `/lists` and `/follows` and 404 on its detail, follow and unfollow; candidates for a hidden owner are 404 |
 | search | `routers/search.py` — behind `view.search`; entries, collections, franchises, series and the person/studio/publisher buckets, each bucket carrying the viewer's own ratings as its own list route does ([Ratings and expectations](#ratings-and-expectations-user_rating)). A bucket the viewer may not see has **no key** in `results` (`_viewer_may_search`, `services/domain/search.py`): a media type needs `media_type.<type>` (and a gated one also the mode), `person`, `studio`, `publisher` and `character` need `view.person`, `view.studio`, `view.publisher` and `view.character`; `collection`, `franchise`, `series` and `seasonal` are always present. An empty bucket would still say the type exists, so the key goes. In the SPA the nav search offers a scope only on the same rule, and an entity row or card links through its kind's key |
+| own game copies (`/api/me/copies/{media_id}`) | `routers/me_copies.py`, behind `self.list` on the router **and** `entry_visible` on the game or h-game: 404 "Entry not found" for a hidden one, any other type, or none. Reads and writes only the caller's rows (`write_game_copies`), and the entry responses' `copies` are the viewer's own (`attach_own_copies`) |
 | own-list reads and writes (`/api/me/list/{media_id}`) | `routers/me_list.py`, behind `self.list` **and** `entry_visible` in `_media_or_404`. Both are needed: the capability gate alone lets an account holding `self.list` rate an entry it cannot see, or a media type it does not hold, by knowing the uuid. Writes follow reads: 404 with the not-found message, never 403 |
-| own values on catalogue note rows (`PUT /api/notes/{note_id}/mark`, `POST /api/notes/ng-reset`) | `routers/note.py`, behind `self.personal_notes` **and** `require_visible_owner` on the note's owner: 404 "Note not found." / "Owner not found." for a hidden one. Reads overlay only the viewer's own marks (`note_marks.notes_out`) |
+| own values on catalogue note rows (`PUT /api/notes/{note_id}/mark`, `POST /api/notes/ng-reset`) | `routers/note.py`, behind `self.personal_notes` **and** the router's `_require_visible_owner` on the note's owner - a media entry, a group, or an entity (person, studio, publisher, character, identity) alike: 404 "Note not found." / "Owner not found." for a hidden one, before any 422 about the values. The NG reset also 404s an entity id named as another entity type. Reads overlay only the viewer's own marks (`note_marks.notes_out`) |
 | own highlight group order (`/api/me/highlight-group-order/{media_id}`) | `routers/me_highlights.py`, behind `self.personal_notes` on the router **and** `entry_visible` on the h-comic or h-game: 404 "Entry not found." for a hidden one, any other type, or none. The order is read back on the h-comic and h-game responses as the viewer's own (`highlight_group_order.attach_group_orders`) |
 | own ratings (`/api/me/ratings/{owner_type}/{owner_id}`, `/api/me/book-units/{unit_id}`) | `routers/me_ratings.py`, behind `self.list` on the router **and** the owner's own read check (`franchise_visible`, `series_visible`, the kind's view key (`view.studio`, `view.publisher`, `view.person`, `view.character`) plus `shared_record_visible` for an entity, `entry_visible` on the unit's book). Writes follow reads: 404 with the owner's not-found message |
 | own favourites (`PUT /api/me/favorites/{kind}/{id}`) | `routers/me_favorites.py`, behind the `favourites` **and** `quotes_memes` features on the router **and** the item's own read check (`entry_visible` on a quote's entry, `drop_hidden_rows` on a meme's owner): 404 "Quote not found." / "Meme not found." for a hidden or missing one. Read back as each quote's and meme's `is_favorite` (`user_favorite.attach_favorites`) |
 | account settings (`/api/account/settings`) | `routers/account.py` - a read of the caller's own username and role; no path takes a user id, and there is no write |
-| requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. **No object check**: a target must exist, not be visible - see [Accepted residuals](#accepted-residuals) |
+| requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. Filing checks the target is visible to the filer (404 as missing, `requests._target_visible`); the inbox serves every target unfiltered - see [Accepted residuals](#accepted-residuals) |
 | 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. **No object check**, as on the inbox: an owner must exist, not be visible, and the page names every marked owner - see [Accepted residuals](#accepted-residuals) |
 | `data_control` / `system` GETs | behind `require_manage_pipelines` |
 | Pull's six authorization tabs (`Users`, `Content Label`, `Media Content Label`, `Franchise Content Label`, `Collection Content Label`, `Series Content Label`) | `routers/data_control.py` passes `may_restore_authz=viewer.has(PERM_ADMIN_AUTHZ)` into `pull.py`. Without it each returns `status: "skipped"` and is named in `unresolved_refs`, so the rest of the restore still lands and the gap is visible. Stops a `manage.pipelines` holder promoting themselves by typing `admin` into the sheet's Users tab. **Backup is not gated** - it writes local -> sheet and cannot change this database |
@@ -1448,13 +1452,12 @@ is a **422**, checked before anything is deleted - see
   served by `routers/covers.py`, which asks the same gates the API does before
   opening the file.
 - Franchise/series hubs may render empty rather than 404 when all children are hidden.
-- **A request names its target whatever anyone's mode.** Filing checks that
-  the target exists, not that the filer may see it, and the inbox serves every
-  request's target name and link to its handler unfiltered. So a filer can
-  report an entry their mode hides, and a `super` sitting in a narrow mode
-  sees the name of a hidden entry somebody reported. Both readers already hold
-  the id or the inbox, and the link still 404s for a session that may not see
-  it.
+- **The inbox names every request's target whatever the handler's mode.**
+  Filing refuses a target the filer cannot see, but the inbox serves every
+  request's target name and link to its handler unfiltered, so a `super`
+  sitting in a narrow mode sees the name of a hidden entry somebody reported
+  from a wider one. The handler already holds the inbox, and the link still
+  404s for a session that may not see it.
 - **The Needs Work page names every marked owner whatever the reader's
   mode**, for the same reason and to the same two readers. Its readers are
   `manage.requests` holders - `super` and the admin - and the admin account
@@ -1689,7 +1692,7 @@ missing from the twenty-first.
 | `AuthContext.has()` (`frontend/src/contexts/AuthContext.jsx`) | the same test over `/me`'s `permissions`, so the nav never advertises Plan or Completions to an account the API answers 401, nor Seasonal, Future Releases or Statistics to one that reads no catalogue |
 | `/api/me/*`, `/api/plan-next/*`, `/api/seasonal/*` | all three prefixes are gated on `self.list` at the router, so a route added later is covered by default. An admin gets 401. The exception is `/api/seasonal/current-season` and `/api/seasonal/catalogue`, which are about the catalogue and sit on a separate, ungated router |
 | `/api/order/follows*`, `/api/order/lists/{id}/follow` | gated on `self.list` **per route** (`require_self_list` in `routers/order.py`), because the rest of that router is public reads and catalogue writes. An admin gets 401. The SPA asks `has("self.list")` before drawing the follow toggle, the entry panel or the dashboard section, and before fetching for them |
-| Nested game `copies` | skipped, not refused, for a viewer without `self.list` (`services/domain/game_copies.py`). A copy is personal ownership written through a **catalogue** route, so failing the whole Game edit would refuse a legitimate catalogue change. The SPA hides the editor, so this is the second stop |
+| Nested game `copies` | skipped, not refused, for a viewer without `self.list` (`services/domain/game_copies.py`). A copy is personal ownership written through a **catalogue** route, so failing the whole Game edit would refuse a legitimate catalogue change. The SPA hides the editor, so this is the second stop. A member's own route for its copies, `/api/me/copies/{media_id}`, is under `/api/me` and so refuses outright (401) |
 | `navigation.js`, `App.jsx` | both ask `self.list`, so the personal pages disappear from an admin's nav with no change of their own — the payoff of putting the rule in the permission set |
 
 **Authorship is not ownership.** Quotes, memes and catalogue-scope notes are
@@ -1796,7 +1799,8 @@ viewer's own are ever read back onto a row - another account's never, the
 admin's view included, and a logged-out visitor reads each value's default.
 They are written by `PUT /api/notes/{note_id}/mark` and cleared by
 `POST /api/notes/ng-reset`, both behind `self.personal_notes` and the note
-owner's own read check:
+owner's own read check - on entry, group and entity pages alike, and before
+any check of the values:
 
 | Situation | Answer |
 |---|---|

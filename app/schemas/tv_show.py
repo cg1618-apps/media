@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from app.schemas.completed_at_field import CompletedAt
 from app.schemas.counts import NonNegativeCounts
+from app.schemas.external_ratings import ExternalRatingLimits
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import TvShowLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -39,8 +40,8 @@ class TVShowBase(BaseModel):
     my_rating: Optional[str] = None
     # Pinned to the viewer's dashboard (user_media_list.is_pinged).
     is_pinged: bool = False
-    imdb_rating: Optional[str] = None
-    imdb_series_rating: Optional[str] = None
+    imdb_rating: Optional[float] = None
+    imdb_series_rating: Optional[float] = None
     release_date: Optional[str] = None
 
     imdb_id: Optional[str] = None
@@ -55,11 +56,11 @@ class TVShowBase(BaseModel):
     _validate_release_dates = release_date_validator("release_date")
 
 
-class TVShowCreate(NonNegativeCounts, TVShowBase, SourceWriteFields):
+class TVShowCreate(NonNegativeCounts, ExternalRatingLimits, TVShowBase, SourceWriteFields):
     pass
 
 
-class TVShowUpdate(NonNegativeCounts, TVShowBase, SourceWriteFields):
+class TVShowUpdate(NonNegativeCounts, ExternalRatingLimits, TVShowBase, SourceWriteFields):
     pass
 
 

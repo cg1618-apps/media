@@ -569,6 +569,17 @@ _SONG_LIST = dict(
 # fight?".
 ENEMY_STATUSES = ("to beat", "beaten", "cheesed", "skip")
 
+# The viewer's own remark on a 角色 Characters or 敵人 Enemies row: how they
+# read a character, how they beat a boss. Personal, so each account writes its
+# own on the shared rows, and multi-line. Not cleared by the NG reset: a
+# remark is about the game, not about one run of it.
+MY_REMARK_FIELD = NoteField(
+    key="my_remark",
+    label="My Remark",
+    type=FIELD_TEXTAREA,
+    personal=True,
+)
+
 # How far collecting one kind of thing has got. Ordered as a progression with
 # the opt-out after it, like ENEMY_STATUSES above. "collected" is a one-off
 # thing that is simply had, where "enough" and "fully" are about a thing
@@ -1636,6 +1647,7 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
                 type=FIELD_TEXTAREA,
                 column="content",
             ),
+            MY_REMARK_FIELD,
         ),
         # A cast read one faction at a time, like Skills one type at a time.
         groupable_by="group",
@@ -1683,6 +1695,7 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
                 # Every enemy resets: 敵人 has no ng_reset field to say no.
                 ng_resets=True,
             ),
+            MY_REMARK_FIELD,
         ),
         # Bosses apart from the trash, without a second section for each.
         groupable_by="tier",
@@ -2493,8 +2506,8 @@ def _check_personal(section: NoteSection) -> None:
             continue
         if f.required:
             refuse(f"personal field '{f.key}' cannot be required")
-        if f.type not in (FIELD_TEXT, FIELD_SELECT):
-            refuse(f"personal field '{f.key}' must be text or a select")
+        if f.type not in (FIELD_TEXT, FIELD_TEXTAREA, FIELD_SELECT):
+            refuse(f"personal field '{f.key}' must be text, a textarea or a select")
         if f.key in (section.group_by, section.groupable_by) or any(
             f.key in group for group in section.require_any
         ):

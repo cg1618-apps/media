@@ -151,3 +151,15 @@ INPUT_ONLY_KINDS: dict[str, str] = {"prequel": "sequel"}
 # What POST /api/media-relation and PATCH will accept as `kind`: the fourteen
 # stored kinds plus `prequel`, which is the fifteen choices the dropdown offers.
 ACCEPTED_INPUT_KINDS: tuple[str, ...] = RELATION_KEYS + tuple(INPUT_ONLY_KINDS)
+
+# The media types a DLC may join. Downloadable content only exists for a
+# game, so a DLC relation needs a Game or an H-Game at both ends - the two
+# may be mixed. Every other kind takes any types at either end.
+DLC_MEDIA_TYPES: frozenset[str] = frozenset({"game", "h-game"})
+
+
+def kind_allowed_between(kind: str, from_type: str, to_type: str) -> bool:
+    """Whether a stored `kind` may join these two media types."""
+    if kind == "dlc":
+        return from_type in DLC_MEDIA_TYPES and to_type in DLC_MEDIA_TYPES
+    return True

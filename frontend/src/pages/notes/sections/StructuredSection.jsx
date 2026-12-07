@@ -56,7 +56,8 @@
 // "Mine", a mod's status) is the VIEWER's own value, not the row's: the row is
 // catalogue, the value lives in the viewer's note mark. So it is never part of
 // the row's form or its catalogue save (`catalogueFields`), and is drawn on
-// the read view as its own inline control instead (`PersonalValue`), written
+// the read view as its own control instead (`PersonalValue`, or
+// `PersonalRemark` under the bodies for a multi-line one), written
 // through `onMark` by a viewer who may mark (`canMark`) - whether or not it
 // may write the catalogue section. A section with a value a new cycle resets
 // carries the NG reset button (`NgResetButton`). Both are provisional UI.
@@ -726,6 +727,42 @@ function PersonalValue({ field, note, canMark, onMark }) {
   return <InlineText field={field} value={value} editable={canMark} onSave={mark} />;
 }
 
+// A multi-line personal value on a saved row (an enemy's My Remark). A viewer
+// who may mark edits it in place: Enter starts a new line, and leaving the box
+// writes it through `onMark` - trimmed, null when blank, nothing when
+// unchanged. Anyone else reads it under its label, line breaks kept. Keyed by
+// its value by the caller, so a saved value resets the draft.
+function PersonalRemark({ field, note, canMark, onMark }) {
+  const value = readValue(field, note) ?? "";
+  const [draft, setDraft] = useState(value);
+  if (!canMark) {
+    return isBlank(value) ? null : (
+      <div className="space-y-0.5">
+        <span className={eyebrowCls}>{field.label}</span>
+        <p className="text-sm text-text whitespace-pre-wrap">{value}</p>
+      </div>
+    );
+  }
+  const save = () => {
+    const out = draft.trim();
+    if (out === String(value).trim()) return;
+    onMark(note.system_id, { [field.key]: out || null });
+  };
+  return (
+    <label className="block space-y-0.5">
+      <span className={eyebrowCls}>{field.label}</span>
+      <AutoGrowTextarea
+        value={draft}
+        aria-label={field.label}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        placeholder={field.label}
+        className={inputCls}
+      />
+    </label>
+  );
+}
+
 // The personal values a new cycle of a game clears (POST /api/notes/ng-reset).
 // The registry's `ng_resets` is not served, so the keys are named here: a
 // section carrying one of them gets the NG reset button.
@@ -841,11 +878,15 @@ function StructuredRow({
       !isBlank(readValue(f, note)),
   );
   const bodies = section.fields.filter(
-    (f) => f.type === "textarea" && !isBlank(readValue(f, note)),
+    (f) => f.type === "textarea" && !f.personal && !isBlank(readValue(f, note)),
   );
   const quick = section.fields.filter((f) => f.quick_edit && !f.personal);
   const personal = section.fields.filter(
-    (f) => f.personal && !inPair(f) && onRow(f),
+    (f) => f.personal && f.type !== "textarea" && !inPair(f) && onRow(f),
+  );
+  // A multi-line personal value is drawn under the bodies, not in the line.
+  const remarks = section.fields.filter(
+    (f) => f.personal && f.type === "textarea" && onRow(f),
   );
   // The relabelled exceptions, drawn last and pushed to the line's end.
   const flags = section.fields
@@ -943,6 +984,15 @@ function StructuredRow({
         <p key={f.key} className="text-sm text-text whitespace-pre-wrap">
           {readValue(f, note)}
         </p>
+      ))}
+      {remarks.map((f) => (
+        <PersonalRemark
+          key={`${f.key}:${readValue(f, note) ?? ""}`}
+          field={f}
+          note={note}
+          canMark={canMark}
+          onMark={onMark}
+        />
       ))}
       {section.fields
         .filter((f) => f.type === "list" && (readValue(f, note) || []).length)

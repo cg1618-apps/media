@@ -10,6 +10,9 @@
 // card, the stepper and the paused-at field are not drawn at all: there is no
 // row of the viewer's to show and nothing it could save. The page writes each
 // change through /api/me (useOwnTrackerSave), never the catalogue PATCH.
+//
+// A game or h-game also passes `copiesEditor` (MyCopiesEditor): the viewer's
+// own copies, under the fields, saved as one list by their own Save.
 import { useId } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { Button, Chip, Eyebrow, Slip } from "../ui/primitives";
@@ -178,6 +181,7 @@ export default function MyTrackerCard({
   watchNextGroup,
   toRewatch,
   pinged,
+  copiesEditor,
   canTrack,
   onEpChange,
   onStatusChange,
@@ -291,6 +295,7 @@ export default function MyTrackerCard({
           />
         )}
       </div>
+      {copiesEditor && <div className="mt-6">{copiesEditor}</div>}
     </Slip>
   );
 }
