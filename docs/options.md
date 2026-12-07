@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -213,7 +213,7 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `H_GAME_AUDIO_AVAILABILITY` | `一般對話`, `H場景` | `h_game.dialogue_audio` and `h_game.sound_effect`, each a JSONB list kept in this order | `h_game_audio_availability` |
 | `H_GAME_H_PRESENTATIONS` | `靜態`, `動態`, `間接互動`, `直接互動`, `null`, `unknown` | `h_game.h_presentation` (H 演出形式), a JSONB list kept in this order. `null` and `unknown` are options the owner picks, stored as those strings - not the column's null | `h_game_h_presentation` |
 | `H_GAME_ART_STYLES` | `2D`, `2.5D`, `3D`, `Pixel`, `Live2D`, `Live-action-like`, `Live-action` | `h_game.art_style`, a JSONB list kept in this order. What the game looks like, independent of `h_presentation` | `h_game_art_style` |
-| `H_GAME_H_ART_STYLES` | `2D`, `Live2D`, `2.5D`, `3D模型`, `Live-action-like`, `Live-action`, `null`, `unknown` | `h_game.h_art_style` (H 演出 art style), a JSONB list kept in this order. What the H scenes look like, beside `art_style`; `null` and `unknown` are options the owner picks, stored as those strings - not the column's null | `h_game_h_art_style` |
+| `H_GAME_H_ART_STYLES` | `2D`, `Live2D`, `2.5D`, `3D模型`, `Pixel`, `Live-action-like`, `Live-action`, `null`, `unknown` | `h_game.h_art_style` (H 演出 art style), a JSONB list kept in this order. What the H scenes look like, beside `art_style`; `null` and `unknown` are options the owner picks, stored as those strings - not the column's null | `h_game_h_art_style` |
 | `H_GAME_PLATFORMS` | `Steam`, `DLsite`, `Nintendo`, `Other` | `h_game.platform`, a JSONB list kept in this order; hand-set, never filled from IGDB, and unrelated to the `game_platform` tag field | `h_game_platform` |
 
 **All eleven game lists reach `/api/constants`.** `get_constants()`

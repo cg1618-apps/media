@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -922,7 +922,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `sound_effect` | JSONB | yes | | Which parts have sound effects: a list over the same vocabulary |
 | `h_presentation` | JSONB | yes | | H 演出形式: a list over H_GAME_H_PRESENTATIONS (靜態 / 動態 / 間接互動 / 直接互動 / null / unknown) |
 | `art_style` | JSONB | yes | | A list over H_GAME_ART_STYLES (2D / 2.5D / 3D / Pixel / Live2D / Live-action-like / Live-action): what the game looks like, independent of `h_presentation` |
-| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Live-action-like / Live-action / null / unknown): what the H scenes look like |
+| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Pixel / Live-action-like / Live-action / null / unknown): what the H scenes look like |
 | `platform` | JSONB | yes | | A list over H_GAME_PLATFORMS (Steam / DLsite / Nintendo / Other). Hand-set, never filled |
 | `igdb_id` / `igdb_link` | Integer / String | yes | | As on `games` |
 | `steam_appid` / `steam_link` | Integer / String | yes | | As on `games`; the SteamDB reference row is derived from the appid |
