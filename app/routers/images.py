@@ -12,7 +12,9 @@ sequence.
 """
 
 import os
-from typing import Optional
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Iterable, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
@@ -30,11 +32,16 @@ from app.schemas.image import (
     ImageOut,
 )
 from app.services.integrations import image_library, image_manager, image_usage
-from app.services.rbac.enforcement import book_unit_visible, entry_visible
+from app.services.rbac.enforcement import (
+    book_unit_visible,
+    entry_visible,
+    filter_visible_pairs,
+)
 from app.services.rbac.resolver import Viewer, require_manage_images, viewer_user_id
 from app.services.rbac.shared_visibility import (
     ENTITY_OWNER_MODELS,
     IDENTITY_OWNER,
+    hidden_record_ids,
     identity_visible,
     shared_record_visible,
 )
@@ -200,6 +207,7 @@ def _require_reachable_owner(db, viewer, owner_type, owner_id) -> None:
     follow reads. An entity owner (staff, character, publisher, studio) is a
     shared record and is checked against shared_record_visible the same way.
     A book unit is checked through its book, and 404s when it does not exist.
+    A quote or meme is checked through the entry or group it belongs to.
     """
     if owner_type not in ATTACHABLE_OWNERS:
         raise HTTPException(
@@ -218,6 +226,180 @@ def _require_reachable_owner(db, viewer, owner_type, owner_id) -> None:
         model = ENTITY_OWNER_MODELS[owner_type]
         if not shared_record_visible(db, viewer, model, owner_id):
             raise HTTPException(status_code=404, detail="Entry not found.")
+    elif _hidden_owners(db, viewer, [(owner_type, owner_id)]):
+        raise HTTPException(status_code=404, detail="Entry not found.")
+
+
+# The (kind, id) a quote's or meme's owner column names, for the visibility
+# check: a quote belongs to an entry, a meme to an entry or one group tier.
+_MEME_OWNER_COLUMNS = (
+    ("collection", models.Meme.collection_id),
+    ("franchise", models.Meme.franchise_id),
+    ("series", models.Meme.series_id),
+)
+
+
+def _hidden_owners(
+    db: Session, viewer, owners: Iterable[tuple[str, UUID]]
+) -> set[tuple[str, UUID]]:
+    """
+    The (owner_type, owner_id) pairs among `owners` whose owner is hidden from
+    `viewer`, batched: a handful of queries per owner TYPE, never per owner.
+
+    The same answer `_require_reachable_owner` gives one owner, with one
+    difference that matters to detach: an owner that no longer exists is NOT
+    hidden, so the attachment it left behind can still be taken off. A quote
+    is hidden with its entry, a meme with its entry or group, a book unit
+    with its book, an identity with its character.
+    """
+    owners = set(owners)
+    if viewer is None or not owners:
+        return set()
+    ids_by_type: dict[str, set[UUID]] = defaultdict(set)
+    for owner_type, owner_id in owners:
+        ids_by_type[owner_type].add(owner_id)
+
+    hidden: set[tuple[str, UUID]] = set()
+    # Owners judged through an entry or a group: owner -> (type, id).
+    through: dict[tuple[str, UUID], tuple[str, UUID]] = {}
+    for owner_type, ids in ids_by_type.items():
+        if owner_type in MEDIA_TABLES:
+            through.update({(owner_type, i): (owner_type, i) for i in ids})
+        elif owner_type == BOOK_UNIT_OWNER:
+            for unit_id, book_id in db.query(
+                models.BookUnit.system_id, models.BookUnit.book_id
+            ).filter(models.BookUnit.system_id.in_(ids)):
+                through[(owner_type, unit_id)] = ("book", book_id)
+        elif owner_type == "quote":
+            for quote_id, media_id, media_type in (
+                db.query(models.Quote.system_id, models.Media.system_id, models.Media.media_type)
+                .join(models.Media, models.Media.system_id == models.Quote.media_id)
+                .filter(models.Quote.system_id.in_(ids))
+            ):
+                through[(owner_type, quote_id)] = (media_type, media_id)
+        elif owner_type == "meme":
+            rows = (
+                db.query(
+                    models.Meme.system_id,
+                    models.Meme.media_id,
+                    models.Media.media_type,
+                    *(column for _tier, column in _MEME_OWNER_COLUMNS),
+                )
+                .outerjoin(models.Media, models.Media.system_id == models.Meme.media_id)
+                .filter(models.Meme.system_id.in_(ids))
+            )
+            for meme_id, media_id, media_type, *tier_ids in rows:
+                if media_id is not None and media_type is not None:
+                    through[(owner_type, meme_id)] = (media_type, media_id)
+                    continue
+                for (tier, _column), tier_id in zip(_MEME_OWNER_COLUMNS, tier_ids):
+                    if tier_id is not None:
+                        through[(owner_type, meme_id)] = (tier, tier_id)
+                        break
+        elif owner_type == IDENTITY_OWNER:
+            characters = dict(
+                db.query(
+                    models.CharacterIdentity.system_id,
+                    models.CharacterIdentity.character_id,
+                ).filter(models.CharacterIdentity.system_id.in_(ids))
+            )
+            hidden_characters = hidden_record_ids(
+                db, viewer, models.Character, characters.values()
+            )
+            hidden |= {
+                (owner_type, identity_id)
+                for identity_id, character_id in characters.items()
+                if character_id in hidden_characters
+            }
+        elif owner_type in ENTITY_OWNER_MODELS:
+            model = ENTITY_OWNER_MODELS[owner_type]
+            hidden |= {
+                (owner_type, record_id)
+                for record_id in hidden_record_ids(db, viewer, model, ids)
+            }
+
+    if through:
+        visible = filter_visible_pairs(db, viewer, set(through.values()))
+        hidden |= {owner for owner, target in through.items() if target not in visible}
+    return hidden
+
+
+@dataclass
+class _HiddenUses:
+    """The attachments and cast rows hidden from one viewer, by id."""
+
+    attachment_ids: set[UUID] = field(default_factory=set)
+    casting_ids: set[UUID] = field(default_factory=set)
+
+
+def _hidden_uses(db: Session, viewer, image_ids: Optional[Iterable[UUID]] = None) -> _HiddenUses:
+    """
+    Which attachments and cast photos are hidden from `viewer`, for the images
+    named, or for the whole library when none are. A cast photo is hidden
+    with the media entry its cast row is on.
+    """
+    if viewer is None:
+        return _HiddenUses()
+    attachments = db.query(
+        models.ImageAttachment.system_id,
+        models.ImageAttachment.owner_type,
+        models.ImageAttachment.owner_id,
+    )
+    castings = db.query(
+        models.CharacterCasting.system_id,
+        models.CharacterCasting.media_type,
+        models.CharacterCasting.entry_id,
+    ).filter(models.CharacterCasting.photo_file.isnot(None))
+    if image_ids is not None:
+        image_ids = list(image_ids)
+        if not image_ids:
+            return _HiddenUses()
+        attachments = attachments.filter(models.ImageAttachment.image_id.in_(image_ids))
+        keys = db.query(models.Image.storage_key).filter(
+            models.Image.system_id.in_(image_ids)
+        )
+        castings = castings.filter(models.CharacterCasting.photo_file.in_(keys))
+    attachment_rows = attachments.all()
+    hidden_owners = _hidden_owners(
+        db, viewer, {(owner_type, owner_id) for _id, owner_type, owner_id in attachment_rows}
+    )
+    casting_rows = castings.all()
+    visible_entries = filter_visible_pairs(
+        db, viewer, {(media_type, entry_id) for _id, media_type, entry_id in casting_rows}
+    )
+    return _HiddenUses(
+        attachment_ids={
+            row_id
+            for row_id, owner_type, owner_id in attachment_rows
+            if (owner_type, owner_id) in hidden_owners
+        },
+        casting_ids={
+            row_id
+            for row_id, media_type, entry_id in casting_rows
+            if (media_type, entry_id) not in visible_entries
+        },
+    )
+
+
+def _wholly_hidden_image_ids(db: Session, hidden: _HiddenUses) -> set[UUID]:
+    """The images with at least one use, every one of which is hidden: the
+    library leaves them out for that viewer, and treats them as missing."""
+    if not hidden.attachment_ids and not hidden.casting_ids:
+        return set()
+    uses: dict[UUID, list[bool]] = defaultdict(list)
+    for image_id, attachment_id in db.query(
+        models.ImageAttachment.image_id, models.ImageAttachment.system_id
+    ):
+        uses[image_id].append(attachment_id in hidden.attachment_ids)
+    for image_id, casting_id in (
+        db.query(models.Image.system_id, models.CharacterCasting.system_id)
+        .join(
+            models.CharacterCasting,
+            models.CharacterCasting.photo_file == models.Image.storage_key,
+        )
+    ):
+        uses[image_id].append(casting_id in hidden.casting_ids)
+    return {image_id for image_id, flags in uses.items() if flags and all(flags)}
 
 
 def _read_capped(upload: UploadFile) -> bytes:
@@ -253,8 +435,14 @@ def _read_capped(upload: UploadFile) -> bytes:
     return b"".join(chunks)
 
 
-def _to_out(db: Session, image: models.Image) -> ImageOut:
-    """One image, plus the two things only a request can know."""
+def _to_out(
+    db: Session, image: models.Image, viewer, hidden: Optional[_HiddenUses] = None
+) -> ImageOut:
+    """One image, plus the two things only a request can know. Its
+    attachments and its cast photo count leave out what is hidden from
+    `viewer`; `hidden` is that answer when the caller already has it."""
+    if hidden is None:
+        hidden = _hidden_uses(db, viewer, [image.system_id])
     out = ImageOut.model_validate(image)
     out.missing = not image_library.file_exists(image.storage_key)
     out.attachments = [
@@ -262,11 +450,14 @@ def _to_out(db: Session, image: models.Image) -> ImageOut:
         for row in db.query(models.ImageAttachment)
         .filter(models.ImageAttachment.image_id == image.system_id)
         .all()
+        if row.system_id not in hidden.attachment_ids
     ]
-    out.cast_photo_count = (
-        db.query(models.CharacterCasting)
-        .filter(models.CharacterCasting.photo_file == image.storage_key)
-        .count()
+    out.cast_photo_count = sum(
+        1
+        for (casting_id,) in db.query(models.CharacterCasting.system_id).filter(
+            models.CharacterCasting.photo_file == image.storage_key
+        )
+        if casting_id not in hidden.casting_ids
     )
     return out
 
@@ -289,7 +480,7 @@ def upload_image(
     db.commit()
     db.refresh(image)
 
-    return _to_out(db, image)
+    return _to_out(db, image, admin)
 
 
 def read_upload(upload: UploadFile) -> image_library.NormalizedImage:
@@ -406,7 +597,7 @@ def copy_entry_cover(
             .first()
         )
         if existing is not None:
-            return _to_out(db, existing)
+            return _to_out(db, existing, admin)
 
     path = _entry_cover_path(cover_key)
     if not os.path.isfile(path):
@@ -423,7 +614,7 @@ def copy_entry_cover(
     image = save_upload(db, normalized, f"{media.display_name}.jpg", admin)
     db.commit()
     db.refresh(image)
-    return _to_out(db, image)
+    return _to_out(db, image, admin)
 
 
 @router.get("", response_model=ImageListOut, summary="The image library")
@@ -438,13 +629,24 @@ def list_images(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_images),
 ):
-    """The library, filtered by the questions the manager page and picker ask."""
+    """
+    The library, filtered by the questions the manager page and picker ask.
+
+    Only what the caller can see: an attachment or cast photo whose owner is
+    hidden from them is left out of every image, of the owner-type filter and
+    of the cast photo count, and an image every use of which is hidden is
+    left out altogether, `total` included.
+    """
     if owner_type is not None and owner_type not in ATTACHABLE_OWNERS:
         raise HTTPException(
             status_code=400, detail=f"Unknown owner type: {owner_type}"
         )
 
+    hidden = _hidden_uses(db, admin)
     query = db.query(models.Image)
+    wholly_hidden = _wholly_hidden_image_ids(db, hidden)
+    if wholly_hidden:
+        query = query.filter(models.Image.system_id.notin_(wholly_hidden))
 
     if q:
         query = query.filter(models.Image.original_filename.ilike(f"%{q}%"))
@@ -469,6 +671,10 @@ def list_images(
         owned = db.query(models.ImageAttachment.image_id).filter(
             models.ImageAttachment.owner_type == owner_type
         )
+        if hidden.attachment_ids:
+            owned = owned.filter(
+                models.ImageAttachment.system_id.notin_(hidden.attachment_ids)
+            )
         query = query.filter(models.Image.system_id.in_(owned))
 
     if duplicates:
@@ -489,7 +695,7 @@ def list_images(
     # the right side of the tradeoff.
     if missing:
         rows = query.order_by(models.Image.uploaded_at.desc()).all()
-        out_all = [_to_out(db, row) for row in rows]
+        out_all = [_to_out(db, row, admin, hidden) for row in rows]
         out_all = [row for row in out_all if row.missing]
         total = len(out_all)
         page = out_all[offset : offset + limit]
@@ -501,7 +707,7 @@ def list_images(
         .limit(limit)
         .all()
     )
-    out = [_to_out(db, row) for row in rows]
+    out = [_to_out(db, row, admin, hidden) for row in rows]
 
     return ImageListOut(images=out, total=total)
 
@@ -580,9 +786,17 @@ def detach_image(
     """
     Unlink. An uploaded image stays in the library for reuse; a downloaded one
     goes with its last attachment (`image_library.drop_if_unused_download`).
+
+    The owner must be visible, as for attach: a hidden one answers exactly as
+    a missing attachment. An owner that no longer exists is not hidden, so
+    what it left behind can still be detached.
     """
     attachment = db.get(models.ImageAttachment, attachment_id)
-    if attachment is None or attachment.image_id != image_id:
+    if (
+        attachment is None
+        or attachment.image_id != image_id
+        or _hidden_owners(db, admin, [(attachment.owner_type, attachment.owner_id)])
+    ):
         raise HTTPException(status_code=404, detail="Attachment not found.")
 
     mirror_to_owner_column(
@@ -693,7 +907,6 @@ def delete_image(
     image = db.get(models.Image, image_id)
     if image is None:
         raise HTTPException(status_code=404, detail="Image not found.")
-
     attachments = (
         db.query(models.ImageAttachment)
         .filter(models.ImageAttachment.image_id == image_id)
@@ -704,12 +917,21 @@ def delete_image(
         .filter(models.CharacterCasting.photo_file == image.storage_key)
         .all()
     )
+    # Only the uses the caller can see are counted, and an image every use
+    # of which is hidden answers as missing, as the library leaves it out.
+    hidden = _hidden_uses(db, admin, [image_id])
+    visible_attachments = [
+        a for a in attachments if a.system_id not in hidden.attachment_ids
+    ]
+    visible_castings = [c for c in castings if c.system_id not in hidden.casting_ids]
+    if (attachments or castings) and not (visible_attachments or visible_castings):
+        raise HTTPException(status_code=404, detail="Image not found.")
     if (attachments or castings) and not force:
         raise HTTPException(
             status_code=409,
             detail=(
-                f"Image is still attached to {len(attachments)} owner(s) "
-                f"and used as {len(castings)} cast photo(s)."
+                f"Image is still attached to {len(visible_attachments)} owner(s) "
+                f"and used as {len(visible_castings)} cast photo(s)."
             ),
         )
 

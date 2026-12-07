@@ -318,6 +318,23 @@ def shared_record_visible(db: Session, viewer, model, record_id) -> bool:
     )
 
 
+def hidden_record_ids(db: Session, viewer, model, record_ids: Iterable) -> set:
+    """The ids among `record_ids` of one shared-record model hidden from
+    `viewer`, in one query. An id naming no row is not hidden."""
+    ids = {record_id for record_id in record_ids if record_id is not None}
+    if not ids:
+        return set()
+    hiding = _hiding(db, viewer)
+    if not hiding:
+        return set()
+    return {
+        system_id
+        for (system_id,) in db.query(model.system_id).filter(
+            model.system_id.in_(ids), _hidden_condition(model, hiding)
+        )
+    }
+
+
 def identity_visible(db: Session, viewer, identity_id) -> bool:
     """Whether `viewer` may see this identity - i.e. its character."""
     character_id = (
