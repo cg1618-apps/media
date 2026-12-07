@@ -430,13 +430,14 @@ def clear_stale_time_fin(
        write carried: a finished work has nothing paused part-way. A write
        that re-sends Completed on a row that already was Completed is not
        becoming anything, so a rewatch can record where it paused.
-    2. **ep_fin going up** clears time_fin, because the position belonged to
-       the episode that has just been counted as watched - unless the same
-       write sets a NEW non-empty time_fin, one that differs from what the
-       row held, in which case the writer has said where the next episode is
-       paused and that value stands. Re-sending the stored value is not new:
-       the Modify form sends every field back as it loaded them, and bumping
-       the episode there must still clear it.
+    2. **ep_fin changing**, up or down or to blank, clears time_fin: the
+       position belonged to the episode after the old count, and a new count
+       points at another episode - unless the same write sets a NEW non-empty
+       time_fin, one that differs from what the row held, in which case the
+       writer has said where the episode is paused and that value stands.
+       Re-sending the stored value is not new: the Modify form sends every
+       field back as it loaded them, and changing the episode there must
+       still clear it.
 
     Mark completed (and a PATCH that carries ep_fin to its total) finishes
     through mark_tv_list / mark_movie_list, which clear time_fin themselves.
@@ -448,12 +449,10 @@ def clear_stale_time_fin(
         row.time_fin = None
         return
 
-    advanced = (
-        "ep_fin" in personal
-        and row.ep_fin is not None
-        and row.ep_fin > (ep_fin_before or 0)
-    )
-    if not advanced:
+    # A blank count reads as 0, so a form sending a blank back over 0 (or 0
+    # over a blank) has not moved anything.
+    moved = "ep_fin" in personal and (row.ep_fin or 0) != (ep_fin_before or 0)
+    if not moved:
         return
     sent_new = (
         "time_fin" in personal

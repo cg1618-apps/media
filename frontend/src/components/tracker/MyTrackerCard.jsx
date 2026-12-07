@@ -101,7 +101,7 @@ export function EpisodeStepper({
  *
  * Saved on blur or Enter, and only when the trimmed text differs from what
  * is stored, so tabbing through the tracker writes nothing. A blank saves as
- * null. The server clears the position when ep_fin goes up or the entry
+ * null. The server clears the position when ep_fin goes up or down or the entry
  * becomes Completed; the input is keyed on the stored value so that a cleared
  * position shows the moment the write's response lands.
  */

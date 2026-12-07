@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -480,7 +480,7 @@ and meme are excluded — those four have no factory in
 the six watching types' forms - beside the episode pair on anime, TV show,
 cartoon and hentai, under status and rating on movie and anime movie. It
 posts as typed, a blank as `null`; the server strips it and clears it when
-`ep_fin` goes up or the entry becomes Completed, and the Modify form's echo
+`ep_fin` goes up or down or the entry becomes Completed, and the Modify form's echo
 of the stored value does not count as a new one
 ([business-rules.md](../business-rules.md#a-paused-position-is-cleared-by-progress)).
 It takes no default and auto-fill never copies it (`defaultable: false`,

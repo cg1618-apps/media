@@ -2,7 +2,7 @@
 // card's own controls and its self.list gate (`canTrack`).
 //
 // Saved on blur (and Enter), only when the text changed, a blank as null.
-// The server clears the position when ep_fin goes up or the entry becomes
+// The server clears the position when ep_fin goes up or down or the entry becomes
 // Completed, so the input must also show a value that changed under it.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

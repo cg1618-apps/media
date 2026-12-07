@@ -73,7 +73,7 @@ class UserMediaList(Base):
     ep_fin = Column(Float, nullable=True)               # anime, tv-show, cartoon, hentai
     # Where playback was paused - "1:10:00" into a movie, "14:35" into the
     # episode after ep_fin. Free text, never parsed; which episode it belongs
-    # to is ep_fin's job. Cleared when ep_fin goes up or the row becomes
+    # to is ep_fin's job. Cleared when ep_fin goes up or down or the row becomes
     # Completed (services/domain/user_list.clear_stale_time_fin).
     time_fin = Column(String, nullable=True)              # the six watching types
     # Float, not Integer: book counts half volumes and half chapters. Manga's

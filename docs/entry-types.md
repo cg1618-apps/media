@@ -1,6 +1,6 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -354,7 +354,7 @@ the total ([business-rules.md](business-rules.md#progress-numbers-are-floats)).
 `time_fin` - **Paused at** - is the six watching types' playback position,
 free text such as `1:10:00` or `14:35`, on the viewer's list row beside
 `ep_fin`. It is not a counter: nothing derives from it, and it is cleared when
-`ep_fin` goes up or the entry becomes Completed
+`ep_fin` goes up or down or the entry becomes Completed
 ([business-rules.md](business-rules.md#a-paused-position-is-cleared-by-progress)).
 
 Six of the twelve credit a **publisher** - one `publisher` credit role, one

@@ -659,16 +659,16 @@ tracker, the Add and Modify forms, the dashboard's `+` and the seasonal pages
    **It is a transition, not a level.** A write that re-sends `Completed` on
    a row that already was Completed is not becoming anything, so a rewatch of
    a finished entry can record where it paused.
-2. **`ep_fin` going up clears it** - anime, TV show, cartoon and hentai - because
-   the position belonged to the episode that has just been counted as
-   watched. Up means the written `ep_fin` is greater than the stored one,
-   with no stored value counting as 0; re-saving the same count or stepping
-   it down leaves the position alone.
+2. **`ep_fin` changing clears it** - anime, TV show, cartoon and hentai -
+   up or down, blank included, because the position belonged to the episode
+   after the old count and a new count points at another one. A blank counts
+   as 0, so only a different number is a change; re-saving the same count
+   leaves the position alone.
    **A new position in the same write wins.** When that write also carries a
    non-empty `time_fin` that differs from the stored one, the writer has said
-   where the next episode is paused, and that value stands. Re-sending the
-   stored value is not new: the Modify form sends every field back as it
-   loaded them, so bumping the episode there still clears the position.
+   where the episode is paused, and that value stands. Re-sending the stored
+   value is not new: the Modify form sends every field back as it loaded
+   them, so changing the episode there still clears the position.
 
 `POST /{id}/complete`, and a `PATCH` that carries `ep_fin` to its total (see
 above), finish through `mark_tv_list` / `mark_movie_list`, which clear
