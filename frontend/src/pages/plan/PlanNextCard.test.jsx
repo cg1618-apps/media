@@ -150,7 +150,7 @@ describe("the anime tab's groups", () => {
     renderWith(
       <PlanWatchNext
         planRows={[
-          row("anime", "entry", "next", "Unsized TV", sized(entryBucket("anime", anime("TV", null)))),
+          row("anime", "entry", "next", "TV, total unknown", sized(entryBucket("anime", anime("TV", null)))),
           row("anime", "entry", "next", "An OVA", sized(entryBucket("anime", anime("OVA", 2)))),
           row("anime", "entry", "next", "A Film", sized(entryBucket("anime", anime("Movie", 1)))),
           row("anime", "entry", "next", "Long", sized(entryBucket("anime", anime("TV", 24)))),
@@ -159,6 +159,6 @@ describe("the anime tab's groups", () => {
       />,
     );
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["24 EP", "Movie", "Other"]);
+    expect(headings).toEqual(["12 EP", "24 EP", "Movie", "Other"]);
   });
 });
