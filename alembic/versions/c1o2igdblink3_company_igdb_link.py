@@ -6,7 +6,7 @@ is unique in the database: the code that writes an id never gives one row an
 id another holds, as with `mal_id`.
 
 Revision ID: c1o2igdblink3
-Revises: p1l2abelrm3
+Revises: i1m2dbfloat3
 Create Date: 2026-12-07 00:00:00.000000
 
 """
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c1o2igdblink3"
-down_revision: Union[str, Sequence[str], None] = "p1l2abelrm3"
+down_revision: Union[str, Sequence[str], None] = "i1m2dbfloat3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
