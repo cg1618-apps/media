@@ -24,7 +24,8 @@ def _personal(section_key):
 def test_the_personal_values_per_section():
     expected = {
         **{k: {"collected", "amount_collected"} for k in COLLECTED_SECTIONS},
-        "enemies": {"beaten"},
+        "characters_guide": {"my_remark"},
+        "enemies": {"beaten", "my_remark"},
         "endings": {"completion"},
         "side_quests": {"done"},
         "stats_and_points": {"my_value"},
@@ -78,6 +79,35 @@ def test_where_each_value_lives_and_what_an_unmarked_viewer_reads():
     assert _personal("music_status")["status"].default == "Not Done"
     assert _personal("op")["status"].default is None
     assert _personal("op")["status"].options == ns.MUSIC_STATUSES
+
+
+def test_my_remark_is_one_multi_line_personal_field_on_characters_and_enemies():
+    for key in ("characters_guide", "enemies"):
+        section = ns.section_by_key(key)
+        assert "h-game" in section.owners and "game" in section.owners
+        field = ns.field_by_key(section, "my_remark")
+        assert (field.label, field.type, field.column) == (
+            "My Remark", ns.FIELD_TEXTAREA, None,
+        )
+        assert field.personal is True
+        assert field.granted is None and field.ng_resets is False
+        assert _personal(key)["my_remark"].default is None
+
+
+def test_a_personal_field_may_be_a_textarea_but_not_a_list():
+    def section(field):
+        return ns.NoteSection(
+            key="x", shape=ns.SHAPE_STRUCTURED, label="x", owners=("game",),
+            scope=ns.SCOPE_CATALOG, fields=(field,),
+        )
+
+    ns._check_personal(
+        section(ns.NoteField(key="a", label="A", type=ns.FIELD_TEXTAREA, personal=True))
+    )
+    with pytest.raises(ValueError, match="text, a textarea or a select"):
+        ns._check_personal(
+            section(ns.NoteField(key="a", label="A", type=ns.FIELD_NAMES, personal=True))
+        )
 
 
 def test_which_values_are_granted_by_a_feature():

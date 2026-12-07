@@ -132,7 +132,7 @@ def test_a_list_is_deduplicated_and_empty_is_an_answer(owner_client):
         ("dialogue_audio", ["Moaning"]),
         ("sound_effect", ["Moaning"]),
         ("h_presentation", ["靜圖"]),
-        ("h_art_style", ["Pixel"]),
+        ("h_art_style", ["Watercolour"]),
         ("art_style", ["HD"]),
         ("platform", ["PlayStation"]),
         ("platform", "Steam"),

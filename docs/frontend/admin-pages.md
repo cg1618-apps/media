@@ -529,12 +529,20 @@ offered everywhere and would be narrowed by gaining a scope. Auto-fill from an e
 Genre Sub, as anime's does, and not the label.
 
 Below the three pickers, **Replace genres & labels from…** (`forms/TagReplace.jsx`)
-lists the other entries of the form's series, then of the rest of its
+lists the other media entries of the form's series, then of the rest of its
 franchise, of the same type; picking one overwrites all three fields with that
-entry's, clearing any it has empty, and nothing is saved until the form is.
-Game offers it for its Genre
-and Label, and h-game, h-comic and hentai for their genres, as **Replace genres
-from…**.
+media entry's tags as they are stored now - read afresh at the pick, so a media
+entry saved a moment ago on this page gives its saved tags - clearing any it
+has empty, and nothing is saved until the form is. Beside it, **Compare with…**
+offers the same media entries and replaces nothing: once one is picked, each
+field shows that media entry's tags and this form's current, unsaved ones as
+read-only chips in three runs, **Shared**, **Only here** and **Only there**
+(`forms/TagCompare.jsx`). The comparison follows the form as it is edited, and
+is dropped when the franchise, the series or the media entry being edited
+changes, when the compared media entry is no longer offered, or on the picker's
+blank option. Game offers both for its Genre and Label, and h-game, h-comic and
+hentai for their genres, as **Replace genres from…** and **Compare genres
+with**; a game's theme is in neither.
 
 **Data loaded on mount.** Collections, franchises and series (read by every
 tab's pickers and by `buildAutofillPatch`), the form defaults and the
@@ -630,8 +638,8 @@ The pages differ otherwise only in their wrappers and in `ownerId`:
 - **`ownerId`** is the only thing a body does differently between the pages:
   it goes to `ImagePicker` (and decides whether an upload is held as
   `pending_image_id` until the entry exists), to `CastEditor`'s `entryId`, and
-  to `TagReplace` / `GenreLabelFields` as `entryId`, so an entry is never
-  offered as its own source. Game and h-game also pass the entry to leave out
+  to `useTagSources` / `GenreLabelFields` as `entryId`, so a media entry is
+  never offered as its own source. Game and h-game also pass the entry to leave out
   of their Base Game picker. There is no mode flag.
 
 What stays in the pages, never in a body: Add's name requirement and the

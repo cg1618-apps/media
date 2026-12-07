@@ -416,6 +416,7 @@ export const H_GAME_H_ART_STYLES = [
   "Live2D",
   "2.5D",
   "3D模型",
+  "Pixel",
   "Live-action-like",
   "Live-action",
   "null",

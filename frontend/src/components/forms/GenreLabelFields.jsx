@@ -3,10 +3,13 @@
 // (lib/genreLabelFields.js). Each picker offers the values of its category
 // scoped to `mediaType` or to no type at all - getSourceValues does the
 // filtering - so a genre added on a manga is not offered on a movie. Below
-// them, TagReplace offers to replace all three from another entry of the
-// series or franchise.
+// them, TagReplace offers to replace all three from another media entry of
+// the series or franchise, or to compare them with one, which TagCompare
+// then draws under each picker.
 import MultiSelect from "./MultiSelect";
+import TagCompare from "./TagCompare";
 import TagReplace from "./TagReplace";
+import useTagSources from "../../hooks/useTagSources";
 import { Field, SectionHeader } from "./FormField";
 import { getSourceValues } from "../../lib/formatters";
 import {
@@ -19,7 +22,7 @@ import {
  * `values` is the tab's form state and `onChange(key, value)` its updater -
  * the same pair every tab already hands its own fields. `sources` is the
  * page's suggestion bag (lib/sources.js). `franchiseId`, `seriesId` and
- * `entryId` (Modify only) feed TagReplace.
+ * `entryId` (Modify only) feed useTagSources.
  */
 export default function GenreLabelFields({
   mediaType,
@@ -30,6 +33,14 @@ export default function GenreLabelFields({
   seriesId,
   entryId,
 }) {
+  const tags = useTagSources({
+    mediaType,
+    franchiseId,
+    seriesId,
+    entryId,
+    fields: GENRE_LABEL_KEYS,
+    onChange,
+  });
   return (
     <>
       <SectionHeader icon="fa-tags" title="Genres & Labels" />
@@ -43,17 +54,11 @@ export default function GenreLabelFields({
               placeholder={placeholder}
               limit={null}
             />
+            <TagCompare tags={tags} field={key} value={values[key]} />
           </Field>
         ))}
       </div>
-      <TagReplace
-        mediaType={mediaType}
-        franchiseId={franchiseId}
-        seriesId={seriesId}
-        entryId={entryId}
-        fields={GENRE_LABEL_KEYS}
-        onChange={onChange}
-      />
+      <TagReplace tags={tags} />
     </>
   );
 }

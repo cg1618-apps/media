@@ -20,7 +20,9 @@ import FamilyLineageFields from "../../components/forms/FamilyLineageFields";
 import GameCopiesEditor from "../../components/forms/GameCopiesEditor";
 import MultiSelect from "../../components/forms/MultiSelect";
 import SourcesEditor from "../../components/forms/SourcesEditor";
+import TagCompare from "../../components/forms/TagCompare";
 import TagReplace from "../../components/forms/TagReplace";
+import useTagSources from "../../hooks/useTagSources";
 import {
   Field,
   SectionHeader,
@@ -78,6 +80,14 @@ function Options({ values, owner, field, value }) {
  * page to attach once the game is saved (CoverFields).
  */
 export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }) {
+  const tags = useTagSources({
+    mediaType: "game",
+    franchiseId: f.franchise_id,
+    seriesId: f.series_id,
+    entryId: ownerId,
+    fields: ["game_genre", "label"],
+    onChange: u,
+  });
   const { has } = useAuth();
   const canOwnCopies = has("self.list");
   // ck_games_not_self_parent: a game can never be its own base game, so the
@@ -303,6 +313,7 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
             { kind: "option", category: "Game Genre", scope: "game" },
             "Select or type genre...",
           )}
+          <TagCompare tags={tags} field="game_genre" value={f.game_genre} />
         </Field>
         <Field markKey="game_theme" label="Theme">
           {tagField(
@@ -318,15 +329,9 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
           { kind: "option", category: "Label", scope: "game" },
           "Select or type label...",
         )}
+        <TagCompare tags={tags} field="label" value={f.label} />
       </Field>
-      <TagReplace
-        mediaType="game"
-        franchiseId={f.franchise_id}
-        seriesId={f.series_id}
-        entryId={ownerId}
-        fields={["game_genre", "label"]}
-        onChange={u}
-      />
+      <TagReplace tags={tags} />
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
