@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -778,6 +778,9 @@ prove it), so none is dropped on a Pull.
 AniList page, restored as it is - except that a sheet with no such column, a
 backup from before it existed, leaves the local value as it is rather than
 clearing it (`formatter._anilist_link_from_sheet`).
+`Studio` and `Publisher` carry `igdb_id` and `igdb_link` the same way: a
+sheet with neither column leaves the local values as they are
+(`formatter._igdb_company_from_sheet`).
 `Franchise` and `Series` carry `alone_reviewed_media_id` the same way (the
 review queue's single-entry check); a sheet with no such column - a backup
 from before it existed - leaves the local value as it is rather than

@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -1400,7 +1400,7 @@ every type it applies to is not wrong in the way a distributor list offering
 | `name_en` | String | yes | | Indexed |
 | `name_cn` / `name_jp` / `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
-| `logo_file` | String | yes | | Storage key under `static/covers/`, `studio/<system_id>.jpg`. Filled from MAL's producer logo when `mal_id` is set — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data). When NULL, readers show a visible credited entry's cover instead (`display_logo_file`, resolved at read time - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
+| `logo_file` | String | yes | | Storage key under `static/covers/`, `studio/<system_id>.jpg`. Filled from MAL's producer logo when `mal_id` is set — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data) - and, still blank, from IGDB's company logo when there is an IGDB source ([external-sources/igdb.md](external-sources/igdb.md#a-companys-own-record)). When NULL, readers show a visible credited entry's cover instead (`display_logo_file`, resolved at read time - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
 | `logo_focus` | String | yes | | `logo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the logo changes — see [image focal points](#image-focal-points) |
 | `founded_date` / `defunct_date` | String | yes | | Truncated ISO-8601, the format owned by `app/utils/release_date.py`. MAL's founding date fills `founded_date`, a year MAL pads to January 1st as the year alone (`YYYY`) |
 | `countries` | JSONB | yes | | Every country the studio is from, a list of free-text names in the order given; NULL when none is known, never `[]`. Each name trimmed, blanks and repeats dropped (`app/utils/countries.py`). Suggested from the `Country` common options, never added to them. The Studio sheet tab carries it as a JSON list; a backup from before a studio could name several carries one value under the old `country` header, which Pull reads as a one-name list |
@@ -1408,6 +1408,8 @@ every type it applies to is not wrong in the way a distributor list offering
 | `mal_id` | Integer | yes | | MAL producer id. Derived from `mal_link` by `extract_mal_id_producer` on write and on Fill, or typed directly. Setting it is what makes a studio fillable |
 | `mal_link` | String | yes | | |
 | `anilist_link` | String | yes | | `anilist.co/studio/<id>/<slug>`, entered by hand beside `mal_link`. Stored as typed: no id is derived from it, no Fill or autofill reads it, and nothing calls AniList for it |
+| `igdb_id` | Integer | yes | | IGDB company id, the key IGDB's game fill finds the company by. Derived from an `api.igdb.com/v4/companies/<id>` `igdb_link` on write, looked up by the slug of a `www.igdb.com/companies/<slug>` link on Autofill and Fill, given by a game's IGDB fill to a company it found by name, or set when that fill creates the company. **No unique constraint**: the code never copies an id onto a second row - see [external-sources/igdb.md](external-sources/igdb.md#companies). A write that keeps `igdb_link` keeps the id; one that changes it clears an id the new link does not carry |
+| `igdb_link` | String | yes | | The company's IGDB page |
 | `type_slots` | JSONB | yes | | Which favourite-entity 3×3 grid slot this studio holds, as `{gridKey: 1..9}`. Two grids are keyed here: Anime Studio and Game Studio. Written only by the Fav 3x3 editor's PATCH; no form or PUT carries it |
 | `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_studio_content_rating`, `app/utils/content_rating.py`). Hides the studio from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -1455,18 +1457,20 @@ mean something vaguer than it does.
 | `name_en` | String | yes | | Indexed |
 | `name_cn` / `name_jp` / `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
-| `logo_file` | String | yes | | Storage key under `static/covers/`, `publisher/<system_id>.jpg`. Never autofilled - there is no MAL producer record for a games publisher or a TW distributor. When NULL, readers show a visible credited entry's cover instead (`display_logo_file` - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
+| `logo_file` | String | yes | | Storage key under `static/covers/`, `publisher/<system_id>.jpg`. Filled from IGDB's company logo when there is an IGDB source ([external-sources/igdb.md](external-sources/igdb.md#a-companys-own-record)). When NULL, readers show a visible credited entry's cover instead (`display_logo_file` - [systems/credits-and-tags.md](systems/credits-and-tags.md#logo-fallback)) |
 | `logo_focus` | String | yes | | `logo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the logo changes — see [image focal points](#image-focal-points) |
 | `founded_date` / `defunct_date` | String | yes | | Truncated ISO-8601, the format owned by `app/utils/release_date.py` |
 | `country` | String | yes | | One free-text country, suggested from the `Country` common options, never added to them |
 | `website_url` | String | yes | | |
+| `igdb_id` | Integer | yes | | IGDB company id, the key IGDB's game fill finds the company by. Derived from an `api.igdb.com/v4/companies/<id>` `igdb_link` on write, looked up by the slug of a `www.igdb.com/companies/<slug>` link on Autofill and Fill, given by a game's IGDB fill to a company it found by name, or set when that fill creates the company. **No unique constraint**: the code never copies an id onto a second row - see [external-sources/igdb.md](external-sources/igdb.md#companies). A write that keeps `igdb_link` keeps the id; one that changes it clears an id the new link does not carry |
+| `igdb_link` | String | yes | | The company's IGDB page |
 | `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_publisher_content_rating`, `app/utils/content_rating.py`). Hides the publisher from an access mode below the rating, on top of the connection rule - see [authorization.md](authorization.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 **No `mal_id` / `mal_link` columns**, unlike `studio`. MAL knows nothing about
-a games publisher or a Taiwanese distributor, so there is nothing to derive an
-id from and nothing to enrich; `app/routers/publisher.py` therefore carries no
-autofill call either. `tests/api/test_publisher_model.py` asserts the absence.
+a games publisher or a Taiwanese distributor; IGDB is a publisher's one
+source (`POST /api/publisher/{id}/autofill`, Fill Publisher).
+`tests/api/test_publisher_model.py` asserts the absence.
 
 `display_name` and `names_dict` behave exactly as on `studio`:
 `display_name_field` names the winner and the EN → CN → JP → Alt chain is only

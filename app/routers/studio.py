@@ -21,10 +21,15 @@ from app.routers._entity_patch import prepare_patch
 from app.routers._patching import apply_column_patch
 from app.schemas.release_date_field import coerce_release_date
 from app.services.domain.affiliation import merge_affiliations, people_of
-from app.services.domain.autofill import autofill_studio_from_mal
+from app.services.domain.autofill import autofill_studio_from_sources
+from app.services.domain.checking import has_igdb_source
 from app.services.domain.credit_cards import company_credit_groups
 from app.services.domain.credits import CreditSummary, credit_summaries, find_studio
-from app.services.domain.derivation import apply_extract_mal_id_studio
+from app.services.domain.derivation import (
+    apply_extract_mal_id_studio,
+    apply_extract_studio_ids,
+    keep_igdb_id_across_write,
+)
 from app.services.domain.image_release import release_owner_images
 from app.services.domain.merge_fill import finish_merge
 from app.services.domain.peer_relation import COMPANY_RELATIONS
@@ -108,6 +113,8 @@ def _to_response(
         mal_id=studio.mal_id,
         mal_link=studio.mal_link,
         anilist_link=studio.anilist_link,
+        igdb_id=studio.igdb_id,
+        igdb_link=studio.igdb_link,
         type_slots=studio.type_slots,
         content_rating=studio.content_rating,
         credit_count=summary.count,
@@ -308,7 +315,7 @@ def create_studio(
     studio = find_studio(db, first_name)
     if studio is None:
         studio = models.Studio(**without_unset_rating(payload.model_dump()))
-        apply_extract_mal_id_studio(studio)
+        apply_extract_studio_ids(studio)
         db.add(studio)
         db.commit()
         db.refresh(studio)
@@ -327,18 +334,23 @@ def update_studio(
     """
     Fully updates a studio's metadata. Since every media_credit points at the
     studio row by id, renaming here changes what every credited entry shows -
-    no separate propagation step is needed. mal_id is derived from mal_link;
-    nothing is fetched.
+    no separate propagation step is needed. mal_id is derived from mal_link
+    and igdb_id from igdb_link (an unchanged link keeps the id the studio
+    holds); nothing is fetched.
     """
     studio = db.get(models.Studio, system_id)
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
 
+    old_link, old_id = studio.igdb_link, studio.igdb_id
     for key, value in without_unset_rating(payload.model_dump()).items():
         setattr(studio, key, value)
 
     apply_extract_mal_id_studio(studio)
+    keep_igdb_id_across_write(
+        studio, old_link, old_id, "igdb_id" in payload.model_fields_set
+    )
 
     db.commit()
     db.refresh(studio)
@@ -363,14 +375,15 @@ def patch_studio(
     display_name_field is en / cn / jp / alt, and
     at least one name survives the patch. Server columns (system_id,
     public_id, timestamps) are a 422; keys that are not columns are ignored
-    (_patching.apply_column_patch). A mal_link in the patch re-derives mal_id;
-    the MAL fetch itself stays with PUT and the Fill pipeline.
+    (_patching.apply_column_patch). A mal_link or igdb_link in the patch
+    re-derives its id; nothing is fetched.
     """
     studio = db.get(models.Studio, system_id)
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
 
+    old_link, old_id = studio.igdb_link, studio.igdb_id
     apply_column_patch(
         studio,
         prepare_patch(
@@ -383,6 +396,8 @@ def patch_studio(
     )
     if "mal_link" in payload:
         apply_extract_mal_id_studio(studio)
+    if "igdb_link" in payload:
+        keep_igdb_id_across_write(studio, old_link, old_id, "igdb_id" in payload)
 
     db.commit()
     db.refresh(studio)
@@ -392,7 +407,7 @@ def patch_studio(
 @router.post(
     "/{system_id}/autofill",
     response_model=schemas.StudioAutofillResponse,
-    summary="Autofill Studio from MAL",
+    summary="Autofill Studio from MAL, then IGDB",
 )
 def autofill_studio(
     system_id: UUID,
@@ -400,25 +415,28 @@ def autofill_studio(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    The detail page's Autofill & update: the MAL fill a save runs, without a
-    save. Blank columns only, so a curated studio is a no-op.
+    The detail page's Autofill & update, and the Add page's after its save:
+    MAL's producer record, then IGDB's company record (logo, countries,
+    founded date, website), each when its id is present. Blank columns only,
+    so a curated studio is a no-op.
 
-    A studio with no MAL link (no mal_id once it is derived) is a 422 - there
-    is nothing to fetch. A failed fetch is not an error: the unchanged studio
-    comes back, with MAL's failure in `autofill_warnings`.
+    A studio with neither a MAL link nor an IGDB link is a 422 - there is
+    nothing to fetch. A failed fetch is not an error: the studio comes back
+    with what the other source wrote, and each failure in `autofill_warnings`.
     """
     studio = db.get(models.Studio, system_id)
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
 
-    apply_extract_mal_id_studio(studio)
-    if studio.mal_id is None:
+    apply_extract_studio_ids(studio)
+    if studio.mal_id is None and not has_igdb_source(studio):
         raise HTTPException(
-            status_code=422, detail="This studio has no MAL link to autofill from."
+            status_code=422,
+            detail="This studio has no MAL or IGDB link to autofill from.",
         )
     with collecting() as report:
-        autofill_studio_from_mal(studio)
+        autofill_studio_from_sources(studio)
 
     db.commit()
     db.refresh(studio)

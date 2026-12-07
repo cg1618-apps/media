@@ -50,7 +50,7 @@ IGDB = {
     "steam_appid": 1245620,
     "steam_link": "https://store.steampowered.com/app/1245620/",
     "cover_image_url": IGDB_COVER,
-    "developers": ["Zvornik Dev"],
+    "developers": [{"igdb_id": 9001, "name": "Zvornik Dev", "url": None}],
     "publishers": [],
     "genres": [],
     "themes": [],

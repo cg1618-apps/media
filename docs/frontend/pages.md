@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -1460,7 +1460,10 @@ distributor, built as `Studio.jsx` is and behaving identically: two raw
 fetches (`GET /api/publisher/{id}`, then `.../entries` by the `system_id` it
 returns), the profile call failing being the page's 404 while the entries
 call failing is not, a breadcrumb back to `/library/publisher`, the admin
-strip with Edit to `/modify?id=<system_id>&type=publisher`, the left column —
+strip with Edit to `/modify?id=<system_id>&type=publisher` and, for a
+publisher with an IGDB link, **Autofill & update**
+(`POST /api/publisher/{system_id}/autofill`, blank columns only from IGDB's
+company record, then the response is the page's state), the left column —
 logo and rating stamp, the viewer's own My rating select (`self.list`,
 `PUT /api/me/ratings/publisher/{system_id}`), the **Links** card, the
 **Related companies** slip (`RelatedRecords type="publisher"`) and the
@@ -1471,9 +1474,9 @@ Two differences from the studio page. The **Profile** card is one row, in
 the order **Country**, **Types** (the media types the publisher is offered
 on, `scopes`, by their media-type labels), **Active** (`founded –
 defunct`, as on the studio page) and **Content rating**, labelled as on the
-person page. And the Links card carries the **Website**
-alone: `PublisherResponse` has no `mal_id` / `mal_link` / `anilist_link`,
-because MAL has no record of a games publisher or a TW distributor.
+person page. And the Links card carries **IGDB** and the **Website**:
+`PublisherResponse` has no `mal_id` / `mal_link` / `anilist_link`, because
+MAL has no record of a games publisher or a TW distributor.
 
 ### Studio — `/studio/:system_id`
 
@@ -1494,12 +1497,13 @@ Layout:
 1. **Breadcrumb** `/library/studio` → display name.
 2. **Admin strip** (admin only) — **Edit** to
    `/modify?id=<system_id>&type=studio`, and **Autofill & update** for a
-   studio with a MAL link (`POST /api/studio/{system_id}/autofill`, as on the
-   person page: blank columns only, then the response is the page's state).
+   studio with a MAL or IGDB link (`POST /api/studio/{system_id}/autofill`,
+   as on the person page: MAL, then IGDB, blank columns only, then the
+   response is the page's state).
 3. **Left column** — logo with the rating stamp (`display_logo_file` /
    `display_logo_focus`, the logo or the server-resolved fallback cover, else
    `logo_file`), (holder of `self.list`) the **My rating** select, the
-   **Links** card (MyAnimeList, AniList, Website), the **Related companies**
+   **Links** card (MyAnimeList, AniList, IGDB, Website), the **Related companies**
    slip (`RelatedRecords type="studio"`: studios and publishers, each marked
    with its kind) — the place a media entry keeps Related Entries, under its
    Sources — then the **Naming** card (`NamingCard`, each of the four names

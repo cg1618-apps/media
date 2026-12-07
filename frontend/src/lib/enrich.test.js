@@ -195,6 +195,17 @@ describe("autofillAfterAdd", () => {
     expect(result.status).toBe("success");
     expect(fetch.mock.calls[0][0]).toBe("/api/studio/s1/autofill");
   });
+
+  it("runs a publisher's Autofill on an IGDB page link, whose id the server looks up", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => response(true, { system_id: "b1", autofill_warnings: [] })));
+    const result = await autofillAfterAdd("publisher", {
+      system_id: "b1",
+      igdb_id: null,
+      igdb_link: "https://www.igdb.com/companies/fromsoftware",
+    });
+    expect(result.status).toBe("success");
+    expect(fetch.mock.calls[0][0]).toBe("/api/publisher/b1/autofill");
+  });
 });
 
 describe("the entity toasts", () => {

@@ -61,6 +61,9 @@ TOKEN_EXPIRY_MARGIN = 60
 GAME_FIELDS = (
     "name,summary,first_release_date,cover.url,genres.name,themes.name,"
     "game_modes.name,platforms.name,involved_companies.company.name,"
+    # The company's own id and page: the key a credited studio or publisher
+    # is found by, and the link a new one is created with.
+    "involved_companies.company.url,"
     "involved_companies.developer,involved_companies.publisher,parent_game,url,"
     # The Steam appid, which is what the whole Steam integration keys off.
     # Both spellings are requested: `category` is the legacy enum (Steam = 1)
@@ -68,6 +71,13 @@ GAME_FIELDS = (
     # superset while IGDB migrates.
     "external_games.category,external_games.external_game_source,external_games.uid"
 )
+# A company, for the studio and publisher fills (igdb_utils.map_igdb_to_company_data).
+# Both spellings of a website's kind are asked for, as external_games' are.
+COMPANY_FIELDS = (
+    "name,url,slug,logo.url,country,start_date,start_date_category,"
+    "websites.url,websites.category,websites.type"
+)
+
 # The picker search maps these onto ExternalSearchResult; `platforms` feeds
 # the one-line `detail` that tells a remaster from the original.
 SEARCH_FIELDS = (
@@ -306,6 +316,64 @@ def fetch_igdb_id_by_slug(slug: str) -> Optional[int]:
     if not results or results[0].get("id") is None:
         raise RecordNotFound(f"slug {term}")
 
+    return int(results[0]["id"])
+
+
+@retry(
+    stop=stop_after_attempt(5),
+    wait=wait_exponential(multiplier=1, min=2, max=10),
+    retry=(
+        retry_if_exception_type(requests.exceptions.RequestException)
+        | retry_if_exception_type(RateLimitExceeded)
+    ),
+    reraise=False,
+)
+def fetch_igdb_company(igdb_id: int) -> Optional[Dict[str, Any]]:
+    """
+    One company by its IGDB id. None when IGDB could not be asked;
+    RecordNotFound when no company has the id.
+    """
+    if not igdb_id:
+        return None
+    results = _request(
+        "companies",
+        f"fields {COMPANY_FIELDS}; where id = {int(igdb_id)}; limit 1;",
+        context=f"company {igdb_id}",
+    )
+    if results is None:
+        return None
+    if not results:
+        raise RecordNotFound(f"company {igdb_id}")
+    return results[0]
+
+
+@retry(
+    stop=stop_after_attempt(5),
+    wait=wait_exponential(multiplier=1, min=2, max=10),
+    retry=(
+        retry_if_exception_type(requests.exceptions.RequestException)
+        | retry_if_exception_type(RateLimitExceeded)
+    ),
+    reraise=False,
+)
+def fetch_igdb_company_id_by_slug(slug: str) -> Optional[int]:
+    """
+    The id of the company whose IGDB `slug` this is - the last path segment
+    of its public page. None when IGDB could not be asked; RecordNotFound
+    when no company has the slug.
+    """
+    if not slug:
+        return None
+    term = str(slug).replace('"', "")
+    results = _request(
+        "companies",
+        f'fields id; where slug = "{term}"; limit 1;',
+        context=f"company slug {term}",
+    )
+    if results is None:
+        return None
+    if not results or results[0].get("id") is None:
+        raise RecordNotFound(f"company slug {term}")
     return int(results[0]["id"])
 
 

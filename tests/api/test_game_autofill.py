@@ -13,17 +13,21 @@ from tenacity import RetryError
 from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_game_from_igdb, autofill_igdb_id_from_link
-from app.services.domain.credits import credit_names, tag_values
+from app.services.domain.credits import credit_names, replace_credit_targets, tag_values
 from app.services.fetch_report import collecting
 from app.services.integrations.igdb import RecordNotFound
 from app.utils.game_vocabulary import seed_game_vocabulary
+
+def company(name, igdb_id=None, url=None):
+    return {"igdb_id": igdb_id, "name": name, "url": url}
+
 
 MAPPED = {
     "summary": "A vast world.",
     "release_date": "2022-02-25",
     "cover_image_url": "https://images.igdb.com/big.jpg",
-    "developers": ["FromSoftware"],
-    "publishers": ["Bandai Namco"],
+    "developers": [{"igdb_id": 1012, "name": "FromSoftware", "url": "https://www.igdb.com/companies/fromsoftware"}],
+    "publishers": [{"igdb_id": 248, "name": "Bandai Namco", "url": None}],
     "genres": ["Role-playing (RPG)"],
     "themes": ["Fantasy"],
     "game_modes": ["Single player"],
@@ -141,46 +145,64 @@ def _companies(db_session):
     return studio, publisher
 
 
-def test_an_existing_developer_and_publisher_are_credited(db_session, patched):
-    _, publisher = _companies(db_session)
+def test_an_existing_developer_and_publisher_are_credited_and_linked(db_session, patched):
+    """Found by name, each company is credited and given IGDB's id and link."""
+    studio, publisher = _companies(db_session)
     game = make_game(db_session)
     autofill_game_from_igdb(game, db_session)
     assert credit_names(db_session, game.system_id, "studio") == ["FromSoftware"]
     assert credit_names(db_session, game.system_id, "publisher") == [
         "Bandai Namco"
     ]
-    # Crediting still offers the publisher on game.
+    db_session.refresh(studio)
     db_session.refresh(publisher)
+    assert studio.igdb_id == 1012
+    assert studio.igdb_link == "https://www.igdb.com/companies/fromsoftware"
+    assert publisher.igdb_id == 248
+    # Crediting still offers the publisher on game.
     assert "game" in {s.scope for s in publisher.scopes}
 
 
-def test_igdb_never_creates_a_developer_or_publisher(
-    db_session, patched, monkeypatch, caplog
-):
-    """An unknown name is skipped and logged; the known one beside it is
-    credited, so an empty credit proves the skip and not an empty table."""
+def test_a_new_developer_and_publisher_are_created(db_session, patched, monkeypatch):
+    """No company matches: each is created under IGDB's name with its id and
+    link, the publisher offered on the media entry's type. The known one
+    beside each is credited too, so the created rows are not an empty table's."""
     _companies(db_session)
     monkeypatch.setattr(
         autofill_module,
         "map_igdb_to_game_data",
         lambda raw: dict(
             MAPPED,
-            developers=["FromSoftware", "Zvornik Unknown Dev"],
-            publishers=["Zvornik Unknown Pub", "Bandai Namco"],
+            developers=[company("FromSoftware", 1012), company("Zvornik New Dev", 7001, "https://www.igdb.com/companies/zv-dev")],
+            publishers=[company("Zvornik New Pub", 7002), company("Bandai Namco", 248)],
         ),
     )
-    studios = db_session.query(models.Studio).count()
-    publishers = db_session.query(models.Publisher).count()
-
     game = make_game(db_session)
     autofill_game_from_igdb(game, db_session)
 
-    assert credit_names(db_session, game.system_id, "studio") == ["FromSoftware"]
-    assert credit_names(db_session, game.system_id, "publisher") == ["Bandai Namco"]
-    assert db_session.query(models.Studio).count() == studios
-    assert db_session.query(models.Publisher).count() == publishers
-    assert "Zvornik Unknown Dev" in caplog.text
-    assert "Zvornik Unknown Pub" in caplog.text
+    assert sorted(credit_names(db_session, game.system_id, "studio")) == [
+        "FromSoftware", "Zvornik New Dev",
+    ]
+    assert sorted(credit_names(db_session, game.system_id, "publisher")) == [
+        "Bandai Namco", "Zvornik New Pub",
+    ]
+    dev = db_session.query(models.Studio).filter_by(name_en="Zvornik New Dev").one()
+    assert (dev.igdb_id, dev.igdb_link) == (7001, "https://www.igdb.com/companies/zv-dev")
+    pub = db_session.query(models.Publisher).filter_by(name_en="Zvornik New Pub").one()
+    assert pub.igdb_id == 7002
+    assert {s.scope for s in pub.scopes} == {"game"}
+
+
+def test_a_company_is_found_by_igdb_id_before_its_name(db_session, patched, monkeypatch):
+    """IGDB spells the studio differently; its id still finds it, and no
+    second studio is created under IGDB's spelling."""
+    studio = models.Studio(name_en="From Software Inc.", igdb_id=1012)
+    db_session.add(studio)
+    db_session.flush()
+    game = make_game(db_session)
+    autofill_game_from_igdb(game, db_session)
+    assert credit_names(db_session, game.system_id, "studio") == ["From Software Inc."]
+    assert db_session.query(models.Studio).filter_by(name_en="FromSoftware").count() == 0
 
 
 def test_an_ambiguous_igdb_developer_is_skipped_not_guessed(
@@ -194,12 +216,60 @@ def test_an_ambiguous_igdb_developer_is_skipped_not_guessed(
     monkeypatch.setattr(
         autofill_module,
         "map_igdb_to_game_data",
-        lambda raw: dict(MAPPED, developers=["Zvornik Twin", "FromSoftware"]),
+        lambda raw: dict(
+            MAPPED, developers=[company("Zvornik Twin", 7003), company("FromSoftware", 1012)]
+        ),
     )
     game = make_game(db_session)
     autofill_game_from_igdb(game, db_session)
     assert credit_names(db_session, game.system_id, "studio") == ["FromSoftware"]
     assert "Zvornik Twin" in caplog.text
+    assert db_session.query(models.Studio).filter_by(igdb_id=7003).count() == 0
+
+
+def test_an_id_another_company_holds_is_never_copied(db_session, patched, monkeypatch):
+    """The name finds a studio with no IGDB id, but another studio already
+    holds IGDB's id: the name-match is not given it and not credited; the
+    holder is credited by id instead."""
+    holder = models.Studio(name_en="Zvornik Holder", igdb_id=1012)
+    namesake = models.Studio(name_en="FromSoftware")
+    db_session.add_all([holder, namesake])
+    db_session.flush()
+    game = make_game(db_session)
+    autofill_game_from_igdb(game, db_session)
+    db_session.refresh(namesake)
+    assert namesake.igdb_id is None
+    assert credit_names(db_session, game.system_id, "studio") == ["Zvornik Holder"]
+
+
+def test_a_credited_role_is_kept_and_only_given_igdb_ids(db_session, patched, monkeypatch):
+    """A studio role with credits keeps them exactly: IGDB's developer that
+    matches a credited studio by name gives it the id; one that matches none
+    is neither credited nor created."""
+    studio, _ = _companies(db_session)
+    other = models.Studio(name_en="Zvornik Credited Other")
+    db_session.add(other)
+    db_session.flush()
+    monkeypatch.setattr(
+        autofill_module,
+        "map_igdb_to_game_data",
+        lambda raw: dict(
+            MAPPED,
+            developers=[company("FromSoftware", 1012), company("Zvornik Unseen", 7004)],
+        ),
+    )
+    game = make_game(db_session)
+    replace_credit_targets(db_session, game.system_id, "studio", [studio, other])
+    autofill_game_from_igdb(game, db_session)
+
+    assert sorted(credit_names(db_session, game.system_id, "studio")) == [
+        "FromSoftware", "Zvornik Credited Other",
+    ]
+    db_session.refresh(studio)
+    db_session.refresh(other)
+    assert studio.igdb_id == 1012
+    assert other.igdb_id is None
+    assert db_session.query(models.Studio).filter_by(name_en="Zvornik Unseen").count() == 0
 
 
 def test_a_dlc_is_linked_to_a_base_game_already_in_the_database(
@@ -366,27 +436,8 @@ def test_extracting_ids_reads_both_links(db_session):
 
 
 class TestCompanyWarnings:
-    """A studio or publisher IGDB names that matches no company, or several,
-    is skipped with a warning on the result, not only a log line."""
-
-    def test_an_unknown_company_is_a_warning(self, db_session, patched, monkeypatch):
-        _companies(db_session)
-        monkeypatch.setattr(
-            autofill_module,
-            "map_igdb_to_game_data",
-            lambda raw: dict(
-                MAPPED,
-                developers=["FromSoftware", "Zvornik Unknown Dev"],
-                publishers=["Zvornik Unknown Pub", "Bandai Namco"],
-            ),
-        )
-        with collecting() as report:
-            autofill_game_from_igdb(make_game(db_session), db_session)
-        assert report.failures == []
-        assert report.warnings == [
-            "IGDB: 'Zvornik Unknown Dev' matches no studio; not credited",
-            "IGDB: 'Zvornik Unknown Pub' matches no publisher; not credited",
-        ]
+    """A company IGDB names that cannot be credited is skipped with a warning
+    on the result, not only a log line."""
 
     def test_an_ambiguous_company_is_a_warning(self, db_session, patched, monkeypatch):
         _companies(db_session)
@@ -397,15 +448,35 @@ class TestCompanyWarnings:
         monkeypatch.setattr(
             autofill_module,
             "map_igdb_to_game_data",
-            lambda raw: dict(MAPPED, developers=["Zvornik Twin", "FromSoftware"]),
+            lambda raw: dict(
+                MAPPED, developers=[company("Zvornik Twin"), company("FromSoftware", 1012)]
+            ),
         )
         with collecting() as report:
             autofill_game_from_igdb(make_game(db_session), db_session)
+        assert len(report.warnings) == 1
+        assert report.warnings[0].startswith(
+            "IGDB: 'Zvornik Twin' matches several studios ("
+        )
+        assert report.warnings[0].endswith("; not credited")
+
+    def test_a_credited_company_with_another_id_is_a_warning(self, db_session, patched):
+        """A credited studio IGDB names but which holds a different IGDB id
+        keeps its id, and the clash is reported."""
+        studio = models.Studio(name_en="FromSoftware", igdb_id=55)
+        db_session.add(studio)
+        db_session.flush()
+        game = make_game(db_session)
+        replace_credit_targets(db_session, game.system_id, "studio", [studio])
+        with collecting() as report:
+            autofill_game_from_igdb(game, db_session)
+        assert studio.igdb_id == 55
         assert report.warnings == [
-            "IGDB: 'Zvornik Twin' matches several studios; not credited"
+            f"IGDB: 'FromSoftware': FromSoftware (#{studio.public_id}) holds"
+            " another IGDB id; not linked"
         ]
 
-    def test_companies_that_all_match_warn_nothing(self, db_session, patched):
+    def test_companies_that_all_resolve_warn_nothing(self, db_session, patched):
         """The mirror: the same fixture credited cleanly is silent."""
         _companies(db_session)
         with collecting() as report:

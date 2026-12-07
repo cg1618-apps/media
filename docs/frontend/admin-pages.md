@@ -65,15 +65,17 @@ label reference and the RBAC pages — never the catalogue editors.
   **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
   way too; both fetch Tenrai's airing status, release date and cover over the
   hentai table, and both are fill-only - Replace completes what is blank and
-  overwrites nothing. The Fill box ends on the four entity buttons, which have
+  overwrites nothing. The Fill box ends on the five entity buttons, which have
   no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
-  facts from MAL's producer record), **Person (MAL)** (`/fill/person-mal`,
+  facts from MAL's producer record, then what is still blank from IGDB's
+  company record), **Publisher** (`/fill/publisher`, a publisher's logo,
+  country, founding date and website from IGDB's company record), **Person (MAL)** (`/fill/person-mal`,
   every person with a MAL link, whatever their role, from MAL's people
   record), **Person (TMDB)** (`/fill/person-tmdb`, every person with an IMDb
   link, from TMDB's person record, filling only what MAL left blank) and
   **Character** (`/fill/character`, characters with a MAL link, from MAL's
-  character record). Fill All runs all four, Person (MAL) before Person
-  (TMDB).
+  character record). Fill All runs all five, Publisher right after Studio and Person (MAL)
+  before Person (TMDB).
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
   endpoint's event stream: the busy button counts tabs (`12/60`). The area
@@ -207,8 +209,17 @@ label reference and the RBAC pages — never the catalogue editors.
     book whose arc rows pass its totals, linked to its detail page, with "3
     arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
     With none, "No book has more arc rows or chapters than its totals."
+  - **Companies on Games Without an IGDB Link**
+    (`checkCompaniesWithoutIgdbLink`, `GET
+    /api/data-control/check/companies-without-igdb-link`,
+    `CompaniesWithoutIgdbModal`): a count line ("2 companies without an IGDB
+    link") and one row per studio or publisher credited on an IGDB-linked
+    Game or H-Game with no IGDB id of its own, marked Studio or Publisher,
+    linked to its detail page, with the media entries it is credited on
+    linked beneath. With none, "Every studio and publisher on an IGDB-linked
+    game has an IGDB link."
 
-  Neither fixes anything; Calculate All runs both as report-only steps and
+  None fixes anything; Calculate All runs each as a report-only step and
   its toast names the check to open when one found something.
 
   **Data Completeness**, after Book Totals and Unit Rows, opens a
@@ -1393,16 +1404,19 @@ to show, plus logo key, countries (`CountryInput`: any number, a `MultiSelect`
 suggesting the `Country` common options as it is typed into; a country not
 in the list is kept as typed and never added to it), founded/defunct dates
 (`ReleaseDateInput`, so partial precision is allowed), website, MAL
-id/link and **AniList Link** (`anilist_link`, placeholder
+id/link, **AniList Link** (`anilist_link`, placeholder
 `https://anilist.co/studio/...`; stored as typed, a blank one as null,
-nothing filled from it), a **Content rating** select (`ContentRatingField`,
+nothing filled from it) and **IGDB Link** (`igdb_link`, placeholder
+`https://www.igdb.com/companies/...`; the server derives `igdb_id` from an
+API link, and Autofill looks it up by a page link's slug), a **Content rating** select (`ContentRatingField`,
 as on the person tab, sent as `content_rating`), with **My Rating** for a list
 keeper (see "The viewer's own rating" above). Submit is blocked client-side until at least one name is filled,
 matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/` is
 find-or-create: posting a name that already exists returns the existing
 studio rather than splitting its credits, and leaves its metadata untouched.
 The save fetches nothing; the page then runs the studio's Autofill on the
-record it answered with, as on the person tab, when that record has a MAL id.
+record it answered with, as on the person tab, when that record has a MAL id
+or an IGDB id or link.
 `StudioFields` is exported from this file so the Modify tab renders the exact
 same inputs.
 
@@ -1414,10 +1428,11 @@ fields with the "Display name" select — it is the third consumer of the shared
 logo key, country (one, free text: a `SuggestInput` suggesting the
 `Country` common options the studio Countries field reads, with no chip
 picks; what is typed is stored, and never added to the list),
-founded/defunct `ReleaseDateInput`s, website and the **Content rating**
-select the studio tab has. **MAL ID and MAL Link are deliberately absent**: the `publisher` table
-carries no MAL columns, because MAL has no record of a games publisher or a
-Taiwanese distributor. Submit is blocked until at least one name is filled,
+founded/defunct `ReleaseDateInput`s, website, the **Content rating**
+select the studio tab has, and the studio tab's **IGDB Link**. **MAL ID and
+MAL Link are deliberately absent**: the `publisher` table carries no MAL
+columns, because MAL has no record of a games publisher or a Taiwanese
+distributor. Submit is blocked until at least one name is filled,
 matching `ck_publisher_has_a_name`. Below the name fields sits
 `PublisherScopePills` (`components/forms/PublisherScopePills.jsx`): one row of
 media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing the
@@ -1425,7 +1440,9 @@ media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing th
 offered in the entry forms' pickers. A publisher with no pill lit is offered
 **nowhere**, which is the deliberate rule, not an oversight; the studio tab has
 no counterpart, because studios carry no scope. `POST /api/publisher/` is
-find-or-create exactly as studio's is.
+find-or-create exactly as studio's is. The save fetches nothing; the page
+then runs the publisher's Autofill on the record it answered with, when that
+record has an IGDB id or link, with the studio tab's toast.
 
 **Quote / Meme tabs.** `QuoteForm` / `MemeForm` with `QuoteEntryPicker` /
 `MemeOwnerPicker`, and an `ImagePicker` for the image itself (see

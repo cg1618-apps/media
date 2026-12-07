@@ -106,8 +106,9 @@ export function showEntitySaveToast(showToast, label, result) {
 const ENTITY_SOURCE_IDS = {
   person: ["mal_id", "imdb_id"],
   character: ["mal_id"],
-  studio: ["mal_id", "igdb_id"],
-  publisher: ["igdb_id"],
+  // A page link carries only a slug, which Autofill looks the id up by.
+  studio: ["mal_id", "igdb_id", "igdb_link"],
+  publisher: ["igdb_id", "igdb_link"],
 };
 
 /** Whether the saved entity has a source link its Autofill can fetch from. */

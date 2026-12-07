@@ -200,6 +200,12 @@ const CALCULATE_ALL = {
         "Counts the books with more arc rows than their arc total, or whose arcs' chapter counts add up to more than their chapter total. Fewer rows than the total is not counted. Report only: the Book Totals and Unit Rows button on the Control Center lists them.",
     },
     {
+      title: "Companies on games without an IGDB link",
+      fn: "find_companies_without_igdb_link",
+      summary:
+        "Counts the studios and publishers credited on a Game or H-Game that has an IGDB id, where the company itself has none. Report only: the Companies on Games Without an IGDB Link button on the Control Center lists them, each with the media entries it is credited on.",
+    },
+    {
       title: "Log the run",
       fn: "log_data_control",
       summary:

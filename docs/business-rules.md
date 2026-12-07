@@ -830,6 +830,13 @@ Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
 runs it as step 9, report only, and its answer carries the count
 (`book_totals_over`).
 
+**Companies on Games Without an IGDB Link** (`company_checks.py`) lists every
+studio and publisher credited on a Game or H-Game that has an `igdb_id`,
+where the company itself has none, each with the media entries it is
+credited on. Read-only, no log row, changes nothing, `manage.pipelines`; a
+gated type's media entries are left out for a session that cannot see it.
+Calculate All runs it as step 10, report only (`companies_without_igdb_link`).
+
 ---
 
 ## 5. Missing-value checks that drive Fill (`checking.py`, `utils.py`)

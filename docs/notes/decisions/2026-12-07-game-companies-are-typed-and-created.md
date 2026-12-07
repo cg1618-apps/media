@@ -37,3 +37,15 @@ anyway.
 - **Guessing between two companies that answer to one name.** A wrong guess
   attaches credits to the wrong company with no signal; a 422 naming both
   points the editor at the merge.
+- **A unique constraint on `igdb_id`.** Two rows can already share an id
+  after a Pull or a hand edit, and a constraint would make the migration and
+  that Pull fail outright. The code guards instead, as it does for `mal_id`:
+  an id is never copied onto a second row, and two rows holding one id are
+  skipped and reported rather than credited.
+- **IGDB rewriting a role that has credits.** A credit typed by hand is
+  deliberate; IGDB writes a role only while it is empty and otherwise only
+  gives its ids to the companies already credited.
+- **Country names through the alias layer.** IGDB's country is an ISO
+  numeric code, one fixed meaning per code, so a table in code
+  (`app/utils/countries.py`) turns it into the stored name. An alias row
+  per country would be review work with nothing to decide.

@@ -1285,6 +1285,7 @@ export default function Add() {
         mal_id: studioForm.mal_id ? parseInt(studioForm.mal_id, 10) : null,
         mal_link: studioForm.mal_link || null,
         anilist_link: studioForm.anilist_link?.trim() || null,
+        igdb_link: studioForm.igdb_link?.trim() || null,
         content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
       }),
       credentials: "include",
@@ -1313,7 +1314,7 @@ export default function Add() {
   }
 
   // Mirrors submitStudio() minus the two MAL columns - a publisher has no
-  // MAL record to carry.
+  // MAL record to carry; IGDB is its one source.
   async function submitPublisher() {
     const hasName = STUDIO_NAME_FIELDS.some(
       ({ field }) => publisherForm[field]?.trim(),
@@ -1337,6 +1338,7 @@ export default function Add() {
         website_url: publisherForm.website_url || null,
         founded_date: publisherForm.founded_date || null,
         defunct_date: publisherForm.defunct_date || null,
+        igdb_link: publisherForm.igdb_link?.trim() || null,
         // Which media types offer this publisher. POST is additive, so this
         // can only widen a publisher that already exists under this name.
         scopes: publisherForm.scopes || [],
@@ -1355,8 +1357,10 @@ export default function Add() {
         "cover",
         "Publisher",
       );
-      showToast("success", "Publisher appended successfully.");
-      setLastAdded(created.display_name);
+      // As for a studio: Autofill after the save, when there is an IGDB link.
+      const filled = await autofillAfterAdd("publisher", created);
+      showEntityAddToast(showToast, "Publisher", filled);
+      setLastAdded((filled?.entity ?? created).display_name);
       setPublisherForm(freshForm("publisher"));
       setSources(await fetchAllSources());
     } else {

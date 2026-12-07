@@ -47,6 +47,7 @@ from app.services.domain import (
 )
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
+from app.services.domain.company_checks import find_companies_without_igdb_link
 from app.services.domain.count_checks import (
     find_book_totals_over,
     find_progress_above_total,
@@ -751,9 +752,10 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     names its step. A failed step stops the run: the later steps read what
     the earlier ones derive.
 
-    Steps 7, 8 and 9 are checks, report only: Progress Above Total, Values
-    Not on Their List (off_list_values.py) and Book Totals and Unit Rows
-    (count_checks), scoped to `viewer` as their Control Center buttons are.
+    Steps 7 to 10 are checks, report only: Progress Above Total, Values
+    Not on Their List (off_list_values.py), Book Totals and Unit Rows
+    (count_checks) and Companies on Games Without an IGDB Link
+    (company_checks), scoped to `viewer` as their Control Center buttons are.
     They change nothing; each logs its row with its count, and the message
     names the check to open when it found something.
 
@@ -832,6 +834,11 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
             lambda db: find_book_totals_over(db, viewer),
             lambda result: {"book_totals_over": result["count"]},
         )
+        unlinked = step(
+            "Companies on Games Without an IGDB Link",
+            lambda db: find_companies_without_igdb_link(db, viewer),
+            lambda result: {"companies_without_igdb_link": result["count"]},
+        )
     except Exception as e:
         log_run(
             db, child_ids, "Calculate", "Calculate All", "Manual", "Failed",
@@ -861,6 +868,13 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
             f" {'its' if off_list_count == 1 else 'their'} list"
             " - see Values Not on Their List."
         )
+    unlinked_count = unlinked["count"]
+    if unlinked_count:
+        message += (
+            f" {_counted(unlinked_count, 'company', 'companies')} on IGDB-linked"
+            " games without an IGDB link - see Companies on Games Without an"
+            " IGDB Link."
+        )
     return {
         "status": "success",
         "message": message,
@@ -868,6 +882,7 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
         "progress_above_total": above["count"],
         "values_not_on_list": off_list_count,
         "book_totals_over": book_totals["count"],
+        "companies_without_igdb_link": unlinked_count,
         **counts,
     }
 

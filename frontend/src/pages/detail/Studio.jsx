@@ -154,8 +154,12 @@ export default function Studio() {
         <AdminToolbar
           ownerType="studio"
           systemId={studio.system_id}
-          // Only a studio with a MAL producer to fetch from offers it.
-          onAutofilled={studio.mal_link || studio.mal_id ? setStudio : undefined}
+          // Only a studio with a MAL or IGDB record to fetch from offers it.
+          onAutofilled={
+            studio.mal_link || studio.mal_id || studio.igdb_link || studio.igdb_id
+              ? setStudio
+              : undefined
+          }
         />
       )}
 

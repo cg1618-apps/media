@@ -30,6 +30,11 @@ IGDB_ID_PATTERN = re.compile(r"api\.igdb\.com/v\d+/games/(\d+)")
 # `slug` field, which a one-request lookup turns into the id.
 IGDB_SLUG_PATTERN = re.compile(r"(?:^|[/.])igdb\.com/games/([a-z0-9-]+)", re.I)
 
+# A company's page, the same two shapes: the API URL carries the id, the
+# public `www.igdb.com/companies/<slug>` page only the slug.
+IGDB_COMPANY_ID_PATTERN = re.compile(r"api\.igdb\.com/v\d+/companies/(\d+)")
+IGDB_COMPANY_SLUG_PATTERN = re.compile(r"(?:^|[/.])igdb\.com/companies/([a-z0-9-]+)", re.I)
+
 # IGDB serves protocol-relative cover URLs sized `t_thumb` (90x128). The size is
 # a path segment, swapped for the largest 2x size IGDB publishes.
 COVER_THUMB_SEGMENT = "t_thumb"
@@ -56,6 +61,24 @@ def igdb_slug(url: Optional[str]) -> Optional[str]:
     if not url:
         return None
     match = IGDB_SLUG_PATTERN.search(str(url).strip())
+    return match.group(1).lower() if match else None
+
+
+def extract_igdb_company_id(url: Optional[str]) -> Optional[int]:
+    """The numeric company id out of an IGDB API company URL; None for an
+    empty value or a public page, which carries only a slug."""
+    if not url:
+        return None
+    match = IGDB_COMPANY_ID_PATTERN.search(str(url))
+    return int(match.group(1)) if match else None
+
+
+def igdb_company_slug(url: Optional[str]) -> Optional[str]:
+    """The slug out of a public IGDB company page
+    (`https://www.igdb.com/companies/<slug>`), or None."""
+    if not url:
+        return None
+    match = IGDB_COMPANY_SLUG_PATTERN.search(str(url).strip())
     return match.group(1).lower() if match else None
 
 
@@ -178,24 +201,30 @@ def _steam_appid(rows: Optional[List[Dict[str, Any]]]) -> Optional[int]:
     return None
 
 
-def _companies(raw: Dict[str, Any]) -> Dict[str, List[str]]:
+def _companies(raw: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     """
-    Partitions `involved_companies` on its two booleans. A company that is
-    neither — a porting or supporting studio — is dropped: it is not a credit
-    this project keeps, and crediting it as a developer would be wrong.
+    Partitions `involved_companies` on its two booleans, each company as
+    {"igdb_id", "name", "url"}. A company that is neither - a porting or
+    supporting studio - is dropped: it is not a credit this project keeps,
+    and crediting it as a developer would be wrong.
     """
-    developers: List[str] = []
-    publishers: List[str] = []
+    developers: List[Dict[str, Any]] = []
+    publishers: List[Dict[str, Any]] = []
     for involved in raw.get("involved_companies") or []:
         if not isinstance(involved, dict):
             continue
-        name = (involved.get("company") or {}).get("name")
-        if not name:
+        company = involved.get("company") or {}
+        if not isinstance(company, dict) or not company.get("name"):
             continue
+        item = {
+            "igdb_id": company.get("id"),
+            "name": company["name"],
+            "url": company.get("url"),
+        }
         if involved.get("developer"):
-            developers.append(name)
+            developers.append(item)
         if involved.get("publisher"):
-            publishers.append(name)
+            publishers.append(item)
     return {"developers": developers, "publishers": publishers}
 
 
@@ -221,4 +250,67 @@ def map_igdb_to_game_data(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "parent_igdb_id": raw.get("parent_game"),
         "steam_appid": steam_appid,
         "steam_link": steam_link_for(steam_appid) if steam_appid else None,
+    }
+
+
+# A company's start_date_category: how much of start_date is known. 0 is a
+# full day, 1 a month, 2 a year, 3-6 a year's quarter (kept as the year),
+# 7 "to be decided" - nothing.
+_DATE_PRECISION = {0: 10, 1: 7, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4}
+
+# The website category / type of a company's official site.
+IGDB_WEBSITE_OFFICIAL = 1
+
+
+def _founded_date(raw: Dict[str, Any]) -> Optional[str]:
+    """start_date (Unix seconds, UTC) cut to the precision IGDB knows:
+    YYYY-MM-DD, YYYY-MM or YYYY. A missing precision is a full day."""
+    seconds = raw.get("start_date")
+    if seconds is None:
+        return None
+    category = raw.get("start_date_category")
+    length = _DATE_PRECISION.get(0 if category is None else category)
+    if length is None:
+        return None
+    try:
+        day = datetime.fromtimestamp(float(seconds), tz=timezone.utc).date()
+    except (TypeError, ValueError, OSError, OverflowError):
+        logger.warning("IGDB start_date '%s' is not a timestamp.", seconds)
+        return None
+    return normalize(day.isoformat()[:length])
+
+
+def _official_website(rows: Optional[List[Dict[str, Any]]]) -> Optional[str]:
+    """The company's official website: the first whose `category` (the
+    legacy enum) or `type` (its replacement) is official."""
+    for row in rows or []:
+        if not isinstance(row, dict) or not row.get("url"):
+            continue
+        kind = row.get("category")
+        if kind is None:
+            kind = row.get("type")
+        if isinstance(kind, dict):
+            kind = kind.get("id")
+        if kind == IGDB_WEBSITE_OFFICIAL:
+            return row["url"]
+    return None
+
+
+def map_igdb_to_company_data(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    One raw IGDB company onto what the studio and publisher fills write: its
+    page link, the logo URL (sized as a game cover), the country as the name
+    this collection stores (countries.country_for_iso_numeric; None for a
+    code the table lacks), the founding date and the official website.
+    """
+    from app.utils.countries import country_for_iso_numeric
+
+    raw = raw or {}
+    return {
+        "igdb_id": raw.get("id"),
+        "igdb_link": raw.get("url"),
+        "logo_url": _cover_url(raw.get("logo")),
+        "country": country_for_iso_numeric(raw.get("country")),
+        "founded_date": _founded_date(raw),
+        "website_url": _official_website(raw.get("websites")),
     }

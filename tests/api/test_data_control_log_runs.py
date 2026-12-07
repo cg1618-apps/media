@@ -252,6 +252,7 @@ CALCULATE_STEPS = [
     "Progress Above Total",
     "Values Not on Their List",
     "Book Totals and Unit Rows",
+    "Companies on Games Without an IGDB Link",
 ]
 
 

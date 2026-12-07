@@ -543,60 +543,136 @@ def replace_credit_targets(
     db.flush()
 
 
-_FINDERS = {"studio": find_studio, "publisher": find_publisher}
+# ---------------------------------------------------------------------------
+# IGDB-aware matching: a game's developers and publishers as IGDB names them.
+#
+# The IGDB company id decides first, then the name, as the MAL id does for a
+# studio. A company found by name is given the id, so the next fill finds it
+# by id however IGDB spells it; none found creates one carrying the id. What
+# cannot be credited - a name several companies answer to, an id two rows
+# hold, a name-match already linked to another IGDB company - is skipped and
+# reported, never guessed.
+# ---------------------------------------------------------------------------
+
+_COMPANY_MODELS = {"studio": models.Studio, "publisher": models.Publisher}
 
 
-@dataclass
-class CreditMatch:
-    """What a list of names matched: the rows found, in order, and the rest."""
-
-    found: list = dataclass_field(default_factory=list)
-    unknown: list[str] = dataclass_field(default_factory=list)
-    ambiguous: list[AmbiguousNameError] = dataclass_field(default_factory=list)
+def _company_label(row) -> str:
+    return f"{row.display_name} (#{row.public_id})"
 
 
-def match_existing_credits(db: Session, role: str, names: list[str]) -> CreditMatch:
+def _link_igdb(db: Session, row, igdb_id: Optional[int], url: Optional[str]) -> Optional[str]:
     """
-    Split `names` into the studios or publishers they name and the names that
-    name none. Never writes. A name matching several rows lands in
-    `ambiguous` rather than raising, so a caller can report every name at once.
+    Give a company with no IGDB id the one IGDB names, and its link when it
+    has none. Never overwrites a different id, and never copies an id another
+    row holds - the id stays a key. Returns the reason when it would have to.
     """
-    finder = _FINDERS[CREDIT_ROLES[role].target]
-    match = CreditMatch()
-    for name in names:
-        if not (name or "").strip():
-            continue
+    if not igdb_id:
+        return None
+    if row.igdb_id is not None and row.igdb_id != igdb_id:
+        return f"{_company_label(row)} holds another IGDB id"
+    model = type(row)
+    if row.igdb_id is None:
+        holder = (
+            db.query(model)
+            .filter(model.igdb_id == igdb_id, model.system_id != row.system_id)
+            .first()
+        )
+        if holder is not None:
+            return f"IGDB id {igdb_id} is held by {_company_label(holder)}"
+        row.igdb_id = igdb_id
+    if not row.igdb_link and url:
+        row.igdb_link = url
+    db.flush()
+    return None
+
+
+def resolve_company_for_igdb(
+    db: Session, target: str, company: dict, *, scope: Optional[str]
+) -> tuple[Optional[object], Optional[str]]:
+    """
+    Find or create the studio or publisher (`target`) an IGDB company names
+    (`company`: {"igdb_id", "name", "url"}). By IGDB id, then by name; a
+    name match is given the id; none found creates one under the name in
+    name_en, with the id and link. A publisher is offered on `scope`.
+
+    Returns (row, None), or (None, reason) when it is skipped.
+    """
+    model = _COMPANY_MODELS[target]
+    igdb_id = company.get("igdb_id")
+    name = (company.get("name") or "").strip()
+    rows = (
+        db.query(model).filter(model.igdb_id == igdb_id).order_by(model.public_id).all()
+        if igdb_id
+        else []
+    )
+    if len(rows) > 1:
+        held = ", ".join(_company_label(r) for r in rows)
+        return None, f"'{name}': IGDB id {igdb_id} is held by several {target}s ({held})"
+    row = rows[0] if rows else None
+    if row is None:
         try:
-            row = finder(db, name)
+            row = _find_by_name(db, model, name)
         except AmbiguousNameError as e:
-            match.ambiguous.append(e)
-            continue
+            clash = ", ".join(_company_label(m) for m in e.matches)
+            return None, f"'{name}' matches several {target}s ({clash})"
         if row is None:
-            match.unknown.append(name)
+            row = model(name_en=name, igdb_id=igdb_id, igdb_link=company.get("url"))
+            db.add(row)
+            db.flush()
         else:
-            match.found.append(row)
-    return match
+            problem = _link_igdb(db, row, igdb_id, company.get("url"))
+            if problem:
+                return None, f"'{name}': {problem}"
+    if target == "publisher":
+        _ensure_publisher_scope(db, row, scope)
+    return row, None
 
 
-def credit_existing(
-    db: Session,
-    media_type: str,
-    media_id: UUID,
-    role: str,
-    match: CreditMatch,
-    keep: OwnHiding = OwnHiding(),
-) -> None:
+def fill_igdb_company_credits(
+    db: Session, media_type: str, media_id: UUID, role: str, companies: list[dict]
+) -> list[str]:
     """
-    Make the entry's credits for one role exactly the rows `match` found.
+    Credit IGDB's developers (role studio) or publishers (role publisher) on
+    a game, and return what was skipped, one reason each.
 
-    A publisher is still offered on the media type it is credited on - the
-    scope widening resolve_publisher does - because widening creates no
-    company, only says where an existing one is used.
+    Only a role with no credits is written, each company resolved by
+    resolve_company_for_igdb. A role that already has credits keeps them
+    exactly; a credited company IGDB names - matched by IGDB id, then by name
+    among the credited ones - is only given IGDB's id (_link_igdb).
     """
-    if CREDIT_ROLES[role].target == "publisher":
-        for publisher in match.found:
-            _ensure_publisher_scope(db, publisher, media_type)
-    replace_credit_targets(db, media_id, role, match.found, keep)
+    if not companies:
+        return []
+    target = CREDIT_ROLES[role].target
+    existing = _credited_entities(db, media_id, role)
+    problems: list[str] = []
+
+    if not existing:
+        resolved = {}
+        for company in companies:
+            row, problem = resolve_company_for_igdb(db, target, company, scope=media_type)
+            if problem:
+                problems.append(f"{problem}; not credited")
+            elif row is not None:
+                resolved.setdefault(row.system_id, row)
+        if resolved:
+            replace_credit_targets(db, media_id, role, list(resolved.values()))
+        return problems
+
+    for company in companies:
+        igdb_id = company.get("igdb_id")
+        key = normalize_name(company.get("name") or "")
+        by_id = [r for r in existing if igdb_id and r.igdb_id == igdb_id]
+        matches = by_id or [
+            r for r in existing
+            if key and any(normalize_name(n) == key for n in names_of(r, r._name_fields))
+        ]
+        if len(matches) != 1:
+            continue
+        problem = _link_igdb(db, matches[0], igdb_id, company.get("url"))
+        if problem:
+            problems.append(f"'{company.get('name')}': {problem}; not linked")
+    return problems
 
 
 def _credited_entities(db: Session, media_id: UUID, role: str) -> list:

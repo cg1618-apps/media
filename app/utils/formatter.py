@@ -1854,6 +1854,20 @@ def _anilist_link_from_sheet(raw: dict) -> dict:
     return {"anilist_link": parse_from_sheet(raw.get("anilist_link"), str)}
 
 
+def _igdb_company_from_sheet(raw: dict) -> dict:
+    """
+    A studio's or publisher's igdb_id and igdb_link, only when the sheet has
+    the columns: a backup from before they existed leaves the local values as
+    they are rather than clearing them, as _anilist_link_from_sheet does.
+    """
+    out = {}
+    if "igdb_id" in raw:
+        out["igdb_id"] = parse_from_sheet(raw.get("igdb_id"), int)
+    if "igdb_link" in raw:
+        out["igdb_link"] = parse_from_sheet(raw.get("igdb_link"), str)
+    return out
+
+
 def parse_person_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Person sheet into typed data ready for
@@ -2064,6 +2078,7 @@ def parse_studio_from_sheet(raw: dict) -> dict:
         "mal_id": parse_from_sheet(raw.get("mal_id"), int),
         "mal_link": parse_from_sheet(raw.get("mal_link"), str),
         **_anilist_link_from_sheet(raw),
+        **_igdb_company_from_sheet(raw),
         "type_slots": _safe_json(raw.get("type_slots")),
         # Folded onto the three ratings; a blank cell (a sheet with no such
         # column) is `normal`, an unknown one `unrestricted` - see
@@ -2083,7 +2098,7 @@ def parse_publisher_from_sheet(raw: dict) -> dict:
 
     Mirrors parse_studio_from_sheet minus mal_id/mal_link: the publisher table
     carries no MAL columns, because MAL has no record of a games publisher or
-    a Taiwanese distributor.
+    a Taiwanese distributor. Its IGDB columns are the studio's.
     """
     parsed = {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
@@ -2103,6 +2118,7 @@ def parse_publisher_from_sheet(raw: dict) -> dict:
         "defunct_date": parse_from_sheet(raw.get("defunct_date"), str),
         "country": parse_from_sheet(raw.get("country"), str),
         "website_url": parse_from_sheet(raw.get("website_url"), str),
+        **_igdb_company_from_sheet(raw),
         # Folded onto the three ratings; a blank cell (a sheet with no such
         # column) is `normal`, an unknown one `unrestricted` - see
         # app/utils/content_rating.py.
