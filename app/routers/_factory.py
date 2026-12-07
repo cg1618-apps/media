@@ -29,6 +29,7 @@ from app.services.domain.credits import attach_link_fields
 from app.services.domain.display_name import is_a_name, nameless_message, names_after_write
 from app.services.domain.duplicates import find_name_matches
 from app.services.domain.entry_fields import attach_entry_list_fields
+from app.services.domain.external_ratings import RatingRefused, normalize_patch_ratings
 from app.services.domain.fixed_choices import (
     ENTRY_CHOICES,
     check_changed_or_422,
@@ -357,9 +358,10 @@ def make_media_router(spec) -> APIRouter:
             spec.progress_hook(db, entry)
 
     def _check_counts(payload: dict, nested: dict) -> None:
-        """Below 0 on PATCH, whose body is a raw dict that no schema checked:
-        the catalogue keys, and each item of a nested list (a book's units).
-        The personal half is write_list_payload's to check."""
+        """Below 0 and external ratings past their limits on PATCH, whose
+        body is a raw dict that no schema checked: the catalogue keys, and
+        for counts each item of a nested list (a book's units). The personal
+        half is write_list_payload's to check."""
         problem = below_zero_problem(payload)
         for items in nested.values():
             for item in items or []:
@@ -367,6 +369,11 @@ def make_media_router(spec) -> APIRouter:
                     problem = below_zero_problem(item)
         if problem:
             raise HTTPException(status_code=422, detail=problem)
+        # External ratings and ranks, as the write schemas hold them.
+        try:
+            normalize_patch_ratings(payload)
+        except RatingRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     def _check_write(db: Session, entry, nested: dict) -> None:
         # Rolled back before raising, so a refused write leaves nothing

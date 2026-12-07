@@ -68,12 +68,10 @@ from app.services.rbac.gated_types import unseeable_gated_types
 from app.services.rbac.permissions import (
     PERM_MANAGE_CATALOG,
     PERM_SELF_PERSONAL_NOTES,
-    view_perm,
 )
 from app.services.rbac.resolver import Viewer, get_viewer, require_permission
 from app.services.rbac.shared_visibility import (
-    identity_visible,
-    shared_record_visible,
+    entity_visible,
 )
 from app.utils.media_resolver import (
     ENTITY_TABLES,
@@ -142,35 +140,6 @@ def _owner_columns(owner_type: str, owner_id) -> dict:
     return {"media_id": owner_id}
 
 
-# The view gate an entity answers to, as its own page does: one per entity
-# kind, an identity reading as its character.
-_ENTITY_VIEW = {
-    "studio": "studio",
-    "publisher": "publisher",
-    "person": "person",
-    "character": "character",
-    "identity": "character",
-}
-
-
-def _entity_visible(db: Session, viewer: Viewer, owner_type: str, owner_id) -> bool:
-    """
-    An entity owner's visibility: it exists, its view gate, and its labels.
-
-    An identity is not a shared record of its own - it has no connections for
-    shared_record_visible to read - so it is seen exactly when its character
-    is (identity_visible), as its own page and its photo are.
-    """
-    ref = ENTITY_TABLES[owner_type]
-    if db.get(ref.model, owner_id) is None:
-        return False
-    if viewer is not None and not viewer.has(view_perm(_ENTITY_VIEW[owner_type])):
-        return False
-    if owner_type == "identity":
-        return identity_visible(db, viewer, owner_id)
-    return shared_record_visible(db, viewer, ref.model, owner_id)
-
-
 def _entity_type_of(db: Session, owner_id) -> Optional[str]:
     """Which entity `owner_id` is, read from the tables rather than a claim."""
     for owner_type, ref in ENTITY_TABLES.items():
@@ -180,7 +149,11 @@ def _entity_type_of(db: Session, owner_id) -> Optional[str]:
 
 
 def _require_visible_owner(
-    db: Session, viewer: Viewer, owner_id, claimed_type: Optional[str] = None
+    db: Session,
+    viewer: Viewer,
+    owner_id,
+    claimed_type: Optional[str] = None,
+    detail: str = "Owner not found.",
 ) -> None:
     """
     The write half of the check the read at line 237 already does.
@@ -195,10 +168,11 @@ def _require_visible_owner(
     and regardless of what type the caller claimed.
 
     An owner may instead be a grouping tier, which is not a Media row at all.
-    A franchise hides by its own labels and a series by its franchise's, and
-    `tier_visible` resolves which from the id alone. A collection, or a
+    A collection, franchise or series hides by its own labels and by every
+    group above it, and `tier_visible` resolves which from the id alone. A
     nonexistent id (which the caller's own validation and the FKs are
-    responsible for), is never refused here. 404 and "Owner not found.",
+    responsible for) is never refused here. 404 and `detail` ("Owner not
+    found." unless the caller names its own),
     exactly as the read answers - a 403 here is note.py's answer for writing
     SOMEBODY ELSE's note, and reusing it would confirm this entry exists.
     """
@@ -206,12 +180,12 @@ def _require_visible_owner(
     # A claimed entity type is only ever used to refuse: an id that is not
     # that entity - missing, or another kind - is 404, as an unseen one is.
     if claimed_type in ENTITY_TABLES and entity_type != claimed_type:
-        raise HTTPException(status_code=404, detail="Owner not found.")
+        raise HTTPException(status_code=404, detail=detail)
     if entity_type is not None:
-        if not _entity_visible(db, viewer, entity_type, owner_id):
-            raise HTTPException(status_code=404, detail="Owner not found.")
+        if not entity_visible(db, viewer, entity_type, owner_id):
+            raise HTTPException(status_code=404, detail=detail)
         return
-    require_visible_owner(db, viewer, owner_id, "Owner not found.")
+    require_visible_owner(db, viewer, owner_id, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -623,7 +597,7 @@ def list_notes(
     if owner_type in MEDIA_TABLES:
         visible = entry_visible(db, viewer, owner_type, owner_id)
     elif owner_type in ENTITY_TABLES:
-        visible = _entity_visible(db, viewer, owner_type, owner_id)
+        visible = entity_visible(db, viewer, owner_type, owner_id)
     else:
         visible = tier_visible(db, viewer, owner_id)
     if not visible:
@@ -1097,7 +1071,8 @@ def write_note_mark(
         # A guard: a self.* permission held by no account.
         raise _capability_refused("You may not mark notes.")
     db_note = _get_or_404(db, str(note_id))
-    require_visible_owner(db, viewer, db_note.owner_id, NOTE_NOT_FOUND)
+    # Entry, group and entity owners alike, and before any 422 below.
+    _require_visible_owner(db, viewer, db_note.owner_id, detail=NOTE_NOT_FOUND)
     # Another account's personal row is not there, in the same words.
     if not _readable(viewer, db_note):
         raise HTTPException(status_code=404, detail=NOTE_NOT_FOUND)
@@ -1134,7 +1109,9 @@ def reset_for_new_game(
     if viewer.user_id is None:
         raise _capability_refused("You may not mark notes.")
     _validate_owner_type(payload.owner_type)
-    require_visible_owner(db, viewer, payload.owner_id, "Owner not found.")
+    # Entry, group and entity owners alike; an entity named as the wrong
+    # kind is 404 as a hidden one is.
+    _require_visible_owner(db, viewer, payload.owner_id, payload.owner_type)
     notes = (
         db.query(models.Note)
         .filter(*_owner_filters(payload.owner_type, payload.owner_id))

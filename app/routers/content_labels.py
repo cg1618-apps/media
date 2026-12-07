@@ -232,10 +232,10 @@ def list_labels(
     and groups carry it. Read-only: labels are defined in
     app/services/rbac/labels.py, and there is no route that creates, renames or
     deletes one."""
-    rows = (
-        db.query(models.ContentLabel)
-        .order_by(models.ContentLabel.sort_order, models.ContentLabel.key)
-        .all()
+    # In the code's display order; a row the code does not name goes last.
+    rows = sorted(
+        db.query(models.ContentLabel).all(),
+        key=lambda row: (row.sort_order, row.key),
     )
     counts = _counts(db)
     return [_to_response(row, counts) for row in rows]

@@ -8,6 +8,8 @@ Used solely to extract IMDb ratings, which TMDB does not provide.
 import logging
 from typing import Any, Dict, Optional
 
+from app.services.domain.external_ratings import as_number
+
 logger = logging.getLogger(__name__)
 
 
@@ -16,11 +18,11 @@ logger = logging.getLogger(__name__)
 # ==========================================
 
 
-def _convert_imdb_rating(rating_str: Optional[str]) -> Optional[str]:
-    """Returns the rating string as-is, or None if missing or 'N/A'."""
-    if not rating_str or rating_str.strip() == "N/A":
-        return None
-    return rating_str.strip()
+def _convert_imdb_rating(rating_str: Optional[str]) -> Optional[float]:
+    """OMDb's rating text as a number; None when missing, "N/A" or anything
+    else that is not a number. Kept whatever its value: a source's rating is
+    not held to the edit limits."""
+    return as_number(rating_str)
 
 
 # ==========================================
@@ -37,7 +39,7 @@ def map_omdb_to_movie_data(raw_data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def season_rating(season_raw: Optional[Dict[str, Any]]) -> Optional[str]:
+def season_rating(season_raw: Optional[Dict[str, Any]]) -> Optional[float]:
     """
     A season's IMDb rating: the plain mean of its episodes' ratings, to one
     decimal like IMDb's own. Unrated episodes ("N/A") are left out, and a
@@ -49,15 +51,11 @@ def season_rating(season_raw: Optional[Dict[str, Any]]) -> Optional[str]:
     ratings = []
     for episode in season_raw.get("Episodes") or []:
         rating = _convert_imdb_rating(episode.get("imdbRating"))
-        if rating is None:
-            continue
-        try:
-            ratings.append(float(rating))
-        except ValueError:
-            continue
+        if rating is not None:
+            ratings.append(rating)
     if not ratings:
         return None
-    return f"{sum(ratings) / len(ratings):.1f}"
+    return round(sum(ratings) / len(ratings), 1)
 
 
 def map_omdb_to_tv_data(

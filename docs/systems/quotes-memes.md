@@ -1,6 +1,6 @@
 # Quotes and memes
 
-Last verified: 2026-12-02
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -127,8 +127,8 @@ Memes sections of a detail page
 | GET | `/api/quote/` | filters `media_type`, `entry_id`, `is_general`, `is_favorite` (the viewer's own), `needs_review`, `tag`, `search_query` (text, translation, speaker, original_source); `limit` ≤ 2000 (default 500), `offset`; newest first; returns `QuoteResolved[]` |
 | GET | `/api/quote/grouped` | same filters minus `entry_id`; `limit` ≤ 5000 (default 2000); ordered by media_type, entry_id, `sort_index` NULLS LAST, created_at; returns `QuoteGroup[]` — one bucket per entry with the resolved header |
 | GET | `/api/quote/{quote_id}` | 404 if the row is missing **or** its entry is hidden from the viewer |
-| POST | `/api/quote/` | admin; `media_type` validated against `MEDIA_TABLES` → 400 on unknown |
-| PUT / PATCH | `/api/quote/{quote_id}` | admin; PATCH follows the shared `_patching.py` rules |
+| POST | `/api/quote/` | admin; `media_type` validated against `MEDIA_TABLES` → 400 on unknown; 422 "A quote needs text or an image." when neither `text` nor `image_file` holds anything (whitespace counts as empty) |
+| PUT / PATCH | `/api/quote/{quote_id}` | admin; PATCH follows the shared `_patching.py` rules; the same 422 when the quote as it would be saved — the stored values with the edit applied — has neither text nor an image |
 | DELETE | `/api/quote/{quote_id}` | admin; not recorded in Data History; `image_file` is left on disk |
 
 `QuoteResolved` adds `missing`, `entry_display_name`, `cover_image_file`,
@@ -143,8 +143,8 @@ is no second copy to keep in sync.
 | GET | `/api/meme/` | filters `owner_type`, `owner_id`, `is_favorite` (the viewer's own), `search_query`; `limit`/`offset` as quotes; returns `MemeResolved[]` |
 | GET | `/api/meme/grouped` | one `MemeGroup` per `(owner_type, owner_id)` with resolved owner header |
 | GET | `/api/meme/{meme_id}` | 404 if missing or owner hidden |
-| POST | `/api/meme/` | admin; `owner_type` validated against `OWNER_TABLES` → 400; `quote_id` already owned by another meme → 400 with the other meme's id (`_quote_conflict`); an IntegrityError (quote missing / already linked) → 400 |
-| PUT / PATCH | `/api/meme/{meme_id}` | admin; same checks, excluding the meme itself from the conflict lookup |
+| POST | `/api/meme/` | admin; `owner_type` validated against `OWNER_TABLES` → 400; 422 "A meme needs an owner." with no `owner_id`, before the database; 422 "A meme needs text or an image." when neither holds anything (whitespace counts as empty); `quote_id` already owned by another meme → 400 with the other meme's id (`_quote_conflict`); an IntegrityError (quote missing / already linked) → 400 |
+| PUT / PATCH | `/api/meme/{meme_id}` | admin; same checks, excluding the meme itself from the conflict lookup; the owner and text-or-image checks run on the meme as it would be saved (stored values with the edit applied) |
 | DELETE | `/api/meme/{meme_id}` | admin; the linked quote is **not** deleted; image left on disk |
 
 `MemeResolved` folds in `quote_speaker` and `quote_translation` from the
@@ -255,9 +255,18 @@ A brand-new quote or meme has no `system_id` until first saved, so
 storage key, which the form persists on the create `POST` itself. Once the
 row exists, a picker call that fails — an unsupported owner type, for
 instance — surfaces as an error rather than being swallowed. `quote` and
-`meme` carry no content label of their own, so attach does not run the
-`entry_visible` check that a media-type owner gets (see
+`meme` carry no content label of their own, so attach, detach and clear ask
+whether the quote's entry, or the meme's entry or group, is visible (see
 `docs/authorization.md`).
+
+**A quote or meme always holds text, an image, or both.** Text only and
+image only are both fine; neither is refused with 422 on create and on every
+edit, checked against the record as it would be saved
+(`app/services/domain/quote_meme_content.py`). For the same reason, taking
+the image off a quote or meme with no text — detach
+(`DELETE /api/images/{id}/attach/{attachment_id}`) or the picker's Remove
+(`DELETE /api/images/owners/{owner_type}/{owner_id}/{role}`) — is a 422; add
+text first. Pull keeps what the sheet holds.
 
 ## Google Sheets
 

@@ -54,9 +54,9 @@ def movie_spec(**overrides):
         key="movie", label="Movie", model=models.Movies,
         extract_id=None,
         fill_eligible=lambda db, e: e.imdb_rating is None,
-        fill=lambda db, e: setattr(e, "imdb_rating", "9.0"),
+        fill=lambda db, e: setattr(e, "imdb_rating", 9.0),
         replace_select=lambda db: db.query(models.Movies).all(),
-        replace=lambda db, e, bulk: setattr(e, "imdb_rating", "bulk" if bulk else "single"),
+        replace=lambda db, e, bulk: setattr(e, "imdb_rating", 2.0 if bulk else 1.0),
         single_after=(),
     )
     base.update(overrides)
@@ -65,7 +65,7 @@ def movie_spec(**overrides):
 
 @pytest.fixture
 def movies(db_session):
-    rows = [models.Movies(movie_name_en="A"), models.Movies(movie_name_en="B", imdb_rating="7")]
+    rows = [models.Movies(movie_name_en="A"), models.Movies(movie_name_en="B", imdb_rating=7.0)]
     db_session.add_all(rows)
     db_session.flush()
     return rows
@@ -148,7 +148,7 @@ async def test_fill_only_touches_eligible_entries_and_logs_once(db_session, movi
     a, b = movies
     db_session.refresh(a)
     db_session.refresh(b)
-    assert a.imdb_rating == "9.0" and b.imdb_rating == "7"
+    assert a.imdb_rating == 9.0 and b.imdb_rating == 7.0
     rows = logs(db_session, "Fill")
     assert [r.status for r in rows] == ["Success"]
     assert rows[0].rows_updated == 1
@@ -165,7 +165,7 @@ async def test_one_failing_entry_does_not_end_the_run(db_session, movies):
     def fill(db, e):
         if e.movie_name_en == "A":
             raise RuntimeError("TMDB down")
-        e.imdb_rating = "9.0"
+        e.imdb_rating = 9.0
 
     spec = movie_spec(fill_eligible=lambda db, e: True, fill=fill)
     out = await events(run_fill(spec, db_session, FakeRequest()))
@@ -240,7 +240,7 @@ async def test_bulk_replace_overwrites_every_selected_entry(db_session, movies):
     assert out[-1]["status"] == "success" and out[-1]["processed"] == 2
     for m in movies:
         db_session.refresh(m)
-        assert m.imdb_rating == "bulk"
+        assert m.imdb_rating == 2.0
     assert [r.status for r in logs(db_session, "Replace")] == ["Success"]
 
 
@@ -298,7 +298,7 @@ async def test_single_replace_404_and_success(db_session, movies):
     ok = await run_replace_single(spec, db_session, str(movies[0].system_id))
     assert ok["status"] == "success"
     db_session.refresh(movies[0])
-    assert movies[0].imdb_rating == "single"
+    assert movies[0].imdb_rating == 1.0
     assert after == ["sync"]
     assert [r.status for r in logs(db_session, "Replace")] == ["Failed", "Success"]
 
@@ -320,7 +320,7 @@ def _fill_reporting_mal_down(db, e):
     wrote what it had."""
     from app.services.fetch_report import fetch_failed
 
-    e.imdb_rating = "8.0"
+    e.imdb_rating = 8.0
     if e.movie_name_en == "A":
         fetch_failed("MAL", "timeout")
 
@@ -335,7 +335,7 @@ async def test_fill_counts_a_reported_failure_as_failed_but_keeps_its_writes(
     assert out[-1]["processed"] == 1 and out[-1]["failed"] == 1
     assert "1 entries failed" in out[-1]["message"]
     db_session.refresh(movies[0])
-    assert movies[0].imdb_rating == "8.0"
+    assert movies[0].imdb_rating == 8.0
     (row,) = logs(db_session, "Fill")
     assert row.status == "Partial" and row.rows_failed == 1
     details = json.loads(row.details_json)
@@ -358,7 +358,7 @@ async def test_a_warning_alone_does_not_fail_the_entry(db_session, movies):
     from app.services.fetch_report import fetch_warning
 
     def fill(db, e):
-        e.imdb_rating = "8.0"
+        e.imdb_rating = 8.0
         fetch_warning("Comic Vine", "hourly budget spent; try again later")
 
     spec = movie_spec(fill_eligible=lambda db, e: True, fill=fill)
@@ -378,7 +378,7 @@ async def test_single_replace_with_a_reported_failure_is_a_saved_warning(db_sess
     from app.services.fetch_report import fetch_failed
 
     def replace(db, e, bulk):
-        e.imdb_rating = "single"
+        e.imdb_rating = 1.0
         fetch_failed("MAL", "timeout")
         fetch_failed("AniList", "502")
 
@@ -392,7 +392,7 @@ async def test_single_replace_with_a_reported_failure_is_a_saved_warning(db_sess
         "warnings": ["MAL: fetch failed (timeout)", "AniList: fetch failed (502)"],
     }
     db_session.refresh(movies[0])
-    assert movies[0].imdb_rating == "single"
+    assert movies[0].imdb_rating == 1.0
 
 
 # ------------------------------------------------------------------- prime
@@ -428,7 +428,7 @@ async def test_bulk_replace_primes_its_selected_entries(db_session, movies):
 def _fill_with_quota_spent(db, e):
     from app.services.fetch_report import fetch_quota_spent
 
-    e.imdb_rating = "8.0"
+    e.imdb_rating = 8.0
     fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")
 
 
@@ -474,4 +474,4 @@ async def test_a_spent_quota_on_a_single_replace_is_a_saved_warning(db_session, 
         "warnings": ["OMDb: daily quota spent; ratings not refreshed"],
     }
     db_session.refresh(movies[0])
-    assert movies[0].imdb_rating == "8.0"
+    assert movies[0].imdb_rating == 8.0

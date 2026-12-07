@@ -463,6 +463,31 @@ def test_a_hidden_franchise_is_404_on_write(db_session, client):
     assert db_session.query(models.UserRating).count() == 0
 
 
+def test_a_hidden_collection_is_404_on_write(db_session, client, owner_client):
+    """The collection's GET runs collection_visible, so the rating does too.
+    The mirror is the owner, whose mode shows erotica."""
+    erotica = ensure_label(db_session, "erotica")
+    hidden = models.Collection(system_id=uuid.uuid4(), collection_name_en="Hidden")
+    db_session.add(hidden)
+    db_session.flush()
+    db_session.add(
+        models.CollectionContentLabel(
+            collection_id=hidden.system_id, label_id=erotica.system_id
+        )
+    )
+    db_session.commit()
+    narrow = make_viewer(
+        db_session, client, "narrowcollection", {PERM_SELF_LIST}, label_keys=[]
+    )
+    assert narrow.get(f"/api/collection/{hidden.system_id}").status_code == 404
+
+    r = _put(narrow, "collection", hidden.system_id, {"my_rating": "S"})
+
+    assert r.status_code == 404
+    assert db_session.query(models.UserRating).count() == 0
+    assert _put(owner_client, "collection", hidden.system_id, {"my_rating": "S"}).status_code == 200
+
+
 # --- Catalogue writes no longer carry them ----------------------------------
 
 

@@ -83,15 +83,11 @@ def test_ensure_label_is_idempotent(db_session, missing_label):
     assert db_session.query(models.ContentLabel).filter_by(key=missing_label).count() == 1
 
 
-def test_ensure_label_adopts_a_row_by_key_and_restores_the_codes_name(db_session):
+def test_ensure_label_adopts_a_row_by_key(db_session):
     """Found by key, so the row - and every assignment citing its uuid - is
-    kept; what the row says is the code's, whatever a hand-edit or a Pull
-    wrote over it."""
+    kept; its name and order are the code's, read by key."""
     row = _label(db_session, LABEL)
     row_id = row.system_id
-    row.label = "Made by hand"
-    row.sort_order = 50
-    db_session.flush()
 
     adopted = gated_labels.ensure_label(db_session, LABEL)
 
