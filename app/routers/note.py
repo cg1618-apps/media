@@ -180,7 +180,11 @@ def _entity_type_of(db: Session, owner_id) -> Optional[str]:
 
 
 def _require_visible_owner(
-    db: Session, viewer: Viewer, owner_id, claimed_type: Optional[str] = None
+    db: Session,
+    viewer: Viewer,
+    owner_id,
+    claimed_type: Optional[str] = None,
+    detail: str = "Owner not found.",
 ) -> None:
     """
     The write half of the check the read at line 237 already does.
@@ -195,10 +199,11 @@ def _require_visible_owner(
     and regardless of what type the caller claimed.
 
     An owner may instead be a grouping tier, which is not a Media row at all.
-    A franchise hides by its own labels and a series by its franchise's, and
-    `tier_visible` resolves which from the id alone. A collection, or a
+    A collection, franchise or series hides by its own labels and by every
+    group above it, and `tier_visible` resolves which from the id alone. A
     nonexistent id (which the caller's own validation and the FKs are
-    responsible for), is never refused here. 404 and "Owner not found.",
+    responsible for) is never refused here. 404 and `detail` ("Owner not
+    found." unless the caller names its own),
     exactly as the read answers - a 403 here is note.py's answer for writing
     SOMEBODY ELSE's note, and reusing it would confirm this entry exists.
     """
@@ -206,12 +211,12 @@ def _require_visible_owner(
     # A claimed entity type is only ever used to refuse: an id that is not
     # that entity - missing, or another kind - is 404, as an unseen one is.
     if claimed_type in ENTITY_TABLES and entity_type != claimed_type:
-        raise HTTPException(status_code=404, detail="Owner not found.")
+        raise HTTPException(status_code=404, detail=detail)
     if entity_type is not None:
         if not _entity_visible(db, viewer, entity_type, owner_id):
-            raise HTTPException(status_code=404, detail="Owner not found.")
+            raise HTTPException(status_code=404, detail=detail)
         return
-    require_visible_owner(db, viewer, owner_id, "Owner not found.")
+    require_visible_owner(db, viewer, owner_id, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -1097,7 +1102,8 @@ def write_note_mark(
         # A guard: a self.* permission held by no account.
         raise _capability_refused("You may not mark notes.")
     db_note = _get_or_404(db, str(note_id))
-    require_visible_owner(db, viewer, db_note.owner_id, NOTE_NOT_FOUND)
+    # Entry, group and entity owners alike, and before any 422 below.
+    _require_visible_owner(db, viewer, db_note.owner_id, detail=NOTE_NOT_FOUND)
     # Another account's personal row is not there, in the same words.
     if not _readable(viewer, db_note):
         raise HTTPException(status_code=404, detail=NOTE_NOT_FOUND)
@@ -1134,7 +1140,9 @@ def reset_for_new_game(
     if viewer.user_id is None:
         raise _capability_refused("You may not mark notes.")
     _validate_owner_type(payload.owner_type)
-    require_visible_owner(db, viewer, payload.owner_id, "Owner not found.")
+    # Entry, group and entity owners alike; an entity named as the wrong
+    # kind is 404 as a hidden one is.
+    _require_visible_owner(db, viewer, payload.owner_id, payload.owner_type)
     notes = (
         db.query(models.Note)
         .filter(*_owner_filters(payload.owner_type, payload.owner_id))
