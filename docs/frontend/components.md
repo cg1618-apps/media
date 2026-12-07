@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** The building blocks under `frontend/src/` that pages are
 assembled from: how data is fetched and cached, how auth and theme reach
@@ -1229,7 +1229,11 @@ columns.
   it) that marks on change, or a short text input (the `quick_edit` one for
   Mine) that marks on blur, each sending only its own key through `onMark`;
   for anyone else, a select's value as a tag and free text as a labelled
-  tag. So a `user` sets its own values on rows it cannot edit, and a
+  tag. A personal textarea (角色 and 敵人's My Remark) is drawn under the
+  row's bodies instead, by `PersonalRemark`: for a viewer who may mark, a
+  labelled growing textarea where Enter starts a new line, marking on blur -
+  trimmed, null when emptied, nothing when unchanged; for anyone else, the
+  label over the text with its line breaks kept. So a `user` sets its own values on rows it cannot edit, and a
   catalogue writer edits the row through Edit and its own values inline. A
   section holding `collected`, `amount_collected` or `beaten` (武器&裝備,
   道具, 收集物, 敵人 - the keys are named in the component, since the

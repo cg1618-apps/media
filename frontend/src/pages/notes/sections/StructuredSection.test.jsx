@@ -732,3 +732,92 @@ it("draws each link with its title", () => {
   );
   expect(screen.getByRole("link", { name: /a\.example/ })).toBeInTheDocument();
 });
+
+// --- A multi-line personal value -------------------------------------------
+
+// Mirrors 敵人 Enemies' My Remark: a personal textarea, the viewer's own,
+// written through its mark rather than the catalogue save.
+const WITH_REMARK = {
+  key: "enemies",
+  shape: "structured",
+  label: "敵人 Enemies",
+  require_any: [],
+  hierarchical: false,
+  fields: [
+    { key: "name", label: "Name", type: "text", column: "title", options: [] },
+    {
+      key: "description",
+      label: "Description",
+      type: "textarea",
+      column: "content",
+      options: [],
+    },
+    {
+      key: "my_remark",
+      label: "My Remark",
+      type: "textarea",
+      column: null,
+      options: [],
+      personal: true,
+    },
+  ],
+};
+
+it("edits My Remark in place over several lines and saves it on blur", async () => {
+  const onMark = vi.fn();
+  renderSection({
+    section: WITH_REMARK,
+    notes: [{ system_id: "n1", title: "Malenia", fields: { my_remark: "Parry." } }],
+    canWrite: false,
+    canMark: true,
+    onMark,
+  });
+  const box = screen.getByRole("textbox", { name: "My Remark" });
+  expect(box.tagName).toBe("TEXTAREA");
+  expect(box).toHaveValue("Parry.");
+
+  await userEvent.type(box, "{Enter}Waterfowl: run.");
+  expect(onMark).not.toHaveBeenCalled();
+  fireEvent.blur(box);
+  expect(onMark).toHaveBeenCalledTimes(1);
+  expect(onMark).toHaveBeenCalledWith("n1", {
+    my_remark: "Parry.\nWaterfowl: run.",
+  });
+});
+
+it("clears My Remark when it is emptied, and writes nothing when unchanged", async () => {
+  const onMark = vi.fn();
+  renderSection({
+    section: WITH_REMARK,
+    notes: [{ system_id: "n1", title: "Malenia", fields: { my_remark: "Parry." } }],
+    canMark: true,
+    onMark,
+  });
+  const box = screen.getByRole("textbox", { name: "My Remark" });
+  fireEvent.blur(box);
+  expect(onMark).not.toHaveBeenCalled();
+  await userEvent.clear(box);
+  fireEvent.blur(box);
+  expect(onMark).toHaveBeenCalledWith("n1", { my_remark: null });
+});
+
+it("reads My Remark with its line breaks for a viewer who may not mark", () => {
+  renderSection({
+    section: WITH_REMARK,
+    notes: [
+      {
+        system_id: "n1",
+        title: "Malenia",
+        content: "Blade of Miquella.",
+        fields: { my_remark: "Parry.\nRun." },
+      },
+    ],
+    canWrite: false,
+  });
+  expect(screen.queryByRole("textbox", { name: "My Remark" })).not.toBeInTheDocument();
+  const remark = screen.getByText(/Parry\./);
+  expect(remark.textContent).toBe("Parry.\nRun.");
+  expect(remark).toHaveClass("whitespace-pre-wrap");
+  // Drawn once: not again as a catalogue body beside the description.
+  expect(screen.getAllByText(/Parry\./)).toHaveLength(1);
+});
