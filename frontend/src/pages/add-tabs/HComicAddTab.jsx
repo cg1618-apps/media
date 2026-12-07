@@ -23,7 +23,9 @@ import EntryNameFields from "../../components/forms/EntryNameFields";
 import MultiSelect from "../../components/forms/MultiSelect";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
+import TagCompare from "../../components/forms/TagCompare";
 import TagReplace from "../../components/forms/TagReplace";
+import useTagSources from "../../hooks/useTagSources";
 import StatusOptions from "../../components/ui/StatusOptions";
 import {
   H_COMIC_ANIMATION_STATUSES,
@@ -116,6 +118,15 @@ export function HComicRegionField({ f, u, onRegion = u }) {
  * page to attach once the entry is saved (CoverFields).
  */
 export function HComicFormBody({ f, u, sources, ownerId }) {
+  const tags = useTagSources({
+    mediaType: "h-comic",
+    franchiseId: f.franchise_id,
+    seriesId: f.series_id,
+    entryId: ownerId,
+    fields: ["h_genre_plot", "h_genre_appearance", "h_genre_relation"],
+    what: "genres",
+    onChange: u,
+  });
   const shows = (field) => showsField(f.region, field);
   const picks = usePrefillPicks("h-comic");
 
@@ -242,6 +253,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
             { kind: "option", category: "H Genre Plot", scope: "h-comic" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_plot" value={f.h_genre_plot} />
         </Field>
         <Field markKey="h_genre_appearance" label="Genre Appearance">
           {tagField(
@@ -249,6 +261,7 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
             { kind: "option", category: "H Genre Appearance", scope: "h-comic" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_appearance" value={f.h_genre_appearance} />
         </Field>
         <Field markKey="h_genre_relation" label="Genre Relation">
           {tagField(
@@ -256,17 +269,10 @@ export function HComicFormBody({ f, u, sources, ownerId }) {
             { kind: "option", category: "H Genre Relation", scope: "h-comic" },
             "Select or type genre..."
           )}
+          <TagCompare tags={tags} field="h_genre_relation" value={f.h_genre_relation} />
         </Field>
       </div>
-      <TagReplace
-        mediaType="h-comic"
-        franchiseId={f.franchise_id}
-        seriesId={f.series_id}
-        entryId={ownerId}
-        fields={["h_genre_plot", "h_genre_appearance", "h_genre_relation"]}
-        what="genres"
-        onChange={u}
-      />
+      <TagReplace tags={tags} />
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
