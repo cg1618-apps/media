@@ -121,7 +121,8 @@ def test_the_list_endpoint_derives_too(owner_client):
 
 def test_only_the_adaptation_direction_from_a_hentai_counts(owner_client):
     """A row the other way round says the h-comic adapts the hentai - not an
-    animation of it. Another kind of relation does not count either."""
+    animation of it. Another kind of relation, from a second hentai (a pair
+    holds one relation), does not count either."""
     h_comic = _h_comic(owner_client, animation_status="Not Animated")
     hentai = _hentai(owner_client, "Airing")
     reverse = owner_client.post(
@@ -135,7 +136,7 @@ def test_only_the_adaptation_direction_from_a_hentai_counts(owner_client):
         },
     )
     assert reverse.status_code in (200, 201), reverse.text
-    _adapt(owner_client, hentai, h_comic, kind="side_story")
+    _adapt(owner_client, _hentai(owner_client, "Airing"), h_comic, kind="side_story")
     fetched = _read(owner_client, h_comic)
     assert fetched["animation_status"] == "Not Animated"
     assert fetched["animation_status_source"] == "manual"

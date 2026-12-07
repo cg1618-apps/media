@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -10,7 +10,7 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the anime sequel chains of an Anime franchise that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
 
 Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
@@ -34,7 +34,7 @@ One row is one fact, read as **`from` is the {label} of `to`**. With `relation_t
 | Constraint / index | Definition | Why |
 | --- | --- | --- |
 | `ck_media_relation_no_self` | `NOT (from_type = to_type AND from_id = to_id)` | An entry cannot relate to itself; enforced in the DB as well as the router so Pull cannot write one |
-| `uq_media_relation_pair` | unique `(from_type, from_id, relation_type, to_type, to_id)` | One fact, one row. Only works because the service normalizes direction first (see Rules) |
+| `uq_media_relation_pair` | unique `(from_type, from_id, relation_type, to_type, to_id)` | One fact, one row. Only works because the service normalizes direction first (see Rules). The wider rule - one relation per pair, whatever its kind - is the router's, not the table's, so rows stored before it stay |
 | `ix_media_relation_from` | `(from_type, from_id)` | Both directions are queried on every entry read |
 | `ix_media_relation_to` | `(to_type, to_id)` | |
 | `fk_media_relation_from` | `(from_id, from_type)` → `media(system_id, media_type)`, ON DELETE CASCADE | Deleting the `from` entry deletes the row |
@@ -67,12 +67,12 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 - **Transitive** kinds carry along a chain (A-alt-B, B-alt-C ⇒ A and C related). `TRANSITIVE_KEYS` is derived from the registry *in declaration order, strongest first*: Alternative (essentially the same work) beats Corresponding (the same story told differently). Only the detail-page read expands chains; the canvas draws stored rows alone.
 - `ACCEPTED_INPUT_KINDS = RELATION_KEYS + ("prequel",)` is what POST/PATCH accept as `kind`.
 - "Setting" means a companion volume about a work (設定集, 公式書, 畫冊); it shares Spin-off's inverse "Main Story".
-- "DLC" points downloadable content at its base game; the base game reads it back as "Base Game".
+- "DLC" points downloadable content at its base game; the base game reads it back as "Base Game". Both ends are a Game or an H-Game, mixed or not (`DLC_MEDIA_TYPES`, `kind_allowed_between`); every other kind takes any types at either end.
 - "Related" is the loose link for two works that are connected when no other kind says how. Symmetric, but not transitive: it claims no sameness, so a chain of Related rows implies nothing about its two ends.
 
 ## Rules
 
-### Write rules — `app/services/domain/media_relation.py` (`normalize_relation`, `find_duplicate`) and `app/routers/media_relation.py`
+### Write rules — `app/services/domain/media_relation.py` (`normalize_relation`, `find_duplicate`, `find_pair_relations`) and `app/routers/media_relation.py`
 
 | Rule | Behaviour | Where |
 | --- | --- | --- |
@@ -83,7 +83,9 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 | Directional kinds | Stored exactly as typed — which movie is the Director's Cut is the point | |
 | Self relation | `409` "An entry cannot relate to itself." (checked after normalization, mirrors the CHECK constraint) | `_reject_self_and_duplicate` |
 | Duplicate | `409` "That relation already exists (id …), possibly entered from the other side." (mirrors the unique constraint so it never surfaces as a 500) | `find_duplicate` |
-| PATCH `kind` | Re-runs normalization: switching Sequel → Prequel flips the stored endpoints rather than inventing a stored `prequel` | `update_relation` |
+| DLC off games | `422` "A DLC joins two games: both media entries must be a Game or an H-Game." A Game and an H-Game may be mixed. On create, and on a PATCH that changes the kind to `dlc` | `_reject_kind_between` |
+| One relation per pair | On create, a pair already joined by a stored row - any kind, either way round - is `409` "These two media entries are already related ({kind}). A pair holds one relation: change its kind instead." Only stored rows count: a pair a chain of Alternatives only implies has no row and takes one. A pair stored with several rows before the rule, or by a Pull, is kept, each row still editable, and listed by [Relations Breaking the Pair Rules](#check-relations-breaking-the-pair-rules--find_relations_breaking_pair_rules-in-appservicesdomainrelation_checkspy) | `_reject_related_pair`, `find_pair_relations` |
+| PATCH `kind` | Re-runs normalization: switching Sequel → Prequel flips the stored endpoints rather than inventing a stored `prequel`. The pair never changes, so the one-relation-per-pair rule has nothing to refuse; the exact-duplicate `409` and the DLC `422` still apply | `update_relation` |
 | PATCH `swap: true` | Trades endpoints directly, keeping the kind — the only way to turn around a kind with no second name (Adaptation, Spin-off). Swap and re-kind go through one normalization; swapping a symmetric kind is a no-op, not an error | `update_relation` |
 | Repointing | Not supported — delete and re-add | `app/schemas/media_relation.py` `MediaRelationUpdate` |
 | Delete | Row removed in one commit, not recorded in Data History; entries untouched | `delete_relation`, `reset_scope` |
@@ -100,21 +102,35 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 
 ### Sequel seed — `seed_sequel_relations` in `app/services/domain/media_relation.py`
 
-A one-time seed of the obvious anime sequel chains, run by Calculate All (`run_seed_sequel_relations` in `app/services/calculation.py`, right after the `ep_previous` step, committed). It writes ordinary rows and nothing marks them as seeded; once written they are curated like any other.
+A one-time seed of the obvious sequel chains, run by Calculate All (`run_seed_sequel_relations` in `app/services/calculation.py`, right after the `ep_previous` step, committed). It writes ordinary rows and nothing marks them as seeded; once written they are curated like any other.
+
+The pairs come from `neighbouring_sequel_pairs`, which the check [Sequels Not Linked](#check-sequels-not-linked--find_sequels_not_linked-in-appservicesdomainrelation_checkspy) shares, so the two always agree about which media entries are neighbours.
 
 | Rule | Behaviour |
 | --- | --- |
-| Which franchises | `franchise_type` has the token `Anime` (`franchise_type_tokens`, so `Game, Anime` counts; a `Manga` franchise is not seeded) |
-| Whole-franchise gate | A franchise is skipped if any `media_relation` row names any of its entries - every media type, found through `media.franchise_id` - at either end. One curated row anywhere in it, even a manga's adaptation link, means nothing is written |
-| Eligible entries | Anime with `airing_type` `TV` or `ONA`, a non-blank `season_part` and `ep_special` NULL - the entries `derive_ep_previous_anime` chains |
-| Groups | Partitioned by `series_id`; entries with no series form one group of their own, also in a franchise that has series. Never chained across groups |
+| Which franchises | `franchise_type` has the token `Anime`, `TV` or `Cartoon` (`sequel_rule_franchise_ids`, through `franchise_type_tokens`, so `Game, Anime` counts; a `Manga` franchise is not seeded) |
+| Whole-franchise gate | A franchise is skipped if any `media_relation` row names any of its media entries - every media type, found through `media.franchise_id` - at either end (`curated_franchise_ids`). One curated row anywhere in it, even a manga's adaptation link, means nothing is written |
+| Eligible media entries | Anime with `airing_type` `TV` or `ONA` and `ep_special` NULL - the media entries `derive_ep_previous_anime` chains; TV Shows and Cartoons with `airing_type` `TV` (a Cartoon with no airing type is not one). Each needs a non-blank `season_part` |
+| Groups | Partitioned by franchise, media type and `series_id`; media entries of a type with no series form one group of their own, also in a franchise that has series. Never chained across groups, so an anime is never the sequel of a TV Show |
 | Order | `season_part_sort_key` (`app/services/domain/derivation.py`): `(season, part)`, a missing number counting as 1 - the key `ep_previous` sorts by |
-| Ties | Two entries in a group with the same key (e.g. `Season 2` and `Season 2 Part 1`, or `Season 1` and `Cour 1`) skip the whole group, which is counted |
-| Small groups | Fewer than two entries write nothing |
-| Rows | One `sequel` row per adjacent pair: `from` the later entry, `to` the earlier, both `anime`, no remark. Built through `normalize_relation` and checked with `find_duplicate`, the same rules the router applies |
-| Idempotence | A seeded franchise has rows, so the gate skips it on every later run. A season added afterwards is linked by hand |
+| Ties | Two media entries in a group with the same key (e.g. `Season 2` and `Season 2 Part 1`, or `Season 1` and `Cour 1`) skip the whole group, which is counted |
+| Small groups | Fewer than two media entries write nothing |
+| Rows | One `sequel` row per adjacent pair: `from` the later media entry, `to` the earlier, both of the group's media type, no remark. Built through `normalize_relation` and checked with `find_duplicate`, the same rules the router applies |
+| Idempotence | A seeded franchise has rows, so the gate skips it on every later run. A season added afterwards is linked by hand, and the check Sequels Not Linked lists it until it is |
 
 It returns `relations_created`, `franchises_seeded` and `groups_skipped_tied`, which Calculate All puts in its success message ([../data-actions.md](../data-actions.md#6-calculate-all)).
+
+### Check: Sequels Not Linked — `find_sequels_not_linked` in `app/services/domain/relation_checks.py`
+
+`GET /api/data-control/check/sequels-not-linked`, a Control Center button, and Calculate All's step 11 (report only, its count in the toast). In the franchises the seed skips because a relation names one of their media entries (`curated_franchise_ids`), every neighbouring pair `neighbouring_sequel_pairs` finds with no stored relation of any kind between the two, in either direction (`related_pairs`). A tied group gives no pairs, as it gives the seed none. A pair naming a media entry the session cannot see is left out (`filter_visible_pairs`). Read-only, logs nothing; nothing is linked automatically - a row the owner deleted is not put back.
+
+Response `{count, rows: [{franchise: {system_id, public_id, name}, media_type, earlier, later}]}`, `earlier` / `later` each `{media_type, system_id, public_id, name}`, by franchise name, media type and season.
+
+### Check: Relations Breaking the Pair Rules — `find_relations_breaking_pair_rules` in `app/services/domain/relation_checks.py`
+
+`GET /api/data-control/check/relation-pair-rules`, a Control Center button, and Calculate All's step 12 (report only). Every stored relation a create would now refuse: each pair of media entries joined by more than one row (any kinds, either direction), with all its rows, and every `dlc` row with a media entry that is not a Game or an H-Game at either end. A row naming a media entry the session cannot see is left out, and a pair with it. Read-only, logs nothing; nothing is changed.
+
+Response `{count, pairs: [{a, b, relations}], dlc: [relation]}`; a relation is `{system_id, relation_type, label, from, to}` and every media entry `{media_type, system_id, public_id, name}`. `count` is the distinct relations listed - a DLC in a pair related twice is in both lists and counted once.
 
 ### Graph rules — `graph_for_scope` in `app/services/domain/media_relation.py`
 
@@ -135,8 +151,8 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 | `GET /for-entry` | public, viewer-filtered | query `media_type`, `entry_id` | `MediaRelationResolved[]`: `system_id, relation_type, label, family, direction, remark, other{media_type, entry_id, missing, display_name, label, cover_image_file, cover_image_focus, franchise_id, nav_path}, created_at, updated_at, derived, via` | `400` unknown media type; `404` entry hidden or unknown |
 | `GET /` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `MediaRelationResponse[]` (raw rows) — backs the admin page's per-entry count badges. A row naming any hidden endpoint is dropped whole, and a collection's hidden member franchises are skipped (`visible_scope`). A series scope is the entries whose own `series_id` is that series | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer, worded as for a missing one |
 | `GET /graph` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `RelationGraphResponse` `{nodes, edges}`. Node: `key, media_type, entry_id, in_scope, missing, display_name, search_names, cover_image_file, cover_image_focus, franchise_id, nav_path, type_label`. Edge: `system_id, from, to, relation_type, label, inverse_label, family, remark` (`from`/`to` are node keys). A collection's hidden member franchises are skipped | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer (`visible_scope`), worded as for a missing one |
-| `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self or duplicate; `422` malformed body |
-| `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization |
+| `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self, duplicate, or a pair already related; `422` a DLC off games, or a malformed body |
+| `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization; `422` a DLC off games |
 | `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), one commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
 | `DELETE /{system_id}` | admin | — | `{status, message}` | `404` |
 
@@ -169,13 +185,15 @@ Dependencies: `@xyflow/react` (React Flow 12) is the only graph library in `fron
 
 Four handles in two groups: left/right = `timeline` (sequel/prequel only), top/bottom = `middle` (the other three families). `kindsForGroup` filters the `/kinds` payload by family, so a drag off a side handle can only become Sequel/Prequel and one off a top/bottom handle anything else.
 
+`kindsForEnds` drops DLC from a kind list once either known end is not a Game or an H-Game, the rule the server refuses with `422`. `ConnectPopup`, `EdgeInspector` and `RelationForm` all apply it; on a stored row the row's own kind stays on the list, so a DLC stored off games still shows what it is. `RelationForm` also leaves out of its picker every media entry a stored row already links the selected one to; one a chain only implies stays.
+
 ### Canvas interactions — `frontend/src/components/relations/RelationGraph.jsx`
 
 | Interaction | Behaviour |
 | --- | --- |
 | Drag node → node | `onConnect` opens `ConnectPopup` at the drop point with both ends known; the handle group gates the kinds |
 | Drag → empty canvas | `onConnectEnd` opens the popup with a **global search** for the far end — this is how a cross-franchise link is made |
-| `ConnectPopup` (`components/relations/ConnectPopup.jsx`) | Reads as a sentence "{subject} is the {kind} of {object}"; **Prequel is listed first** (timeline group); **Swap** flips subject/object; remark box. A `409` keeps the popup open with the server message so the typed kind and remark are not lost |
+| `ConnectPopup` (`components/relations/ConnectPopup.jsx`) | Reads as a sentence "{subject} is the {kind} of {object}"; **Prequel is listed first** (timeline group); **Swap** flips subject/object; remark box. A refusal - `409` for a pair already related, `422` for a DLC off games - keeps the popup open with the server message so the typed kind and remark are not lost |
 | Click edge | `EdgeInspector` (`components/relations/EdgeInspector.jsx`): kind select (posts kind as typed, server re-normalizes), Swap (disabled for symmetric kinds with an explanatory title), remark, Remove |
 | Click in-scope node | `NodePanel` (`components/relations/NodePanel.jsx`): link out to the detail page and **Isolate** toggle, which dims everything more than one hop away; type chips (one per media type on canvas) dim whole types and compose with isolate |
 | Click ghost node | Dashed, dimmed node from another franchise; clicking it calls `onPickGhostFranchise` and the admin page switches scope to that franchise |
@@ -213,7 +231,7 @@ Unknown families fall back to the derivation style. Stroke width is 2 throughout
 
 ## Related
 
-- Tests: `tests/api/test_media_relation.py`, `tests/api/test_media_relation_entry_delete.py`, `tests/api/test_media_relation_model.py`, `tests/api/test_media_relation_service.py`, `tests/api/test_seed_sequel_relations.py`, `tests/unit/test_relation_kinds.py`, `tests/unit/test_formatter_media_relation.py`; frontend `frontend/src/lib/relationLayout.test.js`, `relationUndo.test.js`, and the `*.test.jsx` files beside each component in `frontend/src/components/relations/`.
+- Tests: `tests/api/test_media_relation.py`, `tests/api/test_media_relation_entry_delete.py`, `tests/api/test_media_relation_model.py`, `tests/api/test_media_relation_service.py`, `tests/api/test_seed_sequel_relations.py`, `tests/api/test_relation_checks.py`, `tests/unit/test_relation_kinds.py`, `tests/unit/test_formatter_media_relation.py`; frontend `frontend/src/lib/relationLayout.test.js`, `relationUndo.test.js`, and the `*.test.jsx` files beside each component in `frontend/src/components/relations/`.
 - Cross-table resolver and `MEDIA_TABLES`: `app/utils/media_resolver.py`.
 - RBAC visibility used by every read: `app/services/rbac/enforcement.py` (`entry_visible`, `filter_visible_pairs`), `app/services/rbac/resolver.py` (`get_viewer`).
 - Orders share `list_candidate_entries`: `app/services/domain/order.py`.

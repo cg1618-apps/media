@@ -24,6 +24,7 @@ from app.dependencies import get_db
 from app.services.domain.media_relation import (
     entry_exists,
     find_duplicate,
+    find_pair_relations,
     graph_for_scope,
     normalize_relation,
     relations_for_entry,
@@ -40,6 +41,7 @@ from app.utils.relation_kinds import (
     ACCEPTED_INPUT_KINDS,
     INPUT_ONLY_KINDS,
     RELATION_KINDS,
+    kind_allowed_between,
 )
 
 logger = logging.getLogger(__name__)
@@ -150,6 +152,36 @@ def _reject_self_and_duplicate(
             detail=(
                 "That relation already exists "
                 f"(id {existing.system_id}), possibly entered from the other side."
+            ),
+        )
+
+
+def _reject_kind_between(relation_type: str, from_type: str, to_type: str) -> None:
+    """A DLC joins two games - Game or H-Game, either mixed - and nothing else."""
+    if not kind_allowed_between(relation_type, from_type, to_type):
+        raise HTTPException(
+            status_code=422,
+            detail="A DLC joins two games: both media entries must be a Game or an H-Game.",
+        )
+
+
+def _reject_related_pair(db: Session, from_type, from_id, to_type, to_id) -> None:
+    """
+    One relation per pair: a pair already joined by a stored row, of any kind
+    and either way round, takes no second one. The kind of the one there is
+    changed instead. A pair a chain of Alternatives only implies has no row
+    and is not refused.
+    """
+    existing = find_pair_relations(db, from_type, from_id, to_type, to_id)
+    if existing:
+        row = existing[0]
+        kind = RELATION_KINDS.get(row.relation_type)
+        label = kind.label if kind else row.relation_type
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"These two media entries are already related ({label}). "
+                "A pair holds one relation: change its kind instead."
             ),
         )
 
@@ -349,7 +381,9 @@ def create_relation(
     Stores one relation, normalizing the direction the admin typed.
 
     A `prequel` becomes a swapped `sequel`; a symmetric `alternative` has its
-    endpoints sorted. Both rewrites exist so one fact is one row.
+    endpoints sorted. Both rewrites exist so one fact is one row. A pair
+    already related under any kind is refused (409), and so is a DLC that
+    does not join two games (422).
     """
     _validate_kind(payload.kind)
     _validate_endpoint(db, payload.from_type, payload.from_id, admin)
@@ -365,6 +399,8 @@ def create_relation(
     _reject_self_and_duplicate(
         db, from_type, from_id, relation_type, to_type, to_id
     )
+    _reject_kind_between(relation_type, from_type, to_type)
+    _reject_related_pair(db, from_type, from_id, to_type, to_id)
 
     row = models.MediaRelation(
         system_id=uuid.uuid4(),
@@ -430,6 +466,10 @@ def update_relation(
             to_id,
             exclude_id=row.system_id,
         )
+        # The pair itself never changes here, so the one-relation-per-pair
+        # rule has nothing to refuse: a pair stored with several rows before
+        # the rule existed stays editable, row by row.
+        _reject_kind_between(relation_type, from_type, to_type)
         row.from_type, row.from_id = from_type, from_id
         row.relation_type = relation_type
         row.to_type, row.to_id = to_type, to_id

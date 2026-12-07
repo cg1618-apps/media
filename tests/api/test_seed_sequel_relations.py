@@ -1,6 +1,7 @@
 """
-Tests for seed_sequel_relations: the one-time seed of anime sequel chains in
-Anime franchises that have no relations yet, run by Calculate All.
+Tests for seed_sequel_relations: the one-time seed of sequel chains in
+franchises typed Anime, TV or Cartoon that have no relations yet, run by
+Calculate All.
 
 Every refusal test here builds a franchise that WOULD be seeded beside the one
 that is refused, and asserts both. A seed that writes nothing at all would
@@ -57,6 +58,34 @@ def _anime(db, franchise, season_part, series=None, airing_type="TV", **extra):
     return a
 
 
+def _tv_show(db, franchise, season_part, series=None, airing_type="TV"):
+    t = models.TVShows(
+        system_id=uuid.uuid4(),
+        franchise_id=franchise.system_id,
+        series_id=series.system_id if series else None,
+        tv_name_en=f"Show {season_part} {uuid.uuid4().hex[:6]}",
+        airing_type=airing_type,
+        season_part=season_part,
+    )
+    db.add(t)
+    db.flush()
+    return t
+
+
+def _cartoon(db, franchise, season_part, series=None, airing_type="TV"):
+    c = models.Cartoon(
+        system_id=uuid.uuid4(),
+        franchise_id=franchise.system_id,
+        series_id=series.system_id if series else None,
+        cartoon_name_en=f"Cartoon {season_part} {uuid.uuid4().hex[:6]}",
+        airing_type=airing_type,
+        season_part=season_part,
+    )
+    db.add(c)
+    db.flush()
+    return c
+
+
 def _manga(db, franchise):
     m = models.Manga(
         system_id=uuid.uuid4(),
@@ -82,12 +111,12 @@ def _sequel_pairs(db, entries):
     return rows
 
 
-def _chain(db, entries):
+def _chain(db, entries, media_type="anime"):
     """The stored rows as (from, to) id pairs, after asserting their shape."""
     pairs = set()
     for row in _sequel_pairs(db, entries):
         assert row.relation_type == "sequel"
-        assert row.from_type == "anime" and row.to_type == "anime"
+        assert row.from_type == media_type and row.to_type == media_type
         assert row.remark is None
         pairs.add((row.from_id, row.to_id))
     return pairs
@@ -252,19 +281,20 @@ def test_a_relation_at_the_from_end_refuses_too(db_session):
     assert _chain(db_session, [f1, f2]) == {(f2.system_id, f1.system_id)}
 
 
-def test_a_franchise_that_is_not_anime_gets_nothing(db_session):
-    tv = _franchise(db_session, "TV")
-    ts = _series(db_session, tv)
-    t1 = _anime(db_session, tv, "Season 1", ts)
-    t2 = _anime(db_session, tv, "Season 2", ts)
-
-    # Manga is the other half of AniManga, and is not seeded either.
+def test_only_anime_tv_and_cartoon_franchises_are_seeded(db_session):
+    # Manga is the other half of AniManga, and is not seeded.
     manga = _franchise(db_session, "Manga")
     ms = _series(db_session, manga)
     m1 = _anime(db_session, manga, "Season 1", ms)
     m2 = _anime(db_session, manga, "Season 2", ms)
 
-    # Anime as one token of several still counts.
+    # An anime in a TV franchise takes part, as in an Anime one.
+    tv = _franchise(db_session, "TV")
+    ts = _series(db_session, tv)
+    t1 = _anime(db_session, tv, "Season 1", ts)
+    t2 = _anime(db_session, tv, "Season 2", ts)
+
+    # A sought type as one token of several still counts.
     anime = _franchise(db_session, "Game, Anime")
     a_s = _series(db_session, anime)
     a1 = _anime(db_session, anime, "Season 1", a_s)
@@ -272,9 +302,66 @@ def test_a_franchise_that_is_not_anime_gets_nothing(db_session):
 
     seed_sequel_relations(db_session)
 
-    assert _chain(db_session, [t1, t2]) == set()
     assert _chain(db_session, [m1, m2]) == set()
+    assert _chain(db_session, [t1, t2]) == {(t2.system_id, t1.system_id)}
     assert _chain(db_session, [a1, a2]) == {(a2.system_id, a1.system_id)}
+
+
+def test_tv_shows_of_airing_type_tv_are_chained(db_session):
+    f = _franchise(db_session, "TV")
+    s = _series(db_session, f)
+    s2 = _tv_show(db_session, f, "Season 2", s)
+    s1 = _tv_show(db_session, f, "Season 1", s)
+    # A special with a season part that would tie with Season 1 - had it
+    # taken part, the group would have been skipped.
+    special = _tv_show(db_session, f, "Season 1", s, airing_type="Special")
+    blank = _tv_show(db_session, f, "  ", s)
+
+    counts = seed_sequel_relations(db_session)
+
+    assert _chain(db_session, [s1, s2, special, blank], "tv-show") == {
+        (s2.system_id, s1.system_id),
+    }
+    assert counts["relations_created"] == 1
+    assert counts["franchises_seeded"] == 1
+
+
+def test_cartoons_of_airing_type_tv_are_chained_and_no_airing_type_is_left_out(
+    db_session,
+):
+    f = _franchise(db_session, "Cartoon")
+    s = _series(db_session, f)
+    c1 = _cartoon(db_session, f, "Season 1", s)
+    c2 = _cartoon(db_session, f, "Season 2", s)
+    # Ties with Season 2: had a cartoon with no airing type taken part, the
+    # group would have been skipped.
+    untyped = _cartoon(db_session, f, "Season 2", s, airing_type=None)
+    movie = _cartoon(db_session, f, "Season 1", s, airing_type="Movie")
+
+    seed_sequel_relations(db_session)
+
+    assert _chain(db_session, [c1, c2, untyped, movie], "cartoon") == {
+        (c2.system_id, c1.system_id),
+    }
+
+
+def test_each_media_type_is_its_own_group(db_session):
+    # One series holding an anime Season 1 and a TV Show Season 2: a chain
+    # across types would link them. A second TV Show proves the type is read.
+    f = _franchise(db_session, "Anime, TV")
+    s = _series(db_session, f)
+    anime = _anime(db_session, f, "Season 1", s)
+    show1 = _tv_show(db_session, f, "Season 1", s)
+    show2 = _tv_show(db_session, f, "Season 2", s)
+
+    counts = seed_sequel_relations(db_session)
+
+    assert _chain(db_session, [anime]) == set()
+    assert _chain(db_session, [show1, show2], "tv-show") == {
+        (show2.system_id, show1.system_id),
+    }
+    assert counts["relations_created"] == 1
+    assert counts["groups_skipped_tied"] == 0
 
 
 def test_a_tied_group_is_skipped_and_counted_while_its_neighbour_is_chained(

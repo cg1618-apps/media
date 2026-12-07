@@ -252,6 +252,8 @@ CALCULATE_STEPS = [
     "Progress Above Total",
     "Values Not on Their List",
     "Book Totals and Unit Rows",
+    "Sequels Not Linked",
+    "Relations Breaking the Pair Rules",
 ]
 
 
