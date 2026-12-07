@@ -735,15 +735,15 @@ per-entry `watch_order` Float column, which has been dropped.
 | `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. 404 when its owning group is hidden from the viewer, as for a missing order. |
 | `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
-| `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `anime_only=true` for the anime variant). Idempotent per kind. 400 below 2 entries in scope, or for a collection that opts out. |
-| `POST`   | `/lists/release/backfill`     | Admin  | Give every franchise, series and collection its built-in orders, skipping owners that already have them, those below 2 entries, and opted-out collections. Safe to re-run; returns `created`, `skipped_too_small` and `skipped_opted_out`. |
+| `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `media_type=<type key>` for that type's Release Order (<type>), omitted for Release Order). Idempotent per kind. 400 below 2 media entries in scope; for a collection that opts out, or a franchise or series under one; for an unknown `media_type`, one on a collection, or one on an owner holding media entries of fewer than 2 media types. |
+| `POST`   | `/lists/release/backfill`     | Admin  | Bring every owner's built-in orders in line: create each missing one an owner qualifies for, and remove a per-type order its owner no longer qualifies for, any per-type order on a collection, and every built-in on an opted-out collection, its franchises and their series (their follows and skips with them). Hand-built orders are untouched. Safe to re-run; returns `created`, `removed`, `skipped_too_small` and `skipped_opted_out` (owners, not orders). |
 | `PUT`    | `/lists/{system_id}`          | Admin  | Full update. Body: `OrderListUpdate`. 400 if it names a different owner - an order's owner is fixed at creation.                              |
 | `PATCH`  | `/lists/{system_id}`          | Admin  | Partial update (inline edits). Body: raw JSON dict. 400 if it names a different owner.                                                             |
 | `DELETE` | `/lists/{system_id}`          | Admin  | Delete an order. Items cascade; the media entries are untouched. Not recorded in Data History.                                    |
 | `POST`   | `/lists/{system_id}/duplicate` | Admin | Copy an order and its steps into a new, editable list named `"<name> (Copy)"`. Keeps the owner, type, note and `sort_index`; clears `is_default` and `is_most_recommended`; always sets `auto_source` to null. A built-in source has its generated steps written out as real rows. 404 on an unknown id. |
-| `POST`   | `/lists/{system_id}/items`    | Admin  | Add a step. Appends unless `position` is given. Body: `OrderItemCreate`. 400 on an unknown media type or a nonexistent entry; 422 on a negative `ep_start`, `ep_end` or `position` ("Start episode cannot be below 0."). |
-| `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`. 422 on a negative range or position, as `POST`.                                                |
-| `PATCH`  | `/items/{item_id}`            | Admin  | Partial update (episode range, optional flag, note). Body: raw JSON dict. 422 on a negative range or position, as `POST`.                                                                          |
+| `POST`   | `/lists/{system_id}/items`    | Admin  | Add a step. Appends unless `position` is given. Body: `OrderItemCreate`. 400 on an unknown media type or a nonexistent entry; 422 on a negative `ep_start`, `ep_end` or `position` ("Start episode cannot be below 0."), and on a refused range: any range on a whole-only type, an end before the start, or a start or end past the media entry's known total (`ep_total`, or `issue_total` for a comic; none when unknown). |
+| `PUT`    | `/items/{item_id}`            | Admin  | Full update of one step. Body: `OrderItemUpdate`. 422 on a negative range or position, or a refused range, as `POST` - checked on the step as it will be saved, when the body touches the range or the media entry.                                                |
+| `PATCH`  | `/items/{item_id}`            | Admin  | Partial update (episode range, optional flag, note). Body: raw JSON dict. 422 on a negative range or position, or a refused range, as `PUT`.                                                                          |
 | `DELETE` | `/items/{item_id}`            | Admin  | Remove one step.                                                                                                                                   |
 | `GET`    | `/follows`                    | `self.list` | The caller's followed orders, each a `OrderFollowSummary`: `list`, `owner` (`tier`, `system_id`, `public_id`, `display_name`), `importance` (the follow's rung), `skipped` (the step ids it skips), `done`, `total`, `now` (every active step), `up_next` (the first pending, unskipped step at or above the follow's importance, or null) and `up_next_released` (only when `up_next` is unreleased: the first such step after it that is out, or null when there is none). |
 | `GET`    | `/follows/entry/{entry_id}`   | `self.list` | The followed orders that step through one entry (`media.system_id`), each a `OrderEntryFollow`: `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming the entry, with `step`, `next` (the direct next from that step), `coming_up` (the next Recommended and/or Essential steps after it) and `next_released` (only when `next` is unreleased: the first candidate after it that is out, or null when there is none). `[]` when none does. |
@@ -770,7 +770,7 @@ the wrong step. The editor sends it on every move, so moving a part — steps
 and all, or empty — is one request. Omitting it leaves every part where it
 is.
 
-**Built-in orders.** A list with `auto_source = "release"` has no
+**Built-in orders.** A list with an `auto_source` (`release` or `release-<type key>`) has no
 `order_item` rows: `GET /lists/{id}` computes its steps from the entries'
 release dates each time, so entries added later appear on their own. Every item
 endpoint (add, update, delete, reorder) returns 400 for such a list, while the
@@ -787,15 +787,20 @@ year is 1 January, a month and year the 1st of that month, so a year-only manga
 ties with a 1 January release rather than sorting just ahead of it, and the two
 are separated by name. Entries with no parseable date at all sink to the bottom.
 
-There are two built-in kinds: `release` (cross-type) and `release-anime`
-(anime only). Both are available to a franchise or a series; a collection gets
-the cross-type one only. A series-owned order cannot contain anime movies —
-`anime_movies` has no `series_id` column.
+The built-in kinds are `release` (Release Order, every type) and one per
+media type, `release-<type key>` (Release Order (<type label>), that type's
+media entries only: `release-anime`, `release-tv-show`, ...). A per-type
+order exists for a franchise or series only when the owner holds media
+entries of 2+ media types and 2+ media entries of its type; a collection gets
+Release Order only. A series-owned order cannot contain anime movies —
+`anime_movies` has no `series_id` column. A per-type order is hidden as its
+media type is: `GET /lists` leaves it out and its detail is 404 for a viewer
+whose role lacks the type or whose mode hides the gated type.
 
-A built-in order is refused when the scope holds fewer than **2** entries — a
-franchise that is a single movie, TV series or book has nothing to order —
-and when the franchise belongs to a collection with `no_built_in_orders` set
-(迪士尼, whose members are unrelated standalone works).
+A built-in order is refused when the scope holds fewer than **2** media
+entries — a franchise that is a single movie, TV series or book has nothing
+to order — and for a collection with `no_built_in_orders` set (迪士尼, whose
+members are unrelated standalone works), its franchises and their series.
 
 **Following.** The four follow routes are gated on `self.list` (401 otherwise,
 an admin account included) and read or write only the caller's own

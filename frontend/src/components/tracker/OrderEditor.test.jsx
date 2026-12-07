@@ -248,3 +248,31 @@ describe("OrderEditor header", () => {
     expect(screen.queryByRole("link", { name: /open full page/i })).toBeNull();
   });
 });
+
+describe("OrderEditor step ranges", () => {
+  it("shows the server's refusal under the inputs and sends nothing", async () => {
+    server.items[0] = { ...server.items[0], total_episodes: 12 };
+    await renderEditor();
+    const to = screen.getAllByPlaceholderText("to")[0];
+    fireEvent.change(to, { target: { value: "13" } });
+    fireEvent.blur(to);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A step's range cannot go past the media entry's last episode (12)."
+    );
+    expect(writes()).toEqual([]);
+  });
+
+  it("sends both ends once the range is fixed", async () => {
+    await renderEditor();
+    const from = screen.getAllByPlaceholderText("from")[0];
+    const to = screen.getAllByPlaceholderText("to")[0];
+    fireEvent.change(from, { target: { value: "5" } });
+    fireEvent.change(to, { target: { value: "3" } });
+    fireEvent.blur(to);
+    expect(writes()).toEqual([]);
+    fireEvent.change(from, { target: { value: "2" } });
+    fireEvent.blur(from);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0].body).toEqual({ ep_start: 2, ep_end: 3 });
+  });
+});

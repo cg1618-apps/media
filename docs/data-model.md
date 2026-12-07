@@ -2227,7 +2227,7 @@ series. Model: `OrderList` (`app/models/order.py`).
 | `list_type` | String | yes | `"Custom"` | `Custom`, `Recommended`, or `Release` (stamped on generated lists) - plain string, not validated as an enum |
 | `is_default` | Boolean | yes | `False` | The list that opens first |
 | `is_most_recommended` | Boolean | yes | `False` | The single one to follow; need not be the default |
-| `auto_source` | String | yes | | NULL for an ordinary list. `release` / `release-anime` mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
+| `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's Release Order (<type>)) mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
 | `sort_index` | Float | yes | | |
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |
