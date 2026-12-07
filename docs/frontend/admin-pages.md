@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -2360,8 +2360,9 @@ prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
 - **Content Labels** — the read-only label reference: each label's name, key
   and description, a chip for every mode that shows it, whether it also
   carries NSFW, and how many entries, collections, franchises and series
-  carry it directly. Labels are
-  defined in code, so the page creates, renames and deletes nothing. It is
+  carry it directly, in the code's order. Labels, with their names and
+  descriptions, are defined in code, so the page creates, renames and deletes
+  nothing. It is
   read by `admin` and `super` (`admin.authz` **or** `manage.catalog`) and sits
   under Note in the nav; **assigning** a label is on Add/Modify, which is
   `manage.catalog`.

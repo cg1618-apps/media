@@ -84,38 +84,28 @@ def franchise_label_keys(franchise) -> list[str]:
 
 def ensure_label(db: Session, key: str) -> models.ContentLabel:
     """
-    The `content_label` row for code label `key`, created if it is missing and
-    otherwise brought back in line with the code: name, description and
-    display order are the code's, whatever the row says. Found by KEY, so a
-    row that predates the code is adopted rather than duplicated.
+    The `content_label` row for code label `key`, created if it is missing.
+    Found by KEY, so a row that predates the code is adopted rather than
+    duplicated. The row holds only its id and key - name, description and
+    display order are read from the code - so an existing row has nothing to
+    bring back in line.
 
     Called from the lifespan as well as by the write paths below, because API
     tests build the schema with create_all and never run Alembic. Which modes
     show the label is derived (cache.mode_sets), so nothing is granted here.
     """
-    from app.services.rbac.labels import LABEL_KEYS, label_by_key
+    from app.services.rbac.labels import label_by_key
 
-    definition = label_by_key(key)
-    if definition is None:
+    if label_by_key(key) is None:
         raise KeyError(f"{key!r} is not a content label")
     label = (
         db.query(models.ContentLabel)
         .filter(models.ContentLabel.key == key)
         .first()
     )
-    order = LABEL_KEYS.index(key)
     if label is None:
         label = models.ContentLabel(key=key)
         db.add(label)
-    changed = (label.label, label.description, label.sort_order) != (
-        definition.name,
-        definition.description,
-        order,
-    )
-    if changed:
-        label.label = definition.name
-        label.description = definition.description
-        label.sort_order = order
         db.flush()
         from app.services.rbac import cache
 
@@ -124,9 +114,9 @@ def ensure_label(db: Session, key: str) -> models.ContentLabel:
 
 
 def ensure_labels(db: Session) -> None:
-    """Every code label as a row, in step with the code. What the lifespan
-    calls. Never deletes: a row whose key the code does not name is the
-    migration's to handle, and it refuses rather than guesses."""
+    """Every code label as a row. What the lifespan calls. Never deletes: a
+    row whose key the code does not name is the migration's to handle, and it
+    refuses rather than guesses."""
     from app.services.rbac.labels import LABEL_KEYS
 
     for key in LABEL_KEYS:
@@ -312,8 +302,8 @@ def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
     the net under it. Returns {media type: entries checked}. Does not commit -
     the caller owns the transaction.
     """
-    # The label rows themselves first: a Pull may have written a sheet's name
-    # or description over the code's.
+    # The label rows themselves first: a Pull of a sheet without one leaves
+    # it missing.
     ensure_labels(db)
     # A gated label stored on an entry it does not belong to goes; its nsfw
     # stays.

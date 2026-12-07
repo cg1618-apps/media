@@ -1,6 +1,7 @@
 """Content labels, and the entries that carry them."""
 
 import uuid
+from typing import Optional
 
 from sqlalchemy import (
     Column,
@@ -9,7 +10,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    Text,
     UniqueConstraint,
     text,
 )
@@ -20,15 +20,16 @@ from app.database import Base, get_taipei_now
 
 class ContentLabel(Base):
     """
-    One admin-managed reason an entry might be restricted, e.g. "nsfw".
+    One content label, e.g. "nsfw", as the row the label assignment tables
+    point at.
 
-    A label never names a role. A role holds `label.<key>`, and an entry
-    carrying a label it does not hold disappears for that viewer. Adding a
-    role therefore touches no entries, and labelling an entry touches no roles.
+    The labels are defined in app/services/rbac/labels.py, and the row holds
+    only its id and key: the name, description and display order are read from
+    the code by key (the properties below), so no row can disagree with it. A
+    row whose key the code does not name shows its key as its name.
 
-    Separate from system_option even though both are open vocabularies: this
-    one decides who can see what, so it must not share a table with values the
-    Fill pipeline writes.
+    Separate from system_option: this one decides who can see what, so it
+    must not share a table with values the Fill pipeline writes.
     """
 
     __tablename__ = "content_label"
@@ -44,11 +45,31 @@ class ContentLabel(Base):
     )
     # Becomes the permission `label.<key>`.
     key = Column(String, nullable=False, unique=True, index=True)
-    label = Column(String, nullable=False)
-    description = Column(Text, nullable=True)
-    sort_order = Column(Integer, nullable=False, default=0, server_default="0")
-    created_at = Column(DateTime, default=get_taipei_now)
-    updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
+
+    @property
+    def label(self) -> str:
+        """The code's display name, or the key for a key the code does not
+        name."""
+        from app.services.rbac.labels import label_by_key
+
+        definition = label_by_key(self.key)
+        return definition.name if definition else self.key
+
+    @property
+    def description(self) -> Optional[str]:
+        """What the label marks, from the code; None for an unknown key."""
+        from app.services.rbac.labels import label_by_key
+
+        definition = label_by_key(self.key)
+        return definition.description if definition else None
+
+    @property
+    def sort_order(self) -> int:
+        """The code's display order; an unknown key sorts after every label
+        the code names."""
+        from app.services.rbac.labels import display_position
+
+        return display_position(self.key)
 
 
 class MediaContentLabel(Base):

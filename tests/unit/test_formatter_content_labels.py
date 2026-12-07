@@ -1,6 +1,5 @@
 """Content Label and Media Content Label cells parse into typed values."""
 
-from datetime import datetime
 from uuid import UUID
 
 from app.utils.formatter import (
@@ -9,7 +8,23 @@ from app.utils.formatter import (
 )
 
 
-def test_a_full_content_label_row_parses():
+def test_a_content_label_row_parses_to_its_id_and_key():
+    parsed = parse_content_label_from_sheet(
+        {
+            "system_id": "11111111-1111-1111-1111-111111111111",
+            "key": "nsfw",
+        }
+    )
+
+    assert parsed == {
+        "system_id": UUID("11111111-1111-1111-1111-111111111111"),
+        "key": "nsfw",
+    }
+
+
+def test_an_older_sheets_name_columns_are_ignored():
+    """An older Backup carried name, description, order and stamps; the code
+    defines those, so the row parses to its id and key alone."""
     parsed = parse_content_label_from_sheet(
         {
             "system_id": "11111111-1111-1111-1111-111111111111",
@@ -22,23 +37,14 @@ def test_a_full_content_label_row_parses():
         }
     )
 
-    assert parsed["system_id"] == UUID("11111111-1111-1111-1111-111111111111")
-    assert parsed["key"] == "nsfw"
-    assert parsed["label"] == "NSFW"
-    assert parsed["description"] == "Adult content"
-    assert parsed["sort_order"] == 2
-    assert isinstance(parsed["created_at"], datetime)
+    assert set(parsed) == {"system_id", "key"}
 
 
 def test_blank_content_label_cells_become_none():
-    parsed = parse_content_label_from_sheet(
-        {"system_id": "", "key": "", "label": "", "description": "", "sort_order": ""}
-    )
+    parsed = parse_content_label_from_sheet({"system_id": "", "key": ""})
 
     assert parsed["system_id"] is None
     assert parsed["key"] is None
-    assert parsed["description"] is None
-    assert parsed["sort_order"] is None
 
 
 def test_a_full_media_content_label_row_parses():

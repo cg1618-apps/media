@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -2792,10 +2792,6 @@ resolution is a union. Kept out of
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `key` | String | no | | UNIQUE, indexed |
-| `label` | String | no | | |
-| `description` | Text | yes | | |
-| `sort_order` | Integer | no | `0` (server default) | |
-| `created_at` / `updated_at` | DateTime | yes | now | Yes, labels have timestamps. |
 
 **The labels are defined in code**, not here: `CONTENT_LABELS` in
 `app/services/rbac/labels.py` names six — `nsfw`, `ecchi`, `erotica`,
@@ -2804,11 +2800,14 @@ access mode that shows it, and `hentai`, `h-game` and `h-comic` with the gated
 type that requires them. The rows exist because `media_content_label`, the
 three group join tables (`collection_content_label`,
 `franchise_content_label`, `series_content_label`) and
-`user_access_mode_denial` cite labels by id.
-`gated_labels.ensure_labels` keeps them a mirror of the code on every start:
-it inserts a missing label and rewrites `label`, `description` and
-`sort_order` (the label's position in `CONTENT_LABELS`) to the code's. It never
-deletes a row. No route creates, renames or deletes one.
+`user_access_mode_denial` cite labels by id, so a row holds its id and key
+only. Its name, description and display order are read from the code by key
+(the model's `label`, `description` and `sort_order` properties; `sort_order`
+is the label's position in `CONTENT_LABELS`), and a row whose key the code
+does not name shows its key as its name and sorts last.
+`gated_labels.ensure_labels` inserts a missing label on every start, in Sync
+and after a Pull; it never rewrites or deletes a row. No route creates,
+renames or deletes one.
 
 ### `media_content_label`
 

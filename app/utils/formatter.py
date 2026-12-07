@@ -2309,18 +2309,15 @@ def parse_content_label_from_sheet(raw: dict) -> dict:
     Parses a raw dictionary from the Content Label sheet into typed data ready
     for the Database.
 
-    `key` is the identity, not `system_id`: the labels are typed into the admin
-    page on each machine, so the uuid is minted per database - see pull.py's
-    DERIVED_IDENTITY_KEYS.
+    `key` is the identity, not `system_id`: each database mints its own label
+    uuids, so the uuid is translated by key - see pull.py's
+    DERIVED_IDENTITY_KEYS. A row holds only its id and key; any other column
+    an older sheet carries (name, description, order) is ignored, because the
+    code defines those.
     """
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "key": parse_from_sheet(raw.get("key"), str),
-        "label": parse_from_sheet(raw.get("label"), str),
-        "description": parse_from_sheet(raw.get("description"), str),
-        "sort_order": parse_from_sheet(raw.get("sort_order"), int),
-        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
-        "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
 
 

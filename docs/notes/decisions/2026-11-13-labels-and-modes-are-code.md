@@ -20,6 +20,13 @@ name, description and display order are adjustable.
   reports it.
 - **Rejected: keeping the stored sets and validating monotonicity on write.**
   It would still be per-database and absent from the sheet.
+- **A label row holds its id and key only.** The row exists because the
+  assignment tables cite labels by id; a stored copy of the name, description
+  and order had to be rewritten to the code's on every start, in Sync and
+  after a Pull, and a Pull could carry an older sheet's text over it between
+  those. Read from the code by key, the text cannot disagree. Access mode
+  names and descriptions stay stored: they are the one adjustable part of a
+  mode.
 
 ## `nsfw` is stored beside every label that brings it, not implied
 

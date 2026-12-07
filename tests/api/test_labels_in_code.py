@@ -19,7 +19,12 @@ import pytest
 
 from app import models
 from app.services.domain.gated_labels import ensure_labels
-from app.services.rbac.labels import CONTENT_LABELS, LABEL_KEYS, labels_shown_in
+from app.services.rbac.labels import (
+    CONTENT_LABELS,
+    LABEL_KEYS,
+    label_by_key,
+    labels_shown_in,
+)
 from app.services.rbac.seed_modes import (
     MODE_BORDERLINE,
     MODE_NORMAL,
@@ -243,17 +248,11 @@ def test_a_member_cannot_read_the_reference(user_client):
     assert user_client.get("/api/content-labels/").status_code == 401
 
 
-# --- The lifespan keeps the rows a mirror of the code -----------------------
+# --- A row holds its id and key; the rest is the code's -------------------
 
 
-def test_ensure_labels_creates_missing_labels_and_restores_names(db_session):
+def test_ensure_labels_creates_missing_labels(db_session):
     ensure_labels(db_session)
-    nsfw = (
-        db_session.query(models.ContentLabel)
-        .filter(models.ContentLabel.key == "nsfw")
-        .one()
-    )
-    nsfw.label = "renamed by hand"
     db_session.query(models.ContentLabel).filter(
         models.ContentLabel.key == "ecchi"
     ).delete()
@@ -266,3 +265,35 @@ def test_ensure_labels_creates_missing_labels_and_restores_names(db_session):
     }
     assert rows["nsfw"] == "NSFW"
     assert rows["ecchi"] == "輕微色情"
+
+
+def test_a_label_row_holds_its_id_and_key_only():
+    columns = {column.name for column in models.ContentLabel.__table__.columns}
+    assert columns == {"system_id", "key"}
+
+
+def test_a_row_takes_its_name_description_and_order_from_the_code(db_session):
+    ensure_labels(db_session)
+    erotica = (
+        db_session.query(models.ContentLabel)
+        .filter(models.ContentLabel.key == "erotica")
+        .one()
+    )
+    definition = label_by_key("erotica")
+    assert erotica.label == definition.name
+    assert erotica.description == definition.description
+    assert erotica.sort_order == LABEL_KEYS.index("erotica")
+
+
+def test_a_row_the_code_does_not_name_shows_its_key_and_sorts_last(db_session):
+    stray = models.ContentLabel(key="zz-stray")
+    db_session.add(stray)
+    db_session.flush()
+    assert stray.label == "zz-stray"
+    assert stray.description is None
+    assert stray.sort_order == len(LABEL_KEYS)
+
+
+def test_the_reference_lists_labels_in_the_codes_order(admin_client):
+    keys = [row["key"] for row in admin_client.get("/api/content-labels/").json()]
+    assert keys[: len(LABEL_KEYS)] == list(LABEL_KEYS)

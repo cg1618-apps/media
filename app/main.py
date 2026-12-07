@@ -160,9 +160,9 @@ async def lifespan(app: FastAPI):
         # should find both seeds in one place. Idempotent for the same reason
         # ensure_rbac_seed is.
         ensure_access_mode_seed(db)
-        # The content labels, as rows in step with app/services/rbac/labels.py:
-        # a missing one created, a renamed one renamed back. Which modes show
-        # each is derived, so nothing is granted.
+        # The content labels, one row per label in app/services/rbac/labels.py:
+        # a missing one created. A row holds only its id and key, and which
+        # modes show each is derived, so nothing is granted.
         ensure_labels(db)
         # The two shared accounts, after the roles and the modes they name.
         # Re-asserts each one's role on every boot, and a mode if it has none.

@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -246,10 +246,11 @@ content labels and field groups and nothing else, so there is nowhere
 - **The six labels are code.** `content_label` rows still exist, as the
   foreign-key target of `media_content_label`, the three group join tables
   (`collection_content_label`, `franchise_content_label`,
-  `series_content_label`) and the label denials, and `gated_labels.ensure_labels` keeps them a mirror of
-  the code on every start: a missing label is inserted, and a row's name,
-  description and `sort_order` are rewritten to the code's. It never deletes a
-  row. A row the code does not name is the migration's to handle
+  `series_content_label`) and the label denials, and hold only an id and a
+  key: every reader (the picker, the chips, `/api/content-labels`) takes a
+  label's name, description and order from the code by key.
+  `gated_labels.ensure_labels` inserts a missing label on every start, in
+  Sync and after a Pull, and never rewrites or deletes a row. A row the code does not name is the migration's to handle
   (`l1a2belcode3`), which deletes it when nothing cites it and otherwise
   stops, naming it. An `access_mode` row whose key is not one of the four is
   deleted outright: `ck_users_mode_keys` means no account can be using one.
@@ -388,7 +389,7 @@ restated here, or the two copies drift.
 |---|---|---|
 | `role` | one named bundle of permissions | `name` unique — exactly the five in `ROLE_NAMES`, each read by name, none renamed, created or deleted through the API — `label`, `description`, `sort_order`. No flag makes a role hold anything beyond its `role_permission` rows |
 | `role_permission` | one grant | `role_id` FK → role (`CASCADE`), `permission` string; unique `(role_id, permission)` |
-| `content_label` | the row for one code-defined label (`app/services/rbac/labels.py`), kept as the foreign-key target of the four tables below | `key` unique, `label`, `description`, `sort_order` — all four written from code by `gated_labels.ensure_labels` on every start |
+| `content_label` | the row for one code-defined label (`app/services/rbac/labels.py`), kept as the foreign-key target of the four tables below | `system_id` and `key` (unique) only — name, description and order are read from the code by key; `gated_labels.ensure_labels` inserts a missing row on every start |
 | `media_content_label` | one label on one entry | `media_id` FK → `media.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(media_id, label_id)`. A label on a deleted entry is cleaned up by the database |
 | `franchise_content_label` | one label on one franchise | `franchise_id` FK → `franchise.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(franchise_id, label_id)`. A second table rather than a nullable owner pair on the one above: a pair could name both owners or neither, and nothing in the database would say which was meant |
 | `collection_content_label` | one label on one collection | the same shape: `collection_id` FK → `collection.system_id` (`CASCADE`), `label_id` FK → content_label (`CASCADE`), `position`; unique `(collection_id, label_id)` |
