@@ -31,6 +31,11 @@ from app.schemas.image import (
     ImageListOut,
     ImageOut,
 )
+from app.services.domain.quote_meme_content import (
+    CONTENT_IMAGE_OWNERS,
+    is_blank,
+    refuse_removing_the_only_content,
+)
 from app.services.integrations import image_library, image_manager, image_usage
 from app.services.rbac.enforcement import (
     book_unit_visible,
@@ -798,6 +803,13 @@ def detach_image(
         or _hidden_owners(db, admin, [(attachment.owner_type, attachment.owner_id)])
     ):
         raise HTTPException(status_code=404, detail="Attachment not found.")
+    if attachment.owner_type in CONTENT_IMAGE_OWNERS:
+        # A quote or meme with no text is its image: taking it off would
+        # leave the record empty.
+        refuse_removing_the_only_content(
+            attachment.owner_type,
+            db.get(_ENTITY_MODELS[attachment.owner_type], attachment.owner_id),
+        )
 
     mirror_to_owner_column(
         db, attachment.owner_type, attachment.owner_id, attachment.role, None
@@ -849,6 +861,10 @@ def clear_owner_image(
     Idempotent: clearing an owner with no image is a 204 that does nothing.
     """
     _require_reachable_owner(db, admin, owner_type, owner_id)
+    if owner_type in CONTENT_IMAGE_OWNERS:
+        owner = db.get(_ENTITY_MODELS[owner_type], owner_id)
+        if owner is not None and not is_blank(owner.image_file):
+            refuse_removing_the_only_content(owner_type, owner)
 
     to_delete: list[tuple[str, str]] = []
     this_owner = [(owner_type, owner_id)]
