@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1033,8 +1033,8 @@ platforms first, picking a platform console picks its family too, the main
 platforms stay ahead of the consoles in the field, and a family stays picked
 while one of its consoles is (`lib/gamePlatforms.js`); Genre, Theme and Label; Production (Developer
 is a **studio** row, Publisher a **publisher** row offered from the
-`game`-scoped list, both **picked, never created here** - the field has no
-add row, and a new company is made on the Studio or Publisher tab first;
+`game`-scoped list; a typed name that matches no company creates it on save,
+as Anime's studio does;
 director and composer are people scoped to `game`); the three **Prices** (the MSRP per region); **Copies**; **Cast** (`CastEditor`
 with `mediaType="game"`, seiyuu included - and no `franchiseId` or `malLink`,
 so neither **Import cast from…** nor the MAL import is offered; **Sync from
@@ -1621,8 +1621,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   form layout" under /add); besides the entry's id it passes `excludeGameId`,
   which drops the row being edited from its own Base Game picker. The Modify
   tab has **no IGDB search box** — identification happens once, on Add — and
-  it saves with `PUT /api/game/{id}`, as above, under the Add
-  tab's pick-only rule for Developer and Publisher.
+  it saves with `PUT /api/game/{id}`, as above.
 - **H-Comic tab.** `HComicModifyTab.jsx` renders `HComicAddTab`'s exported
   `HComicRegionField`, `HComicLineageFields` and `HComicFormBody`, the game
   pattern. It loads the cast like the other cast-carrying tabs, and saves with

@@ -30,7 +30,7 @@ import { parseSeasonPart } from "../../lib/payloads";
 import { clearedForRegion } from "../../lib/hComicRegion";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
-import { gamePickOnlyFields, gameSourceFields } from "../../lib/gameForm";
+import { gameSourceFields } from "../../lib/gameForm";
 import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
@@ -40,7 +40,6 @@ import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
 import {
   ensureSourceValues as ensureSourceValuesLib,
-  pickOnlyRefusal,
 } from "../../lib/ensureSourceValues";
 import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import OptionCategorySelect from "../../components/forms/OptionCategorySelect";
@@ -2133,15 +2132,6 @@ export default function Modify() {
   }
 
   async function saveGame({ replace }) {
-    // The developer and publisher are picked, never created here: refuse
-    // before anything is saved, so nothing - not even a new franchise -
-    // is left behind (lib/gameForm.js).
-    const refusal = pickOnlyRefusal(gamePickOnlyFields(cgmf, splitTags), sources);
-    if (refusal) {
-      showToast("warning", refusal);
-      return;
-    }
-
     let franchiseId = cgmf.franchise_id;
     let seriesId = cgmf.series_id;
     const groups = await createMissingGroups({
@@ -2158,8 +2148,8 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every other game credit/tag field is quick-created when new; the
-    // developer and publisher were checked above and are never created.
+    // Every game credit/tag field is quick-created when new, the developer
+    // and publisher included (lib/gameForm.js).
     await ensureSourceValues(gameSourceFields(cgmf, splitTags));
 
     const payload = {

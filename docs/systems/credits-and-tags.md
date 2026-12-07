@@ -51,7 +51,8 @@ four names; no database rule refuses them. The writers that take a typed name
 - `POST /api/person`, `/api/studio`, `/api/publisher` and the `resolve_*`
 helpers - find the existing row first (`_find_by_name`) and stop with
 `AmbiguousNameError` when several match, so they do not mint a second row for
-a known name; Find Duplicates lists a pair that exists anyway and Merge joins
+a known name; on a route it is a 422 naming the typed name and every record it
+matches (the handler in `app/main.py`), and nothing is written; Find Duplicates lists a pair that exists anyway and Merge joins
 it. Pull pairs a sheet person, studio or publisher with one local row of the
 same names (`_match_name_twin`,
 [google-sheets.md](../external-sources/google-sheets.md#pull-restore-from-google-sheets)).
@@ -383,7 +384,7 @@ The fix it points at is the merge endpoint, never delete.
 
 | Writer | Path |
 |---|---|
-| Add / Modify forms | `ensureSourceValues.js` first POSTs any typed-but-unknown value (dispatched on `source.kind`: person → `/api/person/` with the field's role **and** scope, studio → `/api/studio/`, publisher → `/api/publisher/` as `{name_en}`, option → `/api/options/`), then the form saves the entry and `PUT /api/credits/...`. A game's **developer and publisher are pick-only**: the Game form offers no add row for them (`MultiSelect allowNew={false}`), never hands them to `ensureSourceValues` (`lib/gameForm.js`), and refuses the save before anything is written when one names no existing row (`pickOnlyRefusal`); `PUT /api/credits/game/...` refuses the same with a 422 (`match_existing_credits`, `credit_existing`). |
+| Add / Modify forms | `ensureSourceValues.js` first POSTs any typed-but-unknown value (dispatched on `source.kind`: person → `/api/person/` with the field's role **and** scope, studio → `/api/studio/`, publisher → `/api/publisher/` as `{name_en}`, option → `/api/options/`), then the form saves the entry and `PUT /api/credits/...`. A game's developer and publisher are among them (`lib/gameForm.js`), as Anime's studio is. A typed name several records answer to is a 422 naming the clash, from the quick-create or from the credits `PUT`. |
 | Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist/publisher from Comic Vine, book author from Open Library — only when the role has no credits yet (`credit_names` empty). Comic Vine and Open Library go through `fill_credits_by_name`: a name several rows answer to is skipped with a warning and the others are credited, and a person found who held the role in no scope is given it and named in a warning. Anime studio/director/producer/composer via the Tenrai fill path. A game's and an h-game's developer and publisher from IGDB, **existing companies only**: an unmatched or ambiguous name is logged and skipped, never created. |
 | Pull (`app/services/pipelines/pull.py`) | Legacy headers are popped from the parsed row into `pending_credits` / `pending_tags` and applied via `replace_credits` / `replace_tags` after the entry row is upserted. |
 | Alias tagging (`app/services/domain/aliases.py`) | The genres, themes, modes and platforms MAL, TMDB and IGDB return, resolved through `system_option_alias` for the entry's type and added by `add_alias_tags` with the alias recorded in `media_tag.alias_id` - only into a blank field in Fill, beside what is there in Replace; the Alias Review page's Map and New option tag the recorded entries the same way, and Block removes the tags its aliases gave. See [aliases.md](aliases.md). |

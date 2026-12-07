@@ -74,6 +74,25 @@ class AmbiguousNameError(Exception):
             "Resolve the duplicate before this name can be credited."
         )
 
+    @property
+    def detail(self) -> str:
+        """
+        The refusal an editor reads: the typed name and every record it
+        matched, by name and public id, so the clash can be found and merged.
+        Every route that resolves a typed name answers it as a 422 (the
+        exception handler in app/main.py).
+        """
+        kind = self.model_name.lower()
+        clash = ", ".join(
+            f"{getattr(m, 'display_name', None) or m.system_id} (#{m.public_id})"
+            for m in self.matches
+        )
+        return (
+            f'Not saved: "{self.name}" matches {len(self.matches)} {kind} '
+            f"records ({clash}). Merge the duplicates, or type a name only one "
+            "of them has."
+        )
+
 
 def _find_by_name(db: Session, model, name: str):
     """
@@ -524,25 +543,7 @@ def replace_credit_targets(
     db.flush()
 
 
-# ---------------------------------------------------------------------------
-# Pick-only credits: a name must already be a row.
-#
-# A game's developer (studio) and publisher are credited by PICKING an
-# existing company, never created by the credit: the Game form and the IGDB
-# fill write only names that match, and a company is made from its own Add
-# tab. Every other role, and every other writer (Pull, the MAL fills, the
-# backfill), stays find-or-create through replace_credits. See
-# docs/notes/decisions/2026-11-20-game-companies-are-picked-not-created.md.
-# ---------------------------------------------------------------------------
-
-PICK_ONLY_CREDITS = frozenset({("game", "studio"), ("game", "publisher")})
-
 _FINDERS = {"studio": find_studio, "publisher": find_publisher}
-
-
-def is_pick_only(media_type: str, role: str) -> bool:
-    """True when this media type's credit for `role` must name an existing row."""
-    return (media_type, role) in PICK_ONLY_CREDITS
 
 
 @dataclass

@@ -81,6 +81,7 @@ from app.routers import (
     users,
 )
 from app.schema_guard import ensure_schema
+from app.services.domain.credits import AmbiguousNameError
 from app.services.domain.gated_labels import ensure_labels
 from app.services.integrations.image_manager import (
     COVER_DIR,
@@ -250,6 +251,18 @@ app.mount(
 app.mount(
     "/static/quotes", StaticFiles(directory="static/quotes"), name="static-quotes"
 )
+
+
+@app.exception_handler(AmbiguousNameError)
+async def ambiguous_name_handler(request: Request, exc: AmbiguousNameError):
+    """
+    A typed person, studio or publisher name that matches several records -
+    on any route that resolves one (POST /api/person, /api/studio,
+    /api/publisher, PUT /api/credits) - is the editor's to fix, not a server
+    fault: a 422 naming the clash. Nothing is committed; the request's
+    session closes unflushed work away.
+    """
+    return JSONResponse(status_code=422, content={"detail": exc.detail})
 
 
 @app.exception_handler(Exception)

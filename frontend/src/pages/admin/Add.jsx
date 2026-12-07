@@ -25,7 +25,7 @@ import { mergeHComicAutofill } from "../../lib/restrictedSources";
 import { RestrictedPrefillProvider } from "../../contexts/RestrictedPrefillContext";
 import { hComicSourceFields } from "../../lib/hComicForm";
 import { hGameSourceFields } from "../../lib/hGameForm";
-import { gamePickOnlyFields, gameSourceFields } from "../../lib/gameForm";
+import { gameSourceFields } from "../../lib/gameForm";
 import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
@@ -75,7 +75,6 @@ import ContentLabelPicker, {
 import { errorMessage, fetchJson, jsonBody } from "../../api/client";
 import {
   ensureSourceValues as ensureSourceValuesLib,
-  pickOnlyRefusal,
 } from "../../lib/ensureSourceValues";
 import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import { useReplaceCasting } from "../../hooks/useCasting";
@@ -1892,15 +1891,6 @@ export default function Add() {
       return;
     }
 
-    // The developer and publisher are picked, never created here: refuse
-    // before anything is saved, so nothing - not even a new franchise -
-    // is left behind (lib/gameForm.js).
-    const refusal = pickOnlyRefusal(gamePickOnlyFields(gmf, splitTags), sources);
-    if (refusal) {
-      showToast("warning", refusal);
-      return;
-    }
-
     if (!(await confirmNotDuplicate("game", gmf))) return;
 
     let franchiseId = gmf.franchise_id;
@@ -1919,8 +1909,8 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every other game credit/tag field is quick-created when new; the
-    // developer and publisher were checked above and are never created.
+    // Every game credit/tag field is quick-created when new, the developer
+    // and publisher included (lib/gameForm.js).
     await ensureSourceValues(gameSourceFields(gmf, splitTags));
 
     const payload = {
