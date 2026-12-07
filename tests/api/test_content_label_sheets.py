@@ -100,9 +100,9 @@ def test_a_label_with_a_foreign_uuid_keeps_the_local_row_and_the_codes_name(
     `key` is UNIQUE and the uuid is minted per database, so honouring the
     sheet's uuid inserts a second "nsfw" and the collision rolls the whole tab
     back. The key is the identity; the local uuid must survive, because
-    media_content_label rows already point at it. The name, description and
-    order are the code's: whatever the sheet says, ensure_labels restores them
-    after the tab.
+    media_content_label rows already point at it. An older sheet's name,
+    description and order columns are ignored: the row holds its id and key,
+    and the rest is read from the code.
     """
     local_id = ensure_label(db_session, "nsfw").system_id
 
@@ -127,6 +127,8 @@ def test_a_label_with_a_foreign_uuid_keeps_the_local_row_and_the_codes_name(
     assert rows[0].label == definition.name
     assert rows[0].description == definition.description
     assert rows[0].sort_order == LABEL_KEYS.index("nsfw")
+    # An older sheet's columns are known, not reported as unexpected.
+    assert not any("is not on this model" in ref for ref in result["unresolved_refs"])
 
 
 def test_a_label_the_code_does_not_name_is_skipped_and_reported(db_session, sheets):

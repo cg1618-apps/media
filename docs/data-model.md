@@ -411,7 +411,7 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 |---|---|:-:|---|---|
 | `movie_name_en` / `_cn` / `_alt` | String | yes | | Three names only |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `imdb_rating` | String | yes | | From OMDb |
+| `imdb_rating` | Float | yes | | From OMDb |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this movie (see below) |
 | `movie_type` | String | yes | | MOVIE_TYPES (`Reality` / `Animation`) |
 | `is_main` | String | yes | | IS_MAIN |
@@ -445,8 +445,8 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
-| `imdb_rating` | String | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
-| `imdb_series_rating` | String | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
+| `imdb_rating` | Float | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_series_rating` | Float | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
@@ -470,8 +470,8 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
-| `imdb_rating` | String | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
-| `imdb_series_rating` | String | yes | | The whole show's on the TV path; empty on any other |
+| `imdb_rating` | Float | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_series_rating` | Float | yes | | The whole show's on the TV path; empty on any other |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
 | `imdb_id` / `imdb_link` | String | yes | | |
@@ -2801,10 +2801,6 @@ resolution is a union. Kept out of
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `key` | String | no | | UNIQUE, indexed |
-| `label` | String | no | | |
-| `description` | Text | yes | | |
-| `sort_order` | Integer | no | `0` (server default) | |
-| `created_at` / `updated_at` | DateTime | yes | now | Yes, labels have timestamps. |
 
 **The labels are defined in code**, not here: `CONTENT_LABELS` in
 `app/services/rbac/labels.py` names six — `nsfw`, `ecchi`, `erotica`,
@@ -2813,11 +2809,14 @@ access mode that shows it, and `hentai`, `h-game` and `h-comic` with the gated
 type that requires them. The rows exist because `media_content_label`, the
 three group join tables (`collection_content_label`,
 `franchise_content_label`, `series_content_label`) and
-`user_access_mode_denial` cite labels by id.
-`gated_labels.ensure_labels` keeps them a mirror of the code on every start:
-it inserts a missing label and rewrites `label`, `description` and
-`sort_order` (the label's position in `CONTENT_LABELS`) to the code's. It never
-deletes a row. No route creates, renames or deletes one.
+`user_access_mode_denial` cite labels by id, so a row holds its id and key
+only. Its name, description and display order are read from the code by key
+(the model's `label`, `description` and `sort_order` properties; `sort_order`
+is the label's position in `CONTENT_LABELS`), and a row whose key the code
+does not name shows its key as its name and sorts last.
+`gated_labels.ensure_labels` inserts a missing label on every start, in Sync
+and after a Pull; it never rewrites or deletes a row. No route creates,
+renames or deletes one.
 
 ### `media_content_label`
 

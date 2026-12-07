@@ -683,6 +683,11 @@ RETIRED_HEADERS: dict[str, frozenset[str]] = {
     "Book": frozenset({"read_order"}),
     # h_comic.ehentai_link was dropped with its values.
     "H-Comic": frozenset({"ehentai_link"}),
+    # A content label row holds its id and key only; name, description and
+    # order are the code's.
+    "Content Label": frozenset(
+        {"label", "description", "sort_order", "created_at", "updated_at"}
+    ),
 }
 
 
@@ -1675,8 +1680,8 @@ def execute_pull_specific(
         # still travels because its uuids are what Media and Franchise Content
         # Label cite, and DERIVED_IDENTITY_PARENTS translates them by key. A
         # row whose key the code does not name is not a label here: skipped
-        # and reported, never minted. A known key's name and description are
-        # the code's, restored by ensure_labels after the tab.
+        # and reported, never minted. The row holds only its id and key; name,
+        # description and order are read from the code.
         if tab_name == "Content Label":
             label_key = clean_header_dict.get("key")
             if label_key not in LABEL_KEYS:

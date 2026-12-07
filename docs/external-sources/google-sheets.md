@@ -925,9 +925,10 @@ named in `unresolved_refs` rather than failing the tab.
 **The labels themselves are code** (`app/services/rbac/labels.py`), so the
 `Content Label` tab travels for its uuids, which are what the four assignment
 tabs cite, and not to carry a vocabulary. A row whose `key` the code does not
-name is skipped and named in the run's `unresolved_refs` — never inserted. A
-known key's `label` and `description` are restored to the code's after the
-tab, because `enforce_gated_label_invariants` runs `ensure_labels` first.
+name is skipped and named in the run's `unresolved_refs` — never inserted.
+The tab carries `system_id` and `key` only; an older sheet's `label`,
+`description`, `sort_order` and stamp columns are ignored without being
+reported (`RETIRED_HEADERS`), because the code defines those.
 
 Still outside the sheet, deliberately: `role` and `role_permission`
 (`ensure_rbac_seed` recreates the five roles on any machine, but a role

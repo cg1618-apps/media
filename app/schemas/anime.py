@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 
 from app.schemas.counts import NonNegativeCounts
+from app.schemas.external_ratings import ExternalRatingLimits
 from app.schemas.image_focus import ImageFocus
 from app.schemas.link_fields import AnimeLinkFields
 from app.schemas.release_date_field import release_date_validator
@@ -93,11 +94,11 @@ class AnimeWriteChecks(BaseModel):
         return normalize_ep_special(v)
 
 
-class AnimeCreate(NonNegativeCounts, AnimeWriteChecks, AnimeBase, SourceWriteFields, ExclusiveSourceWriteFields):
+class AnimeCreate(NonNegativeCounts, ExternalRatingLimits, AnimeWriteChecks, AnimeBase, SourceWriteFields, ExclusiveSourceWriteFields):
     pass
 
 
-class AnimeUpdate(NonNegativeCounts, AnimeWriteChecks, AnimeBase, SourceWriteFields, ExclusiveSourceWriteFields):
+class AnimeUpdate(NonNegativeCounts, ExternalRatingLimits, AnimeWriteChecks, AnimeBase, SourceWriteFields, ExclusiveSourceWriteFields):
     pass
 
 

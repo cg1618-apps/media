@@ -112,9 +112,9 @@ _NUMERIC = r"^[0-9]+(\.[0-9]+)?$"
 
 
 def _numeric_score(column):
-    """The score as a number. imdb_rating is a String column holding whatever
-    the source printed, so anything but a plain number ("N/A") reads as NULL
-    - unscored - instead of failing the cast for the whole query."""
+    """The score as a number. Every score column is numeric; a String one
+    would be read as a number where it holds a plain decimal and as NULL -
+    unscored - otherwise, instead of failing the cast for the whole query."""
     if not isinstance(column.type, String):
         return column
     return case((column.op("~")(_NUMERIC), cast(column, Float)), else_=None)

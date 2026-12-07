@@ -32,6 +32,10 @@ from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
+from app.services.domain.quote_meme_content import (
+    require_meme_owner,
+    require_text_or_image,
+)
 from app.services.domain.user_favorite import (
     attach_favorites,
     favorite_filter,
@@ -223,8 +227,8 @@ def _require_visible_owner(db: Session, viewer, owner_id) -> None:
     the type from the id itself, which closes both.
 
     An owner may be a grouping tier, which is not a Media row at all: a
-    franchise hides by its own labels and a series by its franchise's, asked
-    from the id alone; a collection is never refused. 404 and "Meme not
+    collection, franchise or series hides by its own labels and by every
+    group above it (tier_visible), asked from the id alone. 404 and "Meme not
     found.", so a hidden owner answers exactly as a missing meme.
     """
     require_visible_owner(db, viewer, owner_id, "Meme not found.")
@@ -382,7 +386,9 @@ def create_meme(
 ):
     """Creates a new Meme attached to an entry, series, franchise or collection."""
     _validate_owner_type(payload.owner_type)
+    require_meme_owner(payload.owner_id)
     _require_visible_owner(db, admin, payload.owner_id)
+    require_text_or_image("meme", payload.text, payload.image_file)
     _quote_conflict(db, payload.quote_id)
     try:
         data = payload.model_dump(exclude_unset=True)
@@ -435,7 +441,13 @@ def update_meme(
         # The INCOMING owner, resolved from the id alone - see
         # _require_visible_owner. A payload naming only owner_type moves the
         # stored id between columns and is covered by the check above.
+        require_meme_owner(data["owner_id"])
         _require_visible_owner(db, admin, data["owner_id"])
+    require_text_or_image(
+        "meme",
+        data.get("text", db_meme.text),
+        data.get("image_file", db_meme.image_file),
+    )
     try:
         if "owner_type" in data or "owner_id" in data:
             _apply_owner(
@@ -482,7 +494,13 @@ def patch_meme(
         # The INCOMING owner, resolved from the id alone - see
         # _require_visible_owner. A payload naming only owner_type moves the
         # stored id between columns and is covered by the check above.
+        require_meme_owner(payload["owner_id"])
         _require_visible_owner(db, admin, payload["owner_id"])
+    require_text_or_image(
+        "meme",
+        payload.get("text", db_meme.text),
+        payload.get("image_file", db_meme.image_file),
+    )
     if "quote_id" in payload:
         _quote_conflict(db, payload["quote_id"], exclude_meme_id=meme_id)
     try:

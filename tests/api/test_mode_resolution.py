@@ -25,7 +25,7 @@ from app.services.rbac.seed_modes import (
 
 @pytest.fixture
 def label(db_session):
-    row = models.ContentLabel(key="resolution-label", label="L")
+    row = models.ContentLabel(key="resolution-label")
     db_session.add(row)
     db_session.flush()
     ensure_access_mode_seed(db_session)

@@ -110,7 +110,7 @@ OMDb is called for the one thing TMDB does not expose: IMDb ratings. A movie, a 
 | Server error | A 5xx returns `None` without retrying. |
 | Not found | A body with `"Response": "False"` (e.g. `Incorrect IMDb ID.`, `Series or season not found!`) raises `omdb.RecordNotFound`, not retried. |
 | 401 | Read by its `Error` text: `Request limit reached!` is the spent quota (`QuotaSpent`, see below); anything else - `Invalid API key!`, `No API key provided.` - raises `omdb.KeyRejected`, a real error. |
-| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating`, stripped string; `"N/A"` → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
+| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
 | Season number | `_parse_season_number(season_part)`: the `N` of `Season N`, and 1 for anything else - the same number the TMDB season call uses. |
 
 ## When each source is asked

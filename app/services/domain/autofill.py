@@ -816,7 +816,7 @@ def _status_from_date(raw_date: Optional[str], released: str, unreleased: str) -
     return released if when <= date.today() else unreleased
 
 
-def _write_rating(entry, field: str, value: Optional[str], force: bool) -> None:
+def _write_rating(entry, field: str, value: Optional[float], force: bool) -> None:
     """A fetched rating: overwrites when `force`, else fills; None never writes."""
     if value is None:
         return

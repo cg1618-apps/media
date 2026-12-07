@@ -2,7 +2,7 @@
 // the save path once left out. The form state is set through the auto-fill
 // box with a stubbed patch, so these do not depend on which inputs a tab's
 // body draws.
-//   - Movie sends imdb_rating, a string column (OMDb's "7.8"), as TV show
+//   - Movie sends imdb_rating as a number, as TV show
 //     and cartoon do.
 //   - Anime creates a genre or label value the admin typed that the sources
 //     do not hold yet, scoped to anime, as every other genre/label type does.
@@ -111,7 +111,7 @@ describe("Add page — what a save sends", () => {
       );
       expect(call).toBeTruthy();
     });
-    expect(JSON.parse(call[1].body).imdb_rating).toBe("7.8");
+    expect(JSON.parse(call[1].body).imdb_rating).toBe(7.8);
     vi.unstubAllGlobals();
   });
 
