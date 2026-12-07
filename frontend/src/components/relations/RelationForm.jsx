@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildUrl } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import { mediaTypeChip } from "../../config/mediaTypeColors";
+import { kindsForEnds } from "../../lib/relationHandles";
 
 const nodeKey = (mediaType, entryId) => `${mediaType}:${entryId}`;
 
@@ -86,13 +87,16 @@ export default function RelationForm({
     setDraft({ other: "", kind: "", remark: "", swapped: false });
   }, [load]);
 
-  // Neither the entry itself nor one it is already linked to: the server
-  // refuses both (409 self-relation, 409 duplicate), so offering them would
-  // only be offering a mistake.
+  // Neither the entry itself nor one a stored row already links it to: the
+  // server refuses both (409 self-relation, 409 one relation per pair), so
+  // offering them would only be offering a mistake. A media entry only a
+  // chain reaches (a derived row) has no row with this one, so it stays.
   const pickable = useMemo(() => {
     if (!entry) return [];
     const taken = new Set(
-      rows.map((r) => nodeKey(r.other.media_type, r.other.entry_id)),
+      rows
+        .filter((r) => !r.derived)
+        .map((r) => nodeKey(r.other.media_type, r.other.entry_id)),
     );
     const self = nodeKey(entry.media_type, entry.entry_id);
     return candidates.filter((c) => {
@@ -101,11 +105,15 @@ export default function RelationForm({
     });
   }, [candidates, rows, entry]);
 
-  const kind = draft.kind || kinds[0]?.key || "";
-  const kindLabel = kinds.find((k) => k.key === kind)?.label || kind;
   const picked = pickable.find(
     (c) => nodeKey(c.media_type, c.entry_id) === draft.other,
   );
+  // DLC only joins two games, so it is not offered once either end is not one.
+  const offered = kindsForEnds(kinds, [entry?.media_type, picked?.media_type]);
+  const kind = offered.some((k) => k.key === draft.kind)
+    ? draft.kind
+    : offered[0]?.key || "";
+  const kindLabel = kinds.find((k) => k.key === kind)?.label || kind;
   // The sentence, and the endpoints, in one place: swapping trades the two
   // rather than rewriting the kind, exactly as ConnectPopup does it.
   const subject = draft.swapped ? picked : entry;
@@ -250,7 +258,7 @@ export default function RelationForm({
               onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value }))}
               className="rounded-lg border border-border px-2 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand"
             >
-              {kinds.map((k) => (
+              {offered.map((k) => (
                 <option key={k.key} value={k.key}>
                   {k.label}
                 </option>
@@ -367,7 +375,11 @@ function ExistingRow({ row, entry, kinds, busy, onWrite }) {
             onChange={(e) => patch({ kind: e.target.value })}
             className="rounded-lg border border-border px-2 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand"
           >
-            {kinds.map((k) => (
+            {kindsForEnds(
+              kinds,
+              [from.media_type, to.media_type],
+              row.relation_type,
+            ).map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
               </option>

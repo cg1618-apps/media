@@ -13,6 +13,7 @@ const KINDS = [
   { key: "sequel", label: "Sequel", family: "timeline", symmetric: false },
   { key: "alternative", label: "Alternative", family: "equivalence", symmetric: true },
   { key: "adaptation", label: "Adaptation", family: "derivation", symmetric: false },
+  { key: "dlc", label: "DLC", family: "branch", symmetric: false },
 ];
 
 function setup(props = {}) {
@@ -145,6 +146,32 @@ describe("ConnectPopup", () => {
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "alternative" }),
     );
+  });
+
+  it("offers DLC only between two games", () => {
+    setup({
+      source: { key: "game:a", media_type: "game", display_name: "Expansion" },
+      target: { key: "h-game:b", media_type: "h-game", display_name: "Base" },
+    });
+    expect(screen.getByRole("button", { name: /^dlc$/i })).toBeInTheDocument();
+  });
+
+  it("leaves DLC out when an end is not a game", () => {
+    setup({
+      source: { key: "game:a", media_type: "game", display_name: "Expansion" },
+      target: { key: "anime:b", media_type: "anime", display_name: "Show" },
+    });
+    expect(screen.queryByRole("button", { name: /^dlc$/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^adaptation$/i })).toBeInTheDocument();
+  });
+
+  it("shows the refusal of a second relation on a related pair", () => {
+    setup({
+      error:
+        "These two media entries are already related (Sequel). A pair holds one relation: change its kind instead.",
+    });
+    expect(screen.getByText(/already related \(Sequel\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^add relation$/i })).toBeInTheDocument();
   });
 
   it("cancels on Escape", () => {

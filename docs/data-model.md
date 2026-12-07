@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -2203,7 +2203,10 @@ Constraints: `ck_media_relation_no_self` CHECK `NOT (from_type = to_type AND
 from_id = to_id)`; `uq_media_relation_pair` UNIQUE (`from_type`, `from_id`,
 `relation_type`, `to_type`, `to_id`) - the service normalises direction
 (symmetric kinds sort their endpoints) so this actually catches the
-"same fact from the other side" duplicate; indexes `ix_media_relation_from`,
+"same fact from the other side" duplicate. The wider rule - one relation per
+pair, whatever its kind, and a DLC only between two games - is the router's
+(`app/routers/media_relation.py`), not the table's, so rows stored before it
+are kept; indexes `ix_media_relation_from`,
 `ix_media_relation_to`. `fk_media_relation_from` (`from_id`, `from_type`) and
 `fk_media_relation_to` (`to_id`, `to_type`) each reference
 `media(system_id, media_type)` ON DELETE CASCADE, so deleting an entry deletes

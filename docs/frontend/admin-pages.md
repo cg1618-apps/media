@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -94,7 +94,8 @@ label reference and the RBAC pages — never the catalogue editors.
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
   and Series, Values Not on Their List, Progress Above Total, Book Totals
-  and Unit Rows, Seasonal Rows No Anime Holds, Data Completeness, Check &
+  and Unit Rows, Sequels Not Linked, Relations Breaking the Pair Rules,
+  Seasonal Rows No Anime Holds, Data Completeness, Check &
   Download Covers, Remove Uncast Characters, Free Games With a List Price and
   Bought Copies Without a List Price. Calculate All's toast is the server's
   `message`, which ends with a line per count check ("3 list rows above their
@@ -102,8 +103,11 @@ label reference and the RBAC pages — never the catalogue editors.
   totals - see Book Totals and Unit Rows.") and per structure check that
   found something, naming the check to open ("2 media entries and
   1 series without a franchise - see Media Entries and Series Without a
-  Franchise."), and a line for step 8's count when it is not 0 ("3 values
-  not on their list - see Values Not on Their List."). **Sync
+  Franchise."), a line for step 8's count when it is not 0 ("3 values
+  not on their list - see Values Not on Their List."), and one per relation
+  check that found something ("2 neighbouring season pairs with no relation
+  - see Sequels Not Linked.", "3 relations breaking the pair rules - see
+  Relations Breaking the Pair Rules."). **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -211,7 +215,25 @@ label reference and the RBAC pages — never the catalogue editors.
   Neither fixes anything; Calculate All runs both as report-only steps and
   its toast names the check to open when one found something.
 
-  **Data Completeness**, after Book Totals and Unit Rows, opens a
+  **The relation checks**, after Book Totals and Unit Rows, read-only:
+  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
+    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
+    count line ("2 neighbouring season pairs with no relation") and one row
+    per pair - the franchise, linked to its page, with the media type, then
+    the earlier and the later media entry, each linked to its detail page.
+    With none, "Every neighbouring season pair is related."
+  - **Relations Breaking the Pair Rules** (`checkRelationPairRules`, `GET
+    /api/data-control/check/relation-pair-rules`, `RelationPairRulesModal`):
+    "N pairs related more than once", each pair's relations as sentences
+    ("A is the Sequel of B", both media entries linked), and "N DLCs with a
+    media entry that is not a game", one sentence each. With neither, "Every
+    pair holds one relation, and every DLC joins two games."
+
+  The server leaves out a row naming a media entry the session cannot see;
+  the modals filter by type too. Neither links nor deletes anything - the
+  fix is made on `/relations`; Calculate All runs both as its steps 11 and 12.
+
+  **Data Completeness**, after Seasonal Rows No Anime Holds, opens a
   `ListCheckModal` holding `ShortOfTierList`
   (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
   Complete, Temporarily complete, Sufficient and Minimum (Complete first),
@@ -2268,8 +2290,9 @@ arc position, the h-comic region rule, restricted-type labels, size groups, then
 cast sync with its three groups - cast rows fill the character or identity,
 the original fills its cast rows, and how the original seiyuu are chosen,
 then the CN display names), the
-cover check whose result is discarded, the Progress Above Total and Book
-Totals and Unit Rows counts, and the log row. Each step is written
+cover check whose result is discarded, the Progress Above Total, Values Not
+on Their List, Book Totals and Unit Rows, Sequels Not Linked and Relations
+Breaking the Pair Rules counts, and the log row. Each step is written
 for an admin - what it changes and why - and the page states the code as it
 is, so it changes in the same commit as `app/services/calculation.py`. The
 prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
