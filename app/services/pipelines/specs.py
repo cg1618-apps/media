@@ -25,6 +25,7 @@ from app.models import (
     Manga,
     Movies,
     Person,
+    Publisher,
     Studio,
     TVShows,
 )
@@ -48,13 +49,14 @@ from app.services.domain import (
     apply_extract_comicvine_id,
     apply_extract_game_ids,
     apply_extract_hentai_ids,
+    apply_extract_igdb_id_company,
     apply_extract_imdb_id,
     apply_extract_imdb_id_person,
     apply_extract_mal_id_anime,
     apply_extract_mal_id_character,
     apply_extract_mal_id_manga_book,
     apply_extract_mal_id_person,
-    apply_extract_mal_id_studio,
+    apply_extract_studio_ids,
     apply_single_replace_anime,
     apply_single_replace_anime_movie,
     apply_single_replace_book,
@@ -88,11 +90,13 @@ from app.services.domain import (
     autofill_movie_from_imdb,
     autofill_person_from_mal,
     autofill_person_from_tmdb,
-    autofill_studio_from_mal,
+    autofill_publisher_from_igdb,
+    autofill_studio_from_sources,
     autofill_tv_show_from_imdb,
     cartoon_post_processing,
     derive_ep_previous_all_anime,
     game_post_processing,
+    has_igdb_source,
     has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
@@ -101,6 +105,7 @@ from app.services.domain import (
     has_missing_values_cartoon,
     has_missing_values_character,
     has_missing_values_comic,
+    has_missing_values_company_igdb,
     has_missing_values_game,
     has_missing_values_game_steam,
     has_missing_values_h_comic,
@@ -113,6 +118,7 @@ from app.services.domain import (
     has_missing_values_person_tmdb,
     has_missing_values_studio,
     has_missing_values_tv_show,
+    has_unlinked_igdb_companies,
     manga_post_processing,
     needs_igdb_id_lookup,
     tv_show_post_processing,
@@ -491,6 +497,9 @@ PIPELINES: dict[str, PipelineSpec] = {
             or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_hltb(db, e)
+            # A credited studio or 發行商 with no IGDB id, which the IGDB
+            # fill would give one.
+            or has_unlinked_igdb_companies(db, e)
         ),
         fill=_fill_game,
         # Every entry, not just the queue: the SteamDB row is a pure
@@ -584,6 +593,7 @@ PIPELINES: dict[str, PipelineSpec] = {
             or has_missing_values_game_steam(e)
             or has_missing_values_h_game_dlsite(db, e)
             or has_missing_values_hltb(db, e)
+            or has_unlinked_igdb_companies(db, e)
         ),
         fill=_fill_h_game,
         post_process=game_post_processing,
@@ -614,12 +624,30 @@ PIPELINES: dict[str, PipelineSpec] = {
     "studio": PipelineSpec(
         key="studio", label="Studio", model=Studio,
         # Not a media entry: nothing to post-process and nothing to sync
-        # afterwards. It does have an id to derive - a producer URL is
-        # /anime/producer/<id>/<slug>, which needs its own pattern.
-        extract_id=apply_extract_mal_id_studio,
-        fill_eligible=lambda db, e: e.mal_id is not None and has_missing_values_studio(e),
-        fill=lambda db, e: autofill_studio_from_mal(e),
+        # afterwards. Two sources, MAL then IGDB, each for a studio with its
+        # id and a blank column it fills; an IGDB page link with no id has
+        # the id looked up by its slug first (autofill_studio_from_sources).
+        extract_id=apply_extract_studio_ids,
+        fill_eligible=lambda db, e: (
+            (e.mal_id is not None and has_missing_values_studio(e))
+            or (has_igdb_source(e) and has_missing_values_company_igdb(e, "studio"))
+        ),
+        fill=lambda db, e: autofill_studio_from_sources(e),
         fill_sleep=MAL_PAUSE,
+        fill_only=True,
+        in_replace_all=False,
+    ),
+    "publisher": PipelineSpec(
+        key="publisher", label="Publisher", model=Publisher,
+        # IGDB's company record, for a publisher with an IGDB id (or a page
+        # link whose slug gives one) and a blank column it fills. After
+        # Studio, so Fill All runs the two companies together. No Replace.
+        extract_id=apply_extract_igdb_id_company,
+        fill_eligible=lambda db, e: (
+            has_igdb_source(e) and has_missing_values_company_igdb(e, "publisher")
+        ),
+        fill=lambda db, e: autofill_publisher_from_igdb(e),
+        fill_sleep=IGDB_PAUSE,
         fill_only=True,
         in_replace_all=False,
     ),

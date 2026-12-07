@@ -1,6 +1,6 @@
 # External sources
 
-Last verified: 2026-12-03
+Last verified: 2026-12-07
 
 ## What this is for
 
@@ -30,14 +30,12 @@ A note on names: the MAL client is **Tenrai v1**. Any `jikan` still lurking in c
 
 ## When a source is asked
 
-- **A media entry's save never fetches.** Add's create and Modify's "Save"
-  write the form and nothing else; no source is asked inside the save
-  request. A person's or character's Modify "Save" fetches nothing either,
-  and its "Save & Replace" saves, then calls the entity's
-  `POST /api/<kind>/{id}/autofill`. Their Add create still runs the MAL fill
-  (and, for a person, then TMDB's) inside the request. A studio's create runs
-  the MAL fill, and a studio's save runs it only while a column it fills is
-  blank (`has_missing_values_studio`) - see [Tenrai](tenrai.md).
+- **A save never fetches.** Add's create and Modify's "Save" write the form
+  and nothing else, for a media entry and for a person, character, studio or
+  publisher alike; no source is asked inside the save request. For one of
+  those four, the Add page then calls the record's
+  `POST /api/<kind>/{id}/autofill` when the saved record has a source link,
+  and a person's or character's Modify "Save & Replace" saves, then calls it.
 - **Add, and Modify's "Save & Replace"**, ask afterwards, from the page: the
   entry is saved, then its cover, credits, tags and cast, and only then is the
   single-entry Replace (`POST /api/data-control/replace/<type>/<id>`, the same

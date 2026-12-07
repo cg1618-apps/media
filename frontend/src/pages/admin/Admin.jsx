@@ -1205,6 +1205,49 @@ function BookTotalsModal({ result, onClose }) {
   );
 }
 
+function CompaniesWithoutIgdbModal({ result, onClose }) {
+  return (
+    <ListCheckModal title="Companies on Games Without an IGDB Link" onClose={onClose}>
+      {result.companies.length === 0 ? (
+        <AllClear message="Every studio and publisher on an IGDB-linked game has an IGDB link." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(result.companies.length, "company", "companies")} without an IGDB link
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-2">
+            {result.companies.map((company) => (
+              <div key={`${company.kind}-${company.system_id}`} className="text-xs text-text-muted min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-text-faint shrink-0">
+                    {company.kind === "studio" ? "Studio" : "Publisher"}
+                  </span>
+                  <Link
+                    to={entityPath(company.kind, {
+                      public_id: company.public_id,
+                      display_name: company.name,
+                    })}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate font-bold hover:text-brand hover:underline"
+                  >
+                    {company.name}
+                  </Link>
+                </div>
+                <div className="pl-4 flex flex-col">
+                  {company.entries.map((entry) => (
+                    <GameEntryLink key={entry.system_id} row={entry} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
 // The relation checks. Read only, nothing is changed; each row links to both
 // media entries. The server leaves out a row naming a media entry the session
 // cannot see; rows are filtered by type here too.
@@ -1447,6 +1490,7 @@ export default function Admin() {
   const [offListResult, setOffListResult] = useState(null);
   const [progressAboveResult, setProgressAboveResult] = useState(null);
   const [bookTotalsResult, setBookTotalsResult] = useState(null);
+  const [unlinkedCompaniesResult, setUnlinkedCompaniesResult] = useState(null);
   const [sequelsUnlinkedResult, setSequelsUnlinkedResult] = useState(null);
   const [pairRulesResult, setPairRulesResult] = useState(null);
   const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
@@ -1879,6 +1923,12 @@ export default function Admin() {
           onClose={() => setProgressAboveResult(null)}
         />
       )}
+      {unlinkedCompaniesResult && (
+        <CompaniesWithoutIgdbModal
+          result={unlinkedCompaniesResult}
+          onClose={() => setUnlinkedCompaniesResult(null)}
+        />
+      )}
       {bookTotalsResult && (
         <BookTotalsModal
           result={bookTotalsResult}
@@ -2062,9 +2112,12 @@ export default function Admin() {
                   ? [{ label: "Hentai", url: "/api/data-control/fill/hentai" }]
                   : []),
                 // A non-media type: a studio fills its logo and
-                // founding facts from MAL's producer record. Replace has no
+                // founding facts from MAL's producer record, then what is
+                // still blank from IGDB's company record. Replace has no
                 // Studio row to match - see PipelineSpec.fill_only.
                 { label: "Studio", url: "/api/data-control/fill/studio" },
+                // A publisher fills from IGDB's company record. Fill only.
+                { label: "Publisher", url: "/api/data-control/fill/publisher" },
                 // Every person with a MAL link fills from MAL's people
                 // record, whatever their role; then every person with an
                 // IMDb link fills what is still blank from TMDB's person
@@ -2387,6 +2440,24 @@ export default function Admin() {
               <i className="fas fa-circle-notch fa-spin"></i>
             ) : (
               "Book Totals and Unit Rows"
+            )}
+          </button>
+          <button
+            onClick={() =>
+              runCheck(
+                "unlinkedcompanies",
+                endpoints.dataControl.checkCompaniesWithoutIgdbLink(),
+                setUnlinkedCompaniesResult,
+              )
+            }
+            disabled={!!calcLoading.unlinkedcompanies}
+            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
+          >
+            <i className="fas fa-industry text-lg"></i>
+            {calcLoading.unlinkedcompanies ? (
+              <i className="fas fa-circle-notch fa-spin"></i>
+            ) : (
+              "Companies on Games Without an IGDB Link"
             )}
           </button>
           <button

@@ -145,13 +145,13 @@ def test_studio_autofill_keeps_what_is_already_there(owner_client, db_session, f
     assert body["website_url"] == "http://www.mappa.co.jp/"
 
 
-def test_studio_autofill_without_a_mal_link_is_a_422(owner_client, db_session, fetched):
+def test_studio_autofill_without_a_mal_or_igdb_link_is_a_422(owner_client, db_session, fetched):
     studio = _studio(db_session, name_en="Bones")
 
     res = owner_client.post(f"/api/studio/{studio.system_id}/autofill")
 
     assert res.status_code == 422
-    assert "MAL link" in res.json()["detail"]
+    assert "MAL or IGDB link" in res.json()["detail"]
     assert fetched["studio"] == []
 
 

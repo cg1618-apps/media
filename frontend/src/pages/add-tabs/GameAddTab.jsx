@@ -335,22 +335,11 @@ export function GameFormBody({ f, u, allGames, excludeGameId, sources, ownerId }
 
       <SectionHeader icon="fa-pen-nib" title="Production" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Picked, never created here: a new company is added on its own
-            tab first (lib/gameForm.js). */}
-        <Field markKey="studio" label="Developer" hint="An existing studio - add a new one on the Studio tab">
-          {tagField("studio", GAME_STUDIO_SOURCE, "Select developer...", {
-            allowNew: false,
-            newHint: "No such studio - add it on the Studio tab first",
-          })}
+        <Field markKey="studio" label="Developer">
+          {tagField("studio", GAME_STUDIO_SOURCE, "Select or type developer...")}
         </Field>
-        <Field markKey="publisher"
-          label="Publisher"
-          hint="An existing game publisher - add a new one on the Publisher tab"
-        >
-          {tagField("publisher", GAME_PUBLISHER_SOURCE, "Select publisher...", {
-            allowNew: false,
-            newHint: "No such game publisher - add it on the Publisher tab first",
-          })}
+        <Field markKey="publisher" label="Publisher">
+          {tagField("publisher", GAME_PUBLISHER_SOURCE, "Select or type publisher...")}
         </Field>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -428,6 +428,12 @@ class Studio(Base, NameFallbackMixin):
     # The studio's AniList page, entered by hand beside mal_link. A plain
     # link: no id is derived from it and nothing is fetched from it.
     anilist_link = Column(String, nullable=True)
+    # The studio's IGDB company page. igdb_id is derived from an API URL,
+    # looked up by the slug of a www page on Fill, or written by the IGDB game
+    # fill; it is the key that fill finds the studio by. Not unique in the
+    # database - the code never gives a second row an id one already holds.
+    igdb_id = Column(Integer, nullable=True)
+    igdb_link = Column(String, nullable=True)
     # How adult the record itself is: normal, borderline or unrestricted
     # (app/utils/content_rating.py). Hides it from an access mode below the
     # rating, on top of the connection rule (shared_visibility.py).
@@ -591,7 +597,7 @@ class Publisher(Base, NameFallbackMixin):
     game, not a distribution footnote.
 
     Carries no MAL columns: MAL has no record of a games publisher or a
-    Taiwanese distributor, so there is nothing to autofill from.
+    Taiwanese distributor. Its source is IGDB (igdb_id / igdb_link).
 
     Names are not unique: Find Duplicates and Merge handle two publishers
     sharing them.
@@ -658,6 +664,9 @@ class Publisher(Base, NameFallbackMixin):
     defunct_date = Column(String, nullable=True)
     country = Column(String, nullable=True)
     website_url = Column(String, nullable=True)
+    # The publisher's IGDB company page and id, as on Studio.
+    igdb_id = Column(Integer, nullable=True)
+    igdb_link = Column(String, nullable=True)
     # How adult the record itself is: normal, borderline or unrestricted
     # (app/utils/content_rating.py). Hides it from an access mode below the
     # rating, on top of the connection rule (shared_visibility.py).

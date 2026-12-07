@@ -95,7 +95,7 @@ A person is reached through the same **Find** endpoint, by the IMDb **name** id:
 
 Deliberately dropped: `biography`, `birthday`, `place_of_birth` and the rest - the person table has no columns for them.
 
-`autofill_person_from_tmdb(person, db)` is fill-only for every column and **runs after the MAL fill** wherever both run: in Fill All (`person-mal` precedes `person-tmdb` in `PIPELINES`), on the create (`POST /api/person`) and on **Autofill & update** (`POST /api/person/{id}/autofill`, which Modify's Save & Replace also calls) - so TMDB only ever fills what MAL left blank. A Modify save (`PUT /api/person/{id}`) fetches nothing. A failure is logged; inside the autofill route it is also reported in the answer's `autofill_warnings`, while the create's fetch only logs it. Fill selects a person while a column TMDB writes is blank (`has_missing_values_person_tmdb`: `name_en`, `photo_file`, `gender`). A person TMDB reports no gender for therefore stays eligible, at two requests per Fill run.
+`autofill_person_from_tmdb(person, db)` is fill-only for every column and **runs after the MAL fill** wherever both run: in Fill All (`person-mal` precedes `person-tmdb` in `PIPELINES`) and on **Autofill & update** (`POST /api/person/{id}/autofill`, which the Add page after its save and Modify's Save & Replace also call) - so TMDB only ever fills what MAL left blank. No save fetches. A failure is logged and reported in the autofill answer's `autofill_warnings`. Fill selects a person while a column TMDB writes is blank (`has_missing_values_person_tmdb`: `name_en`, `photo_file`, `gender`). A person TMDB reports no gender for therefore stays eligible, at two requests per Fill run.
 
 ## OMDb
 

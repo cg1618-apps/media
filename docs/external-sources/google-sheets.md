@@ -778,6 +778,9 @@ prove it), so none is dropped on a Pull.
 AniList page, restored as it is - except that a sheet with no such column, a
 backup from before it existed, leaves the local value as it is rather than
 clearing it (`formatter._anilist_link_from_sheet`).
+`Studio` and `Publisher` carry `igdb_id` and `igdb_link` the same way: a
+sheet with neither column leaves the local values as they are
+(`formatter._igdb_company_from_sheet`).
 `Franchise` and `Series` carry `alone_reviewed_media_id` the same way (the
 review queue's single-entry check); a sheet with no such column - a backup
 from before it existed - leaves the local value as it is rather than

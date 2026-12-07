@@ -1,6 +1,6 @@
 # DLsite
 
-Last verified: 2026-12-03
+Last verified: 2026-12-07
 
 DLsite fills three things on an **h-game** only, all fill-only: the
 `release_date`, the circle or brand as the **`studio` credit**, and the
@@ -32,7 +32,7 @@ and the image CDN (`img.dlsite.jp`) serves the cover without a `Referer`.
 | DLsite field | Written to | Rule |
 |---|---|---|
 | `regist_date` (`"2016-03-17 00:00:00"`, the day the work went on sale) | `release_date` | Truncated to the ISO day. Fill-only; a stored date short of a day is completed when it agrees ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). |
-| `maker_name` | the `studio` credit | The circle of a doujin work, the brand of a commercial one. Written through `replace_credits(db, "h-game", ...)` - a studio of that name already on file is credited, otherwise one is created under its English name, unlike IGDB's developer, which is credited only when it exists - and only when the entry has no studio credit yet. Taken whole, never split. |
+| `maker_name` | the `studio` credit | The circle of a doujin work, the brand of a commercial one. Written through `replace_credits(db, "h-game", ...)` - a studio of that name already on file is credited, otherwise one is created under its English name - and only when the entry has no studio credit yet. Taken whole, never split. |
 | `image_main.url` (protocol-relative, `//img.dlsite.jp/...`) | `cover_image_file` | Given an `https:` scheme and downloaded under `h-game/`, only when the entry has no cover. |
 
 ## The h-game order, and why the cover comes DLsite, Steam, IGDB, Steam's header

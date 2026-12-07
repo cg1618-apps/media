@@ -127,6 +127,14 @@ export function PublisherFields({ publisherForm, upf, ownerId }) {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ContentRatingField form={publisherForm} update={upf} />
+        <Field label="IGDB Link">
+          <input
+            className={inputCls}
+            value={publisherForm.igdb_link ?? ""}
+            onChange={(e) => upf("igdb_link", e.target.value)}
+            placeholder="https://www.igdb.com/companies/..."
+          />
+        </Field>
       </div>
     </div>
   );

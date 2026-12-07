@@ -557,6 +557,65 @@ def has_missing_values_studio(studio: Studio) -> bool:
     return False
 
 
+# The columns an IGDB company record fills, per company table.
+COMPANY_IGDB_FIELDS_TO_FILL = {
+    "studio": ("igdb_link", "logo_file", "founded_date", "website_url", "countries"),
+    "publisher": ("igdb_link", "logo_file", "founded_date", "website_url", "country"),
+}
+
+
+def has_missing_values_company_igdb(company, owner_type: str) -> bool:
+    """
+    True when a studio's or publisher's IGDB-fillable column is blank (a
+    studio's countries: an empty list). Paired by Fill with an IGDB id, or
+    a link whose slug can be looked up (needs_company_igdb_id_lookup).
+    """
+    return any(
+        not getattr(company, field, None)
+        or (isinstance(getattr(company, field), str) and not getattr(company, field).strip())
+        for field in COMPANY_IGDB_FIELDS_TO_FILL[owner_type]
+    )
+
+
+def needs_company_igdb_id_lookup(company) -> bool:
+    """True when a studio or publisher has an IGDB page link (a slug) and no
+    igdb_id: Fill and Autofill look the id up from it first."""
+    from app.utils.igdb_utils import igdb_company_slug
+
+    return company.igdb_id is None and igdb_company_slug(company.igdb_link) is not None
+
+
+def has_igdb_source(company) -> bool:
+    """Whether IGDB can be asked about a studio or publisher: an id, or a
+    page link whose slug gives one."""
+    return company.igdb_id is not None or needs_company_igdb_id_lookup(company)
+
+
+def has_unlinked_igdb_companies(db, entry) -> bool:
+    """
+    True when a Game or H-Game with an IGDB id credits a studio or publisher
+    that has no igdb_id: the IGDB fill would give it one, so Fill picks the
+    media entry.
+    """
+    if entry.igdb_id is None:
+        return False
+    from app.models import MediaCredit, Publisher, Studio
+
+    for column, model in (
+        (MediaCredit.studio_id, Studio),
+        (MediaCredit.publisher_id, Publisher),
+    ):
+        found = (
+            db.query(model.system_id)
+            .join(MediaCredit, column == model.system_id)
+            .filter(MediaCredit.media_id == entry.system_id, model.igdb_id.is_(None))
+            .first()
+        )
+        if found is not None:
+            return True
+    return False
+
+
 def has_missing_values_character(character: Character) -> bool:
     """
     Returns True if any Tenrai-fillable Character column is blank.

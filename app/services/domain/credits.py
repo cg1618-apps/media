@@ -74,6 +74,25 @@ class AmbiguousNameError(Exception):
             "Resolve the duplicate before this name can be credited."
         )
 
+    @property
+    def detail(self) -> str:
+        """
+        The refusal an editor reads: the typed name and every record it
+        matched, by name and public id, so the clash can be found and merged.
+        Every route that resolves a typed name answers it as a 422 (the
+        exception handler in app/main.py).
+        """
+        kind = self.model_name.lower()
+        clash = ", ".join(
+            f"{getattr(m, 'display_name', None) or m.system_id} (#{m.public_id})"
+            for m in self.matches
+        )
+        return (
+            f'Not saved: "{self.name}" matches {len(self.matches)} {kind} '
+            f"records ({clash}). Merge the duplicates, or type a name only one "
+            "of them has."
+        )
+
 
 def _find_by_name(db: Session, model, name: str):
     """
@@ -133,10 +152,19 @@ def find_publisher(db: Session, name: str):
     return _find_by_name(db, models.Publisher, name)
 
 
-def _new_person(db: Session, name: str, *, role: str, scope: Optional[str], **columns):
-    """A new person under `name`, in the column name_slot_for picks."""
+def _new_person(
+    db: Session,
+    name: str,
+    *,
+    role: str,
+    scope: Optional[str],
+    book_type: Optional[str] = None,
+    **columns,
+):
+    """A new person under `name`, in the column name_slot_for picks.
+    `book_type` is the type of the book being credited, for a book author."""
     stripped = name.strip()
-    slot = name_slot_for(stripped, role=role, scope=scope or "")
+    slot = name_slot_for(stripped, role=role, scope=scope or "", book_type=book_type)
     person = models.Person(**{f"name_{slot}": stripped}, **columns)
     db.add(person)
     db.flush()
@@ -151,12 +179,18 @@ def _ensure_person_role(
 
 
 def resolve_person(
-    db: Session, name: str, *, role: str, scope: Optional[str] = None
+    db: Session,
+    name: str,
+    *,
+    role: str,
+    scope: Optional[str] = None,
+    book_type: Optional[str] = None,
 ) -> models.Person:
-    """Find or create the person, and make sure they hold the given role."""
+    """Find or create the person, and make sure they hold the given role.
+    `book_type` places a new book author's name (name_slot_for)."""
     person = _find_by_name(db, models.Person, name)
     if person is None:
-        person = _new_person(db, name, role=role, scope=scope)
+        person = _new_person(db, name, role=role, scope=scope, book_type=book_type)
     _ensure_person_role(db, person, role, scope)
     return person
 
@@ -281,13 +315,15 @@ def resolve_person_for_mal(
     *,
     role: str,
     scope: Optional[str],
+    book_type: Optional[str] = None,
 ) -> Optional[models.Person]:
     """
     Find or create the person a MAL people record names (`name` as MAL
     writes it), and make sure they hold the role on this scope - as
     resolve_person does. A new one is created under the western-order name,
-    in the column name_slot_for picks, with MAL's id and link; a name-matched
-    one is linked. None, with a warning, when a name is ambiguous.
+    in the column name_slot_for picks (`book_type` for a book author), with
+    MAL's id and link; a name-matched one is linked. None, with a warning,
+    when a name is ambiguous.
     """
     try:
         person = find_person_for_mal(db, mal_id, name)
@@ -297,7 +333,7 @@ def resolve_person_for_mal(
     if person is None:
         person = _new_person(
             db, _mal_person_names(name)[0], role=role, scope=scope,
-            mal_id=mal_id, mal_link=mal_link,
+            book_type=book_type, mal_id=mal_id, mal_link=mal_link,
         )
     else:
         _link_mal(db, person, mal_id, mal_link)
@@ -388,6 +424,18 @@ _TARGET_COLUMNS = {
 }
 
 
+def book_type_of(db: Session, media_type: str, media_id: UUID) -> Optional[str]:
+    """
+    The stored type of the book `media_id` names, for placing a new author's
+    name (name_slot_for); None for any other media type. Every credit writer
+    runs after the book itself is saved, so this is the type being saved.
+    """
+    if media_type != "book":
+        return None
+    book = db.get(models.Book, media_id)
+    return book.type if book is not None else None
+
+
 def replace_credits(
     db: Session,
     media_type: str,
@@ -413,14 +461,17 @@ def replace_credits(
     `names` is not a removal (replace_credit_targets).
     """
     spec = CREDIT_ROLES[role]
+    book_type = book_type_of(db, media_type, media_id) if spec.target == "person" else None
 
     targets = []
     for name in names:
         if spec.target == "person":
-            # The scope is the media type - nothing left to derive. Before the
-            # collapse, director alone was scoped, anime/non_anime, by
-            # director_scope_for().
-            targets.append(resolve_person(db, name, role=role, scope=media_type))
+            # The scope is the media type - nothing left to derive.
+            targets.append(
+                resolve_person(
+                    db, name, role=role, scope=media_type, book_type=book_type
+                )
+            )
         elif spec.target == "publisher":
             # Same rule, same reason: a publisher is offered where it is used.
             targets.append(resolve_publisher(db, name, scope=media_type))
@@ -493,77 +544,135 @@ def replace_credit_targets(
 
 
 # ---------------------------------------------------------------------------
-# Pick-only credits: a name must already be a row.
+# IGDB-aware matching: a game's developers and publishers as IGDB names them.
 #
-# A game's developer (studio) and publisher are credited by PICKING an
-# existing company, never created by the credit: the Game form and the IGDB
-# fill write only names that match, and a company is made from its own Add
-# tab. Every other role, and every other writer (Pull, the MAL fills, the
-# backfill), stays find-or-create through replace_credits. See
-# docs/notes/decisions/2026-11-20-game-companies-are-picked-not-created.md.
+# The IGDB company id decides first, then the name, as the MAL id does for a
+# studio. A company found by name is given the id, so the next fill finds it
+# by id however IGDB spells it; none found creates one carrying the id. What
+# cannot be credited - a name several companies answer to, an id two rows
+# hold, a name-match already linked to another IGDB company - is skipped and
+# reported, never guessed.
 # ---------------------------------------------------------------------------
 
-PICK_ONLY_CREDITS = frozenset({("game", "studio"), ("game", "publisher")})
-
-_FINDERS = {"studio": find_studio, "publisher": find_publisher}
+_COMPANY_MODELS = {"studio": models.Studio, "publisher": models.Publisher}
 
 
-def is_pick_only(media_type: str, role: str) -> bool:
-    """True when this media type's credit for `role` must name an existing row."""
-    return (media_type, role) in PICK_ONLY_CREDITS
+def _company_label(row) -> str:
+    return f"{row.display_name} (#{row.public_id})"
 
 
-@dataclass
-class CreditMatch:
-    """What a list of names matched: the rows found, in order, and the rest."""
-
-    found: list = dataclass_field(default_factory=list)
-    unknown: list[str] = dataclass_field(default_factory=list)
-    ambiguous: list[AmbiguousNameError] = dataclass_field(default_factory=list)
-
-
-def match_existing_credits(db: Session, role: str, names: list[str]) -> CreditMatch:
+def _link_igdb(db: Session, row, igdb_id: Optional[int], url: Optional[str]) -> Optional[str]:
     """
-    Split `names` into the studios or publishers they name and the names that
-    name none. Never writes. A name matching several rows lands in
-    `ambiguous` rather than raising, so a caller can report every name at once.
+    Give a company with no IGDB id the one IGDB names, and its link when it
+    has none. Never overwrites a different id, and never copies an id another
+    row holds - the id stays a key. Returns the reason when it would have to.
     """
-    finder = _FINDERS[CREDIT_ROLES[role].target]
-    match = CreditMatch()
-    for name in names:
-        if not (name or "").strip():
-            continue
+    if not igdb_id:
+        return None
+    if row.igdb_id is not None and row.igdb_id != igdb_id:
+        return f"{_company_label(row)} holds another IGDB id"
+    model = type(row)
+    if row.igdb_id is None:
+        holder = (
+            db.query(model)
+            .filter(model.igdb_id == igdb_id, model.system_id != row.system_id)
+            .first()
+        )
+        if holder is not None:
+            return f"IGDB id {igdb_id} is held by {_company_label(holder)}"
+        row.igdb_id = igdb_id
+    if not row.igdb_link and url:
+        row.igdb_link = url
+    db.flush()
+    return None
+
+
+def resolve_company_for_igdb(
+    db: Session, target: str, company: dict, *, scope: Optional[str]
+) -> tuple[Optional[object], Optional[str]]:
+    """
+    Find or create the studio or publisher (`target`) an IGDB company names
+    (`company`: {"igdb_id", "name", "url"}). By IGDB id, then by name; a
+    name match is given the id; none found creates one under the name in
+    name_en, with the id and link. A publisher is offered on `scope`.
+
+    Returns (row, None), or (None, reason) when it is skipped.
+    """
+    model = _COMPANY_MODELS[target]
+    igdb_id = company.get("igdb_id")
+    name = (company.get("name") or "").strip()
+    rows = (
+        db.query(model).filter(model.igdb_id == igdb_id).order_by(model.public_id).all()
+        if igdb_id
+        else []
+    )
+    if len(rows) > 1:
+        held = ", ".join(_company_label(r) for r in rows)
+        return None, f"'{name}': IGDB id {igdb_id} is held by several {target}s ({held})"
+    row = rows[0] if rows else None
+    if row is None:
         try:
-            row = finder(db, name)
+            row = _find_by_name(db, model, name)
         except AmbiguousNameError as e:
-            match.ambiguous.append(e)
-            continue
+            clash = ", ".join(_company_label(m) for m in e.matches)
+            return None, f"'{name}' matches several {target}s ({clash})"
         if row is None:
-            match.unknown.append(name)
+            row = model(name_en=name, igdb_id=igdb_id, igdb_link=company.get("url"))
+            db.add(row)
+            db.flush()
         else:
-            match.found.append(row)
-    return match
+            problem = _link_igdb(db, row, igdb_id, company.get("url"))
+            if problem:
+                return None, f"'{name}': {problem}"
+    if target == "publisher":
+        _ensure_publisher_scope(db, row, scope)
+    return row, None
 
 
-def credit_existing(
-    db: Session,
-    media_type: str,
-    media_id: UUID,
-    role: str,
-    match: CreditMatch,
-    keep: OwnHiding = OwnHiding(),
-) -> None:
+def fill_igdb_company_credits(
+    db: Session, media_type: str, media_id: UUID, role: str, companies: list[dict]
+) -> list[str]:
     """
-    Make the entry's credits for one role exactly the rows `match` found.
+    Credit IGDB's developers (role studio) or publishers (role publisher) on
+    a game, and return what was skipped, one reason each.
 
-    A publisher is still offered on the media type it is credited on - the
-    scope widening resolve_publisher does - because widening creates no
-    company, only says where an existing one is used.
+    Only a role with no credits is written, each company resolved by
+    resolve_company_for_igdb. A role that already has credits keeps them
+    exactly; a credited company IGDB names - matched by IGDB id, then by name
+    among the credited ones - is only given IGDB's id (_link_igdb).
     """
-    if CREDIT_ROLES[role].target == "publisher":
-        for publisher in match.found:
-            _ensure_publisher_scope(db, publisher, media_type)
-    replace_credit_targets(db, media_id, role, match.found, keep)
+    if not companies:
+        return []
+    target = CREDIT_ROLES[role].target
+    existing = _credited_entities(db, media_id, role)
+    problems: list[str] = []
+
+    if not existing:
+        resolved = {}
+        for company in companies:
+            row, problem = resolve_company_for_igdb(db, target, company, scope=media_type)
+            if problem:
+                problems.append(f"{problem}; not credited")
+            elif row is not None:
+                resolved.setdefault(row.system_id, row)
+        if resolved:
+            replace_credit_targets(db, media_id, role, list(resolved.values()))
+        return problems
+
+    for company in companies:
+        igdb_id = company.get("igdb_id")
+        key = normalize_name(company.get("name") or "")
+        by_id = [r for r in existing if igdb_id and r.igdb_id == igdb_id]
+        matches = by_id or [
+            r for r in existing
+            if key and any(normalize_name(n) == key for n in names_of(r, r._name_fields))
+        ]
+        if len(matches) != 1:
+            continue
+        problem = _link_igdb(db, matches[0], igdb_id, company.get("url"))
+        if problem:
+            problems.append(f"'{company.get('name')}': {problem}; not linked")
+    return problems
 
 
 def _credited_entities(db: Session, media_id: UUID, role: str) -> list:
@@ -611,6 +720,7 @@ def fill_mal_credits(
     existing = _credited_entities(db, media_id, role)
 
     if not existing:
+        book_type = book_type_of(db, media_type, media_id)
         resolved = {}
         for item in items:
             if target == "studio":
@@ -618,7 +728,7 @@ def fill_mal_credits(
             else:
                 row = resolve_person_for_mal(
                     db, item.get("mal_id"), item.get("name_mal") or item["name"],
-                    item.get("url"), role=role, scope=media_type,
+                    item.get("url"), role=role, scope=media_type, book_type=book_type,
                 )
             if row is not None:
                 resolved.setdefault(row.system_id, row)
@@ -668,6 +778,7 @@ def fill_credits_by_name(
     an ambiguous name outright.
     """
     target = CREDIT_ROLES[role].target
+    book_type = book_type_of(db, media_type, media_id) if target == "person" else None
     result = NameCredits()
     resolved = {}
     for name in names:
@@ -678,7 +789,9 @@ def fill_credits_by_name(
                 person = _find_by_name(db, models.Person, name)
                 if person is not None and not _holds_role(person, role):
                     result.given_role.append(name)
-                row = resolve_person(db, name, role=role, scope=media_type)
+                row = resolve_person(
+                    db, name, role=role, scope=media_type, book_type=book_type
+                )
             elif target == "publisher":
                 row = resolve_publisher(db, name, scope=media_type)
             else:

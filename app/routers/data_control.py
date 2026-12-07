@@ -43,6 +43,7 @@ from app.services.domain.alone_groups import (
     find_alone_groups,
     mark_alone_group_reviewed,
 )
+from app.services.domain.company_checks import find_companies_without_igdb_link
 from app.services.domain.completeness import FIELD_TIERS, find_entries_short_of
 from app.services.domain.count_checks import (
     find_book_totals_over,
@@ -685,6 +686,18 @@ def check_short_of_tier(
     return JSONResponse(
         content=find_entries_short_of(db, tier, unseeable_gated_types(db, viewer))
     )
+
+
+# Studios and publishers credited on an IGDB-linked game with no IGDB id of
+# their own (services/domain/company_checks.py). Read-only, logs nothing; a
+# gated type's media entries are left out for a session that cannot see it.
+# Also Calculate All's step 10.
+@router.get("/check/companies-without-igdb-link")
+def check_companies_without_igdb_link(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_companies_without_igdb_link(db, viewer))
 
 
 @router.get("/check/remarks")

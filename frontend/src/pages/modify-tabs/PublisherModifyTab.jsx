@@ -51,6 +51,7 @@ function publisherToForm(p) {
     website_url: p.website_url || "",
     founded_date: p.founded_date || "",
     defunct_date: p.defunct_date || "",
+    igdb_link: p.igdb_link || "",
     content_rating: p.content_rating || CONTENT_RATING_NORMAL,
     // The viewer's own, not a column: PUT /api/me/ratings on save.
     my_rating: p.my_rating || "",
@@ -153,6 +154,9 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
           website_url: publisherForm.website_url || null,
           founded_date: publisherForm.founded_date || null,
           defunct_date: publisherForm.defunct_date || null,
+          // No igdb_id: the server keeps the one the publisher holds while
+          // the link is unchanged, and derives it from an API link.
+          igdb_link: publisherForm.igdb_link?.trim() || null,
           scopes: publisherForm.scopes || [],
           content_rating: publisherForm.content_rating || CONTENT_RATING_NORMAL,
         }),

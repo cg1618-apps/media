@@ -185,6 +185,40 @@ def test_resolve_person_uses_the_shared_name_slot_rule(db_session):
         assert p.name_alt is None
 
 
+@pytest.mark.parametrize(
+    "book_type,column",
+    [("輕小說", "name_jp"), ("網路小說", "name_cn"), ("小說", "name_cn"), (None, "name_cn")],
+)
+def test_a_new_book_author_takes_the_column_of_the_book_type(
+    db_session, book_type, column
+):
+    """A CJK author created from a book's credit: JP for a 輕小說, CN for
+    every other type and for a book with no type. The illustrator is not
+    affected (JP)."""
+    book = models.Book(book_name_cn="測試", type=book_type)
+    db_session.add(book)
+    db_session.flush()
+
+    svc.replace_credits(db_session, "book", book.system_id, "author", ["鴨志田一"])
+    svc.replace_credits(db_session, "book", book.system_id, "illustrator", ["溝口ケージ"])
+
+    author = svc.find_person(db_session, "鴨志田一")
+    assert getattr(author, column) == "鴨志田一"
+    assert svc.find_person(db_session, "溝口ケージ").name_jp == "溝口ケージ"
+
+
+def test_an_existing_book_author_keeps_their_column(db_session):
+    db_session.add(models.Person(name_jp="金庸"))
+    book = models.Book(book_name_cn="射鵰", type="小說")
+    db_session.add(book)
+    db_session.flush()
+
+    svc.replace_credits(db_session, "book", book.system_id, "author", ["金庸"])
+
+    person = svc.find_person(db_session, "金庸")
+    assert (person.name_jp, person.name_cn) == ("金庸", None)
+
+
 def test_a_person_name_round_trips_through_sheets(db_session, manga_entry):
     """
     credit_names feeds the Sheets backup column; the restore resolves that

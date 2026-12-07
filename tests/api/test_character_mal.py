@@ -170,12 +170,25 @@ def test_the_sheet_carries_the_mal_columns():
 # --- the character router -----------------------------------------------------
 
 
-def test_create_with_a_link_fills_the_blank_columns(owner_client, character_calls):
+def test_create_with_a_link_derives_the_id_and_fetches_nothing(
+    owner_client, character_calls
+):
     r = owner_client.post(
         "/api/character/", json={"name_en": "Ed", "mal_link": EDWARD_LINK}
     )
     assert r.status_code == 200, r.text
     body = r.json()
+    assert character_calls == []
+    assert body["mal_id"] == 11
+    assert body["name_jp"] is None
+
+
+def test_autofill_after_the_create_fills_the_blank_columns(owner_client, character_calls):
+    """The mirror: the Add page's Autofill, after the save."""
+    created = owner_client.post(
+        "/api/character/", json={"name_en": "Ed", "mal_link": EDWARD_LINK}
+    ).json()
+    body = owner_client.post(f"/api/character/{created['system_id']}/autofill").json()
     assert character_calls == [11]
     assert body["mal_id"] == 11
     # The typed name wins; only blanks are filled.

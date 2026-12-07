@@ -63,11 +63,12 @@ export async function enrichEntry(type, id) {
 export function showEnrichToast(showToast, result, successMessage) {
   if (result.status === "success") showToast("success", successMessage);
   else if (result.status === "warning") showToast("warning", result.message);
-  else
-    showToast(
-      "warning",
-      `Saved, but autofill failed: ${result.message} - run Autofill later.`,
-    );
+  else showToast("warning", autofillFailedMessage(result.message));
+}
+
+/** The one wording for a save that stood and an Autofill that failed. */
+export function autofillFailedMessage(message) {
+  return `Saved, but autofill failed: ${message} - run Autofill later.`;
 }
 
 /**
@@ -97,5 +98,39 @@ export function showEntitySaveToast(showToast, label, result) {
   if (!result) showToast("success", `${label} updated.`);
   else if (result.status === "success") showToast("success", `${label} updated and autofilled.`);
   else if (result.status === "warning") showToast("warning", `${label} saved, but: ${result.message}`);
-  else showToast("warning", `${label} saved, but autofill failed: ${result.message}`);
+  else showToast("warning", autofillFailedMessage(result.message));
+}
+
+// The ids each entity's Autofill fetches by (derived by the save from the
+// links): an entity holding none has no source, and its Autofill is a 422.
+const ENTITY_SOURCE_IDS = {
+  person: ["mal_id", "imdb_id"],
+  character: ["mal_id"],
+  // A page link carries only a slug, which Autofill looks the id up by.
+  studio: ["mal_id", "igdb_id", "igdb_link"],
+  publisher: ["igdb_id", "igdb_link"],
+};
+
+/** Whether the saved entity has a source link its Autofill can fetch from. */
+export function hasEntitySource(kind, entity) {
+  return (ENTITY_SOURCE_IDS[kind] || []).some((key) => entity?.[key] != null);
+}
+
+/**
+ * The Add page's Autofill after an entity save - run on the record the POST
+ * answered with, a record that already existed included. Null, with nothing
+ * fetched, when it has no source link.
+ */
+export async function autofillAfterAdd(kind, entity) {
+  if (!hasEntitySource(kind, entity)) return null;
+  return runEntityAutofill(kind, entity.system_id);
+}
+
+/** The Add page's toast for an entity save and its Autofill (null: none ran). */
+export function showEntityAddToast(showToast, label, result) {
+  if (!result || result.status === "success")
+    showToast("success", `${label} appended successfully.`);
+  else if (result.status === "warning")
+    showToast("warning", `${label} appended, but: ${result.message}`);
+  else showToast("warning", autofillFailedMessage(result.message));
 }

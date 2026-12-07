@@ -28,11 +28,14 @@ export const ENTITY_LINKS = {
   studio: [
     { field: "mal_link", site: "MyAnimeList" },
     { field: "anilist_link", site: "AniList" },
+    { field: "igdb_link", site: "IGDB" },
     { field: "website_url", site: "Website" },
   ],
-  // MAL has no record of a games publisher or a Taiwanese distributor, so a
-  // publisher carries its website only.
-  publisher: [{ field: "website_url", site: "Website" }],
+  // MAL has no record of a games publisher or a Taiwanese distributor.
+  publisher: [
+    { field: "igdb_link", site: "IGDB" },
+    { field: "website_url", site: "Website" },
+  ],
   // An identity shows its character's, so it reads this list too.
   character: [
     { field: "mal_link", site: "MyAnimeList" },

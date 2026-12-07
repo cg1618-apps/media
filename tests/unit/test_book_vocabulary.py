@@ -73,7 +73,7 @@ def test_hentai_source_material_keeps_novel():
 
 @pytest.mark.parametrize(
     "book_type_value, expected",
-    [("輕小說", "jp"), ("網路小說", "jp"), (None, "jp"), ("小說", "cn"), ("短篇集", "cn"), ("其他", "cn")],
+    [("輕小說", "jp"), ("網路小說", "cn"), (None, "cn"), ("小說", "cn"), ("短篇集", "cn"), ("其他", "cn")],
 )
 def test_a_cjk_author_slot_follows_the_type(book_type_value, expected):
     assert name_slot_for("鴨志田一", role="author", scope="book", book_type=book_type_value) == expected

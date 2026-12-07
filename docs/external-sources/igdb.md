@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-03
+Last verified: 2026-12-07
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -132,8 +132,8 @@ stays one request.
 | `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only, and a stored date short of a day is completed when it agrees ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)) |
 | `url` | `igdb_link` | `games.igdb_link` | fill-only |
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
-| `involved_companies` where `developer` | `developers` | `media_credit` role `studio` | only when the entry has no studio credit yet — a game's developer **is** its studio. Credited **only when a studio of that name already exists**: IGDB never creates one. A name matching no studio, or several, is skipped, logged, and reported as a warning on the entry: `IGDB: '<name>' matches no studio; not credited` or `IGDB: '<name>' matches several studios; not credited` |
-| `involved_companies` where `publisher` | `publishers` | `media_credit` role `publisher` | only when the entry has no publisher credit yet, and **only for an existing publisher**, as the developer, with the same warnings (`… matches no publisher; not credited`, `… matches several publishers; not credited`); a credited publisher is offered on the entry's type (its scope is widened) |
+| `involved_companies` where `developer` | `developers`, each `{igdb_id, name, url}` (`company.id`, `company.name`, `company.url`) | `media_credit` role `studio` | a game's developer **is** its studio. Written only while the media entry has no studio credit; a studio is found by IGDB id, then by name, and created when new - see [Companies](#companies) |
+| `involved_companies` where `publisher` | `publishers`, as `developers` | `media_credit` role `publisher` | as the developer, against the publisher table; a credited publisher is offered on the media entry's type (its scope is widened). Not used on an h-game, which has no publisher role |
 | `genres.name` / `themes.name` / `game_modes.name` | `genres` / `themes` / `game_modes` | `source_value` rows of kind `genre` / `theme` / `mode`, then `media_tag` fields `game_genre` / `game_theme` / `game_mode` (or `label`, for a genre or theme aliased there), on a game only | raw **English**, recorded and translated by the alias layer — see below. Never recorded or written on an h-game |
 | `platforms.name` | `platforms` | `source_value` rows of kind `platform`, then `media_tag` field `game_platform` | raw **English**, recorded and translated by the alias layer; a platform lands in Game Platform alone. Each console's IGDB name is an alias of the console and of its family, so `PlayStation 4` resolves to `PlayStation` and `PS4`, and a family two consoles share (`PlayStation 4`, `PlayStation 5`) is kept once. Stored through `replace_tags`, so the main platforms (families) come first, in their fixed order: `PlayStation 4, PlayStation 5, PC (Microsoft Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows` |
 | `parent_game` | `parent_igdb_id` | `games.base_game_id` | a bare IGDB id; resolved against the database by the autofill |
@@ -141,6 +141,80 @@ stays one request.
 A company that is neither a developer nor a publisher (a porting or supporting
 studio) is dropped: it is not a credit this project keeps, and crediting it as
 a developer would be wrong.
+
+## Companies
+
+A game's developers and publishers are keyed by their **IGDB company id**,
+the way a studio is keyed by its MAL id. `fill_igdb_company_credits`
+(`app/services/domain/credits.py`) handles one role:
+
+- **The role has no credit**: each company IGDB names is resolved by
+  `resolve_company_for_igdb` and the role is written. A company is looked up
+  by `igdb_id`, then by name (`find_studio` / `find_publisher`'s rule,
+  across every name column). One found by name is given IGDB's id, and its
+  IGDB link when it has none. None found: a company is created under IGDB's
+  name in `name_en`, with `igdb_id` and `igdb_link`; a new publisher is
+  offered on the media entry's type.
+- **The role has credits**: they are kept exactly - nothing is added or
+  removed. A credited company IGDB names, matched by IGDB id and then by name
+  among the credited ones, is given IGDB's id and link when it has none.
+
+**What is skipped, and reported** as a warning on the media entry
+(`fetch_warning`), never guessed:
+
+| Case | Warning |
+|---|---|
+| The name matches several companies and no id decides | `IGDB: '<name>' matches several studios (<display name> (#<public id>), ...); not credited` |
+| Two companies hold the IGDB id | `IGDB: '<name>': IGDB id <id> is held by several studios (...); not credited` |
+| The name finds a company with no IGDB id, but another company holds the id | `IGDB: '<name>': IGDB id <id> is held by <display name> (#<public id>); not credited` |
+| The name finds a company that holds a different IGDB id | `IGDB: '<name>': <display name> (#<public id>) holds another IGDB id; not credited` (`; not linked` when the role already had credits) |
+
+`igdb_id` carries **no unique constraint**: the code is the guard, as for
+`mal_id`. An id is never copied onto a second row, so a company stays the
+one row its id names.
+
+A company that is credited with no IGDB id is what the Control Center check
+**Companies on Games Without an IGDB Link** lists (`company_checks.py`,
+`GET /api/data-control/check/companies-without-igdb-link`, and Calculate All's
+step 10): every studio and publisher credited on a Game or H-Game that has an
+`igdb_id`, where the company has none - typically a company IGDB spells
+differently, or a clash above. Fill Game and Fill H-Game also pick a media
+entry with an `igdb_id` that credits such a company
+(`has_unlinked_igdb_companies`), so the next Fill tries to link it.
+
+## A company's own record
+
+A studio and a publisher each carry `igdb_id` and `igdb_link`. A save derives
+`igdb_id` from an API link (`api.igdb.com/v4/companies/<id>`,
+`apply_extract_igdb_id_company`); a public page
+(`www.igdb.com/companies/<slug>`) carries only the slug, and Autofill and
+Fill look the id up by it first (`autofill_company_igdb_id_from_link`, one
+`companies` request with `where slug = "<slug>"`). A save that keeps the link
+keeps the id; one that changes it clears an id the new link does not carry.
+
+`autofill_company_from_igdb` reads one `companies` record
+(`fetch_igdb_company`: `name`, `url`, `slug`, `logo.url`, `country`,
+`start_date`, `start_date_category`, `websites.url`, `websites.category`,
+`websites.type`), mapped by `map_igdb_to_company_data`. **Blank columns
+only**; a studio runs MAL first, so IGDB fills only what MAL left blank.
+
+| IGDB field | Written to | Rule |
+|---|---|---|
+| `url` | `igdb_link` | when blank |
+| `logo.url` | `logo_file` | sized and prefixed as a game cover (`t_cover_big_2x`, `https:`), downloaded **last**, under the company's own owner type |
+| `country` | studio `countries`, publisher `country` | ISO 3166-1 numeric, turned into the name the collection stores ("Japan", "USA", "UK", ...) by the fixed table in `app/utils/countries.py`; a code the table lacks fills nothing. A studio's `countries` is filled only while it holds none, as a one-name list |
+| `start_date` + `start_date_category` | `founded_date` | Unix seconds read as UTC, cut to what IGDB knows: a day (`0`) as `YYYY-MM-DD`, a month (`1`) as `YYYY-MM`, a year or a quarter (`2`-`6`) as `YYYY`; "to be decided" (`7`) fills nothing |
+| `websites` | `website_url` | the first whose category (or `type`) is `1`, official; no other kind |
+
+A failure is reported as every IGDB fetch is: `IGDB: fetch failed (no such
+record)` for an unknown id or slug, `IGDB: fetch failed (unavailable)` when
+IGDB could not be asked. The studio's Autofill & update
+(`POST /api/studio/{id}/autofill`) runs MAL, then IGDB, and is a 422 only
+with neither link; the publisher's (`POST /api/publisher/{id}/autofill`) runs
+IGDB, a 422 with no IGDB link. Fill Studio picks a studio with a MAL id and
+a blank MAL column, or an IGDB source (an id, or a page link) and a blank
+IGDB column; Fill Publisher, right after it, the same IGDB clause. Neither
+has a Replace.
 
 ## Autofill — `autofill_game_from_igdb`
 
@@ -192,7 +266,7 @@ autofill does, so Steam still runs and the entry is reported - see
 | `fetch_igdb_game` answered `None` - no credentials, no token, a 401, 404 or 5xx | `IGDB: fetch failed (unavailable)` |
 | The retries were spent (`RetryError`) | `IGDB: fetch failed (unavailable)` |
 | Anything else that raised | `IGDB: fetch failed (<the exception's message>)` |
-| A developer or publisher matching no company, or several | a warning, which does not fail the entry (above) |
+| A developer or publisher that cannot be credited | a warning, which does not fail the entry ([Companies](#companies)) |
 
 `autofill_game_cover_from_igdb`, the h-game's late IGDB cover, asks for the
 same id afterwards and does not report an unknown id or an unavailable IGDB
@@ -212,15 +286,6 @@ recorded, never stored raw as a tag, never invented - and is listed on the
 Alias Review page for an editor to map, give a new option or block. A
 blocked value is dropped. The IGDB aliases `game_vocabulary.py` seeds cover
 every type.
-
-The developer and publisher follow the same rule against their own tables:
-`match_existing_credits` looks each name up with `find_studio` /
-`find_publisher`, which never write, and a name matching **no row, or
-several**, is logged, skipped and reported as a warning on the entry, so a
-single action's toast and a run's log row name the company to add or to tell
-apart. IGDB creates no company - a game's companies
-are made from the Studio and Publisher tabs, and the next Fill credits them.
-The same holds on an h-game's developer.
 
 That choice is why `has_missing_values_game` (`app/services/domain/checking.py`)
 reads **columns only** — `GAME_FIELDS_TO_FILL` is `igdb_link`, `release_date`

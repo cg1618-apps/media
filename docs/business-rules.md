@@ -919,6 +919,13 @@ Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
 runs it as step 9, report only, and its answer carries the count
 (`book_totals_over`).
 
+**Companies on Games Without an IGDB Link** (`company_checks.py`) lists every
+studio and publisher credited on a Game or H-Game that has an `igdb_id`,
+where the company itself has none, each with the media entries it is
+credited on. Read-only, no log row, changes nothing, `manage.pipelines`; a
+gated type's media entries are left out for a session that cannot see it.
+Calculate All runs it as step 10, report only (`companies_without_igdb_link`).
+
 ---
 
 ## 5. Missing-value checks that drive Fill (`checking.py`, `utils.py`)
@@ -1885,7 +1892,10 @@ The four MAL autofills (anime and anime movie `studio`; manga and book
 **only into a role the entry has no credits for** (`fill_mal_credits`). A
 match is reused; no match creates the row — a studio under its MAL name in
 `name_en`, a person under the western-order name in the column
-`name_slot_for` picks — carrying MAL's `mal_id` and `mal_link`. A reused or
+`name_slot_for` picks (a CJK book author in `name_cn`, unless the book is a
+`輕小說`, which puts it in `name_jp`; see
+[credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy))
+— carrying MAL's `mal_id` and `mal_link`. A reused or
 created person is given the role on the media type, as `resolve_person` does.
 A role that already has credits keeps them exactly; a credited row whose name
 matches a MAL studio or author is only given MAL's id.
