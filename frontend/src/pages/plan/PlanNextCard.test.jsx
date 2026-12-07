@@ -145,19 +145,20 @@ describe("the platform picker", () => {
 describe("the anime tab's groups", () => {
   const sized = (bucket) => ({ bucket });
 
-  it("draws the size buckets, then Movie, then Others, then the ungrouped pile", () => {
+  it("draws the size buckets, then Movie, then Other", () => {
+    const anime = (airing_type, ep_total) => ({ airing_type, ep_total });
     renderWith(
       <PlanWatchNext
         planRows={[
-          row("anime", "entry", "next", "Unsized TV", sized(entryBucket("anime", "TV"))),
-          row("anime", "entry", "next", "An OVA", sized(entryBucket("anime", "OVA"))),
-          row("anime", "entry", "next", "A Film", sized(entryBucket("anime", "Movie"))),
-          row("anime", "entry", "next", "Short", sized("12ep")),
-          row("anime", "franchise", "next", "Unsized Franchise", sized("others")),
+          row("anime", "entry", "next", "Unsized TV", sized(entryBucket("anime", anime("TV", null)))),
+          row("anime", "entry", "next", "An OVA", sized(entryBucket("anime", anime("OVA", 2)))),
+          row("anime", "entry", "next", "A Film", sized(entryBucket("anime", anime("Movie", 1)))),
+          row("anime", "entry", "next", "Long", sized(entryBucket("anime", anime("TV", 24)))),
+          row("anime", "franchise", "next", "Unsized Franchise", sized("other")),
         ]}
       />,
     );
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["12 EP", "Movie", "Others", "Ungrouped"]);
+    expect(headings).toEqual(["24 EP", "Movie", "Other"]);
   });
 });

@@ -14,6 +14,9 @@ The effective value is the manual key if present, else the derived one. Two
 maps rather than one map plus an "is overridden" flag: Calculate can never
 stomp an edit, and clearing an override is just removing a key.
 
+A media entry's own group is never stored: the Plan page works it out when it
+draws the row (frontend/src/utils/planNext.js, entryBucket).
+
 Every function here is pure. Callers pass the numbers and maps in, so the
 boundaries can be tested exhaustively without a database.
 """
@@ -21,10 +24,6 @@ boundaries can be tested exhaustively without a database.
 from typing import Optional
 
 from app.utils.plan_next_kinds import SIZE_THRESHOLDS
-
-# (derived, manual) for one grouping tier, or None when the entry has no such
-# group. Spelled out because it appears in three signatures.
-GroupMaps = Optional[tuple[Optional[dict], Optional[dict]]]
 
 
 def bucket_for(media_type: str, measure: Optional[float]) -> Optional[str]:
@@ -57,26 +56,26 @@ def effective_bucket(
     return None
 
 
-def entry_bucket(
-    media_type: str,
-    issue_total: Optional[float],
-    series_maps: GroupMaps,
-    franchise_maps: GroupMaps,
-) -> Optional[str]:
-    """
-    An entry's bucket. Never stored - resolved at display time.
+# The airing types an anime is measured by, and the episode count below which
+# an ONA is a short and not a season.
+ANIME_SIZED_AIRING_TYPES = frozenset({"TV", "ONA"})
+ANIME_ONA_MIN_EPISODES = 6
 
-    Comic is the one exception to inheritance: an individual comic run has a
-    meaningful issue count of its own, so it buckets on `issue_total` and
-    ignores whatever its series says. Every other type reads its series'
-    effective bucket, falling back to its franchise's.
+
+def anime_counts_toward_size(
+    airing_type: Optional[str], ep_total: Optional[float], ep_special: Optional[str]
+) -> bool:
     """
-    if media_type == "comic":
-        return bucket_for("comic", issue_total)
-    for maps in (series_maps, franchise_maps):
-        if maps is None:
-            continue
-        found = effective_bucket(maps[0], maps[1], media_type)
-        if found:
-            return found
-    return None
+    Whether an anime media entry is part of how long its series or franchise
+    is: a TV anime, or an ONA of 6 or more episodes. Movies, OVAs, OADs,
+    specials, shorter ONAs, a row with no airing type and a row numbered as
+    a special episode (ep_special) are not seasons, so they are not counted.
+
+    The same test decides whether a media entry has a size group of its own
+    (frontend/src/utils/planNext.js, animeEntryBucket - keep the two in step).
+    """
+    if ep_special:
+        return False
+    if airing_type == "TV":
+        return True
+    return airing_type == "ONA" and (ep_total or 0) >= ANIME_ONA_MIN_EPISODES

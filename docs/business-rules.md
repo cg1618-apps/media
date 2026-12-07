@@ -1518,7 +1518,7 @@ present and truthy, else the derived key, else `None`.
 
 | Type      | Measure                              | Bands (upper bound → key)                          |
 | --------- | ------------------------------------ | -------------------------------------------------- |
-| `anime`   | sum of `ep_total` over the group     | ≤12 → `12ep`; ≤24 → `24ep`; else `30ep_plus`       |
+| `anime`   | sum of `ep_total` over the group's TV anime and ONA anime of 6+ episodes (`anime_counts_toward_size`: movies, OVAs, OADs, specials, shorter ONAs, no airing type and a row with `ep_special` are not counted) | ≤12 → `12ep`; below 30 → `24ep`; 30 and up → `30ep_plus` (a fraction banded by value: 12.5 and 29.5 are `24ep`) |
 | `tv-show` | entry count                          | 1 → `1season`; 2 → `2season`; else `3season_plus`  |
 | `cartoon` | entry count                          | same as tv-show                                     |
 | `movie`   | entry count                          | 1 → `standalone`; 2–3 → `2_3movies`; else `4movies_plus` |
@@ -1531,23 +1531,29 @@ is not "small". Anime movie, manga and book have no bucket vocabulary.
 
 For every franchise and every series, build the map `{media_type: bucket}` for
 the five bucketed types from the entries whose `franchise_id` / `series_id`
-points at the group (a null `ep_total` counts as 0 in the sum). Comic is
+points at the group (a null `ep_total` counts as 0 in the sum; anime sums
+only its counted media entries, and a group whose sum is 0 has no anime
+key). Comic is
 **series-only** — it is skipped at franchise tier. The map is written to
 `size_group_derived` only if it differs; the function returns how many groups
 changed. Runs as the last step of `run_sync` in Calculate All.
 
-Entry-level buckets are never stored: a comic run buckets on its own
-`issue_total`; every other entry inherits its series' effective bucket, then its
-franchise's (`entry_bucket` implements this but is currently unused by the app —
-see section 14).
+A media entry's group is never stored and never set by hand; the Plan page
+works it out when it draws the row (`entryBucket`,
+`frontend/src/utils/planNext.js`). A comic run buckets on its own
+`issue_total`. An anime media entry is sized by its own `ep_total`, never by
+its series or franchise: a TV anime, or an ONA of 6+ episodes, takes the band
+its own total falls in (the same test as `anime_counts_toward_size`); a Movie
+is filed under **Movie**; an OVA, OAD, Special, an ONA under 6 episodes, one
+with no airing type, one numbered as a special episode and one whose total is
+unknown under **Other**. Every other type's media entry inherits its series'
+effective bucket, then its franchise's.
 
-On the Plan page the frontend's `entryBucket` puts anime's airing type first:
-an entry whose `airing_type` is Movie is filed under **Movie**, one with any
-other non-TV airing type (OVA, ONA, Special, or none) under **Others**, and
-only a TV entry inherits a size bucket. An anime series or franchise row with
-no size bucket is filed under **Others** too (`groupRowBucket`). Neither group
-is a size bucket, so neither is stored, derived or overridable. Hentai has no
-airing type and is not grouped.
+The anime tab's headings are 12 EP, 24 EP, 30+ EP, Movie and Other, in that
+order. An anime series or franchise row with no size group is filed under
+**Other** too (`groupRowBucket`). Neither Movie nor Other is a size bucket, so
+neither is stored, derived or overridable. Hentai has no airing type and is
+not grouped.
 
 ---
 
@@ -2564,7 +2570,6 @@ relying on any of them - a symbol acquires a caller.
 | Symbol                                   | Where                                   | Status                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MONTH_MAP`                              | `app/utils/utils.py`                    | `"JAN" → "01"` map; no reference. Superseded by `release_date._MONTH_ABBREVIATIONS`.                                                                                          |
-| `entry_bucket`                           | `size_group.py`                         | Pure function for an entry's inherited bucket; no caller in `app/` (tests only). Display-time bucket resolution is done elsewhere.                                            |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
 | `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |

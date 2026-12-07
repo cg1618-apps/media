@@ -2599,11 +2599,12 @@ so a row of cards lines up. A series or franchise row carries a **Series** or
 carries none.
 
 - **Do next** (`PLAN_TABS`, `kind === "next"`, grouped by `planNextGroups`,
-  with manga's empties under "其他"). The **Anime** tab draws its size buckets
-  (12 EP, 24 EP, 30+ EP) for TV-airing rows, then **Movie** (an entry whose
-  `airing_type` is Movie) and **Others** (any other non-TV airing type - OVA,
-  ONA, Special - and a series or franchise row with no size bucket), then
-  "Ungrouped" for a TV entry whose group has no bucket. The **Game** and
+  with manga's empties under "其他"). The **Anime** tab's headings are
+  **12 EP**, **24 EP** and **30+ EP** - a TV anime or an ONA of 6+ episodes
+  banded by its own episode total, never its series' - then **Movie** (a media
+  entry whose `airing_type` is Movie) and **Other** (an OVA, OAD, Special, an
+  ONA under 6 episodes, no airing type, an unknown total, and a series or
+  franchise row with no size group). The **Game** and
   **H-Game** tabs group by the plan row's own `platform_group` - PC, Console,
   Handheld Console, Switch (`PLATFORM_GROUPS`), then the rows with none under
   "Ungrouped" - and each such card carries a picker beneath it, outside the

@@ -22,6 +22,7 @@ hand whenever this module changes. SIZE_THRESHOLDS below has its own
 frontend-side copy too - see COMIC_BANDS in frontend/src/utils/planNext.js.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Optional
 
@@ -78,13 +79,17 @@ ALLOWED_SCOPES: dict[str, dict[str, frozenset[str]]] = {
     },
 }
 
-# Upper bound of each band, paired with the bucket key it yields. Read in
-# order; a None bound is the open-ended last band. A type absent from this dict
-# has no bucket vocabulary at all.
+# Upper bound of each band (inclusive), paired with the bucket key it yields.
+# Read in order; a None bound is the open-ended last band. A type absent from
+# this dict has no bucket vocabulary at all. A fraction is banded by its value:
+# anime's 24 EP band runs to just below 30 (_BELOW_30), so 12.5 is 24 EP,
+# 29.5 is 24 EP and 30 is 30+ EP.
 # Keep in sync with COMIC_BANDS in frontend/src/utils/planNext.js (comic only)
 # and with frontend/src/config/planNextGroups.js (all media types).
-SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[int], str], ...]] = {
-    "anime": ((12, "12ep"), (24, "24ep"), (None, "30ep_plus")),
+_BELOW_30 = math.nextafter(30, 0)  # the largest number below 30
+
+SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[float], str], ...]] = {
+    "anime": ((12, "12ep"), (_BELOW_30, "24ep"), (None, "30ep_plus")),
     "tv-show": ((1, "1season"), (2, "2season"), (None, "3season_plus")),
     "cartoon": ((1, "1season"), (2, "2season"), (None, "3season_plus")),
     "movie": ((1, "standalone"), (3, "2_3movies"), (None, "4movies_plus")),
@@ -93,7 +98,8 @@ SIZE_THRESHOLDS: dict[str, tuple[tuple[Optional[int], str], ...]] = {
 
 # What number the thresholds are read against. "count" is the number of the
 # group's entries of that type; the two sums add a per-entry column, so two
-# 12-episode anime seasons read as one 24ep commitment.
+# 12-episode anime seasons read as one 24ep commitment. Anime sums TV anime
+# and ONAs of 6+ episodes only (size_group.anime_counts_toward_size).
 SIZE_MEASURE: dict[str, str] = {
     "anime": "sum_ep_total",
     "tv-show": "count",
