@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -742,8 +742,10 @@ filter dropped.
 A game's **ownership is derived from these rows and stored nowhere**:
 `derive_game_ownership` (`app/services/domain/game_copies.py`) returns the
 first of Owned -> Subscription -> Wishlist -> Not Owned that any copy
-carries, and `None` when there are no copies. The rows are written as a
-nested collection by `write_game_copies`, on the `write_book_units` contract:
+carries, and `None` when there are no copies. The rows are written by
+`write_game_copies` - for the entry routes' `copies` and for the caller's own
+`PUT /api/me/copies/{media_id}` alike - on the `write_book_units` contract,
+over the saver's own rows only:
 a row with a `system_id` is updated, one without is inserted, one the payload
 omits is deleted; `copies=None` means "not supplied", `copies=[]` means
 "clear them".
@@ -995,7 +997,7 @@ read and written through the notes API like any other section.
 | Field | Where it comes from | Tables |
 |---|---|---|
 | `display_name` | `NameFallbackMixin` property, first non-empty name in language order. | all entries and tiers |
-| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Declared on `GameResponse` but **not yet populated by any read path** - the list filter `?ownership=` is an EXISTS over `game_copy` and does not need it. | games, h_game |
+| `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Computed on every `GameResponse` and `HGameResponse` from the copies the response carries, which are the viewer's own; the list filter `?ownership=` is an EXISTS over `game_copy` and does not read it. | games, h_game |
 | `copies` | The game's `game_copy` rows, in `position` order, through the ORM relationship; written back through the `copies` payload key (`nested_collections`). | games, h_game |
 | `names_dict` | `{en, cn, roman, jp, alt}` for hierarchy resolution. | anime, anime_movies, series |
 | `cum_ep_fin`, `cum_ep_total` | Pydantic `computed_field` on `AnimeResponse`: `ep_previous + ep_fin` and `ep_previous + ep_total` (None if `ep_total` unknown). | anime |

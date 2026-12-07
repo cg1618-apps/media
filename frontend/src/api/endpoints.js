@@ -122,6 +122,9 @@ export const endpoints = {
     // The caller's own plan flags on one entry: a PUT of `{watch_next: bool}`
     // and the type's other spellings; answers every flag the type has.
     planFlags: (mediaId) => `/api/me/plan-flags/${mediaId}`,
+    // The caller's own copies of one game or h-game: GET reads them, a PUT of
+    // `{copies: [...]}` replaces them (rows omitted are deleted, [] clears).
+    copies: (mediaId) => `/api/me/copies/${mediaId}`,
     rating: (ownerType, ownerId) => `/api/me/ratings/${ownerType}/${ownerId}`,
     bookUnit: (unitId) => `/api/me/book-units/${unitId}`,
     highlightGroupOrder: (mediaId) => `/api/me/highlight-group-order/${mediaId}`,

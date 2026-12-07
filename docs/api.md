@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-04
+Last verified: 2026-12-07
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -90,6 +90,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [System — `/api/system`](#system--apisystem)
 - [Order — Sections](#order--sections)
 - [My List — `/api/me`](#my-list--apime)
+- [My Copies — `/api/me`](#my-copies--apime)
 - [My Ratings — `/api/me`](#my-ratings--apime)
 - [My Highlight Group Order — `/api/me`](#my-highlight-group-order--apime)
 - [Account — `/api/account`](#account--apiaccount)
@@ -492,6 +493,11 @@ hold several copies of a game on one storefront and format, and two accounts
 each hold their own. Beside the purchase, a copy carries `sell_price` / `sell_currency`
 and `hours_played` (decimal hours); both are stored as sent and nothing
 reads them back into the game's own `hours_played` or the spend checks.
+The `copies` of these entry routes are the editor's own, written from the
+Add / Modify form; every holder of `self.list` writes its own through
+[`PUT /api/me/copies/{media_id}`](#my-copies--apime), on the same contract,
+from the detail page's My tracker card. A caller without `self.list` has its
+`copies` skipped and the rest of the save goes through.
 
 **The `copies` array carries only the acting user's rows**, on the read side
 of both the list and the detail route (`attach_own_copies`). A copy is a
@@ -510,9 +516,9 @@ there is no `games.ownership`, so the filter is an `EXISTS` over `game_copy`
 for a row whose `ownership` equals the value passed. A game with a Wishlist
 copy on one store and an Owned copy on another therefore matches **both**
 `?ownership=Owned` and `?ownership=Wishlist`. The `ownership` field on
-`GameResponse` (the single word `derive_game_ownership` computes, precedence
-Owned → Subscription → Wishlist → Not Owned) is declared but **not
-populated by any read path yet**, so it comes back `null`.
+`GameResponse` is the single word `derive_game_ownership` computes from the
+copies the response carries - the caller's own - with precedence Owned →
+Subscription → Wishlist → Not Owned, and `null` when none of them holds one.
 
 `steam_appid` / `steam_link` are normally adopted from IGDB by the fill, and
 Steam's autofill keys off `steam_appid` - see
@@ -2940,6 +2946,26 @@ which keys a type owns.
 Neither route takes a user id, so there is no shape of request that writes
 somebody else's list. Catalogue writes are unaffected and stay behind
 `Depends(require_manage_catalog)` on the per-type entry endpoints.
+
+---
+
+## My Copies — `/api/me`
+
+The caller's own copies of one game or h-game (`app/routers/me_copies.py`).
+Gated at **router level** on `self.list`, as My List is: an anonymous
+visitor, a viewer without the permission and the admin all get **401**.
+`media_id` is the game's or h-game's `system_id`; a media entry of any other
+type, an unknown id and a media entry the caller cannot see are the same
+**404** `"Entry not found"`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/me/copies/{media_id}` | `{media_id, copies: [GameCopyIO]}` - the caller's copies, in `position` order. Another account's copies are never in it. |
+| PUT | `/api/me/copies/{media_id}` | Replaces the caller's copies. Body `{copies: [GameCopyIO]}`; the key is required and nothing else is accepted (**422**). The `copies` contract of the entry routes ([Game](#game--apigame)): a row with a `system_id` of one of the caller's copies updates it, a row without one - or with the id of a copy that is not the caller's - is inserted, a copy the list omits is deleted, and `[]` deletes every one. Several copies on one storefront and format are kept. A storefront, ownership, format, acquisition or currency off its list is **422** when the row is new or the value changed, and an `acquired_date` that is not `YYYY`, `YYYY-MM` or `YYYY-MM-DD` is **422**; a refused list writes nothing. Answers as `GET` does. |
+
+Only the caller's copies are read, matched or deleted, and no route takes a
+user id. `write_game_copies` (`app/services/domain/game_copies.py`) is the
+one reconciliation behind this route and the entry routes' `copies`.
 
 ---
 
