@@ -201,8 +201,8 @@ describe("GameAddTab layout", () => {
   });
 });
 
-// The Production section: Developer and Publisher are picked from existing
-// rows. The publisher list is the game-scoped one - a manga publisher sits in
+// The Production section: Developer and Publisher suggest existing rows and
+// take a typed new one, as every credit field does. The publisher list is the game-scoped one - a manga publisher sits in
 // the bag beside it, so a suggestion proves the scope and not a flat list.
 describe("GameAddTab developer and publisher", () => {
   const SOURCES = {
@@ -228,15 +228,14 @@ describe("GameAddTab developer and publisher", () => {
     expect(screen.queryByRole("option", { name: "Kadokawa" })).toBeNull();
   });
 
-  it("offers no way to create a developer or publisher", async () => {
+  it("offers to add a typed developer or publisher that is not on file", async () => {
     const user = userEvent.setup();
     renderTab({ sources: SOURCES });
     await user.type(box("Developer"), "Zvornik");
-    expect(screen.queryByRole("option", { name: 'Add "Zvornik"' })).toBeNull();
-    expect(screen.getByText(/add it on the Studio tab first/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: 'Add "Zvornik"' })).toBeInTheDocument();
+    await user.clear(box("Developer"));
     await user.type(box("Publisher"), "Zvornik");
-    expect(screen.queryByRole("option", { name: 'Add "Zvornik"' })).toBeNull();
-    expect(screen.getByText(/add it on the Publisher tab first/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: 'Add "Zvornik"' })).toBeInTheDocument();
   });
 });
 
