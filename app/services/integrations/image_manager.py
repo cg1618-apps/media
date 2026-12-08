@@ -240,6 +240,15 @@ def cover_image_exists(owner_type: str, system_id: str) -> bool:
         return False
 
 
+def cover_file_exists(key: str) -> bool:
+    """Whether the cover at `key` (with or without `covers/`) is on disk."""
+    try:
+        return os.path.exists(_local_path(key.removeprefix(image_usage.COVERS_PREFIX)))
+    except Exception as e:
+        logger.error("Error checking cover image %s: %s", key, e)
+        return False
+
+
 def is_own_download(current_key: Optional[str], owner_type: str, system_id: str) -> bool:
     """
     Whether `current_key` names a file downloaded FOR this owner.

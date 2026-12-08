@@ -83,31 +83,35 @@ def _find(
     return _report(cluster(rows, match=match, key=key), fields)
 
 
+def _franchises_match(a: tuple, b: tuple) -> bool:
+    """A shared name, and a type in common - or either franchise untyped,
+    which is compared by name against every franchise."""
+    (a_types, a_names, _), (b_types, b_names, _) = a, b
+    if not a_names & b_names:
+        return False
+    return not a_types or not b_types or bool(a_types & b_types)
+
+
 def find_duplicate_franchises(
     db: Session, hidden_types: frozenset[str] = frozenset()
 ) -> list[list[dict]]:
-    """Same franchise_type + a shared name. A comma-separated type list buckets
-    the franchise under each of its types; a type in `hidden_types` (a gated
-    franchise type the session cannot see) buckets nothing."""
+    """A shared name + a franchise_type in common. A comma-separated type list
+    counts each of its types; an untyped franchise is compared by name against
+    every franchise, so it can join two typed franchises of different types
+    into one group. A type in `hidden_types` (a gated franchise type the
+    session cannot see) counts for nothing, and a franchise whose every type
+    is hidden is left out."""
     rows = []
     for f in db.query(Franchise).all():
         raw = (f.franchise_type or "").strip()
-        tokens = [t.strip() for t in raw.split(",") if t.strip()] or ([raw] if raw else [])
-        rows.extend((token, f) for token in tokens if token not in hidden_types)
+        tokens = {t.strip() for t in raw.split(",") if t.strip()}
+        visible = tokens - set(hidden_types)
+        if tokens and not visible:
+            continue
+        rows.append((frozenset(visible), f.get_all_names(), f))
 
-    clusters = cluster(rows, key=lambda r: r[0], match=lambda a, b: _share_a_name(a[1], b[1]))
-    # A franchise listed under two types can appear in two clusters; collapse
-    # back to distinct franchises per cluster.
-    unique = []
-    for members in clusters:
-        seen, entries = set(), []
-        for _, f in members:
-            if f.system_id not in seen:
-                seen.add(f.system_id)
-                entries.append(f)
-        if len(entries) > 1:
-            unique.append(entries)
-    return _report(unique, (
+    clusters = cluster(rows, match=_franchises_match)
+    return _report([[f for _, _, f in members] for members in clusters], (
         "franchise_type", "franchise_name_en", "franchise_name_cn",
         "franchise_name_roman", "franchise_name_jp", "franchise_name_alt",
     ))

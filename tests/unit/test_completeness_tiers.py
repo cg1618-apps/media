@@ -177,11 +177,34 @@ def test_an_ongoing_status_on_another_type_does_not():
     assert not c.temporarily_complete_applies("anime", {"serialization_status": "停更"})
 
 
-def test_temporarily_complete_is_short_of_complete_but_not_of_sufficient():
-    assert c.short_of(c.COMPLETE, c.TEMPORARILY_COMPLETE)
-    assert not c.short_of(c.SUFFICIENT, c.TEMPORARILY_COMPLETE)
-    assert c.short_of(c.SUFFICIENT, c.MINIMUM)
-    assert not c.short_of(c.MINIMUM, c.MINIMUM)
+class _Entry:
+    system_id = "00000000-0000-0000-0000-000000000001"
+    public_id = 1
+    display_name = "A Manga"
+
+
+def _row(tier, missing):
+    result = c.Completeness("manga", tier, missing, frozenset(), {})
+    return c.tier_row("manga", _Entry(), {}, result)
+
+
+def test_a_temporarily_complete_row_needs_only_complete():
+    """Sufficient ranks below Temporarily complete, so what it lacks is not
+    listed - the mirror row, showing Sufficient, does list Temporarily
+    complete."""
+    a, b = (rule.key for rule in c.FIELD_TABLES["manga"][:2])
+    missing = {c.COMPLETE: [a], c.TEMPORARILY_COMPLETE: [], c.SUFFICIENT: [b], c.MINIMUM: []}
+    row = _row(c.TEMPORARILY_COMPLETE, missing)
+    assert [n["tier"] for n in row["needs"]] == [c.COMPLETE]
+
+    missing = {c.COMPLETE: [a], c.TEMPORARILY_COMPLETE: [b], c.SUFFICIENT: [], c.MINIMUM: []}
+    row = _row(c.SUFFICIENT, missing)
+    assert [n["tier"] for n in row["needs"]] == [c.COMPLETE, c.TEMPORARILY_COMPLETE]
+
+
+def test_a_complete_row_needs_nothing():
+    missing = {c.COMPLETE: [], c.SUFFICIENT: [], c.MINIMUM: []}
+    assert _row(c.COMPLETE, missing)["needs"] == []
 
 
 def test_only_three_types_have_temporarily_complete():

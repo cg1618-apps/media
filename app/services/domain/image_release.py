@@ -124,3 +124,42 @@ def release_media_entry_images(
             )
         )
     return release_owner_images(db, owners, keep_uploads=False)
+
+
+def media_entry_cover_would_go(
+    db: Session, media_type: str, system_id, cover_key: Optional[str]
+) -> bool:
+    """
+    Whether deleting this media entry would delete its cover file from disk:
+    the file is on this machine and nothing else uses it.
+
+    A dry run of release_media_entry_images inside a SAVEPOINT that is always
+    rolled back, so the answer is the delete's own guard rather than a copy
+    of it.
+    """
+    own_keys = set(image_manager.own_download_keys(media_type, system_id, cover_key))
+    # The library images attached to the media entry itself, not to its book
+    # units: those are the units' covers.
+    own_images = {
+        storage_key
+        for (storage_key,) in db.query(models.Image.storage_key)
+        .join(models.ImageAttachment, models.ImageAttachment.image_id == models.Image.system_id)
+        .filter(
+            models.ImageAttachment.owner_type == media_type,
+            models.ImageAttachment.owner_id == system_id,
+        )
+    }
+    savepoint = db.begin_nested()
+    try:
+        released = release_media_entry_images(db, media_type, system_id, cover_key)
+    finally:
+        savepoint.rollback()
+    return any(
+        image_manager.cover_file_exists(key)
+        for key in released.covers
+        if key in own_keys
+    ) or any(
+        image_library.file_exists(storage_key)
+        for storage_key, _ in released.library
+        if storage_key in own_images
+    )

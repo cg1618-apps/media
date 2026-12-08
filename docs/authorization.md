@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -631,7 +631,7 @@ by default.
 |---|---|---|
 | `quotes_memes` | `feature_quotes_memes` | every read on `/api/quote` and `/api/meme` (`require_feature_quotes_memes`). In the SPA: `/quote`, `/meme`, their nav rows, and the Quotes and Memes sections of a detail page |
 | `favourites` | `feature_favourites` | the account's own favourite quotes and memes: without it `is_favorite` reads false on every quote and meme, the `is_favorite` filter finds nothing, and `PUT /api/me/favorites/{kind}/{id}` is **401**. In the SPA: the star on a quote or meme row and the Favorites filter |
-| `music_status` | `feature_music_status` | the music statuses on note rows - each song's and each song list's status, and the review queue's waiting music - absent without it (see "Granted features" under the notes rules) |
+| `music_status` | `feature_music_status` | the music statuses on note rows - each song's and each song list's status, and the Control Center's Music To Track - absent without it (see "Granted features" under the notes rules) |
 | `mod_status` | `feature_mod_status` | a mod's status on note rows, absent without it, the same way |
 
 - **Only a `user` or `super` account holds one** (`FEATURE_ROLE_NAMES`).
@@ -1812,7 +1812,8 @@ any check of the values:
 **Granted features.** The music statuses (`music_status`) and the mod status
 (`mod_status`) are behind a per-account feature: an account without it does
 not see them at all - not on the rows, not in `/api/notes/sections`, not in
-the review queue's music block, which lists only the caller's own statuses.
+the Control Center's Music To Track pop-up, which lists only the caller's own
+statuses.
 Every check goes through `has_feature(db, viewer, name)` in
 `app/services/rbac/features.py`, over `FEATURE_NAMES` (`quotes_memes`,
 `favourites`, `music_status`, `mod_status`); an unknown name raises

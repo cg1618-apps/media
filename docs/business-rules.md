@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -790,10 +790,10 @@ rows**:
 ### A list price and the copies held
 
 A game's list price is its three `price_original_us` / `_jp` / `_tw`
-columns, the undiscounted storefront price. Two System page checks compare
-it with the signed-in account's own copies
+columns, the undiscounted storefront price. The Control Center's Game
+Price Checks compare it with the installation owner's copies
 (`app/services/domain/game_price_checks.py`), across games and h-games
-alike, and they read zero differently on purpose:
+alike, and its two lists read zero differently on purpose:
 
 - **A Free copy's game should read exactly 0 in all three regions.** A
   blank region is a column nobody filled, not a recorded "costs nothing",
@@ -810,9 +810,14 @@ alike, and they read zero differently on purpose:
   `price_paid` too, which the spend block does not count, since its game
   is missing the same figure.
 
-Both read only the caller's copies, like every other personal-data check:
-a copy is a purchase record and belongs to whoever bought it. The fix
-still writes the game's own columns, which are catalogue facts.
+Both read the installation owner's copies (`installation_owner_id`),
+whoever presses the button: a copy is a purchase record and belongs to its
+owner, and the checks ask about the catalogue's prices against the one
+collection the installation keeps. With no installation owner nothing is
+listed, and each answer's `owner_found` is false. The fix still writes the
+game's own columns, which are catalogue facts, but only on a game the owner
+holds a Free copy of. An h-game is left out, from both lists and the fix,
+for a caller whose mode cannot see the type.
 
 ---
 
@@ -837,8 +842,9 @@ and by Calculate's Sync: Book):
   external source, and no save, Calculate step or Mark completed works them
   out from the unit rows: a book's unit information is often incomplete, so
   the rows' count or chapter sum is not the work's length. A book whose rows
-  go past its totals is listed by the check "Book totals and unit rows"
-  instead ([below](#book-totals-and-unit-rows)).
+  go past its totals, or that holds rows of a kind its type does not take,
+  is listed by the check "Book totals and unit rows" instead
+  ([below](#book-totals-and-unit-rows)).
 
 - **Volume-only type first** (`type` in `BOOK_VOLUME_ONLY_TYPES`, i.e.
   `輕小說` and `小說`): nothing is derived. `arc_total` and `ch_total`
@@ -915,6 +921,12 @@ Control Center's **Book Totals and Unit Rows** (`GET
 than its `arc_total`, or whose arc rows' `ch_count`s add up to more than its
 `ch_total` - each only when that total is set. Fewer rows than the total is
 a book whose units are not all entered, which is normal, and is not listed.
+It also lists every book holding unit rows of a kind its book type does not
+take (`BOOK_UNIT_KINDS_BY_TYPE`, read through `unit_kinds_for_type`: 輕小說
+and 小說 volumes only, 網路小說 arcs only, 短篇集, 指南/設定集 and 其他
+volumes, stories and chapters, a type off the list volumes only) - a Pull,
+or a type changed after the rows were entered, can leave them. Each row
+names its `book_type` and the `wrong_kinds` it holds, sorted.
 Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
 runs it as step 9, report only, and its answer carries the count
 (`book_totals_over`).
@@ -1686,7 +1698,7 @@ fragment of an `*_alt` list a name of its own - section 10).
 
 | Report key        | Rows considered                        | Exact key                                                                   | Match                                                                                                   |
 | ----------------- | -------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `franchise`       | all franchises                         | each comma-separated token of `franchise_type` (a franchise is bucketed under every token) | shared name; a franchise appearing in two clusters via two types is collapsed back to distinct franchises |
+| `franchise`       | all franchises but one whose every type is hidden | none                                                              | shared name **and** a type in common (each comma-separated token of `franchise_type` is a type), or either franchise untyped: an untyped franchise is compared by name against every franchise, so it can join typed franchises of different types into one cluster |
 | `series`          | all series                             | `franchise_id`                                                              | shared name                                                                                             |
 | `collection`      | all collections                        | none                                                                        | shared name                                                                                             |
 | `character`       | characters cast in at least one media entry | none                                                                   | shared name **and** a franchise in common: each character's franchises are those of the media entries it is cast in (`character_casting` → `media.franchise_id`) |
@@ -1711,8 +1723,9 @@ Duplicates neither runs nor replaces. Results are returned as
 `find_all_duplicates(db, viewer)` from `GET
 /api/data-control/check/duplicates`. A gated type the caller's access mode
 cannot see is left out whole: its report key is absent, a franchise type
-stamped only for it buckets nothing, and the character check does not read
-the casts in it. A franchise with no type is never checked.
+stamped only for it counts for nothing - a franchise whose every type is
+hidden is left out, one holding a visible type too is compared on that type
+alone - and the character check does not read the casts in it.
 
 ### The duplicate warning on Add and Modify (`find_name_matches`)
 
@@ -1730,20 +1743,40 @@ cannot see it. Route: `POST /api/<type>/name-matches` ([api.md](api.md)).
 
 ## 9a. Single-entry groups (`alone_groups.py`)
 
-A franchise or a series is **alone** when exactly one `media` row points at it
-(`media.franchise_id`, `media.series_id`), whatever its type - all twelve
-count, an anime movie included (it has no series, so it counts for its
-franchise only). An empty group is not alone.
+The Control Center's **Single-Entry Groups** run lists groups holding exactly
+one member, by `GET /api/data-control/check/alone-groups`:
 
-An alone group is listed by `GET /api/data-control/check/alone-groups` unless
-its `alone_reviewed_media_id` equals the id of that one entry. Marking a group
-reviewed records the entry it holds **now**, so:
+- **a franchise** holding exactly one media entry (`media.franchise_id`), and
+  only when that media entry is a Movie or an Anime Movie
+  (`FRANCHISE_LONE_TYPES`) - a franchise that is one film is the case worth a
+  look;
+- **a series** holding exactly one media entry (`media.series_id`), of any of
+  the twelve types;
+- **a collection** holding exactly one franchise (`franchise.collection_id`).
 
-- a reviewed group stays off the list while that entry is its only one;
-- a second entry takes it off the list (it is no longer alone);
-- if the reviewed entry leaves and another becomes the only one, the group is
-  listed again, with nothing reset by hand;
-- marking a group that does not hold exactly one entry is refused (409).
+Media entries are counted on the `media` supertable, so all twelve types
+count; an anime movie has no series, so it counts for its franchise only. An
+empty group is not alone.
+
+A group is listed unless its recorded reviewed member - a franchise's or
+series' `alone_reviewed_media_id`, a collection's
+`alone_reviewed_franchise_id` - equals the id of its one member. Marking a
+group reviewed (`POST
+/api/data-control/check/alone-groups/{kind}/{system_id}/reviewed`, `kind`
+`franchise`, `series` or `collection`) records the member it holds **now**,
+so:
+
+- a reviewed group stays off the list while that member is its only one;
+- a second member takes it off the list (it is no longer alone);
+- if the reviewed member leaves and another becomes the only one, the group
+  is listed again, with nothing reset by hand;
+- marking a group that does not hold exactly one member is refused (409,
+  "This franchise no longer holds exactly one media entry.", or "... one
+  franchise." for a collection).
+
+The list leaves out a group the caller cannot see (a label the mode hides),
+a franchise or series whose lone media entry is of a gated type the caller
+cannot see, and a collection whose lone franchise the caller cannot see.
 
 ---
 
@@ -2084,7 +2117,7 @@ two in step):
 | Order | Languages | Used for |
 | --- | --- | --- |
 | Display order | CN, EN, Romaji, Alt, JP, KR | a detail page's title, the stored search name `media.display_name`, the collection, franchise and series pages, a series on a card or in a picker, the library's franchise column, every other place that names a media entry or a group |
-| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns, the review queue's single-entry groups and music block, the Control Center's media entries and series without a franchise, an order's candidates and its release order's same-date tie-break, the Plan page's rewatch rows, the Future Releases and seasonal tie-breaks |
+| Sort order | EN, Romaji, CN, Alt, JP, KR | every title sort - each library's Title sort and tie-break, a series or franchise sort, the group lists the API returns, the Control Center's Single-Entry Groups, Music To Track and media entries and series without a franchise, an order's candidates and its release order's same-date tie-break, the Plan page's rewatch rows, the Future Releases and seasonal tie-breaks |
 
 - **A Comic displays in the sort order**: EN first, since Western comics are
   known by their English titles. Its stored search name is EN first too.
