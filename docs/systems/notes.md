@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -885,7 +885,7 @@ other, `type_status_section` is null and both are empty. An import-time check ke
 step: the `music_status` kinds must be exactly the sections pointing at it.
 
 **Waiting music.** A list or a song on Need, Pending or No Full Version is
-waiting on something, and the review queue's music block lists every anime
+waiting on something, and the Control Center's Music To Track lists every anime
 where the **caller's own** status on one is such
 (`GET /api/data-control/check/music`, `find_flagged_music(db, viewer)` in
 `app/services/domain/music_review.py`). Another account's statuses never
@@ -1026,7 +1026,6 @@ TanStack Query - it has never used a query hook - so the group rows do too.
 | --- | --- |
 | The owner tables have no `remark` column (`alembic/versions/r1e2m3a4r5k6_remark_column_to_note.py` moved it into `note`), nor do the five entity tables (`e1n2tremark3`). An owner's remarks are its `remark` note rows. | migration |
 | Nothing puts a `remark` on an entry, a group or an entity: their schemas declare none, their responses carry none, and a `remark` key in a create, update or patch body is ignored. Every remark is written on the notes page, through the notes API. | `app/schemas/*`, `app/routers/_factory.py`, `collection.py`, `franchise.py`, `series.py` |
-| The review queue (`find_all_remarks`) reads `note` directly and lists each entry once, with every one of its remarks in the notes page's order. | `app/services/domain/remarks.py` |
 
 ## Sheets
 

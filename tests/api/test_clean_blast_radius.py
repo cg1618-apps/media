@@ -47,8 +47,15 @@ def test_a_bare_entry_costs_nothing(db_session):
         "memes": 0,
         "needs_work": 0,
         "list_rows": 0,
+        "relations": 0,
+        "order_steps": 0,
+        "plan_rows": 0,
+        "game_copies": 0,
+        "book_units": 0,
+        "ratings": 0,
         "cast_rows": 0,
         "image_attachments": 0,
+        "cover_file": 0,
     }
     assert counts["detached"] == {"quotes": 0}
 
@@ -194,3 +201,120 @@ def test_cast_rows_and_image_attachments_are_counted_as_deleted(db_session):
 
     assert counts["deleted"]["cast_rows"] == 1
     assert counts["deleted"]["image_attachments"] == 1
+
+
+def test_relations_from_either_side_are_counted(db_session):
+    """media_relation cascades from both ends, so both directions count."""
+    _entry, media = _anime(db_session)
+    _other, other = _anime(db_session, "Other End")
+    _third, third = _anime(db_session, "Third End")
+    db_session.add_all(
+        [
+            models.MediaRelation(
+                from_type="anime", from_id=media.system_id,
+                relation_type="sequel", to_type="anime", to_id=other.system_id,
+            ),
+            models.MediaRelation(
+                from_type="anime", from_id=third.system_id,
+                relation_type="sequel", to_type="anime", to_id=media.system_id,
+            ),
+        ]
+    )
+    db_session.flush()
+
+    assert clean.blast_radius(db_session, media)["deleted"]["relations"] == 2
+    # The mirror: a relation that names neither end is not this entry's.
+    assert clean.blast_radius(db_session, other)["deleted"]["relations"] == 1
+
+
+def test_order_steps_and_plan_rows_are_counted(db_session, owner_user, sample_franchise):
+    _entry, media = _anime(db_session)
+    order = models.OrderList(
+        system_id=uuid.uuid4(), list_name="Watch Order", franchise_id=sample_franchise.system_id
+    )
+    db_session.add(order)
+    db_session.flush()
+    db_session.add_all(
+        [
+            models.OrderItem(system_id=uuid.uuid4(), list_id=order.system_id, media_id=media.system_id),
+            models.OrderItem(system_id=uuid.uuid4(), list_id=order.system_id, media_id=media.system_id),
+            models.PlanNext(
+                system_id=uuid.uuid4(), user_id=owner_user.id, kind="next",
+                media_type="anime", media_id=media.system_id,
+            ),
+        ]
+    )
+    db_session.flush()
+
+    deleted = clean.blast_radius(db_session, media)["deleted"]
+    assert deleted["order_steps"] == 2
+    assert deleted["plan_rows"] == 1
+
+
+def test_game_copies_are_counted(db_session, owner_user):
+    game = models.Game(system_id=uuid.uuid4(), game_name_en="Copied Game")
+    db_session.add(game)
+    db_session.flush()
+    db_session.add(models.GameCopy(game_id=game.system_id, user_id=owner_user.id))
+    db_session.flush()
+    media = db_session.get(models.Media, game.system_id)
+
+    assert clean.blast_radius(db_session, media)["deleted"]["game_copies"] == 1
+
+
+def test_book_units_and_their_ratings_are_counted(db_session, owner_user):
+    book = models.Book(system_id=uuid.uuid4(), book_name_en="Rated Book")
+    db_session.add(book)
+    db_session.flush()
+    units = [
+        models.BookUnit(system_id=uuid.uuid4(), book_id=book.system_id, unit_kind="volume", position=float(i))
+        for i in (1, 2)
+    ]
+    db_session.add_all(units)
+    db_session.flush()
+    db_session.add(
+        models.UserBookUnitRating(user_id=owner_user.id, unit_id=units[0].system_id, my_rating="A")
+    )
+    db_session.flush()
+    media = db_session.get(models.Media, book.system_id)
+
+    deleted = clean.blast_radius(db_session, media)["deleted"]
+    assert deleted["book_units"] == 2
+    assert deleted["ratings"] == 1
+
+
+def test_a_cover_file_nothing_else_uses_is_counted(db_session, cover_on_disk):
+    """The file is on disk and only this media entry names it: deleting the
+    media entry deletes it, so it counts."""
+    _entry, media = _anime(db_session)
+    cover_on_disk("anime", media.system_id)
+    media.cover_image_file = f"anime/{media.system_id}.jpg"
+    db_session.flush()
+
+    assert clean.blast_radius(db_session, media)["deleted"]["cover_file"] == 1
+    # A preview, not a delete: the row and the file's other users are intact.
+    assert db_session.get(models.Media, media.system_id).cover_image_file is not None
+
+
+def test_a_cover_file_another_record_uses_is_not_counted(db_session, cover_on_disk):
+    """The same file on disk, but a second media entry names it too: it is
+    kept, so the preview must not promise its deletion."""
+    _entry, media = _anime(db_session)
+    _borrower_entry, borrower = _anime(db_session, "Borrower")
+    cover_on_disk("anime", media.system_id)
+    key = f"anime/{media.system_id}.jpg"
+    media.cover_image_file = key
+    borrower.cover_image_file = key
+    db_session.flush()
+
+    assert clean.blast_radius(db_session, media)["deleted"]["cover_file"] == 0
+
+
+def test_a_cover_file_not_on_disk_is_not_counted(db_session, cover_on_disk):
+    """Named, unused elsewhere, but absent from this machine: nothing to delete."""
+    _entry, media = _anime(db_session)
+    # The fixture is requested only to point the cover root at tmp_path.
+    media.cover_image_file = f"anime/{media.system_id}.jpg"
+    db_session.flush()
+
+    assert clean.blast_radius(db_session, media)["deleted"]["cover_file"] == 0

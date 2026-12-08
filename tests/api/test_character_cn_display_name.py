@@ -100,20 +100,3 @@ def test_calculate_points_default_rows_with_a_cn_name_at_it(db_session, characte
     assert explicit.display_name_field == "en"
     # No CN name: left on the default.
     assert character.display_name_field is None
-
-
-def test_the_control_center_endpoint_runs_the_step(owner_client, db_session):
-    row = models.Character(system_id=uuid.uuid4(), name_cn="雪")
-    db_session.add(row)
-    db_session.flush()
-
-    r = owner_client.post("/api/data-control/calculate/sync-display-names")
-
-    assert r.status_code == 200, r.text
-    assert r.json()["counts"] == {"character": 1, "identity": 0}
-    db_session.refresh(row)
-    assert row.display_name_field == "cn"
-
-
-def test_the_control_center_endpoint_needs_pipelines(client):
-    assert client.post("/api/data-control/calculate/sync-display-names").status_code == 401

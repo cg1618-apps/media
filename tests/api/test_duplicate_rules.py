@@ -17,7 +17,10 @@ import uuid
 import pytest
 
 from app import models
-from app.services.domain.duplicates import find_duplicate_characters
+from app.services.domain.duplicates import (
+    find_duplicate_characters,
+    find_duplicate_franchises,
+)
 
 FIND = "/api/data-control/check/duplicates"
 
@@ -102,6 +105,48 @@ def test_find_duplicates_reports_collections_and_characters(owner_client, db_ses
     body = owner_client.get(FIND).json()
     assert len(body["collection"]) == 1
     assert len(body["character"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Franchises
+# ---------------------------------------------------------------------------
+
+
+def _typed_franchise(db, name, franchise_type):
+    f = models.Franchise(
+        system_id=uuid.uuid4(), franchise_type=franchise_type, franchise_name_en=name
+    )
+    db.add(f)
+    db.flush()
+    return f
+
+
+def _franchise_clusters(db) -> list[set]:
+    return [{row["system_id"] for row in c} for c in find_duplicate_franchises(db)]
+
+
+def test_an_untyped_franchise_is_compared_by_name_against_every_franchise(db_session):
+    untyped = _typed_franchise(db_session, "Fate", None)
+    anime = _typed_franchise(db_session, "FATE", "Anime")
+    game = _typed_franchise(db_session, "fate", "Game")
+
+    # The untyped franchise joins both typed ones, so all three are one group.
+    assert _franchise_clusters(db_session) == [
+        {str(untyped.system_id), str(anime.system_id), str(game.system_id)}
+    ]
+
+
+def test_typed_franchises_of_different_types_are_still_not_duplicates(db_session):
+    # Mirror: without the untyped franchise the two typed ones never meet.
+    _typed_franchise(db_session, "Fate", "Anime")
+    _typed_franchise(db_session, "Fate", "Game")
+    assert _franchise_clusters(db_session) == []
+
+
+def test_an_untyped_franchise_sharing_no_name_is_not_a_duplicate(db_session):
+    _typed_franchise(db_session, "Fate", None)
+    _typed_franchise(db_session, "Tsukihime", "Anime")
+    assert _franchise_clusters(db_session) == []
 
 
 # ---------------------------------------------------------------------------

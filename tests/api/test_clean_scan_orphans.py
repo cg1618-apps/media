@@ -33,7 +33,7 @@ def fake_sheet(monkeypatch):
     nothing in the database.
     """
 
-    def install(media_rows=None, tiers=None, unreadable=frozenset()):
+    def install(media_rows=None, tiers=None, unreadable=frozenset(), empty=frozenset()):
         tabs: dict[str, list[list[str]]] = {}
         for tab in clean.CLEAN_TABS:
             if tab == "Media":
@@ -59,7 +59,8 @@ def fake_sheet(monkeypatch):
                     rows.append(["placeholder-id", "999999", "Placeholder", ""])
             else:
                 rows = [["system_id"], ["placeholder-id"]]
-            tabs[tab] = rows
+            # A tab holding its header row and nothing else.
+            tabs[tab] = rows[:1] if tab in empty else rows
 
         def reader(tab_name):
             if tab_name in unreadable:
@@ -197,3 +198,56 @@ def test_a_tier_row_still_in_the_sheet_is_spared(db_session, fake_sheet):
 
     report = clean.scan_orphans(db_session)
     assert [c["system_id"] for c in report["tabs"]["Collection"]] == []
+
+
+def _collection(db_session, name="Local Collection"):
+    collection = models.Collection(system_id=uuid.uuid4(), collection_name_en=name)
+    db_session.add(collection)
+    db_session.flush()
+    return collection
+
+
+def test_an_empty_tab_aborts_the_scan_when_its_local_table_holds_rows(
+    db_session, fake_sheet
+):
+    """The local Collection table is not empty, so an empty Collection tab
+    would offer every collection for deletion."""
+    _collection(db_session)
+    fake_sheet(media_rows=[], empty={"Collection"})
+
+    with pytest.raises(clean.CleanAborted, match="Collection"):
+        clean.scan_orphans(db_session)
+
+
+def test_an_empty_tab_whose_local_table_is_empty_too_is_skipped(db_session, fake_sheet):
+    """Nothing to compare on that tab, and the scan goes on: the orphaned
+    media entry on another tab is still found."""
+    assert db_session.query(models.Collection).count() == 0
+    media = _anime(db_session, "Found Anyway")
+    fake_sheet(media_rows=[], empty={"Collection"})
+
+    report = clean.scan_orphans(db_session)
+
+    assert [c["system_id"] for c in report["tabs"]["Media"]] == [str(media.system_id)]
+    assert report["tabs"]["Collection"] == []
+
+
+def test_count_orphans_counts_the_candidates(db_session, fake_sheet):
+    _anime(db_session, "Counted One")
+    _collection(db_session, "Counted Two")
+    fake_sheet(media_rows=[], tiers={"Collection": []})
+
+    assert clean.count_orphans(db_session) == {"status": "ok", "count": 2}
+
+
+def test_count_orphans_reports_an_aborted_scan_without_raising(db_session, fake_sheet):
+    """An orphan exists, so a scan that went on would count it; the unreadable
+    tab has to be what stops it."""
+    _anime(db_session, "Would Be Counted")
+    fake_sheet(media_rows=[], unreadable={"Movies"})
+
+    result = clean.count_orphans(db_session)
+
+    assert result["status"] == "aborted"
+    assert "Movies" in result["message"]
+    assert "count" not in result

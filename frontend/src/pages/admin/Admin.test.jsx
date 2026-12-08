@@ -1,16 +1,15 @@
 // Frontend: the Control Center's Calculate & Fix box.
 //
-// Pins the Sync Cast button: it posts to Calculate All's cast step on its own
-// and shows the server's message as its toast, like the Calculate All button
-// beside it; CN Display Names does the same for its own step. And Remove
-// Uncast Characters: the list opens all ticked, and the
-// remove call names only what is still ticked. The two game list-price
-// checks: Free Games With a List Price opens all ticked and zeroes only what
-// is still ticked, Bought Copies Without a List Price only lists, and both
-// leave out an h-game row for a session that may not see the type. The page
-// frame: its title, the three top links (Data History, Review Queue, Clean
-// Orphans), Exchange Rates below the announcements, and the Data Control
-// Log, whose Details popup lists each operation a run ran.
+// Pins the three groups: Calculate All and the catalogue-wide reviews, the
+// runs, the checks - and no Sync Cast or CN Display Names button, both being
+// Calculate All steps only. Remove Uncast Characters: the list opens all
+// ticked, and the remove call names only what is still ticked. Game Price
+// Checks opens both list-price lists in one pop-up: Free Games With a List
+// Price opens all ticked and zeroes only what is still ticked, Bought Copies
+// Without a List Price only lists, and both leave out an h-game row for a
+// session that may not see the type. The page frame: its title, the one top
+// link (Data History), Exchange Rates below the announcements, and the Data
+// Control Log, whose Details popup lists each operation a run ran.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -38,8 +37,6 @@ vi.mock("../../contexts/AuthContext", () => ({
   }),
 }));
 
-const SYNC_CAST = "/api/data-control/calculate/sync-cast";
-const SYNC_DISPLAY_NAMES = "/api/data-control/calculate/sync-display-names";
 const UNCAST_SCAN = "/api/data-control/check/uncast-characters";
 const UNCAST_REMOVE = "/api/data-control/calculate/remove-uncast-characters";
 const FREE_SCAN = "/api/data-control/check/free-games-with-list-price";
@@ -123,26 +120,6 @@ let fetchMock;
 beforeEach(() => {
   showToast.mockReset();
   fetchMock = vi.fn(async (url) => {
-    if (url === SYNC_CAST) {
-      return {
-        ok: true,
-        json: async () => ({
-          status: "success",
-          message: "Cast synced: 2 character/identity field(s) and 3 cast field(s) filled.",
-          counts: {},
-        }),
-      };
-    }
-    if (url === SYNC_DISPLAY_NAMES) {
-      return {
-        ok: true,
-        json: async () => ({
-          status: "success",
-          message: "Display name set to CN on 4 character(s) and 1 identity(ies).",
-          counts: { character: 4, identity: 1 },
-        }),
-      };
-    }
     if (url === UNCAST_SCAN) {
       return {
         ok: true,
@@ -208,7 +185,7 @@ afterEach(() => {
 
 describe("Control Center announcements", () => {
   // The editor asks manage.announcements, not the page's manage.pipelines.
-  // The refusal holds manage.pipelines (the page is drawn: Sync Cast is
+  // The refusal holds manage.pipelines (the page is drawn: Calculate All is
   // there), so the missing editor is its own gate's doing; the admin's set,
   // which holds both, is the mirror.
   it("draws no announcement editor without manage.announcements", async () => {
@@ -218,7 +195,7 @@ describe("Control Center announcements", () => {
         <Admin />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("button", { name: /Sync Cast/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Calculate All/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add announcement" })).toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   });
@@ -236,58 +213,33 @@ describe("Control Center announcements", () => {
   });
 });
 
-describe("Control Center Sync Cast", () => {
-  it("posts to the cast sync and toasts its message", async () => {
-    render(
-      <MemoryRouter>
-        <Admin />
-      </MemoryRouter>,
-    );
+describe("Control Center Calculate & Fix groups", () => {
+  it("draws Calculate All and the reviews, the runs, then the checks", async () => {
+    renderPage();
+    const group = (name) => within(screen.getByRole("region", { name }));
+    const names = (name) =>
+      group(name)
+        .getAllByRole("button")
+        .map((b) => b.textContent.trim());
 
-    fireEvent.click(screen.getByRole("button", { name: /Sync Cast/ }));
-
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "success",
-        "Cast synced: 2 character/identity field(s) and 3 cast field(s) filled.",
-      ),
-    );
-    const call = fetchMock.mock.calls.find(([url]) => url === SYNC_CAST);
-    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
-  });
-
-  it("says it never overwrites", async () => {
-    render(
-      <MemoryRouter>
-        <Admin />
-      </MemoryRouter>,
-    );
-    expect(
-      await screen.findByText(/Fill empty cast and character fields from each other/),
-    ).toBeInTheDocument();
-    // Let the mount-time loads settle inside the test.
+    expect(names("Calculate")).toEqual([
+      "Calculate All", "Data Completeness", "Music To Track",
+    ]);
+    expect(names("Runs")).toEqual([
+      "Remove Uncast Characters",
+      "Seasonal Rows No Anime Holds",
+      "Check & Download Covers",
+      "Single-Entry Groups",
+      "Media Entries Without a Known Total",
+      "Game Price Checks",
+      "Find Duplicates",
+      "Clean Orphans",
+    ]);
+    expect(names("Checks")).toContain("Order Steps Beyond Their Total");
+    for (const gone of [/Sync Cast/, /CN Display Names/, /With Remarks/]) {
+      expect(screen.queryByRole("button", { name: gone })).toBeNull();
+    }
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  });
-});
-
-describe("Control Center CN Display Names", () => {
-  it("posts to the display-name step and toasts its message", async () => {
-    render(
-      <MemoryRouter>
-        <Admin />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /CN Display Names/ }));
-
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "success",
-        "Display name set to CN on 4 character(s) and 1 identity(ies).",
-      ),
-    );
-    const call = fetchMock.mock.calls.find(([url]) => url === SYNC_DISPLAY_NAMES);
-    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
   });
 });
 
@@ -324,7 +276,7 @@ describe("Control Center Free Games With a List Price", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Free Games With a List Price/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Game Price Checks/ }));
     const keep = await screen.findByRole("checkbox", { name: "Teamfight Tactics" });
     expect(screen.getByRole("checkbox", { name: "Honkai: Star Rail" })).toBeChecked();
     expect(screen.queryByText("Hidden Free H")).not.toBeInTheDocument();
@@ -352,16 +304,24 @@ describe("Control Center Bought Copies Without a List Price", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Bought Copies Without a List Price/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Game Price Checks/ }));
     const link = await screen.findByRole("link", { name: "Mario Kart 8" });
     expect(link).toHaveAttribute("href", "/game/21/mario-kart-8");
     expect(screen.getByText(/Nintendo eShop/)).toBeInTheDocument();
     expect(screen.getByText(/USD 59\.99/)).toBeInTheDocument();
     expect(screen.queryByText("Hidden Bought H")).not.toBeInTheDocument();
-    // List only: nothing in the modal writes.
-    expect(screen.queryByRole("button", { name: /Selected/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when there is no installation owner", async () => {
+    answering(FREE_SCAN, { status: "success", count: 0, entries: [], owner_found: false });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Game Price Checks/ }));
+
+    expect(
+      await screen.findByText("No installation owner, so there are no copies to check."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Selected/ })).toBeNull();
   });
 });
 
@@ -610,6 +570,32 @@ describe("Control Center Book Totals and Unit Rows", () => {
     expect(screen.queryByText(/chapters in arcs/)).toBeNull();
   });
 
+  it("names unit rows of a kind the book type does not take", async () => {
+    answering(ROUTE, {
+      count: 1,
+      books: [
+        {
+          system_id: "b2",
+          public_id: 9,
+          name: "Light Novel",
+          arc_rows: 1,
+          arc_total: null,
+          arcs_over: false,
+          ch_sum: 10,
+          ch_total: null,
+          chapters_over: false,
+          book_type: "輕小說",
+          wrong_kinds: ["arc"],
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
+
+    expect(await screen.findByText("arc rows on a 輕小說")).toBeInTheDocument();
+  });
+
   it("says so when every book's rows fit its totals", async () => {
     answering(ROUTE, { count: 0, books: [] });
     renderPage();
@@ -617,7 +603,9 @@ describe("Control Center Book Totals and Unit Rows", () => {
     fireEvent.click(screen.getByRole("button", { name: /Book Totals and Unit Rows/ }));
 
     expect(
-      await screen.findByText("No book has more arc rows or chapters than its totals."),
+      await screen.findByText(
+        "No book has more arc rows or chapters than its totals, or unit rows its type does not take.",
+      ),
     ).toBeInTheDocument();
   });
 });
@@ -733,17 +721,15 @@ describe("Control Center page frame", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   });
 
-  it("links on top to Data History, Review Queue and Clean Orphans only", async () => {
-    // The nav leaves Review Queue and Clean Orphans to this page; the Entry
-    // and Note pages have nav groups of their own, and Needs Work and Inbox
-    // stay in the nav.
+  it("links on top to Data History only", async () => {
+    // Review Queue is gone and Clean Orphans is a Calculate & Fix run; the
+    // Entry and Note pages have nav groups of their own, and Needs Work and
+    // Inbox stay in the nav.
     renderPage();
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    for (const kept of ["/data-history", "/review-queue", "/clean-orphans"]) {
-      expect(links).toContain(kept);
-    }
+    expect(links).toContain("/data-history");
     for (const gone of [
-      "/options", "/aliases", "/add", "/modify", "/delete", "/needs-work", "/request-inbox",
+      "/review-queue", "/clean-orphans", "/options", "/aliases", "/add", "/modify", "/delete", "/needs-work", "/request-inbox",
     ]) {
       expect(links).not.toContain(gone);
     }
@@ -907,5 +893,92 @@ describe("Control Center Seasonal Rows No Anime Holds", () => {
     expect(JSON.parse(call[1].body)).toEqual({
       rows: [{ user_id: "u1", seasonal: "SPR 2020" }],
     });
+  });
+});
+
+describe("Control Center Single-Entry Groups", () => {
+  const ROUTE = "/api/data-control/check/alone-groups";
+
+  it("opens a pop-up whose collection tab names the lone franchise", async () => {
+    answering(ROUTE, {
+      franchise: [],
+      series: [],
+      collection: [
+        {
+          system_id: "c1",
+          public_id: 4,
+          display_name: "Umbrella",
+          franchise: { system_id: "f1", public_id: 7, display_name: "Lone Member" },
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Single-Entry Groups/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /Collection/ }));
+
+    expect(screen.getByRole("link", { name: "Lone Member" })).toHaveAttribute(
+      "href",
+      "/franchise/7/lone-member",
+    );
+    expect(screen.getByRole("button", { name: "Reviewed – keep" })).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Order Steps Beyond Their Total", () => {
+  it("lists each step with its range and total, linked to its order", async () => {
+    answering("/api/data-control/check/order-steps-beyond-total", {
+      count: 1,
+      steps: [
+        {
+          step_id: "s1", order_public_id: 3, order_name: "Watch Order",
+          system_id: "a1", public_id: 5, media_type: "anime", name: "Short",
+          ep_start: 1, ep_end: 13, total: 12, unit: "episode",
+        },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Order Steps Beyond Their Total/ }));
+
+    expect(await screen.findByRole("link", { name: "Watch Order · Short" })).toHaveAttribute(
+      "href",
+      "/order/3/watch-order",
+    );
+    expect(screen.getByText(/episode 1–13 \/ total 12/)).toBeInTheDocument();
+  });
+});
+
+describe("Control Center Media Entries Without a Known Total", () => {
+  it("groups the media entries Finished and Not finished", async () => {
+    answering("/api/data-control/check/without-known-total", {
+      count: 2,
+      finished: [
+        { system_id: "m1", public_id: 1, media_type: "manga", name: "Ended", release_status: "完結" },
+      ],
+      not_finished: [
+        { system_id: "a1", public_id: 2, media_type: "anime", name: "Airing", release_status: null },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Media Entries Without a Known Total/ }));
+
+    expect(await screen.findByText("Finished (1)")).toBeInTheDocument();
+    expect(screen.getByText("Not finished (1)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ended" })).toHaveAttribute(
+      "href",
+      "/modify?id=m1&type=manga",
+    );
+  });
+});
+
+describe("Control Center Clean Orphans", () => {
+  it("opens as a pop-up from the runs group", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Clean Orphans/ }));
+
+    expect(await screen.findByRole("heading", { name: "Clean Orphans" })).toBeInTheDocument();
   });
 });

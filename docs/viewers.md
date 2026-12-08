@@ -1,6 +1,6 @@
 # What each viewer sees
 
-Last verified: 2026-11-30
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -64,8 +64,7 @@ catalogue version, without personal data.
     reference;
   - **announcements**;
   - **the Note pages** — System Options, Alias Conversion, External APIs;
-  - **every pipeline page** — `/system`, `/data-history`, `/review-queue`,
-    `/clean-orphans`, `/business-logic`;
+  - **every pipeline page** — `/system`, `/data-history`, `/business-logic`;
   - **`/images`**;
   - **`/resources`** — the site-wide Resources page is admin's and super's
     alone.
@@ -263,7 +262,7 @@ Every page listed below is settled in its general version.
 | **Extras** | Quotes, Memes ┃ Relations, Orders | — | Relations, Orders; quotes and memes by switch | quotes and memes by switch | — | — |
 | Entry | catalogue editing, Picker Defaults, Images | Images | ✓ | — | — | — |
 | Note | Resources, System Options, Alias Conversion, External APIs, Content Labels, Business Logic | ✓ | ✓ | — | — | — |
-| **System** | Control Center, Data History, Review Queue, Clean Orphans, Inbox | ✓ | ✓ | — | — | — |
+| **System** | Control Center, Data History, Inbox | ✓ | ✓ | — | — | — |
 | Admin | Users, Roles, Access Modes | ✓ | — | — | — | — |
 
 - **Track** holds the account's own progress — Plan and Completions.

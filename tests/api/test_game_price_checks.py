@@ -8,9 +8,12 @@ ticked ones. check/bought-copies-without-list-price lists every copy the
 caller Bought whose game has no list price anywhere - NULL or zero in all
 three, the rule the game spend page's `listPrice` applies.
 
-Both read the CALLER's copies only: a copy is a purchase record and belongs
-to its owner. Every scoping test seeds a second account's copy, which is what
-gives the filter something to refuse.
+Both read the INSTALLATION OWNER's copies, whoever presses the button: the
+catalogue's prices are checked against the one collection the installation
+keeps. Every scoping test seeds a second account's copy, which is what gives
+the filter something to refuse. With no installation owner nothing is listed,
+and the answer says so. An h-game row is left out for a session that cannot
+see H-Game.
 
 Copies are seeded as rows rather than through the entry form: the form writes
 a copy only for an account holding `self.list`, which is a question for
@@ -257,3 +260,73 @@ def test_bought_scan_ignores_another_accounts_copy(
     body = owner_client.get(BOUGHT_SCAN).json()
 
     assert _ids(body["copies"]) == {mine["system_id"]}
+
+
+# ---------------------------------------------------------------------------
+# Whose copies, and who may see an h-game
+# ---------------------------------------------------------------------------
+
+
+def test_the_checks_read_the_installation_owners_copies_whoever_asks(
+    owner_client, admin_client, db_session, owner_user, other_user
+):
+    """The admin holds no copies; owner_user is the installation owner by the
+    fallback. The guest's copy beside it is what the filter refuses."""
+    mine = _game(owner_client, "Owner Free")
+    _copy(db_session, owner_user, mine, "Free")
+    theirs = _game(owner_client, "Guest Free")
+    _copy(db_session, other_user, theirs, "Free")
+    bought = _game(owner_client, "Owner Bought")
+    _copy(db_session, owner_user, bought, "Bought")
+
+    free = admin_client.get(FREE_SCAN).json()
+    assert _ids(free["entries"]) == {mine["system_id"]}
+    assert free["owner_found"] is True
+    assert _ids(admin_client.get(BOUGHT_SCAN).json()["copies"]) == {bought["system_id"]}
+
+    r = admin_client.post(FREE_ZERO, json={"system_ids": [mine["system_id"]]})
+    assert r.json()["updated_count"] == 1
+
+
+def test_with_no_installation_owner_nothing_is_listed(
+    admin_client, db_session, other_user
+):
+    """A guest is never the installation owner, so only the admin and the
+    guest exist and nobody is. The guest's Free and Bought copies are there to
+    be listed, so an empty answer is the rule and not an empty table."""
+    game = models.Game(system_id=uuid.uuid4(), game_name_en="Nobody's", price_original_us=5)
+    db_session.add(game)
+    db_session.flush()
+    entry = {"system_id": str(game.system_id)}
+    _copy(db_session, other_user, entry, "Free")
+    _copy(db_session, other_user, entry, "Bought", "Other")
+
+    free = admin_client.get(FREE_SCAN).json()
+    assert free["entries"] == [] and free["owner_found"] is False
+    bought = admin_client.get(BOUGHT_SCAN).json()
+    assert bought["copies"] == [] and bought["owner_found"] is False
+
+
+def test_h_game_rows_are_left_out_for_a_mode_that_cannot_see_h_game(
+    owner_client, mode_client, db_session, owner_user
+):
+    """Borderline cannot see H-Game; the h-game carries its required label
+    (its create stamped it). The game beside it, and unrestricted seeing the
+    h-game, are the mirrors."""
+    game = _game(owner_client, "Visible Free")
+    _copy(db_session, owner_user, game, "Free")
+    h_game = _h_game(owner_client, "Hidden Free")
+    _copy(db_session, owner_user, h_game, "Free")
+    _copy(db_session, owner_user, h_game, "Bought", "Other")
+
+    borderline = mode_client("borderline")
+    assert _ids(borderline.get(FREE_SCAN).json()["entries"]) == {game["system_id"]}
+    assert borderline.get(BOUGHT_SCAN).json()["copies"] == []
+    r = borderline.post(FREE_ZERO, json={"system_ids": [h_game["system_id"]]})
+    assert r.json()["updated_count"] == 0
+
+    unrestricted = mode_client("unrestricted")
+    assert _ids(unrestricted.get(FREE_SCAN).json()["entries"]) == {
+        game["system_id"], h_game["system_id"],
+    }
+    assert _ids(unrestricted.get(BOUGHT_SCAN).json()["copies"]) == {h_game["system_id"]}
