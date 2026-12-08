@@ -534,8 +534,8 @@ None of them writes a log row; the reviewed action writes the one column.
 
 | Column | Values used |
 |---|---|
-| `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate` |
-| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers` |
+| `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate`, `Account` |
+| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers`, `Create Account`, `Edit Account`, `Delete Account`, `Approve Registration`, `Decline Registration` |
 | `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
@@ -564,6 +564,7 @@ Who logs:
 | Backup | one row |
 | Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
 | Cover maintenance (section 7) | one row each |
+| An account change on `/users` or Pending Registrations (`app/routers/users.py`) | one `Account` row per change - create, edit (a `PATCH` that changes something, or new access modes), delete, approve, decline - `Manual`, `Success`, written after the change commits; `details_json` holds `account` (its username), `by` (the admin's) and, on an edit, `changed` (which settings, never a value). A refused change logs nothing |
 | checks | nothing |
 
 ---

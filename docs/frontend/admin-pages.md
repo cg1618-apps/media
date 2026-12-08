@@ -2442,7 +2442,12 @@ prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
     when something in it changed, and a save that changed nothing sends
     nothing. **Cancel** or Escape closes the dialog without saving.
   - **Delete** on any account but an `admin` or `shared` one — the server
-    answers 409 to deleting either.
+    answers 409 to deleting either — behind a `ConfirmModal` naming what goes
+    with the account (list rows, ratings, plans, seasonal ratings, followed
+    orders, game copies and choices, personal notes and marks, favourites)
+    and what stays, unattributed (its requests, uploaded images, and the
+    catalogue notes, quotes and memes it wrote). Nothing is sent until the
+    confirm; then `DELETE /api/users/{id}`.
   - **Disable** on an active account other than your own, behind a
     `ConfirmModal` saying it signs the account out everywhere and nothing in
     it is lost; **Enable** on a disabled one, straight away. Both are

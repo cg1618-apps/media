@@ -21,6 +21,9 @@
 // so and its edit dialog offers no mode controls. Every other account,
 // shared ones included, has a ceiling and default the dialog edits.
 //
+// Delete asks first, and its confirm names what goes with the account and
+// what stays, as the server's delete route does (routers/users.py).
+//
 // The feature switches (quotes and memes, favourites, music status, mod
 // status) are per account, and only a `user` or `super` account holds them:
 // the server answers 409 to switching one on anywhere else, so an admin or
@@ -97,6 +100,7 @@ export default function Users() {
   const { showToast } = useToast();
   const { username: myUsername } = useAuth();
   const [disabling, setDisabling] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
   // {user, link, expires_at} for the reset link just minted - held only
   // while its modal is open, since the server never shows it again.
@@ -223,12 +227,16 @@ export default function Users() {
   }
 
   async function remove(user) {
+    setBusy(true);
     try {
       await fetchJson(endpoints.users.remove(user.id), { method: "DELETE" });
       showToast("success", `Deleted ${user.username}.`);
+      setDeleting(null);
       await load();
     } catch (err) {
       showToast("error", err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -363,7 +371,8 @@ export default function Users() {
                 )}
                 {!isShared && !isAdminAccount && (
                   <button
-                    onClick={() => remove(user)}
+                    onClick={() => setDeleting(user)}
+                    disabled={busy}
                     className="text-danger text-xs"
                   >
                     Delete
@@ -406,6 +415,23 @@ export default function Users() {
           This signs {disabling.username} out everywhere, on every device, and
           the account cannot sign in until you enable it again. Nothing in it
           is lost.
+        </ConfirmModal>
+      )}
+
+      {deleting && (
+        <ConfirmModal
+          title={`Delete ${deleting.username}?`}
+          confirmLabel="Delete"
+          danger
+          busy={busy}
+          onConfirm={() => remove(deleting)}
+          onCancel={() => setDeleting(null)}
+        >
+          This deletes {deleting.username} and what is its own: list rows,
+          ratings, plans, seasonal ratings, followed orders, game copies and
+          choices, personal notes and marks, and favourites. Its requests,
+          uploaded images, and the catalogue notes, quotes and memes it wrote
+          stay, unattributed. It is signed out everywhere at once.
         </ConfirmModal>
       )}
 

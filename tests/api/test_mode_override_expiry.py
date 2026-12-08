@@ -208,11 +208,11 @@ def test_another_accounts_override_is_ignored(signed_in, mode):
     assert _active(c)["key"] == MODE_BORDERLINE
 
 
-def test_an_override_above_a_lowered_ceiling_resolves_to_nothing(
+def test_an_override_above_a_lowered_ceiling_falls_back_to_the_default(
     signed_in, mode, db_session, owner_user
 ):
-    """Lowering the ceiling stays fail-closed: the EMPTY set, not the default
-    and not the new ceiling."""
+    """Lowering the ceiling under the switched-to mode drops the switch: the
+    session is in the account's default, never above the new ceiling."""
     from app.services.rbac import cache
 
     c = signed_in()
@@ -223,7 +223,8 @@ def test_an_override_above_a_lowered_ceiling_resolves_to_nothing(
     cache.bump()
 
     active = _active(c)
-    assert (active["id"], active["key"]) == (None, None)
+    assert active["key"] == owner_user.mode_default
+    assert active["id"] == str(mode(owner_user.mode_default).system_id)
 
 
 # ---------------------------------------------------------------------------

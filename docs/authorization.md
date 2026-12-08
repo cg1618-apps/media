@@ -824,8 +824,9 @@ see [What a guest sees](#what-a-guest-sees).
 - **Which mode**: the `access_mode` cookie's mode if that cookie holds a live
   override minted for this account, otherwise the mode keyed by the account's
   `mode_default`, read from the database. The login token's `mode` claim is not read. An
-  override that is expired, badly signed or minted for another account counts
-  as no override. See [Switching mid-session](#switching-mid-session-post-apiauthaccess-mode).
+  override that is expired, badly signed, minted for another account, or names
+  a mode above the account's ceiling counts as no override
+  (`resolver.mode_override`), and `/api/auth/me` clears its cookie. See [Switching mid-session](#switching-mid-session-post-apiauthaccess-mode).
 
 **Mode resolution, fail-closed** (`app/services/rbac/modes.py::resolve_mode`):
 
@@ -839,18 +840,20 @@ no token    ->  the `safe` mode by key, or EMPTY SET if it is missing
 An override **names a choice, not a grant**: whether the account may still use
 that mode is re-resolved from the database on every request, exactly as the
 role already is, so lowering a ceiling or ticking a denial takes effect on the
-viewer's next request even with a live cookie. It carries the mode's **uuid**
+viewer's next request even with a live cookie. A ceiling lowered under a
+switched-to mode drops the switch: the session falls back to the account's
+default, which `set_mode_ceiling` never lets sit above the new ceiling, and
+`/api/auth/me` clears the `access_mode` cookie so raising the ceiling again
+does not bring the switch back. It carries the mode's **uuid**
 rather than its key, so renaming a mode does not invalidate live sessions.
 
-Three fallbacks that all go to the **empty set**, and each for a reason worth
-keeping:
+Fallbacks that go to the **empty set**, each for a reason worth keeping:
 
-- A mode above the ceiling does **not** fall back to the account's default or
-  to the new ceiling: an override naming it resolves to nothing until it
-  expires or is switched away from. A session sitting in a mode the account
-  can no longer use has no claim to anything, and the empty set is the one
-  answer that cannot widen it. A key outside `MODE_ORDER` has no rank and is
-  never within a ceiling, so it resolves the same way.
+- `resolve_mode` asked for a mode above the ceiling answers the empty set. The
+  resolver never asks it for one - an override above the ceiling is dropped
+  first, as above - so this is the floor under that check, not the path a
+  session takes. A key outside `MODE_ORDER` has no rank and is never within a
+  ceiling, so it resolves the same way.
 - A signed-in account with no override and no mode (ceiling and default NULL)
   does **not** inherit the guest default. That mode is the anonymous policy, not this
   account's. The admin account is always this case.
@@ -1410,8 +1413,8 @@ is a **422**, checked before anything is deleted - see
   purpose: gating it while `Replace All` in the same router stays ungated
   would enforce the object axis incoherently inside one subsystem, and what
   the object axis means for a pipeline is the parked policy question (a
-  `manage.pipelines` holder can already rewrite labels and role assignments
-  through Pull All).
+  `manage.pipelines` holder already rewrites every catalogue row through
+  Pull All; without `admin.authz` it skips the account and label tabs).
 - `note.py`'s owner guard waves through an `owner_id` naming neither a
   `media` row nor a hidden collection, franchise or series, because a visible
   group is a legitimate owner. A *nonexistent* id therefore reaches the

@@ -200,22 +200,44 @@ def test_switching_at_or_below_the_ceiling_works(db_session, member, signed_in):
     assert back.json()["mode"]["key"] == MODE_NORMAL
 
 
-def test_a_live_override_above_a_lowered_ceiling_resolves_nothing(
+def test_a_live_override_above_a_lowered_ceiling_falls_back_to_the_default(
     db_session, member, signed_in
 ):
     set_mode_ceiling(db_session, member, MODE_BORDERLINE, MODE_NORMAL)
     db_session.flush()
     c = signed_in(member, override_mode=_mode(db_session, MODE_BORDERLINE))
-    assert c.get("/api/auth/me").json()["mode"]["key"] == MODE_BORDERLINE
+    me = c.get("/api/auth/me")
+    assert me.json()["mode"]["key"] == MODE_BORDERLINE
+    # The mirror: a switch within the ceiling is honoured and kept.
+    assert MODE_OVERRIDE_COOKIE not in me.headers.get("set-cookie", "")
 
     set_mode_ceiling(db_session, member, MODE_NORMAL, MODE_NORMAL)
     db_session.flush()
 
-    me = c.get("/api/auth/me").json()
-    assert me["mode"]["key"] is None
+    me = c.get("/api/auth/me")
+    assert me.json()["mode"]["key"] == MODE_NORMAL
+    assert me.json()["mode"]["expires_at"] is None
+    # The switch is dropped for good: /me clears its cookie.
+    assert f'{MODE_OVERRIDE_COOKIE}=""' in me.headers.get("set-cookie", "")
+    # resolve_mode itself still refuses the mode a claim names above it.
     assert resolve_mode(
         db_session, member, _mode(db_session, MODE_BORDERLINE).system_id
     ) == EMPTY_MODE
+
+
+def test_the_fallback_is_the_default_clamped_to_the_new_ceiling(
+    db_session, member, signed_in
+):
+    """Ceiling and default both move down: the session lands in the new
+    default, never above the new ceiling."""
+    set_mode_ceiling(db_session, member, MODE_BORDERLINE, MODE_NORMAL)
+    db_session.flush()
+    c = signed_in(member, override_mode=_mode(db_session, MODE_BORDERLINE))
+
+    set_mode_ceiling(db_session, member, MODE_SAFE, MODE_SAFE)
+    db_session.flush()
+
+    assert c.get("/api/auth/me").json()["mode"]["key"] == MODE_SAFE
 
 
 def test_me_lists_exactly_the_modes_up_to_the_ceiling(db_session, member, signed_in):

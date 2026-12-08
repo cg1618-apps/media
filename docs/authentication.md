@@ -1,6 +1,6 @@
 # Authentication
 
-Last verified: 2026-11-24
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -27,7 +27,7 @@ Authentication answers one question: *who is making this request?* The app has a
 | Route guard | `frontend/src/components/layout/ProtectedRoute.jsx` |
 | Login page | `frontend/src/pages/public/Login.jsx` |
 | HTTP wrapper | `frontend/src/api/client.js` |
-| Tests | `tests/api/test_auth.py`, `tests/api/test_account_lifecycle.py`, `tests/api/test_reset_links.py`, `tests/api/test_invites_and_registration.py`, `tests/api/test_account_password.py`, `tests/api/test_users_lifecycle.py`, `tests/unit/test_security.py`, `tests/unit/test_account_policy.py`, `tests/unit/test_rate_limit.py` |
+| Tests | `tests/api/test_auth.py`, `tests/api/test_account_lifecycle.py`, `tests/api/test_reset_links.py`, `tests/api/test_invites_and_registration.py`, `tests/api/test_account_password.py`, `tests/api/test_users_lifecycle.py`, `tests/api/test_account_changes.py`, `tests/unit/test_security.py`, `tests/unit/test_account_policy.py`, `tests/unit/test_rate_limit.py` |
 
 ## Login flow
 
@@ -36,9 +36,10 @@ Authentication answers one question: *who is making this request?* The app has a
 1. Lowercase the submitted username. Every name the checks below admit is lowercase, and the lookup compares `lower(users.username)`, which is what `uq_users_username_lower` indexes - so `KaNa` signs in as `kana`.
 2. Ask the [rate limiter](#rate-limiting). A username or address over its limit is **429** whatever the password, with `Retry-After` in seconds.
 3. If no row, or `verify_password` fails, answer **401** `Incorrect username or password` with a `WWW-Authenticate: Bearer` header, and count one failure against the username and the address. The two failures are deliberately indistinguishable, and a wrong password gets this answer **whatever the account's status**.
-4. Only after a **correct** password does the status speak: `pending` is **403** `Your account is waiting for the admin's approval.`, `disabled` is **403** `This account is disabled.` No cookie is set in either case. So an account's status reaches nobody who does not know its password.
-5. Clear the username's failure count, mint a JWT (see below) and set it as the `access_token` cookie with the value `Bearer <token>`.
-6. Return `{"message": "Successfully logged in", "role": "<role name>"}`.
+4. A **correct** password clears the username's failure count, whatever the account's status. The address's count is not cleared.
+5. Only after a correct password does the status speak: `pending` is **403** `Your account is waiting for the admin's approval.`, `disabled` is **403** `This account is disabled.` No cookie is set in either case. So an account's status reaches nobody who does not know its password.
+6. Mint a JWT (see below), set it as the `access_token` cookie with the value `Bearer <token>`, and clear the `access_mode` cookie, so the session starts in the account's default mode.
+7. Return `{"message": "Successfully logged in", "role": "<role name>"}`.
 
 `POST /api/auth/logout` deletes the cookie (same path/flags) and returns `{"message": "Successfully logged out"}`. It does not need a valid session to succeed. It ends only this browser's session; see [Sessions and their revocation](#sessions-and-their-revocation) for what ends all of them.
 
@@ -124,10 +125,12 @@ at `/users`.
 | --- | --- |
 | Algorithm | `HS256` (`settings.algorithm`) |
 | Secret | `JWT_SECRET_KEY` (`settings.jwt_secret_key`) |
-| Claims | `sub` = username, `role` = role name, `mode` = the default mode at login, `sv` = `users.session_version` at login, `exp` = now + expiry |
+| Claims | `sub` = the account's id (`users.id`), `role` = role name, `mode` = the default mode at login, `sv` = `users.session_version` at login, `exp` = now + expiry |
 | Expiry | `ACCESS_TOKEN_EXPIRE_MINUTES` = 43200 (**30 days**, flat), also used as the cookie `max_age`. A machine's `.env` overrides the default, so the effective value is per-machine. There is no refresh. The one reissue, after the admin sets its own password on `/users` (see [Sessions and their revocation](#sessions-and-their-revocation)), keeps the original deadline, so a session never outlives the month it was first minted for |
 
 `sv` is the one claim besides `sub` that the server reads - see [Sessions and their revocation](#sessions-and-their-revocation).
+
+`sub` names the account by id, not by name, so renaming an account keeps its sessions. `resolver.account_for_subject` looks the account up by id; a `sub` that is not a uuid is a token minted while `sub` carried the username, and is matched by name until it expires. A uuid is never a username (36 characters, past the 32 a name may have), so the two cannot be confused. The `access_mode` cookie's token names the account the same way.
 
 The `role` claim is **vestigial**. Nothing reads it for authorization: the server resolves the user's role and permissions from the database on every request (`resolver.py`), so a token minted before a role change carries a stale claim that is simply ignored. It is still minted because the login response and the old `User.role` shape returned it, and `User.role` is now a read-only `column_property` over `role.name` (`app/models/__init__.py`).
 
@@ -179,7 +182,7 @@ Every write route names the capability it needs — `require_manage_catalog`, `r
 
 - Failure is always **401** with `Could not validate credentials or insufficient permissions` and `WWW-Authenticate: Bearer`. A gate never answers 403: the SPA has one error shape to handle, and a non-admin caller learns nothing about *why* it was refused. (The login route's 403 for a pending or disabled account is not a gate - it answers someone who has just proved they know the password.)
 - Because the user row is consulted on each request, a validly signed token for a deleted, disabled or revoked account, or for one whose role has since lost a permission, is rejected immediately. There is no token blacklist or refresh flow to maintain.
-- The return value is the decoded JWT payload (or `{sub, role}` built from the viewer). Only `users.py` reads it, for the "cannot delete yourself" guard.
+- The return value is the resolved `Viewer`. `users.py` compares its `user_id` with the account being changed, for the "cannot delete yourself" and "cannot disable yourself" guards.
 
 `require_permission(<perm>)` in `resolver.py` is the generalised form for gating a route on any single permission; it answers 401 in the same shape.
 
@@ -200,7 +203,8 @@ Incrementing `session_version` ends every session the account holds, at once, wi
 | Enabling a disabled account | no - its sessions ended when it was disabled, and enabling does not revive them |
 | Changing your own password (`PUT /api/account/password`) | no - the person changing it is the one holding the session |
 | Logging out | no - it clears one browser's cookie |
-| Renaming the account | not through the counter, but every token names the old username in `sub` and so resolves to nobody |
+| Renaming the account | no - a token names the account by id, so every session carries on under the new name, the admin's own included |
+| Deleting the account | not through the counter: the account is gone, so every token naming it resolves to the guest |
 
 After the commit, each of these routes calls `rbac.cache.bump()`, because the cover route caches a resolved viewer per cookie (`cover_viewer.py`).
 
@@ -245,7 +249,9 @@ An invite lets one person register one account. Only the admin issues one, from 
 | Register | `POST /api/auth/register` `{code, username, password}` | **201** `{username}`. Spends the invite and creates the account **`pending`**, on the `user` role and with no mode (ceiling and default null), in one transaction, and records the account on the invite (`created_user_id`). No cookie is set |
 | List | `GET /api/users/?status=pending` (`admin.authz`) | the accounts waiting |
 | Approve | `POST /api/users/{id}/approve` `{role_id?, ceiling_mode, default_mode}` (`admin.authz`) | Makes the account `active`, on `user` or `super` (default `user`), at the chosen ceiling and default (default `normal` / `normal`), with the role's request limit, in one transaction |
-| Decline | `POST /api/users/{id}/reject` (`admin.authz`) | **204**. Deletes the account and logs its username. The invite keeps `spent_at`, so the link stays used |
+| Decline | `POST /api/users/{id}/reject` (`admin.authz`) | **204**. Deletes the account. The invite keeps `spent_at`, so the link stays used |
+
+Approve and decline each write a Data Control Log row, `Account` / `Approve Registration` or `Decline Registration` ([data-actions.md](data-actions.md)).
 
 **Codes** are the reset links' ([Reset links](#reset-links)): the same table, the same hashing, and the same single **404** for every unusable code. A reset code is refused on `/register` and an invite on `/reset`, because each is checked against its purpose.
 
@@ -257,17 +263,18 @@ An invite lets one person register one account. Only the admin issues one, from 
 
 ## Changing your own password
 
-`PUT /api/account/password` `{current_password, new_password}` on `app/routers/account.py`, gated on **`self.password`** ([authorization.md](authorization.md)). A wrong current password is **400** `Your current password is not right.`, not 401, which the SPA reads as a lost session. The new password passes `validate_new_password` (422 otherwise). It returns `{"message": "Password changed."}` and does **not** touch `session_version`.
+`PUT /api/account/password` `{current_password, new_password}` on `app/routers/account.py`, gated on **`self.password`** ([authorization.md](authorization.md)). A wrong current password is **400** `Your current password is not right.`, not 401, which the SPA reads as a lost session, and counts one failure against the username, as a failed sign-in does: the two share the username's [limit](#rate-limiting). Once the username is locked, the change answers **429** before checking anything, as the login does. The new password passes `validate_new_password` (422 otherwise). It returns `{"message": "Password changed."}` and does **not** touch `session_version`.
 
 The admin does not hold `self.password` - its role has every `self.*` key locked off - so the admin sets its own password on `/users`.
 
 ## Rate limiting
 
-`app/services/rate_limit.py` is an in-process fixed-window counter keyed by string: `check(key, limit)` returns the seconds until the key's window ends once it has reached `limit`, `hit(key, window)` counts one, and `reset(key)` forgets a key. A refusal is **429** `Too many attempts. Try again in N minutes.` with a `Retry-After` header in seconds. The limits are the owner's, and live as constants at the top of `app/routers/auth.py`:
+`app/services/rate_limit.py` is an in-process fixed-window counter keyed by string: `check(key, limit)` returns the seconds until the key's window ends once it has reached `limit`, `hit(key, window)` counts one, and `reset(key)` forgets a key. A refusal is **429** `Too many attempts. Try again in N minutes.` with a `Retry-After` header in seconds. The limits are the owner's, and live as constants at the top of `app/routers/auth.py`, beside `login_user_key`, `count_failed_password` and `check_username_limit`, which `app/routers/account.py` shares:
 
 | Route | Key | Limit per 15 minutes |
 | --- | --- | --- |
-| `POST /api/auth/login` | the lowercased username | 5 **failed** attempts. A correct password clears the count |
+| `POST /api/auth/login` | the lowercased username | 5 **failed** attempts. A correct password clears the count, whatever the account's status |
+| `PUT /api/account/password` | the same username key as the login | a wrong current password counts as one failed sign-in, toward the same 5 |
 | `POST /api/auth/login` | the address | 20 failed attempts, over any usernames |
 | `GET` and `POST /api/auth/reset` | the address | 10 requests, counted whether or not they succeed - the GET alone answers "is this code real" |
 | `GET` and `POST /api/auth/register` | the address | 10 requests, counted the same way, separately from reset |
@@ -309,7 +316,7 @@ A failed or non-OK `/me` request resets to the anonymous snapshot rather than er
 
 ### `ProtectedRoute` and where a login lands
 
-`<Route element={<ProtectedRoute permission="..." />}>` wraps every admin page in `App.jsx`. It takes a `permission` prop (or `anyPermission`, `feature`, `requireAuth` or `gatedType`; with none of them the route is open), shows a spinner while `loading`, then either renders the `<Outlet />` or redirects to a plain `/login` with `replace`. The page the visitor wanted is not carried along.
+`<Route element={<ProtectedRoute permission="..." />}>` wraps every admin page in `App.jsx`. It takes a `permission` prop (or `anyPermission`, `feature`, `requireAuth` or `gatedType`; with none of them the route is open), shows a spinner while `loading`, then either renders the `<Outlet />` or redirects with `replace`: a **signed-in** viewer to the home page, `/`, as for an unknown path, and a **signed-out** visitor to a plain `/login`, since signing in may bring what the page needs. The page the visitor wanted is not carried along. `/system` and `/data-history` follow the same rule through their `manage.pipelines` guard.
 
 `Login.jsx` posts the form, then **always loads the dashboard, `/`**, as a full page load. It reads no `?next=`: the page a visitor was on belonged to whoever was signed in before, and the account signing in now may not be able to open it - sign out of one account on `/statistics`, sign in as `admin`, and a return to `/statistics` would bounce straight back to the login form. Landing on `/` also leaves no query-string redirect to abuse. An access-mode switch is not a login and does not land on `/`: it reloads the page the viewer is on.
 
