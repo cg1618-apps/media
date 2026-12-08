@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -167,7 +167,7 @@ Route `/plan` in `frontend/src/App.jsx`; nav entry under the "Track" section in 
 | To redo | `PlanToRewatch.jsx` | `planRows` where `kind === "rewatch"`, tabs from `REWATCH_TABS` |
 | Plan to do for future releases | `PlanToWatchFuture.jsx` | unreleased entries, not `plan_next`; cards are `FutureReleaseCard` |
 
-`usePlanData.js` fetches every media list plus `GET /api/plan-next/` through `usePlanNextRows` (own React Query key `["plan-next"]`, kept separate from `["media-list", *]` so the list-cache writers never touch it) and attaches `bucket` and, for group rows, a cover to each plan row via `withBucket`. Cards render through `PlanNextCard.jsx`. The page's table of contents is described in [pages.md](../frontend/pages.md).
+`usePlanData.js` fetches every media list plus `GET /api/plan-next/` through `usePlanNextRows` (own React Query key `["plan-next"]`, kept separate from `["media-list", *]` so the list-cache writers never touch it) and attaches `bucket` and, for group rows, a cover to each plan row via `withBucket`. A franchise row's cover is borrowed from its media entries of every type the viewer may see, in type order (`groupEntriesByFranchise`, the gated types only when the session can see them). Cards render through `PlanNextCard.jsx`. The page's table of contents is described in [pages.md](../frontend/pages.md).
 
 Within a tab, rows are grouped by bucket (`groupByBucket` in `frontend/src/utils/planNext.js`: every vocabulary bucket always renders, even empty, plus a trailing ungrouped pile) and sorted by `EXPECTATION_WEIGHT = { Highest: 0, High: 1, Medium: 2, Low: 3 }` (unknown → 99) using the `expectation` the API resolved.
 

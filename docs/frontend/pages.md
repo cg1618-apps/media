@@ -912,12 +912,13 @@ toggles.
 
 ### CollectionLibrary — `/library/collection`
 
-File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`:
-`/api/collection/`, `/api/franchise/` and eight entry lists
-(`/api/anime/`, `/api/anime-movie/`, `/api/movies/`, `/api/tv-shows/`,
-`/api/cartoon/`, `/api/manga/`, `/api/book/`, `/api/comic/`), each
-`?limit=2000`, purely to resolve a cover per collection. **Games are not among
-them**, so a game can never supply a collection cover. Search over the five
+File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`,
+once `/api/auth/me` has answered: `/api/collection/`, `/api/franchise/` and
+the entry list of every type the viewer may see (`visibleEntrySources` in
+`lib/entrySources.js`, in type order, the gated three only for a session that
+can see them), each `?limit=2000`, purely to resolve a cover per collection:
+from a member franchise's media entries of every type the viewer may see
+(`getCollectionCover`). Search over the five
 collection names; sort `title | my_rating (default) | expectation` for a
 viewer holding `self.list`, the viewer's own values, through `compareGroups`
 as the franchise library sorts (`groupSortOptions` in `lib/groupSort.js`
@@ -2810,11 +2811,12 @@ Guide. No nav item currently carries `dev: true`.
 
 ## Known rough edges (as of this commit)
 
-- Cover resolution: FranchisePage, SeriesPage and `FranchiseLibrary` pass every
-  entry list, so `getFranchiseCover()` gets the full set it requires. The
-  remaining gaps are `usePlanData.allEntriesByFranchise`, which still skips
-  comics, and `CollectionLibrary` and `CollectionPage`, which fetch eight entry
-  lists and so can never draw a collection cover from a game.
+- Cover resolution: FranchisePage, SeriesPage, `FranchiseLibrary`,
+  `CollectionLibrary` and the Plan page (`groupEntriesByFranchise` in
+  `usePlanData.js`) pass every entry list the viewer may see, so
+  `getFranchiseCover()` gets the full set it requires. The remaining gap is
+  `CollectionPage`, which fetches eight entry lists and so can never draw a
+  collection cover from a game.
 - `SeasonalDetail` refetches on id change without a cancellation flag;
   `SeasonalOverall`, `CollectionLibrary`, `FranchiseLibrary` fetch once.
 - `Search.jsx` passes `isAdmin` only to the Manga `MediaCard`s.

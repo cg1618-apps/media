@@ -12,10 +12,18 @@ import { directed } from "../../lib/sortDirection";
 import { useSortState } from "../../hooks/useSortState";
 import LibraryToolbar from "../../components/layout/LibraryToolbar";
 import { getCollectionCover, withMediaType } from "../../lib/covers";
+import { visibleEntrySources } from "../../lib/entrySources";
+import { useAuth } from "../../contexts/AuthContext";
+import { canSeeGatedType } from "../../lib/gatedTypes";
 import CollectionCard from "../../components/cards/CollectionCard";
 import { Eyebrow } from "../../components/ui/primitives";
 
 export default function CollectionLibrary() {
+  const auth = useAuth();
+  const authLoading = Boolean(auth?.loading);
+  const canSeeHComic = canSeeGatedType(auth, "h-comic");
+  const canSeeHGame = canSeeGatedType(auth, "h-game");
+  const canSeeHentai = canSeeGatedType(auth, "hentai");
   const [allCollections, setAllCollections] = useState([]);
   const [franchisesByCollection, setFranchisesByCollection] = useState({});
   const [allEntriesDict, setAllEntriesDict] = useState({});
@@ -37,47 +45,35 @@ export default function CollectionLibrary() {
   const sort = showPersonal ? currentSort : "title";
 
   useEffect(() => {
+    // Wait for /api/auth/me: which entry lists to fetch depends on which
+    // gated types this session may see.
+    if (authLoading) return;
+    const sources = visibleEntrySources({
+      visibleGatedTypes: [
+        canSeeHComic && "h-comic",
+        canSeeHGame && "h-game",
+        canSeeHentai && "hentai",
+      ].filter(Boolean),
+    });
     async function load() {
       try {
-        const responses = await Promise.all([
-          fetch("/api/collection/?limit=2000", { credentials: "include" }),
-          fetch("/api/franchise/?limit=2000", { credentials: "include" }),
-          fetch("/api/anime/?limit=2000", { credentials: "include" }),
-          fetch("/api/anime-movie/?limit=2000", { credentials: "include" }),
-          fetch("/api/movies/?limit=2000", { credentials: "include" }),
-          fetch("/api/tv-shows/?limit=2000", { credentials: "include" }),
-          fetch("/api/cartoon/?limit=2000", { credentials: "include" }),
-          fetch("/api/manga/?limit=2000", { credentials: "include" }),
-          fetch("/api/book/?limit=2000", { credentials: "include" }),
-          fetch("/api/comic/?limit=2000", { credentials: "include" }),
-        ]);
+        const responses = await Promise.all(
+          ["/api/collection/", "/api/franchise/", ...sources.map(([, path]) => path)].map(
+            (path) => fetch(`${path}?limit=2000`, { credentials: "include" }),
+          ),
+        );
         if (responses.some((r) => !r.ok)) throw new Error("Failed to load data");
 
-        const [
-          collections,
-          franchises,
-          anime,
-          animeMovies,
-          movies,
-          tvShows,
-          cartoons,
-          mangas,
-          books,
-          comics,
-        ] = await Promise.all(responses.map((r) => r.json()));
+        const [collections, franchises, ...entryLists] = await Promise.all(
+          responses.map((r) => r.json()),
+        );
 
-        // Tagged with the media type each list was fetched as: covers live
-        // in owner-typed folders, so the cover fallback needs it.
-        const allEntries = [
-          ...withMediaType(anime, "anime"),
-          ...withMediaType(animeMovies, "anime-movie"),
-          ...withMediaType(movies, "movie"),
-          ...withMediaType(tvShows, "tv-show"),
-          ...withMediaType(cartoons, "cartoon"),
-          ...withMediaType(mangas, "manga"),
-          ...withMediaType(books, "book"),
-          ...withMediaType(comics, "comic"),
-        ];
+        // Every type the viewer may see, in type order, each tagged with the
+        // media type it was fetched as: covers live in owner-typed folders,
+        // so the cover fallback needs it.
+        const allEntries = sources.flatMap(([type], i) =>
+          withMediaType(entryLists[i], type),
+        );
 
         setAllCollections(collections);
         setAllEntriesDict(
@@ -113,7 +109,7 @@ export default function CollectionLibrary() {
       }
     }
     load();
-  }, []);
+  }, [authLoading, canSeeHComic, canSeeHGame, canSeeHentai]);
 
   const filteredAndSorted = useMemo(() => {
     const qClean = cleanString(searchQuery);

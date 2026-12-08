@@ -8,6 +8,7 @@ import { useSortState } from "../../hooks/useSortState";
 import LibraryTable from "../../components/layout/LibraryTable";
 import LibraryToolbar from "../../components/layout/LibraryToolbar";
 import { getFranchiseCover, withMediaType } from "../../lib/covers";
+import { visibleEntrySources } from "../../lib/entrySources";
 import { entityPath } from "../../lib/entityPath";
 import FranchiseCard from "../../components/cards/FranchiseCard";
 import { ClearAllButton, Chip, Eyebrow } from "../../components/ui/primitives";
@@ -121,26 +122,9 @@ function FilterTag({ label, active, onClick }) {
   );
 }
 
-// Every entry table a franchise can hold, paired with the media type its
-// covers are filed under. getFranchiseCover() requires the full set - an
-// entry type left out falls back to the placeholder cover silently - and the
-// Entries column counts whatever is listed here, so a gap undercounts it.
-const ENTRY_SOURCES = [
-  ["anime", "/api/anime/"],
-  ["anime-movie", "/api/anime-movie/"],
-  ["movie", "/api/movies/"],
-  ["tv-show", "/api/tv-shows/"],
-  ["cartoon", "/api/cartoon/"],
-  ["manga", "/api/manga/"],
-  ["book", "/api/book/"],
-  ["comic", "/api/comic/"],
-  ["game", "/api/game/"],
-  // Gated: each fetched only for a session that can see its type (see the
-  // load effect), so a narrower one never asks.
-  ["h-comic", "/api/h-comic/"],
-  ["h-game", "/api/h-game/"],
-  ["hentai", "/api/hentai/"],
-];
+// The entry lists a franchise's cover and Entries column read: every type,
+// gated ones only for a session that can see them (lib/entrySources.js). The
+// Entries column counts whatever is listed there, so a gap undercounts it.
 
 // Breakpoints below which a column collapses, matching libraryColumns.jsx.
 // Franchise, Entries and My survive to phone width; the rest fold away.
@@ -286,12 +270,13 @@ export default function FranchiseLibrary() {
     // Wait for /api/auth/me: which entry lists to fetch depends on which
     // gated types this session may see.
     if (authLoading) return;
-    const visible = {
-      "h-comic": canSeeHComic,
-      "h-game": canSeeHGame,
-      hentai: canSeeHentai,
-    };
-    const sources = ENTRY_SOURCES.filter(([type]) => visible[type] ?? true);
+    const sources = visibleEntrySources({
+      visibleGatedTypes: [
+        canSeeHComic && "h-comic",
+        canSeeHGame && "h-game",
+        canSeeHentai && "hentai",
+      ].filter(Boolean),
+    });
     async function load() {
       try {
         const [franchises, collections, ...entryLists] = await Promise.all([
