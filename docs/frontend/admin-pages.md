@@ -50,7 +50,7 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
   `/replace/<type>`, `/fill/all`, `/replace/all` as Server-Sent Event streams
   (`startStream`). The reader parses `data: {...}` events (`processing`,
-  `success`, `error`) into a status line and toasts on completion; **Stop**
+  `success`, `error`) into a status line and toasts on completion; **Force Stop**
   aborts the fetch via an `AbortController`, and the page aborts any running
   stream on unmount. Only one stream runs at a time. The Fill box's
   **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
@@ -76,7 +76,7 @@ label reference and the RBAC pages — never the catalogue editors.
   before Person (TMDB).
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/60`). The area
+  endpoint's event stream: the busy button counts tabs (`12/67`, out of every sheet tab). The area
   dropdown is the server's list (`GET /api/data-control/pull/areas`): the
   twelve entry types - a gated one only for a session that may see it -
   then Groups, Order lists, Options, System Configs and Seasonal. The toast

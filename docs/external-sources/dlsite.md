@@ -1,6 +1,6 @@
 # DLsite
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 DLsite fills three things on an **h-game** only, all fill-only: the
 `release_date`, the circle or brand as the **`studio` credit**, and the
@@ -22,7 +22,7 @@ and the image CDN (`img.dlsite.jp`) serves the cover without a `Referer`.
 
 | Concern | Behaviour |
 |---|---|
-| Keyed by | The product id (`RJ`/`VJ`/`BJ` and six or eight digits) read out of `dlsite_link_jp`, else `dlsite_link_tw` - `dlsite_product_id_for` in `app/utils/dlsite_utils.py`. There is no id column. The two links name the same product: DLsite's Traditional Chinese storefront is the same page with `?locale=zh_TW` (`.../product_id/RJ173356.html/?locale=zh_TW`). A JP link carrying no id does not hide a TW one that does. |
+| Keyed by | The product id (`RJ`/`VJ`/`BJ` and six to eight digits, `\d{6,8}`) read out of `dlsite_link_jp`, else `dlsite_link_tw` - `dlsite_product_id_for` in `app/utils/dlsite_utils.py`. There is no id column. The two links name the same product: DLsite's Traditional Chinese storefront is the same page with `?locale=zh_TW` (`.../product_id/RJ173356.html/?locale=zh_TW`). A JP link carrying no id does not hide a TW one that does. |
 | Throttle | None published, so requests are spaced by `MIN_INTERVAL` (1 s) as a courtesy. One product request per h-game. |
 | Retry | As in [Shared behaviour](README.md#shared-behaviour): 5xx and an answer that is not a list are a `None`, 404 raises `RecordNotFound` (not retried), and 429 and network errors are retried. |
 | Failures | `autofill_h_game_from_dlsite` catches, logs and reports with `fetch_failed` - see [A failed fetch](README.md#a-failed-fetch): an unknown or withdrawn id (`[]` or a 404, `RecordNotFound`) as `DLsite: fetch failed (no such record)`; a `None` or spent retries (`RetryError`) as `DLsite: fetch failed (unavailable)`; anything else with the exception's message. An h-game whose DLsite links carry no product id is not asked and reports nothing. |
