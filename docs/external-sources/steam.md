@@ -1,6 +1,6 @@
 # Steam
 
-Last verified: 2026-12-02
+Last verified: 2026-12-08
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
@@ -169,8 +169,12 @@ minutes, so **Steam, not IGDB, sets the pace of Fill Game and Replace Game.**
 `STEAM_PAUSE = 0.5` seconds in `specs.py` is polite spacing on top of the
 limiter, not the guard itself; the guard is the `budget` hook
 (`steam_store_rate_limiter.has_capacity`), which stops a run cleanly and
-reports the remainder once the window is spent — the same bargain Comic Vine
-makes with its hourly quota.
+names the remainder once the window is spent — the same bargain Comic Vine
+makes with its hourly quota — and the log row is `Partial`. The limiter never
+sleeps on a spent window: `wait_if_needed` raises `LimitUsedUp` for a request
+that does not fit, and `autofill_game_from_steam` records it as the warning
+`Steam: storefront limit used up; skipped` (the header-image lookup stays
+silent, as Steam's autofill already reported it).
 
 `has_capacity(requests=1)` answers whether that many more storefront requests
 fit in every window without waiting. The bulk run calls it with the default

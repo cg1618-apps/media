@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
 
@@ -168,7 +168,7 @@ OMDb's key allows `OMDB_DAILY_LIMIT` (1000) requests a day. The count is kept in
 
 **When the day is spent**, no OMDb request is made and nothing sleeps:
 
-- **In a Fill or a bulk Replace run** TMDB is still asked and its columns still filled; only the ratings are skipped. The autofill records the skip with `fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")`. The runner counts those entries apart: they are **not failed** (a quota skip alone leaves the entry processed), the run's final message adds `N entries' ratings were not refreshed - the OMDb daily quota is spent; their names are in the log.`, and the log row's details carry the names under `ratings_not_refreshed`. Because the bulk Replace takes the stalest ratings first, the next day's run starts with exactly these entries.
+- **In a Fill or a bulk Replace run** of Movie, TV Show or Cartoon the run **stops**: the spec's `budget` (`_omdb_open` in `specs.py`, `api_usage.is_spent`) is False before the next entry, and the entries left are named as skipped - in the closing message and under `skipped_rate_limit` in the log row's details, which is `Partial` ([data-actions.md](../data-actions.md)). The entry during which the day ran out keeps TMDB's writes; its ratings skip is recorded with `fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")`, counted apart rather than failed, the final message adds `N entries' ratings were not refreshed - the OMDb daily quota is spent; their names are in the log.`, and the log row carries the name under `ratings_not_refreshed`. Because the bulk Replace takes the stalest ratings first, the next day's run starts where this one stopped.
 - **On a single action** - the Autofill button, the Add page's save, Save & Replace (`POST /api/data-control/replace/{type}/{id}`) - the entry is saved with what TMDB returned, OMDb is skipped, and the answer is `200` with status `warning` and the reason `OMDb: daily quota spent; ratings not refreshed`.
 
 ## Bulk Replace order
