@@ -11,6 +11,7 @@ passes.
 
 import uuid
 
+from app.services.domain.credits import replace_credits
 from app.services.domain.sources import upsert_main_source
 from app.services.pipelines.specs import PIPELINES
 from app.utils.source_fields import ANILIST_VALUE
@@ -61,6 +62,8 @@ def _complete_anime(db_session, anime, *, link=True):
     record_source_values(
         db_session, anime, "anime", "mal", {"genre": ["Drama"]}, additive=False
     )
+    # A studio credited, so the credit clause admits nothing either.
+    replace_credits(db_session, "anime", anime.system_id, "studio", ["Studio"])
     db_session.flush()
     return anime
 
@@ -101,6 +104,7 @@ class TestAniListFillEligibility:
         from app.services.pipelines import specs as specs_module
 
         monkeypatch.setattr(specs_module, "has_missing_values_anilist", lambda db, e: True)
+        monkeypatch.setattr(specs_module, "has_missing_credits", lambda db, t, e: False)
         for key, name in (
             ("anime", "has_missing_values_anime"),
             ("anime-movie", "has_missing_values_anime_movie"),

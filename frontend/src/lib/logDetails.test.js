@@ -41,6 +41,16 @@ describe("logDetailSections", () => {
     expect(note.lines).toEqual(["3 row(s) skipped"]);
   });
 
+  it("names the media entries a used-up rate limit skipped, after the failed ones", () => {
+    const sections = logDetailSections(
+      JSON.stringify({ skipped_rate_limit: ["B"], failed: ["A"] }),
+    );
+    expect(sections).toEqual([
+      { key: "failed", label: "Failed entries", lines: ["A"] },
+      { key: "skipped_rate_limit", label: "Skipped: rate limit used up", lines: ["B"] },
+    ]);
+  });
+
   it("draws a key it does not know under its own name", () => {
     expect(logDetailSections(JSON.stringify({ per_tab: { Anime: 1 } }))).toEqual([
       { key: "per_tab", label: "Per tab", lines: ["Anime: 1"] },

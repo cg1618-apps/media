@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -159,7 +159,7 @@ Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` e
 | `vol_total` / `vol_total_original`, `ch_total` | Fill-only, and **only when `serialization_status == "完結"`** — a running series' totals stay blank. |
 | `mal_rating`, `mal_rank` | **Overwritten** when `force_replace_ratings=True` and the fetched value is truthy - what Replace passes (the bulk Replace, the Autofill button, the Add save and Save & Replace). Fill passes `False`, so a Fill writes them only when empty. |
 | `cover_image_file` | Downloaded only when the column is empty and the mapper found a URL; see [Cover images](cover-images.md). |
-| `studio` credits (anime, anime movie); `author` and `illustrator` credits (manga, book) | **Fill-only per role**, and only with a session (`db`): a role with no credits gets MAL's, found or created by `fill_mal_credits`; a role that has credits is kept as it is, and a credited row MAL names by name with no `mal_id` is given MAL's. See [business-rules.md](../business-rules.md#mal-credits). |
+| `studio` credits (anime, anime movie); `author` and `illustrator` credits (manga, book) | **Fill-only per role**, and only with a session (`db`): a role with no credits gets MAL's, found by MAL id or one name match (`fill_mal_credits`) - nothing is created, and a name matching none or several rows is held for MAL names not matched; a role that has credits is kept as it is, and a credited row MAL names by name with no `mal_id` is given MAL's. See [business-rules.md](../business-rules.md#mal-credits). |
 
 ## Mapping for `studio` — `map_tenrai_to_studio_data`
 

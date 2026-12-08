@@ -43,6 +43,7 @@ from app.models.h_comic import HComic
 from app.models.h_game import HGame
 from app.models.hentai import Hentai
 from app.models.image import Image, ImageAttachment
+from app.models.mal_unmatched_name import MalUnmatchedName
 from app.models.manga import Manga
 from app.models.media import Media
 from app.models.media_credit import MediaCredit, MediaTag
@@ -102,6 +103,7 @@ __all__ = [
     "NameFallbackMixin",
     "Collection",
     "ExternalApiUsage",
+    "MalUnmatchedName",
     "Franchise",
     "FranchiseRelation",
     "Series",

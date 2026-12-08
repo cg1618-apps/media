@@ -2,7 +2,8 @@
 The Control Center's Check & Download Covers: Set All covers every table that
 owns a stored image, the download saves each media entry as it is done and
 carries on past one that fails, a Book takes Open Library only without a MAL
-link, and each of the four buttons writes a Data Control log row.
+link (its Fill's routing), and each of the four buttons writes a Data Control
+log row.
 """
 
 import uuid
@@ -77,6 +78,16 @@ def _comic(db_session, name, comicvine_id=1):
     return sid
 
 
+def _comic_fill(monkeypatch, fill):
+    import dataclasses
+
+    from app.services.pipelines.specs import PIPELINES
+
+    monkeypatch.setitem(
+        PIPELINES, "comic", dataclasses.replace(PIPELINES["comic"], fill=fill, budget=None)
+    )
+
+
 def test_one_failing_media_entry_is_reported_and_the_others_are_saved(
     db_session, monkeypatch
 ):
@@ -84,14 +95,13 @@ def test_one_failing_media_entry_is_reported_and_the_others_are_saved(
     failing_id = _comic(db_session, "Failing Comic")
     monkeypatch.setattr(calculation, "cover_image_exists", lambda owner_type, sid: False)
 
-    def fake_download(owner_type, entry):
+    def fake_fill(db, entry):
         if entry.system_id == failing_id:
             entry.cover_image_file = "comic/half-written.jpg"
             raise RuntimeError("source broke")
         entry.cover_image_file = "comic/fresh.jpg"
-        return True
 
-    monkeypatch.setattr(calculation, "download_missing_cover", fake_download)
+    _comic_fill(monkeypatch, fake_fill)
 
     result = calculation.bulk_download_missing_covers(
         db_session, system_ids=[str(saved_id), str(failing_id)]
@@ -142,55 +152,42 @@ def _book(db_session, monkeypatch, **columns):
     return db_session.get(models.Book, sid)
 
 
-def _open_library_answers(monkeypatch, calls):
-    from app.services.domain import covers
+def _book_sources(monkeypatch, calls):
+    """The Book Fill's two autofills, recording which one ran."""
+    from app.services.pipelines import specs
 
-    def fetch(work_id, **kw):
-        calls.append(work_id)
-        return {"work": {}}
+    def open_library(entry, db):
+        calls.append("openlibrary")
+        entry.cover_image_file = f"book/{entry.system_id}.jpg"
 
-    monkeypatch.setattr(covers, "fetch_openlibrary_work", fetch)
-    monkeypatch.setattr(
-        covers, "map_openlibrary_to_book_data",
-        lambda raw: {"cover_image_url": "https://ol.test/1.jpg"},
-    )
-    monkeypatch.setattr(
-        covers, "download_cover_image", lambda url, owner, sid: f"{owner}/{sid}.jpg?{url}"
-    )
+    monkeypatch.setattr(specs, "autofill_book_from_openlibrary", open_library)
+    monkeypatch.setattr(specs, "autofill_book_from_mal", lambda *a, **k: calls.append("mal"))
+    monkeypatch.setattr(specs, "autofill_from_anilist", lambda *a, **k: None)
 
 
 def test_a_book_with_no_mal_link_takes_the_open_library_cover(db_session, monkeypatch):
-    from app.services.domain import covers
-
     book = _book(db_session, monkeypatch, openlibrary_id="OL1W")
     calls = []
-    _open_library_answers(monkeypatch, calls)
-    monkeypatch.setattr(
-        covers, "fetch_tenrai_manga_novel_data",
-        lambda mal_id: pytest.fail("no MAL link, so Tenrai is not asked"),
-    )
+    _book_sources(monkeypatch, calls)
 
     result = calculation.bulk_download_missing_covers(db_session, system_ids=[str(book.system_id)])
 
-    assert calls == ["OL1W"]
-    assert book.cover_image_file.endswith("https://ol.test/1.jpg")
+    assert calls == ["openlibrary"]
+    assert book.cover_image_file == f"book/{book.system_id}.jpg"
     assert result["downloaded"] == 1
 
 
 def test_a_book_with_a_mal_link_does_not_fall_back_to_open_library(db_session, monkeypatch):
-    from app.services.domain import covers
-
     book = _book(
         db_session, monkeypatch,
         mal_link="https://myanimelist.net/manga/1", mal_id=1, openlibrary_id="OL1W",
     )
     calls = []
-    _open_library_answers(monkeypatch, calls)
-    monkeypatch.setattr(covers, "fetch_tenrai_manga_novel_data", lambda mal_id: {"images": {}})
+    _book_sources(monkeypatch, calls)
 
     calculation.bulk_download_missing_covers(db_session, system_ids=[str(book.system_id)])
 
-    assert calls == []
+    assert calls == ["mal"]
     assert book.cover_image_file is None
 
 
@@ -270,13 +267,12 @@ def test_the_download_log_row_counts_the_downloaded_and_the_failed(
     failing_id = _comic(db_session, "Failing Comic")
     monkeypatch.setattr(calculation, "cover_image_exists", lambda owner_type, sid: False)
 
-    def fake_download(owner_type, entry):
+    def fake_fill(db, entry):
         if entry.system_id == failing_id:
             raise RuntimeError("source broke")
         entry.cover_image_file = "comic/fresh.jpg"
-        return True
 
-    monkeypatch.setattr(calculation, "download_missing_cover", fake_download)
+    _comic_fill(monkeypatch, fake_fill)
 
     response = owner_client.post(
         DOWNLOAD, json={"system_ids": [str(saved_id), str(failing_id)]}

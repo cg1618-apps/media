@@ -37,8 +37,9 @@ not a single value: `main_sources`, `reference_sources`, `cast`, `units` and
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -546,6 +547,14 @@ def _link_keys(media_type: str) -> dict[tuple[str, str], str]:
     return keys
 
 
+def mark_key(media_type: str, kind: str, link: str) -> Optional[str]:
+    """The field key a credit role or tag field is marked under on this
+    type's table (_link_keys), or None when the table does not list it."""
+    if media_type not in FIELD_TABLES:
+        return None
+    return _link_keys(media_type).get((kind, link))
+
+
 def load_values(db: Session, media_type: str, entries: Iterable) -> dict[UUID, dict]:
     """
     {system_id: {field key: value}} for stored media entries of one type, in
@@ -774,6 +783,88 @@ def clear_filled_marks(db: Session, media_type: str, entry) -> None:
     }
     if kept != entry.field_marks:
         entry.field_marks = _stored(kept)
+
+
+@contextmanager
+def marked_fields_kept(db: Session, media_type: str, entry) -> Iterator[None]:
+    """
+    Around a Fill, Replace or Autofill fetch: whatever the fetch wrote into a
+    field marked Does not exist is undone when it ends, so a marked field is
+    never written (R3, D4). A marked column gets its value back - None, or
+    the partial date a "No day" mark stands on - and credits, tags and source
+    rows the fetch added under a marked key are deleted. Cast, units and
+    content labels are not written by any fetch. A no-op for a media entry
+    with no marks and for a type with no table (studio, person, character).
+    """
+    marks = (
+        marked_fields(getattr(entry, "field_marks", None))
+        if media_type in FIELD_TABLES
+        else frozenset()
+    )
+    if not marks:
+        yield
+        return
+
+    links = {
+        link: key for link, key in _link_keys(media_type).items() if key in marks
+    }
+    # Every other marked key is an attribute of the media entry: a column, or
+    # one the media supertable carries (the cover, through its proxy).
+    kept = {
+        key: getattr(entry, key)
+        for key in marks
+        if key not in _ROW_KEYS and key not in links.values() and hasattr(entry, key)
+    }
+    sources = [kind for key, kind in _SOURCE_KEYS.items() if key in marks]
+    before = _marked_rows(db, entry.system_id, links, sources)
+
+    yield
+
+    for key, value in kept.items():
+        if getattr(entry, key) != value:
+            setattr(entry, key, value)
+    added = _marked_rows(db, entry.system_id, links, sources) - before
+    for model, row_id in added:
+        db.query(model).filter(model.system_id == row_id).delete(
+            synchronize_session=False
+        )
+    if added:
+        db.flush()
+
+
+def _marked_rows(db: Session, media_id, links: dict, source_kinds: list) -> set:
+    """(model, system_id) of every credit, tag and main-bucket source row the
+    media entry holds under the marked keys."""
+    rows: set = set()
+    roles = [link for (kind, link) in links if kind == "credit"]
+    fields = [link for (kind, link) in links if kind == "tag"]
+    db.flush()
+    if roles:
+        rows |= {
+            (models.MediaCredit, i)
+            for (i,) in db.query(models.MediaCredit.system_id).filter(
+                models.MediaCredit.media_id == media_id,
+                models.MediaCredit.role.in_(roles),
+            )
+        }
+    if fields:
+        rows |= {
+            (models.MediaTag, i)
+            for (i,) in db.query(models.MediaTag.system_id).filter(
+                models.MediaTag.media_id == media_id,
+                models.MediaTag.field.in_(fields),
+            )
+        }
+    if source_kinds:
+        rows |= {
+            (models.MediaSource, i)
+            for (i,) in db.query(models.MediaSource.system_id).filter(
+                models.MediaSource.media_id == media_id,
+                models.MediaSource.bucket == "main",
+                models.MediaSource.kind.in_(source_kinds),
+            )
+        }
+    return rows
 
 
 # ---------------------------------------------------------------------------
