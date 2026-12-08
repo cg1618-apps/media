@@ -2114,10 +2114,11 @@ The rules are in [systems/game-choices.md](../systems/game-choices.md).
 ### OrderPage — `/order/:system_id`
 
 File `pages/detail/OrderPage.jsx`. GET `/api/order/lists/{id}`
-(404 → "Order not found."), then the owner (`/api/franchise/{id}` or
-`/api/collection/{id}`) and sibling lists
-`/api/order/lists?franchise_id=&collection_id=` (self excluded);
-cancellable. Shows owner link, `MediaTypeFilter`, list name, badges
+(404 → "Order not found."), then the owner - whichever of collection,
+franchise or series the order names (`ownerKeyOf`), read from
+`/api/{collection|franchise|series}/{id}` - and its sibling lists
+`/api/order/lists?{tier}_id=` (self excluded); cancellable. Shows the
+breadcrumb "Collection / Franchise / Series" label and owner link, `MediaTypeFilter`, list name, badges
 (`list_type`, most-recommended, Default, "{n} steps"), an **admin-only**
 dashed strip (`AdminActions`, no caption) with **Edit this order** at its
 left end, linking to `/orders`, `OrderGuide` (filter all / essentials / no-optional,
