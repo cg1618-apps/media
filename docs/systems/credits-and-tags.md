@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -273,7 +273,8 @@ and composer; for a book author, `"jp"` when the book being saved is a
 included; `"jp"` for everyone else, the book illustrator included. It places a
 new person only: a person already stored keeps the column it was given. The
 book type reaches it from every writer that creates an author:
-`replace_credits`, `fill_credits_by_name` and `fill_mal_credits` read the
+`replace_credits`, `fill_credits_by_name` and the MAL names not matched
+review's Create (`mal_unmatched.create_from`) read the
 book's stored `type` (`book_type_of` — each runs after the book is saved), and
 `POST /api/person/` takes it as `book_type` from the Book form, which creates a
 typed author before the book itself is saved. It never returns `"alt"` — that slot means "a name

@@ -996,20 +996,27 @@ describe("Control Center pipeline lock", () => {
         ended,
       ),
     );
-    renderPage();
-    await screen.findByRole("button", { name: "Details for Fill All" });
+    // The stream waits on `ended` and on nothing else - no timer, no poll -
+    // and `ended` is let go however the test ends, so a failure cannot leave
+    // a reader waiting.
+    try {
+      renderPage();
+      await screen.findByRole("button", { name: "Details for Fill All" });
 
-    fillAnime();
+      fillAnime();
 
-    expect(await screen.findByText("Fill Anime complete. (2/2) Calculating...")).toBeInTheDocument();
-    const logLoads = () =>
-      fetchMock.mock.calls.filter(([url]) => url.startsWith(`${LOGS}?`)).length;
-    const before = logLoads();
+      expect(await screen.findByText("Fill Anime complete. (2/2) Calculating...")).toBeInTheDocument();
+      const logLoads = () =>
+        fetchMock.mock.calls.filter(([url]) => url.startsWith(`${LOGS}?`)).length;
+      const before = logLoads();
 
-    finish();
+      finish();
 
-    expect(await screen.findByText("Fill Anime complete. (2/2)")).toBeInTheDocument();
-    await waitFor(() => expect(logLoads()).toBeGreaterThan(before));
+      expect(await screen.findByText("Fill Anime complete. (2/2)")).toBeInTheDocument();
+      await waitFor(() => expect(logLoads()).toBeGreaterThan(before));
+    } finally {
+      finish();
+    }
   });
 });
 

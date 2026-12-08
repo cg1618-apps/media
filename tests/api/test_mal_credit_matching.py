@@ -3,9 +3,9 @@ MAL-aware studio and person matching (app/services/domain/credits.py).
 
 A MAL studio or author is matched on its MAL id first, then by name the way
 every other credit is (_find_by_name), and a person also on the western-order
-form of MAL's "Family, Given". The find_* functions never write; the
-resolve_* ones create what is missing, carrying the MAL id and link, and give
-a name-matched row with no MAL id the one MAL names.
+form of MAL's "Family, Given". The find_* functions never write;
+match_mal_item never creates a row either - it gives a name-matched row with
+no MAL id the one MAL names, and MAL's spelling to a row found by MAL id.
 """
 
 import pytest
@@ -90,67 +90,73 @@ class TestFindPersonForMal:
         assert svc.find_person_for_mal(db_session, 1881, "Oda, Eiichiro") is None
 
 
-class TestResolveStudioForMal:
-    def test_creates_a_studio_carrying_the_mal_id_and_link(self, db_session):
-        studio = svc.resolve_studio_for_mal(db_session, 11, "Madhouse", MADHOUSE_URL)
-        assert (studio.name_en, studio.mal_id, studio.mal_link) == ("Madhouse", 11, MADHOUSE_URL)
+def _studio_item(mal_id=11, name="Madhouse"):
+    return {"mal_id": mal_id, "name": name, "url": MADHOUSE_URL}
 
-    def test_links_a_name_matched_studio_that_has_no_mal_id(self, db_session):
+
+def _author_item(mal_id=1881, name_mal="Oda, Eiichiro"):
+    return {"mal_id": mal_id, "name": "Eiichiro Oda", "name_mal": name_mal, "url": ODA_URL}
+
+
+class TestMatchMalItem:
+    """R11: found by MAL id, then by name; nothing is ever created."""
+
+    def test_nothing_found_creates_nothing(self, db_session):
+        match = svc.match_mal_item(db_session, "studio", _studio_item())
+        assert (match.row, match.kind) == (None, "none")
+        assert db_session.query(models.Studio).count() == 0
+
+    def test_one_name_match_is_used_and_given_the_mal_id_and_link(self, db_session):
         existing = _studio(db_session, name_en="Madhouse")
-        studio = svc.resolve_studio_for_mal(db_session, 11, "Madhouse", MADHOUSE_URL)
-        assert studio.system_id == existing.system_id
-        assert (studio.mal_id, studio.mal_link) == (11, MADHOUSE_URL)
+        match = svc.match_mal_item(db_session, "studio", _studio_item())
+        assert match.row.system_id == existing.system_id
+        assert (existing.mal_id, existing.mal_link) == (11, MADHOUSE_URL)
         assert db_session.query(models.Studio).count() == 1
 
-    def test_never_overwrites_a_different_mal_id(self, db_session):
-        existing = _studio(db_session, name_en="Madhouse", mal_id=999, mal_link="https://keep")
-        studio = svc.resolve_studio_for_mal(db_session, 11, "Madhouse", MADHOUSE_URL)
-        assert studio.system_id == existing.system_id
-        assert (studio.mal_id, studio.mal_link) == (999, "https://keep")
+    def test_an_alt_piece_is_a_name(self, db_session):
+        existing = _studio(db_session, name_en="Madhouse Inc.", name_alt="MAD, Madhouse")
+        assert svc.match_mal_item(db_session, "studio", _studio_item()).row is existing
 
-    def test_an_ambiguous_name_creates_nothing(self, db_session):
-        _studio(db_session, name_en="Madhouse")
-        _studio(db_session, name_jp="Madhouse")
-        assert svc.resolve_studio_for_mal(db_session, 11, "Madhouse", MADHOUSE_URL) is None
+    def test_several_by_name_is_held_with_the_candidates(self, db_session):
+        a = _studio(db_session, name_en="Madhouse")
+        b = _studio(db_session, name_jp="Madhouse")
+        match = svc.match_mal_item(db_session, "studio", _studio_item())
+        assert (match.row, match.kind) == (None, "several")
+        assert {c.system_id for c in match.candidates} == {a.system_id, b.system_id}
         assert db_session.query(models.Studio).count() == 2
 
+    def test_found_by_mal_id_takes_mals_spelling_into_its_alt_name(self, db_session):
+        linked = _studio(db_session, name_en="Madhouse Inc.", mal_id=11)
+        match = svc.match_mal_item(db_session, "studio", _studio_item())
+        assert match.row is linked
+        assert linked.name_alt == "Madhouse"
 
-class TestResolvePersonForMal:
-    def test_creates_a_person_with_the_role_scope_and_mal_columns(self, db_session):
-        person = svc.resolve_person_for_mal(
-            db_session, 1881, "Oda, Eiichiro", ODA_URL, role="author", scope="manga"
-        )
-        assert person.name_en == "Eiichiro Oda"
-        assert (person.mal_id, person.mal_link) == (1881, ODA_URL)
-        assert [(r.role, r.scope) for r in person.roles] == [("author", "manga")]
+    def test_found_by_mal_id_under_one_of_its_names_adds_nothing(self, db_session):
+        """The mirror: MAL's spelling is already a name of the row."""
+        linked = _studio(db_session, name_en="Madhouse", mal_id=11)
+        svc.match_mal_item(db_session, "studio", _studio_item())
+        assert linked.name_alt is None
 
-    def test_adds_the_role_to_a_matched_person(self, db_session):
-        oda = _person(db_session, name_en="Eiichiro Oda", mal_id=1881)
-        person = svc.resolve_person_for_mal(
-            db_session, 1881, "Oda, Eiichiro", ODA_URL, role="illustrator", scope="manga"
-        )
-        assert person.system_id == oda.system_id
-        assert ("illustrator", "manga") in {(r.role, r.scope) for r in person.roles}
-        assert db_session.query(models.Person).count() == 1
+    def test_a_name_match_never_overwrites_a_different_mal_id(self, db_session):
+        existing = _studio(db_session, name_en="Madhouse", mal_id=999, mal_link="https://keep")
+        match = svc.match_mal_item(db_session, "studio", _studio_item())
+        assert match.row is existing
+        assert (existing.mal_id, existing.mal_link) == (999, "https://keep")
 
-    def test_links_a_name_matched_person_and_keeps_a_link_already_there(self, db_session):
-        oda = _person(db_session, name_en="Eiichiro Oda", mal_link="https://mine")
-        person = svc.resolve_person_for_mal(
-            db_session, 1881, "Oda, Eiichiro", ODA_URL, role="author", scope="manga"
-        )
-        assert person.system_id == oda.system_id
-        assert (person.mal_id, person.mal_link) == (1881, "https://mine")
+    def test_a_person_matches_in_either_order(self, db_session):
+        oda = _person(db_session, name_en="Oda, Eiichiro")
+        assert svc.match_mal_item(db_session, "person", _author_item()).row is oda
 
-    def test_an_ambiguous_name_creates_nothing(self, db_session):
+    def test_a_person_found_by_mal_id_takes_the_western_spelling(self, db_session):
+        oda = _person(db_session, name_jp="尾田栄一郎", mal_id=1881)
+        svc.match_mal_item(db_session, "person", _author_item())
+        assert oda.name_alt == "Eiichiro Oda"
+
+    def test_several_people_by_name_across_both_orders(self, db_session):
         _person(db_session, name_en="Eiichiro Oda")
-        _person(db_session, name_jp="Eiichiro Oda")
-        assert (
-            svc.resolve_person_for_mal(
-                db_session, 1881, "Oda, Eiichiro", ODA_URL, role="author", scope="manga"
-            )
-            is None
-        )
-        assert db_session.query(models.Person).count() == 2
+        _person(db_session, name_en="Oda, Eiichiro")
+        match = svc.match_mal_item(db_session, "person", _author_item())
+        assert (match.row, match.kind, len(match.candidates)) == (None, "several", 2)
 
 
 class TestReplaceCreditTargets:

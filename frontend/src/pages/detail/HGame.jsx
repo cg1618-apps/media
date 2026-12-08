@@ -5,7 +5,7 @@
 // nothing on this page re-checks visibility.
 //
 // Laid out like Game.jsx - one NotesProvider around the page, 待辦 Todo in the
-// Progress slip, the completion block beside My tracker, the copies read-only
+// Progress slip, the completion block beside My tracker, the Copies section
 // - minus what h_game does not hold (playtime, Metacritic, the achievement and
 // collectible flags, every credit but the developer). What it adds: All CG
 // and usefulness in the completion block, the language / audio / animation /
@@ -35,7 +35,6 @@ import { usePageTitle } from "../../contexts/PageTitleContext";
 import GameCompletionBlock, {
   H_GAME_COMPLETION_AXES,
 } from "../../components/tracker/GameCompletionBlock";
-import MyCopiesEditor from "../../components/tracker/MyCopiesEditor";
 import MyTrackerCard from "../../components/tracker/MyTrackerCard";
 import {
   Button,
@@ -432,13 +431,6 @@ export default function HGame() {
                 myRating={hGame.my_rating}
                 ratingOptions={MY_RATINGS}
                 canTrack={ownData}
-                copiesEditor={
-                  <MyCopiesEditor
-                    ownerType="h-game"
-                    mediaId={hGame.system_id}
-                    copies={hGame.copies}
-                  />
-                }
                 onStatusChange={(v) => saveOwn({ playing_status: v }, "Status updated")}
                 onRatingChange={(v) => saveOwn({ my_rating: v || null }, "Rating saved")}
                 watchNext={hGame.play_next}
@@ -602,7 +594,12 @@ export default function HGame() {
             </div>
 
             <TocSection id="copies" label="Copies">
-              <GameCopiesSection copies={hGame.copies} />
+              <GameCopiesSection
+                copies={hGame.copies}
+                canEdit={ownData}
+                ownerType="h-game"
+                mediaId={hGame.system_id}
+              />
             </TocSection>
 
             <NotesBlocks

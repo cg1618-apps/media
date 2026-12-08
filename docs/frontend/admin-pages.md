@@ -85,7 +85,7 @@ label reference and the RBAC pages — never the catalogue editors.
   before Person (TMDB).
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/60`). The area
+  endpoint's event stream: the busy button counts tabs (`12/67`, out of every sheet tab). The area
   dropdown is the server's list (`GET /api/data-control/pull/areas`): the
   twelve entry types - a gated one only for a session that may see it -
   then Groups, Order lists, Options, System Configs and Seasonal. The toast
@@ -2337,7 +2337,8 @@ Conversion, Alias Review and the Control Center. Then two lists up front:
   fetches nothing, on every media type and entity;
   Autofill & update is the single Replace the Add page and Save & Replace
   also call; Fill takes entries with something missing; Replace takes every
-  linked entry; Download missing covers writes covers only.
+  linked entry; Download missing covers runs Fill on each media entry whose
+  cover file is gone.
 - **Overwritten by Replace** — every field whose rule is `overwrite`, with
   the sources that write it, computed from the catalog rather than written
   into the page.

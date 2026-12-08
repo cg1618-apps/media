@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.database import get_taipei_now
 from app.services.domain.aliases import clear_settled_source_values
-from app.services.domain.completeness import clear_filled_marks
+from app.services.domain.completeness import clear_filled_marks, marked_fields_kept
 from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
 
@@ -125,6 +125,9 @@ ot_refreshed) and the run says how many."""
         self.reasons: dict[str, list[str]] = {}
         self.warnings: dict[str, list[str]] = {}
         self.not_refreshed: list[str] = []
+        # Media entries never reached because a source's rate limit was used
+        # up (the spec's `budget`): named, and the run is Partial.
+        self.skipped: list[str] = []
 
     def crashed(self, name: str, error: Exception) -> None:
         self.failed.append(name)
@@ -145,7 +148,9 @@ ot_refreshed) and the run says how many."""
         """The log columns the run fills: the failed count, and in
         details_json the failed names under "failed", each one's reasons
         under "reasons", any warnings under "warnings", and the entries a
-        spent quota left unrefreshed under "ratings_not_refreshed"."""
+        spent quota left unrefreshed under "ratings_not_refreshed", and the
+        media entries a used-up rate limit left unfetched under
+        "skipped_rate_limit"."""
         details: dict = {}
         if self.failed:
             details["failed"] = self.failed
@@ -154,12 +159,35 @@ ot_refreshed) and the run says how many."""
             details["warnings"] = self.warnings
         if self.not_refreshed:
             details["ratings_not_refreshed"] = self.not_refreshed
+        if self.skipped:
+            details["skipped_rate_limit"] = self.skipped
         columns: dict = {}
         if self.failed:
             columns["rows_failed"] = len(self.failed)
         if details:
             columns["details_json"] = json.dumps(details)
         return columns
+
+
+    def status(self) -> str:
+        """Success, Partial or Failed (outcome_status), and Partial too when
+        a used-up rate limit skipped media entries."""
+        status = outcome_status(self.processed, len(self.failed))
+        if self.skipped and status == "Success":
+            return "Partial"
+        return status
+
+    def skip_rest(self, spec: "PipelineSpec", rest: list) -> None:
+        self.skipped = [e.display_name or f"Unknown {spec.label}" for e in rest]
+
+
+def _skipped_note(skipped: list[str]) -> str:
+    """The closing line's word on a used-up rate limit: how many media
+    entries were skipped, and which."""
+    return (
+        f"{len(skipped)} entries skipped - the source's rate limit is used up"
+        f" ({', '.join(skipped)}). Run again later to finish."
+    )
 
 
 def _failure_note(failed: list[str]) -> str:
@@ -175,6 +203,28 @@ def _quota_note(not_refreshed: list[str]) -> str:
         f" {len(not_refreshed)} entries' ratings were not refreshed - the OMDb daily"
         " quota is spent; their names are in the log."
     )
+
+
+def _keeping_marks(spec: PipelineSpec, fetch: Callable) -> Callable:
+    """`fetch` (spec.fill or spec.replace) run so that it never writes a field
+    the media entry marks Does not exist (completeness.marked_fields_kept)."""
+
+    def run(db: Session, entry, *args) -> None:
+        with marked_fields_kept(db, spec.key, entry):
+            fetch(db, entry, *args)
+
+    return run
+
+
+def fill_one(spec: PipelineSpec, db: Session, entry) -> FetchReport:
+    """Fill's per-entry fetch: the spec's fill, never writing a field the
+    entry marks Does not exist, then the marks its values cleared. Returns
+    what the sources reported. Does not commit - Fill and the Control
+    Center's cover download commit each media entry themselves."""
+    with collecting() as report:
+        _keeping_marks(spec, spec.fill)(db, entry)
+    clear_filled_marks(db, spec.key, entry)
+    return report
 
 
 async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
@@ -203,7 +253,6 @@ async def run_fill(
     logger.info("Starting %s pipeline", action_specific)
     started_at = get_taipei_now()
     total = 0
-    left_for_next_run = 0
     tally = _Tally()
 
     try:
@@ -231,19 +280,17 @@ async def run_fill(
         for index, entry in enumerate(queue, start=1):
             await _check_alive(request)
             if spec.budget and not spec.budget():
-                left_for_next_run = total - index + 1
+                tally.skip_rest(spec, queue[index - 1:])
                 logger.warning(
-                    "%s: external budget exhausted, %d entries left for the next run.",
-                    action_specific, left_for_next_run,
+                    "%s: rate limit used up, %d entries skipped.",
+                    action_specific, len(tally.skipped),
                 )
                 break
 
             name = entry.display_name or f"Unknown {spec.label}"
             yield _progress(name, index, total)
             try:
-                with collecting() as report:
-                    await run_in_threadpool(spec.fill, db, entry)
-                clear_filled_marks(db, spec.key, entry)
+                report = await run_in_threadpool(fill_one, spec, db, entry)
                 db.commit()
                 tally.fetched(name, report)
             except Exception as e:  # one bad entry must not end the run
@@ -266,15 +313,12 @@ async def run_fill(
         async for message in _run_steps(db, request, spec.fill_after, total, total):
             yield message
 
-        _log(db, "Fill", action_specific, action_type, outcome_status(tally.processed, len(tally.failed)),
+        _log(db, "Fill", action_specific, action_type, tally.status(),
              log_action, log_ids, rows_updated=tally.processed, started_at=started_at,
              **tally.log_columns())
         message = f"{action_specific} complete."
-        if left_for_next_run:
-            message += (
-                f" {left_for_next_run} entries skipped - the external API's budget was"
-                " reached. Run again later to finish."
-            )
+        if tally.skipped:
+            message += " " + _skipped_note(tally.skipped)
         message += _failure_note(tally.failed)
         message += _quota_note(tally.not_refreshed)
         yield _sse(status="success", message=message, total=total, processed=tally.processed,
@@ -325,7 +369,6 @@ async def run_replace(
     logger.info("Starting %s pipeline", action_specific)
     started_at = get_taipei_now()
     total = 0
-    left_for_next_run = 0
     tally = _Tally()
 
     try:
@@ -350,10 +393,10 @@ async def run_replace(
             # run the storefront limiter's per-call sleep (up to 5 minutes)
             # for every remaining entry instead of stopping cleanly here.
             if spec.budget and not spec.budget():
-                left_for_next_run = total - index + 1
+                tally.skip_rest(spec, entries[index - 1:])
                 logger.warning(
-                    "%s: external budget exhausted, %d entries left for the next run.",
-                    action_specific, left_for_next_run,
+                    "%s: rate limit used up, %d entries skipped.",
+                    action_specific, len(tally.skipped),
                 )
                 break
 
@@ -361,7 +404,9 @@ async def run_replace(
             yield _progress(name, index, total)
             try:
                 with collecting() as report:
-                    await run_in_threadpool(spec.replace, db, entry, True)
+                    await run_in_threadpool(
+                        _keeping_marks(spec, spec.replace), db, entry, True
+                    )
                 clear_filled_marks(db, spec.key, entry)
                 db.commit()
                 tally.fetched(name, report)
@@ -375,17 +420,15 @@ async def run_replace(
         async for message in _run_steps(db, request, spec.replace_after, total, total):
             yield message
 
-        _log(db, "Replace", action_specific, action_type, outcome_status(tally.processed, len(tally.failed)),
+        _log(db, "Replace", action_specific, action_type, tally.status(),
              log_action, log_ids, rows_updated=tally.processed, started_at=started_at,
              **tally.log_columns())
         message = f"{action_specific} complete"
-        if left_for_next_run:
-            message += (
-                f". {left_for_next_run} entries skipped - the external API's budget was"
-                " reached. Run again later to finish."
-            )
-        if tally.failed or tally.not_refreshed:
-            message += "." + _failure_note(tally.failed) + _quota_note(tally.not_refreshed)
+        if tally.skipped or tally.failed or tally.not_refreshed:
+            message += "."
+        if tally.skipped:
+            message += " " + _skipped_note(tally.skipped)
+        message += _failure_note(tally.failed) + _quota_note(tally.not_refreshed)
         yield _sse(status="success", message=message, total=total, processed=tally.processed,
                    failed=len(tally.failed))
 
@@ -439,7 +482,9 @@ async def run_replace_single(
 
         with collecting() as report:
             if spec.replace:
-                await run_in_threadpool(spec.replace, db, entry, False)
+                await run_in_threadpool(
+                    _keeping_marks(spec, spec.replace), db, entry, False
+                )
         clear_filled_marks(db, spec.key, entry)
         db.commit()
         for fn in spec.single_after:
