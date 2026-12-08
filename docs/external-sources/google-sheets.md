@@ -1039,7 +1039,7 @@ Returns a status dict; the route streams it as the last event, `"status": "error
      | `Order List` | `list_name` + `franchise_id` + `collection_id` |
      | `Meme` | whichever owner column is set + `text` |
      | `Note` | whichever owner column is set + `section` + `content` (content may be `None`) |
-     | `Quote` | `media_type` + `entry_id` + `text` |
+     | `Quote` | `media_id` + `text` |
      | `Series` | `series_name_en` or `series_name_cn` |
      | `Anime`, `Anime Movie`, `Movies`, `TV Shows`, `Cartoons`, `Manga` | the type's `*_name_en` or `*_name_cn` |
      | everything else (incl. `Book`, `Comic`, `Order Item`) | no natural key — an id-less row always inserts |
