@@ -21,6 +21,8 @@ import { useViewScope } from "../../hooks/useViewScope";
 import { useToast } from "../../hooks/useToast";
 import { useStatusToggle } from "../../hooks/useStatusToggle";
 import MarkAiringModal from "../modals/MarkAiringModal";
+import ReleaseDetailsModal from "../modals/ReleaseDetailsModal";
+import { RELEASE_PERSONAL_FIELDS, releaseDetailFields } from "../../lib/releaseAction";
 import { entityPath } from "../../lib/entityPath";
 import {
   formatReleaseDate,
@@ -585,6 +587,11 @@ export default function MediaCard({
   const { showToast } = useToast();
   const [showVol, setShowVol] = useState(false);
   const [showAiringPrompt, setShowAiringPrompt] = useState(false);
+  // The bolt follows the detail page's release flow: the release details the
+  // entry is still missing are asked first (ReleaseDetailsModal), and what
+  // was filled in rides the same write as the release.
+  const [askingDetails, setAskingDetails] = useState(false);
+  const [releaseDetails, setReleaseDetails] = useState({});
   // The status writes pass `data` as the entry the result is folded into: a
   // group page holds its rows in page state rather than the media-list cache,
   // and replaces the row with what onUpdated gets.
@@ -606,7 +613,14 @@ export default function MediaCard({
   const btnConfig = getCardStatusConfig(type, currentStatus);
   const futureOptions =
     FUTURE_STATUS_OPTIONS[isFilmType(type) ? "film" : statusType] || [];
-  const boltRelease = BOLT_RELEASE[type];
+  // A movie-format anime or cartoon is released all at once: Finished
+  // Airing, not Airing (lib/releaseAction.js).
+  const boltRelease =
+    BOLT_RELEASE[type] &&
+    (type === "anime" || type === "cartoon") &&
+    data.airing_type === "Movie"
+      ? { field: "airing_status", value: "Finished Airing" }
+      : BOLT_RELEASE[type];
   const needsExtra = !futureOptions.includes(currentStatus);
 
   async function handleStatusToggle() {
@@ -637,16 +651,23 @@ export default function MediaCard({
     }
   }
 
-  async function applyBoltAction(watchingStatus) {
+  async function applyBoltAction(watchingStatus, details = releaseDetails) {
     const airingStatus = boltRelease?.value;
-    // The release is the catalogue's; the watching status is the viewer's own,
-    // and is only sent by an account that keeps a list.
+    // The release and its details are the catalogue's; the watching status
+    // and my watch day are the viewer's own, and are only sent by an account
+    // that keeps a list.
     const personal = watchingStatus && ownData ? { [statusField]: watchingStatus } : {};
+    const catalogue = { [boltRelease.field]: airingStatus };
+    for (const [key, value] of Object.entries(details)) {
+      if (!RELEASE_PERSONAL_FIELDS.has(key)) catalogue[key] = value;
+      else if (ownData) personal[key] = value;
+    }
+    setReleaseDetails({});
     try {
       const updated = await statusMutation.mutateAsync({
         id: data.system_id,
         fields: personal,
-        catalogue: { [boltRelease.field]: airingStatus },
+        catalogue,
       });
       onUpdated?.(updated);
       showToast(
@@ -661,31 +682,42 @@ export default function MediaCard({
   }
 
   function handleBoltAction() {
-    if (type === "game") {
+    if (releaseDetailFields(type, data, { canTrack: ownData }).length > 0) {
+      setAskingDetails(true);
+      return;
+    }
+    moveStatusWithRelease({});
+  }
+
+  // After the details: the viewer's own status moves with the release.
+  function moveStatusWithRelease(details) {
+    setReleaseDetails(details);
+    if (type === "game" || type === "h-game") {
       applyBoltAction(
         currentStatus === "Play When Released" ? "Active Playing" : null,
+        details,
       );
       return;
     }
     // A film waiting on its release starts with it; any other status stays.
     if (isFilmType(type)) {
-      applyBoltAction(currentStatus === "Watch When Released" ? "Active Watching" : null);
+      applyBoltAction(currentStatus === "Watch When Released" ? "Active Watching" : null, details);
       return;
     }
     if (!BOLT_PROMPTS_WATCHING.has(type)) {
-      applyBoltAction(null);
+      applyBoltAction(null, details);
       return;
     }
     // Waiting on the release, in either spelling: the release starts it.
     if (WAIT_FOR_RELEASE_STATUSES.includes(currentStatus)) {
-      applyBoltAction("Active Watching");
+      applyBoltAction("Active Watching", details);
       return;
     }
     if (currentStatus === "Plan to Watch") {
       setShowAiringPrompt(true);
       return;
     }
-    applyBoltAction(null);
+    applyBoltAction(null, details);
   }
 
   // The status button is an ink outline: the status is in the tooltip and
@@ -813,6 +845,18 @@ export default function MediaCard({
         )}
       </div>
 
+      {askingDetails && (
+        <ReleaseDetailsModal
+          title={title}
+          heading={`Mark as ${boltRelease?.value}`}
+          fields={releaseDetailFields(type, data, { canTrack: ownData })}
+          onConfirm={(details) => {
+            setAskingDetails(false);
+            moveStatusWithRelease(details);
+          }}
+          onCancel={() => setAskingDetails(false)}
+        />
+      )}
       {showAiringPrompt && (
         <MarkAiringModal
           title={title}
@@ -822,7 +866,10 @@ export default function MediaCard({
             setShowAiringPrompt(false);
             applyBoltAction(watchingStatus);
           }}
-          onCancel={() => setShowAiringPrompt(false)}
+          onCancel={() => {
+            setShowAiringPrompt(false);
+            setReleaseDetails({});
+          }}
         />
       )}
     </div>

@@ -2418,8 +2418,10 @@ out yet the way orders read it (`isUnreleased` in `lib/comingNext.js`): the
 type's status when one is set (`Not Yet Aired`; `Not Released`; a game's
 `Unreleased`, so `Early Access` is already out and `Cancelled` never comes),
 and with no status set, a main release date after today. TV Shows also keeps
-an `Airing` show. The Movies tab lists what its query asks for, `Not
-Released`, with a TW or USA date. Anime keeps what is not out from the
+an `Airing` show. The Movies tab reads it the same way - `Not Released`, or
+no status and the main date (`release_date_tw`, else `release_date_usa`)
+after today - groups by that date's year and orders every group by it in
+both views, an undated `Not Released` movie under TBD, last. Anime keeps what is not out from the
 current season onward, grouped "Spring 2025" / year / TBD with type chips;
 anime movies group by release year. Games are grouped by the year of
 `release_date` with TBD last, and sorted inside a year
@@ -2429,7 +2431,16 @@ draws too (see [components.md](components.md)): the type at the cover's top
 left, the viewer's own franchise expectation at its top right (each tab hands
 it the franchise list), and each type's dates under the title. The status
 select is drawn for a holder of `self.list` and the release bolt for an editor
-(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches.
+(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches. The bolt
+runs the detail page's release flow: the release details the entry is still
+missing (`releaseDetailFields`) are asked first in `ReleaseDetailsModal`, all
+optional, Cancel writing nothing; then the work is marked `Airing` (Anime, TV
+Show, Cartoon; an anime or cartoon whose airing type is `Movie` →
+`Finished Airing`) or `Released` (Anime Movie, Movie, Game), with the details
+filled in. The editor's own status moves with it: Watch When Airs / Watch
+When Released → Active Watching, Play When Released → Active Playing, Plan
+to Watch on an airing type → a prompt (Active, Passive, No change); any other
+status stays.
 **With a list**, anime and anime-movie groups are ordered by the viewer's
 status (Watch When Airs or Watch When Released, Plan to Watch, Might Watch) and then franchise
 expectation, and under each card a **Planned** chip (any plan flag) is drawn

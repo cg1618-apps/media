@@ -4,7 +4,7 @@
 // helper (frontend/src/lib/bookUnits.js), rather than branching on the raw
 // progress_display column directly.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -383,6 +383,9 @@ describe("MediaCard - the future variant on a film", () => {
     movie_name_en: "Test Film",
     watching_status: "Watch When Released",
     release_status: "Not Released",
+    // Dated, so the bolt has no release detail to ask for first.
+    release_date_tw: "2027-05-01",
+    release_date_usa: "2027-04-30",
   };
 
   it.each(["movie", "anime-movie"])("%s offers Watch When Released, not Watch When Airs", async (type) => {
@@ -446,6 +449,87 @@ describe("MediaCard - the future variant on a film", () => {
     );
     expect(bodies().some((b) => "airing_status" in b)).toBe(false);
     expect(bodies().some((b) => "watching_status" in b)).toBe(false);
+  });
+});
+
+// The bolt follows the detail page's release flow: whatever release details
+// the entry is missing are asked first, and a movie-format anime is released
+// at once - Finished Airing, not Airing.
+describe("MediaCard - the bolt's release flow", () => {
+  const bodies = () =>
+    fetch.mock.calls.filter(([, init]) => init?.body).map(([, init]) => JSON.parse(init.body));
+
+  it("asks for a missing release date first and writes it with the release", async () => {
+    const user = userEvent.setup();
+    mockAuthFetch(["manage.catalog"]);
+    mount(
+      { system_id: "m7", movie_name_en: "Undated Film", release_status: "Not Released" },
+      "movie",
+      true,
+      "future",
+    );
+    await user.click(await screen.findByTitle("Mark as Released"));
+    const dialog = await screen.findByRole("dialog", { name: "Mark as Released" });
+    expect(bodies()).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Mark as Released" }));
+    await waitFor(() =>
+      expect(bodies()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ release_status: "Released" })]),
+      ),
+    );
+  });
+
+  it("writes nothing when the details dialog is cancelled", async () => {
+    const user = userEvent.setup();
+    mockAuthFetch(["manage.catalog"]);
+    mount(
+      { system_id: "m8", movie_name_en: "Undated Film", release_status: "Not Released" },
+      "movie",
+      true,
+      "future",
+    );
+    await user.click(await screen.findByTitle("Mark as Released"));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(bodies()).toEqual([]);
+  });
+
+  it("marks a movie-format anime Finished Airing", async () => {
+    const user = userEvent.setup();
+    mockAuthFetch(["manage.catalog"]);
+    mount(
+      {
+        system_id: "a8",
+        anime_name_en: "Anime Film",
+        airing_type: "Movie",
+        airing_status: "Not Yet Aired",
+        release_date_jp: "2027-01-01",
+        release_date_tw: "2027-01-02",
+      },
+      "anime",
+      true,
+      "future",
+    );
+    await user.click(await screen.findByTitle("Mark as Finished Airing"));
+    await waitFor(() =>
+      expect(bodies()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ airing_status: "Finished Airing" }),
+        ]),
+      ),
+    );
+    expect(bodies().some((b) => b.airing_status === "Airing")).toBe(false);
+  });
+
+  it("marks a TV anime Airing", async () => {
+    mockAuthFetch(["manage.catalog"]);
+    mount(
+      { system_id: "a9", anime_name_en: "Anime Show", airing_type: "TV", airing_status: "Not Yet Aired" },
+      "anime",
+      true,
+      "future",
+    );
+    expect(await screen.findByTitle("Mark as Airing")).toBeInTheDocument();
   });
 });
 
