@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -319,7 +319,7 @@ The matrix above is the grants; this is what holding one means.
 | keep a plan queue | — | **never** | yes | yes | **never** |
 | write their own highlights and other personal notes, their own highlight group order on an h-comic or h-game, and their own values on catalogue note rows - collected, beaten, completion, my value, the NG reset (`self.personal_notes`) | — | **never** | yes | yes | **never** |
 | rate a season | — | **never** | yes | yes | **never** |
-| keep their own game copies, on a game's or h-game's My tracker card (`self.list`) | — | **never** | yes | yes | **never** |
+| keep their own game copies, in a game's or h-game's Copies section (`self.list`) | — | **never** | yes | yes | **never** |
 | rate a collection, franchise, series, character, person, studio or publisher, set a tier's expectation, rate and remark on a book unit (`self.list`) | — | **never** | yes | yes | **never** |
 | read their own account settings — username and role | — (no account) | through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn | yes | yes | yes, through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn for `admin` |
 | change their own password (`self.password`) — the admin sets its own, and a shared account's, on `/users` | — | **never** | **always** | **always** | **never** |

@@ -1,6 +1,6 @@
 # Your account
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -38,8 +38,8 @@ into an account you are locked out of is through the admin.
 
 Your list, ratings, plan, game copies and personal notes are yours; the
 works themselves are the shared catalogue. You record your copies of a game
-or h-game on its page, in **My tracker** under **Copies**: one row per copy
-you own, want or subscribe to, saved together with **Save copies**. Nobody
+or h-game on its page, in the **Copies** section: **Edit** opens one row per
+copy you own, want or subscribe to, saved together with **Save**. Nobody
 else sees them. Which is which, section by
 section, is [catalogue.md](catalogue.md).
 

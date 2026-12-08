@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -768,7 +768,7 @@ viewer's own.
 
 A `game_copy` row is one account's purchase record (`user_id`), on a game or
 an h-game; nothing else keeps one. Every account holding `self.list` writes
-its own copies from the detail page's My tracker card, through
+its own copies from the detail page's Copies section, through
 `PUT /api/me/copies/{media_id}`, and an editor also through the Add / Modify
 form's `copies`. Both go through `write_game_copies`
 (`app/services/domain/game_copies.py`), which reconciles **only the saver's
