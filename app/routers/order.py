@@ -1690,7 +1690,8 @@ def reorder_order_items(
     db_list.updated_at = get_taipei_now()
     db.commit()
 
-    return get_order_list(system_id, db, viewer=None)
+    # Filtered as a read is: the reply never names a step the editor may not see.
+    return get_order_list(system_id, db, viewer=admin)
 
 
 # ==========================================

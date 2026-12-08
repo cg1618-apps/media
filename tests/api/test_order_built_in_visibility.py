@@ -175,3 +175,69 @@ def test_release_order_leaves_out_a_media_type_the_role_cannot_read(
     names, count = _names(user_client, order)
     assert VISIBLE_NAME in names
     assert count == 2
+
+
+# ---------------------------------------------------------------------------
+# The reorder reply is filtered as a read is
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def hand_built(db_session, sample_franchise, visible_anime, hidden_anime):
+    """A hand-built order with a step on a hidden media entry. Load-bearing:
+    without it the reply has nothing to leave out."""
+    lst = models.OrderList(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        list_name="By hand",
+        list_type="Chronological",
+    )
+    db_session.add(lst)
+    db_session.flush()
+    items = []
+    for position, entry in enumerate((visible_anime, hidden_anime), start=1):
+        item = models.OrderItem(
+            system_id=uuid.uuid4(),
+            list_id=lst.system_id,
+            position=float(position),
+            media_type="anime",
+            entry_id=entry.system_id,
+        )
+        db_session.add(item)
+        items.append(item)
+    db_session.flush()
+    return lst, items
+
+
+def _reorder(c, hand_built):
+    lst, items = hand_built
+    return c.put(
+        f"/api/order/lists/{lst.system_id}/reorder",
+        json={"item_ids": [str(items[1].system_id), str(items[0].system_id)]},
+    )
+
+
+def test_the_reorder_reply_leaves_out_a_hidden_media_entry(
+    db_session, client, hand_built
+):
+    from app.services.rbac.permissions import PERM_MANAGE_CATALOG
+    from app.services.rbac.seed import ordinary_media_type_permissions
+
+    editor = make_viewer(
+        db_session,
+        client,
+        "narroweditor",
+        {PERM_MANAGE_CATALOG, *ordinary_media_type_permissions()},
+        label_keys=(),
+    )
+    response = _reorder(editor, hand_built)
+    assert response.status_code == 200
+    assert HIDDEN_NAME not in response.text
+
+
+def test_the_reorder_reply_shows_it_to_a_mode_carrying_the_label(
+    owner_client, hand_built
+):
+    response = _reorder(owner_client, hand_built)
+    assert response.status_code == 200
+    assert HIDDEN_NAME in response.text
