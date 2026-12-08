@@ -911,7 +911,9 @@ timestamps, and a `via` naming the neighbour the chain arrived through. They
 sort after the stored rows. Chains cross kinds and resolve to their weakest
 link, so `A-alternative-B` with `B-corresponding-C` gives A a `corresponding`
 row for C; where several routes reach an entry, the strongest one any of them
-supports wins. `/graph` is unaffected — it returns stored rows only, which is
+supports wins. Chains are walked through entries the viewer may see only: a
+hidden entry is neither listed nor passed through, so a far end reached only
+by way of a hidden one is dropped and no `via` names a hidden entry. `/graph` is unaffected — it returns stored rows only, which is
 what keeps the canvas from drawing a mesh.
 
 **Graph response.** `nodes` covers every entry in the scope, including ones
