@@ -5,7 +5,7 @@ person, or several by name, is held here rather than created. Local only:
 not a sheet tab, so Backup and Pull never carry it.
 
 Revision ID: m1a2lunmatch3
-Revises: c1o2igdblink3
+Revises: c1o2lonefr3
 Create Date: 2026-12-08 00:00:00.000000
 
 """
@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "m1a2lunmatch3"
-down_revision: Union[str, Sequence[str], None] = "c1o2igdblink3"
+down_revision: Union[str, Sequence[str], None] = "c1o2lonefr3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
