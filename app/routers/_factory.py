@@ -47,6 +47,7 @@ from app.services.domain.plan_next import (
     set_entry_flag,
 )
 from app.services.domain.record_merge import merge_media_entries
+from app.services.domain.save_derivations import run_save_derivations
 from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
@@ -177,6 +178,11 @@ def make_media_router(spec) -> APIRouter:
                 choices, personal, stored_list_values(row, spec.owner_type)
             )
 
+    def _parents(entry) -> tuple:
+        """The (franchise_id, series_id) an entry holds before a write, so
+        the save's derivations rebuild the groups it leaves as well."""
+        return (entry.franchise_id, getattr(entry, "series_id", None))
+
     def _names(entry) -> dict:
         return {k: getattr(entry, col) for k, col in spec.hierarchy_names.items()}
 
@@ -255,7 +261,7 @@ def make_media_router(spec) -> APIRouter:
         viewer,
         complete_on_total: bool = False,
         catalog_keys=(),
-    ) -> None:
+    ) -> list:
         """Apply the personal half of a payload to the acting user's row.
 
         Called for every write, including one with an
@@ -276,10 +282,14 @@ def make_media_router(spec) -> APIRouter:
         write lowers below the acting user's own progress is refused (422),
         as progress sent above a total is. Rolled back before raising, as
         _check_write is.
+
+        Returns the ids of the rows whose status the payload sent - the row
+        written, when the personal half carries the status - for
+        run_save_derivations: a status sent wins over the count.
         """
         user_id = acting_user_id(db, viewer)
         if user_id is None:
-            return
+            return []
         before = list_row(db, user_id, entry.system_id)
         status_before = before.status if before is not None else None
         row = ensure_list_row(db, user_id, entry.system_id, spec.owner_type)
@@ -300,6 +310,7 @@ def make_media_router(spec) -> APIRouter:
             spec.mark_completed(entry)
         if row.status != status_before:
             _recount_seasonal(db, user_id)
+        return [row.system_id] if STATUS_FIELD[spec.owner_type] in personal else []
 
     def _recount_seasonal(db: Session, user_id) -> None:
         """An anime list row's status changed: recount that person's
@@ -508,14 +519,13 @@ def make_media_router(spec) -> APIRouter:
         _write_nested(db, entry, nested, viewer)
         _derive(db, entry)
         _check_write(db, entry, nested)
-        if spec.pre_commit_hook:
-            spec.pre_commit_hook(db, entry)
-        # After the pre-commit hook: the list row's FK points at `media`, and
-        # that row is written by Step 0's write path as part of the flush.
+        # The list row's FK points at `media`, and that row is written by
+        # the entry's write path as part of the flush.
         db.flush()
         if spec.create_hook:
             spec.create_hook(db, entry, viewer)
-        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        sent = _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        run_save_derivations(db, spec.owner_type, entry, status_sent=sent)
         db.commit()
         db.refresh(entry)
 
@@ -543,6 +553,7 @@ def make_media_router(spec) -> APIRouter:
         viewer: Viewer = Depends(get_viewer),
     ):
         entry = _get_or_404(db, entry_id, viewer)
+        parents_before = _parents(entry)
         payload, plan_flags = pop_plan_flag(
             spec.owner_type, data.model_dump(exclude_unset=True)
         )
@@ -566,10 +577,9 @@ def make_media_router(spec) -> APIRouter:
                 user_id=viewer_user_id(viewer),
             )
 
-        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        sent = _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
         _resolve_parents(db, entry)
-        if spec.pre_commit_hook:
-            spec.pre_commit_hook(db, entry)
+        run_save_derivations(db, spec.owner_type, entry, [parents_before], sent)
         # A value typed into a field marked Does not exist clears the mark.
         clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
@@ -586,6 +596,7 @@ def make_media_router(spec) -> APIRouter:
         viewer: Viewer = Depends(get_viewer),
     ):
         entry = _get_or_404(db, entry_id, viewer)
+        parents_before = _parents(entry)
         payload, plan_flags = pop_plan_flag(spec.owner_type, payload)
         # The tracker's save: each field it carries is checked as Modify
         # checks it - its dates as the write schema would, its fixed choices
@@ -613,7 +624,7 @@ def make_media_router(spec) -> APIRouter:
                 user_id=viewer_user_id(viewer),
             )
 
-        _write_list(
+        sent = _write_list(
             db,
             entry,
             personal,
@@ -621,6 +632,7 @@ def make_media_router(spec) -> APIRouter:
             complete_on_total=True,
             catalog_keys=[*payload, *nested],
         )
+        run_save_derivations(db, spec.owner_type, entry, [parents_before], sent)
         clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()

@@ -9,12 +9,17 @@ from app.models import (
     AnimeMovies,
     Book,
     Cartoon,
+    Comic,
     Game,
+    HComic,
+    Hentai,
+    HGame,
     Manga,
     Media,
     Movies,
     TVShows,
 )
+from app.services.domain.anime_movie import align_ona_dates
 from app.services.domain.autofill import (
     autofill_anime_from_mal,
     autofill_anime_movie_from_mal,
@@ -36,12 +41,13 @@ from app.services.domain.autofill import (
     autofill_movie_from_imdb,
     autofill_tv_show_from_imdb,
 )
-from app.services.domain.checking import (
-    apply_check_baha,
-    apply_validate_ch_math,
-    apply_validate_episode_math,
-    apply_validate_vol_math,
+from app.services.domain.checking import apply_check_baha
+from app.services.domain.completion_agreement import (
+    agree_completion,
+    apply_status_default,
+    list_rows_of,
 )
+from app.services.domain.count_cleanup import clean_counts
 from app.services.domain.derivation import (
     apply_calculate_seasonal_from_month,
     apply_extract_book_ids,
@@ -85,18 +91,6 @@ def apply_single_replace_anime(
         derive_ep_previous_all_anime(db)
 
 
-def apply_local_derivations_anime(db: Session, anime: Anime) -> None:
-    """
-    What an anime save derives from its own row, with no external fetch:
-    the MAL id from its link, then anime_post_processing (the episode clamp,
-    the Bahamut verdict, the season from the release month and the title,
-    Season 1). The fetch is the Autofill route's, which runs the same
-    derivations around it (apply_single_replace_anime).
-    """
-    apply_extract_mal_id_anime(anime)
-    anime_post_processing(anime, db)
-
-
 def apply_single_replace_anime_movie(
     db: Session,
     anime_movie: AnimeMovies,
@@ -123,24 +117,25 @@ def apply_single_replace_anime_movie(
 def apply_single_replace_h_comic(db: Session, h_comic, bulk: bool = False) -> None:
     """
     Core 'Replace' logic for a single h-comic entry: manga's Tenrai fields,
-    fill-only. No AniList, and nothing derived afterwards - the region rule
-    and the label are the spec's syncs. `bulk` is kept for signature parity
-    with the other media types.
+    fill-only, then its post-processing. No AniList; the region rule and the
+    label are its Sync's. `bulk` is kept for signature parity with the other
+    media types.
     """
     apply_extract_mal_id_manga_book(h_comic)
     autofill_h_comic_from_mal(h_comic, db=db)
+    h_comic_post_processing(h_comic, db)
 
 
 def apply_single_replace_hentai(db: Session, hentai, bulk: bool = False) -> None:
     """
     Core 'Replace' logic for a single hentai entry: Tenrai's fields,
-    fill-only like anime's, then the ep_total clamp cartoon runs. Both ids
+    fill-only like anime's, then its post-processing. Both ids
     are extracted from their links; only the MAL one is fetched. No AniList.
     `bulk` is kept for signature parity with the other media types.
     """
     apply_extract_hentai_ids(hentai)
     autofill_hentai_from_mal(hentai, db=db)
-    apply_validate_episode_math(hentai)
+    hentai_post_processing(hentai, db)
 
 
 def apply_single_replace_movie(db: Session, movie: Movies, bulk: bool = False) -> None:
@@ -153,6 +148,7 @@ def apply_single_replace_movie(db: Session, movie: Movies, bulk: bool = False) -
     """
     apply_extract_imdb_id(movie)
     autofill_movie_from_imdb(movie, db, always_fetch=bulk)
+    movie_post_processing(movie, db)
 
 
 def apply_single_replace_tv_show(
@@ -184,9 +180,8 @@ def apply_single_replace_cartoon(
 
 def apply_single_replace_manga(db: Session, manga: Manga, bulk: bool = False) -> None:
     """
-    Core 'Replace' logic for a single Manga entry.
-    Nothing is derived franchise-wide for manga; `bulk` is accepted for
-    signature parity with the other media types.
+    Core 'Replace' logic for a single Manga entry, then its post-processing.
+    `bulk` is accepted for signature parity with the other media types.
     """
     apply_extract_mal_id_manga_book(manga)
     autofill_manga_from_mal(manga, force_replace_ratings=True, db=db)
@@ -197,8 +192,7 @@ def apply_single_replace_manga(db: Session, manga: Manga, bulk: bool = False) ->
 
 def apply_single_replace_book(db: Session, book: Book, bulk: bool = False) -> None:
     """
-    Core 'Replace' logic for a single Book entry.
-    No post_processing and nothing derived franchise-wide — book has neither.
+    Core 'Replace' logic for a single Book entry, then its post-processing.
 
     Both ids are derived from their links first, then routed as Fill routes
     them (specs._fill_book): a book with no MAL link and an Open Library id is
@@ -208,9 +202,10 @@ def apply_single_replace_book(db: Session, book: Book, bulk: bool = False) -> No
     apply_extract_book_ids(book)
     if not book.mal_link and book.openlibrary_id:
         autofill_book_from_openlibrary(book, db)
-        return
-    autofill_book_from_mal(book, force_replace_ratings=True, db=db)
-    autofill_from_anilist(book, MANGA, db)
+    else:
+        autofill_book_from_mal(book, force_replace_ratings=True, db=db)
+        autofill_from_anilist(book, MANGA, db)
+    book_post_processing(book, db)
 
 
 def _steam_store_open(game, bulk: bool) -> bool:
@@ -272,6 +267,7 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     autofill_cover_from_steam(game)
     if steam_open:
         autofill_cover_from_steam_header(game)
+    game_post_processing(game, db)
 
 
 def apply_single_replace_h_game(db: Session, h_game, bulk: bool = False) -> None:
@@ -300,82 +296,134 @@ def apply_single_replace_h_game(db: Session, h_game, bulk: bool = False) -> None
     autofill_game_cover_from_igdb(h_game)
     if steam_open:
         autofill_cover_from_steam_header(h_game)
+    h_game_post_processing(h_game, db)
 
 
-def anime_post_processing(anime: Anime, db: Session) -> None:
-    apply_validate_episode_math(anime)
+# ---------------------------------------------------------------------------
+# Post-processing: the local derivations every save, Fill, Replace, Autofill
+# and Calculate run on a media entry, in the D3 order. Each type runs the
+# parts its table row marks; every type ends with the two personal parts,
+# Status default and Completion agreement (completion_agreement.py).
+# `editors` is catalogue_editor_ids, handed in by a bulk caller so it is read
+# once per run rather than once per media entry.
+# ---------------------------------------------------------------------------
+
+
+def _personal_parts(db: Session, media_type: str, entry, editors=None) -> None:
+    rows = list_rows_of(db, entry)
+    apply_status_default(db, media_type, entry, rows)
+    agree_completion(db, media_type, entry, rows, editors)
+
+
+def anime_post_processing(anime: Anime, db: Session, editors=None) -> None:
+    clean_counts("anime", anime)
     apply_check_baha(db, anime, "anime")
-
-    # No completion check here any more. Whether an entry is finished is one
-    # person's fact and lives on their user_media_list row; a pipeline that
-    # decided it would be silently rewriting somebody's list. What a pipeline
-    # may still say is that the WORK has finished airing, and only when the
-    # source it fetched from says so - which autofill already writes.
-
     if (
         anime.release_season is None
         and anime.release_date_jp is not None
         and anime.airing_type == "TV"
     ):
         apply_calculate_seasonal_from_month(anime)
-
     if anime.season_part is None:
         apply_extract_season_from_title(anime)
         derive_season_1_anime(anime, db)
+    _personal_parts(db, "anime", anime, editors)
 
 
-def anime_movie_post_processing(anime_movie: AnimeMovies, db: Session) -> None:
+def anime_movie_post_processing(
+    anime_movie: AnimeMovies, db: Session, editors=None
+) -> None:
     apply_check_baha(db, anime_movie, "anime-movie")
-    # No completion check here any more - see anime_post_processing.
+    align_ona_dates(anime_movie)
+    _personal_parts(db, "anime-movie", anime_movie, editors)
 
 
-def tv_show_post_processing(tv_show: TVShows, db: Session) -> None:
-    apply_validate_episode_math(tv_show)
+def movie_post_processing(movie: Movies, db: Session, editors=None) -> None:
+    _personal_parts(db, "movie", movie, editors)
 
-    # No completion check here any more - see anime_post_processing.
 
+def tv_show_post_processing(tv_show: TVShows, db: Session, editors=None) -> None:
+    clean_counts("tv-show", tv_show)
     if tv_show.season_part is None:
         apply_extract_season_from_title(tv_show)
         derive_season_1_tv_show(tv_show, db)
+    _personal_parts(db, "tv-show", tv_show, editors)
 
 
-def cartoon_post_processing(cartoon: Cartoon, db: Session) -> None:
-    apply_validate_episode_math(cartoon)
-
-    # No completion check here any more - see anime_post_processing.
-
+def cartoon_post_processing(cartoon: Cartoon, db: Session, editors=None) -> None:
+    clean_counts("cartoon", cartoon)
     if cartoon.season_part is None:
         apply_extract_season_from_title(cartoon)
         derive_season_1_cartoon(cartoon, db)
+    _personal_parts(db, "cartoon", cartoon, editors)
 
 
-def manga_post_processing(manga: Manga, db: Session) -> None:
-    """Runs all single-entry checks and repairs for one manga entry."""
-    apply_validate_vol_math(manga)
-    apply_validate_ch_math(manga)
-
-    # No completion check here any more - see anime_post_processing.
+def manga_post_processing(manga: Manga, db: Session, editors=None) -> None:
+    clean_counts("manga", manga)
+    _personal_parts(db, "manga", manga, editors)
 
 
-def game_post_processing(game: Game, db: Session) -> None:
+def book_post_processing(book: Book, db: Session, editors=None) -> None:
+    clean_counts("book", book)
+    _personal_parts(db, "book", book, editors)
+
+
+def comic_post_processing(comic: Comic, db: Session, editors=None) -> None:
+    clean_counts("comic", comic)
+    _personal_parts(db, "comic", comic, editors)
+
+
+def game_post_processing(game: Game, db: Session, editors=None) -> None:
     """
-    The SteamDB row, for every game in the run rather than every game Fill
-    queued.
+    Count cleanup, then the SteamDB row, for every game in the run rather
+    than every game Fill queued.
 
-    Post-processing is the right home for it because it needs no fetch: the
-    appid is the whole of a SteamDB URL, so there is no external call to gate
-    and no reason to make the row wait on one. `fill_eligible` reads columns,
-    and `has_missing_values_game_steam` is deliberately "Steam has written
-    nothing at all" - so once a game has a price, a Metacritic score or an
-    achievement count it is never queued again, and a row derived inside
-    fill() would never reach it.
-
-    The appid itself is already in place by the time this runs: `extract_id`
-    is applied to every entry before the queue is built, not to the queue.
-    Running after the queue also means an appid IGDB supplied earlier in this
-    same pass is picked up.
+    Post-processing is the right home for the SteamDB row because it needs no
+    fetch: the appid is the whole of a SteamDB URL, so there is no external
+    call to gate and no reason to make the row wait on one. A hand-entered
+    row wins (derive_steamdb_source is fill-only).
     """
+    clean_counts("game", game)
     derive_steamdb_source(game, db)
+    _personal_parts(db, "game", game, editors)
+
+
+def h_comic_post_processing(h_comic: HComic, db: Session, editors=None) -> None:
+    clean_counts("h-comic", h_comic)
+    _personal_parts(db, "h-comic", h_comic, editors)
+
+
+def hentai_post_processing(hentai: Hentai, db: Session, editors=None) -> None:
+    clean_counts("hentai", hentai)
+    _personal_parts(db, "hentai", hentai, editors)
+
+
+def h_game_post_processing(h_game: HGame, db: Session, editors=None) -> None:
+    clean_counts("h-game", h_game)
+    derive_steamdb_source(h_game, db)
+    _personal_parts(db, "h-game", h_game, editors)
+
+
+# Each media type's post-processing, by its hyphenated key.
+POST_PROCESSORS = {
+    "anime": anime_post_processing,
+    "anime-movie": anime_movie_post_processing,
+    "movie": movie_post_processing,
+    "tv-show": tv_show_post_processing,
+    "cartoon": cartoon_post_processing,
+    "manga": manga_post_processing,
+    "book": book_post_processing,
+    "comic": comic_post_processing,
+    "game": game_post_processing,
+    "h-comic": h_comic_post_processing,
+    "hentai": hentai_post_processing,
+    "h-game": h_game_post_processing,
+}
+
+
+def post_process_entry(db: Session, media_type: str, entry, editors=None) -> None:
+    """One media entry's post-processing. Flushes nothing, commits nothing."""
+    POST_PROCESSORS[media_type](entry, db, editors)
 
 
 def derive_ep_previous_all_anime(db: Session) -> None:
@@ -394,7 +442,6 @@ def derive_ep_previous_all_anime(db: Session) -> None:
     franchise_ids = [r[0] for r in rows]
     for fid in franchise_ids:
         derive_ep_previous_anime(db, fid)
-    if franchise_ids:
-        db.commit()
+    db.flush()
 
 

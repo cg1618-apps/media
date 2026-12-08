@@ -60,6 +60,7 @@ def test_replace_overwrites_ratings(monkeypatch, replace, mal_name):
         "anime_post_processing",
         "anime_movie_post_processing",
         "manga_post_processing",
+        "book_post_processing",
         "derive_ep_previous_all_anime",
     ):
         monkeypatch.setattr(post_processing, name, lambda *a, **k: None)

@@ -9,8 +9,8 @@ Four facts about this codebase decide the shape of what follows.
    table's metadata here, and each porting migration creates the same trigger
    for the real database.
 2. Entries are written through the ORM directly as often as through the router
-   (`db.add(models.Anime(...)); db.commit()`), so a `pre_commit_hook` on the
-   router's spec would miss most writes. The parent row is therefore maintained
+   (`db.add(models.Anime(...)); db.commit()`), so a hook on the router's spec
+   would miss most writes. The parent row is therefore maintained
    by session and mapper events, which fire wherever the write came from.
 3. The parent row is created when the detail object is CONSTRUCTED, not after
    it is inserted. Phase C moves writable columns onto `media` - the cover, the

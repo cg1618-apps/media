@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -354,8 +354,8 @@ Once Season 3's `ep_total` is filled, the next Calculate/Fill sets Season 4 to 3
 **Who calls it.** `derive_ep_previous_all_anime` loops every distinct
 `franchise_id` found on the anime table (no franchise-type filter) and commits;
 it runs after Fill Anime, Replace Anime, single-entry Replace Anime (non-bulk),
-and Calculate All. `prepare_anime_write` (section 15) calls the single-group
-form for the entry just written.
+and Calculate All. Every anime save (section 15) calls the single-group
+form for the entry just written, and only fills what is empty.
 
 ---
 
@@ -480,11 +480,11 @@ detail pages, the dashboard, and the seasonal pages.
   its total before the write and is at or above it after. Re-saving a counter
   that already sat at its total - a rewatch left at 10 / 10 - changes nothing,
   and neither does an unknown total. With two counters each is compared with
-  itself: a manga whose volumes already sit at the volume total is finished by
-  its chapters crossing theirs, not by the volumes.
+  itself. A row that sits at its total without having crossed it is completed
+  by Completion agreement instead, with no completed date (below).
 - **A status in the same payload wins.** The Modify form sends the status it
   shows, so a form save that reaches the total while saying `Dropped` stays
-  `Dropped`.
+  `Dropped` - over Completion agreement too, for that row on that save.
 - **`PATCH` and the caller's own `PUT /api/me/list`.** The entry endpoints'
   `POST` and `PUT` never finish an entry by count.
 - **`PUT /api/me/list` finishes the work only for an editor.** It always
@@ -507,11 +507,40 @@ The response carries the new status, and the frontend's toast says "Marked as
 Completed!" rather than "Episodes updated!" when a write changed the status
 into Completed (`frontend/src/lib/progressToast.js`).
 
-**A pipeline never draws this conclusion.** Fill, Replace, Pull and autofill
-do not decide "`ep_fin == ep_total`, therefore Completed": `ep_fin` is one
-reader's position and only that reader's own write may conclude from it. What
-a pipeline may say is that the **work** has finished airing, and only when the
-source it fetched from says so — which `autofill` writes.
+### Completion agreement
+
+`agree_completion` (`app/services/domain/completion_agreement.py`) is the
+last part of every type's post-processing (section 8) - so it runs on every
+save, Fill, Replace, Autofill and Calculate All - and it ends every tracker
+save (`PUT /api/me/list`). It reads every list row of the media entry, of
+every account:
+
+- **Empty status first.** Just before it, `apply_status_default` gives a row
+  with no status the type's default (`DEFAULT_STATUS`: Might Watch, Might
+  Read, Might Play).
+- **Completed below a known total**: the counter is set to the total, as Mark
+  completed does (the type's `mark_completed_list`). `Completed (解說)` keeps
+  its counters.
+- **A counter at or above a known total, status not completed**: the row
+  becomes `Completed`. `completed_at` is never set here; a row completed by
+  agreement keeps an empty date.
+- **No known total** on a type with a counter: the counter parts and the
+  release-status part are skipped.
+- **A catalogue editor's completed row** (an account whose role holds
+  `manage.catalog`): the work's release status is set as Mark completed sets
+  it (`mark_completed`: Finished Airing, Released, 完結; 腰斬 kept). A
+  member's row never changes the work. Movie, Anime Movie, Game and H-Game
+  have no counter, so only this part applies to them.
+- **Paused at** (`time_fin`) is cleared on every `Completed` and
+  `Completed (解說)` row.
+- **A status the same save sent wins** over that row's count: the save names
+  the row (`keeping_sent_status`), and it is not moved into Completed by
+  agreement.
+
+What a pipeline fetches never completes a row: a source may say only that the
+**work** has finished airing, which `autofill` writes. A row is completed by
+its own account's save, by Mark completed, by reaching the total, or by
+Completion agreement comparing the row's own counter with the work's total.
 
 ### Progress numbers are floats
 
@@ -660,8 +689,7 @@ account - account, media entry, value, total - by the same
 `progress_overruns` an edit is refused by, one line per value above its
 total. It is read-only, writes no log row, changes nothing, needs
 `manage.pipelines`, and leaves out a gated type the session's mode cannot
-see. Calculate All runs it as step 7, report only, and its answer carries
-the count (`progress_above_total`).
+see. It is not a Calculate All step.
 
 ### A paused position is cleared by progress
 
@@ -915,16 +943,13 @@ Control Center's **Book Totals and Unit Rows** (`GET
 than its `arc_total`, or whose arc rows' `ch_count`s add up to more than its
 `ch_total` - each only when that total is set. Fewer rows than the total is
 a book whose units are not all entered, which is normal, and is not listed.
-Read-only, no log row, changes nothing, `manage.pipelines`. Calculate All
-runs it as step 9, report only, and its answer carries the count
-(`book_totals_over`).
+Read-only, no log row, changes nothing, `manage.pipelines`.
 
 **Companies on Games Without an IGDB Link** (`company_checks.py`) lists every
 studio and publisher credited on a Game or H-Game that has an `igdb_id`,
 where the company itself has none, each with the media entries it is
 credited on. Read-only, no log row, changes nothing, `manage.pipelines`; a
 gated type's media entries are left out for a session that cannot see it.
-Calculate All runs it as step 10, report only (`companies_without_igdb_link`).
 
 ---
 
@@ -1567,8 +1592,8 @@ removes a seasonal row.
 A size bucket says how big a commitment a franchise or series is, per media
 type. It is stored as two JSONB maps on `franchise` and `series`:
 
-- `size_group_derived` — rewritten by Calculate (`derive_size_groups`), never read for overrides.
-- `size_group_manual` — written by the admin, never touched by Calculate.
+- `size_group_derived` — rewritten by every save of a bucketed type and by its Sync (`derive_size_groups`), never read for overrides.
+- `size_group_manual` — written by the admin, never touched by a derivation.
 
 `effective_bucket(derived, manual, media_type)`: the manual key wins when
 present and truthy, else the derived key, else `None`.
@@ -1595,7 +1620,10 @@ only its counted media entries, and a group whose sum is 0 has no anime
 key). Comic is
 **series-only** — it is skipped at franchise tier. The map is written to
 `size_group_derived` only if it differs; the function returns how many groups
-changed. Runs as the last step of `run_sync` in Calculate All.
+changed. It takes the franchises and series to rewrite (`franchise_ids`,
+`series_ids`; none = every group): a save of an Anime, Movie, TV Show,
+Cartoon or Comic media entry passes its own and the ones it left (section
+15), and each of those five types' Syncs the groups that hold the type.
 
 A media entry's group is never stored and never set by hand; the Plan page
 works it out when it draws the row (`entryBucket`,
@@ -1618,25 +1646,30 @@ not grouped.
 
 ## 8. Per-type post-processing (`post_processing.py`)
 
-Each `*_post_processing(entry, db)` runs on **every** entry of the type after a
-Fill's fetch loop, and on every entry during Calculate All (`run_post_processing`
-covers anime, anime movie, TV show, cartoon, manga). Book, Movie and Comic have
-no post-processing.
+Every media type has one, `POST_PROCESSORS[media_type](entry, db, editors)`
+(`post_process_entry` for one media entry). It runs on every save (section
+15), on **every** media entry of the type after a Fill's fetch loop and after
+a bulk Replace's - also when nothing was fetched - at the end of every
+single-entry Replace, and over every media entry in Calculate All
+(`run_post_processing`). It fetches nothing and commits nothing.
 
-**No post-processing decides that an entry is finished.** Completion is one
-person's fact, kept on their `user_media_list` row; it is set only by that
-person — choosing the status, Mark completed, or their progress reaching the
-total ([Reaching the total completes](#reaching-the-total-completes)) — never
-by a pipeline. What a pipeline may record is that the *work* has finished
-airing or serialising, and only when the source it fetched says so.
+| Type        | Parts, in order |
+| ----------- | --------------- |
+| Anime       | count cleanup (episode total, previous episodes, and the special-episode number in its shortest form) → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from the names, then Season-1 rule → personal parts |
+| Anime Movie | `apply_check_baha` → ONA dates made equal (`align_ona_dates`: an ONA with no TW date takes JP's, one whose two differ takes TW's into JP; a Cinema release keeps both) → personal parts |
+| Movie       | personal parts |
+| TV Show     | count cleanup → if no `season_part`: extract from the names, then Season-1 rule → personal parts |
+| Cartoon     | count cleanup → if no `season_part`: extract from the names, then Season-1 rule (TV cartoons only) → personal parts |
+| Manga, Book, Comic, H-Comic, Hentai | count cleanup → personal parts |
+| Game, H-Game | count cleanup → SteamDB link from the Steam app id (`derive_steamdb_source`) → personal parts |
 
-| Type        | Steps, in order                                                                                                                                                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Anime       | validate episode math → `apply_check_baha` → if no season, has a date, and `airing_type == "TV"`, `apply_calculate_seasonal_from_month` → if no `season_part`: extract from the names, then Season-1 rule |
-| Anime Movie | `apply_check_baha`                                                                                                                                                                                                                                                       |
-| TV Show     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule                                                                                                                                                              |
-| Cartoon     | validate episode math → if no `season_part`: extract from the names, then Season-1 rule (TV cartoons only)                                                                                                                                            |
-| Manga       | validate vol math → validate ch math                                                                                                                                                                                                                                      |
+- **Count cleanup** (`count_cleanup.clean_counts`): each stored total of the
+  type (`COUNT_COLUMNS`: episode, volume, chapter, arc, issue, page and
+  achievement totals, an anime's previous episodes, an h-comic's chapters
+  behind) is made a whole number, never below zero; a value that is not a
+  number is cleared.
+- **Personal parts**, last on every type: the status default, then
+  Completion agreement ([section 4](#completion-agreement)).
 
 ### Single-entry Replace (`apply_single_replace_<type>`)
 
@@ -1648,16 +1681,18 @@ Replace:
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anime       | extract MAL id → `autofill_anime_from_mal` (ratings forced) → `autofill_from_anilist` (as `ANIME`) → anime post-processing → **if not bulk**, `derive_ep_previous_all_anime` (bulk callers do it once after the loop) |
 | Anime Movie | extract MAL id → `autofill_anime_movie_from_mal` (ratings forced; `release_type` written only when not bulk) → `autofill_from_anilist` (as `ANIME`) → anime-movie post-processing |
-| Movie       | extract IMDb id → `autofill_movie_from_imdb` (no post-processing)                                                                                    |
+| Movie       | extract IMDb id → `autofill_movie_from_imdb` → movie post-processing                                                                                 |
 | TV Show     | extract IMDb id → autofill → tv-show post-processing                                                                                                 |
 | Cartoon     | extract IMDb id → autofill → cartoon post-processing                                                                                                 |
 | Manga       | extract MAL id → `autofill_manga_from_mal` (ratings forced) → `autofill_from_anilist` (as `MANGA`) → manga post-processing |
-| Book        | extract MAL and Open Library ids → with a `mal_link`, `autofill_book_from_mal` (ratings forced) → `autofill_from_anilist` (as `MANGA`); with no `mal_link` and an `openlibrary_id`, `autofill_book_from_openlibrary` (fill-only). Bulk Replace selects books linked to either source |
-| Comic       | single-entry only (no bulk Replace): `autofill_comic_from_comicvine` (fill-only); when the hourly Comic Vine budget is spent nothing is sent, the entry is left as saved and the route answers a warning |
-| Game        | extract IGDB and Steam ids → `autofill_igdb_id_from_link` → `autofill_game_from_igdb` (fill-only) → `derive_steamdb_source` → `autofill_game_from_steam` (skipped with a warning on a single Replace when the storefront window is spent) → `autofill_hltb_source` → the Steam capsule, then header image, while the cover is empty |
-| H-Comic     | extract MAL id → `autofill_h_comic_from_mal` (fill-only; no AniList) |
-| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only; no AniList) → `apply_validate_episode_math` (clamp `ep_total`) → `run_sync_hentai` and `run_sync_gated_labels` as the spec's after steps (the label) |
-| H-Game      | Game's steps with `autofill_h_game_from_dlsite` first and IGDB's cover held back; cover order DLsite, Steam capsule, IGDB, Steam header image |
+| Book        | extract MAL and Open Library ids → with a `mal_link`, `autofill_book_from_mal` (ratings forced) → `autofill_from_anilist` (as `MANGA`); with no `mal_link` and an `openlibrary_id`, `autofill_book_from_openlibrary` (fill-only) → book post-processing. Bulk Replace selects books linked to either source |
+| Comic       | single-entry only (no bulk Replace): `autofill_comic_from_comicvine` (fill-only) → comic post-processing; when the hourly Comic Vine budget is spent nothing is sent and the route answers a warning |
+| Game        | extract IGDB and Steam ids → `autofill_igdb_id_from_link` → `autofill_game_from_igdb` (fill-only) → `derive_steamdb_source` → `autofill_game_from_steam` (skipped with a warning on a single Replace when the storefront window is spent) → `autofill_hltb_source` → the Steam capsule, then header image, while the cover is empty → game post-processing |
+| H-Comic     | extract MAL id → `autofill_h_comic_from_mal` (fill-only; no AniList) → h-comic post-processing |
+| Hentai      | extract MAL and AniDB ids → `autofill_hentai_from_mal` (airing status, release date, episode count, cover, and the Official site / Twitter reference rows; all fill-only; no AniList) → hentai post-processing |
+| H-Game      | Game's steps with `autofill_h_game_from_dlsite` first and IGDB's cover held back; cover order DLsite, Steam capsule, IGDB, Steam header image → h-game post-processing |
+
+After it the route runs the type's Sync ([data-actions.md](data-actions.md), section 5.2).
 
 The `bulk` parameter decides `derive_ep_previous_all_anime` on anime, the
 `release_type` write on anime movie, `always_fetch` (TMDB and OMDb asked every
@@ -2394,10 +2429,7 @@ What makes such a media entry or series findable again:
   series carrying a label the mode hides is left out the same way, so the
   list never names a record the session cannot see anywhere else. It is a
   check of its own, separate from Find Duplicates (section 9), which
-  compares these media entries with each other but does not list them;
-- Calculate All's report carries the same counts, scoped the same way
-  (`entries_without_franchise`, `series_without_franchise`; see
-  [data-actions.md](data-actions.md)).
+  compares these media entries with each other but does not list them.
 
 Saving such an entry on Modify gives it a franchise again: a franchise picked
 or typed in the form is used, and a blank one is found or created from the
@@ -2420,9 +2452,6 @@ access mode hides (`apply_franchise_visibility` /
   `find_empty_groups`): every franchise and every series no media entry
   points at, by name. A media entry leaving a franchise or series leaves it
   in place, and nothing deletes one automatically - nor does this check.
-
-Calculate All's report counts both (`franchises_without_type`,
-`empty_franchises`, `empty_series`).
 
 ---
 
@@ -2606,39 +2635,59 @@ H-Game's `next` row may also carry a `platform_group` (`PC`, `Console`,
 
 ---
 
-## 15. Anime write preparation (`anime_write.py`)
+## 15. Save derivations (`save_derivations.py`)
 
-Anime is the one type with a pre-commit hook. It derives from the row
-itself and fetches nothing - the MAL and AniList fetch is the single-entry
-Replace's, which the Add and Modify pages call after the save.
-`prepare_anime_write(db, anime)`:
+Every save of a media entry - `POST`, `PUT` and `PATCH` through the router
+factory, the Seasonal page's bulk edits included - calls
+`run_save_derivations(db, media_type, entry, previous_parents, status_sent)`
+after the row, its parents and its list row are written and before the
+commit. It derives from the rows and fetches nothing - the sources are the
+single-entry Replace's, which the Add and Modify pages call after the save.
+In order:
 
-1. `apply_local_derivations_anime` — the MAL id from `mal_link`
-   (`apply_extract_mal_id_anime`), then anime post-processing (the episode
-   clamp, the Bahamut verdict, the season from the release month and the
-   title, the Season-1 rule); flush.
-2. `derive_ep_previous_anime(db, franchise_id, series_id)` for the entry's own
-   sibling group; flush.
-3. `create_missing_seasonal(db)` — wrapped so a failure only logs a warning
-   and never blocks the write.
+1. **Ids read from links** (`link_ids.read_ids_from_links`) - every id the
+   type reads from a link (section 2): MAL, AniList, IMDb, Comic Vine, IGDB,
+   Steam, Open Library, AniDB, DLsite, as the type has them.
+2. **The type's post-processing** (section 8), ending in the status default
+   and Completion agreement; a status the save sent wins over that row's
+   count (`status_sent`).
+3. **Built-in orders** (`built_in_orders.sync_built_in_orders_for_entry`) of
+   the media entry's franchise, series and collection, and of the franchise
+   and series it left on this save ([systems/orders.md](systems/orders.md)).
+4. **Size groups** (section 7) of its franchise and series, and of those it
+   left - Anime, Movie, TV Show, Cartoon and Comic only.
+5. **Anime only**: the empty `ep_previous` of its franchise and series group
+   (`derive_ep_previous_anime`, section 3), then the missing seasonal rows
+   (`create_missing_seasonal`, section 6). Each runs in a savepoint: a
+   failure is rolled back to it, logged, and never blocks the save.
 
-No other type has a hook: their saves write the row and nothing else
-(`docs/data-actions.md`, Replace).
+Group saves rebuild built-in orders too: a franchise moved to another
+collection rebuilds the collection it left, the one it joined, the franchise
+and its series; a series moved to another franchise rebuilds itself and both
+franchises; a collection whose "no built-in orders" changes rebuilds itself,
+its franchises and their series.
 
 ---
 
-## 16. System-option scope extraction (`options_extraction.py`)
+## 16. Tag scopes (`options_extraction.py`)
 
-`extract_system_options` walks every `media_tag` row and inserts a
-`system_option_scope (option_id, scope=media_type)` row for any pair that does
-not exist. **Purely additive** (Ruling R27): a reconcile may widen where a
-value is offered but never narrows it. Tags whose field is not in `TAG_FIELDS`
-or whose option no longer exists are skipped, and so are tags on an option
-with **no scope rows at all**: an unscoped value is already offered on every
-media type, so its first scope row would narrow it to that one type - a TV
-show naming Netflix as its original source would take Netflix out of the anime
-Main Sources picker. Called by every `run_sync_<type>`
-wrapper, so a Fill or Replace of any type triggers a full scan.
+**The rule**: a value written as a media entry's tag that is scoped at all
+(it has `system_option_scope` rows) gains the entry's media type; an
+unscoped value stays unscoped. **Purely additive** (Ruling R27): a scope is
+never removed, and an unscoped value is already offered on every media type,
+so its first scope row would narrow it to that one type - a TV show naming
+Netflix as its original source would take Netflix out of the anime Main
+Sources picker.
+
+- **Whenever a tag is written**: `credits.replace_tags`, the one write path
+  for tags, ends in `add_tag_scopes(db, media_id, option_ids)`, so a save,
+  Fill, Replace, Autofill, Pull and a label's tag (`reconcile_label_tags`) all
+  scope as they write.
+- **Every type's Sync**: `sync_tag_scopes`, which is `extract_system_options`
+  - every `media_tag` row walked by the same rule; tags whose field is not in
+  `TAG_FIELDS` or whose option no longer exists are skipped. A run of several
+  types' Syncs (Calculate All, Fill All, Replace All) defers it
+  (`deferring_tag_scopes`) and runs it once, after the last type's.
 
 ---
 
@@ -2653,7 +2702,6 @@ relying on any of them - a symbol acquires a caller.
 | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MONTH_MAP`                              | `app/utils/utils.py`                    | `"JAN" → "01"` map; no reference. Superseded by `release_date._MONTH_ABBREVIATIONS`.                                                                                          |
 | `size_group_keys`                        | `plan_next_kinds.py`                    | No caller.                                                                                                                                                                    |
-| `derive_ep_previous_anime(series_id=…)` explicit-series branch | `derivation.py`     | Only `prepare_anime_write` passes a series; every pipeline uses the all-groups form. Still live, just single-caller.                                                          |
 | `AiringStatus`, `ReadStatus` enums       | `constants.py`                          | `ReadStatus` feeds `COMPLETED_READ_STATUSES`; `AiringStatus` is only served by `/api/constants`. Business logic compares string literals.                                     |
 
 ---
@@ -2838,8 +2886,7 @@ selects show it as an extra option, `<value> (not on its list)`. The Sheets
 parsers are lenient on their own terms (each restores or folds an unknown
 cell as [external-sources/google-sheets.md](external-sources/google-sheets.md)
 says), so stored off-list values are expected; the Control Center check
-**Values Not on Their List** (`off_list_values.py`) finds them, and Calculate
-All runs it as step 8 and reports the count. A note's `kind` and `status`
+**Values Not on Their List** (`off_list_values.py`) finds them. A note's `kind` and `status`
 follow the same rule on `PATCH`: one the patch leaves as stored is not checked
 against its section's list again.
 

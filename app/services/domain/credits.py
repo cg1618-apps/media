@@ -815,9 +815,11 @@ def replace_tags(
     """
     Make the entry's tags for one field exactly `values`, in that order.
 
-    No media_type parameter, unlike replace_credits: a tag registers no scope
-    (Ruling R27, below), so once the row is keyed by media_id the type has
-    nothing left to do here.
+    No media_type parameter, unlike replace_credits: the row is keyed by
+    media_id, and the Tag scopes rule reads the type from it. A written value
+    that is scoped at all gains the entry's media type; an unscoped value is
+    never given its first scope (Ruling R27, below) - see
+    options_extraction.add_tag_scopes.
 
     The one write path for tags, so the one place a Game Platform console
     brings its family along (with_platform_families): the API, Fill and Pull
@@ -847,17 +849,15 @@ def replace_tags(
         media_id=media_id, field=field
     ).delete(synchronize_session=False)
 
+    option_ids: list[UUID] = []
     for position, value in enumerate(values):
-        # No scope=media_type here, and that is the point (Ruling R27).
-        # Auto-scoping on write meant that assigning an UNSCOPED value to one
-        # entry silently narrowed it to that entry's media type everywhere
-        # else: add "Disney+" under Official Source, use it on one TV show,
-        # and it vanishes from the Cartoon dropdown with no warning and no way
-        # for an admin to put it back. Option scopes are admin-managed data,
-        # seeded once by the backfill and editable in the Options form - the
-        # same reason person `director` scope was made explicit rather than
-        # derived from credits.
+        # No scope=media_type on the value itself (Ruling R27): giving an
+        # UNSCOPED value its first scope would narrow it to that entry's
+        # media type everywhere else - add "Disney+" under Official Source,
+        # use it on one TV show, and it vanishes from the Cartoon dropdown.
+        # add_tag_scopes, below, only widens a value that is scoped already.
         option = resolve_option(db, spec.category, value)
+        option_ids.append(option.system_id)
         db.add(
             models.MediaTag(
                 media_id=media_id,
@@ -870,6 +870,9 @@ def replace_tags(
             )
         )
     db.flush()
+    from app.services.domain.options_extraction import add_tag_scopes
+
+    add_tag_scopes(db, media_id, option_ids)
 
 
 def credit_names(
@@ -1085,6 +1088,7 @@ def backfill_credits(db: Session) -> dict:
     from app.services.domain.options_extraction import extract_system_options
 
     extract_system_options(db)
+    db.commit()
 
     report = {
         "credits": credits_written,
