@@ -208,19 +208,3 @@ describe("MyTrackerCard's Pinged toggle", () => {
     expect(screen.queryByRole("checkbox", { name: "Pinged" })).toBeNull();
   });
 });
-
-describe("MyTrackerCard's copies slot", () => {
-  beforeEach(() => {
-    mockAuth.username = "member";
-  });
-
-  it("draws the copies editor a game passes", () => {
-    render(card({ copiesEditor: <div>copies editor</div> }));
-    expect(screen.getByText("copies editor")).toBeInTheDocument();
-  });
-
-  it("is absent, with the card, without self.list", () => {
-    render(card({ canTrack: false, copiesEditor: <div>copies editor</div> }));
-    expect(screen.queryByText("copies editor")).toBeNull();
-  });
-});

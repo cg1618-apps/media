@@ -130,6 +130,100 @@ describe("GameCopiesSection", () => {
     const { container } = render(<GameCopiesSection copies={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("offers no Edit to a viewer who cannot track", () => {
+    render(<GameCopiesSection copies={[steam]} />);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+});
+
+// The Copies section is where the viewer edits their own copies: Edit turns
+// it into the form's copies editor, Save writes the list whole through
+// PUT /api/me/copies and returns to the read view, Cancel drops the draft.
+describe("GameCopiesSection — edit", () => {
+  const copies = [
+    { system_id: "c2", position: 2, storefront: "GOG", ownership: "Wishlist" },
+    { system_id: "c1", position: 1, storefront: "Steam", ownership: "Owned" },
+  ];
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function mountSection(props) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <GameCopiesSection ownerType="game" mediaId="g1" canEdit {...props} />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+  }
+
+  it("shows Edit to a viewer who can track, and the read view until it is pressed", () => {
+    mountSection({ copies });
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /^Storefront for/ })).toBeNull();
+  });
+
+  // Empty, the section stays for a viewer who can track, so a first copy
+  // can be added; for anyone else it renders nothing (above).
+  it("stays, with Edit, when a tracking viewer has no copies", () => {
+    mountSection({ copies: [] });
+    expect(screen.getByRole("heading", { name: "Copies" })).toBeInTheDocument();
+    expect(screen.getByText("No copies.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("Edit opens the editor and Save writes the whole list, then returns to the read view", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ media_id: "g1", copies: [] }),
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mountSection({ copies });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(
+      screen.getAllByRole("combobox", { name: /^Storefront for/ }).map((el) => el.value)
+    ).toEqual(["Steam", "GOG"]);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove GOG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/me/copies/g1");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body).copies).toEqual([
+      expect.objectContaining({ system_id: "c1", storefront: "Steam" }),
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: /^Storefront for/ })).toBeNull()
+    );
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("Cancel drops the draft and restores the read view", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    mountSection({ copies });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove GOG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("combobox", { name: /^Storefront for/ })).toBeNull();
+    expect(screen.getByText("GOG")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Reopened, the editor starts from the stored copies, not the dropped draft.
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Remove GOG" })).toBeInTheDocument();
+  });
 });
 
 // The admin toolbar's Replace: the single-entry Replace route runs IGDB

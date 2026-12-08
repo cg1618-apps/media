@@ -24,7 +24,7 @@ import { creditLabel, creditValue } from "../../components/info/PersonLinks";
 import { publisherLabel, publisherValue, studioValue } from "../../components/info/StudioLinks";
 import NamingCard from "../../components/info/NamingCard";
 import SourcesCard from "../../components/info/SourcesCard";
-import MyCopiesEditor from "../../components/tracker/MyCopiesEditor";
+import MyCopiesEditor, { sortedByPosition } from "../../components/tracker/MyCopiesEditor";
 import MyTrackerCard from "../../components/tracker/MyTrackerCard";
 import GameCompletionBlock from "../../components/tracker/GameCompletionBlock";
 import ChoiceGraphCard from "../../components/game-choices/ChoiceGraphCard";
@@ -156,46 +156,65 @@ function copySale(copy) {
 }
 
 /**
- * Read-only list of the copies a game is owned in, one row per storefront.
+ * The copies a game is owned in, one row per storefront - the viewer's own.
  *
- * The viewer's own copies, edited on the My tracker card (MyCopiesEditor) or
- * in the Add/Modify form; this section only shows them, and follows a save on
- * either because both refresh the entry. Renders nothing when there are no
- * copies - the rule CastSection
- * follows on the AniManga pages, since an empty "Copies" slip is a title over a
- * blank box. The Info card's "Copies" figure counts these same rows.
+ * A viewer who can track (`canEdit`, useViewScope().ownData) gets an Edit
+ * button: it swaps the rows for MyCopiesEditor, whose Save writes the whole
+ * list through PUT /api/me/copies and whose Cancel drops the draft; both
+ * return to this read view. With no copies the section renders nothing - the
+ * rule CastSection follows on the AniManga pages, since an empty "Copies" slip
+ * is a title over a blank box - except for a viewer who can edit, who gets it
+ * with Edit so a first copy can be added. The Info card's "Copies" figure
+ * counts these same rows.
  */
-export function GameCopiesSection({ copies }) {
-  const rows = copies || [];
-  if (rows.length === 0) return null;
-  const sorted = [...rows].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+export function GameCopiesSection({ copies, canEdit = false, ownerType, mediaId }) {
+  const [editing, setEditing] = useState(false);
+  const sorted = sortedByPosition(copies);
+  if (sorted.length === 0 && !canEdit) return null;
+  const actions =
+    canEdit && !editing ? (
+      <Button size="sm" onClick={() => setEditing(true)}>
+        Edit
+      </Button>
+    ) : null;
   return (
-    <Slip title="Copies">
-      <div className="space-y-1.5">
-        {sorted.map((copy, i) => (
-          <div key={copy.system_id || i} className="flex items-center gap-2 flex-wrap">
-            {copy.storefront && <Chip className="shrink-0">{copy.storefront}</Chip>}
-            {copy.ownership && <Chip className="shrink-0">{copy.ownership}</Chip>}
-            {copy.copy_format && <span className="text-sm text-text">{copy.copy_format}</span>}
-            {copy.acquisition && (
-              <span className="text-xs text-text-faint">{copy.acquisition}</span>
-            )}
-            {copyPrice(copy) && (
-              <span className="text-xs font-mono text-text-faint">{copyPrice(copy)}</span>
-            )}
-            {copy.acquired_date && (
-              <span className="text-xs font-mono text-text-faint">{copy.acquired_date}</span>
-            )}
-            {copySale(copy) && (
-              <span className="text-xs font-mono text-text-faint">{copySale(copy)}</span>
-            )}
-            {copy.hours_played != null && copy.hours_played !== "" && (
-              <span className="text-xs font-mono text-text-faint">{`${copy.hours_played} h`}</span>
-            )}
-            {copy.remark && <span className="text-xs text-text-faint">{copy.remark}</span>}
-          </div>
-        ))}
-      </div>
+    <Slip title="Copies" actions={actions}>
+      {editing ? (
+        <MyCopiesEditor
+          ownerType={ownerType}
+          mediaId={mediaId}
+          copies={copies}
+          onClose={() => setEditing(false)}
+        />
+      ) : sorted.length === 0 ? (
+        <p className="text-sm text-text-faint">No copies.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {sorted.map((copy, i) => (
+            <div key={copy.system_id || i} className="flex items-center gap-2 flex-wrap">
+              {copy.storefront && <Chip className="shrink-0">{copy.storefront}</Chip>}
+              {copy.ownership && <Chip className="shrink-0">{copy.ownership}</Chip>}
+              {copy.copy_format && <span className="text-sm text-text">{copy.copy_format}</span>}
+              {copy.acquisition && (
+                <span className="text-xs text-text-faint">{copy.acquisition}</span>
+              )}
+              {copyPrice(copy) && (
+                <span className="text-xs font-mono text-text-faint">{copyPrice(copy)}</span>
+              )}
+              {copy.acquired_date && (
+                <span className="text-xs font-mono text-text-faint">{copy.acquired_date}</span>
+              )}
+              {copySale(copy) && (
+                <span className="text-xs font-mono text-text-faint">{copySale(copy)}</span>
+              )}
+              {copy.hours_played != null && copy.hours_played !== "" && (
+                <span className="text-xs font-mono text-text-faint">{`${copy.hours_played} h`}</span>
+              )}
+              {copy.remark && <span className="text-xs text-text-faint">{copy.remark}</span>}
+            </div>
+          ))}
+        </div>
+      )}
     </Slip>
   );
 }
@@ -502,13 +521,6 @@ export default function Game() {
                 myRating={game.my_rating}
                 ratingOptions={MY_RATINGS}
                 canTrack={ownData}
-                copiesEditor={
-                  <MyCopiesEditor
-                    ownerType="game"
-                    mediaId={game.system_id}
-                    copies={game.copies}
-                  />
-                }
                 pinged={game.is_pinged}
                 onPingedChange={(v) =>
                   saveOwn({ is_pinged: v }, v ? "Pinned to the dashboard" : "Unpinned")
@@ -714,7 +726,12 @@ export default function Game() {
             </div>
 
             <TocSection id="copies" label="Copies">
-              <GameCopiesSection copies={game.copies} />
+              <GameCopiesSection
+                copies={game.copies}
+                canEdit={ownData}
+                ownerType="game"
+                mediaId={game.system_id}
+              />
             </TocSection>
 
             <NotesBlocks

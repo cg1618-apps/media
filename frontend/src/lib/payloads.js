@@ -782,7 +782,7 @@ function sourcesPayload(rows) {
     }));
 }
 
-// Also the body of the My tracker card's PUT /api/me/copies (MyCopiesEditor).
+// Also the body of the Copies section's PUT /api/me/copies (MyCopiesEditor).
 export function copiesPayload(rows) {
   return (rows || [])
     .filter((c) => c.storefront || c.ownership || c.copy_format)
