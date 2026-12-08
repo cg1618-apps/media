@@ -51,7 +51,7 @@ A bucket is a standing property of a grouping tier ("this series *is* 2 Seasons"
 
 Effective bucket = `manual[media_type]` if present, else `derived[media_type]` (`effective_bucket`). Two maps instead of one map plus an "overridden" flag means Calculate can never stomp an edit and clearing an override is just deleting a key.
 
-Media entries have no stored bucket; the Plan page resolves one at display time (`entryBucket`, `frontend/src/utils/planNext.js`): a comic and an anime media entry are sized by their own total and never inherit; every other type takes its series' effective bucket, then its franchise's.
+Media entries have no stored bucket; the Plan page resolves one at display time (`entryBucket`, `frontend/src/utils/planNext.js`): a comic and an anime media entry are sized by their own total and never inherit; every other type takes its series' effective bucket, then its franchise's. A series or franchise row (`groupRowBucket`) reads its group's effective bucket; a comic series row is filed by its series' size group, never by an issue total of its own.
 
 Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in `app/utils/formatter.py`) must carry both JSONB keys via `_safe_json`, and `app/schemas/franchise.py` exposes both fields on the Franchise and Series schemas; the derived one is Calculate-owned and the API does not write it back.
 

@@ -109,6 +109,23 @@ describe("entryBucket: an anime media entry", () => {
 });
 
 describe("groupRowBucket: a series or franchise row", () => {
+  it("files a comic series row by the series' size group", () => {
+    const series = { size_group_derived: { comic: "11_plus" }, size_group_manual: null };
+    expect(groupRowBucket("comic", series, null)).toBe("11_plus");
+  });
+
+  it("lets a hand-set size group win on a comic series row", () => {
+    const series = {
+      size_group_derived: { comic: "11_plus" },
+      size_group_manual: { comic: "1_3" },
+    };
+    expect(groupRowBucket("comic", series, null)).toBe("1_3");
+  });
+
+  it("leaves a comic series row with no size group ungrouped", () => {
+    expect(groupRowBucket("comic", { size_group_derived: null, size_group_manual: null }, null)).toBeNull();
+  });
+
   const sized = { size_group_derived: { anime: "30ep_plus" }, size_group_manual: null };
 
   it("takes the group's size bucket", () => {

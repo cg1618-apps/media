@@ -2602,8 +2602,9 @@ entry types (`h-comic`, `h-game` and `hentai` each enabled only for a session th
 and `usePlanNextRows` (`hooks/usePlanNextRows.js`, the query `["plan-next"]`
 on `GET /api/plan-next/`) — deliberately not a media-list key. Rows are
 decorated with a `bucket` (`utils/planNext.js`: `entryBucket` for an entry
-row, `groupRowBucket` for a series or franchise row) and a cover for
-franchise/series scopes.
+row, `groupRowBucket` for a series or franchise row - a comic series row by
+the series' size group) and a cover for franchise/series scopes, the
+franchise's borrowed from its media entries of every type the viewer may see.
 
 The page is the three sections with a **table of contents** on the right on
 xl+ screens (`TableOfContents`) and, below xl, the same main rows as a line of
