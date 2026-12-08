@@ -1761,8 +1761,10 @@ Top to bottom:
    `Active Watching` in the same write, as the future-release card's bolt
    does; any other watching status is left alone. **Mark released** on a
    movie or an anime movie moves `Watch When Released` to `Active Watching`
-   the same way, and leaves any other watching status alone. Either move
-   rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
+   the same way, and leaves any other watching status alone; on a Game or an
+   H-Game it moves `playing_status` `Play When Released` to `Active Playing`
+   and leaves any other playing status alone. A viewer with no personal list
+   gets no move. Each move rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
    nobody else's. A plain edit of the status field, and Fill, move nothing.
 
    **A film's release.** Movie and Anime Movie show **Release Status**
