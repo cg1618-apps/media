@@ -52,30 +52,21 @@ describe("BusinessLogic", () => {
   it("documents Calculate All in run_calculate_all's order", () => {
     const calculate = BUSINESS_LOGIC_TOPICS.find((t) => t.key === "calculate-all");
     expect(calculate.steps.map((s) => s.fn)).toEqual([
-      "run_post_processing",
-      "run_derive_ep_previous",
+      "run_read_ids_from_links",
+      "run_post_processing · run_derive_ep_previous",
       "run_seed_sequel_relations",
       "run_sync",
-      "bulk_check_cover_image",
-      "find_progress_above_total",
-      "find_values_not_on_list",
-      "find_book_totals_over",
-      "find_companies_without_igdb_link",
-      "find_sequels_not_linked",
-      "find_relations_breaking_pair_rules",
-      "log_data_control",
     ]);
-    // run_sync's own order, ending on the cast sync and the CN display names.
+    // run_sync's parts, ending on the cast sync and the CN display names.
     const sync = calculate.steps.find((s) => s.fn === "run_sync");
     expect(sync.substeps.map((s) => s.fn)).toEqual([
       "run_sync_anime",
-      "run_sync_anime_movie · run_sync_tv_show · run_sync_cartoon · run_sync_manga",
+      "sync_tag_scopes",
       "run_sync_book",
-      "run_sync_comic",
       "run_sync_h_comic",
-      "run_sync_hentai",
-      "run_sync_gated_labels",
-      "run_sync_size_groups",
+      "derive_size_groups",
+      "sync_built_in_orders",
+      "enforce_gated_label_invariants",
       "run_sync_cast",
       "run_sync_character_display_names",
     ]);
@@ -84,8 +75,8 @@ describe("BusinessLogic", () => {
   it("renders the real content, cast sync included", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Business Logic" })).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-4.9")).getByText("Sync cast and characters")).toBeInTheDocument();
+    expect(within(screen.getByTestId("step-4.8")).getByText("Sync cast and characters")).toBeInTheDocument();
     expect(screen.getByText("How the original seiyuu are chosen")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-12")).getByText("Log the run")).toBeInTheDocument();
+    expect(within(screen.getByTestId("step-1")).getByText("Ids read from links")).toBeInTheDocument();
   });
 });

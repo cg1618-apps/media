@@ -58,15 +58,16 @@ def _logged(db, after):
 
 @pytest.fixture
 def fake_calculate(monkeypatch):
-    """Calculate All, minus walking every table: it logs its run row, as
-    Manual, the way run_calculate_all does. Counts the calls."""
+    """Calculate All, minus walking every table: it logs its run row under
+    the trigger it is given, the way run_calculate_all does. Records each
+    call's trigger."""
     calls = []
 
-    def run(db, viewer=None):
-        calls.append(viewer)
+    def run(db, action_type="Manual"):
+        calls.append(action_type)
         from app.utils.data_control_utils import log_data_control
 
-        log_data_control(db, "Calculate", "Calculate All", "Manual", "Success")
+        log_data_control(db, "Calculate", "Calculate All", action_type, "Success")
         return {"status": "success", "message": "Full calculation complete."}
 
     monkeypatch.setattr(calculation, "run_calculate_all", run)
@@ -142,7 +143,7 @@ def test_calculate_all_runs_once_the_lock_is_free(owner_client, fake_calculate):
 def test_calculate_all_holds_the_lock_while_it_runs(owner_client, monkeypatch):
     seen = {}
 
-    def run(db, viewer=None):
+    def run(db, action_type="Manual"):
         with pytest.raises(PipelineAlreadyRunning):
             claim_pipeline()
         seen["held"] = True
@@ -285,7 +286,7 @@ def test_a_replace_with_nothing_linked_still_calculates(
 ):
     events = _events(owner_client.post(REPLACE).text)
 
-    assert [e["status"] for e in events][-3:] == ["info", "calculating", "calculated"]
+    assert [e["status"] for e in events][-3:] == ["success", "calculating", "calculated"]
     assert len(fake_calculate) == 1
     claim_pipeline().release()
 
@@ -295,7 +296,7 @@ def test_the_calculate_after_a_fill_holds_the_lock_until_it_ends(
 ):
     seen = {}
 
-    def run(db, viewer=None):
+    def run(db, action_type="Manual"):
         with pytest.raises(PipelineAlreadyRunning):
             claim_pipeline()
         seen["held"] = True
@@ -312,7 +313,7 @@ def test_the_calculate_after_a_fill_holds_the_lock_until_it_ends(
 def test_a_failed_calculate_after_a_fill_is_reported_and_lets_the_lock_go(
     owner_client, monkeypatch, worker_uses_test_session
 ):
-    def crash(db, viewer=None):
+    def crash(db, action_type="Manual"):
         raise RuntimeError("cast table locked")
 
     monkeypatch.setattr(calculation, "run_calculate_all", crash)

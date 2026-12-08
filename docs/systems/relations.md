@@ -122,13 +122,13 @@ It returns `relations_created`, `franchises_seeded` and `groups_skipped_tied`, w
 
 ### Check: Sequels Not Linked — `find_sequels_not_linked` in `app/services/domain/relation_checks.py`
 
-`GET /api/data-control/check/sequels-not-linked`, a Control Center button, and Calculate All's step 11 (report only, its count in the toast). In the franchises the seed skips because a relation names one of their media entries (`curated_franchise_ids`), every neighbouring pair `neighbouring_sequel_pairs` finds with no stored relation of any kind between the two, in either direction (`related_pairs`). A tied group gives no pairs, as it gives the seed none. A pair naming a media entry the session cannot see is left out (`filter_visible_pairs`). Read-only, logs nothing; nothing is linked automatically - a row the owner deleted is not put back.
+`GET /api/data-control/check/sequels-not-linked` and a Control Center button; not a Calculate All step. In the franchises the seed skips because a relation names one of their media entries (`curated_franchise_ids`), every neighbouring pair `neighbouring_sequel_pairs` finds with no stored relation of any kind between the two, in either direction (`related_pairs`). A tied group gives no pairs, as it gives the seed none. A pair naming a media entry the session cannot see is left out (`filter_visible_pairs`). Read-only, logs nothing; nothing is linked automatically - a row the owner deleted is not put back.
 
 Response `{count, rows: [{franchise: {system_id, public_id, name}, media_type, earlier, later}]}`, `earlier` / `later` each `{media_type, system_id, public_id, name}`, by franchise name, media type and season.
 
 ### Check: Relations Breaking the Pair Rules — `find_relations_breaking_pair_rules` in `app/services/domain/relation_checks.py`
 
-`GET /api/data-control/check/relation-pair-rules`, a Control Center button, and Calculate All's step 12 (report only). Every stored relation a create would now refuse: each pair of media entries joined by more than one row (any kinds, either direction), with all its rows, and every `dlc` row with a media entry that is not a Game or an H-Game at either end. A row naming a media entry the session cannot see is left out, and a pair with it. Read-only, logs nothing; nothing is changed.
+`GET /api/data-control/check/relation-pair-rules` and a Control Center button; not a Calculate All step. Every stored relation a create would now refuse: each pair of media entries joined by more than one row (any kinds, either direction), with all its rows, and every `dlc` row with a media entry that is not a Game or an H-Game at either end. A row naming a media entry the session cannot see is left out, and a pair with it. Read-only, logs nothing; nothing is changed.
 
 Response `{count, pairs: [{a, b, relations}], dlc: [relation]}`; a relation is `{system_id, relation_type, label, from, to}` and every media entry `{media_type, system_id, public_id, name}`. `count` is the distinct relations listed - a DLC in a pair related twice is in both lists and counted once.
 

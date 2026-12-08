@@ -16,6 +16,10 @@ from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
+from app.services.domain.built_in_orders import (
+    sync_built_in_orders,
+    sync_built_in_orders_under,
+)
 from app.services.domain.content_labels import attach_franchise_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.fixed_choices import (
@@ -275,6 +279,19 @@ def create_franchise(
         )
 
 
+def _rebuild_built_ins(db: Session, franchise, collection_before) -> None:
+    """A franchise moved to another collection: the built-in orders of the
+    collection it left, the one it joined, itself and its series are
+    rebuilt in the same save."""
+    if franchise.collection_id == collection_before:
+        return
+    db.flush()
+    sync_built_in_orders_under(db, franchise_ids=[franchise.system_id])
+    sync_built_in_orders(
+        db, collection_ids=[collection_before, franchise.collection_id]
+    )
+
+
 @router.put(
     "/{system_id}", response_model=schemas.FranchiseResponse, summary="Update Franchise"
 )
@@ -297,12 +314,14 @@ def update_franchise(
     update_data = payload.model_dump(exclude_unset=True)
     _check_type_family(db, db_franchise, update_data)
     _check_names(update_data, db_franchise)
+    collection_before = db_franchise.collection_id
     for key, value in update_data.items():
         setattr(db_franchise, key, value)
 
     db_franchise.updated_at = get_taipei_now()
     # A type that GAINS a gated franchise type (H-Comic, Hentai) gains its label.
     ensure_franchise_labels(db, db_franchise)
+    _rebuild_built_ins(db, db_franchise, collection_before)
     db.commit()
     db.refresh(db_franchise)
 
@@ -332,11 +351,13 @@ def patch_franchise(
 
     _check_type_family(db, db_franchise, payload)
     _check_names(payload, db_franchise)
+    collection_before = db_franchise.collection_id
     apply_column_patch(db_franchise, payload)
 
     db_franchise.updated_at = get_taipei_now()
     # A type that GAINS a gated franchise type (H-Comic, Hentai) gains its label.
     ensure_franchise_labels(db, db_franchise)
+    _rebuild_built_ins(db, db_franchise, collection_before)
     db.commit()
     db.refresh(db_franchise)
 

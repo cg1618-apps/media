@@ -6,9 +6,9 @@ callables) that the router factory (`app/routers/_factory.py`) turns into a
 full CRUD router.
 
 A save fetches nothing from an external source: the Add and Modify pages call
-the single-entry Replace route (the Autofill button) after it. Anime runs its
-local derivations and ep_previous before commit (`pre_commit_hook`), and anime
-movie has no series.
+the single-entry Replace route (the Autofill button) after it. What every save
+derives before its commit is the factory's, for every type alike
+(app/services/domain/save_derivations.py). Anime movie has no series.
 """
 
 from dataclasses import dataclass
@@ -48,7 +48,6 @@ from app.services.domain import (
     write_game_copies,
 )
 from app.services.domain.anime_movie import sync_ona_release_date
-from app.services.domain.anime_write import prepare_anime_write
 from app.services.domain.book_unit_writer import check_book_unit_kinds
 from app.services.domain.completion import (
     book_counter,
@@ -114,12 +113,10 @@ class MediaTypeSpec:
     # been pressed. None for a type with no counter (movies, games, h-games),
     # which a save never finishes by count.
     progress_counter: Optional[Callable] = None
-    pre_commit_hook: Optional[Callable] = None  # (db, entry) inside the create/update transaction
     # (db, entry, viewer) -> None, on CREATE only, inside its transaction and
     # after the flush that writes the `media` row, so rows pointing at it may
-    # be added. Distinct from pre_commit_hook, which update runs too: what an
-    # entry starts with is written once. Only anime uses this (its
-    # music_status rows).
+    # be added. What an entry starts with is written once. Only anime uses
+    # this (its music_status rows).
     create_hook: Optional[Callable] = None
     # Payload key -> writer(db, entry, value, viewer), popped before the
     # model is built because the value is not a column (sources, book's
@@ -127,9 +124,8 @@ class MediaTypeSpec:
     # (h-comic's animation_status).
     nested_collections: Optional[dict] = None
     # (db, entry) -> None, called in create, update AND patch, after columns
-    # and nested collections are applied. Distinct from pre_commit_hook,
-    # which patch deliberately does not call. Book derives its progress
-    # here; anime movie keeps an ONA's two release dates equal.
+    # and nested collections are applied. Book derives its progress here;
+    # anime movie keeps an ONA's two release dates equal.
     progress_hook: Optional[Callable] = None
     # (row, entry) -> None, run after a list payload is applied, on every path
     # that writes one: the entry endpoints and PUT /api/me/list. Book derives
@@ -230,7 +226,6 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         mark_completed=mark_tv_catalog,
         mark_completed_list=mark_tv_list,
         progress_counter=episode_counter,
-        pre_commit_hook=prepare_anime_write,
         create_hook=seed_music_status,
         extra_filters=_anime_airing_season,
         nested_collections={

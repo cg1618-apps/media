@@ -333,10 +333,11 @@ class TestProgressReachingTotalCompletes:
         assert data["watching_status"] == "Dropped"
         assert data["airing_status"] == "Currently Airing"
 
-    def test_a_counter_already_at_its_total_is_not_refinished(
+    def test_a_counter_already_at_its_total_is_completed_without_a_date(
         self, owner_client, db_session, sample_franchise, list_row
     ):
-        # At 10/10 but Watching (a rewatch, say): re-saving 10 is no crossing.
+        # At 10/10 but Watching: re-saving 10 is no crossing, so no finish
+        # by count - Completion agreement completes it, with no date (R12).
         entry = models.Anime(
             system_id=uuid.uuid4(),
             franchise_id=sample_franchise.system_id,
@@ -346,9 +347,11 @@ class TestProgressReachingTotalCompletes:
         )
         db_session.add(entry)
         db_session.flush()
-        list_row(entry, status="Watching", ep_fin=10)
+        row = list_row(entry, status="Watching", ep_fin=10)
         response = owner_client.patch(f"/api/anime/{entry.system_id}", json={"ep_fin": 10})
-        assert response.json()["watching_status"] == "Watching"
+        assert response.json()["watching_status"] == "Completed"
+        db_session.refresh(row)
+        assert row.completed_at is None
 
     def test_an_unknown_total_never_completes(
         self, owner_client, db_session, sample_franchise, list_row

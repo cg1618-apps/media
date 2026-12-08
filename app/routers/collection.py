@@ -16,6 +16,7 @@ from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
+from app.services.domain.built_in_orders import sync_built_in_orders_under
 from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.record_merge import merge_group_request
@@ -155,6 +156,14 @@ def create_collection(
         )
 
 
+def _rebuild_built_ins(db: Session, collection, opted_out_before) -> None:
+    """A changed "no built-in orders" reaches the collection, its franchises
+    and their series: their built-in orders are rebuilt in the same save."""
+    if bool(collection.no_built_in_orders) != bool(opted_out_before):
+        db.flush()
+        sync_built_in_orders_under(db, collection_ids=[collection.system_id])
+
+
 @router.put(
     "/{system_id}",
     response_model=schemas.CollectionResponse,
@@ -182,10 +191,12 @@ def update_collection(
 
     update_data = payload.model_dump(exclude_unset=True)
     _check_names(update_data, db_collection)
+    opted_out_before = db_collection.no_built_in_orders
     for key, value in update_data.items():
         setattr(db_collection, key, value)
 
     db_collection.updated_at = get_taipei_now()
+    _rebuild_built_ins(db, db_collection, opted_out_before)
     db.commit()
     db.refresh(db_collection)
 
@@ -220,9 +231,11 @@ def patch_collection(
         raise HTTPException(status_code=404, detail="Collection not found.")
 
     _check_names(payload, db_collection)
+    opted_out_before = db_collection.no_built_in_orders
     apply_column_patch(db_collection, payload)
 
     db_collection.updated_at = get_taipei_now()
+    _rebuild_built_ins(db, db_collection, opted_out_before)
     db.commit()
     db.refresh(db_collection)
 

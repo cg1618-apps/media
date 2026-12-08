@@ -140,7 +140,6 @@ that differ only in the hooks they declare.
 | `search_fields` | columns matched by `?search_query=`; empty tuple disables search |
 | `resolve_hierarchy` | `(db, franchise_id, series_id, names) -> (franchise_id, series_id)`; creates or finds parents |
 | `mark_completed` | `(entry) -> None`, sets status/timestamps on `POST /{id}/complete` |
-| `pre_commit_hook` | optional `(db, entry)` run **inside** the create/update transaction (anime only: the MAL id from its link, post-processing, `ep_previous` and seasonal rows, nothing fetched, `app/services/domain/anime_write.py`). No save fetches from an external source: the Add and Modify pages call the single-entry Replace route after it |
 | `has_series` | `False` for anime movie, whose table has no `series_id` |
 | `extra_filters` | optional `(query, query_params) -> query` for non-equality filters (anime: `?airing_season=SPR 2024`) |
 
@@ -150,9 +149,9 @@ that differ only in the hooks they declare.
 | --- | --- | --- | --- |
 | GET | `/api/<route>/` | viewer | list; `list_filters`, `extra_filters`, `search_query`; visibility applied via `apply_entry_visibility`; link fields and plan flags attached |
 | GET | `/api/<route>/{id}` | viewer | 404 for missing **and** for hidden entries (indistinguishable by design) |
-| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, `pre_commit_hook`, commit |
-| PUT | `/api/<route>/{id}` | admin | full update, same hook sequence |
-| PATCH | `/api/<route>/{id}` | admin | column patch through `_patching.apply_column_patch` (whitelisted columns) |
+| POST | `/api/<route>/` | admin | resolve parents, pop plan flags, write the list row, `run_save_derivations` (`app/services/domain/save_derivations.py`: ids from links, post-processing, built-in orders, size groups, anime's `ep_previous` and seasonal rows), commit. No save fetches from an external source: the Add and Modify pages call the single-entry Replace route after it |
+| PUT | `/api/<route>/{id}` | admin | full update, then the same `run_save_derivations` |
+| PATCH | `/api/<route>/{id}` | admin | column patch through `_patching.apply_column_patch` (whitelisted columns), then the same `run_save_derivations` |
 | POST | `/api/<route>/{id}/complete` | admin | `mark_completed` on the entry + `finish_list_row` on the caller's list row, which stamps `completed_at`; POST / PUT / PATCH write the personal half without that stamp |
 | DELETE | `/api/<route>/{id}` | admin | deletes credit links, plans, relations and cast rows (foreign keys), its image attachments, and its cover file unless anything else uses it; logs to the deleted-record table |
 

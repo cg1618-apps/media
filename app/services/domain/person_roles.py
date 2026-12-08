@@ -54,3 +54,49 @@ def grant_role(
     db.add(models.PersonRole(person_id=person.system_id, role=role, scope=scope))
     db.flush()
     db.refresh(person)
+
+
+def grant_credited_roles(db: Session) -> int:
+    """
+    Sync Cast's third part: every credit's role, for its media type, added to
+    the credited person's roles - media_credit rows by their role, cast
+    voices as `seiyuu`. Additive: a role is never removed, and the role's
+    unscoped row goes once it gains a scope, as grant_role does. Returns how
+    many roles it added; flushes, never commits.
+    """
+    credited = {
+        (person_id, role, media_type)
+        for person_id, role, media_type in db.query(
+            models.MediaCredit.person_id,
+            models.MediaCredit.role,
+            models.Media.media_type,
+        )
+        .join(models.Media, models.Media.system_id == models.MediaCredit.media_id)
+        .filter(models.MediaCredit.person_id.isnot(None))
+        .distinct()
+    }
+    credited |= {
+        (person_id, "seiyuu", media_type)
+        for person_id, media_type in db.query(
+            models.CharacterCastingVoice.person_id,
+            models.CharacterCastingVoice.media_type,
+        ).distinct()
+    }
+    held = {
+        (row.person_id, row.role, row.scope): row
+        for row in db.query(models.PersonRole)
+    }
+    added = 0
+    for person_id, role, scope in sorted(credited, key=str):
+        if (person_id, role, scope) in held:
+            continue
+        unscoped = held.pop((person_id, role, None), None)
+        if unscoped is not None:
+            db.delete(unscoped)
+        row = models.PersonRole(person_id=person_id, role=role, scope=scope)
+        db.add(row)
+        held[(person_id, role, scope)] = row
+        added += 1
+    if added:
+        db.flush()
+    return added

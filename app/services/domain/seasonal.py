@@ -117,13 +117,13 @@ def create_missing_seasonal(db: Session) -> None:
     its season year (`anime_season_year`), any airing type - but a seasonal
     row is a PER-USER fact, so it is the cross product that has to exist. A
     user with nothing in that season gets a row of zeroes, which is what the
-    Seasonal page shows.
+    Seasonal page shows. Flushes; the caller commits.
     """
     seasons = catalogue_seasons(db)
     user_ids = [row[0] for row in db.query(User.id).all()]
     added = _add_missing_rows(db, user_ids, seasons)
     if added > 0:
-        db.commit()
+        db.flush()
         logger.info("Auto-created %s new seasonal entries.", added)
     else:
         logger.info("No new seasonal entries needed to be created.")
@@ -192,7 +192,7 @@ def sync_seasonal_counts(db: Session) -> None:
     if not seasonals:
         return
     _recount(db, seasonals)
-    db.commit()
+    db.flush()
 
 
 def recount_user_seasonal(db: Session, user_id) -> None:

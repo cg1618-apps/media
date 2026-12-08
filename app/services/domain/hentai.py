@@ -26,7 +26,8 @@ The write paths that reach them:
                                         enforce_gated_label_invariants, run
                                         after the Hentai, Franchise and label
                                         tabs
-  Calculate                             run_sync_gated_labels, the same
+  Calculate                             the Hentai Sync's Labels part
+                                        (calculation.sync_type), the same
                                         function
 
 The invariant is idempotent, so running it twice is always safe.

@@ -52,9 +52,9 @@ def order(monkeypatch):
     """What ran, in order: each Calculate and each Backup."""
     ran: list[str] = []
 
-    def fake_calculate(db, viewer=None):
+    def fake_calculate(db, action_type="Manual"):
         ran.append("Calculate All")
-        log_data_control(db, "Calculate", "Calculate All", "Manual", "Success")
+        log_data_control(db, "Calculate", "Calculate All", action_type, "Success")
         return {"status": "success", "message": "Full calculation complete."}
 
     def fake_backup(db, action_type="Manual", log_ids=None, part_of_run=False):
@@ -70,7 +70,7 @@ def order(monkeypatch):
     return ran
 
 
-# ------------------------------------------------------- the Auto retag
+# ----------------------------------------------------- the Auto trigger
 
 
 def test_calculate_all_started_by_a_run_logs_as_auto(db_session, quiet_calculate):  # noqa: F811
@@ -91,7 +91,7 @@ def test_a_failed_auto_calculate_still_logs_as_auto(db_session, quiet_calculate)
     def crash(db):
         raise RuntimeError("cast table locked")
 
-    quiet_calculate.setattr(calculation, "run_sync_cast", crash)
+    quiet_calculate.setattr(calculation, "run_seed_sequel_relations", crash)
 
     with pytest.raises(RuntimeError):
         auto_calculate.run_auto_calculate(db_session)
@@ -138,7 +138,7 @@ async def test_a_crashed_type_skips_calculate_and_backup(db_session, order):
 async def test_a_failed_calculate_fails_the_run_and_skips_the_backup(
     db_session, order, monkeypatch
 ):
-    def crash(db, viewer=None):
+    def crash(db, action_type="Manual"):
         raise RuntimeError("cast table locked")
 
     monkeypatch.setattr(calculation, "run_calculate_all", crash)
@@ -222,7 +222,7 @@ def test_a_crashed_pull_does_not_calculate(db_session, order, monkeypatch):
 def test_a_failed_calculate_after_a_pull_turns_its_result_into_a_warning(
     db_session, order, monkeypatch
 ):
-    def crash(db, viewer=None):
+    def crash(db, action_type="Manual"):
         raise RuntimeError("cast table locked")
 
     monkeypatch.setattr(pull, "get_all_raw_rows", lambda tab: [])

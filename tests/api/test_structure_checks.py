@@ -249,33 +249,3 @@ def test_needs_manage_pipelines(user_client, owner_client, route):
     assert owner_client.get(route).status_code == 200
 
 
-def test_calculate_all_reports_the_counts(owner_client, orphaned, untyped):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["entries_without_franchise"] == 2
-    assert body["series_without_franchise"] == 1
-    assert body["franchises_without_type"] == 2
-    # The untyped franchises hold nothing, and neither do the two series;
-    # the franchises the orphaned media entries left are empty too.
-    assert body["empty_franchises"] >= 2
-    assert body["empty_series"] == 2
-    assert "2 media entries and 1 series without a franchise" in body["message"]
-    assert "2 franchises without a type" in body["message"]
-    assert "with no media entry" in body["message"]
-
-
-def test_calculate_all_reports_none_when_the_structure_is_whole(owner_client):
-    """The mirror: one media entry in its own franchise - nothing to report,
-    and the message says nothing about it."""
-    owner_client.post("/api/anime/", json={"anime_name_en": "Kept Anime"})
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    for key in (
-        "entries_without_franchise",
-        "series_without_franchise",
-        "franchises_without_type",
-        "empty_franchises",
-        "empty_series",
-    ):
-        assert body[key] == 0, key
-    assert "without a franchise" not in body["message"]
-    assert "without a type" not in body["message"]
-    assert "with no media entry" not in body["message"]

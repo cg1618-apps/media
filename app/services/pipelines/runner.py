@@ -28,6 +28,10 @@ from starlette.concurrency import run_in_threadpool
 from app.database import get_taipei_now
 from app.services.domain.aliases import clear_settled_source_values
 from app.services.domain.completeness import clear_filled_marks, marked_fields_kept
+from app.services.domain.completion_agreement import catalogue_editor_ids
+from app.services.domain.options_extraction import (
+    deferring_tag_scopes,
+)
 from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
 
@@ -65,7 +69,9 @@ class PipelineSpec:
     # Replace.
     prime: Optional[Callable[[Session, list], None]] = None
     fill_sleep: float = 0
-    post_process: Optional[Callable[[Any, Session], None]] = None  # every entry, after the queue
+    # (entry, db, editors) -> None: every media entry of the type, after the
+    # queue (Fill) or the fetches (Replace); editors is catalogue_editor_ids.
+    post_process: Optional[Callable[..., None]] = None
     fill_after: tuple[Step, ...] = ()                   # (progress message, fn(db))
     budget: Optional[Callable[[], bool]] = None         # False -> stop, report the rest
     in_fill_all: bool = True
@@ -81,6 +87,11 @@ class PipelineSpec:
     replace_after: tuple[Step, ...] = ()
     single_after: tuple[Callable[[Session], None], ...] = field(default_factory=tuple)
     in_replace_all: bool = True
+
+
+def _sync_name(fn) -> str:
+    """How a Sync names itself in a warning: "Sync: Anime"."""
+    return getattr(fn, "sync_label", getattr(fn, "__name__", "Sync"))
 
 
 def _sse(**payload) -> str:
@@ -227,11 +238,39 @@ def fill_one(spec: PipelineSpec, db: Session, entry) -> FetchReport:
     return report
 
 
-async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
+async def _run_steps(
+    db: Session,
+    request: Request,
+    steps: tuple[Step, ...],
+    done: int,
+    total: int,
+    defer_tag_scopes: bool = False,
+):
+    """The after-steps, each committed on its own. Under Fill All / Replace
+    All (`defer_tag_scopes`) a Sync leaves its Tag scopes part to the run,
+    which adds them once after the last type (run_all)."""
     for message, fn in steps:
         await _check_alive(request)
         yield _progress(message, done, total)
-        fn(db)
+        with deferring_tag_scopes(defer_tag_scopes):
+            fn(db)
+        db.commit()
+
+
+async def _post_process_all(db: Session, request: Request, spec: PipelineSpec, entries, total: int):
+    """Post-processing over every media entry of the type, not only those
+    fetched; one that fails is logged and skipped."""
+    if not spec.post_process:
+        return
+    yield _progress("Running post-processing...", total, total)
+    editors = catalogue_editor_ids(db)
+    for entry in entries:
+        await _check_alive(request)
+        try:
+            spec.post_process(entry, db, editors)
+        except Exception as e:
+            logger.warning("Post-processing failed for %s: %s", entry.display_name, e)
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +286,7 @@ async def run_fill(
     action_type: str = "Manual",
     log_action: bool = True,
     log_ids: Optional[list] = None,
+    defer_tag_scopes: bool = False,
 ):
     """SSE generator: fill every eligible entry of one type, then post-process."""
     action_specific = action_specific or f"Fill {spec.label}"
@@ -300,17 +340,12 @@ async def run_fill(
             if spec.fill_sleep:
                 await asyncio.sleep(spec.fill_sleep)
 
-        if spec.post_process:
-            yield _progress("Running post-processing...", total, total)
-            for entry in entries:
-                await _check_alive(request)
-                try:
-                    spec.post_process(entry, db)
-                except Exception as e:
-                    logger.warning("Post-processing failed for %s: %s", entry.display_name, e)
-            db.commit()
+        async for message in _post_process_all(db, request, spec, entries, total):
+            yield message
 
-        async for message in _run_steps(db, request, spec.fill_after, total, total):
+        async for message in _run_steps(
+            db, request, spec.fill_after, total, total, defer_tag_scopes
+        ):
             yield message
 
         _log(db, "Fill", action_specific, action_type, tally.status(),
@@ -361,8 +396,11 @@ async def run_replace(
     action_type: str = "Manual",
     log_action: bool = True,
     log_ids: Optional[list] = None,
+    defer_tag_scopes: bool = False,
 ):
-    """SSE generator: re-fetch every linked entry of one type, overwriting."""
+    """SSE generator: re-fetch every linked entry of one type, overwriting,
+    then post-process every media entry of the type and run its after-steps
+    - also when no entry has a link."""
     action_specific = action_specific or f"Replace {spec.label}"
     if spec.replace_select is None or spec.replace is None:
         raise ValueError(f"{spec.label} has no bulk Replace pipeline")
@@ -377,12 +415,8 @@ async def run_replace(
         entries = spec.replace_select(db)
         total = len(entries)
         if total == 0:
-            _log(db, "Replace", action_specific, action_type, "Success", log_action, log_ids,
-                 rows_updated=0, started_at=started_at)
-            yield _sse(status="info", message=f"No {spec.label.lower()} entries found to replace",
-                       total=0, processed=0)
-            return
-        if spec.prime:
+            yield _progress(f"No {spec.label.lower()} entries found to replace", 0, 0)
+        elif spec.prime:
             await run_in_threadpool(spec.prime, db, entries)
 
         for index, entry in enumerate(entries, start=1):
@@ -417,7 +451,14 @@ async def run_replace(
             if spec.replace_sleep:
                 await asyncio.sleep(spec.replace_sleep)
 
-        async for message in _run_steps(db, request, spec.replace_after, total, total):
+        async for message in _post_process_all(
+            db, request, spec, db.query(spec.model).all(), total
+        ):
+            yield message
+
+        async for message in _run_steps(
+            db, request, spec.replace_after, total, total, defer_tag_scopes
+        ):
             yield message
 
         _log(db, "Replace", action_specific, action_type, tally.status(),
@@ -487,10 +528,18 @@ async def run_replace_single(
                 )
         clear_filled_marks(db, spec.key, entry)
         db.commit()
-        for fn in spec.single_after:
-            fn(db)
-
         name = entry.display_name
+        # The type's Sync, after the save: a failure keeps what was fetched
+        # and becomes a warning naming the Sync, not an error.
+        for fn in spec.single_after:
+            try:
+                fn(db)
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.exception("%s failed after saving %s", _sync_name(fn), name)
+                report.warnings.append(f"{_sync_name(fn)} failed: {e}")
+
         if report.reasons:
             _log(db, "Replace", action_specific, action_type,
                  "Partial" if report.failures else "Success", log_action, rows_updated=1,
@@ -547,7 +596,7 @@ async def run_all(
             sub_name = f"{kind} {spec.label}"
             async for message in runner(
                 spec, db, request, action_specific=sub_name, action_type=action_type,
-                log_ids=child_ids,
+                log_ids=child_ids, defer_tag_scopes=True,
             ):
                 if message.startswith("data: "):
                     data = json.loads(message[6:])
@@ -573,8 +622,10 @@ async def run_all(
         from app.services.pipelines import auto_calculate
         from app.services.pipelines.backup import execute_backup
 
-        # Calculate All, its own Auto run, part of this one: this run holds
-        # the pipeline lock it would otherwise be refused by. A failed
+        # Calculate All, its own Auto run. Each type's Sync above left its Tag
+        # scopes part to the run; Calculate All's Sync adds them once, after
+        # the last type's. This run holds the pipeline lock it would
+        # otherwise be refused by. A failed
         # Calculate fails the run and skips the Backup, as a crashed type
         # does: the sheet would get half-derived values.
         yield _progress("Calculating...", 1, 1)

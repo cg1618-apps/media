@@ -29,8 +29,8 @@ The write paths that reach them:
                                         run after the H-Comic and User Media
                                         List tabs; gated_labels.
                                         enforce_gated_label_invariants (label)
-  Calculate                             run_sync_h_comic and
-                                        run_sync_gated_labels, the same two
+  Calculate                             the H-Comic Sync (calculation.
+                                        sync_type), the same two
 
 Both invariants are idempotent, so running them twice is always safe.
 

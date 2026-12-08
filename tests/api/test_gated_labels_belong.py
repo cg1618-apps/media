@@ -18,7 +18,7 @@ Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 import pytest
 
 from app import models
-from app.services.calculation import run_sync_gated_labels
+from app.services.calculation import run_sync_types
 from app.services.domain.content_labels import (
     label_keys_for_entry,
     label_keys_for_group,
@@ -158,7 +158,7 @@ def test_the_pass_removes_a_misplaced_gated_label(db_session, misplaced):
 
 
 def test_calculates_sync_removes_it_too(db_session, misplaced):
-    run_sync_gated_labels(db_session)
+    run_sync_types(db_session)
     db_session.expire_all()
 
     assert label_keys_for_entry(db_session, misplaced["anime"].system_id) == ["nsfw"]

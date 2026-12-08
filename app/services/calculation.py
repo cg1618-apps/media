@@ -35,36 +35,30 @@ from app.models import (
     TVShows,
 )
 from app.services.domain import (
-    anime_movie_post_processing,
-    anime_post_processing,
-    cartoon_post_processing,
     create_missing_seasonal,
     derive_book_catalog,
     derive_book_list,
     derive_ep_previous_all_anime,
     extract_system_options,
-    manga_post_processing,
     sync_seasonal_counts,
-    tv_show_post_processing,
 )
+from app.services.domain.built_in_orders import sync_built_in_orders_for_type
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
-from app.services.domain.company_checks import find_companies_without_igdb_link
-from app.services.domain.count_checks import (
-    find_book_totals_over,
-    find_progress_above_total,
-)
+from app.services.domain.completion_agreement import catalogue_editor_ids
 from app.services.domain.covers import has_cover_source
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
+from app.services.domain.link_ids import read_all_ids_from_links
 from app.services.domain.media_relation import seed_sequel_relations
-from app.services.domain.off_list_values import find_values_not_on_list
-from app.services.domain.plan_next import derive_size_groups
-from app.services.domain.relation_checks import (
-    find_relations_breaking_pair_rules,
-    find_sequels_not_linked,
+from app.services.domain.options_extraction import (
+    deferring_tag_scopes,
+    sync_tag_scopes,
 )
-from app.services.domain.structure_checks import structure_counts
+from app.services.domain.person_roles import grant_credited_roles
+from app.services.domain.plan_next import derive_size_groups
+from app.services.domain.post_processing import post_process_entry
+from app.services.domain.save_derivations import SIZE_GROUP_TYPES
 from app.services.domain.user_list import (
     installation_owner_id,
     list_row,
@@ -78,6 +72,7 @@ from app.services.integrations.image_manager import (
     list_all_cover_images,
 )
 from app.utils.data_control_utils import log_data_control, log_run
+from app.utils.media_resolver import MEDIA_TABLES
 
 logger = logging.getLogger(__name__)
 
@@ -505,46 +500,42 @@ def bulk_download_missing_covers(
 # ==========================================
 # COMPOSITE LOGICS
 # ==========================================
+#
+# Nothing below commits but run_sync_cast and
+# run_sync_character_display_names, Sync Cast and Sync Display Names run on
+# their own (no route calls them; Calculate All runs both inside its Sync
+# step). Calculate All commits each of its steps whole, a Fill or a
+# Replace each after-step, and Autofill its Sync - so a step that fails
+# keeps none of its changes.
+
+
+def run_read_ids_from_links(db: Session) -> dict:
+    """Calculate All's first step: every media entry's, person's, studio's,
+    publisher's and character's ids, from their links."""
+    counts = read_all_ids_from_links(db)
+    return {"status": "success", "counts": counts}
 
 
 def run_post_processing(db: Session) -> dict:
-    animes = db.query(Anime).all()
-    for anime in animes:
-        anime_post_processing(anime, db)
-    db.commit()
-
-    movies = db.query(AnimeMovies).all()
-    for movie in movies:
-        anime_movie_post_processing(movie, db)
-    db.commit()
-
-    shows = db.query(TVShows).all()
-    for show in shows:
-        tv_show_post_processing(show, db)
-    db.commit()
-
-    cartoons = db.query(Cartoon).all()
-    for cartoon in cartoons:
-        cartoon_post_processing(cartoon, db)
-    db.commit()
-
-    manga = db.query(Manga).all()
-    for manga_entry in manga:
-        manga_post_processing(manga_entry, db)
-    db.commit()
-
+    """Every media type's post-processing over every media entry of the
+    type (post_processing.POST_PROCESSORS), in one transaction."""
+    editors = catalogue_editor_ids(db)
+    counts: dict[str, int] = {}
+    for media_type, ref in MEDIA_TABLES.items():
+        entries = db.query(ref.model).all()
+        for entry in entries:
+            post_process_entry(db, media_type, entry, editors)
+        counts[media_type] = len(entries)
+    db.flush()
     return {
         "status": "success",
-        "message": f"Post-processed {len(animes)} anime, {len(movies)} anime movies, {len(shows)} TV show entries, and {len(cartoons)} cartoon entries.",
+        "message": f"Post-processed {sum(counts.values())} media entries.",
+        "counts": counts,
     }
 
 
 def run_derive_ep_previous(db: Session) -> dict:
-    """Anime only: it is the one type with a franchise-wide derived field left.
-
-    TV shows and cartoons had a step here too, but order was all it
-    assigned, and that moved to order_list where it is curated by hand.
-    """
+    """Empty previous-episode counts filled for every anime franchise."""
     derive_ep_previous_all_anime(db)
     return {
         "status": "success",
@@ -552,32 +543,122 @@ def run_derive_ep_previous(db: Session) -> dict:
     }
 
 
-def run_sync(db: Session) -> dict:
+# ------------------------------------------------------------------
+# Sync, per type. Every type has its own; the parts each runs, in order:
+#
+#   Anime                              seasonal rows; tag scopes; size
+#                                      groups; built-in orders; labels
+#   Movie, TV Show, Cartoon, Comic     tag scopes; size groups; built-in
+#                                      orders; labels
+#   Anime Movie, Manga, Game, Hentai,  tag scopes; built-in orders; labels
+#   H-Game
+#   Book                               tag scopes; book totals and reader's
+#                                      position; built-in orders; labels
+#   H-Comic                            tag scopes; H-Comic region columns;
+#                                      built-in orders; labels
+#
+# Tag scopes reach every type's tags, and a run of several types' Syncs
+# (Calculate, Fill All, Replace All) adds them once, after the last
+# (options_extraction.deferring_tag_scopes).
+# ------------------------------------------------------------------
+
+
+def _sync_size_groups(db: Session, media_type: str) -> int:
+    """The franchises and series holding the type's media entries."""
+    rows = (
+        db.query(Media.franchise_id, Media.series_id)
+        .filter(Media.media_type == media_type)
+        .distinct()
+        .all()
+    )
+    return derive_size_groups(
+        db,
+        franchise_ids=[f for f, _ in rows],
+        series_ids=[s for _, s in rows],
+    )
+
+
+def _sync_book_totals(db: Session) -> int:
     """
-    Every type's sync, then the cast and CN display-name syncs. Calculate
-    All runs the three as steps of their own (run_sync_types, run_sync_cast,
-    run_sync_character_display_names), so a failure names its step.
+    The book rules a save runs, over every book: a volume-only type's
+    chapter and arc totals cleared, and the reader's position folded through
+    the arc rows. The totals themselves are never derived from the rows.
+
+    The reader's half only exists if they have a list row; nothing here
+    mints one. Whose row: the installation's owner, because a Sync is a
+    pipeline with no viewer. With no owner, no reader's half is derived, and
+    the count of books left so is returned, to be reported by name.
     """
-    synced = run_sync_types(db)
-    run_sync_cast(db)
-    run_sync_character_display_names(db)
-    return synced
+    owner = installation_owner_id(db)
+    owner_missing = 0
+    for entry in db.query(Book).options(selectinload(Book.units)).all():
+        derive_book_catalog(entry)
+        if owner is None:
+            owner_missing += 1
+            continue
+        row = list_row(db, owner, entry.system_id)
+        if row is not None:
+            derive_book_list(row, entry)
+    return owner_missing
+
+
+def sync_type(db: Session, media_type: str) -> dict:
+    """One type's Sync, its parts in order (table above). Returns
+    {"owner_missing": n}: Book's books whose reader's half had no owner."""
+    owner_missing = 0
+    if media_type == "anime":
+        create_missing_seasonal(db)
+        sync_seasonal_counts(db)
+    sync_tag_scopes(db)
+    if media_type == "book":
+        owner_missing = _sync_book_totals(db)
+    if media_type == "h-comic":
+        enforce_h_comic_invariants(db)
+    if media_type in SIZE_GROUP_TYPES:
+        _sync_size_groups(db, media_type)
+    sync_built_in_orders_for_type(db, media_type)
+    enforce_gated_label_invariants(db, [media_type])
+    db.flush()
+    return {"owner_missing": owner_missing}
+
+
+def _type_sync(media_type: str):
+    """The callable a pipeline spec names as a type's Sync."""
+    label = MEDIA_TABLES[media_type].label
+
+    def run(db: Session) -> dict:
+        result = sync_type(db, media_type)
+        message = f"{label} sync completed."
+        if result["owner_missing"]:
+            message += f" {no_owner_message(result['owner_missing'])}."
+        return {"status": "success", "message": message, **result}
+
+    run.__name__ = f"run_sync_{media_type.replace('-', '_')}"
+    run.sync_label = f"Sync: {label}"
+    return run
+
+
+run_sync_anime = _type_sync("anime")
+run_sync_anime_movie = _type_sync("anime-movie")
+run_sync_movie = _type_sync("movie")
+run_sync_tv_show = _type_sync("tv-show")
+run_sync_cartoon = _type_sync("cartoon")
+run_sync_manga = _type_sync("manga")
+run_sync_book = _type_sync("book")
+run_sync_comic = _type_sync("comic")
+run_sync_game = _type_sync("game")
+run_sync_h_comic = _type_sync("h-comic")
+run_sync_hentai = _type_sync("hentai")
+run_sync_h_game = _type_sync("h-game")
 
 
 def run_sync_types(db: Session) -> dict:
-    """Every type's own sync, the gated labels and the size groups."""
-    run_sync_anime(db)
-    run_sync_anime_movie(db)
-    run_sync_tv_show(db)
-    run_sync_cartoon(db)
-    run_sync_manga(db)
-    book = run_sync_book(db)
-    run_sync_comic(db)
-    run_sync_h_comic(db)
-    run_sync_hentai(db)
-    run_sync_gated_labels(db)
-    run_sync_size_groups(db)
-    owner_missing = book["owner_missing"]
+    """Every type's Sync, in the D3 order, then the Tag scopes once."""
+    owner_missing = 0
+    with deferring_tag_scopes():
+        for media_type in MEDIA_TABLES:
+            owner_missing += sync_type(db, media_type)["owner_missing"]
+    extract_system_options(db)
     message = "All synchronization tasks completed."
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
@@ -588,16 +669,23 @@ def run_sync_types(db: Session) -> dict:
     }
 
 
-def run_sync_cast(db: Session) -> dict:
+def sync_cast(db: Session) -> dict:
     """
-    The fill-only, both-ways sync between cast rows and the characters and
-    identities they cast (app/services/domain/casting_sync.py): empty
-    character and identity fields from their cast rows, then empty cast role
-    and seiyuu from their originals - a remark only ever goes up. Nothing holding a value is overwritten. A
-    cast save fills only the character roles it touches; this is the net
-    under everything else - a Pull, a sheet restore, a hand edit.
+    Sync Cast's parts, in order (app/services/domain/casting_sync.py, then
+    person_roles.grant_credited_roles): empty character and identity fields
+    from their cast rows; empty cast role and seiyuu from their originals -
+    a remark only ever goes up; each credit's role, for its media type,
+    added to the credited person's roles. Nothing holding a value is
+    overwritten and no role is removed. Returns the counts; never commits.
     """
     counts = fill_cast_and_characters(db)
+    counts["person_roles"] = grant_credited_roles(db)
+    return counts
+
+
+def run_sync_cast(db: Session) -> dict:
+    """Sync Cast on its own, committed."""
+    counts = sync_cast(db)
     db.commit()
     character_side = (
         counts["character_role"] + counts["character_remark"]
@@ -609,7 +697,8 @@ def run_sync_cast(db: Session) -> dict:
         "status": "success",
         "message": (
             f"Cast synced: {character_side} character/identity field(s) and "
-            f"{cast_side} cast field(s) filled."
+            f"{cast_side} cast field(s) filled, {counts['person_roles']} person "
+            "role(s) added."
         ),
         "counts": counts,
     }
@@ -619,8 +708,9 @@ def run_sync_character_display_names(db: Session) -> dict:
     """
     Every character and identity still on the default display name, with a
     CN name filled in, is pointed at it
-    (app/services/domain/character_display_names.py). The form saves do the
-    same one row at a time; this is the net under a Pull or a MAL import.
+    (app/services/domain/character_display_names.py), committed. The form
+    saves do the same one row at a time; this is the net under a Pull or a
+    MAL import.
     """
     counts = prefer_cn_display_names(db)
     db.commit()
@@ -634,157 +724,14 @@ def run_sync_character_display_names(db: Session) -> dict:
     }
 
 
-def run_sync_size_groups(db: Session) -> dict:
-    changed = derive_size_groups(db)
-    db.commit()
-    return {
-        "status": "success",
-        "message": f"Size groups derived for {changed} group(s).",
-    }
-
-
-def run_sync_cartoon(db: Session) -> dict:
-    # extract_system_options is not type-filtered - it scans every
-    # media_tag row - but it is called here (and from each sibling
-    # run_sync_* below) to preserve the "runs on every entry save" behavior
-    # these wrappers had before the six per-type extractors collapsed into
-    # one: Fill and Replace call these wrappers individually per entry,
-    # never the aggregate run_sync() below.
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Cartoon sync completed.",
-    }
-
-
-def run_sync_anime(db: Session) -> dict:
-    create_missing_seasonal(db)
-    sync_seasonal_counts(db)
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Missing seasonals created, seasonal counts synced.",
-    }
-
-
-def run_sync_anime_movie(db: Session) -> dict:
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Anime movie sync completed.",
-    }
-
-
-def run_sync_tv_show(db: Session) -> dict:
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "TV show sync completed.",
-    }
-
-
-def run_sync_manga(db: Session) -> dict:
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Manga sync completed.",
-    }
-
-
-def run_sync_book(db: Session) -> dict:
-    extract_system_options(db)
-    # Re-run the save's book rules so a Sheets restore, which writes rows
-    # straight to the tables without going through the router, lands
-    # consistent: a volume-only type's chapter and arc totals cleared, and
-    # the owner's arc cursor folded through the arc rows. The totals
-    # themselves are never derived from the rows.
-    #
-    # The reader's half only exists if they have a list row; Calculate must
-    # not mint one for an entry nobody has touched. Whose row: the
-    # installation's owner, because Calculate is a pipeline with no viewer
-    # rather than a request - acting_user_id would answer None here. With no
-    # owner at all, no reader's half is derived, and the result says so by
-    # name rather than reporting a clean sync.
-    owner = installation_owner_id(db)
-    owner_missing = 0
-    for entry in db.query(Book).options(selectinload(Book.units)).all():
-        derive_book_catalog(entry)
-        if owner is None:
-            owner_missing += 1
-            continue
-        row = list_row(db, owner, entry.system_id)
-        if row is not None:
-            derive_book_list(row, entry)
-    db.commit()
-    message = "Book sync completed."
-    if owner_missing:
-        message += f" {no_owner_message(owner_missing)}."
-    return {
-        "status": "success",
-        "message": message,
-        "owner_missing": owner_missing,
-    }
-
-
-def run_sync_comic(db: Session) -> dict:
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Comic sync completed.",
-    }
-
-
-def run_sync_h_comic(db: Session) -> dict:
-    """
-    Re-establish the h-comic variant rule over the whole table: the region's
-    unused columns cleared, on the entries and on the reader's counters. A
-    Sheets restore writes rows without going through the router, so this is
-    the net under it - the same reason run_sync_book re-derives. The label
-    is run_sync_gated_labels', which run_sync and the h-comic pipeline spec
-    run after this.
-    """
-    extract_system_options(db)
-    result = enforce_h_comic_invariants(db)
-    db.commit()
-    return {
-        "status": "success",
-        "message": f"H-Comic sync completed ({result['entries']} entries).",
-    }
-
-
-def run_sync_hentai(db: Session) -> dict:
-    """
-    Hentai has no invariant of its own beyond its label, which is
-    run_sync_gated_labels' - run_sync and the hentai pipeline spec run it
-    after this. What is left is the system options every type re-syncs.
-    """
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Hentai sync completed.",
-    }
-
-
-def run_sync_gated_labels(db: Session) -> dict:
-    """
-    Every gated type's label on every entry of the type and every franchise
-    of its franchise type (app/services/domain/gated_labels.py). Driven by
-    REQUIRED_LABEL_FOR_TYPE, so a new gated type is covered by its map entry.
-    """
-    counts = enforce_gated_label_invariants(db)
-    db.commit()
-    return {
-        "status": "success",
-        "message": f"Gated label sync completed ({sum(counts.values())} entries).",
-    }
-
-
-def run_sync_game(db: Session) -> dict:
-    extract_system_options(db)
-    return {
-        "status": "success",
-        "message": "Game sync completed.",
-    }
+def run_sync(db: Session) -> dict:
+    """Calculate All's Sync step: every type's Sync, then Cast, then
+    Display Names. One transaction; never commits."""
+    synced = run_sync_types(db)
+    cast = sync_cast(db)
+    names = prefer_cn_display_names(db)
+    db.flush()
+    return {**synced, "cast": cast, "display_names": names}
 
 
 def run_seed_sequel_relations(db: Session) -> dict:
@@ -793,126 +740,105 @@ def run_seed_sequel_relations(db: Session) -> dict:
     Cartoon with no relations yet (seed_sequel_relations,
     app/services/domain/media_relation.py).
     """
-    counts = seed_sequel_relations(db)
-    db.commit()
-    return counts
+    return seed_sequel_relations(db)
 
 
-def run_calculate_all(db: Session, viewer=None) -> dict:
+def _sync_details(result: dict) -> dict:
+    details = {"cast": result["cast"], "display_names": result["display_names"]}
+    if result["owner_missing"]:
+        details["no_installation_owner"] = (
+            f"{no_owner_message(result['owner_missing'])} (book list rows)."
+        )
+    return details
+
+
+def calculate_work_steps() -> tuple:
     """
-    Every derivation, in order, each a step with its own log row under the
-    Calculate All run's row - the way Fill All's types are - so a failure
-    names its step. A failed step stops the run: the later steps read what
-    the earlier ones derive.
-
-    Steps 7 to 12 are checks, report only: Progress Above Total, Values
-    Not on Their List (off_list_values.py), Book Totals and Unit Rows
-    (count_checks), Companies on Games Without an IGDB Link
-    (company_checks), Sequels Not Linked and Relations Breaking the Pair
-    Rules (relation_checks.py), scoped to `viewer` as their Control Center
-    buttons are.
-    They change nothing; each logs its row with its count, and the message
-    names the check to open when it found something.
-
-    The report ends with the counts of the catalogue-structure checks
-    (structure_checks.structure_counts): media entries and series without a
-    franchise, franchises without a type, empty franchises and series -
-    counted after the steps and scoped to `viewer` the way the Control
-    Center checks are, so the two agree for the session that reads them;
-    None counts everything. They are a report, not a step: nothing is
-    derived from them and they log no row.
+    Calculate All's work steps, in order, as (name, fn(db), details(result)
+    or None). Calculate & Review runs the same steps before its checks.
+    Each fn changes and never commits: the step runner commits a step whole
+    or rolls it back.
     """
-    started_at = get_taipei_now()
+    return (
+        (
+            "Ids Read from Links",
+            lambda db: run_read_ids_from_links(db),
+            lambda result: {"ids_read": result["counts"]},
+        ),
+        (
+            "Post-processing",
+            lambda db: (run_post_processing(db), run_derive_ep_previous(db)),
+            None,
+        ),
+        (
+            "Seed Sequel Relations",
+            lambda db: run_seed_sequel_relations(db),
+            lambda counts: {"sequel_relations": counts},
+        ),
+        ("Sync", lambda db: run_sync(db), _sync_details),
+    )
+
+
+def run_calculate_steps(db: Session, kind: str, action_type: str = "Manual"):
+    """
+    Run calculate_work_steps, each one transaction with its own log row
+    (kind, the step's name), and return ({step name: result}, child log
+    ids). A failed step is rolled back, logged Failed and re-raised with its
+    name in `failed_step`; the steps before it stay committed.
+    """
+    results: dict = {}
     child_ids: list[int | None] = []
-    current = None
-
-    def step(name, fn, details=None):
-        nonlocal current
-        current = name
+    for name, fn, details in calculate_work_steps():
         step_started = get_taipei_now()
         try:
             result = fn(db)
+            db.commit()
         except Exception as e:
             db.rollback()
             child_ids.append(log_data_control(
-                db, "Calculate", name, "Manual", "Failed",
+                db, kind, name, action_type, "Failed",
                 error_message=str(e), started_at=step_started,
             ))
+            e.failed_step = name
+            e.child_ids = child_ids
             raise
         noted = details(result) if details else None
         child_ids.append(log_data_control(
-            db, "Calculate", name, "Manual", "Success",
+            db, kind, name, action_type, "Success",
             details_json=json.dumps(noted) if noted else None,
             started_at=step_started,
         ))
-        return result
+        results[name] = result
+    return results, child_ids
 
+
+def run_calculate_all(db: Session, action_type: str = "Manual") -> dict:
+    """
+    Calculate All: its four work steps in order (calculate_work_steps) -
+    Ids Read from Links, Post-processing, Seed Sequel Relations, Sync - each
+    a step with its own log row under the Calculate All run's row, so a
+    failure names its step. A failed step keeps none of its changes and
+    stops the run: the later steps read what the earlier ones derive.
+
+    `action_type` is the log's trigger: "Manual" from its button, "Auto"
+    when a Fill, Replace or Pull starts it.
+    """
+    started_at = get_taipei_now()
     try:
-        step("Post-processing", lambda db: (run_post_processing(db), run_derive_ep_previous(db)))
-        seeded = step(
-            "Seed Sequel Relations", run_seed_sequel_relations,
-            lambda counts: {"sequel_relations": counts},
-        )
-        synced = step(
-            "Sync", run_sync_types,
-            # The run still succeeds, but part of it derived nothing; the
-            # step's row carries the same named line the response does.
-            lambda result: (
-                {"no_installation_owner": f"{no_owner_message(result['owner_missing'])} (book list rows)."}
-                if result["owner_missing"] else None
-            ),
-        )
-        step("Sync Cast", run_sync_cast, lambda result: {"cast": result["counts"]})
-        step(
-            "Sync Display Names", run_sync_character_display_names,
-            lambda result: {"display_names": result["counts"]},
-        )
-        step(
-            "Check Cover Images", bulk_check_cover_image,
-            lambda result: {
-                "missing_covers": result["missing_count"],
-                "unused_covers": result["should_use_count"],
-            },
-        )
-        above = step(
-            "Progress Above Total",
-            lambda db: find_progress_above_total(db, viewer),
-            lambda result: {"progress_above_total": result["count"]},
-        )
-        off_list = step(
-            "Values Not on Their List",
-            lambda db: find_values_not_on_list(db, viewer),
-            lambda result: {"values_not_on_list": result["count"]},
-        )
-        book_totals = step(
-            "Book Totals and Unit Rows",
-            lambda db: find_book_totals_over(db, viewer),
-            lambda result: {"book_totals_over": result["count"]},
-        )
-        unlinked = step(
-            "Companies on Games Without an IGDB Link",
-            lambda db: find_companies_without_igdb_link(db, viewer),
-            lambda result: {"companies_without_igdb_link": result["count"]},
-        )
-        sequels_unlinked = step(
-            "Sequels Not Linked",
-            lambda db: find_sequels_not_linked(db, viewer),
-            lambda result: {"sequels_not_linked": result["count"]},
-        )
-        pair_rules = step(
-            "Relations Breaking the Pair Rules",
-            lambda db: find_relations_breaking_pair_rules(db, viewer),
-            lambda result: {"relations_breaking_pair_rules": result["count"]},
-        )
+        results, child_ids = run_calculate_steps(db, "Calculate", action_type)
     except Exception as e:
         log_run(
-            db, child_ids, "Calculate", "Calculate All", "Manual", "Failed",
-            error_message=f"{current}: {e}", started_at=started_at,
+            db, getattr(e, "child_ids", []), "Calculate", "Calculate All",
+            action_type, "Failed",
+            error_message=f"{getattr(e, 'failed_step', 'Calculate All')}: {e}",
+            started_at=started_at,
         )
         raise
 
-    log_run(db, child_ids, "Calculate", "Calculate All", "Manual", "Success",
+    log_run(db, child_ids, "Calculate", "Calculate All", action_type, "Success",
             started_at=started_at)
+    seeded = results["Seed Sequel Relations"]
+    synced = results["Sync"]
     message = (
         "Full calculation complete. "
         f"Created {seeded['relations_created']} sequel relation(s) "
@@ -923,109 +849,8 @@ def run_calculate_all(db: Session, viewer=None) -> dict:
     owner_missing = synced["owner_missing"]
     if owner_missing:
         message += f" {no_owner_message(owner_missing)} (book list rows)."
-    message += count_check_message(above["count"], book_totals["count"])
-    counts = structure_counts(db, viewer)
-    message += structure_message(counts)
-    off_list_count = off_list["count"]
-    if off_list_count:
-        message += (
-            f" {_counted(off_list_count, 'value', 'values')} not on"
-            f" {'its' if off_list_count == 1 else 'their'} list"
-            " - see Values Not on Their List."
-        )
-    unlinked_count = unlinked["count"]
-    if unlinked_count:
-        message += (
-            f" {_counted(unlinked_count, 'company', 'companies')} on IGDB-linked"
-            " games without an IGDB link - see Companies on Games Without an"
-            " IGDB Link."
-        )
-    message += relation_check_message(
-        sequels_unlinked["count"], pair_rules["count"]
-    )
     return {
         "status": "success",
         "message": message,
         "owner_missing": owner_missing,
-        "progress_above_total": above["count"],
-        "values_not_on_list": off_list_count,
-        "book_totals_over": book_totals["count"],
-        "companies_without_igdb_link": unlinked_count,
-        "sequels_not_linked": sequels_unlinked["count"],
-        "relations_breaking_pair_rules": pair_rules["count"],
-        **counts,
     }
-
-
-def relation_check_message(unlinked: int, breaking: int) -> str:
-    """Calculate All's message lines for the relation checks that found
-    something, each naming the check to open; "" when neither did."""
-    out = ""
-    if unlinked:
-        out += (
-            f" {_counted(unlinked, 'neighbouring season pair', 'neighbouring season pairs')}"
-            " with no relation - see Sequels Not Linked."
-        )
-    if breaking:
-        out += (
-            f" {_counted(breaking, 'relation', 'relations')} breaking the pair rules"
-            " - see Relations Breaking the Pair Rules."
-        )
-    return out
-
-
-def count_check_message(above: int, book_totals: int) -> str:
-    """Calculate All's message lines for the count checks that found
-    something, each naming the check to open; "" when neither did."""
-    out = ""
-    if above:
-        out += (
-            f" {_counted(above, 'list row', 'list rows')} above "
-            f"{'its' if above == 1 else 'their'} total - see Progress Above Total."
-        )
-    if book_totals:
-        out += (
-            f" {_counted(book_totals, 'book', 'books')} whose unit rows pass "
-            f"{'its' if book_totals == 1 else 'their'} totals"
-            " - see Book Totals and Unit Rows."
-        )
-    return out
-
-
-def _counted(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
-def structure_message(counts: dict) -> str:
-    """Calculate All's message lines for the structure checks that found
-    something, each naming the check to open; "" when none did."""
-    out = ""
-    entries = counts["entries_without_franchise"]
-    series = counts["series_without_franchise"]
-    if entries or series:
-        found = [
-            _counted(entries, "media entry", "media entries") if entries else None,
-            _counted(series, "series", "series") if series else None,
-        ]
-        out += (
-            f" {' and '.join(f for f in found if f)} without a franchise"
-            " - see Media Entries and Series Without a Franchise."
-        )
-    untyped = counts["franchises_without_type"]
-    if untyped:
-        out += (
-            f" {_counted(untyped, 'franchise', 'franchises')} without a type"
-            " - see Franchises Without a Type."
-        )
-    empty_f = counts["empty_franchises"]
-    empty_s = counts["empty_series"]
-    if empty_f or empty_s:
-        found = [
-            _counted(empty_f, "franchise", "franchises") if empty_f else None,
-            _counted(empty_s, "series", "series") if empty_s else None,
-        ]
-        out += (
-            f" {' and '.join(f for f in found if f)} with no media entry"
-            " - see Empty Franchises and Series."
-        )
-    return out
