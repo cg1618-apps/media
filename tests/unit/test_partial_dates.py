@@ -211,7 +211,8 @@ def no_links(monkeypatch):
 
 # (check, field list, the call, extra attributes the check reads)
 SELECTIONS = [
-    ("anime", ANIME_FIELDS_TO_FILL, lambda e: checking.has_missing_values_anime(e), {}),
+    ("anime", ANIME_FIELDS_TO_FILL, lambda e: checking.has_missing_values_anime(e),
+     {"release_date_tw": "2020-05-17"}),
     ("anime-movie", ANIME_MOVIE_FIELDS_TO_FILL,
      lambda e: checking.has_missing_values_anime_movie(e), {}),
     ("movie", MOVIE_FIELDS_TO_FILL, lambda e: checking.has_missing_values_movie(None, e), {}),

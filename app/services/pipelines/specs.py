@@ -97,6 +97,7 @@ from app.services.domain import (
     derive_ep_previous_all_anime,
     game_post_processing,
     has_igdb_source,
+    has_missing_credits,
     has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
@@ -299,6 +300,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime(e)
+            or has_missing_credits(db, "anime", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "anime", "mal")
         ),
@@ -325,6 +327,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime_movie(e)
+            or has_missing_credits(db, "anime-movie", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "anime-movie", "mal")
         ),
@@ -403,6 +406,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_manga_book,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_manga(e)
+            or has_missing_credits(db, "manga", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "manga", "mal")
         ),
@@ -436,6 +440,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                 e.mal_link
                 and (
                     has_missing_values_book(e)
+                    or has_missing_credits(db, "book", e)
                     or (e.mal_id is not None and has_missing_values_anilist(db, e))
                     or (
                         e.mal_id is not None
@@ -504,6 +509,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                 e.igdb_id is not None
                 and (
                     has_missing_values_game(e)
+                    or has_missing_credits(db, "game", e)
                     or needs_source_values(db, e.system_id, "game", "igdb")
                 )
             )
@@ -601,7 +607,10 @@ PIPELINES: dict[str, PipelineSpec] = {
         key="h-game", label="H-Game", model=HGame,
         extract_id=apply_extract_game_ids,
         fill_eligible=lambda db, e: (
-            (e.igdb_id is not None and has_missing_values_game(e))
+            (
+                e.igdb_id is not None
+                and (has_missing_values_game(e) or has_missing_credits(db, "h-game", e))
+            )
             or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_h_game_dlsite(db, e)

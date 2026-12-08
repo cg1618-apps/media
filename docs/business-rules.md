@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -955,14 +955,26 @@ follows the same rule).
 
 **Fill and the data completeness tier are separate.** Fill decides what is
 incomplete by its own per-type lists below, not by the tables of section 5a:
-it reads neither the tier nor the Does not exist marks, so a marked field that
-is also in a list below still queues the media entry, and a media entry below
-Complete is not queued for that. The one point where they meet is a write:
-a field Fill or Replace fills loses its mark.
+it does not read the tier, so a media entry below Complete is not queued for
+that. The one point where they meet is the **Does not exist mark**: a field
+carrying it is never missing for Fill - a column, a credit (keyed as the edit
+form keys it, `completeness.mark_key`), and a date short of a day marked "No
+day" alike - and Fill, Replace and Autofill never write into it
+(`marked_fields_kept` around every fetch in `runner.py` puts back what a
+fetch wrote there, and `_download_cover` does not download a marked cover).
+
+**The credits a source fills** (`FILL_CREDIT_ROLES`, `has_missing_credits` in
+`checking.py`): Anime and Anime Movie `studio`; Manga and Book (the MAL row
+only) `author` and `illustrator`; Game `studio` and `publisher` (發行商) and
+H-Game `studio`, on the IGDB row (an `igdb_id`). A media entry is queued while
+any of these roles has no credit and is not marked. A credit its source cannot
+supply - a MAL studio held for review, an IGDB game with no developer - leaves
+the media entry queued on every Fill, as any other gap its source cannot fill
+does.
 
 | Type        | `*_FIELDS_TO_FILL`                                                                                                        | Extra rules                                                                                                                                                                                                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
+| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `release_date_tw` is missing too, except on an anime typed `Movie`, whose TW date MAL's never fills (`anime_release_date_tw`). `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
 | Anime Movie | `release_status, release_date_jp, length_min, mal_rating, mal_rank, cover_image_file`                       | `Not Released` ignores rating/rank. `ep_total` is **not** required (and autofill never writes it); `release_type` is not checked - `Cinema` is a value, not a gap. A film MAL gives no duration for stays eligible. Same `official_link`/`twitter_link` exclusion as Anime. Also missing on an AniList gap (below). |
 | Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`. The spec additionally requires `imdb_id`; `apply_extract_imdb_id` derives it from `imdb_link` first, so a link-only movie is queued. |
 | TV Show     | On `TV` or with no airing type: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`TV_SHOW_FIELDS_TO_FILL`); on `Special`: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The spec additionally requires `imdb_id`, derived from the link first. A Special is routed by TMDB's Find to the movie, TV or episode path (below), so it is checked only on the three columns every path fills. |
@@ -1108,11 +1120,16 @@ by hand.
   `{"mal_link": "does_not_exist"}`. A media entry with no marks holds `NULL`.
 - **Only a field of the type's table can be marked.** A key outside it is
   refused (422).
-- **A value clears the mark.** A mark is removed once its field holds a value:
-  on an edit-form save (the PUT and the PATCH of the type's router), and when
-  Fill, the bulk Replace or the single Replace writes the field
-  (`clear_filled_marks`). Setting the marks drops any field that already holds
-  a value. So a field never carries a value and a mark at once.
+- **A value clears the mark.** A mark is removed once its field holds a value
+  typed on an edit-form save (the PUT and the PATCH of the type's router).
+  Setting the marks drops any field that already holds a value. So a field
+  never carries a value and a mark at once.
+- **Fill, Replace and Autofill never write a marked field** and never count it
+  as empty ([section 5](#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)):
+  whatever a fetch wrote there - a column, a credit, a tag, a source row - is
+  put back when the fetch ends (`marked_fields_kept`), so a "No day" date is
+  not completed either. `clear_filled_marks` still runs after each fetch and
+  so finds nothing to clear.
 - **A date short of a day can be marked.** The mark then says no fuller date
   exists: the year or month is kept, shown and editable, the mark button reads
   "No day", and the field counts as filled. The mark is cleared once the date

@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.database import get_taipei_now
 from app.services.domain.aliases import clear_settled_source_values
-from app.services.domain.completeness import clear_filled_marks
+from app.services.domain.completeness import clear_filled_marks, marked_fields_kept
 from app.services.fetch_report import FetchReport, collecting
 from app.utils.data_control_utils import log_data_control, log_run, outcome_status
 
@@ -205,6 +205,17 @@ def _quota_note(not_refreshed: list[str]) -> str:
     )
 
 
+def _keeping_marks(spec: PipelineSpec, fetch: Callable) -> Callable:
+    """`fetch` (spec.fill or spec.replace) run so that it never writes a field
+    the media entry marks Does not exist (completeness.marked_fields_kept)."""
+
+    def run(db: Session, entry, *args) -> None:
+        with marked_fields_kept(db, spec.key, entry):
+            fetch(db, entry, *args)
+
+    return run
+
+
 async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
     for message, fn in steps:
         await _check_alive(request)
@@ -269,7 +280,7 @@ async def run_fill(
             yield _progress(name, index, total)
             try:
                 with collecting() as report:
-                    await run_in_threadpool(spec.fill, db, entry)
+                    await run_in_threadpool(_keeping_marks(spec, spec.fill), db, entry)
                 clear_filled_marks(db, spec.key, entry)
                 db.commit()
                 tally.fetched(name, report)
@@ -384,7 +395,9 @@ async def run_replace(
             yield _progress(name, index, total)
             try:
                 with collecting() as report:
-                    await run_in_threadpool(spec.replace, db, entry, True)
+                    await run_in_threadpool(
+                        _keeping_marks(spec, spec.replace), db, entry, True
+                    )
                 clear_filled_marks(db, spec.key, entry)
                 db.commit()
                 tally.fetched(name, report)
@@ -460,7 +473,9 @@ async def run_replace_single(
 
         with collecting() as report:
             if spec.replace:
-                await run_in_threadpool(spec.replace, db, entry, False)
+                await run_in_threadpool(
+                    _keeping_marks(spec, spec.replace), db, entry, False
+                )
         clear_filled_marks(db, spec.key, entry)
         db.commit()
         for fn in spec.single_after:

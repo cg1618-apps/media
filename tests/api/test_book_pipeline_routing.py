@@ -11,6 +11,7 @@ import uuid
 
 from app import models
 from app.services.domain.autofill import autofill_book_from_openlibrary
+from app.services.domain.credits import replace_credits
 from app.services.pipelines.specs import PIPELINES
 
 SPEC = PIPELINES["book"]
@@ -55,10 +56,10 @@ class TestFillEligible:
         assert SPEC.fill_eligible(db_session, book) is True
 
     def test_a_mal_complete_book_is_not_eligible_via_open_library(self, db_session):
-        """Both ids, MAL and AniList fields complete, no author credit.
-        Routing would send this to Tenrai, which never writes author credits
-        - so calling it eligible would re-request it on every single run,
-        forever."""
+        """Both ids, MAL and AniList fields and both MAL credits complete,
+        no TW release date. Routing would send this to Tenrai, which never
+        writes the TW date - so calling it eligible through Open Library's
+        clause would re-request it on every single run, forever."""
         from app.services.domain.sources import upsert_main_source
         from app.utils.source_fields import ANILIST_VALUE
 
@@ -90,7 +91,10 @@ class TestFillEligible:
         record_source_values(
             db_session, book, "book", "mal", {"genre": ["Drama"]}, additive=False
         )
+        for role in ("author", "illustrator"):
+            replace_credits(db_session, "book", book.system_id, role, [role])
         db_session.flush()
+        assert book.release_date_tw is None
         assert SPEC.fill_eligible(db_session, book) is False
 
     def test_an_empty_string_mal_link_agrees_with_routing(self, db_session, monkeypatch):

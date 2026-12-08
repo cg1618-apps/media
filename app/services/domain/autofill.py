@@ -35,6 +35,7 @@ from app.models import (
 )
 from app.services.domain.aliases import needs_source_values, record_source_values
 from app.services.domain.anime_movie import sync_ona_release_date
+from app.services.domain.completeness import marked_fields
 from app.services.domain.credits import (
     credit_names,
     fill_credits_by_name,
@@ -790,7 +791,12 @@ def _download_cover(record, owner_type: str, url: Optional[str]) -> Optional[str
     uses that file, when it is a fresh name (image_manager.download_stem): a
     download never changes the picture another record shows. Every autofill
     downloads through here.
+
+    None, and nothing downloaded, when the cover is marked Does not exist:
+    a marked field is never written (R3).
     """
+    if "cover_image_file" in marked_fields(getattr(record, "field_marks", None)):
+        return None
     try:
         db = object_session(record)
     except UnmappedInstanceError:

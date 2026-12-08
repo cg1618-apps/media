@@ -207,20 +207,21 @@ def test_a_value_typed_on_save_clears_its_mark(owner_client, db_session, anime):
     assert _marks(db_session, "anime", anime) == {"release_date_tw": "does_not_exist"}
 
 
-def test_a_value_written_by_fill_or_replace_clears_its_mark(
-    owner_client, db_session, anime
-):
-    owner_client.put(
-        _route(anime, tail="/marks"), json={"fields": ["mal_rating", "release_date_tw"]}
-    )
+def test_fill_or_replace_never_writes_a_marked_field(owner_client, db_session, anime):
+    """The mirror is the unmarked field the same fetch writes."""
+    owner_client.put(_route(anime, tail="/marks"), json={"fields": ["mal_rating"]})
 
     def fake_replace(db, entry, bulk):
         entry.mal_rating = 8.1
+        entry.mal_rank = "7"
 
     spec = dataclasses.replace(PIPELINES["anime"], replace=fake_replace, single_after=())
     result = asyncio.run(run_replace_single(spec, db_session, anime["system_id"]))
     assert result["status"] == "success", result
-    assert _marks(db_session, "anime", anime) == {"release_date_tw": "does_not_exist"}
+    row = db_session.get(models.Anime, uuid.UUID(anime["system_id"]))
+    db_session.refresh(row)
+    assert (row.mal_rating, row.mal_rank) == (None, "7")
+    assert _marks(db_session, "anime", anime) == {"mal_rating": "does_not_exist"}
 
 
 @pytest.mark.parametrize("partial", ["2020", "2020-05"])
