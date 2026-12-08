@@ -177,6 +177,7 @@ stats. Model: `Collection` (`app/models/collection.py`).
 | `collection_name_alt` | String | yes | | |
 | `cover_franchise_id` | UUID | yes | | FK `franchise.system_id` ON DELETE SET NULL. The cover is chosen by pointing at one member franchise; the image is resolved through that franchise's cover logic. Declared with `use_alter` (constraint `fk_collection_cover_franchise_id`) to break the collection ↔ franchise FK cycle. |
 | `no_built_in_orders` | Boolean | yes | `False` | Suppresses the generated Release Order for umbrellas like 迪士尼 that group unrelated standalone works. |
+| `alone_reviewed_franchise_id` | UUID | yes | | The `franchise.system_id` of the lone franchise that was reviewed and kept on the Control Center's Single-Entry Groups. The collection is listed again whenever its one franchise is any other id. No FK, like franchise's `alone_reviewed_media_id`: a stale id matches nothing. Travels on the Collection sheet tab ([google-sheets.md](external-sources/google-sheets.md)). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 Relationships: `franchises` (Franchise.collection_id), `cover_franchise`.
@@ -192,7 +193,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
-| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection buckets under each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
+| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection compares on each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
 | `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
@@ -201,7 +202,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | `size_group_derived` | JSONB | yes | | Size bucket per media type, e.g. `{"anime": "24ep", "tv-show": "2season"}`. Written by Calculate, rewritten freely. |
 | `size_group_manual` | JSONB | yes | | Same shape, written by the admin, never touched by Calculate. Manual key wins (`app/services/domain/size_group.py`). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
-| `alone_reviewed_media_id` | UUID | yes | | The `media.system_id` of the lone entry that was reviewed and kept on the review queue's single-entry check. The franchise is listed again whenever its one entry is any other id. No FK, like `cover_entry_id`: a stale id matches nothing (see [notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md](notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md)). |
+| `alone_reviewed_media_id` | UUID | yes | | The `media.system_id` of the lone media entry that was reviewed and kept on the Control Center's Single-Entry Groups. The franchise is listed again whenever its one media entry is any other id. No FK, like `cover_entry_id`: a stale id matches nothing (see [notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md](notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md)). |
 
 Relationships: `series`, `collection`, `animes`. Virtual:
 `display_name`, `content_labels` (its own rows in

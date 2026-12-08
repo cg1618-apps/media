@@ -5,8 +5,10 @@ Wraps single-entry logic from services.domain for bulk application across the DB
 """
 
 import json
+import logging
 from typing import Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from app import models
@@ -76,6 +78,8 @@ from app.services.integrations.image_manager import (
     list_all_cover_images,
 )
 from app.utils.data_control_utils import log_data_control, log_run
+
+logger = logging.getLogger(__name__)
 
 # Every table that owns a stored image, as (owner_type, model, column). The
 # owner_type is the folder its images live in - see image_manager.cover_key.
@@ -330,21 +334,18 @@ def bulk_check_cover_image(db: Session, entry_type: Optional[str] = None) -> dic
 
 def bulk_set_cover_image_fields(db: Session) -> dict:
     """
-    Record the stored image on rows whose column is NULL but whose file exists.
-
-    Covers only: the entity tables in COVER_OWNER_TABLES store their image in
-    photo_file / logo_file, which this does not stamp.
+    Record the stored image on every row whose image column is empty but whose
+    file exists: media entry covers, and the photos and logos of people,
+    characters, identities, publishers and studios (COVER_OWNER_TABLES).
     """
     updated = 0
     for owner_type, model, column in COVER_OWNER_TABLES:
-        if column != "cover_image_file":
-            continue
         col = getattr(model, column)
-        for entry in db.query(model).filter(col.is_(None)).all():
-            sid = str(entry.system_id)
-            folder = owner_type if owner_type is not None else entry.media_type
+        for row in db.query(model).filter(or_(col.is_(None), col == "")).all():
+            sid = str(row.system_id)
+            folder = owner_type if owner_type is not None else row.media_type
             if cover_image_exists(folder, sid):
-                entry.cover_image_file = cover_key(folder, sid)
+                setattr(row, column, cover_key(folder, sid))
                 updated += 1
     if updated:
         db.commit()
@@ -409,6 +410,7 @@ def bulk_download_missing_covers(
     downloaded = 0
     skipped = 0
     total = 0
+    failed: list[dict] = []
 
     def _collect(query, model, owner_type):
         if system_ids is not None:
@@ -427,8 +429,11 @@ def bulk_download_missing_covers(
         return result
 
     # Cover only: each type's sources in its Fill cover order
-    # (app/services/domain/covers.py), and nothing but the cover written. An
-    # entry with no id any of them reads is counted and skipped.
+    # (app/services/domain/covers.py), and nothing but the cover written. A
+    # media entry with no id any of them reads is counted and skipped.
+    # Each media entry is committed as it is done, so one that fails is
+    # rolled back on its own - reported by name - and the run goes on with
+    # the rest already saved.
     for model, owner_type in _COVER_MODELS:
         query = db.query(model).join(model.media_row).filter(Media.cover_image_file.isnot(None))
         for entry in _collect(query, model, owner_type):
@@ -436,21 +441,39 @@ def bulk_download_missing_covers(
             if not has_cover_source(owner_type, entry):
                 skipped += 1
                 continue
-            entry.cover_image_file = None
-            if download_missing_cover(owner_type, entry):
+            system_id = str(entry.system_id)
+            name = entry.display_name or system_id
+            try:
+                entry.cover_image_file = None
+                landed = download_missing_cover(owner_type, entry)
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                logger.error(
+                    "Cover download failed for %s %s: %s", owner_type, system_id, exc
+                )
+                failed.append(
+                    {"system_id": system_id, "name": name, "entry_type": owner_type}
+                )
+                continue
+            if landed:
                 downloaded += 1
 
-    if total:
-        db.commit()
     parts = [f"Downloaded {downloaded} of {total} missing cover images."]
-    if skipped:
-        parts.append(f"{skipped} skipped (no external source on the entry).")
     if skipped_uploads:
         parts.append(f"{skipped_uploads} skipped (uploaded image, not re-fetchable).")
+    if skipped:
+        parts.append(f"{skipped} skipped (no source).")
+    if failed:
+        parts.append(f"Failed: {', '.join(f['name'] for f in failed)}.")
     return {
         "status": "success",
         "message": " ".join(parts),
+        "downloaded": downloaded,
+        "total": total,
         "skipped_uploads": skipped_uploads,
+        "skipped_no_source": skipped,
+        "failed": failed,
     }
 
 

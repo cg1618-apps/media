@@ -56,7 +56,7 @@ MINIMUM = "Minimum"
 INCOMPLETE = "Incomplete"
 
 # Highest first: the order a media entry is tested in, and the order the
-# Control Center's "short of a tier" compares by.
+# Control Center's Data Completeness list ranks tiers by.
 TIERS: tuple[str, ...] = (COMPLETE, TEMPORARILY_COMPLETE, SUFFICIENT, MINIMUM, INCOMPLETE)
 TIER_RANK: dict[str, int] = {tier: len(TIERS) - 1 - i for i, tier in enumerate(TIERS)}
 # The tiers a field can be needed for; Incomplete needs nothing.
@@ -872,57 +872,70 @@ def _marked_rows(db: Session, media_id, links: dict, source_kinds: list) -> set:
 # ---------------------------------------------------------------------------
 
 
-def short_of(target: str, shown: str) -> bool:
-    """
-    Whether a media entry showing `shown` is short of `target`: it shows a
-    lower tier. Temporarily complete ranks above Sufficient, so a media entry
-    showing it is not short of Sufficient.
-    """
-    return TIER_RANK[shown] < TIER_RANK[target]
+# The order the list shows its tiers in, as R3 names them. Ranking is
+# TIER_RANK's: Temporarily complete still ranks above Sufficient.
+LIST_TIERS: tuple[str, ...] = (COMPLETE, SUFFICIENT, TEMPORARILY_COMPLETE, MINIMUM, INCOMPLETE)
 
 
-def find_entries_short_of(db: Session, target: str, hidden_types: Iterable[str] = ()) -> dict:
+def tier_row(media_type: str, entry, values: Mapping, result: Completeness) -> dict:
     """
-    Every media entry short of `target`, with the fields it still needs for
-    it - a date short of a day flagged `lacks_day` - sorted by type and then
-    by name. Temporarily complete lists only the
-    Manga, Book and Comic it applies to (on-going ones). A type in
-    `hidden_types` - a gated type the session cannot see - is left out
-    entirely.
+    One media entry as the list shows it: its tier, and for every tier above
+    it - ranked by TIER_RANK, listed in LIST_TIERS order - the fields it still
+    needs, a date short of a day flagged `lacks_day`. A Complete media entry
+    needs none.
     """
-    if target not in FIELD_TIERS:
-        raise ValueError(f"Unknown tier: {target}")
-    hidden = set(hidden_types)
-    rows = []
-    for media_type, ref in MEDIA_TABLES.items():
-        if media_type in hidden:
-            continue
-        if target == TEMPORARILY_COMPLETE and media_type not in TEMPORARY_TYPES:
-            continue
-        entries = db.query(ref.model).all()
-        values = load_values(db, media_type, entries)
-        labels = {rule.key: rule.label for rule in FIELD_TABLES[media_type]}
-        for entry in entries:
-            result = compute(media_type, values[entry.system_id], entry.field_marks)
-            if target not in result.missing or not short_of(target, result.tier):
-                continue
-            rows.append({
-                "system_id": str(entry.system_id),
-                "public_id": entry.public_id,
-                "media_type": media_type,
-                "name": entry.display_name,
-                "tier": result.tier,
-                "missing": [
+    labels = {rule.key: rule.label for rule in FIELD_TABLES[media_type]}
+    return {
+        "system_id": str(entry.system_id),
+        "public_id": entry.public_id,
+        "media_type": media_type,
+        "name": entry.display_name,
+        "tier": result.tier,
+        "needs": [
+            {
+                "tier": tier,
+                "fields": [
                     {
                         "key": key,
                         "label": labels[key],
-                        "lacks_day": release_date.lacks_day(
-                            key, values[entry.system_id].get(key)
-                        ),
+                        "lacks_day": release_date.lacks_day(key, values.get(key)),
                     }
-                    for key in result.missing[target]
+                    for key in result.missing[tier]
                 ],
-                "marks": sorted(result.marks),
-            })
-    rows.sort(key=lambda r: (r["media_type"], (r["name"] or "").casefold()))
-    return {"tier": target, "count": len(rows), "entries": rows}
+            }
+            for tier in LIST_TIERS
+            if tier in result.missing and TIER_RANK[tier] > TIER_RANK[result.tier]
+        ],
+        "marks": sorted(result.marks),
+    }
+
+
+def entry_tier_row(db: Session, media_type: str, entry) -> dict:
+    """tier_row for one stored media entry: the list's row, recomputed."""
+    values = load_values(db, media_type, [entry])[entry.system_id]
+    return tier_row(media_type, entry, values, compute(media_type, values, entry.field_marks))
+
+
+def find_entries_by_tier(
+    db: Session, hidden_types: Iterable[str] = (), media_type: Optional[str] = None
+) -> dict:
+    """
+    Every media entry of the twelve types - or of `media_type` alone - by the
+    tier it shows: {"counts": {tier: n}, "tiers": {tier: [tier_row, ...]}},
+    every tier of LIST_TIERS present, each list sorted by type and then by
+    name. A type in `hidden_types` - a gated type the session cannot see - is
+    left out entirely, and not counted.
+    """
+    hidden = set(hidden_types)
+    tiers: dict[str, list[dict]] = {tier: [] for tier in LIST_TIERS}
+    for key, ref in MEDIA_TABLES.items():
+        if key in hidden or (media_type is not None and key != media_type):
+            continue
+        entries = db.query(ref.model).all()
+        values = load_values(db, key, entries)
+        for entry in entries:
+            result = compute(key, values[entry.system_id], entry.field_marks)
+            tiers[result.tier].append(tier_row(key, entry, values[entry.system_id], result))
+    for rows in tiers.values():
+        rows.sort(key=lambda r: (r["media_type"], (r["name"] or "").casefold()))
+    return {"counts": {tier: len(rows) for tier, rows in tiers.items()}, "tiers": tiers}

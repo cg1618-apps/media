@@ -4,7 +4,7 @@ Last verified: 2026-12-08
 
 ## What this is for
 
-The admin Data Control page is where the whole database gets maintained in bulk: **Backup** copies every table to Google Sheets, **Pull** restores tables from those sheets, **Fill** fetches missing metadata from the external APIs, **Replace** re-fetches metadata and overwrites what is there, **Calculate All** re-runs every derivation, and a few smaller actions maintain cover images and surface duplicates and remarks. This page explains what each action does step by step, what it logs, and the exact routes behind it. It does not repeat table definitions (see [data-model.md](data-model.md)), derivation rules (see [business-rules.md](business-rules.md)) or the external services themselves (see [external-sources/README.md](external-sources/README.md)).
+The admin Data Control page is where the whole database gets maintained in bulk: **Backup** copies every table to Google Sheets, **Pull** restores tables from those sheets, **Fill** fetches missing metadata from the external APIs, **Replace** re-fetches metadata and overwrites what is there, **Calculate All** re-runs every derivation, and a few smaller actions maintain cover images and list duplicates and other records worth a look. This page explains what each action does step by step, what it logs, and the exact routes behind it. It does not repeat table definitions (see [data-model.md](data-model.md)), derivation rules (see [business-rules.md](business-rules.md)) or the external services themselves (see [external-sources/README.md](external-sources/README.md)).
 
 Code map:
 
@@ -19,7 +19,7 @@ Code map:
 | `app/services/pipelines/backup.py` | `execute_backup`, `start_backup` |
 | `app/services/pipelines/marker.py` | the Backup Info marker: its format and Pull's check of it |
 | `app/services/pipelines/areas.py` | the areas an area Pull restores, and how each filters its child tabs |
-| `app/services/pipelines/clean.py` | `scan_orphans`, `apply_clean` — the diff against the sheet, and the reviewed delete |
+| `app/services/pipelines/clean.py` | `scan_orphans`, `count_orphans`, `apply_clean` — the diff against the sheet, its list-only count, and the reviewed delete |
 | `app/services/pipelines/pull.py` | `execute_pull_specific`, `execute_pull_all`, `execute_pull_area`, `start_pull` |
 | `app/services/calculation.py` | `run_calculate_all` and the cover-image bulk actions |
 | `app/utils/data_control_utils.py` | `log_data_control` (the audit row) and `log_deleted_record` |
@@ -327,22 +327,26 @@ writes no log row and never fails the run.
 
 ## 7. Cover-image maintenance
 
-All in `calculation.py`; storage helpers come from `app/services/integrations/image_manager.py` (`cover_image_exists`, `list_all_cover_images`, `delete_cover_image`). "Storage" means the local filesystem: every image is a file at `static/covers/{owner_type}/{system_id}.jpg`, and every column holds that whole `{owner_type}/{system_id}.jpg` key. The helpers take the owner type alongside the id. None of these write a `DataControlLog` row.
+All in `calculation.py`; storage helpers come from `app/services/integrations/image_manager.py` (`cover_image_exists`, `list_all_cover_images`, `delete_cover_image`). "Storage" means the local filesystem: every image is a file at `static/covers/{owner_type}/{system_id}.jpg`, and every column holds that whole `{owner_type}/{system_id}.jpg` key. The helpers take the owner type alongside the id. Each of the four routes writes one `DataControlLog` row, `Calculate` / `Manual`: `Check Cover Images` (Details: `total_checked`, `missing_count`, `should_use_count`, `orphaned_count`), `Set Cover Image Fields` (`rows_updated`), `Delete Orphaned Covers` (`rows_deleted`) and `Download Missing Covers` (`rows_updated` the covers downloaded, `rows_failed` the media entries that failed, status from `outcome_status`; Details: `total`, `skipped_uploads`, `skipped_no_source`, `failed` names). An exception rolls the session back, writes the row `Failed` with `error_message`, and is raised on.
 
 | Function | Route | What it does | Response keys |
 |---|---|---|---|
 | `bulk_check_cover_image(db, entry_type)` | `GET /calculate/check-cover-image` | Lists entries whose `cover_image_file` is set but whose file is missing in storage. With `entry_type` only Anime rows with that `airing_type` are checked; without it all twelve types are. Also embeds `bulk_check_unused_cover_images`: keys in storage referenced by nothing, split into `should_use` (the key names an existing row) and `orphaned` (no row owns it). A key counts as referenced when any image column names it (`image_usage.FILE_COLUMNS`: `media`, the four entity tables, character identity, book unit, quote, meme and cast photos) or an attached `image` row does, in either spelling (`<owner_type>/<stem>.jpg` or `covers/<owner_type>/<stem>.jpg`). Leaving a table out of it reported all of its images as orphaned, and the delete action below then deleted them. | `total_checked`, `missing_count`, `missing[]` (`system_id`, `name`, `entry_type`), `entry_type`, `should_use[]`, `should_use_count`, `orphaned[]`, `orphaned_count` |
-| `bulk_set_cover_image_fields(db)` | `POST /calculate/set-cover-image-fields` | For every entry (all twelve types) with `cover_image_file` null whose file exists in storage, sets `cover_image_file = "{owner_type}/{system_id}.jpg"`. Covers only: the four entity tables in `COVER_OWNER_TABLES` keep their image in `photo_file` / `logo_file` and are skipped. | `updated_count` |
+| `bulk_set_cover_image_fields(db)` | `POST /calculate/set-cover-image-fields` | For every row in `COVER_OWNER_TABLES` - every media entry (all twelve types, through `media`), person, character, character identity, publisher and studio - whose image column (`cover_image_file`, `photo_file` or `logo_file`) is null or empty and whose file exists in storage, sets that column to `"{owner_type}/{system_id}.jpg"`. One commit at the end. | `updated_count` |
 | `bulk_delete_orphaned_cover_images(db)` | `DELETE /calculate/delete-orphaned-covers` | Deletes every `orphaned` key from the check above that `image_usage.file_in_use` still says nothing names, splitting the key back into owner type and file name. **Blind spot:** `list_all_cover_images` only walks the owner folders, so an image left at the `static/covers/` root belongs to no owner and this action cannot see it. `scripts/migrate_cover_layout.py --prune-orphans --apply` sweeps both kinds. | `deleted_count` |
-| `bulk_download_missing_covers(db, system_ids)` | `POST /calculate/download-missing-covers` | For entries with `cover_image_file` set but the file missing (optionally limited to `system_ids`), clears the field and fetches the cover **only** (`download_missing_cover`, `app/services/domain/covers.py`): no other column, rating, credit or reference row is written, and no autofill runs. Each type's sources are tried in its Fill cover order until one lands - Tenrai for anime (every airing type), anime movie, hentai, manga and h-comic; Tenrai then Open Library for book; TMDB alone for movie, TV show and cartoon of every airing type - a Special routed by TMDB's Find, an episode taking its show's poster - and never OMDb, which holds no image and whose daily quota is kept for ratings; Comic Vine for comic; IGDB, Steam's capsule, Steam's header for game; DLsite, Steam's capsule, IGDB, Steam's header for h-game ([external-sources/cover-images.md](external-sources/cover-images.md#download-missing-covers)). Skipped and counted: an entry with no id any of its sources reads, and any entry whose cover attachment points at an **uploaded** `image` row (`uploaded_by` set) — re-fetching over an upload would destroy the only reference to a file no API can supply, so it is counted separately. One commit at the end. | `{status, message, skipped_uploads}`: `message` is `"Downloaded X of Y missing cover images."` plus `"N skipped (no external source on the entry)."` and/or `"N skipped (uploaded image, not re-fetchable)."` when either applies |
+| `bulk_download_missing_covers(db, system_ids)` | `POST /calculate/download-missing-covers` | For entries with `cover_image_file` set but the file missing (optionally limited to `system_ids`), clears the field and fetches the cover **only** (`download_missing_cover`, `app/services/domain/covers.py`): no other column, rating, credit or reference row is written, and no autofill runs. Each type's sources are tried in its Fill cover order until one lands - Tenrai for anime (every airing type), anime movie, hentai, manga and h-comic; for book, Tenrai when it has a MAL link and Open Library when it has none and has an `openlibrary_id`; TMDB alone for movie, TV show and cartoon of every airing type - a Special routed by TMDB's Find, an episode taking its show's poster - and never OMDb, which holds no image and whose daily quota is kept for ratings; Comic Vine for comic; IGDB, Steam's capsule, Steam's header for game; DLsite, Steam's capsule, IGDB, Steam's header for h-game ([external-sources/cover-images.md](external-sources/cover-images.md#download-missing-covers)). Skipped and counted: a media entry with no id any of its sources reads (a Book with neither a MAL link nor an `openlibrary_id` included), and any media entry whose cover attachment points at an **uploaded** `image` row (`uploaded_by` set) — re-fetching over an upload would destroy the only reference to a file no API can supply, so it is counted separately. Each media entry is committed as it is done; one that raises is rolled back on its own, so the session stays usable, recorded in `failed`, and the run goes on. | `status`, `message`, `downloaded`, `total`, `skipped_uploads`, `skipped_no_source`, `failed[]` (`system_id`, `name`, `entry_type`). `message` is `"Downloaded X of Y missing cover images."` plus `"N skipped (uploaded image, not re-fetchable)."`, `"N skipped (no source)."` and `"Failed: A, B."` when each applies |
 
 ---
 
 ## 8. Clean (delete rows the sheet has forgotten)
 
-`scan_orphans(db)` and `apply_clean(db, items)` in
+`scan_orphans(db)`, `count_orphans(db)` and `apply_clean(db, items)` in
 `app/services/pipelines/clean.py`. Routes: `GET /api/data-control/clean/scan`
 and `POST /api/data-control/clean/apply`.
+
+`count_orphans` is the same scan, list-only: it skips the per-row costs and
+never raises, returning `{"status": "ok", "count": n}` for a finished scan
+and `{"status": "aborted", "message": ...}` for one a refusal stopped.
 
 ### 8.1 The problem it exists for
 
@@ -378,7 +382,11 @@ Both abort the **entire run**, not the current tab:
 | Condition | Why |
 |---|---|
 | `SheetsUnavailableError` on any in-scope tab | A partial read is indistinguishable from "everything the unread tabs cover is orphaned". |
-| An in-scope tab with fewer than 2 rows | An empty tab means "delete this entire table". `bulk_overwrite_sheet` already refuses to *write* one, so reading one back means the sheet is wrong, not the database. |
+| An in-scope tab with fewer than 2 rows while its local table holds rows | An empty tab over a non-empty table means "delete this entire table". `bulk_overwrite_sheet` already refuses to *write* one, so reading one back means the sheet is wrong, not the database. |
+
+An empty tab whose local table is empty too has nothing to compare: the scan
+goes on past it. The local table is the tab's model in `TAB_MODELS`
+(`app/services/pipelines/tabs.py`).
 
 Pull's policy for both is to continue and report. That is right for an upsert
 and catastrophic for a delete, and it is the single most important difference
@@ -433,8 +441,14 @@ deleted, split by what the database actually does:
 
 | Group | Rows | On delete |
 |---|---|---|
-| `deleted` | `media_credit`, `media_tag`, `media_source`, `media_content_label`, `note`, `meme`, `needs_work`, `user_media_list` | `CASCADE` |
-| `detached` | `quote` | `SET NULL` |
+| `deleted` | `credits` (`media_credit`), `tags` (`media_tag`), `sources` (`media_source`), `content_labels` (`media_content_label`), `notes` (`note`), `memes` (`meme`), `needs_work` (`needs_work`), `order_steps` (`order_item`), `plan_rows` (`plan_next`), `list_rows` (`user_media_list`, every person's), `relations` (`media_relation`, either end), `game_copies` (`game_copy`), `book_units` (`book_unit`), `ratings` (`user_book_unit_rating` on those units), `cast_rows` (`character_casting`), `image_attachments` (`image_attachment`) | `CASCADE`, or deleted by the delete itself |
+| `deleted` | `cover_file`: 1 when the delete removes the media entry's cover file from disk, else 0 | the file is on this machine and nothing else uses it |
+| `detached` | `quotes` (`quote`) | `SET NULL` |
+
+`cover_file` asks the delete's own guard: `media_entry_cover_would_go`
+(`app/services/domain/image_release.py`) runs
+`release_media_entry_images` inside a SAVEPOINT it always rolls back, then
+checks which of the media entry's own files it released are on disk.
 
 **A quote survives its entry.** `quote.media_id` is nullable by design — "a
 quote may belong to no entry, either because it was written that way or because
@@ -471,10 +485,11 @@ used are removed after the commit, each only while nothing else uses it
 `rows_deleted` and a per-tab `details_json`. `scan` writes nothing; it is
 read-only, like `check/duplicates`.
 
-### 8.9 The review screen
+### 8.9 The review pop-up
 
-`frontend/src/pages/admin/CleanOrphans.jsx`, reachable from Data Control and
-from the nav. Nothing is selected on load. Select-all skips rows created since
+`CleanOrphansModal` in `frontend/src/pages/admin/CleanOrphans.jsx`, opened
+from the Control Center's Calculate & Fix block. It scans as it opens and
+again after every delete. Nothing is selected on load. Select-all skips rows created since
 the last **successful** Backup — those are marked and must be ticked by hand,
 because a row made ten minutes ago is indistinguishable from an orphan here.
 With no successful Backup ever, every row counts as new and select-all selects
@@ -486,7 +501,7 @@ the garbage into the sheet and destroy the evidence.
 
 ---
 
-## 9. Check duplicates / remarks / music / single-entry groups / catalogue structure / values not on their list / short of a tier / relations
+## 9. Check duplicates / music / single-entry groups / catalogue structure / values not on their list / data completeness / relations / order steps / media entries without a known total
 
 | Route | Function | Returns |
 |---|---|---|
@@ -496,17 +511,18 @@ the garbage into the sheet and destroy the evidence.
 | `GET /check/values-not-on-list` | `find_values_not_on_list(db, viewer)` (`app/services/domain/off_list_values.py`) | `{count, rows: [{record, name, link_type, link_id, field, value, list}]}`: one row per stored fixed-choice value its list does not offer ([options.md](options.md#the-values-not-on-their-list-check)) - on media entries, every account's list rows, game copies, book units (against their type's kinds), franchise type tokens, characters and identities, order steps and follows, Plan rows, notes and note marks. Tags are left out. A record of a media entry the caller cannot see (`apply_media_visibility`), and a franchise its mode hides, is left out and not counted. Read-only, logs nothing. |
 | `GET /check/empty-groups` | `find_empty_groups(db, viewer)` | `{franchise_count, series_count, franchises, series}`: every franchise and every series no `media` row points at, by name, gated groups left out as above. Deletes nothing. |
 | `GET /check/progress-above-total` | `find_progress_above_total(db, viewer)` (`app/services/domain/count_checks.py`) | `{count, rows: [{username, system_id, public_id, media_type, name, field, label, value, total, total_label, message}]}`: every list row of every account above the total it displays, by `progress_overruns` - the rule an edit is refused by ([business-rules.md](business-rules.md#progress-above-its-total-is-refused)) - one row per value above its total, by account, media type and name. A gated type the caller's mode cannot see is left out and not counted. Changes nothing. |
-| `GET /check/book-totals` | `find_book_totals_over(db, viewer)` | `{count, books: [{system_id, public_id, name, arc_rows, arc_total, arcs_over, ch_sum, ch_total, chapters_over}]}`: every book with more arc rows than `arc_total`, or whose arc rows' `ch_count`s add up to more than `ch_total`, each only when that total is set, by name. Fewer rows than a total is not listed. Changes nothing. |
+| `GET /check/book-totals` | `find_book_totals_over(db, viewer)` | `{count, books: [{system_id, public_id, name, arc_rows, arc_total, arcs_over, ch_sum, ch_total, chapters_over, book_type, wrong_kinds}]}`: every book with more arc rows than `arc_total`, or whose arc rows' `ch_count`s add up to more than `ch_total`, each only when that total is set, or holding unit rows of a kind its book type does not take (`BOOK_UNIT_KINDS_BY_TYPE`, read through `unit_kinds_for_type`), by name. `wrong_kinds` is those kinds, sorted, empty when none. Fewer rows than a total is not listed. Changes nothing. |
+| `GET /check/order-steps-beyond-total` | `find_order_steps_beyond_total(db, viewer)` (`app/services/domain/order_checks.py`) | `{count, steps: [{step_id, order_public_id, order_name, system_id, public_id, media_type, name, ep_start, ep_end, total, unit}]}`: every order step of an anime, TV show, cartoon or comic (`RANGE_UNITS`; `unit` `episode` or `issue`) whose `ep_start` or `ep_end` passes its media entry's known total (`ep_total`, or `issue_total` for a comic), by order name and then the step's position. The order editor and the server refuse such a range, but a Pull restores a step as it was backed up, and a total can be lowered after the step was written. A step whose media entry the caller cannot see (`apply_media_visibility`) is left out and not counted. Not a Calculate All step. Changes nothing. |
+| `GET /check/without-known-total` | `find_entries_without_known_total(db, viewer)` (`app/services/domain/unknown_totals.py`) | `{count, finished: [...], not_finished: [...]}`, each row `{system_id, public_id, media_type, name, release_status}`: every media entry of a type with a progress counter none of whose totals is set (`TOTALS`: anime, TV show, cartoon and hentai `ep_total`; manga `vol_total`, `ch_total`; book `ch_total`, `vol_total_original`, `vol_total_tw`; comic `issue_total`; h-comic `page_total`, `ch_total`), by media type and then name. One known total leaves a media entry out. `finished` holds a release status of Finished Airing, 完結 or 腰斬 (`airing_status` for the episode types, `serialization_status` for the rest), `not_finished` any other, a blank one included. A media entry the caller cannot see (`apply_media_visibility`) is left out and not counted. Not a Calculate All step. Changes nothing. |
 | `GET /check/companies-without-igdb-link` | `find_companies_without_igdb_link(db, viewer)` (`app/services/domain/company_checks.py`) | `{count, companies: [{kind, system_id, public_id, name, entries: [{system_id, public_id, media_type, name}]}]}`: every studio (`kind` `studio`) and publisher credited on a Game or H-Game that has an `igdb_id`, where the company has none, each with the media entries it is credited on; studios first, then by name. A media entry of a gated type the caller cannot see is left out. Changes nothing. |
 | `GET /check/mal-names-not-matched` | `find_mal_names_not_matched(db, viewer)` (`app/services/domain/mal_unmatched.py`) | `{count, none_found, several_found}`: every studio, author and illustrator a MAL fill held instead of creating, grouped by whether nothing or several rows matched; gated types the caller cannot see left out. Changes nothing. `POST /mal-names-not-matched/{id}/link` and `/create` settle one row (`link_to_existing`, `create_from`), unlogged. `mal_names_not_matched_counts(db)` gives the numbers alone. See [business-rules.md](business-rules.md#mal-names-not-matched). |
 | `GET /check/sequels-not-linked` | `find_sequels_not_linked(db, viewer)` (`app/services/domain/relation_checks.py`) | `{count, rows: [{franchise: {system_id, public_id, name}, media_type, earlier, later}]}`: in the franchises Seed Sequel Relations skips because a relation names one of their media entries, every neighbouring pair its rule finds (`neighbouring_sequel_pairs`) with no relation of any kind between the two, in either direction, by franchise name, media type and season; each media entry `{media_type, system_id, public_id, name}` ([systems/relations.md](systems/relations.md#check-sequels-not-linked--find_sequels_not_linked-in-appservicesdomainrelation_checkspy)). A pair naming a media entry the caller cannot see is left out and not counted. Links nothing. |
 | `GET /check/relation-pair-rules` | `find_relations_breaking_pair_rules(db, viewer)` | `{count, pairs: [{a, b, relations}], dlc: [relation]}`: every stored relation in a pair of media entries related more than once (any kinds, either direction), grouped by pair, and every DLC with a media entry that is not a Game or an H-Game at either end; a relation is `{system_id, relation_type, label, from, to}`. `count` is the distinct relations listed. A row naming a media entry the caller cannot see is left out and not counted. Changes nothing. |
-| `GET /check/short-of-tier?tier=` | `find_entries_short_of(db, tier, unseeable_gated_types(db, viewer))` (`app/services/domain/completeness.py`) | `{tier, count, entries: [{system_id, public_id, media_type, name, tier, missing: [{key, label, lacks_day}], marks}]}`: every media entry of the twelve types whose data completeness tier ranks below `tier`, with the fields it still needs for `tier` and its marks, sorted by media type then name. `lacks_day` is true on a date that holds a year or a year and month: it is listed because a date short of a day is not filled. The tier is computed for every media entry on every call ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)), in one batch of queries per type. A gated type the caller's access mode cannot see is left out and not counted. An unknown tier is 422. Needs `manage.pipelines`. |
-| `GET /check/remarks` | `find_all_remarks(db, viewer.user_id)` (`app/services/domain/remarks.py`) | every entry holding a non-empty catalogue `remark` note, whoever wrote it, one key per media type (`anime`, `anime_movie`, `movie`, `tv_show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h_comic`, `hentai`, `h_game`), newest `updated_at` first, one row per entry, each with `system_id`, `public_id`, its name columns, the caller's status (`attach_list_fields`, so an unlisted entry reads its type's default) and `remarks`, the entry's remark texts in the notes page's order. |
+| `GET /check/completeness?media_type=&tier=&page=` | `find_entries_by_tier(db, unseeable_gated_types(db, viewer), media_type)` (`app/services/domain/completeness.py`) | `{media_type, page_size, counts, sections: [{tier, page, entries: [{system_id, public_id, media_type, name, tier, needs: [{tier, fields: [{key, label, lacks_day}]}], marks}]}]}`: every media entry of the twelve types, or of `media_type`, in the section of the data completeness tier it shows, 50 rows a page per section, sorted by media type then name. `counts` holds every tier; `sections` is the asked `tier` alone, otherwise all five (Complete, Sufficient, Temporarily complete, Minimum, Incomplete). `needs` names each tier ranked above the row's own with the fields it still needs for it; a Complete row needs none. `lacks_day` is true on a date that holds a year or a year and month: it is listed because a date short of a day is not filled. The tier is computed for every media entry on every call ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)), in one batch of queries per type. A gated type the caller's access mode cannot see is left out and not counted. An unknown tier or type is 422. Needs `manage.pipelines`. |
+| `GET /check/completeness/{media_type}/{entry_id}` | `entry_tier_row(db, media_type, entry)` | One row of that list, recomputed; asked for after a mark. 404 for a missing media entry or a gated type the caller cannot see; 422 for an unknown type. Needs `manage.pipelines`. |
 | `GET /check/music` | `find_flagged_music(db, viewer)` (`app/services/domain/music_review.py`) | a list, one row per anime with a song list (`music_status` row) or a song (`op` / `ed` / `insert_songs` / `ost` row) that the **caller's own** note mark has on `Need`, `Pending` or `No Full Version` (`FLAGGED_MUSIC_STATUSES`), by display name: `system_id`, `public_id`, `anime_name_cn`, `anime_name_en`, `display_name`, `lists` (`[{kind, status}]`, flagged lists only, in song-list order) and `songs` (`[{section, title, status, locator}]`, flagged songs only, in song-list order then notes-page order). `Not Done` flags nothing: every list starts there. Per caller: the rows are catalogue, the statuses each account's own, so another account's statuses list nothing, and a caller without the `music_status` feature is listed nothing (`MusicReviewRow`, `app/schemas/review.py`). |
-
-| `GET /check/alone-groups` | `find_alone_groups(db)` (`app/services/domain/alone_groups.py`) | `{franchise: [...], series: [...]}`: every franchise and series with exactly one `media` row pointing at it (`media.franchise_id`, `media.series_id`, all twelve types), less those whose `alone_reviewed_media_id` is that row's id, by display name. Each: `system_id`, `public_id`, `display_name`, `entry: {system_id, media_type, public_id, display_name}` (`AloneGroupsReport`, `app/schemas/review.py`). |
-| `POST /check/alone-groups/{kind}/{system_id}/reviewed` | `mark_alone_group_reviewed(db, kind, system_id)` | sets `alone_reviewed_media_id` to the group's current lone entry. 409 when the group does not hold exactly one entry. |
+| `GET /check/alone-groups` | `find_alone_groups(db, viewer)` (`app/services/domain/alone_groups.py`) | `{franchise: [...], series: [...], collection: [...]}`: every franchise holding exactly one `media` row whose media entry is a Movie or an Anime Movie (`FRANCHISE_LONE_TYPES`), every series holding exactly one `media` row of any of the twelve types, and every collection holding exactly one franchise, less those whose lone member is the one recorded as reviewed (`alone_reviewed_media_id`, a collection's `alone_reviewed_franchise_id`), by sort name. A franchise or series row: `system_id`, `public_id`, `display_name`, `entry: {system_id, media_type, public_id, display_name}`; a collection row carries `franchise: {system_id, public_id, display_name}` instead of `entry` (`AloneGroupsReport`, `app/schemas/review.py`). A group the caller cannot see is left out, and so is one whose lone media entry is of a gated type the caller cannot see, or whose lone franchise its mode hides. Rules: [business-rules.md](business-rules.md#9a-single-entry-groups-alone_groupspy). |
+| `POST /check/alone-groups/{kind}/{system_id}/reviewed` | `mark_alone_group_reviewed(db, kind, system_id)` | records the group's current lone member - the media entry in `alone_reviewed_media_id`, a collection's franchise in `alone_reviewed_franchise_id` - and returns `{system_id, reviewed_id}`. 409 when the group does not hold exactly one member. |
 
 None of them writes a log row; the reviewed action writes the one column.
 
@@ -519,7 +535,7 @@ None of them writes a log row; the reviewed action writes the one column.
 | Column | Values used |
 |---|---|
 | `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate` |
-| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price` |
+| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers` |
 | `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
@@ -545,9 +561,10 @@ Who logs:
 | Pull All | one `Pull All` row **plus** one row per tab (tabs run with `log_action=True`) |
 | Pull of an area | one `Pull {area label}` row **plus** one row per tab it pulled |
 | Calculate All | one row for the run, plus one per step under it |
-| Backup, Sync Cast, Sync Display Names | one row |
+| Backup | one row |
 | Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
-| cover maintenance, checks | nothing |
+| Cover maintenance (section 7) | one row each |
+| checks | nothing |
 
 ---
 
@@ -581,35 +598,35 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success" or "warning", "message", "tabs", "details": {tab: processed}, "warnings", ...}`, or `{"status": "error", "message"}` when the last Backup did not complete, or a tab was unreadable or failed; keepalive comments); **409** while another Pull or a Backup runs | Pull All; finishes even if the client disconnects |
 | GET | `/pull/areas` | — | JSON `[{key, label, tabs}]`; a gated type's area only for a session that may see the type | the areas `/pull/areas/{area}` takes |
 | POST | `/pull/areas/{area}` | path `area` = a key from `/pull/areas` (`anime`, `groups`, `options`, ...) | SSE as `/pull`; **400** `Unknown pull area: ...` before the stream for anything else; **409** as `/pull` | Pull one area: its parent tabs whole, its own tabs, its child tabs filtered |
-| GET | `/clean/scan` | — | JSON `{tabs, totals, last_backup_at, anomalies}`; **503** when the sheet is unreadable or a tab is empty | find rows the sheet no longer mentions; read-only, logs nothing |
+| GET | `/clean/scan` | — | JSON `{tabs, totals, last_backup_at, anomalies}`; **503** when a tab is unreadable, or empty while its local table holds rows | find rows the sheet no longer mentions; read-only, logs nothing |
 | POST | `/clean/apply` | body `{"items": [{"tab", "system_id"}]}` | JSON `{deleted, per_tab, skipped}`; **503** as above, and nothing is deleted | re-scan, then delete only the named ids that are still orphans |
 | POST | `/calculate/all` | — | JSON `{"status", "message", "owner_missing", "progress_above_total", "book_totals_over", "sequels_not_linked", "relations_breaking_pair_rules"}` and the five structure counts; 500 on failure | Calculate All |
-| POST | `/calculate/sync-cast` | — | `{"status", "message", "counts"}`, `counts` keyed `character_role`, `character_remark`, `character_photo`, `identity_remark`, `identity_photo`, `cast_role`, `cast_seiyuu` (`character_remark` / `identity_remark` count originals whose empty Remark list took its first row; no `cast_remark`: a cast row's remark is never filled); logged `Calculate` / `Sync Cast` | Calculate All's `run_sync_cast` step on its own |
-| POST | `/calculate/sync-display-names` | — | `{"status", "message", "counts"}`, `counts` keyed `character`, `identity`; logged `Calculate` / `Sync Display Names` | Calculate All's `run_sync_character_display_names` step on its own |
 | GET | `/calculate/check-cover-image` | query `entry_type` (optional, an Anime `airing_type`) | JSON, see section 7 | cover check |
 | DELETE | `/calculate/delete-orphaned-covers` | — | `{"status", "deleted_count"}` | delete orphaned cover files |
-| POST | `/calculate/set-cover-image-fields` | — | `{"status", "updated_count"}` | link existing files to rows |
-| POST | `/calculate/download-missing-covers` | body `{"system_ids": [..]}` (optional; default all) | `{"status", "message"}` | re-download missing covers |
+| POST | `/calculate/set-cover-image-fields` | — | `{"status", "updated_count"}` | link existing files to rows, entities included |
+| POST | `/calculate/download-missing-covers` | body `{"system_ids": [..]}` (optional; default all) | `{"status", "message", "downloaded", "total", "skipped_uploads", "skipped_no_source", "failed"}` | re-download missing covers |
 | GET | `/check/uncast-characters` | — | `{"status", "count", "characters"}` | list characters with no casting; read-only, logs nothing |
 | POST | `/calculate/remove-uncast-characters` | body `{"system_ids": [..]}` (required) | `{"status", "message", "removed_count", "skipped_count"}`; logged `Calculate` / `Remove Uncast Characters` | delete the named characters that are still uncast, with their identities and images ([credits-and-tags.md](systems/credits-and-tags.md#mal-a-characters-link-and-a-cast-import)) |
 | GET | `/check/orphan-seasonal-rows` | — | `{"status", "count", "rows": [{"user_id", "username", "seasonal"}]}` | list every seasonal row whose season no anime holds, with all four counts zero and no rating, newest season first; read-only, logs nothing ([business-rules.md](business-rules.md#6-seasonal-buckets-seasonalpy)) |
 | POST | `/calculate/remove-orphan-seasonal-rows` | body `{"rows": [{"user_id", "seasonal"}, ..]}` (required) | `{"status", "message", "removed_count", "skipped_count"}`; logged `Calculate` / `Remove Seasonal Rows No Anime Holds` | delete the named rows that still qualify; one an anime now holds, or with a count or a rating, is skipped |
-| GET | `/check/free-games-with-list-price` | — | `{"status", "count", "entries"}` | list the games and h-games the caller holds a Free copy of whose list price is not 0 in all three regions; read-only, logs nothing (`find_free_games_with_list_price`, `app/services/domain/game_price_checks.py`) |
-| POST | `/calculate/zero-free-games-list-price` | body `{"system_ids": [..]}` (required) | `{"status", "message", "updated_count", "skipped_count"}`; logged `Calculate` / `Zero Free Games' List Price` | set the three `price_original_*` to 0 on the named entries that still qualify (`zero_free_games_list_price`) |
-| GET | `/check/bought-copies-without-list-price` | — | `{"status", "count", "copies"}` | list the caller's Bought copies whose game has no list price in any region; read-only, logs nothing (`find_bought_copies_without_list_price`) |
+| GET | `/check/free-games-with-list-price` | — | `{"status", "count", "entries", "owner_found"}` | list the games and h-games the installation owner holds a Free copy of whose list price is not 0 in all three regions; read-only, logs nothing (`find_free_games_with_list_price`, `app/services/domain/game_price_checks.py`) |
+| POST | `/calculate/zero-free-games-list-price` | body `{"system_ids": [..]}` (required) | `{"status", "message", "updated_count", "skipped_count"}`; logged `Calculate` / `Zero Free Games' List Price` | set the three `price_original_*` to 0 on the named entries that still qualify - a Free copy held by the installation owner, a list price not already all 0, a type the caller may see (`zero_free_games_list_price`) |
+| GET | `/check/bought-copies-without-list-price` | — | `{"status", "count", "copies", "owner_found"}` | list the installation owner's Bought copies whose game has no list price in any region; read-only, logs nothing (`find_bought_copies_without_list_price`) |
 | GET | `/check/duplicates` | — | JSON, see section 9 | duplicate report |
-| GET | `/check/remarks` | — | JSON, see section 9 | remark report |
 | GET | `/check/without-franchise` | — | JSON `{entry_count, series_count, entries, series}`, see section 9 | every media entry and series with no franchise; read-only, logs nothing |
 | GET | `/check/franchises-without-type` | — | JSON `{count, franchises}`, see section 9 | every untyped franchise; read-only, logs nothing |
 | GET | `/check/values-not-on-list` | — | JSON `{count, rows}`, see section 9 | every stored fixed-choice value off its list; read-only, logs nothing |
 | GET | `/check/empty-groups` | — | JSON `{franchise_count, series_count, franchises, series}`, see section 9 | every franchise and series holding no media entry; read-only, logs nothing |
 | GET | `/check/progress-above-total` | — | JSON `{count, rows}`, see section 9 | every list row above the total it displays; read-only, logs nothing |
-| GET | `/check/book-totals` | — | JSON `{count, books}`, see section 9 | every book whose arc rows pass its arc or chapter total; read-only, logs nothing |
+| GET | `/check/book-totals` | — | JSON `{count, books}`, see section 9 | every book whose arc rows pass its arc or chapter total, or holding unit rows its type does not take; read-only, logs nothing |
+| GET | `/check/order-steps-beyond-total` | — | JSON `{count, steps}`, see section 9 | every order step whose range passes its media entry's known total; read-only, logs nothing |
+| GET | `/check/without-known-total` | — | JSON `{count, finished, not_finished}`, see section 9 | every media entry with a progress counter and no known total; read-only, logs nothing |
 | GET | `/check/sequels-not-linked` | — | JSON `{count, rows}`, see section 9 | the neighbouring season pairs of curated franchises with no relation; read-only, logs nothing |
 | GET | `/check/relation-pair-rules` | — | JSON `{count, pairs, dlc}`, see section 9 | the stored relations breaking one relation per pair or DLC only between games; read-only, logs nothing |
-| GET | `/check/short-of-tier` | query `tier` | JSON `{tier, count, entries}`, see section 9; 422 unknown tier | media entries short of a data completeness tier; read-only, logs nothing |
+| GET | `/check/completeness` | query `media_type`, `tier`, `page` | JSON `{media_type, page_size, counts, sections}`, see section 9; 422 unknown tier or type | every media entry by its data completeness tier; read-only, logs nothing |
+| GET | `/check/completeness/{media_type}/{entry_id}` | - | JSON one row, see section 9; 404, 422 | one media entry's row of that list; read-only, logs nothing |
 | GET | `/check/music` | — | JSON, see section 9 | anime with music waiting |
-| GET | `/check/alone-groups` | — | JSON, see section 9 | single-entry franchises and series |
-| POST | `/check/alone-groups/{kind}/{system_id}/reviewed` | path `kind` = `franchise` or `series` | `{system_id, alone_reviewed_media_id}`; 404 unknown group, 409 when it no longer holds exactly one entry, 422 any other kind | mark the group's lone entry reviewed |
+| GET | `/check/alone-groups` | — | JSON, see section 9 | Single-Entry Groups: franchises, series and collections with one member |
+| POST | `/check/alone-groups/{kind}/{system_id}/reviewed` | path `kind` = `franchise`, `series` or `collection` | `{system_id, reviewed_id}`; 404 unknown group, 409 when it no longer holds exactly one media entry (a collection: one franchise), 422 any other kind | mark the group's lone member reviewed |
 
 Fill / Replace routes for media types are generated from `PIPELINES` at import time, and a Pull area from `MEDIA_TYPE_FOR_TAB`; adding a type to those registries adds its routes and its area. The generic listing in [api.md](api.md) covers the same paths in the context of every router.

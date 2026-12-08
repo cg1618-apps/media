@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CleanOrphansReport } from "./CleanOrphans";
+import CleanOrphansModal, { CleanOrphansReport } from "./CleanOrphans";
 
 /**
  * The review screen's job is to be honest about what disappears. These tests
@@ -122,5 +123,126 @@ describe("CleanOrphansReport", () => {
   it("surfaces anomalies rather than hiding them", () => {
     renderReport({ anomalies: ["Anime: 3 detail row(s) have no media parent."] });
     expect(screen.getByTestId("anomalies").textContent).toMatch(/no media parent/);
+  });
+});
+
+describe("CleanOrphansReport counts", () => {
+  it("names every cascade the scan counts, the cover file included", () => {
+    renderReport({
+      tabs: {
+        Media: [
+          {
+            ...report.tabs.Media[0],
+            blast_radius: {
+              deleted: {
+                relations: 2,
+                order_steps: 3,
+                plan_rows: 1,
+                game_copies: 1,
+                book_units: 4,
+                ratings: 5,
+                cover_file: 1,
+              },
+              detached: {},
+            },
+          },
+        ],
+      },
+    });
+    const summary = screen.getByTestId("blast-a").textContent;
+    expect(summary).toMatch(/2 relations/);
+    expect(summary).toMatch(/3 order steps/);
+    expect(summary).toMatch(/1 plan rows/);
+    expect(summary).toMatch(/1 game copies/);
+    expect(summary).toMatch(/4 book units/);
+    expect(summary).toMatch(/5 book unit ratings/);
+    expect(summary).toMatch(/1 cover file/);
+  });
+});
+
+function jsonResponse(body, ok = true) {
+  return Promise.resolve({
+    ok,
+    status: ok ? 200 : 503,
+    json: () => Promise.resolve(body),
+  });
+}
+
+function renderModal(props) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CleanOrphansModal onClose={() => {}} {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("CleanOrphansModal", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("scans on open and shows the report", async () => {
+    const fetchMock = vi.fn(() => jsonResponse(report));
+    vi.stubGlobal("fetch", fetchMock);
+    renderModal();
+
+    expect(await screen.findByTestId("row-a")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/data-control/clean/scan",
+      expect.anything(),
+    );
+  });
+
+  it("shows an aborted scan's message and lists nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        jsonResponse({ detail: "Could not read the 'Movies' tab." }, false),
+      ),
+    );
+    renderModal();
+
+    expect((await screen.findByTestId("clean-error")).textContent).toMatch(
+      /Movies/,
+    );
+    expect(screen.queryByTestId("apply")).toBeNull();
+  });
+
+  it("deletes the ticked rows, reports back, and scans again", async () => {
+    const after = { ...report, tabs: { Media: [report.tabs.Media[1]] } };
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => jsonResponse(report))
+      .mockImplementationOnce(() =>
+        jsonResponse({ deleted: 1, per_tab: { Media: 1 }, skipped: [] }),
+      )
+      .mockImplementationOnce(() => jsonResponse(after));
+    vi.stubGlobal("fetch", fetchMock);
+    const onApplied = vi.fn();
+    renderModal({ onApplied });
+
+    fireEvent.click(await screen.findByTestId("row-a"));
+    fireEvent.click(screen.getByTestId("apply"));
+
+    await waitFor(() => expect(screen.queryByTestId("row-a")).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      items: [{ tab: "Media", system_id: "a" }],
+    });
+    expect(onApplied).toHaveBeenCalledWith(
+      expect.objectContaining({ deleted: 1 }),
+    );
+    expect(screen.getByTestId("row-b").checked).toBe(false);
+  });
+
+  it("closes from either Close button", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => jsonResponse(report)));
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await screen.findByTestId("row-a");
+
+    screen
+      .getAllByRole("button", { name: "Close" })
+      .forEach((button) => fireEvent.click(button));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

@@ -718,18 +718,18 @@ def parse_plan_next_from_sheet(raw: dict) -> dict:
     }
 
 
-def _alone_reviewed_from_sheet(raw: dict) -> dict:
+def _alone_reviewed_from_sheet(raw: dict, column: str = "alone_reviewed_media_id") -> dict:
     """
-    franchise/series `alone_reviewed_media_id`, only when the sheet has the
-    column.
+    franchise/series `alone_reviewed_media_id`, or collection
+    `alone_reviewed_franchise_id`, only when the sheet has the column.
 
     A backup taken before the column existed has no such header; restoring it
     must leave a review made since alone rather than clear it, the way
     collection_id is handled. A cell that is not a uuid restores as blank.
     """
-    if "alone_reviewed_media_id" not in raw:
+    if column not in raw:
         return {}
-    return {"alone_reviewed_media_id": _uuid_or_none(raw.get("alone_reviewed_media_id"))}
+    return {column: _uuid_or_none(raw.get(column))}
 
 
 def parse_franchise_from_sheet(raw: dict) -> dict:
@@ -814,6 +814,7 @@ def parse_collection_from_sheet(raw: dict) -> dict:
         parsed["no_built_in_orders"] = parse_from_sheet(
             raw.get("no_built_in_orders"), bool
         )
+    parsed.update(_alone_reviewed_from_sheet(raw, "alone_reviewed_franchise_id"))
     parsed.update(_public_id_from_sheet(raw))
     return parsed
 

@@ -1,6 +1,6 @@
 # Cover images (local disk)
 
-Last verified: 2026-12-02
+Last verified: 2026-12-08
 
 Images are stored one per row at `"{owner_type}/{system_id}.jpg"` under `COVER_DIR = "static/covers"`, and the column that references one (`cover_image_file`, `photo_file`, `logo_file`) holds that whole key, folder included. The owner type is the table the id belongs to - each table has its own id space, so a bare id does not identify a file. `image_manager.cover_key()` is the only place the layout is spelled out, and `COVER_OWNERS` lists the seventeen folders: the twelve media types plus `staff`, `character`, `character-identity`, `publisher` and `studio`.
 
@@ -27,18 +27,18 @@ Local disk is the only storage path. `app/services/integrations/image_manager.py
 
 ## Download missing covers
 
-The Control Center's **Download missing covers** (`bulk_download_missing_covers`) re-fetches the cover of every entry whose stored cover file is gone, and writes the cover **only** - no other column, no rating, no credit, no reference row. It does not run the autofills: `app/services/domain/covers.py` reads each source's record through the autofill's own client and mapper and downloads the url they pick. Each type's sources are tried in its Fill cover order until one lands a cover:
+The Control Center's **Download missing covers** (`bulk_download_missing_covers`) re-fetches the cover of every media entry whose stored cover file is gone, and writes the cover **only** - no other column, no rating, no credit, no reference row. It does not run the autofills: `app/services/domain/covers.py` reads each source's record through the autofill's own client and mapper and downloads the url they pick. Each type's sources are tried in its Fill cover order until one lands a cover:
 
 | Type | Cover sources |
 |---|---|
 | anime (every airing type, Other included), anime movie, hentai | Tenrai's anime record |
 | manga, h-comic | Tenrai's manga record |
-| book | Tenrai's manga record; then, while there is still none and the book has an `openlibrary_id`, Open Library's |
+| book | with a MAL link, Tenrai's manga record alone; with no MAL link and an `openlibrary_id`, Open Library's; with neither, no source |
 | movie | TMDB's poster |
 | TV show | the TMDB season's poster, else the show's |
-| cartoon | as movie on a `Movie` cartoon, as TV show on a `TV` one; any other airing type has no source |
+| cartoon | as movie on a `Movie` cartoon, as TV show on a `TV` one; any other airing type routed by what TMDB's Find returns |
 | comic | Comic Vine's volume image |
 | game | IGDB, Steam's library capsule, Steam's header image |
 | h-game | DLsite, Steam's library capsule, IGDB, Steam's header image |
 
-An entry with no id any of its sources reads is counted and skipped ("N skipped (no external source on the entry)"), and one whose cover is an upload is skipped and counted separately. A source that fails is logged and the next is tried.
+A media entry with no id any of its sources reads is counted and skipped ("N skipped (no source)."), and one whose cover is an upload is skipped and counted separately ("N skipped (uploaded image, not re-fetchable)."). A source that fails is logged and the next is tried. Each media entry is committed as it is done; one that fails outright is rolled back on its own, named in the message ("Failed: A, B.") and in the response's `failed` list, and the run goes on.

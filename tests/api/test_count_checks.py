@@ -161,6 +161,27 @@ def test_lists_books_whose_rows_pass_their_totals(owner_client, books):
     assert body["count"] == 2
 
 
+def test_lists_books_holding_unit_rows_of_a_kind_their_type_does_not_take(
+    owner_client, db_session, sample_franchise
+):
+    """A 輕小說 takes volumes only, so its arc row is listed; the 網路小說
+    beside it holds only arcs, which it takes, and is the mirror."""
+    light = _book(db_session, sample_franchise, "Light With Arc", (10,))
+    light.type = "輕小說"
+    db_session.add(models.BookUnit(
+        system_id=uuid.uuid4(), book_id=light.system_id, unit_kind="volume", position=2.0,
+    ))
+    web = _book(db_session, sample_franchise, "Web With Arcs", (10, 10))
+    db_session.flush()
+
+    listed = {r["system_id"]: r for r in _ok(owner_client.get(BOOKS))["books"]}
+
+    assert str(web.system_id) not in listed
+    row = listed[str(light.system_id)]
+    assert row["wrong_kinds"] == ["arc"]
+    assert (row["arcs_over"], row["chapters_over"]) == (False, False)
+
+
 # ---------------------------------------------------------------------------
 # Both checks
 # ---------------------------------------------------------------------------

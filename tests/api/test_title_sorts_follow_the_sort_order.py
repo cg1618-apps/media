@@ -41,17 +41,35 @@ def test_the_names_disagree_between_the_orders():
 
 
 def test_single_entry_groups_sort_by_sort_name(db_session):
+    # A franchise is listed only when its lone media entry is a Movie or an
+    # Anime Movie, so each holds one movie; the collections each hold one of
+    # them, so the collection list is sorted too.
     beta = _franchise(db_session, BETA)
     alpha = _franchise(db_session, ALPHA)
-    _anime(db_session, {"cn": "一", "en": "One"}, franchise_id=beta.system_id)
-    _anime(db_session, {"cn": "二", "en": "Two"}, franchise_id=alpha.system_id)
+    for names, franchise in (({"cn": "一", "en": "One"}, beta), ({"cn": "二", "en": "Two"}, alpha)):
+        db_session.add(models.Movies(
+            movie_name_cn=names["cn"], movie_name_en=names["en"],
+            franchise_id=franchise.system_id,
+        ))
+    collections = {}
+    for names, franchise in ((BETA, beta), (ALPHA, alpha)):
+        collection = models.Collection(
+            collection_name_cn=names["cn"], collection_name_en=names["en"]
+        )
+        db_session.add(collection)
+        db_session.flush()
+        franchise.collection_id = collection.system_id
+        collections[collection.system_id] = collection
+    db_session.flush()
 
-    rows = [
-        r for r in find_alone_groups(db_session)["franchise"]
-        if r["system_id"] in (alpha.system_id, beta.system_id)
+    report = find_alone_groups(db_session)
+    franchises = [
+        r for r in report["franchise"] if r["system_id"] in (alpha.system_id, beta.system_id)
     ]
+    collection_rows = [r for r in report["collection"] if r["system_id"] in collections]
 
-    assert [r["display_name"] for r in rows] == ["甲", "乙"]
+    assert [r["display_name"] for r in franchises] == ["甲", "乙"]
+    assert [r["display_name"] for r in collection_rows] == ["甲", "乙"]
 
 
 def test_media_entries_and_series_without_a_franchise_sort_by_sort_name(db_session):
