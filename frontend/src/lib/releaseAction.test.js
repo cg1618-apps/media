@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { releaseAction, releaseDetailFields } from "./releaseAction";
+import {
+  RELEASE_PERSONAL_FIELDS,
+  releaseAction,
+  releaseDetailFields,
+} from "./releaseAction";
 
 describe("releaseAction", () => {
   describe("two-step airing types", () => {
@@ -162,6 +166,43 @@ describe("releaseAction", () => {
         expect(a.label).toBe("Mark released");
         expect(a.payload).toEqual({ release_status: "Released" });
       }
+    });
+
+    it.each(["game", "h-game"])(
+      "%s: Mark released moves Play When Released to Active Playing",
+      (type) => {
+        const a = releaseAction(type, {
+          release_status: "Unreleased",
+          playing_status: "Play When Released",
+        });
+        expect(a.payload).toEqual({
+          release_status: "Released",
+          playing_status: "Active Playing",
+        });
+        expect(a.toast).toBe("Marked as released · Active Playing");
+      },
+    );
+
+    it.each(["Plan to Play", "Might Play", "Paused"])(
+      "leaves %s alone on a game's Mark released",
+      (status) => {
+        const a = releaseAction("game", {
+          release_status: "Unreleased",
+          playing_status: status,
+        });
+        expect(a.payload).toEqual({ release_status: "Released" });
+      },
+    );
+
+    it("does not move a game's playing status without a list", () => {
+      const waiting = { release_status: "Unreleased", playing_status: "Play When Released" };
+      expect(releaseAction("game", waiting, { canTrack: false }).payload).toEqual({
+        release_status: "Released",
+      });
+    });
+
+    it("sends the playing status as the viewer's own field", () => {
+      expect(RELEASE_PERSONAL_FIELDS.has("playing_status")).toBe(true);
     });
 
     it("has no step past Released, including Ongoing", () => {

@@ -195,7 +195,7 @@ describe("FranchisePage lineage", () => {
 
 // The franchise hub calls every rewatch / reread / replay mark "To Redo".
 describe("FranchisePage To Redo", () => {
-  const EDITOR = { username: "editor", role: "super", is_admin: true, permissions: ["manage.catalog"] };
+  const EDITOR = { username: "editor", role: "super", is_admin: true, permissions: ["manage.catalog", "self.list"] };
 
   it("labels the rewatch control To Redo", async () => {
     franchise = { ...FRANCHISE, franchise_type: "Anime" };
@@ -323,7 +323,7 @@ describe("FranchisePage for a guest", () => {
     me = MEMBER;
     renderPage();
     await screen.findByRole("button", { name: /^Characters/ });
-    // The plan controls stay the catalogue manager's.
+    // A Game franchise has nothing plannable at franchise level.
     expect(screen.queryByText("Plan next")).toBeNull();
 
     await userEvent.selectOptions(ratingSelect(), "A");
@@ -392,7 +392,40 @@ describe("FranchisePage media tab order", () => {
 // may queue at franchise scope. A franchise with no anime offered an Anime
 // toggle anyway, because an empty size-group map fell back to "anime".
 describe("FranchisePage plan next toggles", () => {
-  const EDITOR = { username: "editor", role: "super", is_admin: true, permissions: ["manage.catalog"] };
+  const EDITOR = {
+    username: "editor",
+    role: "super",
+    is_admin: true,
+    permissions: ["manage.catalog", "self.list"],
+  };
+  const LIST_HOLDER = { username: "member", role: "user", is_admin: false, permissions: ["self.list"] };
+  const NO_LIST = { username: "reader", role: "user", is_admin: false, permissions: [] };
+
+  it("offers a list holder the Plan next tick, without the size override", async () => {
+    franchise = { ...FRANCHISE, franchise_type: "Anime" };
+    me = LIST_HOLDER;
+    renderPage();
+    expect(await screen.findByText("Plan next")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "anime" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /^Derived:/ })).toBeNull();
+  });
+
+  it("offers the editor the size override beside the tick", async () => {
+    franchise = { ...FRANCHISE, franchise_type: "Anime" };
+    me = EDITOR;
+    renderPage();
+    expect(await screen.findByText("Plan next")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Derived:/ })).toBeInTheDocument();
+  });
+
+  it("offers no plan mark to a viewer without a list", async () => {
+    franchise = { ...FRANCHISE, franchise_type: "Anime" };
+    me = NO_LIST;
+    renderPage();
+    expect(await screen.findByRole("button", { name: /^Anime\s*1$/ })).toBeInTheDocument();
+    expect(screen.queryByText("Plan next")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "anime" })).toBeNull();
+  });
 
   it("offers an Anime toggle on a franchise holding anime", async () => {
     franchise = { ...FRANCHISE, franchise_type: "Anime" };

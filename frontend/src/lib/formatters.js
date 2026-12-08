@@ -1,6 +1,6 @@
 // Misc display/data helpers: length, release, progress, ratings, options, type parsing.
 import { animeSeasonYear, formatReleaseDate } from "./releaseDate";
-import { arcProgressView, effectiveProgressDisplay } from "./bookUnits";
+import { arcCountShown, arcProgressView, effectiveProgressDisplay } from "./bookUnits";
 import { byAppearances, usageCounts } from "./suggestionOrder";
 
 // The Bahamut row lives in `sources` (kind "access", bucket "main") rather
@@ -178,8 +178,7 @@ export function getBookProgress(book) {
     case "arc": {
       // Finished arcs over the arc count — the same "how far through" reading
       // the volume displays give, one level up from arc_ch's chapter cursor.
-      const arcs = (book.units || []).filter((u) => u.unit_kind === "arc");
-      return `${book.arc_fin ?? 0} / ${arcs.length} ARC`;
+      return `${book.arc_fin ?? 0} / ${arcCountShown(book)} ARC`;
     }
     case "arc_ch": {
       const arcs = (book.units || [])
@@ -189,7 +188,7 @@ export function getBookProgress(book) {
         return `${book.ch_fin ?? 0} / ${book.ch_total ?? "?"} CH`;
       }
       const view = arcProgressView(arcs, book.arc_fin, book.ch_fin_in_arc);
-      return `arc ${view.arcNumber} · ${view.chInArc}/${view.arc?.ch_count ?? "?"} CH`;
+      return `arc ${view.arcNumber}/${arcCountShown(book)} · ${view.chInArc}/${view.arc?.ch_count ?? "?"} CH`;
     }
     default:
       return `${book.ch_fin ?? 0} / ${book.ch_total ?? "?"} CH`;

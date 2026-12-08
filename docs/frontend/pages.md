@@ -912,12 +912,13 @@ toggles.
 
 ### CollectionLibrary — `/library/collection`
 
-File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`:
-`/api/collection/`, `/api/franchise/` and eight entry lists
-(`/api/anime/`, `/api/anime-movie/`, `/api/movies/`, `/api/tv-shows/`,
-`/api/cartoon/`, `/api/manga/`, `/api/book/`, `/api/comic/`), each
-`?limit=2000`, purely to resolve a cover per collection. **Games are not among
-them**, so a game can never supply a collection cover. Search over the five
+File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`,
+once `/api/auth/me` has answered: `/api/collection/`, `/api/franchise/` and
+the entry list of every type the viewer may see (`visibleEntrySources` in
+`lib/entrySources.js`, in type order, the gated three only for a session that
+can see them), each `?limit=2000`, purely to resolve a cover per collection:
+from a member franchise's media entries of every type the viewer may see
+(`getCollectionCover`). Search over the five
 collection names; sort `title | my_rating (default) | expectation` for a
 viewer holding `self.list`, the viewer's own values, through `compareGroups`
 as the franchise library sorts (`groupSortOptions` in `lib/groupSort.js`
@@ -1575,7 +1576,7 @@ so the first available tab is re-picked (Collection keeps "Franchises").
 | Loads | `/api/franchise/{id}`; series, anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, **game** lists `?franchise_id=`, **h-comic**, **hentai** and **h-game** only when `franchise_type` names a type of the restricted family (`H-Comic`, `Hentai` or `H-Game`, `inFranchiseFamily`); `/api/plan-next/?scope=franchise`; parent collection lazily | `/api/series/{id}`; anime, movie, tv-show, cartoon, manga, book, comic `?series_id=`, **game** included (no anime-movie — they have no series), **h-comic** in its own effect, only for a session that can see the type, **h-game** and **hentai** likewise, and only once the parent franchise has loaded and its `franchise_type` names a type of the restricted family; `/api/plan-next/?scope=series&kind=rewatch`; parent franchise | `/api/collection/{id}`; `/api/franchise/?collection_id=`; eight entry lists, covers only — game is not among them |
 | Hero badges | `TierBadge` with `franchise_type`, names, my_rating, "{x} Expectation" (these two, here and on the other two hubs, the viewer's own and drawn only for a holder of `self.list`), eyebrow "Franchise · {types} · {n} entries" (no completion percentage), a lineage row with the parent collection link only when there is one and "Series {n}" only when n > 0 (the row is gone when neither), "Plan Next: {type} ({bucket})", "To Redo · {type}" (the rewatch mark is called **To Redo** on the franchise hub only), the cover's completed/total footer | same shape with `series_expectation`, "To Rewatch/Reread/Replay" chips, parent franchise link | eyebrow "Collection", names, my_rating — no franchise count and no expectation chip; the expectation is edited in Personal Status |
 | Content labels | the franchise's OWN labels as `ContentLabelChips`, with a note that they hide its series and entries; no row when it carries none | the series' own, noting they hide its entries | the collection's own, noting they hide every franchise, series and entry in it |
-| Personal Status controls | Overall Rating and Expectation selects for a holder of `self.list` (`PUT /api/me/ratings/franchise/{id}`); for an admin, **Plan Next** `SizeGroupControls` (per-type checkbox + derived/manual size-group select → PATCH `size_group_manual`), one row per type the franchise's `franchise_type` offers, that it holds entries for, and that `scopesFor("next", type)` allows at franchise scope - the whole field is absent when none qualifies - and rewatch `PlanKindToggles` | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/series/{id}`); rewatch `PlanKindToggles scope="series"` for an admin (no size groups at series level) | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/collection/{id}`) |
+| Personal Status controls | Overall Rating and Expectation selects for a holder of `self.list` (`PUT /api/me/ratings/franchise/{id}`); for every holder of `self.list`, **Plan Next** `SizeGroupControls` - a per-type tick that adds or removes the viewer's own mark (`/api/plan-next`), and beside it the effective size group, as text for a member and as the derived/manual size-group select (→ PATCH `size_group_manual`) for an editor - one row per type the franchise's `franchise_type` offers, that it holds entries for, and that `scopesFor("next", type)` allows at franchise scope - the whole field is absent when none qualifies - and the **To Redo** `PlanKindToggles`, likewise the viewer's own | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/series/{id}`); the To Rewatch / Reread / Replay `PlanKindToggles scope="series"` for every holder of `self.list`, each the viewer's own mark (no size groups at series level) | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/collection/{id}`) |
 | Related | **Related franchises** (`RelatedRecords type="franchise"`) under the hero: each related franchise as a link with this franchise's remark; an admin edits the list in place, and every franchise on it offers an **Also related to** tick for each other franchise on it - one tick per pair, shown ticked or unticked on both of its rows alike; all ticked on one added in this edit, and on one already there ticked where the two are related now - so a pair is related or unrelated in the same save (the studio and publisher pages' **Related companies** box does the same). Drawn for a reader only when something is related | **Related series** (`RelatedRecords type="series"`) under the hero, the franchise's box one tier down: related series only, each with this series' remark | none |
 | Tabs | "Media" (counted): Anime, Anime Movies, Manga, Book, Comic, Movies, TV Shows, Cartoons, **Game** (sorted by `release_date` ascending) - the last ungated tab - then **H-Comic**, **H-Game** and **Hentai** (each by `series_number`, then release date; the H-Comic, H-Game and Hentai tabs each allowed by any type of the restricted family) — shown when `franchise_type` allows *and* the list is non-empty; "Extras": Characters (only with `view.character`), Order, Relations, Notes. Every media tab's My rating sort is offered only with `self.list` | Media tabs by non-empty list only; same extras, and the Relations tab gives an admin "Edit relations" → `/relations?owner=series:{id}` | "Members" → Franchises (`FranchiseCard`s), sorted `title` (default) \| `my_rating` \| `expectation` through `compareGroups`, the last two only with `self.list`, by the shared `SortControl` with its direction button; extras Order, Relations, Notes |
 
@@ -1761,8 +1762,10 @@ Top to bottom:
    `Active Watching` in the same write, as the future-release card's bolt
    does; any other watching status is left alone. **Mark released** on a
    movie or an anime movie moves `Watch When Released` to `Active Watching`
-   the same way, and leaves any other watching status alone. Either move
-   rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
+   the same way, and leaves any other watching status alone; on a Game or an
+   H-Game it moves `playing_status` `Play When Released` to `Active Playing`
+   and leaves any other playing status alone. A viewer with no personal list
+   gets no move. Each move rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
    nobody else's. A plain edit of the status field, and Fill, move nothing.
 
    **A film's release.** Movie and Anime Movie show **Release Status**
@@ -2111,10 +2114,11 @@ The rules are in [systems/game-choices.md](../systems/game-choices.md).
 ### OrderPage — `/order/:system_id`
 
 File `pages/detail/OrderPage.jsx`. GET `/api/order/lists/{id}`
-(404 → "Order not found."), then the owner (`/api/franchise/{id}` or
-`/api/collection/{id}`) and sibling lists
-`/api/order/lists?franchise_id=&collection_id=` (self excluded);
-cancellable. Shows owner link, `MediaTypeFilter`, list name, badges
+(404 → "Order not found."), then the owner - whichever of collection,
+franchise or series the order names (`ownerKeyOf`), read from
+`/api/{collection|franchise|series}/{id}` - and its sibling lists
+`/api/order/lists?{tier}_id=` (self excluded); cancellable. Shows the
+breadcrumb "Collection / Franchise / Series" label and owner link, `MediaTypeFilter`, list name, badges
 (`list_type`, most-recommended, Default, "{n} steps"), an **admin-only**
 dashed strip (`AdminActions`, no caption) with **Edit this order** at its
 left end, linking to `/orders`, `OrderGuide` (filter all / essentials / no-optional,
@@ -2416,8 +2420,10 @@ out yet the way orders read it (`isUnreleased` in `lib/comingNext.js`): the
 type's status when one is set (`Not Yet Aired`; `Not Released`; a game's
 `Unreleased`, so `Early Access` is already out and `Cancelled` never comes),
 and with no status set, a main release date after today. TV Shows also keeps
-an `Airing` show. The Movies tab lists what its query asks for, `Not
-Released`, with a TW or USA date. Anime keeps what is not out from the
+an `Airing` show. The Movies tab reads it the same way - `Not Released`, or
+no status and the main date (`release_date_tw`, else `release_date_usa`)
+after today - groups by that date's year and orders every group by it in
+both views, an undated `Not Released` movie under TBD, last. Anime keeps what is not out from the
 current season onward, grouped "Spring 2025" / year / TBD with type chips;
 anime movies group by release year. Games are grouped by the year of
 `release_date` with TBD last, and sorted inside a year
@@ -2427,7 +2433,16 @@ draws too (see [components.md](components.md)): the type at the cover's top
 left, the viewer's own franchise expectation at its top right (each tab hands
 it the franchise list), and each type's dates under the title. The status
 select is drawn for a holder of `self.list` and the release bolt for an editor
-(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches.
+(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches. The bolt
+runs the detail page's release flow: the release details the entry is still
+missing (`releaseDetailFields`) are asked first in `ReleaseDetailsModal`, all
+optional, Cancel writing nothing; then the work is marked `Airing` (Anime, TV
+Show, Cartoon; an anime or cartoon whose airing type is `Movie` →
+`Finished Airing`) or `Released` (Anime Movie, Movie, Game), with the details
+filled in. The editor's own status moves with it: Watch When Airs / Watch
+When Released → Active Watching, Play When Released → Active Playing, Plan
+to Watch on an airing type → a prompt (Active, Passive, No change); any other
+status stays.
 **With a list**, anime and anime-movie groups are ordered by the viewer's
 status (Watch When Airs or Watch When Released, Plan to Watch, Might Watch) and then franchise
 expectation, and under each card a **Planned** chip (any plan flag) is drawn
@@ -2588,8 +2603,9 @@ entry types (`h-comic`, `h-game` and `hentai` each enabled only for a session th
 and `usePlanNextRows` (`hooks/usePlanNextRows.js`, the query `["plan-next"]`
 on `GET /api/plan-next/`) — deliberately not a media-list key. Rows are
 decorated with a `bucket` (`utils/planNext.js`: `entryBucket` for an entry
-row, `groupRowBucket` for a series or franchise row) and a cover for
-franchise/series scopes.
+row, `groupRowBucket` for a series or franchise row - a comic series row by
+the series' size group) and a cover for franchise/series scopes, the
+franchise's borrowed from its media entries of every type the viewer may see.
 
 The page is the three sections with a **table of contents** on the right on
 xl+ screens (`TableOfContents`) and, below xl, the same main rows as a line of
@@ -2797,11 +2813,12 @@ Guide. No nav item currently carries `dev: true`.
 
 ## Known rough edges (as of this commit)
 
-- Cover resolution: FranchisePage, SeriesPage and `FranchiseLibrary` pass every
-  entry list, so `getFranchiseCover()` gets the full set it requires. The
-  remaining gaps are `usePlanData.allEntriesByFranchise`, which still skips
-  comics, and `CollectionLibrary` and `CollectionPage`, which fetch eight entry
-  lists and so can never draw a collection cover from a game.
+- Cover resolution: FranchisePage, SeriesPage, `FranchiseLibrary`,
+  `CollectionLibrary` and the Plan page (`groupEntriesByFranchise` in
+  `usePlanData.js`) pass every entry list the viewer may see, so
+  `getFranchiseCover()` gets the full set it requires. The remaining gap is
+  `CollectionPage`, which fetches eight entry lists and so can never draw a
+  collection cover from a game.
 - `SeasonalDetail` refetches on id change without a cancellation flag;
   `SeasonalOverall`, `CollectionLibrary`, `FranchiseLibrary` fetch once.
 - `Search.jsx` passes `isAdmin` only to the Manga `MediaCard`s.

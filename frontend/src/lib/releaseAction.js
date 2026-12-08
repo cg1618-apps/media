@@ -18,8 +18,9 @@
 // `releaseDetailFields` lists them; an empty list means no dialog.
 //
 // Mark airing also moves a `Watch When Airs` watching status to
-// `Active Watching`, in the same write, and a film's Mark released moves
-// `Watch When Released` the same way.
+// `Active Watching`, in the same write; a film's Mark released moves
+// `Watch When Released` the same way, and a game's (Game, H-Game) moves
+// `Play When Released` to `Active Playing`.
 //
 // The release axis and its details are the work's; the watching status and
 // my watch day are the viewer's own list fields. RELEASE_PERSONAL_FIELDS
@@ -28,7 +29,11 @@
 // step neither moves the status nor asks for my watch day.
 import { RELEASE_PRIORITY } from "./releaseDate";
 
-export const RELEASE_PERSONAL_FIELDS = new Set(["watching_status", "my_watch_day"]);
+export const RELEASE_PERSONAL_FIELDS = new Set([
+  "watching_status",
+  "playing_status",
+  "my_watch_day",
+]);
 
 const AIR_PENDING = ["Not Yet Aired"];
 
@@ -104,9 +109,14 @@ function film(entry, canTrack) {
   return action;
 }
 
-function game(entry) {
+// A game's release starts playing it when I was waiting for that release.
+function game(entry, canTrack) {
   if (!GAME_PENDING.includes(entry.release_status)) return null;
-  return step("release_status", "Mark released", "Released", "Marked as released", true);
+  const action = step("release_status", "Mark released", "Released", "Marked as released", true);
+  if (!canTrack || entry.playing_status !== "Play When Released") return action;
+  action.payload.playing_status = "Active Playing";
+  action.toast = "Marked as released · Active Playing";
+  return action;
 }
 
 // `type` is the data-layer key the pages pass to endpoints.resource().
@@ -133,7 +143,7 @@ export function releaseAction(type, entry, { canTrack = true } = {}) {
       return serialization(entry, { pending: "未出" });
     case "game":
     case "h-game":
-      return game(entry);
+      return game(entry, canTrack);
     default:
       return null;
   }

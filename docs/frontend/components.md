@@ -391,7 +391,12 @@ columns.
   the status button in place of the select and draws no bolt. A film's select offers Watch When Released
   where the airing types offer Watch When Airs, and its bolt writes
   `release_status: "Released"` and moves the viewer's own `Watch When
-  Released` to `Active Watching`, any other status left alone. Its outside-score slot — the meta-line figure on anime, manga,
+  Released` to `Active Watching`, any other status left alone. A movie-format
+  anime or cartoon (`airing_type` `Movie`) is marked `Finished Airing`. The
+  bolt first asks for the release details the entry is still missing
+  (`releaseDetailFields`, `ReleaseDetailsModal`), as the detail page's release
+  button does, and writes what was filled in with the release - catalogue
+  fields through the catalogue PATCH, `my_watch_day` through `/api/me`. Its outside-score slot — the meta-line figure on anime, manga,
   book and anime movie — reads whichever column
   `scoreField` names, defaulting to `mal_rating`, so a library sorted by an
   AniList figure can point every card at `anilist_rating` instead.

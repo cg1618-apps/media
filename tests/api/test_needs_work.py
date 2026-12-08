@@ -3,8 +3,7 @@
 optional note the review page groups by.
 
 Every route needs manage.requests, which only the `super` and `admin` roles
-hold. The admin account reads no catalogue, and still reads this page: it
-names its rows the way the request inbox names its targets.
+hold. The page lists only the marks the session may see.
 
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
@@ -17,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import models
 from app.utils.media_resolver import MEDIA_TABLES, OWNER_TABLES
+from tests.api.conftest import HIDDEN_NAME, hidden_anime, make_viewer, nsfw_label  # noqa: F401
 
 URL = "/api/needs-work"
 
@@ -186,13 +186,15 @@ def test_the_notes_in_use_are_not_served(owner_client, marked):
     assert owner_client.get(f"{URL}/notes").status_code in (404, 405)
 
 
-def test_the_admin_reads_the_page_and_its_names(admin_client, marked):
-    """The admin resolves the empty object set and reads no catalogue - and
-    still reads this page, names and all, as it reads the request inbox."""
+def test_the_admin_reads_the_page_without_a_media_entry_it_cannot_reach(
+    admin_client, marked
+):
+    """The admin resolves no mode and reaches no media entry, so a mark on
+    one is not listed for it; the mark on an unlabelled group is."""
     r = admin_client.get(URL)
     assert r.status_code == 200
     names = {i["display_name"] for g in r.json() for i in g["items"]}
-    assert names == {"Test Anime", "測試系列"}
+    assert names == {"測試系列"}
 
 
 def test_the_admin_can_clear_a_mark(db, admin_client, marked, sample_anime):
@@ -286,3 +288,44 @@ def test_deleting_the_owner_cascades_its_mark(db, request, table, fixture, colum
 
 def test_every_media_type_is_an_owner_type():
     assert set(MEDIA_TABLES) | {"collection", "franchise", "series"} == set(OWNER_TABLES)
+
+
+# --- What the page shows: only what the session may see ------------------------
+
+
+@pytest.fixture
+def marked_hidden(db, hidden_anime):
+    """A mark on a media entry the `nsfw` label hides. Load-bearing: without it
+    the page has nothing to leave out."""
+    return _mark(db, note="續集未補", media_id=hidden_anime.system_id)
+
+
+def _narrow_handler(db, client):
+    from app.services.rbac.permissions import PERM_MANAGE_REQUESTS
+    from app.services.rbac.seed import ordinary_media_type_permissions
+
+    return make_viewer(
+        db,
+        client,
+        "narrowhandler",
+        {PERM_MANAGE_REQUESTS, *ordinary_media_type_permissions()},
+        label_keys=(),
+    )
+
+
+def test_the_page_leaves_out_a_mark_the_session_may_not_see(
+    db, client, marked, marked_hidden
+):
+    handler = _narrow_handler(db, client)
+    r = handler.get(URL)
+    assert r.status_code == 200
+    assert HIDDEN_NAME not in r.text
+    names = {i["display_name"] for g in r.json() for i in g["items"]}
+    assert names == {"Test Anime", "測試系列"}
+
+
+def test_the_page_lists_the_same_mark_for_a_session_that_sees_it(
+    owner_client, marked, marked_hidden
+):
+    names = {i["display_name"] for g in owner_client.get(URL).json() for i in g["items"]}
+    assert HIDDEN_NAME in names

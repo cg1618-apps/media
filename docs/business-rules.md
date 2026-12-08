@@ -387,7 +387,7 @@ Every completion helper comes in halves, because "this finished airing" and
 | Anime, TV Show, Cartoon, Hentai | `mark_tv_catalog` - `airing_status = "Finished Airing"` | `mark_tv_list` - `status = "Completed"`, `ep_fin = ep_total` when the total is known, `time_fin` cleared |
 | Anime Movie, Movie | `mark_movie_catalog` - `release_status = "Released"` | `mark_movie_list` - `status = "Completed"`, `time_fin` cleared |
 | Manga | `mark_reading_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_reading_list` - `status`, `ch_fin`, `vol_fin`, `vol_fin_page = 0` |
-| Book | `mark_book_catalog` - `serialization_status = "完結"` unless it is `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
+| Book | `mark_book_catalog` - `serialization_status = "完結"` unless it is `腰斬`; every total left as typed: the original and TW volume totals are never made equal, and `arc_total` / `ch_total` are never set from the arc rows | `mark_book_list` - `status`; `vol_fin` = the volume total the row displays (`vol_tw` → `vol_total_tw`, `vol_original` → `vol_total_original`) when that total is known, and left as it is on a row showing chapters or arcs; a volume-only book (輕小說, 小說) moves volumes only, its arc and chapter counters untouched; any other book: with arc rows every arc closed and `ch_fin` = their `ch_count` sum; without, `ch_fin = ch_total` when known |
 | Comic | `mark_comic_catalog` - `serialization_status = "完結"` unless it is `腰斬` | `mark_comic_list` - `status`, `issue_fin` |
 | H-Comic | `mark_h_comic_catalog` (`app/services/domain/h_comic.py`) - `serialization_status = "完結"` unless it is `腰斬` | `mark_h_comic_list` - `status`, and the region's counter: `page_fin = page_total` (JP) or `ch_fin = ch_total` (KR) when the total is known |
 | Game, H-Game | `mark_game_catalog` - sets nothing; a game has no catalogue-side notion of being finished | `mark_game_list` - `status` only; a game's depth of finish is not a fraction (see below) |
@@ -625,6 +625,12 @@ the check "Progress Above Total" ([below](#the-check-progress-above-total)) shar
   into an arc nobody has entered yet - so `arc_fin` equal to the row count
   is not above it, and that arc has no chapter count to pass; nor has an arc
   whose `ch_count` is blank or 0.
+- **The arc count shown** - the library card's ARC (`1 / 5 ARC`) and
+  ARC + CH (`arc 2/5 · 3/112 CH`), the dashboard tracker and the detail
+  tracker - is the book's `arc_total` when it is known, else the number of
+  its arc rows: one helper, `arcCountShown` in `frontend/src/lib/bookUnits.js`.
+  The limit above stays the row count, since the rows are what the cursor
+  walks.
 - **Switching a row's display** to one whose total is below the volumes read
   is refused like any other overrun.
 - **Every request path that writes a list row** checks it, in

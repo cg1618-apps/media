@@ -768,8 +768,9 @@ export default function FranchisePage() {
             )}
           </header>
 
-          {/* The rating and expectation are the viewer's own (self.list);
-              the plan and rewatch controls stay the catalogue manager's. */}
+          {/* The rating, expectation and plan marks are the viewer's own
+              (self.list); only the size-group override is the catalogue
+              manager's. */}
           {(ownData || isAdmin) && (
             <Slip title="Personal Status">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -817,7 +818,7 @@ export default function FranchisePage() {
                     </Field>
                   </>
                 )}
-                {isAdmin && (
+                {ownData && (
                   <>
                     {franchisePlanNextTypes.length > 0 && (
                       <Field label="Plan next" className="sm:col-span-2">
@@ -827,7 +828,7 @@ export default function FranchisePage() {
                           derived={franchise.size_group_derived}
                           manual={franchise.size_group_manual}
                           onTogglePlan={handleTogglePlan}
-                          onOverride={handleOverride}
+                          onOverride={isAdmin ? handleOverride : undefined}
                         />
                       </Field>
                     )}

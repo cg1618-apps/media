@@ -365,3 +365,81 @@ def test_admin_still_counts_the_credit(owner_client, db_session, hidden_anime):
     body = owner_client.get("/api/person/").json()
     row = next(p for p in body if p["system_id"] == str(person.system_id))
     assert row["credit_count"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Quotes are filtered before paging; a meme's linked quote stays hidden
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def older_visible_quote(db_session, sample_anime, owner_user, hidden_quote):
+    """Older than hidden_quote, so the newest-first page of one reaches the
+    hidden quote first."""
+    from datetime import timedelta
+
+    q = models.Quote(
+        author_id=owner_user.id,
+        system_id=uuid.uuid4(),
+        media_type="anime",
+        entry_id=sample_anime.system_id,
+        text="An older visible quote",
+        created_at=hidden_quote.created_at - timedelta(days=1),
+    )
+    db_session.add(q)
+    db_session.flush()
+    return q
+
+
+def test_a_hidden_quote_does_not_take_a_place_on_the_page(
+    quote_reader, older_visible_quote
+):
+    body = quote_reader.get("/api/quote/", params={"limit": 1}).json()
+    assert [q["text"] for q in body] == ["An older visible quote"]
+
+
+def test_the_same_page_holds_the_hidden_quote_for_who_may_see_it(
+    owner_client, older_visible_quote
+):
+    body = owner_client.get("/api/quote/", params={"limit": 1}).json()
+    assert [q["text"] for q in body] == [QUOTE_TEXT]
+
+
+@pytest.fixture
+def meme_quoting_hidden(db_session, sample_anime, owner_user, hidden_quote):
+    hidden_quote.speaker = "Zvornik hidden speaker"
+    hidden_quote.translation = "Zvornik hidden translation"
+    m = models.Meme(
+        author_id=owner_user.id,
+        system_id=uuid.uuid4(),
+        media_id=sample_anime.system_id,
+        text="A visible meme",
+        quote_id=hidden_quote.system_id,
+    )
+    db_session.add(m)
+    db_session.flush()
+    return m
+
+
+@pytest.mark.parametrize("path", ["/api/meme/", "/api/meme/grouped"])
+def test_a_memes_linked_quote_on_a_hidden_entry_is_left_out(
+    quote_reader, meme_quoting_hidden, path
+):
+    response = quote_reader.get(path)
+    assert response.status_code == 200
+    assert "A visible meme" in response.text
+    assert "Zvornik hidden speaker" not in response.text
+    assert "Zvornik hidden translation" not in response.text
+
+
+def test_a_memes_linked_quote_by_id_is_left_out(quote_reader, meme_quoting_hidden):
+    response = quote_reader.get(f"/api/meme/{meme_quoting_hidden.system_id}")
+    assert response.status_code == 200
+    assert "Zvornik hidden speaker" not in response.text
+
+
+def test_a_memes_linked_quote_is_shown_to_who_may_see_it(
+    owner_client, meme_quoting_hidden
+):
+    response = owner_client.get("/api/meme/")
+    assert "Zvornik hidden speaker" in response.text

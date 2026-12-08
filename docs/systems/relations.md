@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -95,7 +95,7 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 
 - Rows are fetched from **both** endpoints (`_touching`) and ordered by `created_at`.
 - Each item's `label` describes the **far** entry (`other`), so it inverts the stored kind when the viewed entry is the row's `from` side: A is the Sequel of B ⇒ on A's page B is labelled "Prequel". `direction` is `forward` (viewed entry is `from`) or `reverse`.
-- **Transitive peers** (`_transitive_peers`): one query loads every row of a transitive kind, builds an undirected adjacency, and walks a widest-path BFS from the viewed entry, widening the allowed kinds one at a time in `TRANSITIVE_KEYS` order. An entry first reached on the pass for kind K has K as its bottleneck, so a chain A-alternative-B-corresponding-C reports A and C as **Corresponding** (weakest link), never Alternative. Cycles are stopped by the visited set. Pairs already covered by a stored row are skipped; the rest are appended after the stored rows with `derived: true`, `system_id: null`, `remark: null`, and `via` = display name of the neighbour the chain came through.
+- **Transitive peers** (`_transitive_peers`): one query loads every row of a transitive kind, builds an undirected adjacency, and walks a widest-path BFS from the viewed entry, widening the allowed kinds one at a time in `TRANSITIVE_KEYS` order. An entry first reached on the pass for kind K has K as its bottleneck, so a chain A-alternative-B-corresponding-C reports A and C as **Corresponding** (weakest link), never Alternative. Cycles are stopped by the visited set. Pairs already covered by a stored row are skipped; the rest are appended after the stored rows with `derived: true`, `system_id: null`, `remark: null`, and `via` = display name of the neighbour the chain came through. For a viewer the walk passes only through entries that viewer may see (`filter_visible_pairs` over the adjacency): a hidden entry is never reached nor passed through, so a far end whose only chain runs through a hidden entry is not listed, and `via` never names a hidden entry. Stored rows whose far end is hidden are dropped as well.
 - Unknown `relation_type` (a sheet restored from a newer version) shows its raw key rather than blanking the row; family defaults to `derivation` for stored rows.
 - **No dangling target**: the foreign keys mean a stored relation's far end always exists. `resolve_entries` / `entry_ref_for` (`app/utils/media_resolver.py`) are shared with orders and still return `missing=True` for an id with no row, so the `missing` field stays in the response, but a relation never carries it.
 - **Viewer filtering**: for every viewer, the admin included, `filter_visible_pairs` (`app/services/rbac/enforcement.py`) drops any item whose far end is hidden — removed entirely, not blanked as missing, so nothing confirms the hidden entry exists.

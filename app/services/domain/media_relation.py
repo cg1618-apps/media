@@ -38,7 +38,7 @@ Endpoint = Tuple[str, UUID]
 
 
 def _transitive_peers(
-    db: Session, media_type: str, entry_id: UUID
+    db: Session, media_type: str, entry_id: UUID, viewer=None
 ) -> Dict[Endpoint, Tuple[str, Endpoint]]:
     """
     Every entry reachable from this one along a chain of transitive relations.
@@ -67,6 +67,10 @@ def _transitive_peers(
     The predecessor each entry is found through is kept so the page can name
     the link the chain arrived by. Breadth-first within a pass, so that is the
     shortest such chain rather than whichever one the walk wandered down.
+
+    `viewer` limits the walk to entries that viewer may see: a hidden entry is
+    neither reached nor passed through, so a chain whose only route runs
+    through one never reaches its far end, and every `via` named is visible.
     """
     if not TRANSITIVE_KEYS:
         return {}
@@ -95,6 +99,12 @@ def _transitive_peers(
     if start not in adjacency:
         return {}
 
+    passable: Optional[set] = None
+    if viewer is not None:
+        from app.services.rbac.enforcement import filter_visible_pairs
+
+        passable = filter_visible_pairs(db, viewer, set(adjacency))
+
     # `seen` doubles as the visited set, which is what stops a cycle - A-B,
     # B-C, C-A - from walking for ever.
     seen: Dict[Endpoint, Optional[Endpoint]] = {start: None}
@@ -109,6 +119,8 @@ def _transitive_peers(
             at = queue.pop(0)
             for nxt, edge_kind in adjacency.get(at, ()):
                 if edge_kind not in allowed or nxt in seen:
+                    continue
+                if passable is not None and nxt not in passable:
                     continue
                 seen[nxt] = at
                 found[nxt] = (key, at)
@@ -444,8 +456,9 @@ def relations_for_entry(
     naming the neighbour they were reached through, and they exist here alone:
     the canvas reads /graph, which stays a picture of the stored rows.
 
-    `viewer` drops any edge whose far end - or whose `via` intermediate - the
-    caller may not see. An edge is removed rather than blanked: leaving it with
+    `viewer` drops any edge whose far end the caller may not see, and chains
+    are walked through entries the caller may see only, so a `via`
+    intermediate is never hidden. An edge is removed rather than blanked: leaving it with
     missing=True would both name the relation and tell the reader something is
     there.
     """
@@ -475,7 +488,7 @@ def relations_for_entry(
     }
     derived: List[Tuple[str, Endpoint, Endpoint]] = []  # kind, other, via
     for endpoint, (key, predecessor) in _transitive_peers(
-        db, media_type, entry_id
+        db, media_type, entry_id, viewer
     ).items():
         if (key, endpoint) not in direct_pairs:
             derived.append((key, endpoint, predecessor))

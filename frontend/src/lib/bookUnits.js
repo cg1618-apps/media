@@ -93,6 +93,17 @@ function hasArcRows(book) {
   return (book?.units || []).some((u) => u.unit_kind === "arc");
 }
 
+/**
+ * The arc count every display shows (library card ARC and ARC + CH, the
+ * dashboard tracker, the detail tracker): the typed arc total when it is
+ * known, else the number of arc rows. A book's unit rows are often
+ * incomplete, so the total wins; the rows stand in only for a blank total.
+ */
+export function arcCountShown(book) {
+  if (book?.arc_total != null && book.arc_total !== "") return Number(book.arc_total);
+  return (book?.units || []).filter((u) => u.unit_kind === "arc").length;
+}
+
 const PROGRESS_DISPLAY_LABEL = {
   vol_original: "VOL JP/KR (Original Volumes)",
   vol_tw: "VOL TW (Taiwan Volumes)",
