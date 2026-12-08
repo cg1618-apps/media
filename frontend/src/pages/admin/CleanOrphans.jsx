@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { endpoints } from "../../api/endpoints";
+import { useToast } from "../../hooks/useToast";
 
 /**
  * Review and delete rows the Google Sheet no longer mentions.
@@ -187,6 +188,7 @@ export default function CleanOrphans() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { showToast } = useToast();
 
   async function scan() {
     setBusy(true);
@@ -216,6 +218,11 @@ export default function CleanOrphans() {
         body: JSON.stringify({ items }),
       });
       const body = await res.json();
+      if (res.status === 409) {
+        // Refused while a Pull or a Backup runs; nothing was deleted.
+        showToast("warning", body.detail);
+        return;
+      }
       if (!res.ok) throw new Error(body.detail || "Delete failed.");
       // Re-scan rather than mutating the list in place: the server may have
       // skipped ids it no longer considers orphaned, and the screen must show

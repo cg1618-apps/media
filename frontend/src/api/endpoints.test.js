@@ -87,6 +87,7 @@ describe("named endpoint groups", () => {
     expect(endpoints.system.logs()).toBe("/api/system/logs");
     expect(endpoints.system.log(3)).toBe("/api/system/logs/3");
     expect(endpoints.system.deleted()).toBe("/api/system/deleted");
+    expect(endpoints.system.history()).toBe("/api/system/history");
     expect(endpoints.system.deletedRecord(3)).toBe("/api/system/deleted/3");
   });
 

@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -975,7 +975,18 @@ read, and the route answers **409**. The held lock is read from `pg_locks`
 rather than by taking it, so checking never refuses the lock's owner. Of a
 Pull and a Backup that start in the same instant, each takes its own lock
 first and then sees the other's, so both refuse; neither can run beside the
-other.
+other. A running Pull also refuses every Fill, Replace and Calculate, and
+Clean Orphans' delete ([data-actions.md](../data-actions.md#which-runs-refuse-which)).
+
+**Calculate All follows a Pull.** A Pull derives nothing, so a Pull - all or
+an area - that returned, neither crashed nor left a tab unread, is followed by
+Calculate All, trigger `Auto`, on the same thread and still under the Pull's
+lock: it is part of the Pull and never refused by it. Rows not restored,
+ambiguous names and every other warning still trigger it; a crash or an unread
+tab does not, and derived values wait for the next Calculate All. The stream
+sends one more `processing` event, `current_entry` `Calculate All`, before the
+result; a Calculate that fails turns the result into a `warning` whose message
+ends `Calculate All failed: {error}`, and its own rows say which step.
 
 **The routes stream, and the Pull outlives them.** A Pull All reads every tab
 of the sheet, longer than the tunnel's ~100-second idle window, so `/pull` and
@@ -1158,6 +1169,8 @@ restoring them needs admin.authz."`
   (`unknown_content_ratings`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
+  That tab logs its own row, `Pull <tab>` / `Skipped`, its reason in
+  `error_message`, among the run's operations.
 
 A name a credit cell created because it matched nothing, and a franchise or
 series a group cell created the same way (`created_entities`), is reported in

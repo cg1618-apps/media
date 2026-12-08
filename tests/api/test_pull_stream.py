@@ -17,7 +17,7 @@ import pytest
 import app.routers.data_control as dc
 from app import models
 from app.services.integrations.sheets import SheetsUnavailableError
-from app.services.pipelines import backup, pull
+from app.services.pipelines import auto_calculate, backup, pull
 
 
 def _events(body: str) -> list[dict]:
@@ -44,6 +44,25 @@ def read(monkeypatch):
     return tabs
 
 
+@pytest.fixture(autouse=True)
+def calculated(monkeypatch):
+    """Calculate All after a Pull, minus walking every table: what ran is
+    recorded. test_auto_calculate.py tests when it runs."""
+    runs: list[str] = []
+    monkeypatch.setattr(
+        auto_calculate, "run_auto_calculate", lambda db: runs.append("Calculate All") or {}
+    )
+    return runs
+
+
+def _tabs(events: list[dict]) -> list[dict]:
+    """The per-tab progress events, without the one Calculate All sends."""
+    return [
+        e for e in events
+        if e["status"] == "processing" and e["current_entry"] != "Calculate All"
+    ]
+
+
 @pytest.fixture
 def worker_uses_test_session(db_session, monkeypatch):
     # As in test_backup_stream: the worker's own session is the test
@@ -60,7 +79,7 @@ def test_pull_all_streams_one_progress_event_per_tab_then_its_result(
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/event-stream")
     events = _events(res.text)
-    progress = [e for e in events if e["status"] == "processing"]
+    progress = _tabs(events)
     assert [e["current_entry"] for e in progress] == list(pull.TABS_IN_ORDER)
     assert progress[-1]["processed"] == progress[-1]["total"] == len(pull.TABS_IN_ORDER)
     # The last event is the run's result. owner_client lacks admin.authz, so
@@ -98,7 +117,8 @@ def test_an_area_streams_its_progress_then_the_tabs_it_pulled(
     events = _events(owner_client.post("/api/data-control/pull/areas/options").text)
 
     options = ["System Options", "System Option Scope", "System Option Usage", "System Option Alias"]
-    assert [e["current_entry"] for e in events[:-1]] == options
+    assert [e["current_entry"] for e in _tabs(events)] == options
+    assert events[-2]["current_entry"] == "Calculate All"
     assert events[0]["total"] == len(options)
     assert events[-1]["status"] == "success"
     assert events[-1]["tabs"] == options

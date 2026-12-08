@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -2734,6 +2734,10 @@ All endpoints in this router require admin authentication.
 
 The per-type Fill / Replace routes are **generated** from `PIPELINES` (`app/services/pipelines/specs.py`) by `_register_media_routes` in `app/routers/data_control.py`, so a new media type gets its routes by adding a spec, not a handler. Each spec yields `POST /fill/{key}` and `POST /replace/{key}/{entry_id}` always, and `POST /replace/{key}` (bulk) only when the spec has a `replace_select` — every type except comic.
 
+**One pipeline lock.** A Fill or bulk Replace of one type, `/fill/all`, `/replace/all` and `/calculate/all` share one PostgreSQL advisory lock (`claim_pipeline` in `app/services/pipelines/worker.py`), across every tab, account and process. Each is **409** before anything starts while another of them, a Pull or a Backup runs - `A Fill, Replace or Calculate is already running. …`, `A pull is running. Run this once it has finished.` or `A backup is running. Run this once it has finished.` - and a refused run writes nothing and logs no row. Two started at the same moment may both be refused. A single-entry Replace (`/replace/{key}/{entry_id}`, Autofill) takes no lock. A Backup and a Pull are refused only by each other (below), so the Backup that ends Fill All / Replace All runs under the run's own lock.
+
+**Calculate All after a Fill or Replace.** A Fill or bulk Replace of one type whose row is Success or Partial - a Replace with nothing linked included - ends with Calculate All, trigger `Auto`, on a worker of its own that inherits the run's lock and releases it when it ends. After the run's `success` (or `info`) event the stream sends `{status: "calculating"}`, then `{status: "calculated", message}` or `{status: "calculate_error", message}`. The worker never waits on the stream: a dropped connection (Force Stop, leaving the page) stops only the events.
+
 ### Clean — find and delete rows the sheet has forgotten
 
 Pull only inserts and updates, so an entry deleted on one machine survives every
@@ -2743,7 +2747,7 @@ Full behaviour: [data-actions.md](data-actions.md) section 8.
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET` | `/clean/scan` | Every local row the sheet no longer mentions, grouped by tab, each with its blast radius, timestamps and `public_id`. Read-only; writes no log row. Returns `last_backup_at` so the caller can tell a genuine orphan from a row created since the last Backup. **503** if any in-scope tab is unreadable or has no data rows — a partial read is indistinguishable from "everything is orphaned". |
-| `POST` | `/clean/apply` | Body `{"items": [{"tab", "system_id"}, ...]}`. Re-runs the scan and deletes only the named ids that are **still** candidates; the rest come back in `skipped` with a reason. Returns `{deleted, per_tab, skipped}`. **503** as above, in which case nothing is deleted. |
+| `POST` | `/clean/apply` | Body `{"items": [{"tab", "system_id"}, ...]}`. Re-runs the scan and deletes only the named ids that are **still** candidates; the rest come back in `skipped` with a reason. Returns `{deleted, per_tab, skipped}`. **503** as above, in which case nothing is deleted. **409**, deleting nothing, while a Pull or a Backup runs; a Fill, Replace or Calculate does not refuse it. |
 
 Both inherit the router's single gate, `manage.pipelines`. Clean is the one
 route on the router where the access mode used to matter for a real reason: the
@@ -2771,7 +2775,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/fill/person-mal`  | Fill missing photo, MAL link, English, Japanese and alternate names for every person that has a MAL id, whatever their role, from Tenrai's people endpoint. Fill-only; there is no `/replace/person-mal`. Part of Fill All, before `person-tmdb`. Streams SSE progress. |
 | `POST` | `/fill/person-tmdb` | Fill a missing English name, photo and gender (male or female only) for every person that has an IMDb id, from TMDB's person record found through `/find`. Fill-only, and run after `person-mal` in Fill All, so it fills only what MAL left blank; there is no `/replace/person-tmdb`. Streams SSE progress. |
 | `POST` | `/fill/character`   | Fill missing photo, MAL link, English, Japanese and alternate names for every character that has a MAL id, from Tenrai's characters endpoint. Identities have no MAL link and are not filled. Fill-only; there is no `/replace/character`. Part of Fill All. Streams SSE progress. |
-| `POST` | `/fill/all`         | Fill all + auto-backup on completion. Streams SSE progress.                  |
+| `POST` | `/fill/all`         | Fill every type, then Calculate All (trigger `Auto`, its own run) and Backup, unless a type crashed; a failed Calculate fails the run and skips the Backup. Streams SSE progress. |
 
 ### Replace
 
@@ -2800,7 +2804,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/h-game/{entry_id}`            | The same for one h-game — the detail page's Autofill button, the Add save, Save & Replace — then `run_sync_game` and `run_sync_gated_labels`; Steam is skipped with a warning when the storefront window is spent, as for game. Returns JSON. |
 | `POST` | `/replace/hentai`                       | Re-run Tenrai for every hentai that has a `mal_id` or `mal_link` - the same fill-only fields and reference rows, so it completes what is blank and overwrites nothing - then `run_sync_hentai` and `run_sync_gated_labels`. Streams SSE progress. |
 | `POST` | `/replace/hentai/{entry_id}`            | The same for one hentai — the detail page's Autofill button: the Tenrai fetch, then `run_sync_hentai` and `run_sync_gated_labels`. Returns JSON. |
-| `POST` | `/replace/all`                          | Replace all + auto-backup on completion. Streams SSE progress.                       |
+| `POST` | `/replace/all`                          | Replace every type, then Calculate All and Backup, as `/fill/all`. Streams SSE progress. |
 
 **Single replace answers.** Every `/replace/<type>/{entry_id}` is the detail page's **Autofill & update**, and also what the Add page calls after a create and Modify's **Save & Replace** after a save. It answers **200** `{"status": "success", "message"}` when every source answered, or **200** `{"status": "warning", "message": "<name> saved, but: <reasons>", "warnings": [...]}` when a source failed or warned: the entry is saved with what the other sources wrote, and each reason reads like `"MAL: fetch failed (<detail>)"`, `"Comic Vine: hourly budget spent; try again later"` or `"OMDb: daily quota spent; ratings not refreshed"`. The errors are **404** for a missing entry and **500** when the replace itself raised; the router raises the code the status dict names in `status_code`, falling back to **400**.
 
@@ -2811,7 +2815,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | Method | Path               | Description                                                                                   |
 | ------ | ------------------ | --------------------------------------------------------------------------------------------- |
 | `POST` | `/backup`          | Backup entire DB to Google Sheets: every tab overwritten, every tab not on the list deleted, the `Backup Info` marker written first and last. Streams SSE progress (one event per tab, then `success`, `warning` - a tab skipped because its table is empty here and the sheet's tab is not - or `error`); **409** while another Backup or a Pull runs. An empty `Media` table refuses the whole Backup (`error`, nothing written). The Backup finishes and logs even if the client disconnects. |
-| `POST` | `/pull`            | Pull all tabs from Google Sheets in restore order, as upserts. Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event - `status` `success`, or `warning` with `message` "Pull completed with warnings: …" - or `{status: "error", message}`, which is also the answer for a sheet whose last Backup started and did not complete); **409** while another Pull or a Backup runs. The Pull finishes and logs even if the client disconnects. See [external-sources/google-sheets.md](external-sources/google-sheets.md). |
+| `POST` | `/pull`            | Pull all tabs from Google Sheets in restore order, as upserts. Streams SSE progress (one `processing` event per tab, then Pull All's result dict as the last event - `status` `success`, or `warning` with `message` "Pull completed with warnings: …" - or `{status: "error", message}`, which is also the answer for a sheet whose last Backup started and did not complete); **409** while another Pull or a Backup runs. A Pull that neither crashed nor left a tab unread - warnings included - is followed by Calculate All, trigger `Auto`, under the Pull's lock: one more `processing` event, `current_entry` `Calculate All`, then the result; a failed Calculate turns the result into a `warning` whose message ends `Calculate All failed: …`. A label or account tab skipped for want of `admin.authz` logs its own `Skipped` row under the run. The Pull finishes and logs even if the client disconnects. See [external-sources/google-sheets.md](external-sources/google-sheets.md). |
 | `GET`  | `/pull/areas`      | The areas `/pull/areas/{area}` takes, in the order the admin page offers them: `[{key, label, tabs}]` - the twelve entry types, `groups`, `orders`, `options`, `system-configs`, `seasonal`. A gated type's area is listed only for a session that may see the type. |
 | `POST` | `/pull/areas/{area}` | Pull one area: its parent tabs whole, its own tabs, and its child tabs filtered to the rows that cite the area's rows. Streams SSE like `/pull`, and the result lists the `tabs` it pulled. An unknown area - a gated type's, for a session that may not see it - is **400** (`Unknown pull area: …`) before the stream begins; **409** as `/pull`. |
 
@@ -2898,7 +2902,7 @@ members who are not admins. See that section.
 
 | Method   | Path             | Description                                                                 |
 | -------- | ---------------- | --------------------------------------------------------------------------- |
-| `GET`    | `/logs`          | The most recent runs, newest first (`limit`, default 50, max 500; `offset`). A row with a `parent_id` (an operation a batch run ran) is left out; each run carries `child_count`, how many operations it ran. |
+| `GET`    | `/logs`          | One page of runs, newest first (`limit`, default 50, max 500; `offset`); the `X-Total-Count` header counts every run. A row with a `parent_id` (an operation a batch run ran) is left out; each run carries `child_count`, how many operations it ran. |
 | `GET`    | `/logs/{log_id}` | One entry with `children`, the operations it ran, oldest first (`[]` for a single operation). `404` for an unknown id. |
 | `DELETE` | `/logs`          | Delete every run except the 10 most recent, and their operations with them; operations do not count toward the ten. Returns `{deleted: int}`, the runs deleted. |
 | `DELETE` | `/logs/{log_id}` | Delete a single log entry by integer ID, and its operations with it. |
@@ -2909,11 +2913,17 @@ row per operation as it finishes (`Fill Anime`, ..., the closing `Backup`;
 row once the outcome is known, and point the operations' `parent_id` at it.
 A run that fails or is aborted keeps the operations it finished.
 
-Each row carries `status` (`Success`, `Partial`, `Failed`, `Aborted`),
+Each row carries `type` (`Manual`, or `Auto` for the nightly Backup, the Backup ending Fill All / Replace All and the Calculate All after a Fill, Replace or Pull), `status` (`Success`, `Partial`, `Failed`, `Aborted`, or `Skipped` for a Pull tab left out for want of `admin.authz`, its reason in `error_message`),
 `rows_failed` (entries that failed; their names are under `failed` in
 `details_json`, each one's reasons under `reasons`, and any source warnings
 under `warnings`) and `started_at` (when it began, `null` on rows that never
 recorded it), beside `timestamp`, when it ended.
+
+### Recent adds and edits
+
+| Method | Path       | Description |
+| ------ | ---------- | ----------- |
+| `GET`  | `/history` | The newest adds and edits across every media type, group (collection, franchise, series) and entity (studio, publisher, person, character), newest first (`limit`, default 50, max 500). Each is `{change, type, route, public_id, name_cn, name_en, timestamp}`: `change` `Added` at the record's `created_at`, or `Edited` at its `updated_at` when that is more than a second later; `route` is the detail page's URL segment (`tv-show`, `person`, …). Not filtered by the caller's mode, so the admin account sees it too. |
 
 ### Deleted Records
 

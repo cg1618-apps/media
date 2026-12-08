@@ -145,23 +145,25 @@ function SyncBox({
   );
 }
 
-// Paginated log table: one row per run. A run's operations (Fill Anime
-// under Fill All), and every row's trigger, time and status, open in the
-// Details popup (LogDetailsModal).
-function LogsTable({ logs, onRefresh }) {
-  const [page, setPage] = useState(1);
+// The log's page size: the server pages it, ten runs at a time.
+const LOG_PAGE_SIZE = 10;
+
+// Log table: one row per run, one page of them from the server; `total`
+// counts every run. A run's operations (Fill Anime under Fill All), and every
+// row's trigger, time and status, open in the Details popup
+// (LogDetailsModal).
+function LogsTable({ logs, total, page, onPage, onRefresh }) {
   const [detailsOf, setDetailsOf] = useState(null);
   const closeDetails = useCallback(() => setDetailsOf(null), []);
-  const pageSize = 10;
-  const totalPages = Math.ceil(logs.length / pageSize) || 1;
-  const slice = logs.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.ceil(total / LOG_PAGE_SIZE) || 1;
 
   async function handleDeleteLog(logId) {
     await fetch(`/api/system/logs/${logId}`, {
       method: "DELETE",
       credentials: "include",
     });
-    onRefresh();
+    // The last row of a later page gone: show the page before it.
+    onPage(logs.length === 1 && page > 1 ? page - 1 : page);
   }
 
   async function handleClearAll() {
@@ -171,7 +173,7 @@ function LogsTable({ logs, onRefresh }) {
       method: "DELETE",
       credentials: "include",
     });
-    onRefresh();
+    onPage(1);
   }
 
   return (
@@ -210,7 +212,7 @@ function LogsTable({ logs, onRefresh }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {slice.map((log) => {
+            {logs.map((log) => {
               const name = log.action_specific || log.action_main || "Unknown";
               return (
                 <tr
@@ -258,7 +260,7 @@ function LogsTable({ logs, onRefresh }) {
                 </tr>
               );
             })}
-            {slice.length === 0 && (
+            {logs.length === 0 && (
               <tr>
                 <td
                   colSpan={6}
@@ -273,11 +275,11 @@ function LogsTable({ logs, onRefresh }) {
       </div>
       <div className="bg-surface-2 px-6 py-3 border-t border-border flex items-center justify-between shrink-0">
         <div className="text-xs font-bold text-text-faint">
-          Total Logs: <span className="text-text">{logs.length}</span>
+          Total Logs: <span className="text-text">{total}</span>
         </div>
         <div className="flex items-center gap-4">
           <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => onPage(Math.max(1, page - 1))}
             disabled={page === 1}
             className="p-2 text-text-faint hover:text-brand disabled:opacity-30 disabled:cursor-not-allowed transition"
           >
@@ -287,8 +289,8 @@ function LogsTable({ logs, onRefresh }) {
             Page {page} of {totalPages}
           </div>
           <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
+            onClick={() => onPage(Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
             className="p-2 text-text-faint hover:text-brand disabled:opacity-30 disabled:cursor-not-allowed transition"
           >
             <i className="fas fa-chevron-right"></i>
@@ -1449,6 +1451,11 @@ export default function Admin() {
 
   // Data
   const [logs, setLogs] = useState([]);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logPage, setLogPage] = useState(1);
+  // The page loadLogs reloads when a run ends; a ref, so loadLogs keeps one
+  // identity and the runs that call it need not depend on the page.
+  const logPageRef = useRef(1);
 
   // Streaming state (global: only one stream at a time)
   const abortRef = useRef(null);
@@ -1516,10 +1523,20 @@ export default function Admin() {
     }
   }, []);
 
-  const loadLogs = useCallback(async () => {
+  // One page of the log from the server, the page shown unless one is
+  // named; the X-Total-Count header counts every run.
+  const loadLogs = useCallback(async (page = logPageRef.current) => {
     try {
-      const res = await fetch("/api/system/logs", { credentials: "include" });
-      if (res.ok) setLogs(await res.json());
+      const offset = (page - 1) * LOG_PAGE_SIZE;
+      const res = await fetch(
+        `/api/system/logs?limit=${LOG_PAGE_SIZE}&offset=${offset}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) return;
+      setLogs(await res.json());
+      setLogTotal(Number(res.headers.get("X-Total-Count")) || 0);
+      logPageRef.current = page;
+      setLogPage(page);
     } catch {
       /* ignore */
     }
@@ -1563,6 +1580,11 @@ export default function Admin() {
     const setStatus = box === "fill" ? setFillStatus : setReplaceStatus;
     setStatus("Initiating connection...");
     abortRef.current = new AbortController();
+    // A Fill or Replace of one type ends with Calculate All, on the server:
+    // the page says "Calculating..." until it ends. Force Stop or leaving the
+    // page then drops only the events; the Calculate runs on.
+    let finished = "";
+    let calculating = false;
 
     try {
       await postEventStream(
@@ -1573,8 +1595,21 @@ export default function Admin() {
               `[${data.processed}/${data.total}] Processing: ${data.current_entry}`,
             );
           else if (data.status === "success") {
-            setStatus(`${data.message} (${data.processed}/${data.total})`);
+            finished = `${data.message} (${data.processed}/${data.total})`;
+            setStatus(finished);
             showToast("success", "Pipeline streaming completed.");
+            loadLogs();
+          } else if (data.status === "calculating") {
+            calculating = true;
+            setStatus(`${finished} Calculating...`.trim());
+          } else if (data.status === "calculated") {
+            calculating = false;
+            setStatus(finished);
+            loadLogs();
+          } else if (data.status === "calculate_error") {
+            calculating = false;
+            setStatus(`Error: Calculate All: ${data.message}`);
+            showToast("error", `Calculate All failed: ${data.message}`);
             loadLogs();
           } else if (data.status === "error") {
             setStatus(`Error: ${data.message}`);
@@ -1583,8 +1618,17 @@ export default function Admin() {
         { signal: abortRef.current.signal },
       );
     } catch (e) {
-      const setStatus = box === "fill" ? setFillStatus : setReplaceStatus;
-      if (e.name === "AbortError") setStatus("Pipeline stopped forcefully.");
+      if (e.status === 409) {
+        // Refused: another Fill, Replace or Calculate, a Pull or a Backup
+        // is running. Nothing started.
+        setStatus("");
+        showToast("warning", e.message);
+      } else if (e.name === "AbortError")
+        setStatus(
+          calculating
+            ? "Calculate All keeps running on the server; its result will appear in the Data Control log."
+            : "Pipeline stopped forcefully.",
+        );
       else {
         setStatus(`Stream Error: ${e.message}`);
         showToast("error", `Stream Error: ${e.message}`);
@@ -1851,6 +1895,10 @@ export default function Admin() {
     try {
       const res = await fetch(url, { method: "POST", credentials: "include" });
       const data = await res.json();
+      if (res.status === 409) {
+        showToast("warning", data.detail);
+        return;
+      }
       if (!res.ok) throw new Error(data.detail || "Action failed.");
       showToast("success", data.message || "Calculation complete.");
       loadLogs();
@@ -2608,6 +2656,9 @@ export default function Admin() {
       {/* 6. Data Control Log */}
       <LogsTable
         logs={logs}
+        total={logTotal}
+        page={logPage}
+        onPage={loadLogs}
         onRefresh={() => {
           loadLogs();
         }}

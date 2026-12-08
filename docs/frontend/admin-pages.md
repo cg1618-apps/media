@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -19,7 +19,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | Route | File | Purpose | Key |
 |---|---|---|---|
 | `/system` | `pages/admin/Admin.jsx` | Control Center: pipelines, announcements, review modals | `manage.pipelines` |
-| `/data-history` | `pages/admin/DataHistory.jsx` | Data-control logs and deleted-record audit | `manage.pipelines` |
+| `/data-history` | `pages/admin/DataHistory.jsx` | Recent adds and edits, and deleted-record audit | `manage.pipelines` |
 | `/review-queue` | `pages/admin/ReviewQueue.jsx` | Checks that list something to look at: remarks, duplicates, music, single-entry groups | `manage.pipelines` |
 | `/request-inbox` | `pages/admin/RequestInbox.jsx` | Every account's requests and reports: mark done or declined, reopen, delete | `manage.requests` |
 | `/needs-work` | `pages/admin/NeedsWork.jsx` | 待補充 Needs Work: every entry and group marked as not complete yet, a section per common note and one Other section for the rest; change a note, clear a mark | `manage.requests` |
@@ -52,9 +52,18 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
   `/replace/<type>`, `/fill/all`, `/replace/all` as Server-Sent Event streams
   (`startStream`). The reader parses `data: {...}` events (`processing`,
-  `success`, `error`) into a status line and toasts on completion; **Stop**
-  aborts the fetch via an `AbortController`, and the page aborts any running
-  stream on unmount. Only one stream runs at a time. The Fill box's
+  `success`, `error`) into a status line and toasts on completion; **Force
+  Stop** aborts the fetch via an `AbortController`, and the page aborts any
+  running stream on unmount. Only one stream runs at a time on the page, and
+  the server's pipeline lock keeps it one at a time everywhere: a run refused
+  because a Fill, Replace, Calculate, Pull or Backup is running (409) is a
+  yellow toast with the server's message, and nothing starts. A Fill or
+  Replace of one type that ends Success or Partial goes on to Calculate All on
+  the server: the status line adds **Calculating...** (`calculating`) until
+  it ends (`calculated`), and the log reloads then; a failed one
+  (`calculate_error`) is a red status line and toast. Force Stop or leaving
+  the page while it calculates drops only the events - the status line says
+  Calculate All keeps running on the server. The Fill box's
   **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
   a session that can see the type; both fetch Tenrai's manga record over the
   h-comic table, fill-only, and end in the region clears and the label. The
@@ -90,8 +99,11 @@ label reference and the RBAC pages — never the catalogue editors.
   the run ends, since the run keeps going on the server and its result lands
   in the log table, which reloads either way; and red naming the server's
   message on an error (a failing tab, an unknown area, a sheet whose last
-  Backup did not complete). Calculate All and the cover-image maintenance
-  endpoints are plain JSON calls with a busy state.
+  Backup did not complete). A Pull ends with Calculate All on the server, so
+  its button stays busy through it and the log it reloads holds that run too.
+  Calculate All and the cover-image maintenance endpoints are plain JSON
+  calls with a busy state; Calculate All refused by the pipeline lock (409)
+  is a yellow toast.
 - **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
   Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
   and Series Without a Franchise, Franchises Without a Type, Empty Franchises
@@ -295,9 +307,14 @@ label reference and the RBAC pages — never the catalogue editors.
   currency one base unit buys. A box left blank is saved as no rate, and
   spend recorded in that currency is left out of the converted totals. A rate
   stored for any other currency is not shown, and the next save drops it.
-- **Data Control Log.** The latest runs from `GET /api/system/logs`, ten to a
-  page: action, trigger (Manual or Auto), time and status, the error as the
-  Failed status's tooltip and the failed count as a Partial one's. A batch
+- **Data Control Log.** The runs from `GET /api/system/logs`, paged on the
+  server ten at a time (`limit=10&offset=…`); the footer's **Total Logs**
+  is the `X-Total-Count` header, every run. Each row: action, trigger
+  (Manual, or Auto for the nightly Backup, the Backup ending Fill All /
+  Replace All and the Calculate All after a Fill, Replace or Pull), time and
+  status, the error as the Failed status's tooltip, the failed count as a
+  Partial one's and the reason as a Skipped one's (a Pull tab left out for
+  want of `admin.authz`). A batch
   run (Fill All, Replace All, Pull All, Calculate All) is one row; the operations it ran are not listed beside it. Each row's
   **Details** button, which names the run's operation count, opens
   `LogDetailsModal` (`components/modals`), which reads
@@ -310,19 +327,27 @@ label reference and the RBAC pages — never the catalogue editors.
   ambiguous links, entities created from the sheet, skipped tabs and each
   Calculate All step's notes and counts. A run's own error and details go
   above the list. A row that ran no operations lists itself. Escape or Close
-  dismisses it. A row's × deletes it with its operations, and **Clear Old**
-  keeps the ten newest runs.
+  dismisses it. A row's × deletes it with its operations and reloads the
+  page (the one before it, when that was the page's last row), and **Clear
+  Old** keeps the ten newest runs and returns to page 1.
 
 ## /data-history (`DataHistory.jsx`)
 
-Lists the runs in `data_control_logs` (`GET /api/system/logs`, which leaves
-out the operations of a batch run) and `deleted_record`
-(`GET /api/system/deleted`): the groups, media entries and entities (person,
-character, character identity, studio, publisher) deleted by Delete, a
-merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
-character. Each list has a per-row delete
-(`DELETE /api/system/logs/{id}`, `/deleted/{id}`). Deleted-record rows link
-back to the owning franchise/series where the ids still exist.
+Two lists, each eight to a page:
+
+- **Recent adds and edits** - `GET /api/system/history`, the newest 50 adds
+  and edits across every media type, group (collection, franchise, series)
+  and entity (studio, publisher, person, character), newest first, one list
+  from the server. Each row: time, Added or Edited, type, CN and EN name; a
+  row opens the record's page (`entityPath(route, …)`). Not filtered by the
+  viewer's mode, so the admin account sees it too.
+- **Recently deleted records** - `GET /api/system/deleted`, the newest 50
+  rows of `deleted_record`: the groups, media entries and entities (person,
+  character, character identity, studio, publisher) deleted by Delete, a
+  merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
+  character, a deleted entry its franchise and series. A row's × deletes it
+  (`DELETE /api/system/deleted/{id}`), and **Clear Old** keeps the five
+  newest.
 
 ## /review-queue (`ReviewQueue.jsx`)
 

@@ -1,8 +1,8 @@
 // Frontend: page component file for DataHistory.
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
+import { endpoints } from "../../api/endpoints";
 import { entityPath } from "../../lib/entityPath";
-import { getDisplayName } from "../../lib/naming";
 
 import { sectionTitleCls } from "../../components/ui/primitives";
 // entityPath returns "" when an entity has no public_id; never navigate to the site root.
@@ -18,52 +18,6 @@ function formatDate(dateStr) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function getTitle(item, type) {
-  if (type === "anime")
-    return (
-      getDisplayName(item, "anime") || "Unknown"
-    );
-  if (type === "franchise")
-    return (
-      getDisplayName(item, "franchise", "Unknown")
-    );
-  if (type === "series")
-    return (
-      getDisplayName(item, "series", "Unknown")
-    );
-  if (type === "book")
-    return (
-      getDisplayName(item, "book") || "Unknown"
-    );
-  if (type === "comic")
-    return (
-      getDisplayName(item, "comic") || "Unknown"
-    );
-  return "Unknown";
-}
-
-function getDeletedDisplayData(d) {
-  if (d.type === "System Options")
-    return {
-      name: d.anime_en || "Unknown Value",
-      context: d.anime_cn || "Unknown Category",
-    };
-  if (d.type === "Franchise")
-    return {
-      name: d.franchise || "Unknown Franchise",
-      context: "Top Level Hub",
-    };
-  if (d.type === "Series")
-    return {
-      name: d.series || "Unknown Series",
-      context: d.franchise || "No Franchise",
-    };
-  return {
-    name: d.anime_cn || d.anime_en || "Unknown Anime",
-    context: d.series || d.franchise || "Independent",
-  };
 }
 
 function DeletedTable({ records, onRefresh }) {
@@ -245,104 +199,131 @@ function DeletedTable({ records, onRefresh }) {
   );
 }
 
-function airingBadgeCls(status) {
-  if (status === "Airing") return "text-text border border-border-strong";
-  if (status === "Finished Airing") return "text-text-muted border border-border-strong";
-  if (status === "Not Yet Aired") return "text-text-muted border border-border-strong";
-  if (status === "Canceled") return "text-danger border border-danger";
-  return "text-text-faint border border-border";
+// Recent adds and edits: one list from the server across every media type,
+// group and entity, newest first - the newest 50, eight a page. A row opens
+// its record's page.
+function ChangesTable({ changes, onRefresh }) {
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
+  const totalPages = Math.ceil(changes.length / pageSize) || 1;
+  const slice = changes.slice((page - 1) * pageSize, page * pageSize);
+
+  return (
+    <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col">
+      <div className="border-b border-border px-5 py-3 flex items-center justify-between">
+        <span className={sectionTitleCls}>Recent adds and edits</span>
+        <button
+          onClick={onRefresh}
+          className="text-text-faint hover:text-brand transition"
+        >
+          <i className="fas fa-redo"></i>
+        </button>
+      </div>
+      <div className="overflow-x-auto flex-1">
+        <table className="w-full text-sm text-left">
+          <thead className="text-[10px] font-black text-text-faint bg-surface sticky top-0 border-b border-border shadow-sm z-10">
+            <tr>
+              <th className="px-5 py-2.5 whitespace-nowrap">Time</th>
+              <th className="px-5 py-2.5">Change</th>
+              <th className="px-5 py-2.5">Type</th>
+              <th className="px-5 py-2.5">Name (CN)</th>
+              <th className="px-5 py-2.5">Name (EN)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {slice.map((c) => (
+              <tr
+                key={`${c.route}-${c.public_id}-${c.change}`}
+                className="hover:bg-surface-2 transition cursor-pointer"
+                onClick={() =>
+                  goTo(entityPath(c.route, { public_id: c.public_id, name_en: c.name_en }))
+                }
+              >
+                <td className="px-5 py-2.5 text-text-faint whitespace-nowrap text-xs">
+                  {formatDate(c.timestamp)}
+                </td>
+                <td className="px-5 py-2.5 text-text-muted whitespace-nowrap text-xs font-medium">
+                  {c.change}
+                </td>
+                <td className="px-5 py-2.5">
+                  <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold text-text-muted">
+                    {c.type}
+                  </span>
+                </td>
+                <td
+                  className="px-5 py-2.5 font-bold text-text max-w-[200px] truncate"
+                  title={c.name_cn}
+                >
+                  {c.name_cn || "-"}
+                </td>
+                <td
+                  className="px-5 py-2.5 text-text-muted max-w-[200px] truncate text-xs"
+                  title={c.name_en}
+                >
+                  {c.name_en || ""}
+                </td>
+              </tr>
+            ))}
+            {slice.length === 0 && (
+              <tr>
+                <td colSpan={5} className="text-center py-6 text-text-faint italic">
+                  No recent adds or edits
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="bg-surface-2 px-6 py-3 border-t border-border flex items-center justify-between shrink-0">
+        <div className="text-xs font-bold text-text-faint">
+          Total: <span className="text-text">{changes.length}</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1}
+            className="p-2 text-text-faint hover:text-brand disabled:opacity-30 disabled:cursor-not-allowed transition"
+          >
+            <i className="fas fa-chevron-left"></i>
+          </button>
+          <div className="text-xs font-black text-text-muted tracking-tighter">
+            Page {page} of {totalPages}
+          </div>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page === totalPages}
+            className="p-2 text-text-faint hover:text-brand disabled:opacity-30 disabled:cursor-not-allowed transition"
+          >
+            <i className="fas fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Fetches a list for the page; an unreachable server leaves it as it is.
+function useList(url) {
+  const [list, setList] = useState([]);
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      if (res.ok) setList(await res.json());
+    } catch {
+      /* ignore */
+    }
+  }, [url]);
+  return [list, load];
 }
 
 export default function DataHistory() {
-  const [deleted, setDeleted] = useState([]);
-  const [historyData, setHistoryData] = useState({
-    anime: [],
-    franchises: [],
-    series: [],
-    books: [],
-    comics: [],
-  });
-
-  const loadDeleted = useCallback(async () => {
-    try {
-      const res = await fetch("/api/system/deleted", {
-        credentials: "include",
-      });
-      if (res.ok) setDeleted(await res.json());
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const loadHistory = useCallback(async () => {
-    try {
-      const [aRes, fRes, sRes, nvRes, cmRes] = await Promise.all([
-        fetch("/api/anime/", { credentials: "include" }),
-        fetch("/api/franchise/", { credentials: "include" }),
-        fetch("/api/series/", { credentials: "include" }),
-        fetch("/api/book/", { credentials: "include" }),
-        fetch("/api/comic/", { credentials: "include" }),
-      ]);
-      const anime = aRes.ok ? await aRes.json() : [];
-      const franchises = fRes.ok ? await fRes.json() : [];
-      const series = sRes.ok ? await sRes.json() : [];
-      const books = nvRes.ok ? await nvRes.json() : [];
-      const comics = cmRes.ok ? await cmRes.json() : [];
-      setHistoryData({ anime, franchises, series, books, comics });
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const [deleted, loadDeleted] = useList(endpoints.system.deleted());
+  const [changes, loadChanges] = useList(endpoints.system.history());
 
   useEffect(() => {
     loadDeleted();
-    loadHistory();
-  }, [loadDeleted, loadHistory]);
-
-  const modFranchise = [...historyData.franchises]
-    .filter((f) => f.updated_at)
-    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
-    .slice(0, 15);
-
-  const addFranchise = [...historyData.franchises]
-    .filter((f) => f.created_at)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, 15);
-
-  const modAnime = [...historyData.anime]
-    .filter((a) => a.updated_at)
-    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
-    .slice(0, 15);
-
-  const addedEntries = [
-    ...historyData.series.map((s) => ({
-      ...s,
-      __type: "Series",
-      __name: getTitle(s, "series"),
-      __link: entityPath("series", s),
-    })),
-    ...historyData.anime.map((a) => ({
-      ...a,
-      __type: "Anime",
-      __name: getTitle(a, "anime"),
-      __link: entityPath("anime", a),
-    })),
-    ...(historyData.books || []).map((n) => ({
-      ...n,
-      __type: "Book",
-      __name: getTitle(n, "book"),
-      __link: entityPath("book", n),
-    })),
-    ...(historyData.comics || []).map((c) => ({
-      ...c,
-      __type: "Comic",
-      __name: getTitle(c, "comic"),
-      __link: entityPath("comic", c),
-    })),
-  ]
-    .filter((i) => i.created_at)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, 15);
+    loadChanges();
+  }, [loadDeleted, loadChanges]);
 
   return (
     <div className="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
@@ -374,7 +355,7 @@ export default function DataHistory() {
           </h2>
           <button
             onClick={() => {
-              loadHistory();
+              loadChanges();
               loadDeleted();
             }}
             className="text-text-faint hover:text-brand transition text-sm font-bold"
@@ -383,227 +364,7 @@ export default function DataHistory() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Modified Franchise */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col h-[400px]">
-            <div className="border-b border-border px-5 py-3 font-mono text-[11px] text-text-muted">
-              Modified
-              Franchise
-            </div>
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-sm text-left">
-                <tbody className="divide-y divide-border">
-                  {modFranchise.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={3}
-                        className="text-center py-6 text-text-faint italic"
-                      >
-                        No modified franchises
-                      </td>
-                    </tr>
-                  )}
-                  {modFranchise.map((f, i) => (
-                    <tr
-                      key={i}
-                      className="hover:bg-surface-2 transition cursor-pointer"
-                      onClick={() =>
-                        goTo(entityPath("franchise", f))
-                      }
-                    >
-                      <td className="px-5 py-2.5 text-text-faint whitespace-nowrap">
-                        {formatDate(f.updated_at)}
-                      </td>
-                      <td className="px-5 py-2.5 text-text-muted whitespace-nowrap">
-                        <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold">
-                          {f.franchise_type || "-"}
-                        </span>
-                      </td>
-                      <td
-                        className="px-5 py-2.5 font-bold text-text truncate max-w-[250px]"
-                        title={getTitle(f, "franchise")}
-                      >
-                        {getTitle(f, "franchise")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Added Franchise */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col h-[400px]">
-            <div className="border-b border-border px-5 py-3 font-mono text-[11px] text-text-muted">
-              Added
-              Franchise
-            </div>
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-sm text-left">
-                <tbody className="divide-y divide-border">
-                  {addFranchise.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={3}
-                        className="text-center py-6 text-text-faint italic"
-                      >
-                        No recently added franchises
-                      </td>
-                    </tr>
-                  )}
-                  {addFranchise.map((f, i) => (
-                    <tr
-                      key={i}
-                      className="hover:bg-surface-2 transition cursor-pointer"
-                      onClick={() =>
-                        goTo(entityPath("franchise", f))
-                      }
-                    >
-                      <td className="px-5 py-2.5 text-text-faint whitespace-nowrap">
-                        {formatDate(f.created_at)}
-                      </td>
-                      <td className="px-5 py-2.5 text-text-muted whitespace-nowrap">
-                        <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold">
-                          {f.franchise_type || "-"}
-                        </span>
-                      </td>
-                      <td
-                        className="px-5 py-2.5 font-bold text-text truncate max-w-[250px]"
-                        title={getTitle(f, "franchise")}
-                      >
-                        {getTitle(f, "franchise")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Modified Anime */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col h-[400px]">
-            <div className="border-b border-border px-5 py-3 font-mono text-[11px] text-text-muted">
-              Modified Anime
-            </div>
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-sm text-left">
-                <tbody className="divide-y divide-border">
-                  {modAnime.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="text-center py-6 text-text-faint italic"
-                      >
-                        No modified anime
-                      </td>
-                    </tr>
-                  )}
-                  {modAnime.map((a, i) => (
-                    <tr
-                      key={i}
-                      className="hover:bg-surface-2 transition cursor-pointer"
-                      onClick={() =>
-                        goTo(entityPath("anime", a))
-                      }
-                    >
-                      <td className="px-5 py-2.5 text-text-faint whitespace-nowrap">
-                        {formatDate(a.updated_at)}
-                      </td>
-                      <td
-                        className="px-5 py-2.5 font-bold text-text truncate max-w-[200px]"
-                        title={getTitle(a, "anime")}
-                      >
-                        {getTitle(a, "anime")}
-                      </td>
-                      <td className="px-5 py-2.5 text-text-muted whitespace-nowrap">
-                        <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold">
-                          {a.airing_type || "-"}
-                        </span>
-                      </td>
-                      <td className="px-5 py-2.5 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 inline-flex text-[9px] leading-4 font-bold rounded-full ${airingBadgeCls(a.airing_status)}`}
-                        >
-                          {a.airing_status || "-"}
-                        </span>
-                      </td>
-                      <td className="px-5 py-2.5 text-text-muted whitespace-nowrap text-xs font-medium">
-                        {a.watching_status || "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Added Entry */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col h-[400px]">
-            <div className="border-b border-border px-5 py-3 font-mono text-[11px] text-text-muted">
-              Added Entry
-            </div>
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-sm text-left">
-                <tbody className="divide-y divide-border">
-                  {addedEntries.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="text-center py-6 text-text-faint italic"
-                      >
-                        No recently added entries
-                      </td>
-                    </tr>
-                  )}
-                  {addedEntries.map((item, i) => {
-                    const badgeCls =
-                      item.__type === "Anime"
-                        ? "text-text-muted border-border-strong"
-                        : item.__type === "Book"
-                          ? "text-text-muted border-border-strong"
-                          : "text-text-muted border-border-strong";
-                    return (
-                      <tr
-                        key={i}
-                        className="hover:bg-surface-2 transition cursor-pointer"
-                        onClick={() => goTo(item.__link)}
-                      >
-                        <td className="px-5 py-2.5 text-text-faint whitespace-nowrap">
-                          {formatDate(item.created_at)}
-                        </td>
-                        <td className="px-5 py-2.5">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[9px] font-bold border ${badgeCls}`}
-                          >
-                            {item.__type}
-                          </span>
-                        </td>
-                        <td
-                          className="px-5 py-2.5 font-bold text-text truncate max-w-[200px]"
-                          title={item.__name}
-                        >
-                          {item.__name}
-                        </td>
-                        <td className="px-5 py-2.5 text-text-muted whitespace-nowrap">
-                          {item.__type === "Anime" ? (
-                            <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold">
-                              {item.airing_type || "-"}
-                            </span>
-                          ) : (
-                            <span className="text-text-faint">-</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-2.5 text-text-faint whitespace-nowrap text-xs">
-                          {item.season_part || "-"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <ChangesTable changes={changes} onRefresh={loadChanges} />
 
         {/* Recently Deleted Records */}
         <DeletedTable records={deleted} onRefresh={loadDeleted} />
@@ -611,4 +372,3 @@ export default function DataHistory() {
     </div>
   );
 }
-

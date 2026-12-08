@@ -6,7 +6,8 @@ runs on a thread of its own and reports through an `emit` callback the router
 relays as SSE. Both must also run alone: each holds a PostgreSQL session-level
 advisory lock on a connection of its own, which spans the run's many commits
 and is dropped by PostgreSQL with the connection if the process dies, so it can
-never be left stale.
+never be left stale. Fill, Replace and Calculate share a third lock of the same
+kind (claim_pipeline).
 
 Every advisory lock key the app uses is declared here, so two can never collide.
 """
@@ -27,6 +28,12 @@ logger = logging.getLogger(__name__)
 BACKUP_LOCK_KEY = 1618_0001
 # Writing the sheet into the database: Pull All and an area Pull.
 PULL_LOCK_KEY = 1618_0002
+# Fill, Replace and Calculate: a Fill or Replace of one type, Fill All,
+# Replace All and Calculate All - one lock for all of them (claim_pipeline).
+PIPELINE_LOCK_KEY = 1618_0003
+
+PULL_RUNNING = "A pull is running. Run this once it has finished."
+BACKUP_RUNNING = "A backup is running. Run this once it has finished."
 
 Emit = Callable[[dict], None]
 # (tab name, tabs done so far counting this one, total tabs)
@@ -35,6 +42,11 @@ Progress = Callable[[str, int, int], None]
 
 class AlreadyRunning(RuntimeError):
     """A run this one may not overlap holds its lock; refused before it began."""
+
+
+class PipelineAlreadyRunning(AlreadyRunning):
+    """A Fill, Replace or Calculate, a Pull or a Backup is running; this run
+    was refused before it wrote anything."""
 
 
 class Claim:
@@ -113,6 +125,38 @@ def claim(
         taken.release()
         raise
     return taken
+
+
+def claim_pipeline() -> Claim:
+    """
+    The one pipeline lock: a Fill or Replace of one type, Fill All, Replace
+    All, Calculate All and Calculate & Review each take it, and are refused
+    while another of them, a Pull or a Backup runs - from any tab, account or
+    process.
+
+    A run started BY one that holds a lock (Calculate All after a Fill, the
+    Backup ending Fill All, Calculate All after a Pull) is part of that run
+    and takes nothing of its own; see auto_calculate.py.
+    """
+    return claim(
+        PIPELINE_LOCK_KEY,
+        PipelineAlreadyRunning,
+        "A Fill, Replace or Calculate is already running. Its result will "
+        "appear in the Data Control log.",
+        excludes=[(PULL_LOCK_KEY, PULL_RUNNING), (BACKUP_LOCK_KEY, BACKUP_RUNNING)],
+    )
+
+
+def refuse_while_sheet_busy() -> None:
+    """
+    Raise PipelineAlreadyRunning while a Pull or a Backup runs, holding
+    nothing: what Clean Orphans' delete asks before it re-scans the sheet a
+    Backup is rewriting or deletes rows a Pull is restoring.
+    """
+    with engine.connect() as connection:
+        for key, message in ((PULL_LOCK_KEY, PULL_RUNNING), (BACKUP_LOCK_KEY, BACKUP_RUNNING)):
+            if connection.execute(_HELD, {"high": key >> 32, "low": key & 0xFFFFFFFF}).scalar():
+                raise PipelineAlreadyRunning(message)
 
 
 def start_worker(name: str, held: Claim, run: Callable[[], None]) -> threading.Thread:

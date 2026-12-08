@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CleanOrphansReport } from "./CleanOrphans";
+import CleanOrphans, { CleanOrphansReport } from "./CleanOrphans";
+
+const showToast = vi.fn();
+vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ showToast }) }));
 
 /**
  * The review screen's job is to be honest about what disappears. These tests
@@ -122,5 +125,32 @@ describe("CleanOrphansReport", () => {
   it("surfaces anomalies rather than hiding them", () => {
     renderReport({ anomalies: ["Anime: 3 detail row(s) have no media parent."] });
     expect(screen.getByTestId("anomalies").textContent).toMatch(/no media parent/);
+  });
+});
+
+describe("CleanOrphans delete", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    showToast.mockReset();
+  });
+
+  it("is a yellow toast, deleting nothing, while a Pull or a Backup runs", async () => {
+    const busy = "A pull is running. Run this once it has finished.";
+    const fetchMock = vi.fn(async (url) =>
+      url === "/api/data-control/clean/apply"
+        ? { ok: false, status: 409, json: async () => ({ detail: busy }) }
+        : { ok: true, status: 200, json: async () => report },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CleanOrphans />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Scan" }));
+    fireEvent.click(await screen.findByTestId("row-a"));
+    fireEvent.click(screen.getByTestId("apply"));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", busy));
+    expect(screen.queryByText(busy)).not.toBeInTheDocument();
+    // Refused: no re-scan, the list stays as it was.
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes("clean/scan"))).toHaveLength(1);
   });
 });
