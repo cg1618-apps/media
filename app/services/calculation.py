@@ -46,7 +46,7 @@ from app.services.domain.built_in_orders import sync_built_in_orders_for_type
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.character_display_names import prefer_cn_display_names
 from app.services.domain.completion_agreement import catalogue_editor_ids
-from app.services.domain.covers import download_missing_cover, has_cover_source
+from app.services.domain.covers import has_cover_source
 from app.services.domain.gated_labels import enforce_gated_label_invariants
 from app.services.domain.h_comic import enforce_h_comic_invariants
 from app.services.domain.link_ids import read_all_ids_from_links
@@ -423,24 +423,39 @@ def bulk_download_missing_covers(
             result.append(e)
         return result
 
-    # Cover only: each type's sources in its Fill cover order
-    # (app/services/domain/covers.py), and nothing but the cover written. A
-    # media entry with no id any of them reads is counted and skipped.
-    # Each media entry is committed as it is done, so one that fails is
-    # rolled back on its own - reported by name - and the run goes on with
-    # the rest already saved.
+    # Each media entry is re-filled (D2): its cover field cleared and its
+    # type's Fill run for it alone (runner.fill_one), so the fetch also fills
+    # any other blank field, never writes a Does not exist field, and a
+    # used-up rate limit stops the run - the rest named as skipped - rather
+    # than waiting. A media entry with no id its Fill reads (covers.py) is
+    # counted and skipped. Each one is committed as it is done, so one that
+    # fails is rolled back on its own - reported by name - and the run goes
+    # on with the rest already saved.
+    from app.services.pipelines.runner import fill_one
+    from app.services.pipelines.specs import PIPELINES
+
+    skipped_rate_limit: list[str] = []
+    stopped: set[str] = set()
     for model, owner_type in _COVER_MODELS:
+        spec = PIPELINES[owner_type]
         query = db.query(model).join(model.media_row).filter(Media.cover_image_file.isnot(None))
         for entry in _collect(query, model, owner_type):
             total += 1
+            system_id = str(entry.system_id)
+            name = entry.display_name or system_id
             if not has_cover_source(owner_type, entry):
                 skipped += 1
                 continue
-            system_id = str(entry.system_id)
-            name = entry.display_name or system_id
+            # A used-up limit stops this type, as it stops Fill; the other
+            # types read other sources and go on.
+            if owner_type in stopped or (spec.budget and not spec.budget()):
+                stopped.add(owner_type)
+                skipped_rate_limit.append(name)
+                continue
             try:
                 entry.cover_image_file = None
-                landed = download_missing_cover(owner_type, entry)
+                report = fill_one(spec, db, entry)
+                landed = bool(entry.cover_image_file)
                 db.commit()
             except Exception as exc:
                 db.rollback()
@@ -451,7 +466,11 @@ def bulk_download_missing_covers(
                     {"system_id": system_id, "name": name, "entry_type": owner_type}
                 )
                 continue
-            if landed:
+            if report.failures and not landed:
+                failed.append(
+                    {"system_id": system_id, "name": name, "entry_type": owner_type}
+                )
+            elif landed:
                 downloaded += 1
 
     parts = [f"Downloaded {downloaded} of {total} missing cover images."]
@@ -459,6 +478,11 @@ def bulk_download_missing_covers(
         parts.append(f"{skipped_uploads} skipped (uploaded image, not re-fetchable).")
     if skipped:
         parts.append(f"{skipped} skipped (no source).")
+    if skipped_rate_limit:
+        parts.append(
+            f"{len(skipped_rate_limit)} skipped - the source's rate limit is used up "
+            f"({', '.join(skipped_rate_limit)}). Run again later to finish."
+        )
     if failed:
         parts.append(f"Failed: {', '.join(f['name'] for f in failed)}.")
     return {
@@ -468,6 +492,7 @@ def bulk_download_missing_covers(
         "total": total,
         "skipped_uploads": skipped_uploads,
         "skipped_no_source": skipped,
+        "skipped_rate_limit": skipped_rate_limit,
         "failed": failed,
     }
 

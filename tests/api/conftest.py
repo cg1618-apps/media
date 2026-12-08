@@ -277,6 +277,25 @@ def _no_real_google_sheets(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _workers_use_the_test_session(request, monkeypatch):
+    """
+    A worker a route starts - the Calculate All after a Fill or Replace of
+    one type, a Backup, a Pull - opens its own session from
+    data_control.SessionLocal. In a test that has a db_session it gets that
+    one instead, which it must not close: a session of its own would commit
+    outside the test's transaction, and its rows would outlive the test and
+    land in every later test's log.
+    """
+    if "db_session" not in request.fixturenames:
+        return
+    from app.routers import data_control
+
+    db_session = request.getfixturevalue("db_session")
+    monkeypatch.setattr(db_session, "close", lambda: None)
+    monkeypatch.setattr(data_control, "SessionLocal", lambda: db_session)
+
+
 @pytest.fixture
 def backup_ready(db_session):
     """

@@ -95,6 +95,7 @@ from app.services.integrations.sheets import (
     get_all_raw_rows,
     read_backup_info,
 )
+from app.services.pipelines import auto_calculate
 from app.services.pipelines.areas import (
     Area,
     area_tabs,
@@ -115,6 +116,7 @@ from app.services.pipelines.tabs import (
 )
 from app.services.pipelines.worker import (
     BACKUP_LOCK_KEY,
+    PIPELINE_LOCK_KEY,
     PULL_LOCK_KEY,
     AlreadyRunning,
     Claim,
@@ -1448,6 +1450,11 @@ def execute_pull_specific(
             "the sheet decides accounts, roles and content labels."
         )
         logger.warning(message)
+        # Its own row, Skipped, so the run's Details name the tab beside the
+        # ones that restored.
+        if log_action:
+            _log(db, "Pull", f"Pull {tab_name}", action_type, "Skipped",
+                 error_message=message)
         return {
             "status": "skipped",
             "message": message,
@@ -3297,11 +3304,15 @@ def _run_pull(
 # One Pull at a time: a second restore of the same sheet only repeats the
 # first, in a session contending for the same rows. Nor while a Backup runs: it rewrites the sheet
 # tab by tab, and a Pull reading it then restores from a sheet half old and
-# half new. See worker.py, and claim_backup for the other direction.
+# half new. Nor while a Fill, Replace or Calculate runs: it would write over
+# rows the Pull is restoring. The Calculate a Pull starts is part of the Pull
+# and holds no lock of its own. See worker.py, and claim_backup for the other
+# direction.
 
 
 class PullAlreadyRunning(AlreadyRunning):
-    """Another Pull, or a Backup, holds the sheet; this one was refused before reading."""
+    """Another Pull, a Backup, or a Fill, Replace or Calculate is running; this
+    one was refused before reading."""
 
 
 def claim_pull() -> Claim:
@@ -3309,10 +3320,11 @@ def claim_pull() -> Claim:
         PULL_LOCK_KEY,
         PullAlreadyRunning,
         "A pull is already running. Its result will appear in the Data Control log.",
-        excludes=[(
-            BACKUP_LOCK_KEY,
-            "A backup is running. Pull once it has finished.",
-        )],
+        excludes=[
+            (BACKUP_LOCK_KEY, "A backup is running. Pull once it has finished."),
+            (PIPELINE_LOCK_KEY,
+             "A fill, replace or calculation is running. Pull once it has finished."),
+        ],
     )
 
 
@@ -3329,6 +3341,13 @@ def start_pull(
     pipeline's own result dict unchanged - `status` `success` or `warning` -
     or `{"status": "error", "message"}` if it raised.
 
+    A Pull that returned - neither crashed nor left a tab unread, whatever
+    it warned about - is followed by Calculate All (trigger Auto) on the same
+    thread, still under the Pull's lock: part of this run, so never refused by
+    it. One more `processing` event, "Calculate All", says it started; the
+    result comes after it. A failed Calculate turns the result into a warning
+    that names it.
+
     An unknown area raises UnknownArea, and a refusal PullAlreadyRunning,
     HERE, before anything starts. Like start_backup, the thread opens its own
     session and never waits on its listener: a dropped connection must not
@@ -3337,8 +3356,11 @@ def start_pull(
     if area is not None:
         get_area(area)
     held = claim_pull()
+    tabs_total = 0
 
     def progress(tab: str, done: int, total: int) -> None:
+        nonlocal tabs_total
+        tabs_total = total
         emit({"status": "processing", "current_entry": tab,
               "processed": done, "total": total})
 
@@ -3355,12 +3377,29 @@ def start_pull(
                     db, area, action_type, may_restore_authz=may_restore_authz,
                     on_progress=progress,
                 )
-            emit(result)
         except Exception as e:
-            # The run has logged and recorded its own failure.
+            # The run has logged and recorded its own failure - a crash, or a
+            # tab left unread - and derived values wait for the next
+            # Calculate All.
             logger.exception("Pull failed")
             db.rollback()
             emit({"status": "error", "message": str(e)})
+            db.close()
+            return
+        try:
+            emit({"status": "processing", "current_entry": "Calculate All",
+                  "processed": tabs_total, "total": tabs_total})
+            try:
+                auto_calculate.run_auto_calculate(db)
+            except Exception as e:  # logged by Calculate All itself
+                logger.exception("Calculate All after a Pull failed")
+                db.rollback()
+                result = {
+                    **result,
+                    "status": "warning",
+                    "message": f"{result['message']} Calculate All failed: {e}",
+                }
+            emit(result)
         finally:
             db.close()
 

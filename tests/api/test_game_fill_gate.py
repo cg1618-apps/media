@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from app import models
+from app.services.domain.credits import replace_credit_targets
 from app.services.pipelines.specs import PIPELINES
 
 
@@ -12,11 +13,16 @@ def eligible(db, game):
 
 
 def recorded(db, game):
-    """The game stored, with IGDB's values already recorded - so the
-    source-value clause admits nothing and a test sees the clause it is
-    about."""
+    """The game stored, with IGDB's values already recorded and its studio
+    and 發行商 credited, each with an IGDB id - so the source-value and credit clauses admit
+    nothing and a test sees the clause it is about."""
     db.add(game)
     db.flush()
+    for number, model, role in ((1, models.Studio, "studio"), (2, models.Publisher, "publisher")):
+        company = model(name_en=f"{role} {game.system_id}", igdb_id=number)
+        db.add(company)
+        db.flush()
+        replace_credit_targets(db, game.system_id, role, [company])
     db.add(
         models.SourceValue(
             media_id=game.system_id, media_type="game", source="igdb",

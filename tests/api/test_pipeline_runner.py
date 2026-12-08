@@ -527,3 +527,55 @@ async def test_a_spent_quota_on_a_single_replace_is_a_saved_warning(db_session, 
     }
     db_session.refresh(movies[0])
     assert movies[0].imdb_rating == 8.0
+
+
+# ------------------------------------------------- a used-up rate limit (D4)
+
+
+@pytest.mark.anyio
+async def test_entries_skipped_for_a_used_up_limit_are_named_and_make_the_fill_partial(
+    db_session, movies
+):
+    # The limit runs out after the first media entry: the second is skipped,
+    # named in the closing line and in the log row, and the row is Partial
+    # although nothing failed.
+    budget = iter([True, False])
+    spec = movie_spec(fill_eligible=lambda db, e: True, budget=lambda: next(budget))
+    out = await events(run_fill(spec, db_session, FakeRequest()))
+
+    assert out[-1]["processed"] == 1 and out[-1]["failed"] == 0
+    assert "1 entries skipped" in out[-1]["message"] and "B" in out[-1]["message"]
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Partial"
+    assert json.loads(row.details_json)["skipped_rate_limit"] == ["B"]
+
+
+@pytest.mark.anyio
+async def test_entries_skipped_for_a_used_up_limit_make_the_replace_partial(db_session, movies):
+    spec = movie_spec(budget=lambda: False)
+    await events(run_replace(spec, db_session, FakeRequest()))
+
+    (row,) = logs(db_session, "Replace")
+    assert row.status == "Partial"
+    assert json.loads(row.details_json)["skipped_rate_limit"] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_run_the_limit_never_stopped_stays_success(db_session, movies):
+    spec = movie_spec(fill_eligible=lambda db, e: True, budget=lambda: True)
+    await events(run_fill(spec, db_session, FakeRequest()))
+    (row,) = logs(db_session, "Fill")
+    assert row.status == "Success"
+    assert "skipped_rate_limit" not in json.loads(row.details_json or "{}")
+
+
+@pytest.mark.parametrize("key", ["movie", "tv-show", "cartoon"])
+def test_the_imdb_types_stop_on_a_spent_omdb_day(monkeypatch, key):
+    from app.services.pipelines import specs
+
+    spent = {"value": False}
+    monkeypatch.setattr(specs, "is_spent", lambda source, limit: spent["value"])
+    budget = PIPELINES[key].budget
+    assert budget is not None and budget() is True
+    spent["value"] = True
+    assert budget() is False

@@ -1,7 +1,7 @@
 // Frontend: the caller's own copies of one game or h-game.
 //
 // A copy is a purchase record and belongs to the account that saves it, so
-// the My tracker card writes the whole list through PUT /api/me/copies/{id}
+// the detail page's Copies section writes the whole list through PUT /api/me/copies/{id}
 // under self.list, not through the catalogue form. The server answers with the
 // caller's copies as stored. Reads serve the same rows as the entry's
 // `copies` (and the `ownership` derived from them), so the entry's cached

@@ -796,7 +796,7 @@ viewer's own.
 
 A `game_copy` row is one account's purchase record (`user_id`), on a game or
 an h-game; nothing else keeps one. Every account holding `self.list` writes
-its own copies from the detail page's My tracker card, through
+its own copies from the detail page's Copies section, through
 `PUT /api/me/copies/{media_id}`, and an editor also through the Add / Modify
 form's `copies`. Both go through `write_game_copies`
 (`app/services/domain/game_copies.py`), which reconciles **only the saver's
@@ -992,14 +992,26 @@ follows the same rule).
 
 **Fill and the data completeness tier are separate.** Fill decides what is
 incomplete by its own per-type lists below, not by the tables of section 5a:
-it reads neither the tier nor the Does not exist marks, so a marked field that
-is also in a list below still queues the media entry, and a media entry below
-Complete is not queued for that. The one point where they meet is a write:
-a field Fill or Replace fills loses its mark.
+it does not read the tier, so a media entry below Complete is not queued for
+that. The one point where they meet is the **Does not exist mark**: a field
+carrying it is never missing for Fill - a column, a credit (keyed as the edit
+form keys it, `completeness.mark_key`), and a date short of a day marked "No
+day" alike - and Fill, Replace and Autofill never write into it
+(`marked_fields_kept` around every fetch in `runner.py` puts back what a
+fetch wrote there, and `_download_cover` does not download a marked cover).
+
+**The credits a source fills** (`FILL_CREDIT_ROLES`, `has_missing_credits` in
+`checking.py`): Anime and Anime Movie `studio`; Manga and Book (the MAL row
+only) `author` and `illustrator`; Game `studio` and `publisher` (發行商) and
+H-Game `studio`, on the IGDB row (an `igdb_id`). A media entry is queued while
+any of these roles has no credit and is not marked. A credit its source cannot
+supply - a MAL studio held for review, an IGDB game with no developer - leaves
+the media entry queued on every Fill, as any other gap its source cannot fill
+does.
 
 | Type        | `*_FIELDS_TO_FILL`                                                                                                        | Extra rules                                                                                                                                                                                                                                                                             |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
+| Anime       | `airing_type, airing_status, release_date_jp, release_season, mal_rating, mal_rank, ep_total, runtime_min, cover_image_file` | `release_date_tw` is missing too, except on an anime typed `Movie`, whose TW date MAL's never fills (`anime_release_date_tw`). `Not Yet Aired` entries ignore missing `mal_rating`/`mal_rank`. `ep_previous` is *added* as missing only when it is `None` **and** the entry is TV/ONA with no `ep_special` and a non-blank `season_part` (the same eligibility as section 3). Because Tenrai cannot supply `ep_previous`, an anime whose only gap is that field is re-fetched on every run. `official_link`/`twitter_link` are gone from this list on purpose: Fill now writes them as `media_source` reference rows, and the columns themselves were dropped, so naming a dropped column here would make every anime read as permanently missing. Also missing on an AniList gap (below). |
 | Anime Movie | `release_status, release_date_jp, length_min, mal_rating, mal_rank, cover_image_file`                       | `Not Released` ignores rating/rank. `ep_total` is **not** required (and autofill never writes it); `release_type` is not checked - `Cinema` is a value, not a gap. A film MAL gives no duration for stays eligible. Same `official_link`/`twitter_link` exclusion as Anime. Also missing on an AniList gap (below). |
 | Movie       | `length_min, release_status, release_date_usa, imdb_rating, cover_image_file`                                             | Plus `MOVIE_LINK_FIELDS_TO_FILL = [("credit","director")]`: the entry is also missing if it has no `director` credit row in `media_credit`. The spec additionally requires `imdb_id`; `apply_extract_imdb_id` derives it from `imdb_link` first, so a link-only movie is queued. |
 | TV Show     | On `TV` or with no airing type: `airing_status, release_date, imdb_rating, imdb_series_rating, ep_total, runtime_min, cover_image_file` (`TV_SHOW_FIELDS_TO_FILL`); on `Special`: `release_date, imdb_rating, cover_image_file` (`SPECIAL_FIELDS_TO_FILL`) | The spec additionally requires `imdb_id`, derived from the link first. A Special is routed by TMDB's Find to the movie, TV or episode path (below), so it is checked only on the three columns every path fills. |
@@ -1145,11 +1157,16 @@ by hand.
   `{"mal_link": "does_not_exist"}`. A media entry with no marks holds `NULL`.
 - **Only a field of the type's table can be marked.** A key outside it is
   refused (422).
-- **A value clears the mark.** A mark is removed once its field holds a value:
-  on an edit-form save (the PUT and the PATCH of the type's router), and when
-  Fill, the bulk Replace or the single Replace writes the field
-  (`clear_filled_marks`). Setting the marks drops any field that already holds
-  a value. So a field never carries a value and a mark at once.
+- **A value clears the mark.** A mark is removed once its field holds a value
+  typed on an edit-form save (the PUT and the PATCH of the type's router).
+  Setting the marks drops any field that already holds a value. So a field
+  never carries a value and a mark at once.
+- **Fill, Replace and Autofill never write a marked field** and never count it
+  as empty ([section 5](#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)):
+  whatever a fetch wrote there - a column, a credit, a tag, a source row - is
+  put back when the fetch ends (`marked_fields_kept`), so a "No day" date is
+  not completed either. `clear_filled_marks` still runs after each fetch and
+  so finds nothing to clear.
 - **A date short of a day can be marked.** The mark then says no fuller date
   exists: the year or month is kept, shown and editable, the mark button reads
   "No day", and the field counts as filled. The mark is cleared once the date
@@ -1952,21 +1969,54 @@ is matched to a row in this order (`find_studio_for_mal`,
 
 A name that matches several rows is ambiguous: the Add page's prefill then
 offers MAL's name and the save reports the ambiguity as it does for a typed
-name; the MAL autofill skips that one credit with a warning and writes the
-rest.
+name.
 
 The four MAL autofills (anime and anime movie `studio`; manga and book
 `author` and `illustrator`, from MAL's Story / Art roles) credit MAL's list
-**only into a role the entry has no credits for** (`fill_mal_credits`). A
-match is reused; no match creates the row — a studio under its MAL name in
-`name_en`, a person under the western-order name in the column
-`name_slot_for` picks (a CJK book author in `name_cn`, unless the book is a
-`輕小說`, which puts it in `name_jp`; see
-[credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy))
-— carrying MAL's `mal_id` and `mal_link`. A reused or
-created person is given the role on the media type, as `resolve_person` does.
-A role that already has credits keeps them exactly; a credited row whose name
-matches a MAL studio or author is only given MAL's id.
+**only into a role the entry has no credits for** (`fill_mal_credits`), and
+**never create a studio or a person** (`match_mal_item`):
+
+- **Found by MAL id** — credited; MAL's spelling (a person's in western order)
+  is added to its `name_alt` when it is none of its names.
+- **Found by one name match** — credited, and given MAL's `mal_id` and
+  `mal_link` (the linking rule below).
+- **Nothing found, or several rows by name** (or two rows holding the MAL
+  id) — nothing is created and that one credit is not written; the rest of
+  the list still is. The name is held for **MAL names not matched**
+  (`mal_unmatched_name`, `app/services/domain/mal_unmatched.py`), with the
+  candidates when several matched. A held name keeps its media entry picked by
+  Fill while the role stays empty.
+
+A credited person is given the role on the media type, as `resolve_person`
+does. A role that already has credits keeps them exactly; a credited row whose
+name matches a MAL studio or author is only given MAL's id. Either way, a fetch
+that finds a held studio or person drops its held row.
+
+### MAL names not matched
+
+The held names are reviewed from the Control Center
+(`GET /api/data-control/check/mal-names-not-matched`), grouped **None found**
+and **Several found**, each with MAL's name, id and link, the media entry and
+the role; a gated type's rows are left out for a mode that cannot see it. Each
+is settled one of two ways:
+
+- **Link to existing** — the chosen studio or person gets MAL's `mal_id` and
+  `mal_link`, MAL's spelling in its `name_alt` when it is none of its names,
+  and (a person) the role on the media type. Refused (409) when it carries a
+  different MAL id, or another row holds this one.
+- **Create** — a new studio under MAL's name in `name_en`, or a person under
+  the western-order name in the column `name_slot_for` picks (a CJK book
+  author in `name_cn`, unless the book is a `輕小說`, which puts it in
+  `name_jp`; see
+  [credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy)),
+  carrying MAL's `mal_id` and `mal_link`. Refused (409) when a row already
+  holds the MAL id.
+
+Either way the studio or person is added to the media entry's role unless it
+is already credited there, beside whatever the role holds - credits already
+there are never removed - and the held row goes. Nothing in the review is logged. The table is
+local to the machine: not a sheet tab, so Backup and Pull never carry it, and
+the next Fill holds again whatever is still unmatched.
 
 Linking is fill-only: a row's `mal_id` is set only when it has none and no
 other row already holds that id, and its `mal_link` only when it is blank. A

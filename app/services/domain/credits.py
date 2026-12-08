@@ -212,8 +212,8 @@ def resolve_studio(db: Session, name: str) -> models.Studio:
 # then the name, through _find_by_name like every other credit. A person is
 # also tried in western order, because MAL writes "Oda, Eiichiro" and this
 # collection writes "Eiichiro Oda". The find_* half never writes and serves
-# the Add page's prefill; the resolve_* half is find-or-create for the MAL
-# autofills.
+# the Add page's prefill; match_mal_item serves the MAL autofills, and never
+# creates a row - what it cannot match is held for review (mal_unmatched).
 # ---------------------------------------------------------------------------
 
 
@@ -285,60 +285,74 @@ def _link_mal(db: Session, row, mal_id: Optional[int], mal_link: Optional[str]) 
     db.flush()
 
 
-def resolve_studio_for_mal(
-    db: Session, mal_id: Optional[int], name: str, mal_link: Optional[str]
-) -> Optional[models.Studio]:
-    """
-    Find or create the studio a MAL producer names. A new one carries MAL's
-    name in name_en, its id and its link; a name-matched one is linked.
-    None, with a warning, when the name is ambiguous - nothing is created.
-    """
-    try:
-        studio = find_studio_for_mal(db, mal_id, name)
-    except AmbiguousNameError as e:
-        logger.warning("MAL studio skipped: %s", e)
-        return None
-    if studio is None:
-        studio = models.Studio(name_en=name.strip(), mal_id=mal_id, mal_link=mal_link)
-        db.add(studio)
-        db.flush()
-    else:
-        _link_mal(db, studio, mal_id, mal_link)
-    return studio
+@dataclass
+class MalMatch:
+    """What a MAL studio or author item found: the one row (`row`), or
+    nothing - `kind` "none" when no row answers to it, "several" when
+    several do by name (or two rows hold its MAL id), with `candidates`."""
+
+    row: Optional[object] = None
+    kind: Optional[str] = None
+    candidates: list = dataclass_field(default_factory=list)
 
 
-def resolve_person_for_mal(
-    db: Session,
-    mal_id: Optional[int],
-    name: str,
-    mal_link: Optional[str],
-    *,
-    role: str,
-    scope: Optional[str],
-    book_type: Optional[str] = None,
-) -> Optional[models.Person]:
+def mal_item_spelling(item: dict) -> str:
+    """MAL's spelling of a studio or author item, as MAL writes it."""
+    return (item.get("name_mal") or item.get("name") or "").strip()
+
+
+def _add_alt_spelling(row, spelling: str) -> None:
+    """Add `spelling` to the row's Alt name when it is none of its names."""
+    key = normalize_name(spelling or "")
+    if not key or any(normalize_name(n) == key for n in names_of(row, row._name_fields)):
+        return
+    row.name_alt = ", ".join(split_names(row.name_alt) + [spelling.strip()])
+
+
+def match_mal_item(db: Session, target: str, item: dict) -> MalMatch:
     """
-    Find or create the person a MAL people record names (`name` as MAL
-    writes it), and make sure they hold the role on this scope - as
-    resolve_person does. A new one is created under the western-order name,
-    in the column name_slot_for picks (`book_type` for a book author), with
-    MAL's id and link; a name-matched one is linked. None, with a warning,
-    when a name is ambiguous.
+    The studio or person (`target`) a MAL studio or author item names (R11):
+    by MAL id first, then by name - every name and each Alt piece, a
+    person's in both orders. Found by MAL id, MAL's spelling is added to its
+    Alt name when it is none of its names; found by name, it is given MAL's
+    id and link (_link_mal). Nothing is ever created here.
     """
+    model = models.Studio if target == "studio" else models.Person
     try:
-        person = find_person_for_mal(db, mal_id, name)
+        row = _by_mal_id(db, model, item.get("mal_id"))
     except AmbiguousNameError as e:
-        logger.warning("MAL person skipped: %s", e)
-        return None
-    if person is None:
-        person = _new_person(
-            db, _mal_person_names(name)[0], role=role, scope=scope,
-            book_type=book_type, mal_id=mal_id, mal_link=mal_link,
+        return MalMatch(kind="several", candidates=e.matches)
+    if row is not None:
+        spellings = (
+            [item.get("name")] if target == "studio" else _mal_person_names(mal_item_spelling(item))
         )
-    else:
-        _link_mal(db, person, mal_id, mal_link)
-    _ensure_person_role(db, person, role, scope)
-    return person
+        if not any(
+            normalize_name(n or "") == normalize_name(s or "")
+            for s in spellings
+            for n in names_of(row, row._name_fields)
+        ):
+            _add_alt_spelling(row, spellings[0])
+        return MalMatch(row=row)
+
+    names = [item.get("name")] if target == "studio" else _mal_person_names(mal_item_spelling(item))
+    found: dict = {}
+    for name in names:
+        if not (name or "").strip():
+            continue
+        try:
+            row = _find_by_name(db, model, name)
+        except AmbiguousNameError as e:
+            found.update({m.system_id: m for m in e.matches})
+            continue
+        if row is not None:
+            found[row.system_id] = row
+    if not found:
+        return MalMatch(kind="none")
+    if len(found) > 1:
+        return MalMatch(kind="several", candidates=list(found.values()))
+    row = next(iter(found.values()))
+    _link_mal(db, row, item.get("mal_id"), item.get("url"))
+    return MalMatch(row=row)
 
 
 def resolve_publisher(
@@ -706,47 +720,53 @@ def fill_mal_credits(
 ) -> None:
     """
     Credit MAL's studios or authors (tenrai_utils.map_tenrai_credits items)
-    on an entry, for one role.
+    on a media entry, for one role (R11).
 
-    Only a role with no credits is written: each item is found by MAL id,
-    then by name, or created carrying MAL's id and link; an ambiguous name is
-    skipped with a warning and the rest still land. A role that already has
-    credits keeps them exactly - but a credited row MAL names by name, and
-    which has no MAL id, is given MAL's.
+    Only a role with no credits is written: each item is matched by MAL id,
+    then by name (match_mal_item), and the ones found are credited. An item
+    that matches nothing, or several rows by name, creates nothing and is
+    not credited: it is held for MAL names not matched (mal_unmatched). A
+    role that already has credits keeps them exactly - but a credited row
+    MAL names by name, and which has no MAL id, is given MAL's.
+
+    Either way, an item found now releases what an earlier fetch held for
+    this media entry and role.
     """
+    from app.services.domain import mal_unmatched
+
     if not items:
         return
     target = CREDIT_ROLES[role].target
     existing = _credited_entities(db, media_id, role)
 
-    if not existing:
-        book_type = book_type_of(db, media_type, media_id)
-        resolved = {}
+    if existing:
         for item in items:
-            if target == "studio":
-                row = resolve_studio_for_mal(db, item.get("mal_id"), item["name"], item.get("url"))
-            else:
-                row = resolve_person_for_mal(
-                    db, item.get("mal_id"), item.get("name_mal") or item["name"],
-                    item.get("url"), role=role, scope=media_type, book_type=book_type,
-                )
-            if row is not None:
-                resolved.setdefault(row.system_id, row)
-        if resolved:
-            replace_credit_targets(db, media_id, role, list(resolved.values()))
+            keys = {normalize_name(n) for n in _mal_item_names(item)}
+            if target == "person":
+                keys |= {normalize_name(n) for n in _mal_person_names(item.get("name_mal") or "")}
+            matches = [
+                row
+                for row in existing
+                if any(normalize_name(n) in keys for n in names_of(row, row._name_fields))
+            ]
+            if len(matches) == 1:
+                _link_mal(db, matches[0], item.get("mal_id"), item.get("url"))
+            if match_mal_item(db, target, item).row is not None:
+                mal_unmatched.release(db, media_id, role, item)
         return
 
+    resolved = {}
     for item in items:
-        keys = {normalize_name(n) for n in _mal_item_names(item)}
+        match = match_mal_item(db, target, item)
+        if match.row is None:
+            mal_unmatched.hold(db, media_id, role, item, match)
+            continue
+        mal_unmatched.release(db, media_id, role, item)
         if target == "person":
-            keys |= {normalize_name(n) for n in _mal_person_names(item.get("name_mal") or "")}
-        matches = [
-            row
-            for row in existing
-            if any(normalize_name(n) in keys for n in names_of(row, row._name_fields))
-        ]
-        if len(matches) == 1:
-            _link_mal(db, matches[0], item.get("mal_id"), item.get("url"))
+            _ensure_person_role(db, match.row, role, media_type)
+        resolved.setdefault(match.row.system_id, match.row)
+    if resolved:
+        replace_credit_targets(db, media_id, role, list(resolved.values()))
 
 
 @dataclass

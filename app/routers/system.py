@@ -8,12 +8,13 @@ Strictly protected by Admin Role-Based Access Control.
 import logging
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
+from app.services.domain.recent_changes import recent_changes
 from app.services.rbac.resolver import require_manage_pipelines
 
 logger = logging.getLogger(__name__)
@@ -79,18 +80,23 @@ def set_current_season(
     summary="Get Data Control Logs",
 )
 def get_system_logs(
+    response: Response,
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
     """
-    The most recent runs, newest first.
+    One page of runs, newest first: `limit` of them from `offset`. The
+    `X-Total-Count` header counts every run, for the Control Center's pager.
 
     An operation a batch run ran (Fill Anime under Fill All) is not listed:
     it is read with its run, from /logs/{log_id}. Each run carries how many
     operations it ran in `child_count`.
     """
     Log = models.DataControlLog
+    response.headers["X-Total-Count"] = str(
+        db.query(func.count(Log.id)).filter(Log.parent_id.is_(None)).scalar()
+    )
     runs = (
         db.query(Log)
         .filter(Log.parent_id.is_(None))
@@ -165,6 +171,23 @@ def delete_system_log(log_id: int, db: Session = Depends(get_db)):
     db.delete(log)
     db.commit()
     return {"deleted": log_id}
+
+
+@router.get(
+    "/history",
+    response_model=List[schemas.RecentChangeResponse],
+    summary="Get Recent Adds and Edits",
+)
+def get_recent_changes(
+    limit: int = Query(default=50, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    """
+    The newest adds and edits across every media type, group and entity,
+    newest first - one list, not filtered by the caller's mode
+    (services/domain/recent_changes.py).
+    """
+    return recent_changes(db, limit)
 
 
 @router.get(

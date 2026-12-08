@@ -19,7 +19,7 @@ import pytest
 from app import models
 from app.database import get_taipei_now
 from app.services import calculation
-from app.services.pipelines import backup, pull
+from app.services.pipelines import auto_calculate, backup, pull
 from app.services.pipelines.runner import PipelineSpec, run_all
 from app.utils.data_control_utils import log_data_control
 
@@ -63,11 +63,19 @@ def rows(db):
     return db.query(models.DataControlLog).order_by(models.DataControlLog.id).all()
 
 
+@pytest.fixture(autouse=True)
+def no_auto_calculate(monkeypatch):
+    """The Calculate All that Fill All / Replace All run before their Backup,
+    minus walking every table. It is a run of its own, not one of their
+    operations; test_auto_calculate.py tests it."""
+    monkeypatch.setattr(auto_calculate, "run_auto_calculate", lambda db: {})
+
+
 @pytest.fixture
 def no_sheet_backup(monkeypatch):
     """The Backup at the end of a run, minus Google: it still logs its row."""
 
-    def fake_backup(db, action_type="Manual", log_ids=None):
+    def fake_backup(db, action_type="Manual", log_ids=None, part_of_run=False):
         log_id = log_data_control(db, "Backup", "Backup", action_type, "Success")
         if log_ids is not None:
             log_ids.append(log_id)
@@ -316,6 +324,28 @@ def test_the_log_list_leaves_out_the_operations_of_a_run(owner_client, db_sessio
     body = {r["id"]: r for r in owner_client.get("/api/system/logs").json()}
     assert body[run_id]["child_count"] == 2
     assert body[single]["child_count"] == 0
+
+
+def test_the_log_pages_from_the_server_and_counts_every_run(owner_client, db_session):
+    """Ten runs a page, newest first; X-Total-Count counts every run - not
+    the operations under them, and not only the page."""
+    total = db_session.query(models.DataControlLog).filter(
+        models.DataControlLog.parent_id.is_(None)
+    ).count()
+    ids = [
+        log_data_control(db_session, "Calculate", f"Run {i}", "Manual", "Success")
+        for i in range(12)
+    ]
+    _run_with_children(db_session)
+
+    first = owner_client.get("/api/system/logs?limit=10&offset=0")
+    second = owner_client.get("/api/system/logs?limit=10&offset=10")
+
+    assert first.headers["X-Total-Count"] == str(total + 13)
+    assert len(first.json()) == 10
+    assert first.json()[0]["action_specific"] == "Fill All"
+    assert [r["id"] for r in first.json()[1:]] == ids[::-1][:9]
+    assert [r["id"] for r in second.json()][:3] == ids[::-1][9:]
 
 
 def test_a_log_reads_back_with_its_operations(owner_client, db_session):

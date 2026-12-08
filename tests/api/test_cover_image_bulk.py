@@ -200,43 +200,18 @@ def _missing(db_session, monkeypatch, model, owner, **columns):
     return db_session.get(model, system_id)
 
 
-def _downloads(monkeypatch):
-    """The CDN: every url downloads, and the key names the url."""
-    from app.services.domain import covers
-
-    monkeypatch.setattr(
-        covers, "download_cover_image", lambda url, owner, sid: f"{owner}/{sid}.jpg?{url}"
-    )
-
-
-def test_download_missing_covers_refetches_comics(db_session, monkeypatch):
-    from app.services.domain import covers
-
-    comic = _missing(db_session, monkeypatch, models.Comic, "comic",
-                     comic_name_en="Amazing Spider-Man", comicvine_id=1234)
-    monkeypatch.setattr(
-        covers, "fetch_comicvine_volume",
-        lambda vid: {"image": {"original_url": "https://cv.test/c.jpg"}, "count_of_issues": 9},
-    )
-    _downloads(monkeypatch)
-
-    result = calculation.bulk_download_missing_covers(db_session, system_ids=[str(comic.system_id)])
-
-    assert comic.cover_image_file.startswith("comic/")
-    assert comic.issue_total is None
-    assert "Downloaded 1 of 1" in result["message"]
-
-
 def test_download_missing_covers_skips_comics_without_comicvine_id(
     db_session, monkeypatch
 ):
-    from app.services.domain import covers
+    import dataclasses
+
+    from app.services.pipelines.specs import PIPELINES
 
     comic = _missing(db_session, monkeypatch, models.Comic, "comic", comic_name_en="Homemade Zine")
-    monkeypatch.setattr(
-        covers, "fetch_comicvine_volume",
-        lambda vid: pytest.fail("should not fetch without a comicvine_id"),
-    )
+    monkeypatch.setitem(PIPELINES, "comic", dataclasses.replace(
+        PIPELINES["comic"],
+        fill=lambda db, e: pytest.fail("should not fetch without a comicvine_id"),
+    ))
 
     result = calculation.bulk_download_missing_covers(db_session, system_ids=[str(comic.system_id)])
     assert "Downloaded 0 of 1" in result["message"]
@@ -266,53 +241,6 @@ def test_check_cover_image_reports_a_game_whose_file_is_gone(db_session, monkeyp
     assert result["total_checked"] == 1
 
 
-def test_download_missing_covers_falls_back_to_steam_for_games(db_session, monkeypatch):
-    """IGDB first, then Steam's capsule while the cover is still empty - and a
-    game linked only to Steam is re-fetched rather than skipped."""
-    from app.services.domain import covers
-
-    igdb_game = _missing(db_session, monkeypatch, models.Game, "game",
-                         game_name_en="Hollow Knight", steam_appid=367520, igdb_id=1234)
-    steam_game = _missing(db_session, monkeypatch, models.Game, "game",
-                          game_name_en="Hollow Knight", steam_appid=367520)
-
-    calls = []
-
-    def fake_igdb(entry):
-        calls.append(("igdb", entry.system_id))
-
-    def fake_steam(entry):
-        calls.append(("steam", entry.system_id))
-        entry.cover_image_file = cover_key("game", str(entry.system_id))
-
-    def fake_header(entry):
-        calls.append(("header", entry.system_id))
-
-    monkeypatch.setitem(
-        covers.COVER_SOURCES,
-        "game",
-        (
-            (covers._has("igdb_id"), covers._game_cover("IGDB", fake_igdb)),
-            (covers._has("steam_appid"), covers._game_cover("Steam", fake_steam)),
-            (covers._has("steam_appid"), covers._game_cover("Steam", fake_header)),
-        ),
-    )
-
-    result = calculation.bulk_download_missing_covers(
-        db_session, system_ids=[str(igdb_game.system_id), str(steam_game.system_id)]
-    )
-    assert sorted(calls, key=str) == sorted(
-        [
-            ("igdb", igdb_game.system_id),
-            ("steam", igdb_game.system_id),
-            ("steam", steam_game.system_id),
-        ],
-        key=str,
-    )
-    assert calls.index(("igdb", igdb_game.system_id)) < calls.index(("steam", igdb_game.system_id))
-    assert "Downloaded 2 of 2" in result["message"]
-
-
 def test_download_missing_covers_skips_games_without_any_id(db_session, monkeypatch):
     """No igdb_id and no steam_appid: there is nothing to fetch from."""
     game = _missing(db_session, monkeypatch, models.Game, "game", game_name_en="Some Itch Game")
@@ -320,87 +248,6 @@ def test_download_missing_covers_skips_games_without_any_id(db_session, monkeypa
     result = calculation.bulk_download_missing_covers(db_session, system_ids=[str(game.system_id)])
     assert "Downloaded 0 of 1" in result["message"]
     assert "1 skipped" in result["message"]
-
-
-# A Tenrai record rich in everything a Fill would write.
-_RICH_MAL = {
-    "type": "Other",
-    "status": "Finished Airing",
-    "aired": {"prop": {"from": {"day": 1, "month": 1, "year": 2020}}},
-    "duration": "1 hr 40 min",
-    "score": 8.0,
-    "rank": 10,
-    "episodes": 3,
-    "published": {"prop": {"from": {"day": 1, "month": 1, "year": 2020}}},
-    "volumes": 5,
-    "chapters": 40,
-    "external": [{"name": "Twitter", "url": "https://twitter.com/x"}],
-    "studios": [
-        {"mal_id": 11, "name": "Madhouse", "url": "https://myanimelist.net/anime/producer/11"}
-    ],
-    "authors": [
-        {"mal_id": 22, "name": "Doe, Jane", "url": "https://myanimelist.net/people/22",
-         "role": "Story"}
-    ],
-    "images": {"jpg": {"image_url": "https://cdn.test/mal.jpg"}},
-}
-
-
-@pytest.mark.parametrize(
-    "model, owner, columns, untouched",
-    [
-        # Airing type Other is fetched too.
-        (models.Anime, "anime", {"anime_name_en": "A", "airing_type": "Other"},
-         ("airing_status", "mal_rating", "ep_total", "release_date_jp")),
-        (models.AnimeMovies, "anime-movie", {"anime_movie_name_en": "M"},
-         ("mal_rating", "length_min", "release_date_jp", "release_type")),
-        (models.Manga, "manga", {"manga_name_en": "G"},
-         ("serialization_status", "mal_rating", "vol_total")),
-        (models.Hentai, "hentai", {"hentai_name_en": "H"}, ("airing_status", "ep_total")),
-        (models.HComic, "h-comic", {"h_comic_name_en": "C"},
-         ("serialization_status", "release_date")),
-        (models.Book, "book", {"book_name_en": "B", "mal_link": "https://myanimelist.net/manga/1"},
-         ("serialization_status", "mal_rating")),
-    ],
-)
-def test_download_missing_covers_writes_the_cover_only(
-    db_session, monkeypatch, model, owner, columns, untouched
-):
-    from app.services.domain import covers
-
-    entry = _missing(db_session, monkeypatch, model, owner, mal_id=1, **columns)
-    monkeypatch.setattr(covers, "fetch_tenrai_anime_data", lambda mal_id: _RICH_MAL)
-    monkeypatch.setattr(covers, "fetch_tenrai_manga_novel_data", lambda mal_id: _RICH_MAL)
-    _downloads(monkeypatch)
-    before = {c: getattr(entry, c) for c in untouched}
-
-    result = calculation.bulk_download_missing_covers(
-        db_session, system_ids=[str(entry.system_id)]
-    )
-
-    assert "Downloaded 1 of 1" in result["message"]
-    assert entry.cover_image_file.endswith("https://cdn.test/mal.jpg")
-    assert {c: getattr(entry, c) for c in untouched} == before
-    db_session.flush()
-    assert db_session.query(models.MediaSource).filter_by(media_id=entry.system_id).count() == 0
-    assert db_session.query(models.MediaCredit).filter_by(media_id=entry.system_id).count() == 0
-
-
-def test_a_book_with_no_mal_cover_takes_the_open_library_cover(db_session, monkeypatch):
-    from app.services.domain import covers
-
-    book = _missing(db_session, monkeypatch, models.Book, "book", book_name_en="B",
-                    mal_id=1, openlibrary_id="OL1W")
-    monkeypatch.setattr(covers, "fetch_tenrai_manga_novel_data", lambda mal_id: {"images": {}})
-    monkeypatch.setattr(covers, "fetch_openlibrary_work", lambda work_id, **kw: {"work": {}})
-    monkeypatch.setattr(
-        covers, "map_openlibrary_to_book_data",
-        lambda raw: {"cover_image_url": "https://ol.test/123.jpg"},
-    )
-    _downloads(monkeypatch)
-
-    calculation.bulk_download_missing_covers(db_session, system_ids=[str(book.system_id)])
-    assert book.cover_image_file.endswith("https://ol.test/123.jpg")
 
 
 def test_a_cover_referenced_only_by_the_media_row_is_not_orphaned(
@@ -442,31 +289,3 @@ def test_the_cover_is_stored_on_the_media_row(db_session):
         .cover_image_file
         == "anime/x.jpg"
     )
-
-
-@pytest.mark.parametrize(
-    "model, owner, columns",
-    [
-        (models.Cartoon, "cartoon", {"cartoon_name_en": "Holiday Special", "airing_type": "Special"}),
-        (models.TVShows, "tv-show", {"tv_name_en": "Holiday Special", "airing_type": "Special"}),
-    ],
-)
-def test_a_special_takes_its_show_poster_from_tmdb_alone(db_session, monkeypatch, model, owner, columns):
-    """A Special TMDB calls an episode is covered with its show's poster, and
-    the cover download asks OMDb nothing: it holds no image, and its daily
-    quota is spent only on ratings."""
-    from app.services.domain import covers
-
-    entry = _missing(db_session, monkeypatch, model, owner, imdb_id="tt0000900", **columns)
-    monkeypatch.setattr(
-        covers, "fetch_tmdb_data",
-        lambda imdb_id: {
-            "_media_type": "episode", "air_date": "2019-12-24", "still_path": "/still.jpg",
-            "_show": {"poster_path": "/show.jpg"},
-        },
-    )
-    assert not hasattr(covers, "fetch_omdb_data")
-    _downloads(monkeypatch)
-
-    calculation.bulk_download_missing_covers(db_session, system_ids=[str(entry.system_id)])
-    assert entry.cover_image_file.endswith("https://image.tmdb.org/t/p/w500/show.jpg")

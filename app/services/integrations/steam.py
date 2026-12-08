@@ -58,6 +58,12 @@ LIBRARY_CAPSULE_URLS = (
 OWNED_CACHE_TTL = 300
 
 
+class LimitUsedUp(Exception):
+    """The storefront window is used up: no request was made. Never waited
+    out - a Fill or Replace stops at its `budget`, an Autofill skips Steam
+    with a warning."""
+
+
 class SteamStoreRateLimiter:
     """
     Sliding-window throttle for the Steam storefront.
@@ -86,20 +92,16 @@ class SteamStoreRateLimiter:
         return sleep_time
 
     def wait_if_needed(self):
-        while True:
-            now = time.time()
-            self.request_timestamps = [
-                t for t in self.request_timestamps if now - t < self.max_window
-            ]
-
-            sleep_time = self._sleep_time(now)
-            if sleep_time <= 0:
-                break
-
-            logger.info("Steam Rate Limiter: pausing for %.2f seconds.", sleep_time)
-            time.sleep(sleep_time)
-
-        self.request_timestamps.append(time.time())
+        """Count one request, or raise LimitUsedUp when the window is spent:
+        a used-up window is never slept on (D4)."""
+        now = time.time()
+        self.request_timestamps = [
+            t for t in self.request_timestamps if now - t < self.max_window
+        ]
+        if self._sleep_time(now) > 0:
+            logger.warning("Steam Rate Limiter: storefront window used up; request refused.")
+            raise LimitUsedUp("Steam")
+        self.request_timestamps.append(now)
 
     def has_capacity(self, requests: int = 1) -> bool:
         """

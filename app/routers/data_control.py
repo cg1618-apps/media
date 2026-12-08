@@ -11,6 +11,7 @@ actions and stay hand-written below.
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 from typing import Callable, Optional
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app.database import SessionLocal
 from app.dependencies import get_db
@@ -56,6 +58,13 @@ from app.services.domain.game_price_checks import (
     find_free_games_with_list_price,
     zero_free_games_list_price,
 )
+from app.services.domain.mal_unmatched import (
+    UnmatchedNameConflict,
+    UnmatchedNameNotFound,
+    create_from,
+    find_mal_names_not_matched,
+    link_to_existing,
+)
 from app.services.domain.music_review import find_flagged_music
 from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.order_checks import find_order_steps_beyond_total
@@ -82,8 +91,14 @@ from app.services.pipelines.areas import AREAS, UnknownArea, area_tabs, is_gated
 from app.services.pipelines.backup import start_backup
 from app.services.pipelines.clean import CleanAborted, apply_clean, scan_orphans
 from app.services.pipelines.pull import start_pull
+from app.services.pipelines.runner import StreamLock, hold_lock, then_calculate
 from app.services.pipelines.specs import PIPELINES
-from app.services.pipelines.worker import AlreadyRunning, Emit
+from app.services.pipelines.worker import (
+    AlreadyRunning,
+    Emit,
+    claim_pipeline,
+    refuse_while_sheet_busy,
+)
 from app.services.rbac.gated_types import unseeable_gated_types, visible_gated_types
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ
 from app.services.rbac.resolver import Viewer, require_manage_pipelines
@@ -114,6 +129,10 @@ class ZeroFreeGamesListPriceBody(BaseModel):
     system_ids: list[UUID]
 
 
+class LinkMalNameBody(BaseModel):
+    target_id: UUID
+
+
 router = APIRouter(
     prefix="/api/data-control",
     tags=["Data Control Pipelines"],
@@ -139,8 +158,51 @@ router = APIRouter(
 )
 
 
-def _stream(generator) -> StreamingResponse:
-    return StreamingResponse(generator, media_type="text/event-stream")
+def _stream(generator, background=None) -> StreamingResponse:
+    return StreamingResponse(generator, media_type="text/event-stream", background=background)
+
+
+def _claim_pipeline():
+    """The pipeline lock (worker.claim_pipeline), or the 409 its refusal is."""
+    try:
+        return claim_pipeline()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@contextmanager
+def pipeline_run():
+    """
+    Hold the pipeline lock for a request that runs to its end inside it -
+    Calculate All, and Calculate & Review: 409 "already running" while a
+    Fill, Replace, Calculate, Pull or Backup runs.
+    """
+    held = _claim_pipeline()
+    try:
+        yield
+    finally:
+        held.release()
+
+
+def _locked_stream(start, then=None) -> StreamingResponse:
+    """
+    Claim the pipeline lock - a refusal is a 409 before the stream begins -
+    then stream `start()`'s events under it. `then(events, lock)` wraps the
+    events when the run hands its lock on (then_calculate); by default the
+    lock is released when the stream ends.
+    """
+    lock = StreamLock(_claim_pipeline())
+    try:
+        events = start()
+    except BaseException:
+        lock.release()
+        raise
+    wrapped = then(events, lock) if then else hold_lock(events, lock)
+    return _stream(wrapped, background=BackgroundTask(lock.release))
+
+
+def _then_calculate(events, lock):
+    return then_calculate(events, lock, SessionLocal)
 
 
 def _json(result: dict) -> JSONResponse:
@@ -165,14 +227,14 @@ def _attr(module, prefix: str, key: str):
 # a parameterised sibling declared below.
 
 
-@router.post("/fill/all", summary="Fill every type, then Backup (SSE)")
+@router.post("/fill/all", summary="Fill every type, then Calculate All and Backup (SSE)")
 async def trigger_fill_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(fill.execute_fill_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: fill.execute_fill_all(db, request, action_type="Manual"))
 
 
-@router.post("/replace/all", summary="Replace every type, then Backup (SSE)")
+@router.post("/replace/all", summary="Replace every type, then Calculate All and Backup (SSE)")
 async def trigger_replace_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(replace.execute_replace_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: replace.execute_replace_all(db, request, action_type="Manual"))
 
 
 def _register_fill_route(spec) -> None:
@@ -181,7 +243,10 @@ def _register_fill_route(spec) -> None:
 
     @router.post(f"/fill/{key}", summary=f"Fill {label} (SSE)", name=f"fill_{key}")
     async def trigger_fill(request: Request, db: Session = Depends(get_db)):
-        return _stream(run_fill(db, request, action_type="Manual", log_action=True))
+        return _locked_stream(
+            lambda: run_fill(db, request, action_type="Manual", log_action=True),
+            then=_then_calculate,
+        )
 
 
 def _register_replace_routes(spec) -> None:
@@ -193,7 +258,10 @@ def _register_replace_routes(spec) -> None:
 
         @router.post(f"/replace/{key}", summary=f"Replace {label} (SSE)", name=f"replace_{key}")
         async def trigger_replace(request: Request, db: Session = Depends(get_db)):
-            return _stream(run_bulk(db, request, action_type="Manual", log_action=True))
+            return _locked_stream(
+                lambda: run_bulk(db, request, action_type="Manual", log_action=True),
+                then=_then_calculate,
+            )
 
     @router.post(
         f"/replace/{key}/{{entry_id}}",
@@ -270,7 +338,8 @@ async def trigger_backup_all():
     """
     Starts the Backup on a worker of its own and relays its progress as SSE.
 
-    409 while another Backup or a Pull runs. Once started, the Backup finishes
+    409 while another Backup, a Pull, or a Fill, Replace or Calculate runs.
+    Once started, the Backup finishes
     and logs its row whether or not anyone is still listening - see
     start_backup.
     """
@@ -296,7 +365,8 @@ def _pull(viewer: Viewer, area: Optional[str] = None) -> StreamingResponse:
 async def trigger_pull_all(viewer: Viewer = Depends(require_manage_pipelines)):
     """
     Starts Pull All on a worker of its own and relays its progress as SSE; the
-    last event is Pull All's result. 409 while another Pull or a Backup runs.
+    last event is Pull All's result. 409 while another Pull, a Backup, or a
+    Fill, Replace or Calculate runs.
     """
     return _pull(viewer)
 
@@ -390,7 +460,13 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
     The re-scan is why this takes an explicit list of ids rather than a
     dry_run flag: the destructive call names exactly what it intends to remove,
     and the server independently re-derives whether each one still qualifies.
+
+    409, deleting nothing, while a Pull or a Backup runs.
     """
+    try:
+        refuse_while_sheet_busy()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         return JSONResponse(
             content=apply_clean(db, [item.model_dump() for item in body.items])
@@ -410,7 +486,8 @@ def trigger_calculate_all(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     # Every step runs over the whole database, whoever pressed the button.
-    return JSONResponse(content=run_calculate_all(db))
+    with pipeline_run():
+        return JSONResponse(content=run_calculate_all(db))
 
 
 def _logged_cover_action(
@@ -484,7 +561,13 @@ def trigger_download_missing_covers(
         "Download Missing Covers",
         lambda: bulk_download_missing_covers(db, system_ids=body.system_ids),
         lambda r: {
-            "status": outcome_status(r["downloaded"], len(r["failed"])),
+            # Media entries a used-up rate limit left unfetched make the run
+            # Partial, as they make a Fill Partial.
+            "status": (
+                "Partial"
+                if r["skipped_rate_limit"] and not r["failed"]
+                else outcome_status(r["downloaded"], len(r["failed"]))
+            ),
             "rows_updated": r["downloaded"],
             "rows_failed": len(r["failed"]),
             "details_json": json.dumps(
@@ -492,6 +575,7 @@ def trigger_download_missing_covers(
                     "total": r["total"],
                     "skipped_uploads": r["skipped_uploads"],
                     "skipped_no_source": r["skipped_no_source"],
+                    "skipped_rate_limit": r["skipped_rate_limit"],
                     "failed": [f["name"] for f in r["failed"]],
                 },
                 ensure_ascii=False,
@@ -841,3 +925,51 @@ def review_alone_group(
             status_code=409,
             detail=f"This {kind} no longer holds exactly one {member}.",
         )
+
+
+# MAL names not matched (services/domain/mal_unmatched.py): the studios,
+# authors and illustrators a MAL fetch held instead of creating. The list is
+# read-only; Link and Create settle one row each. None of the three logs; a
+# gated type's rows are left out (and 404) for a session that cannot see it.
+
+
+@router.get("/check/mal-names-not-matched")
+def check_mal_names_not_matched(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_mal_names_not_matched(db, viewer))
+
+
+def _settle_mal_name(db: Session, settle: Callable[[], dict]) -> JSONResponse:
+    try:
+        result = settle()
+    except UnmatchedNameNotFound as e:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(e))
+    except UnmatchedNameConflict as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return JSONResponse(content=result)
+
+
+@router.post("/mal-names-not-matched/{row_id}/link")
+def link_mal_name(
+    row_id: UUID,
+    body: LinkMalNameBody,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(
+        db, lambda: link_to_existing(db, row_id, body.target_id, viewer)
+    )
+
+
+@router.post("/mal-names-not-matched/{row_id}/create")
+def create_from_mal_name(
+    row_id: UUID,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(db, lambda: create_from(db, row_id, viewer))

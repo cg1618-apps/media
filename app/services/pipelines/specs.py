@@ -98,6 +98,7 @@ from app.services.domain import (
     derive_ep_previous_all_anime,
     game_post_processing,
     has_igdb_source,
+    has_missing_credits,
     has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
@@ -140,7 +141,9 @@ from app.services.integrations.anilist import (
     prime_anilist_cache,
     reset_anilist_cache,
 )
+from app.services.integrations.api_usage import is_spent
 from app.services.integrations.comicvine import comicvine_rate_limiter
+from app.services.integrations.omdb import OMDB_DAILY_LIMIT, OMDB_SOURCE
 from app.services.integrations.steam import (
     reset_owned_games_cache,
     steam_store_rate_limiter,
@@ -152,6 +155,13 @@ MAL_PAUSE = 1
 COMICVINE_PAUSE = 1
 IGDB_PAUSE = 0.25
 STEAM_PAUSE = 0.5
+
+
+def _omdb_open() -> bool:
+    """The IMDb-keyed types' `budget`: False once today's OMDb quota is
+    spent, so a Fill or bulk Replace stops there and names the media entries
+    it skipped, rather than fetching on without ratings. Never waited out."""
+    return not is_spent(OMDB_SOURCE, OMDB_DAILY_LIMIT)
 
 
 def _linked(model, *columns):
@@ -300,6 +310,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime(e)
+            or has_missing_credits(db, "anime", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "anime", "mal")
         ),
@@ -326,6 +337,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_anime,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_anime_movie(e)
+            or has_missing_credits(db, "anime-movie", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "anime-movie", "mal")
         ),
@@ -345,8 +357,9 @@ PIPELINES: dict[str, PipelineSpec] = {
     # has read it from the link first) and an empty field, and asks TMDB and
     # OMDb only for what is empty; its ratings are fill-only. The bulk
     # Replace takes the stalest ratings first (_imdb_linked) and asks both
-    # sources every time, OMDb within its daily quota. No fill_sleep: TMDB is
-    # throttled by tmdb_rate_limiter, OMDb by the database counter.
+    # sources every time. No fill_sleep: TMDB is throttled by
+    # tmdb_rate_limiter, OMDb by the database counter. Once OMDb's day is
+    # spent the run stops (_omdb_open), the rest named as skipped.
     "movie": PipelineSpec(
         key="movie", label="Movie", model=Movies,
         extract_id=apply_extract_imdb_id,
@@ -359,6 +372,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         post_process=movie_post_processing,
         fill_after=(("Sync: Movie...", run_sync_movie),),
+        budget=_omdb_open,
         replace_select=_imdb_linked(Movies),
         replace=lambda db, e, bulk: apply_single_replace_movie(db, e, bulk=bulk),
         replace_after=(("Sync: Movie...", run_sync_movie),),
@@ -376,6 +390,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         post_process=tv_show_post_processing,
         fill_after=(("Sync: TV Show...", run_sync_tv_show),),
+        budget=_omdb_open,
         replace_select=_imdb_linked(TVShows),
         replace=lambda db, e, bulk: apply_single_replace_tv_show(db, e, bulk=bulk),
         replace_after=(("Sync: TV Show...", run_sync_tv_show),),
@@ -395,6 +410,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         post_process=cartoon_post_processing,
         fill_after=(("Sync: Cartoon...", run_sync_cartoon),),
+        budget=_omdb_open,
         replace_select=_imdb_linked(Cartoon),
         replace=lambda db, e, bulk: apply_single_replace_cartoon(db, e, bulk=bulk),
         replace_after=(("Sync: Cartoon...", run_sync_cartoon),),
@@ -405,6 +421,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_mal_id_manga_book,
         fill_eligible=lambda db, e: e.mal_id is not None and (
             has_missing_values_manga(e)
+            or has_missing_credits(db, "manga", e)
             or has_missing_values_anilist(db, e)
             or needs_source_values(db, e.system_id, "manga", "mal")
         ),
@@ -438,6 +455,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                 e.mal_link
                 and (
                     has_missing_values_book(e)
+                    or has_missing_credits(db, "book", e)
                     or (e.mal_id is not None and has_missing_values_anilist(db, e))
                     or (
                         e.mal_id is not None
@@ -508,6 +526,7 @@ PIPELINES: dict[str, PipelineSpec] = {
                 e.igdb_id is not None
                 and (
                     has_missing_values_game(e)
+                    or has_missing_credits(db, "game", e)
                     or needs_source_values(db, e.system_id, "game", "igdb")
                 )
             )
@@ -595,7 +614,10 @@ PIPELINES: dict[str, PipelineSpec] = {
         key="h-game", label="H-Game", model=HGame,
         extract_id=apply_extract_game_ids,
         fill_eligible=lambda db, e: (
-            (e.igdb_id is not None and has_missing_values_game(e))
+            (
+                e.igdb_id is not None
+                and (has_missing_values_game(e) or has_missing_credits(db, "h-game", e))
+            )
             or needs_igdb_id_lookup(e)
             or has_missing_values_game_steam(e)
             or has_missing_values_h_game_dlsite(db, e)

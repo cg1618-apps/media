@@ -7,6 +7,7 @@
 // its own name, so a new detail shows up before anyone names it here.
 const SECTIONS = [
   ["failed", "Failed entries"],
+  ["skipped_rate_limit", "Skipped: rate limit used up"],
   ["unread", "Tabs not read"],
   ["unresolved_refs", "Unresolved references"],
   ["empty_links", "Links left empty"],

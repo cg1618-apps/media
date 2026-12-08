@@ -229,3 +229,40 @@ def test_the_skipped_row_names_the_permission_a_human_would_need(db, sheets):
     message = result.get("message", "")
     assert "admin.authz" in message
     assert "Users" in message
+
+
+def _newest_log(db):
+    # Rows a worker elsewhere in the run committed outside its test's
+    # transaction may already be there.
+    from sqlalchemy import func
+
+    return db.query(func.max(models.DataControlLog.id)).scalar() or 0
+
+
+def _logs_after(db, before):
+    return db.query(models.DataControlLog).filter(models.DataControlLog.id > before).all()
+
+
+def test_a_skipped_authz_tab_logs_a_skipped_row(db, sheets):
+    """The tab's own row says Skipped, with why, so the run's Details name
+    it beside the tabs that restored."""
+    sheets({"Users": [USERS_HEADERS, ["", "smuggled", "false", "", "admin"]]})
+
+    before = _newest_log(db)
+    pull.execute_pull_specific(db, "Users", log_action=True, may_restore_authz=False)
+
+    (row,) = _logs_after(db, before)
+    assert (row.action_specific, row.status) == ("Pull Users", "Skipped")
+    assert "needs admin.authz" in row.error_message
+
+
+def test_a_restored_authz_tab_logs_no_skipped_row(db, sheets):
+    """The mirror: with admin.authz the same tab restores, and its row says
+    how the restore went rather than Skipped."""
+    sheets({"Users": [USERS_HEADERS, ["", "invited", "false", "", "user"]]})
+
+    before = _newest_log(db)
+    pull.execute_pull_specific(db, "Users", log_action=True, may_restore_authz=True)
+
+    (row,) = _logs_after(db, before)
+    assert row.action_specific == "Pull Users" and row.status != "Skipped"
