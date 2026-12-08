@@ -588,14 +588,21 @@ export const endpoints = {
     pullAll: () => "/api/data-control/pull",
     backup: () => "/api/data-control/backup",
     calculateAll: () => "/api/data-control/calculate/all",
-    syncCast: () => "/api/data-control/calculate/sync-cast",
-    syncDisplayNames: () => "/api/data-control/calculate/sync-display-names",
     cleanScan: () => "/api/data-control/clean/scan",
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
-    checkRemarks: () => "/api/data-control/check/remarks",
-    checkShortOfTier: (tier) =>
-      `/api/data-control/check/short-of-tier?tier=${encodeURIComponent(tier)}`,
+    // Every media entry by its data completeness tier; `mediaType` and `tier`
+    // left out ask for every type and every tier's section.
+    checkCompleteness: ({ mediaType, tier, page } = {}) => {
+      const params = new URLSearchParams();
+      if (mediaType) params.set("media_type", mediaType);
+      if (tier) params.set("tier", tier);
+      if (page) params.set("page", String(page));
+      const query = params.toString();
+      return `/api/data-control/check/completeness${query ? `?${query}` : ""}`;
+    },
+    checkCompletenessEntry: (mediaType, entryId) =>
+      `/api/data-control/check/completeness/${mediaType}/${entryId}`,
     checkWithoutFranchise: () => "/api/data-control/check/without-franchise",
     checkFranchisesWithoutType: () =>
       "/api/data-control/check/franchises-without-type",
@@ -607,6 +614,9 @@ export const endpoints = {
       "/api/data-control/check/companies-without-igdb-link",
     checkSequelsNotLinked: () => "/api/data-control/check/sequels-not-linked",
     checkRelationPairRules: () => "/api/data-control/check/relation-pair-rules",
+    checkOrderStepsBeyondTotal: () =>
+      "/api/data-control/check/order-steps-beyond-total",
+    checkWithoutKnownTotal: () => "/api/data-control/check/without-known-total",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>

@@ -6,7 +6,7 @@ The tier and the field tables live in app/services/domain/completeness.py;
 these routes are how the edit form reads them, so the browser keeps no copy
 of the tables. GET is the stored media entry; POST .../preview is what the
 form would save; PUT .../marks replaces the marks. The Control Center's list
-of media entries short of a tier is /api/data-control/check/short-of-tier.
+of every media entry by its tier is /api/data-control/check/completeness.
 """
 
 from typing import Any, Dict, List

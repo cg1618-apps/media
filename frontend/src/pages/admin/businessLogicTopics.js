@@ -22,7 +22,7 @@ const CAST_SYNC = {
   title: "Sync cast and characters",
   fn: "run_sync_cast",
   summary:
-    "Keeps cast rows and the characters they cast in step. A cast row's original is the record it casts: the character's identity when the row names one, otherwise the character itself. Role, photo and seiyuu work both ways; a remark goes one way only, from a cast row up to its original, and is never copied down. It only fills empty fields — nothing that already holds a value is overwritten, and one run settles everything, so a second run changes nothing. The Sync Cast button on the Control Center runs this step on its own.",
+    "Keeps cast rows and the characters they cast in step. A cast row's original is the record it casts: the character's identity when the row names one, otherwise the character itself. Role, photo and seiyuu work both ways; a remark goes one way only, from a cast row up to its original, and is never copied down. It only fills empty fields — nothing that already holds a value is overwritten, and one run settles everything, so a second run changes nothing.",
   groups: [
     {
       title: "First: cast rows fill the character or identity",

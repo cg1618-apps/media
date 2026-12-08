@@ -49,7 +49,7 @@ app/
   routers/         one APIRouter per resource; _factory.py and _patching.py are shared
   services/
     domain/        pure business rules: hierarchy, derivation, checking, completion,
-                   credits, duplicates, plan_next, remarks, search, seasonal, order ...
+                   credits, duplicates, plan_next, search, seasonal, order ...
     pipelines/     Fill / Replace / Pull / Backup: runner.py, specs.py, tabs.py + per-op modules
     integrations/  outbound HTTP: tenrai, tmdb, omdb, imdb, comicvine, sheets;
                    image_manager is local-disk cover storage, not HTTP out

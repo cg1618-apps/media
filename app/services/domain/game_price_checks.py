@@ -1,6 +1,7 @@
 """
-Two list-price checks over the caller's game copies - the System page's
-Free Games With a List Price and Bought Copies Without a List Price.
+Two list-price checks over the installation owner's game copies - the
+Control Center's Free Games With a List Price and Bought Copies Without a
+List Price.
 
 A game's list price is its three `price_original_*` columns (US, JP, TW), the
 undiscounted storefront price Steam fills. Both checks read those and nothing
@@ -16,16 +17,20 @@ Zero and NULL mean different things to the two checks, deliberately:
     bought game is a column nobody filled, not a free game, and the copy has
     no "should spend" figure.
 
-Both read the CALLER's copies only. A copy is a purchase record and belongs
-to its owner (`attach_own_copies`), and the spend page these checks feed
-counts the acting user's copies. The zero fix still writes the shared
-catalogue columns - a list price is a fact about the game - but only on an
-entry the caller holds a Free copy of.
+Both read the INSTALLATION OWNER's copies (user_list.installation_owner_id),
+whoever presses the button. A copy is a purchase record and belongs to its
+owner, and these checks ask about the catalogue's prices against the one
+collection the installation keeps - the admin who runs them holds no copies
+of their own. This is the one request path that names the installation
+owner, by the rule the checks are written to. With no installation owner
+nothing is listed, and `owner_found` says why. The zero fix still writes the
+shared catalogue columns - a list price is a fact about the game - but only
+on an entry the owner holds a Free copy of.
 
 Games and h-games both carry copies (`game_copy.game_id` is `media.system_id`
 for either) and both carry the three columns, so each check runs over both
-tables. An h-game row comes back like any other; the page shows it only to a
-session that may see the type.
+tables. H-Game is left out, rows and zero fix alike, for a viewer whose mode
+cannot see the type.
 """
 
 from decimal import Decimal
@@ -35,6 +40,8 @@ from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session
 
 from app.models import Game, GameCopy, HGame
+from app.services.domain.user_list import installation_owner_id
+from app.services.rbac.gated_types import unseeable_gated_types
 
 LIST_PRICE_COLUMNS = ("price_original_us", "price_original_jp", "price_original_tw")
 
@@ -42,6 +49,14 @@ LIST_PRICE_COLUMNS = ("price_original_us", "price_original_jp", "price_original_
 _COPY_OWNERS: tuple[tuple[str, type], ...] = (("game", Game), ("h-game", HGame))
 
 _ZERO = Decimal("0")
+
+
+def _owner_and_tables(db: Session, viewer) -> tuple:
+    """(the installation owner's id or None, the (type, model) pairs the
+    viewer may see)."""
+    hidden = unseeable_gated_types(db, viewer)
+    tables = tuple((key, model) for key, model in _COPY_OWNERS if key not in hidden)
+    return installation_owner_id(db), tables
 
 
 def _money(value) -> str | None:
@@ -80,18 +95,19 @@ def _free_with_list_price(db: Session, model, user_id):
     )
 
 
-def find_free_games_with_list_price(db: Session, user_id) -> dict:
+def find_free_games_with_list_price(db: Session, viewer=None) -> dict:
     """
-    Every game and h-game the caller holds a Free copy of whose list price is
-    not exactly 0 in all three regions, sorted by name.
+    Every game and h-game the installation owner holds a Free copy of whose
+    list price is not exactly 0 in all three regions, sorted by name.
 
     Read-only. One row per entry; `storefronts` names where the Free copies
-    are, since one game can be free on two stores. A caller with no account
-    (`user_id` None) holds no copies, so the list is empty.
+    are, since one game can be free on two stores. No installation owner
+    (`owner_found` False) → nothing listed.
     """
+    user_id, tables = _owner_and_tables(db, viewer)
     rows = []
     if user_id is not None:
-        for media_type, model in _COPY_OWNERS:
+        for media_type, model in tables:
             entries = _free_with_list_price(db, model, user_id).all()
             storefronts: dict = {}
             if entries:
@@ -117,21 +133,28 @@ def find_free_games_with_list_price(db: Session, user_id) -> dict:
                 for entry in entries
             )
     rows.sort(key=lambda r: (r["name"].casefold(), r["media_type"]))
-    return {"status": "success", "entries": rows, "count": len(rows)}
+    return {
+        "status": "success",
+        "entries": rows,
+        "count": len(rows),
+        "owner_found": user_id is not None,
+    }
 
 
-def zero_free_games_list_price(db: Session, user_id, system_ids: list[UUID]) -> dict:
+def zero_free_games_list_price(db: Session, system_ids: list[UUID], viewer=None) -> dict:
     """
     Set all three list prices to 0 on the named entries that STILL qualify.
 
     The list is what the admin ticked; whether each one still qualifies - a
-    Free copy held by the caller, a list price not already all zero - is
-    re-derived here. One that no longer does is skipped and counted.
+    Free copy held by the installation owner, a list price not already all
+    zero, a type the viewer may see - is re-derived here. One that no longer
+    does is skipped and counted.
     """
+    user_id, tables = _owner_and_tables(db, viewer)
     wanted = set(system_ids)
     updated = 0
     if wanted and user_id is not None:
-        for _, model in _COPY_OWNERS:
+        for _, model in tables:
             entries = (
                 _free_with_list_price(db, model, user_id)
                 .filter(model.system_id.in_(wanted))
@@ -155,19 +178,21 @@ def zero_free_games_list_price(db: Session, user_id, system_ids: list[UUID]) -> 
     }
 
 
-def find_bought_copies_without_list_price(db: Session, user_id) -> dict:
+def find_bought_copies_without_list_price(db: Session, viewer=None) -> dict:
     """
-    Every copy the caller Bought whose game has no list price in any region,
-    sorted by name and then storefront.
+    Every copy the installation owner Bought whose game has no list price in
+    any region, sorted by name and then storefront. No installation owner
+    (`owner_found` False) → nothing listed.
 
     Read-only, one row per COPY rather than per game: it is the copy that
     goes unpriced on the spend page. That page counts only copies with a
     price paid; this lists every bought copy, so one with no price paid yet
     shows up here too, with `price_paid` None.
     """
+    user_id, tables = _owner_and_tables(db, viewer)
     rows = []
     if user_id is not None:
-        for media_type, model in _COPY_OWNERS:
+        for media_type, model in tables:
             found = (
                 db.query(GameCopy, model)
                 .join(model, model.system_id == GameCopy.game_id)
@@ -195,4 +220,9 @@ def find_bought_copies_without_list_price(db: Session, user_id) -> dict:
     rows.sort(
         key=lambda r: (r["name"].casefold(), r["media_type"], r["storefront"] or "")
     )
-    return {"status": "success", "copies": rows, "count": len(rows)}
+    return {
+        "status": "success",
+        "copies": rows,
+        "count": len(rows),
+        "owner_found": user_id is not None,
+    }

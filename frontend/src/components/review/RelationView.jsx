@@ -1,14 +1,16 @@
-// Frontend: the relation review - franchises and series holding exactly one
-// media entry (GET /api/data-control/check/alone-groups,
-// app/services/domain/alone_groups.py).
+// Frontend: Single-Entry Groups, the Control Center run's pop-up - franchises
+// whose one media entry is a Movie or Anime Movie, series holding exactly one
+// media entry, collections holding exactly one franchise (GET
+// /api/data-control/check/alone-groups, app/services/domain/alone_groups.py).
 //
 // Some groups are single on purpose, so each row has "Reviewed – keep": it
-// records the group's current lone entry, and the group stays off the list
-// until that entry is replaced. The row leaves this list at once; a 409 means
-// the group changed since the list was loaded, and the error says so.
+// records the group's current lone member, and the group stays off the list
+// until that member is replaced. The row leaves this list at once; a 409
+// means the group changed since the list was loaded, and the error says so.
 //
-// A row whose lone entry is of a gated type the session may not see is not
-// drawn (lib/gatedTypes.js).
+// The server leaves out a group whose lone media entry the session may not
+// see; a franchise or series row is filtered by type here too
+// (lib/gatedTypes.js).
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -22,6 +24,7 @@ import { EmptyTab, ReviewTabBar } from "./ReviewBlock";
 const KINDS = [
   { key: "franchise", label: "Franchise" },
   { key: "series", label: "Series" },
+  { key: "collection", label: "Collection" },
 ];
 
 const TYPE_LABELS = {
@@ -39,12 +42,12 @@ const TYPE_LABELS = {
   "h-game": "H-Game",
 };
 
-/** {franchise: [...], series: [...]} without rows this session may not see. */
+/** {franchise, series, collection} without rows this session may not see. */
 export function visibleAloneGroups(results, auth) {
   const out = {};
   for (const { key } of KINDS) {
-    out[key] = (results?.[key] || []).filter((g) =>
-      canSeeGatedType(auth, g.entry.media_type),
+    out[key] = (results?.[key] || []).filter(
+      (g) => !g.entry || canSeeGatedType(auth, g.entry.media_type),
     );
   }
   return out;
@@ -52,13 +55,13 @@ export function visibleAloneGroups(results, auth) {
 
 export function countAloneGroups(results, auth) {
   const groups = visibleAloneGroups(results, auth);
-  return groups.franchise.length + groups.series.length;
+  return KINDS.reduce((total, { key }) => total + groups[key].length, 0);
 }
 
 export function aloneSummary(total) {
   return total === 0
-    ? "Every franchise and series holds more than one entry, or was reviewed."
-    : `${total} group${total !== 1 ? "s" : ""} with a single entry.`;
+    ? "No single-member group is waiting for review."
+    : `${total} group${total !== 1 ? "s" : ""} with a single member.`;
 }
 
 export default function RelationView({ results, onReviewed }) {
@@ -103,10 +106,12 @@ export default function RelationView({ results, onReviewed }) {
             <thead className="text-[10px] font-black text-text-faint border-b border-border bg-surface">
               <tr>
                 <th className="px-5 py-3 whitespace-nowrap">
-                  {tab === "franchise" ? "Franchise" : "Series"}
+                  {KINDS.find((k) => k.key === tab).label}
                 </th>
                 <th className="px-5 py-3 whitespace-nowrap">Type</th>
-                <th className="px-5 py-3">Only entry</th>
+                <th className="px-5 py-3">
+                  {tab === "collection" ? "Only franchise" : "Only media entry"}
+                </th>
                 <th className="px-5 py-3"></th>
               </tr>
             </thead>
@@ -120,15 +125,21 @@ export default function RelationView({ results, onReviewed }) {
                   </td>
                   <td className="px-5 py-3 whitespace-nowrap text-xs text-text-faint">
                     <span className="bg-surface-2 border border-border px-2 py-0.5 rounded text-[10px] font-bold">
-                      {TYPE_LABELS[g.entry.media_type] || g.entry.media_type}
+                      {g.entry
+                        ? TYPE_LABELS[g.entry.media_type] || g.entry.media_type
+                        : "Franchise"}
                     </span>
                   </td>
                   <td className="px-5 py-3 text-text-muted">
                     <Link
-                      to={entityPath(g.entry.media_type, g.entry) || "#"}
+                      to={
+                        (g.entry
+                          ? entityPath(g.entry.media_type, g.entry)
+                          : entityPath("franchise", g.franchise)) || "#"
+                      }
                       className="hover:text-brand"
                     >
-                      {g.entry.display_name || "—"}
+                      {(g.entry || g.franchise).display_name || "—"}
                     </Link>
                   </td>
                   <td className="px-5 py-3 text-right">

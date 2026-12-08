@@ -66,19 +66,24 @@ class CleanAborted(RuntimeError):
     - An unreadable tab is indistinguishable from "every local row that tab
       covers is orphaned". Continuing past one would offer the entire contents
       of that table for deletion.
-    - An empty tab means "delete this entire table". bulk_overwrite_sheet
-      already refuses to WRITE an empty tab (it raises ValueError rather than
-      blank one), so reading one back means something upstream is wrong, never
-      that the table should be emptied.
+    - An empty tab, while its local table holds rows, means "delete this
+      entire table". bulk_overwrite_sheet already refuses to WRITE an empty
+      tab (it raises ValueError rather than blank one), so reading one back
+      means something upstream is wrong, never that the table should be
+      emptied. An empty tab over an empty local table offers nothing, so it
+      is not a reason to stop.
     """
 
 
-def read_tab(tab_name: str) -> list[list[str]]:
+def read_tab(tab_name: str, local_rows: bool = True) -> list[list[str]]:
     """
     One tab's raw rows, or CleanAborted.
 
-    Never returns an empty or partial read: the two failure modes this guards
-    are the only two that end in deleting the whole database.
+    Never returns a partial read, and never an empty one while the local table
+    holds rows: the two failure modes this guards are the only two that end in
+    deleting the whole database. An empty tab whose local table is empty too
+    (`local_rows` False) has nothing to compare, so its rows come back as they
+    are and the scan goes on.
     """
     try:
         rows = get_all_raw_rows(tab_name)
@@ -88,14 +93,22 @@ def read_tab(tab_name: str) -> list[list[str]]:
             f"orphaned rows from unread ones. Nothing was deleted. ({exc})"
         ) from exc
 
-    if len(rows) < 2:
+    if len(rows) < 2 and local_rows:
         raise CleanAborted(
-            f"The '{tab_name}' tab has no data rows. Backup refuses to write an "
-            "empty tab, so this means the sheet is wrong, not that the table "
-            "should be emptied. Nothing was deleted."
+            f"The '{tab_name}' tab has no data rows while the local table "
+            "holds some. Backup refuses to write an empty tab, so this means the "
+            "sheet is wrong, not that the table should be emptied. Nothing was "
+            "deleted."
         )
 
     return rows
+
+
+def _local_table_has_rows(db, tab_name: str) -> bool:
+    from app.services.pipelines.tabs import TAB_MODELS
+
+    model = TAB_MODELS[tab_name]
+    return db.query(model.system_id).first() is not None
 
 
 def _s(value) -> str:
@@ -133,6 +146,8 @@ def index_tab(rows: list[list[str]]) -> SheetIndex:
     set - the tier tabs have no media_type or public_id, and that is not an
     error.
     """
+    if not rows:
+        return SheetIndex()
     headers = [_s(h) for h in rows[0]]
     col = {name: i for i, name in enumerate(headers)}
 
@@ -221,6 +236,8 @@ _CASCADED = (
     ("notes", "Note"),
     ("memes", "Meme"),
     ("needs_work", "NeedsWork"),
+    ("order_steps", "OrderItem"),
+    ("plan_rows", "PlanNext"),
     # Somebody else's status, rating and progress. Counted with the rest but
     # named apart in the UI: it is the only collateral that is not the
     # operator's own.
@@ -242,6 +259,7 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
     remove something the operator was not shown. Decision 5.
     """
     from app import models
+    from app.services.domain.image_release import media_entry_cover_would_go
 
     media_id = media_row.system_id
 
@@ -250,6 +268,29 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
         return db.query(model).filter(model.media_id == media_id).count()
 
     deleted = {key: count(name) for key, name in _CASCADED}
+    # Each of these names its media entry by a column of its own rather than
+    # media_id; every one cascades from the media row.
+    deleted["relations"] = (
+        db.query(models.MediaRelation)
+        .filter(
+            (models.MediaRelation.from_id == media_id)
+            | (models.MediaRelation.to_id == media_id)
+        )
+        .count()
+    )
+    deleted["game_copies"] = (
+        db.query(models.GameCopy).filter(models.GameCopy.game_id == media_id).count()
+    )
+    units = db.query(models.BookUnit.system_id).filter(
+        models.BookUnit.book_id == media_id
+    )
+    deleted["book_units"] = units.count()
+    # Every person's ratings of those units go with the units.
+    deleted["ratings"] = (
+        db.query(models.UserBookUnitRating)
+        .filter(models.UserBookUnitRating.unit_id.in_(units.scalar_subquery()))
+        .count()
+    )
     # Cast rows and image attachments name their entry by a (type, id) pair,
     # not by media_id: cast rows cascade through fk_casting_media, and the
     # attachments are deleted by the delete itself (image_release).
@@ -268,6 +309,12 @@ def blast_radius(db, media_row) -> dict[str, dict[str, int]]:
             models.ImageAttachment.owner_id == media_id,
         )
         .count()
+    )
+    # The same guard the delete applies: kept while anything else uses it.
+    deleted["cover_file"] = int(
+        media_entry_cover_would_go(
+            db, media_row.media_type, media_id, media_row.cover_image_file
+        )
     )
     return {
         "deleted": deleted,
@@ -382,12 +429,36 @@ def scan_orphans(db) -> dict:
     partial answer, because from in here a half-read sheet and a genuinely
     emptied database look identical.
     """
+    return _scan(db, with_costs=True)
+
+
+def count_orphans(db) -> dict:
+    """
+    The scan, list-only: how many rows it would offer, without the per-row
+    costs. Never raises CleanAborted - an aborted scan comes back as
+    {"status": "aborted", "message": ...}, a finished one as
+    {"status": "ok", "count": n}.
+    """
+    try:
+        report = _scan(db, with_costs=False)
+    except CleanAborted as exc:
+        return {"status": "aborted", "message": str(exc)}
+    return {"status": "ok", "count": report["totals"]["candidates"]}
+
+
+_NO_COSTS = {"deleted": {}, "detached": {}}
+
+
+def _scan(db, *, with_costs: bool) -> dict:
     from app import models
     from app.utils.media_resolver import MEDIA_TABLES
 
     # Read EVERY tab before looking at a single local row, so that read_tab's
     # refusals fire before anything is reported rather than halfway through.
-    indexes = {tab: index_tab(read_tab(tab)) for tab in CLEAN_TABS}
+    indexes = {
+        tab: index_tab(read_tab(tab, _local_table_has_rows(db, tab)))
+        for tab in CLEAN_TABS
+    }
 
     tabs: dict[str, list[dict]] = {tab: [] for tab in CLEAN_TABS}
     anomalies: list[str] = []
@@ -415,7 +486,9 @@ def scan_orphans(db) -> dict:
                 "name_cn": _detail_name(detail, "cn"),
                 "created_at": _iso(media_row.created_at),
                 "updated_at": _iso(media_row.updated_at),
-                "blast_radius": blast_radius(db, media_row),
+                "blast_radius": (
+                    blast_radius(db, media_row) if with_costs else _NO_COSTS
+                ),
                 "children": 0,
             }
         )
@@ -459,7 +532,9 @@ def scan_orphans(db) -> dict:
                     # A tier row cascades nothing: its children are SET NULL and
                     # survive it. Counted in `children`, not in a blast radius.
                     "blast_radius": {"deleted": {}, "detached": {}},
-                    "children": _tier_children(db, tab, row),
+                    "children": (
+                        _tier_children(db, tab, row) if with_costs else 0
+                    ),
                 }
             )
 
