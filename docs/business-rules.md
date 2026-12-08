@@ -625,6 +625,12 @@ the check "Progress Above Total" ([below](#the-check-progress-above-total)) shar
   into an arc nobody has entered yet - so `arc_fin` equal to the row count
   is not above it, and that arc has no chapter count to pass; nor has an arc
   whose `ch_count` is blank or 0.
+- **The arc count shown** - the library card's ARC (`1 / 5 ARC`) and
+  ARC + CH (`arc 2/5 · 3/112 CH`), the dashboard tracker and the detail
+  tracker - is the book's `arc_total` when it is known, else the number of
+  its arc rows: one helper, `arcCountShown` in `frontend/src/lib/bookUnits.js`.
+  The limit above stays the row count, since the rows are what the cursor
+  walks.
 - **Switching a row's display** to one whose total is below the volumes read
   is refused like any other overrun.
 - **Every request path that writes a list row** checks it, in

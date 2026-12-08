@@ -277,6 +277,12 @@ describe("BookTrackerBlock — the whole-arc stepper", () => {
     expect(row.textContent).toMatch(/序曲/);
   });
 
+  it("counts arcs by the arc total when it is known", () => {
+    render(<BookTrackerBlock {...baseProps({ book: webBook({ arc_total: 8 }) })} />);
+    const row = screen.getByText("Arcs").parentElement;
+    expect(row.textContent).toMatch(/\/ 8/);
+  });
+
   it("steps a whole arc and resets the in-arc cursor", () => {
     const onArcProgressChange = vi.fn();
     render(

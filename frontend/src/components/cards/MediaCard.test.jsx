@@ -83,7 +83,7 @@ describe("MediaCard — book progress (Decision G)", () => {
       ],
     });
 
-    expect(await screen.findByText("arc 2 · 101/112 CH")).toBeInTheDocument();
+    expect(await screen.findByText("arc 2/2 · 101/112 CH")).toBeInTheDocument();
   });
 });
 

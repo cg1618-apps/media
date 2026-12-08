@@ -263,3 +263,23 @@ describe("BookDashboardCard — a typed count is held to the total the row displ
     expect(showToast).not.toHaveBeenCalled();
   });
 });
+
+// The arc count beside the arc box is the arc total when it is known, else
+// the number of arc rows (arcCountShown, shared with the card and detail).
+describe("BookDashboardCard — arc count", () => {
+  const units = [
+    { unit_kind: "arc", position: 1, ch_count: 100 },
+    { unit_kind: "arc", position: 2, ch_count: 112 },
+  ];
+  const book = { system_id: "n1", progress_display: "arc_ch", units, arc_fin: 1, ch_fin_in_arc: 3 };
+
+  it("shows the arc total when it is known", () => {
+    renderCard({ ...book, arc_total: 5 });
+    expect(screen.getByText("/5")).toBeInTheDocument();
+  });
+
+  it("shows the arc row count when the total is blank", () => {
+    renderCard({ ...book, arc_total: null });
+    expect(screen.getByText("/2")).toBeInTheDocument();
+  });
+});
