@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -30,7 +30,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Planning](#planning): plan_next
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
-- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage
+- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage, mal_unmatched_name
 - [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
@@ -2672,6 +2672,31 @@ Backup never writes it and Pull never restores it, and each database counts
 only its own requests. The box and the development machines may share one OMDb
 key, so the count is a lower bound on what the key has spent; OMDb's own
 `Request limit reached!` answer is the real stop.
+
+### `mal_unmatched_name`
+
+A studio, author or illustrator a MAL fetch named that matched no studio or
+person, or several by name, held for the MAL names not matched review instead
+of being created ([business-rules.md](business-rules.md#mal-names-not-matched)).
+Model: `MalUnmatchedName` (`app/models/mal_unmatched_name.py`); written only by
+`app/services/domain/mal_unmatched.py`.
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `system_id` | UUID | no | `uuid4` | PK |
+| `media_id` | UUID | no | | FK `media.system_id`, `ON DELETE CASCADE`; indexed |
+| `role` | String | no | | The credit role fetched for: `studio`, `author` or `illustrator` |
+| `kind` | String | no | | `none` (nothing matched) or `several` (several rows matched); check `ck_mal_unmatched_name_kind` |
+| `mal_id` | Integer | yes | | MAL's id for the studio or person |
+| `mal_name` | String | no | | MAL's spelling, as MAL writes it (`Oda, Eiichiro` for a person) |
+| `mal_link` | String | yes | | MAL's page for the studio or person |
+| `candidate_ids` | JSONB | yes | | `several` only: the matching rows' `system_id`s, as strings |
+| `created_at` | DateTime | no | `get_taipei_now` | |
+
+Unique `uq_mal_unmatched_name` on `(media_id, role, mal_name)`: holding a name
+again updates its row. **Not backed up**: local to the machine like
+`external_api_usage`, not a sheet tab; the next Fill holds again whatever is
+still unmatched.
 
 ---
 

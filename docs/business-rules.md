@@ -1901,21 +1901,53 @@ is matched to a row in this order (`find_studio_for_mal`,
 
 A name that matches several rows is ambiguous: the Add page's prefill then
 offers MAL's name and the save reports the ambiguity as it does for a typed
-name; the MAL autofill skips that one credit with a warning and writes the
-rest.
+name.
 
 The four MAL autofills (anime and anime movie `studio`; manga and book
 `author` and `illustrator`, from MAL's Story / Art roles) credit MAL's list
-**only into a role the entry has no credits for** (`fill_mal_credits`). A
-match is reused; no match creates the row — a studio under its MAL name in
-`name_en`, a person under the western-order name in the column
-`name_slot_for` picks (a CJK book author in `name_cn`, unless the book is a
-`輕小說`, which puts it in `name_jp`; see
-[credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy))
-— carrying MAL's `mal_id` and `mal_link`. A reused or
-created person is given the role on the media type, as `resolve_person` does.
-A role that already has credits keeps them exactly; a credited row whose name
-matches a MAL studio or author is only given MAL's id.
+**only into a role the entry has no credits for** (`fill_mal_credits`), and
+**never create a studio or a person** (`match_mal_item`):
+
+- **Found by MAL id** — credited; MAL's spelling (a person's in western order)
+  is added to its `name_alt` when it is none of its names.
+- **Found by one name match** — credited, and given MAL's `mal_id` and
+  `mal_link` (the linking rule below).
+- **Nothing found, or several rows by name** (or two rows holding the MAL
+  id) — nothing is created and that one credit is not written; the rest of
+  the list still is. The name is held for **MAL names not matched**
+  (`mal_unmatched_name`, `app/services/domain/mal_unmatched.py`), with the
+  candidates when several matched. A held name keeps its media entry picked by
+  Fill while the role stays empty.
+
+A credited person is given the role on the media type, as `resolve_person`
+does. A role that already has credits keeps them exactly; a credited row whose
+name matches a MAL studio or author is only given MAL's id. Either way, a fetch
+that finds a held studio or person drops its held row.
+
+### MAL names not matched
+
+The held names are reviewed from the Control Center
+(`GET /api/data-control/check/mal-names-not-matched`), grouped **None found**
+and **Several found**, each with MAL's name, id and link, the media entry and
+the role; a gated type's rows are left out for a mode that cannot see it. Each
+is settled one of two ways:
+
+- **Link to existing** — the chosen studio or person gets MAL's `mal_id` and
+  `mal_link`, MAL's spelling in its `name_alt` when it is none of its names,
+  and (a person) the role on the media type. Refused (409) when it carries a
+  different MAL id, or another row holds this one.
+- **Create** — a new studio under MAL's name in `name_en`, or a person under
+  the western-order name in the column `name_slot_for` picks (a CJK book
+  author in `name_cn`, unless the book is a `輕小說`, which puts it in
+  `name_jp`; see
+  [credits-and-tags.md](systems/credits-and-tags.md#name-matching-apputilsname_normalizepy)),
+  carrying MAL's `mal_id` and `mal_link`. Refused (409) when a row already
+  holds the MAL id.
+
+Either way the credit is written while the media entry still has no credit in
+that role, and the held row goes. Nothing in the review is logged. The table is
+local to the machine: not a sheet tab, so Backup and Pull never carry it, and
+the next Fill holds again whatever is still unmatched.
 
 Linking is fill-only: a row's `mal_id` is set only when it has none and no
 other row already holds that id, and its `mal_link` only when it is blank. A

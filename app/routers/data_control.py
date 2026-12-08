@@ -54,6 +54,13 @@ from app.services.domain.game_price_checks import (
     find_free_games_with_list_price,
     zero_free_games_list_price,
 )
+from app.services.domain.mal_unmatched import (
+    UnmatchedNameConflict,
+    UnmatchedNameNotFound,
+    create_from,
+    find_mal_names_not_matched,
+    link_to_existing,
+)
 from app.services.domain.music_review import find_flagged_music
 from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.relation_checks import (
@@ -107,6 +114,10 @@ class RemoveOrphanSeasonalRowsBody(BaseModel):
 
 class ZeroFreeGamesListPriceBody(BaseModel):
     system_ids: list[UUID]
+
+
+class LinkMalNameBody(BaseModel):
+    target_id: UUID
 
 
 router = APIRouter(
@@ -748,3 +759,51 @@ def review_alone_group(
             status_code=409,
             detail=f"This {kind} no longer holds exactly one entry.",
         )
+
+
+# MAL names not matched (services/domain/mal_unmatched.py): the studios,
+# authors and illustrators a MAL fetch held instead of creating. The list is
+# read-only; Link and Create settle one row each. None of the three logs; a
+# gated type's rows are left out (and 404) for a session that cannot see it.
+
+
+@router.get("/check/mal-names-not-matched")
+def check_mal_names_not_matched(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_mal_names_not_matched(db, viewer))
+
+
+def _settle_mal_name(db: Session, settle: Callable[[], dict]) -> JSONResponse:
+    try:
+        result = settle()
+    except UnmatchedNameNotFound as e:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(e))
+    except UnmatchedNameConflict as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return JSONResponse(content=result)
+
+
+@router.post("/mal-names-not-matched/{row_id}/link")
+def link_mal_name(
+    row_id: UUID,
+    body: LinkMalNameBody,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(
+        db, lambda: link_to_existing(db, row_id, body.target_id, viewer)
+    )
+
+
+@router.post("/mal-names-not-matched/{row_id}/create")
+def create_from_mal_name(
+    row_id: UUID,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(db, lambda: create_from(db, row_id, viewer))
