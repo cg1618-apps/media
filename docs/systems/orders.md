@@ -221,7 +221,7 @@ Computed on every read, per viewer, from the viewer's own `user_media_list` rows
 
 The unit count is `UNIT_FIELDS`: `ep_fin` for anime, TV show, cartoon and hentai; `issue_fin` for comic; `ch_fin` for manga and book. A type with no unit count (movies, games, h-comic, h-game) is done by status alone.
 
-`done / total` counts steps, skipped ones included. **Now** is every active step — there may be several. Each step is numbered 1..N over the steps the viewer can see, and carries its `importance`, its `step_id` and whether it is `skipped`.
+`done / total` counts only the steps the follow admits: at or above its importance and not skipped; `done` is those finished. A finished step below the follow's importance, or a skipped one, counts in neither (`summarize`). **Now** is every active step — there may be several. Each step is numbered 1..N over the steps the viewer can see, and carries its `importance`, its `step_id` and whether it is `skipped`.
 
 ### What is next
 
