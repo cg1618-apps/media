@@ -594,6 +594,18 @@ class DeletedRecordResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class RecentChangeResponse(BaseModel):
+    """One add or edit on Data History: a media entry, group or entity."""
+
+    change: str  # "Added" or "Edited"
+    type: str  # "Anime", "Franchise", "Person", ...
+    route: str  # the detail page's URL segment: "tv-show", "person", ...
+    public_id: Optional[int] = None
+    name_cn: Optional[str] = None
+    name_en: Optional[str] = None
+    timestamp: datetime
+
+
 class SeasonCount(BaseModel):
     """One season in the catalogue and how many visible anime aired in it."""
 

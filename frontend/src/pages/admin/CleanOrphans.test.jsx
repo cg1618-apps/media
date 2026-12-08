@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import CleanOrphansModal, { CleanOrphansReport } from "./CleanOrphans";
 
+const showToast = vi.fn();
+vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ showToast }) }));
+
 /**
  * The review screen's job is to be honest about what disappears. These tests
  * pin the three claims that make it honest: nothing is selected for you,
@@ -178,7 +181,10 @@ function renderModal(props) {
 }
 
 describe("CleanOrphansModal", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    showToast.mockReset();
+  });
 
   it("scans on open and shows the report", async () => {
     const fetchMock = vi.fn(() => jsonResponse(report));
@@ -244,5 +250,27 @@ describe("CleanOrphansModal", () => {
       .getAllByRole("button", { name: "Close" })
       .forEach((button) => fireEvent.click(button));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("is a yellow toast, deleting nothing, while a Pull or a Backup runs", async () => {
+    const busy = "A pull is running. Run this once it has finished.";
+    const fetchMock = vi.fn((url) =>
+      url === "/api/data-control/clean/apply"
+        ? Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ detail: busy }) })
+        : jsonResponse(report),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onApplied = vi.fn();
+    renderModal({ onApplied });
+
+    fireEvent.click(await screen.findByTestId("row-a"));
+    fireEvent.click(screen.getByTestId("apply"));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", busy));
+    expect(screen.queryByTestId("clean-error")).toBeNull();
+    expect(onApplied).not.toHaveBeenCalled();
+    // Refused: no re-scan, the list stays as it was.
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes("clean/scan"))).toHaveLength(1);
+    expect(screen.getByTestId("row-a")).toBeTruthy();
   });
 });

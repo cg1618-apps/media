@@ -15,7 +15,8 @@ Code map:
 | `app/services/pipelines/specs.py` | `PIPELINES` — what varies per media type (`PipelineSpec`) |
 | `app/services/pipelines/fill.py`, `replace.py` | named entry points (`execute_fill_anime`, `execute_replace_single_movie`, ...) bound to a spec |
 | `app/services/pipelines/tabs.py` | `SHEET_TABS` — the one registry of sheet tabs, in restore order |
-| `app/services/pipelines/worker.py` | the advisory locks Backup and Pull hold (`claim`, every lock key) and the worker thread they run on (`start_worker`) |
+| `app/services/pipelines/worker.py` | the advisory locks Backup, Pull and the pipeline lock hold (`claim`, `claim_pipeline`, `refuse_while_sheet_busy`, every lock key) and the worker thread they run on (`start_worker`) |
+| `app/services/pipelines/auto_calculate.py` | `run_auto_calculate` — Calculate All started by a Fill, Replace or Pull, logged `Auto` |
 | `app/services/pipelines/backup.py` | `execute_backup`, `start_backup` |
 | `app/services/pipelines/marker.py` | the Backup Info marker: its format and Pull's check of it |
 | `app/services/pipelines/areas.py` | the areas an area Pull restores, and how each filters its child tabs |
@@ -25,6 +26,26 @@ Code map:
 | `app/utils/data_control_utils.py` | `log_data_control` (the audit row) and `log_deleted_record` |
 
 All routes need **one** gate, declared on the router: `Depends(require_manage_pipelines)` — may this account run pipelines. The session's access mode is not consulted, so `admin` and `super` run pipelines from whatever mode they are in. Router level rather than per handler, because most of these routes are registered in a loop over `PIPELINES` and a per-handler gate would miss them silently.
+
+---
+
+## Which runs refuse which
+
+Every refusal is a **409** before the run starts: nothing is written and no log row is added. The page shows it as a yellow toast.
+
+| Started | Refused while running | Lock |
+|---|---|---|
+| Backup (manual Push All Data, and the nightly job) | Backup, Pull, Fill, Replace or Calculate | `BACKUP_LOCK_KEY`; see [google-sheets.md](external-sources/google-sheets.md) |
+| Pull (all, or an area) | Pull, Backup, Fill, Replace or Calculate | `PULL_LOCK_KEY` |
+| Fill or bulk Replace of one type, Fill All, Replace All, Calculate All | Fill, Replace or Calculate, Pull, Backup | `PIPELINE_LOCK_KEY` (`claim_pipeline`) |
+| Clean Orphans' delete (`/clean/apply`) | Pull, Backup | none held: `refuse_while_sheet_busy` only looks |
+
+- Each lock is a PostgreSQL session-level advisory lock on a connection of its own, so it holds across every tab, account and process - the nightly Backup job included - and PostgreSQL drops it with the connection if the process dies.
+- A run takes its own lock first and then looks at the ones it may not overlap, so of two started at the same moment each may see the other and both are refused; neither proceeds unchecked.
+- A run started by another is part of it and is not refused by that run's lock. The Backup ending Fill All / Replace All takes the Backup lock, but not the pipeline lock's refusal (`execute_backup(..., part_of_run=True)`); the Calculate All after a Fill, Replace or Pull takes no lock at all (section 6).
+- Refused by a Fill, Replace or Calculate, a Backup says "A fill, replace or calculation is running. Back up once it has finished." and a Pull "… Pull once it has finished." The nightly job's refusal fails that night's run with the same message, and nothing is written.
+- `pipeline_run()` in `data_control.py` holds the pipeline lock for a request that runs to its end inside it (Calculate All); a streamed Fill or Replace holds it in a `StreamLock` (`runner.py`) released when the stream ends - or handed to the Calculate All it starts.
+- A single-entry Replace (Autofill, Save & Replace, the Add save) takes no lock.
 
 ---
 
@@ -237,7 +258,7 @@ the single-entry Replace.
 
 **Studio, Publisher, Person (MAL), Person (TMDB) and Character are the five non-media types in the registry.** Studio fills from MAL's producer endpoint (logo, `mal_link`, `founded_date`, `name_jp`, `website_url` — all fill-only; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data)), then what is still blank from IGDB's company record (logo, `igdb_link`, `founded_date`, `website_url`, `countries`). Publisher, right after it, fills from IGDB's company record alone (the same columns, `country` for `countries`; see [external-sources/igdb.md](external-sources/igdb.md#a-companys-own-record)). Person (MAL) walks the `person` table and fills **every person with a `mal_id`**, whatever role they hold, from MAL's people endpoint (photo, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, the names skipped together when they would collide with another person's; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data)). Person (TMDB) walks it again, after Person (MAL), and fills every person with an `imdb_id` from TMDB's person record, found through `/find` (`name_en` under the same collision check, the photo, and `gender` only when TMDB says male or female — all fill-only, so only what MAL left blank; see [external-sources/README.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)). Character walks the `character` table and fills any character with a `mal_id` from MAL's characters endpoint (portrait, `mal_link`, `name_en`, `name_jp`, `name_alt` — all fill-only, with no name-collision check, since character names are not unique; see [external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data)). Only the character row is filled: a `character_identity` carries no `mal_link` or `mal_id`, so an identity has nothing to fill from, and there is no separate identity Fill. All five carry `fill_only=True`, so `_register_replace_routes` is skipped for them entirely: there is no bulk or single Replace, because none of those records holds a score or rank that drifts. No save fetches: `POST`, `PUT` and `PATCH` on a studio, publisher, person or character derive the ids from the links and stop. Each detail page's **Autofill & update**, the Add page after its save (when the saved record has a source link, so an entity entered with a MAL, IMDb or IGDB link is filled without visiting this page), and a person's or character's Modify **Save & Replace** after its save, run them on demand through `POST /api/{studio|publisher|person|character}/{system_id}/autofill` ([api.md](api.md)), not through this router; that route answers the entity with each failed source's reason in `autofill_warnings`.
 
-**Fill All** (`execute_fill_all` → `run_all("Fill", FILL_ALL, ...)`) runs the specs with `in_fill_all=True` in `PIPELINES` order — anime, anime-movie, movie, tv-show, cartoon, manga, book, game, h-comic, hentai, h-game, studio, publisher, person-mal, person-tmdb, character — and **excludes comic** (`in_fill_all=False`, because its budget is hourly). Then it runs `execute_backup(db, action_type="Auto")` and logs one master row `Fill` / `Fill All`. Each type writes its own row, and the master row adopts them as its children (`log_ids`; section 10). If any sub-pipeline emitted an `error` event, the master row is `Failed` with the joined messages, Backup is skipped, and the stream ends with an `error` event `"Fill All completed with errors: ..."`.
+**Fill All** (`execute_fill_all` → `run_all("Fill", FILL_ALL, ...)`) runs the specs with `in_fill_all=True` in `PIPELINES` order — anime, anime-movie, movie, tv-show, cartoon, manga, book, game, h-comic, hentai, h-game, studio, publisher, person-mal, person-tmdb, character — and **excludes comic** (`in_fill_all=False`, because its budget is hourly). Then it runs Calculate All (`run_auto_calculate`, a run of its own logged `Auto`, section 6), then `execute_backup(db, action_type="Auto")`, and logs one master row `Fill` / `Fill All`. Each type writes its own row, and so does the Backup; the master row adopts them as its children (`log_ids`; section 10). If any sub-pipeline emitted an `error` event, the master row is `Failed` with the joined messages, Calculate All and Backup are skipped, and the stream ends with an `error` event `"Fill All completed with errors: ..."`. A Calculate All that fails fails the run the same way, with `Calculate All: {error}`, and skips the Backup.
 
 ---
 
@@ -254,7 +275,7 @@ the single-entry Replace.
 
 `spec.replace` per type: `apply_single_replace_anime(db, e, bulk=bulk)`, `apply_single_replace_anime_movie(db, e, bulk=bulk)` — the bulk run passes `write_release_type=False` to the autofill, so a bulk Replace never rewrites `release_type`, while the single Replace (Autofill, the Add save, Save & Replace) writes it over a stored `Cinema`, `apply_single_replace_movie(db, e, bulk=bulk)`, `apply_single_replace_tv_show(db, e, bulk=bulk)` and `apply_single_replace_cartoon(db, e, bulk=bulk)` — each derives `imdb_id` from its link and passes `always_fetch=bulk` to its autofill, so the bulk run asks TMDB for every entry and OMDb for every entry within the daily quota, overwriting the IMDb ratings OMDb has a value for, while the single Replace asks each source only while it has an empty column to fill (TMDB's columns stay fill-only either way; [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#when-each-source-is-asked)), `apply_single_replace_manga(db, e, bulk=bulk)`, `apply_single_replace_book(db, e, bulk=bulk)` — derives both ids (`apply_extract_book_ids`), then a book with no `mal_link` and an `openlibrary_id` runs `autofill_book_from_openlibrary` (fill-only) and every other book `autofill_book_from_mal` (ratings forced) and `autofill_from_anilist`, `apply_single_replace_game(db, e, bulk=bulk)` — every source, as Fill: it derives `igdb_id` and `steam_appid` from their links (`apply_extract_game_ids`), looks `igdb_id` up by the public link's slug when it is still empty (`autofill_igdb_id_from_link`), runs `autofill_game_from_igdb` (fill-only for its columns, credits and cover; its tags added beside what each field holds, the alias layer's Replace rule), derives the SteamDB `media_source` row (`derive_steamdb_source`), then runs `autofill_game_from_steam` (prices and the achievement total fill-only; the Metacritic score, `hours_played` and `achievements_earned` overwritten; the Metacritic link) and `autofill_hltb_source` (the HowLongToBeat link for a game without one, and the three times overwritten, a 0 never written; a stored miss retried), then the capsule and header-image covers while the cover is empty. The SteamDB row costs no request and comes before the Steam fetch, so the link lands even on a run where the storefront is out of budget; it comes after IGDB, so an appid IGDB just supplied gets its row. In a bulk run the `budget` gate (the Steam limiter) is checked for every entry, IGDB-only ones included, because IGDB can hand Steam an appid mid-entry. With `bulk=False` (the single Replace) `_steam_store_open` asks `steam_store_rate_limiter.has_capacity(len(REGIONS) + 1)` - room for the game's four storefront requests, one per region plus the header-image fallback - and, when there is none, skips `autofill_game_from_steam` and the header-image cover with the warning `Steam: storefront limit reached; try again later` instead of sleeping on the window; the library capsule (image CDN, not the storefront) is still tried. `apply_single_replace_h_game` is the same order with DLsite first and IGDB's cover after Steam's capsule. `apply_single_replace_h_comic(db, e, bulk=bulk)` derives `mal_id` from the link and runs `autofill_h_comic_from_mal` (manga's Tenrai fields, fill-only; no AniList - the region rule and the label are the spec's syncs). `apply_single_replace_hentai(db, e, bulk=bulk)` derives both ids (`apply_extract_hentai_ids`), runs `autofill_hentai_from_mal` (fill-only, as anime's; no AniList) and then the `ep_total` clamp (`apply_validate_episode_math`).
 
-**Replace All** (`execute_replace_all` → `run_all("Replace", REPLACE_ALL, ...)`) covers the eleven types with `in_replace_all=True` — game, h-comic, h-game and hentai included — (comic, studio, publisher, person-mal, person-tmdb and character excluded), then Backup (`Auto`), one master row `Replace` / `Replace All`, same error handling as Fill All.
+**Replace All** (`execute_replace_all` → `run_all("Replace", REPLACE_ALL, ...)`) covers the eleven types with `in_replace_all=True` — game, h-comic, h-game and hentai included — (comic, studio, publisher, person-mal, person-tmdb and character excluded), then Calculate All and Backup (both `Auto`), one master row `Replace` / `Replace All`, same error handling as Fill All.
 
 **Replace adds alias-resolved tags; it never removes one.** Every Replace -
 bulk, and the single one below - calls the autofills with their default
@@ -322,6 +343,16 @@ viewer counts everything. It is a report, not a step: it derives nothing,
 writes no log row and never fails the run.
 
 **With no [installation owner](#the-installation-owner)**, `run_sync_book` still derives every book's catalogue half but files no reader's half — the owner's list row is whose progress it derives — and counts each book it could not. The run still succeeds, but `owner_missing` carries the count, the message gains `no installation owner: N row(s) skipped (book list rows).`, and the Sync step's row carries the same line in `details_json` under `no_installation_owner`. Rules behind each step are in [business-rules.md](business-rules.md).
+
+### When it runs, and when it is refused
+
+- **Its button** (`POST /calculate/all`): under the pipeline lock, so **409** "already running" while a Fill, Replace, Calculate, Pull or Backup runs. Its rows are `Manual`.
+- **After a Fill or bulk Replace of one type** whose row is Success or Partial (a Replace with nothing linked included): on a worker of its own that inherits the run's lock (`then_calculate` in `runner.py`), so the page's Force Stop or leaving the page does not stop it.
+- **Inside Fill All / Replace All**, after the types and before the Backup, when no type crashed.
+- **After a Pull** (all or an area) that neither crashed nor left a tab unread - rows not restored and ambiguous names still trigger it - on the Pull's thread, under the Pull's lock (`start_pull`).
+- Never after a save or Autofill.
+
+The three automatic ones call `run_auto_calculate` (`auto_calculate.py`): Calculate All as a run of its own, its run row and its step rows retagged `Auto` once it ends. It is part of the run that started it, which already holds the lock it would be refused by, so it claims nothing.
 
 ---
 
@@ -472,6 +503,11 @@ catastrophe.
 
 Tiers delete child-first (`Media`, `Series`, `Franchise`, `Collection`).
 
+Apply is refused (**409**, nothing deleted) while a Pull or a Backup runs: a
+Pull is restoring the rows apply would judge, and a Backup is rewriting the
+sheet the re-scan reads. A Fill, Replace or Calculate does not refuse it. The
+review screen shows the refusal as a yellow toast and keeps its list.
+
 ### 8.8 Logging
 
 One `deleted_record` row per deleted media entry, series, franchise or
@@ -536,8 +572,8 @@ None of them writes a log row; the reviewed action writes the one column.
 |---|---|
 | `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate` |
 | `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Sync Cast`, `Sync Display Names`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers` |
-| `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All) |
-| `status` | `Success`, `Partial`, `Aborted`, `Failed` |
+| `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All, the nightly Backup, and the Calculate All after a Fill, Replace or Pull) |
+| `status` | `Success`, `Partial`, `Aborted`, `Failed`, `Skipped` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
 | `rows_failed` | Fill/Replace: entries that failed; Fill All / Replace All: their sum |
 | `error_message`, `details_json` | failure text, or a Partial run's warnings; Backup's skipped and deleted tabs; a Pull's per-tab summary, warnings, unresolved references, ambiguous links, created entities and skipped tabs; Fill/Replace's `failed` names with their `reasons`, and any `warnings`; each Calculate All step's notes |
@@ -549,16 +585,17 @@ Status meanings:
 - **Success** — the pipeline finished, no entry failed and no entry was skipped for a used-up rate limit.
 - **Partial** — a Fill or Replace finished, and some of its entries failed while others did not, or a used-up rate limit (Comic Vine, the Steam storefront, OMDb) stopped it with entries left; `rows_failed` counts the failed ones and `details_json` names them, the skipped ones under `skipped_rate_limit`. A Fill All / Replace All whose operations lost entries is Partial too, and still ends in its Backup. A Backup that skipped a tab, a Pull that completed with warnings, and a Pull tab that skipped a row are Partial ([google-sheets.md](external-sources/google-sheets.md)).
 - **Aborted** — the SSE client disconnected (`request.is_disconnected()` raised `CancelledError`); the current entry is rolled back and the count so far is recorded. Only Fill / Replace / Fill All / Replace All can be Aborted.
+- **Skipped** — a Pull tab left out because it carries accounts or labels and the caller lacks `admin.authz`; `error_message` says so. It is one of the Pull run's operations.
 - **Failed** — an exception escaped the pipeline, every entry a Fill or Replace tried failed, or (for `*All`) a sub-pipeline reported an error.
 
 Who logs:
 
 | Action | Logs |
 |---|---|
-| Fill / bulk Replace of one type from its own button | one row (`log_action=True`) |
-| Fill All / Replace All | one row for the run, plus one per type and the Auto `Backup` it ends in, each under the run's row |
+| Fill / bulk Replace of one type from its own button | one row (`log_action=True`); the Calculate All after it logs a run of its own, `Auto` |
+| Fill All / Replace All | one row for the run, plus one per type and the Auto `Backup` it ends in, each under the run's row; the Calculate All before the Backup logs a run of its own, `Auto` |
 | single Replace | never (the route passes `log_action=False`) |
-| Pull All | one `Pull All` row **plus** one row per tab (tabs run with `log_action=True`) |
+| Pull All | one `Pull All` row **plus** one row per tab (tabs run with `log_action=True`; a tab skipped for want of `admin.authz` is `Skipped`); the Calculate All after it logs a run of its own, `Auto` |
 | Pull of an area | one `Pull {area label}` row **plus** one row per tab it pulled |
 | Calculate All | one row for the run, plus one per step under it |
 | Backup | one row |
@@ -574,9 +611,12 @@ Fill, bulk Replace, Fill All and Replace All stream `text/event-stream`; every e
 
 | `status` | Fields | When |
 |---|---|---|
-| `processing` | `current_entry`, `processed`, `total` | before each entry (`current_entry` = `display_name` or `"Unknown {label}"`), before post-processing (`"Running post-processing..."`, `total`/`total`), before each after-step (its message), and `"Synchronizing to Google Sheets..."` (1/1) in `*All` |
+| `processing` | `current_entry`, `processed`, `total` | before each entry (`current_entry` = `display_name` or `"Unknown {label}"`), before post-processing (`"Running post-processing..."`, `total`/`total`), before each after-step (its message), and `"Calculating..."` then `"Synchronizing to Google Sheets..."` (1/1) in `*All` |
 | `success` | `message`, `total`, `processed` | the pipeline finished; Fill's message may carry the budget note |
 | `info` | `message`, `total: 0`, `processed: 0` | bulk Replace found nothing to replace |
+| `calculating` | `message` | a Fill or bulk Replace of one type ended Success or Partial, and its Calculate All started |
+| `calculated` | `message` (Calculate All's) | that Calculate All ended |
+| `calculate_error` | `message` | that Calculate All failed; its rows say which step |
 | `error` | `message` (plus `total: 1`, `processed` for the `*All` summary) | the pipeline crashed, or a sub-pipeline under `*All` did |
 
 `run_all` re-emits every sub-pipeline event unchanged and reads them itself to add up `processed` and collect `error` messages. Nothing is emitted on Abort — the client is gone.
@@ -589,13 +629,13 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 
 | Method | Path | Params / body | Response | Does |
 |---|---|---|---|---|
-| POST | `/fill/all` | — | SSE | Fill All (eleven media types plus studio, publisher, person-mal, person-tmdb and character; no comic) then Auto Backup |
-| POST | `/replace/all` | — | SSE | Replace All (eleven types; no comic) then Auto Backup |
+| POST | `/fill/all` | — | SSE | Fill All (eleven media types plus studio, publisher, person-mal, person-tmdb and character; no comic) then Auto Calculate All and Auto Backup; 409 under the pipeline lock |
+| POST | `/replace/all` | — | SSE | Replace All (eleven types; no comic) then Auto Calculate All and Auto Backup; 409 under the pipeline lock |
 | POST | `/fill/{key}` | — | SSE | Fill one type (all seventeen keys, studio, publisher, person-mal, person-tmdb and character included) |
 | POST | `/replace/{key}` | — | SSE | bulk Replace one type; **not registered for `comic`** (`replace_select is None`) or `studio` / `publisher` / `person-mal` / `person-tmdb` / `character` (`fill_only`) — `game` (IGDB, then Steam) and `h-game` (DLsite, IGDB, Steam) are registered |
 | POST | `/replace/{key}/{entry_id}` | path `entry_id` = `system_id` | 200 JSON `{"status": "success", "message"}`, or `{"status": "warning", "message", "warnings"}` when a source failed or warned (comic's spent Comic Vine budget among them) and the entry is saved with what the others wrote; 404 when the entry is missing, 500 when the replace raised | single Replace (the twelve media keys; **not registered for `studio`, `publisher`, `person-mal`, `person-tmdb` or `character`**) |
-| POST | `/backup` | — | SSE (`processing` per tab, then `success`, `warning` (a tab skipped) or `error`; keepalive comments); **409** while another Backup or a Pull runs | Backup every tab, delete every tab not on the list; finishes even if the client disconnects |
-| POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success" or "warning", "message", "tabs", "details": {tab: processed}, "warnings", ...}`, or `{"status": "error", "message"}` when the last Backup did not complete, or a tab was unreadable or failed; keepalive comments); **409** while another Pull or a Backup runs | Pull All; finishes even if the client disconnects |
+| POST | `/backup` | — | SSE (`processing` per tab, then `success`, `warning` (a tab skipped) or `error`; keepalive comments); **409** while another Backup, a Pull, or a Fill, Replace or Calculate runs | Backup every tab, delete every tab not on the list; finishes even if the client disconnects |
+| POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success" or "warning", "message", "tabs", "details": {tab: processed}, "warnings", ...}`, or `{"status": "error", "message"}` when the last Backup did not complete, or a tab was unreadable or failed; keepalive comments); **409** while another Pull, a Backup, or a Fill, Replace or Calculate runs | Pull All; finishes even if the client disconnects |
 | GET | `/pull/areas` | — | JSON `[{key, label, tabs}]`; a gated type's area only for a session that may see the type | the areas `/pull/areas/{area}` takes |
 | POST | `/pull/areas/{area}` | path `area` = a key from `/pull/areas` (`anime`, `groups`, `options`, ...) | SSE as `/pull`; **400** `Unknown pull area: ...` before the stream for anything else; **409** as `/pull` | Pull one area: its parent tabs whole, its own tabs, its child tabs filtered |
 | GET | `/clean/scan` | — | JSON `{tabs, totals, last_backup_at, anomalies}`; **503** when a tab is unreadable, or empty while its local table holds rows | find rows the sheet no longer mentions; read-only, logs nothing |

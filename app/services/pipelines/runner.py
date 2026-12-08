@@ -526,10 +526,12 @@ async def run_all(
     action_type: str = "Manual",
 ):
     """
-    Run every spec's pipeline in order, then Backup.
+    Run every spec's pipeline in order, then Calculate All, then Backup. A
+    crashed type skips both.
 
     Each pipeline, and the Backup, logs its own row; the run's row is written
     last, once the outcome is known, and those rows are linked to it.
+    Calculate All logs a run of its own, trigger Auto.
     """
     action_specific = f"{kind} All"
     logger.info("Starting %s pipeline", action_specific)
@@ -568,10 +570,22 @@ async def run_all(
 
         # Local import: backup imports nothing from here, but keeping the
         # pipelines package free of import-order coupling is cheap.
+        from app.services.pipelines import auto_calculate
         from app.services.pipelines.backup import execute_backup
 
+        # Calculate All, its own Auto run, part of this one: this run holds
+        # the pipeline lock it would otherwise be refused by. A failed
+        # Calculate fails the run and skips the Backup, as a crashed type
+        # does: the sheet would get half-derived values.
+        yield _progress("Calculating...", 1, 1)
+        try:
+            await run_in_threadpool(auto_calculate.run_auto_calculate, db)
+        except Exception as e:
+            raise RuntimeError(f"Calculate All: {e}") from e
+
         yield _progress("Synchronizing to Google Sheets...", 1, 1)
-        execute_backup(db, action_type="Auto", log_ids=child_ids)
+        # Part of this run: the pipeline lock it holds does not refuse it.
+        execute_backup(db, action_type="Auto", log_ids=child_ids, part_of_run=True)
 
         # Partial when an operation lost some entries: the run finished and
         # backed up, but not everything it tried landed. Which entries is on
@@ -596,3 +610,115 @@ async def run_all(
                 rows_updated=total_processed, rows_failed=total_failed,
                 error_message=str(e), started_at=started_at)
         yield _sse(status="error", message=str(e))
+
+
+# ---------------------------------------------------------------------------
+# Holding the pipeline lock across a streamed run
+# ---------------------------------------------------------------------------
+
+# A Calculate run after a Fill sends nothing while it works; the Cloudflare
+# Tunnel answers 524 to a stream silent for ~100 s (see data_control._relay).
+KEEPALIVE_SECONDS = 15.0
+
+
+class StreamLock:
+    """
+    The pipeline lock a streamed Fill or Replace holds, released when the
+    stream ends however it ends - unless it was handed to the Calculate All
+    the run started, which then releases it itself.
+
+    release() is idempotent and is also the StreamingResponse's background
+    task, so a stream torn down before its generator ever ran still lets go.
+    """
+
+    def __init__(self, held):
+        self._held = held
+        self._handed_over = False
+
+    def hand_over(self):
+        self._handed_over = True
+        return self._held
+
+    def release(self) -> None:
+        if not self._handed_over:
+            self._held.release()
+
+
+async def hold_lock(events, lock: StreamLock):
+    """Relay `events`, then release `lock` (Fill All, Replace All)."""
+    try:
+        async for message in events:
+            yield message
+    finally:
+        lock.release()
+
+
+def _ended_well(event: Optional[dict]) -> bool:
+    """A one-type run that logged Success or Partial: a `success` event with
+    any entry processed or none failed, or Replace's `info` (nothing linked,
+    logged Success with 0 rows)."""
+    if event is None:
+        return False
+    if event.get("status") == "info":
+        return True
+    return outcome_status(event.get("processed", 0), event.get("failed", 0)) != "Failed"
+
+
+async def then_calculate(events, lock: StreamLock, session_factory: Callable[[], Session]):
+    """
+    Relay a one-type Fill or Replace, then - when it ended Success or Partial
+    - run Calculate All (trigger Auto) on a worker of its own that inherits
+    the run's pipeline lock.
+
+    The stream says `calculating` when it starts and `calculated` (with
+    Calculate All's message) or `calculate_error` when it ends. The worker
+    never waits on the stream: leaving the page or Force Stop drops only the
+    events, and the Calculate runs on and releases the lock at its end.
+    """
+    from app.services.pipelines import auto_calculate
+    from app.services.pipelines.worker import start_worker
+
+    try:
+        ended = None
+        async for message in events:
+            if message.startswith("data: "):
+                data = json.loads(message[6:])
+                if data.get("status") in ("success", "info"):
+                    ended = data
+            yield message
+        if not _ended_well(ended):
+            return
+
+        loop = asyncio.get_running_loop()
+        outcome: asyncio.Queue = asyncio.Queue()
+
+        def report(event: dict) -> None:
+            try:
+                loop.call_soon_threadsafe(outcome.put_nowait, event)
+            except RuntimeError:  # the loop is gone: nobody is listening
+                pass
+
+        def calculate() -> None:
+            db = session_factory()
+            try:
+                result = auto_calculate.run_auto_calculate(db)
+                report({"status": "calculated", "message": result.get("message")})
+            except Exception as e:  # logged by Calculate All itself
+                logger.exception("Calculate All after a Fill or Replace failed")
+                db.rollback()
+                report({"status": "calculate_error", "message": str(e)})
+            finally:
+                db.close()
+
+        start_worker("calculate", lock.hand_over(), calculate)
+        yield _sse(status="calculating", message="Calculating...")
+        while True:
+            try:
+                event = await asyncio.wait_for(outcome.get(), KEEPALIVE_SECONDS)
+            except asyncio.TimeoutError:
+                yield ": keepalive\n\n"
+                continue
+            yield _sse(**event)
+            return
+    finally:
+        lock.release()
