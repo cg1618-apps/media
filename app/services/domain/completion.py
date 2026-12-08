@@ -110,7 +110,9 @@ def mark_book_list(row, entry) -> None:
     total, VOL JP/KR -> the original total) when that total is known; a row
     showing chapters or arcs keeps its volumes read as they are. A book with
     arc rows closes every arc and takes their chapter counts' sum; one
-    without takes the chapter total when it is known.
+    without takes the chapter total when it is known. A volume-only book
+    (輕小說, 小說) moves its volumes only: arc and chapter progress are left
+    untouched.
     """
     row.status = "Completed"
 
@@ -118,6 +120,9 @@ def mark_book_list(row, entry) -> None:
     volume_total = VOLUME_TOTAL_BY_DISPLAY.get(display)
     if volume_total and getattr(entry, volume_total, None) is not None:
         row.vol_fin = getattr(entry, volume_total)
+
+    if getattr(entry, "type", None) in BOOK_VOLUME_ONLY_TYPES:
+        return
 
     arcs = arc_rows(entry)
     row.ch_fin_in_arc = 0
