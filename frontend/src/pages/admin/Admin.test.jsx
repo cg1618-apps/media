@@ -65,6 +65,8 @@ const LOG_ROWS = [
     timestamp: "2026-11-26T11:00:00", child_count: 0,
   },
 ];
+// Every run the server counts, beyond the page it sent.
+const LOG_TOTAL = 23;
 const RUN_DETAIL = {
   ...LOG_ROWS[0],
   children: [
@@ -160,8 +162,12 @@ beforeEach(() => {
         json: async () => ({ status: "success", count: 2, copies: BOUGHT_ROWS }),
       };
     }
-    if (url === LOGS) {
-      return { ok: true, json: async () => LOG_ROWS };
+    if (url.startsWith(`${LOGS}?`)) {
+      return {
+        ok: true,
+        headers: { get: (name) => (name === "X-Total-Count" ? String(LOG_TOTAL) : null) },
+        json: async () => LOG_ROWS,
+      };
     }
     if (url === PULL_AREAS) {
       return { ok: true, json: async () => AREAS };
@@ -775,6 +781,22 @@ describe("Control Center Data Control Log", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("pages from the server, ten runs a page, and counts every run", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+
+    expect(screen.getByText(String(LOG_TOTAL))).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    const logUrls = () =>
+      fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith(`${LOGS}?`));
+    expect(logUrls()).toContain(`${LOGS}?limit=10&offset=0`);
+
+    fireEvent.click(screen.getByText("Page 1 of 3").nextElementSibling);
+
+    await waitFor(() => expect(logUrls()).toContain(`${LOGS}?limit=10&offset=10`));
+    expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument();
+  });
+
   it("shows a single operation as its own one row", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Details for Sync Cast" }));
@@ -893,6 +915,108 @@ describe("Control Center Seasonal Rows No Anime Holds", () => {
     expect(JSON.parse(call[1].body)).toEqual({
       rows: [{ user_id: "u1", seasonal: "SPR 2020" }],
     });
+  });
+});
+
+// A server-sent event stream, as postEventStream reads it: `first` at once,
+// then `rest` once `gate` resolves.
+function eventStream(first, rest = [], gate = Promise.resolve()) {
+  const encode = (e) => new TextEncoder().encode(`data: ${JSON.stringify(e)}
+
+`);
+  const now = first.map(encode);
+  const later = rest.map(encode);
+  return {
+    ok: true,
+    body: {
+      getReader: () => ({
+        read: async () => {
+          if (now.length) return { done: false, value: now.shift() };
+          await gate;
+          if (later.length) return { done: false, value: later.shift() };
+          return { done: true };
+        },
+      }),
+    },
+  };
+}
+
+function refused(detail) {
+  return { ok: false, status: 409, statusText: "Conflict", json: async () => ({ detail }) };
+}
+
+const FILL_ANIME = "/api/data-control/fill/anime";
+const CALCULATE_ALL = "/api/data-control/calculate/all";
+const BUSY = "A pull is running. Run this once it has finished.";
+
+describe("Control Center pipeline lock", () => {
+  function answer(target, response) {
+    const fallback = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) =>
+      url === target ? response() : fallback(url, init),
+    );
+  }
+
+  function fillAnime() {
+    const fill = screen.getByRole("heading", { name: /^Fill$/ }).parentElement;
+    fireEvent.click(within(fill).getByRole("combobox").nextElementSibling);
+  }
+
+  it("a refused Fill is a yellow toast, not an error", async () => {
+    answer(FILL_ANIME, () => refused(BUSY));
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+
+    fillAnime();
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", BUSY));
+    expect(showToast).not.toHaveBeenCalledWith("error", expect.anything());
+  });
+
+  it("a refused Calculate All is a yellow toast, not an error", async () => {
+    answer(CALCULATE_ALL, () => refused(BUSY));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Calculate All/ }));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", BUSY));
+    expect(showToast).not.toHaveBeenCalledWith("error", expect.anything());
+  });
+
+  it("says Calculating... after a Fill until Calculate All ends, then reloads the log", async () => {
+    let finish;
+    const ended = new Promise((resolve) => (finish = resolve));
+    answer(FILL_ANIME, () =>
+      eventStream(
+        [
+          { status: "success", message: "Fill Anime complete.", processed: 2, total: 2, failed: 0 },
+          { status: "calculating", message: "Calculating..." },
+        ],
+        [{ status: "calculated", message: "Full calculation complete." }],
+        ended,
+      ),
+    );
+    // The stream waits on `ended` and on nothing else - no timer, no poll -
+    // and `ended` is let go however the test ends, so a failure cannot leave
+    // a reader waiting.
+    try {
+      renderPage();
+      await screen.findByRole("button", { name: "Details for Fill All" });
+
+      fillAnime();
+
+      expect(await screen.findByText("Fill Anime complete. (2/2) Calculating...")).toBeInTheDocument();
+      const logLoads = () =>
+        fetchMock.mock.calls.filter(([url]) => url.startsWith(`${LOGS}?`)).length;
+      const before = logLoads();
+
+      finish();
+
+      expect(await screen.findByText("Fill Anime complete. (2/2)")).toBeInTheDocument();
+      await waitFor(() => expect(logLoads()).toBeGreaterThan(before));
+    } finally {
+      finish();
+    }
   });
 });
 

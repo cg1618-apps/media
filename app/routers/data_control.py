@@ -11,6 +11,7 @@ actions and stay hand-written below.
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 from typing import Callable, Optional
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app.database import SessionLocal
 from app.dependencies import get_db
@@ -89,8 +91,14 @@ from app.services.pipelines.areas import AREAS, UnknownArea, area_tabs, is_gated
 from app.services.pipelines.backup import start_backup
 from app.services.pipelines.clean import CleanAborted, apply_clean, scan_orphans
 from app.services.pipelines.pull import start_pull
+from app.services.pipelines.runner import StreamLock, hold_lock, then_calculate
 from app.services.pipelines.specs import PIPELINES
-from app.services.pipelines.worker import AlreadyRunning, Emit
+from app.services.pipelines.worker import (
+    AlreadyRunning,
+    Emit,
+    claim_pipeline,
+    refuse_while_sheet_busy,
+)
 from app.services.rbac.gated_types import unseeable_gated_types, visible_gated_types
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ
 from app.services.rbac.resolver import Viewer, require_manage_pipelines
@@ -150,8 +158,51 @@ router = APIRouter(
 )
 
 
-def _stream(generator) -> StreamingResponse:
-    return StreamingResponse(generator, media_type="text/event-stream")
+def _stream(generator, background=None) -> StreamingResponse:
+    return StreamingResponse(generator, media_type="text/event-stream", background=background)
+
+
+def _claim_pipeline():
+    """The pipeline lock (worker.claim_pipeline), or the 409 its refusal is."""
+    try:
+        return claim_pipeline()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@contextmanager
+def pipeline_run():
+    """
+    Hold the pipeline lock for a request that runs to its end inside it -
+    Calculate All, and Calculate & Review: 409 "already running" while a
+    Fill, Replace, Calculate, Pull or Backup runs.
+    """
+    held = _claim_pipeline()
+    try:
+        yield
+    finally:
+        held.release()
+
+
+def _locked_stream(start, then=None) -> StreamingResponse:
+    """
+    Claim the pipeline lock - a refusal is a 409 before the stream begins -
+    then stream `start()`'s events under it. `then(events, lock)` wraps the
+    events when the run hands its lock on (then_calculate); by default the
+    lock is released when the stream ends.
+    """
+    lock = StreamLock(_claim_pipeline())
+    try:
+        events = start()
+    except BaseException:
+        lock.release()
+        raise
+    wrapped = then(events, lock) if then else hold_lock(events, lock)
+    return _stream(wrapped, background=BackgroundTask(lock.release))
+
+
+def _then_calculate(events, lock):
+    return then_calculate(events, lock, SessionLocal)
 
 
 def _json(result: dict) -> JSONResponse:
@@ -176,14 +227,14 @@ def _attr(module, prefix: str, key: str):
 # a parameterised sibling declared below.
 
 
-@router.post("/fill/all", summary="Fill every type, then Backup (SSE)")
+@router.post("/fill/all", summary="Fill every type, then Calculate All and Backup (SSE)")
 async def trigger_fill_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(fill.execute_fill_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: fill.execute_fill_all(db, request, action_type="Manual"))
 
 
-@router.post("/replace/all", summary="Replace every type, then Backup (SSE)")
+@router.post("/replace/all", summary="Replace every type, then Calculate All and Backup (SSE)")
 async def trigger_replace_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(replace.execute_replace_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: replace.execute_replace_all(db, request, action_type="Manual"))
 
 
 def _register_fill_route(spec) -> None:
@@ -192,7 +243,10 @@ def _register_fill_route(spec) -> None:
 
     @router.post(f"/fill/{key}", summary=f"Fill {label} (SSE)", name=f"fill_{key}")
     async def trigger_fill(request: Request, db: Session = Depends(get_db)):
-        return _stream(run_fill(db, request, action_type="Manual", log_action=True))
+        return _locked_stream(
+            lambda: run_fill(db, request, action_type="Manual", log_action=True),
+            then=_then_calculate,
+        )
 
 
 def _register_replace_routes(spec) -> None:
@@ -204,7 +258,10 @@ def _register_replace_routes(spec) -> None:
 
         @router.post(f"/replace/{key}", summary=f"Replace {label} (SSE)", name=f"replace_{key}")
         async def trigger_replace(request: Request, db: Session = Depends(get_db)):
-            return _stream(run_bulk(db, request, action_type="Manual", log_action=True))
+            return _locked_stream(
+                lambda: run_bulk(db, request, action_type="Manual", log_action=True),
+                then=_then_calculate,
+            )
 
     @router.post(
         f"/replace/{key}/{{entry_id}}",
@@ -281,7 +338,8 @@ async def trigger_backup_all():
     """
     Starts the Backup on a worker of its own and relays its progress as SSE.
 
-    409 while another Backup or a Pull runs. Once started, the Backup finishes
+    409 while another Backup, a Pull, or a Fill, Replace or Calculate runs.
+    Once started, the Backup finishes
     and logs its row whether or not anyone is still listening - see
     start_backup.
     """
@@ -307,7 +365,8 @@ def _pull(viewer: Viewer, area: Optional[str] = None) -> StreamingResponse:
 async def trigger_pull_all(viewer: Viewer = Depends(require_manage_pipelines)):
     """
     Starts Pull All on a worker of its own and relays its progress as SSE; the
-    last event is Pull All's result. 409 while another Pull or a Backup runs.
+    last event is Pull All's result. 409 while another Pull, a Backup, or a
+    Fill, Replace or Calculate runs.
     """
     return _pull(viewer)
 
@@ -401,7 +460,13 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
     The re-scan is why this takes an explicit list of ids rather than a
     dry_run flag: the destructive call names exactly what it intends to remove,
     and the server independently re-derives whether each one still qualifies.
+
+    409, deleting nothing, while a Pull or a Backup runs.
     """
+    try:
+        refuse_while_sheet_busy()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         return JSONResponse(
             content=apply_clean(db, [item.model_dump() for item in body.items])
@@ -423,7 +488,8 @@ def trigger_calculate_all(
     # The viewer only scopes the entries-without-a-franchise count in the
     # report, so it matches what the check of that name lists for this
     # session; every derivation still runs over the whole database.
-    return JSONResponse(content=run_calculate_all(db, viewer))
+    with pipeline_run():
+        return JSONResponse(content=run_calculate_all(db, viewer))
 
 
 def _logged_cover_action(

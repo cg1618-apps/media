@@ -446,6 +446,8 @@ export const endpoints = {
     logs: () => "/api/system/logs",
     log: (id) => `/api/system/logs/${id}`,
     deleted: () => "/api/system/deleted",
+    // Recent adds and edits across every media type, group and entity.
+    history: () => "/api/system/history",
     deletedRecord: (id) => `/api/system/deleted/${id}`,
   },
 

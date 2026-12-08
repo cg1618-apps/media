@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -29,6 +29,14 @@ that — which columns, defaults, layout and wording each viewer gets — and
 the designs for it, which come from the owner. The same holds for every
 customised page: its general version is settled in that discussion, and its
 detail waits for this.
+
+## Business-logic pages in full prose
+
+**Whether `docs/business-logic/` is rewritten from bullets into full
+sentences is undecided.** It lands in the review's short bullet style, which
+is complete but compact; the owner may have it rewritten into the detailed
+prose the other `docs/` pages use once everything the review decided is built
+and released to `main`.
 
 ## Automatic book release data
 

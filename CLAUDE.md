@@ -10,57 +10,31 @@ says otherwise.
 What belongs here is what names this application: its stack, its commands, its
 schema vocabulary and the mistakes that are specific to it.
 
-## The business-logic review: two sessions (temporary)
+## The business-logic review: finishing (temporary)
 
-**This section lasts until every section of the business-logic review has been
-discussed, and is deleted then.** The review is the "Media business logic" doc
-(https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27) and its Markdown copy in
-`docs/business-logic/` on the branch `docs/business-logic-review`, worktree
-`../media_business_logic`. Each section is a tab (R1–R18, P0–P4), and the doc
-and its Markdown are always changed together and committed and pushed.
+**The final docs PR described below deletes this section.** The discussion is
+finished. One implementation session builds the rest, and no discussion
+session runs any more.
 
-**Both describe the end state**: what the system will be once every listed
-change is built, not what the code does today. A rule that has been decided but
-not built is still written as plain present-tense rule text.
-
-**The owner may edit the doc by hand.**
-- **Information removed** to make the doc shorter: nothing to do. The Markdown
-  keeps the complete information, and it is not trimmed to match.
-- **Content changed** (the owner usually says so): change the Markdown to
-  match, and discuss the change with the owner first if it needs it.
-
-Two sessions run side by side:
-
-- **The discussion session** goes through the review with the owner, section by
-  section. It records each decision as rule text in its section, deletes the
-  finding it settles, and adds a task to **Changes to make**. It never builds
-  code.
-- **The worker session** builds every task in **Changes implementing now** and
-  updates the repo docs its work changes. Before it starts a batch, it asks the
-  owner every question it needs answered. When the batch is built, it opens the
-  release pull request (the owner approves the text and merges it by hand), and
-  then clears that section, keeping the Code and Docs headings.
-- **Hand-over:** once Changes implementing now is cleared, the discussion
-  session moves the Code items from Changes to make into it and tells the
-  worker session to start. The Docs list in Changes to make is the plan for
-  merging the review into the repo docs at the end, and it stays where it is.
-- **New changes found by the worker session:** the worker messages the
-  discussion session, which records them. If no discussion session is running,
-  the worker records them itself.
-- Find the other session with `ListAgents`, and message it with `SendMessage`.
-  Either session may be compacted or cleared, so the state lives in the doc,
-  in git and in the Markdown, never only in a conversation.
-
-**How the discussion session asks about findings.** Each section ends with
-"Found while checking". The owner reads a section from top to bottom, so the
-findings come last:
-
-- Answer what the owner asks about, and do not ask about the findings along
-  the way.
-- When asking would be natural, remind the owner that the findings are still
-  ahead instead of asking about them.
-- Raise a finding as a question only when the owner says to go on to the next
-  section and it is still unanswered.
+- **Where it lives.** The review is the doc "Media business logic"
+  (https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27, read through the Claude
+  Docs connector) and its complete Markdown in `docs/business-logic/` on the
+  branch `docs/business-logic-review`, worktree `../media_business_logic`. Both
+  describe the **end state**: the system once every task is built.
+- **Build every task in "Changes implementing now"** (the doc tab and
+  `changes-implementing-now.md`, kept identical). Batch them into branches and
+  pull requests as usual. Each code PR updates the ordinary `docs/` pages it
+  changes, and each release PR into `main` is the owner's to merge. Tick nothing
+  in the doc; a task leaves the list once its release PR is open.
+- **The owner may decide something while a task is built.** Record it as rule
+  text in the matching review file and doc tab, commit, and push that branch.
+- **Then one docs-only PR**, the Docs list in Changes implementing now:
+  `docs/business-logic/` lands in `dev` as the permanent description of what the
+  system does, the existing pages are trimmed to how it is built and point to
+  it, `business-rules.md` and this section are deleted, and the doc's Changes
+  to make and Changes implementing now tabs are deleted.
+- **After that**, development is back to normal, and the next task is the
+  docs clean-up in `docs/to-do-next.md`.
 
 ## Project Overview
 

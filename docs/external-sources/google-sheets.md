@@ -50,7 +50,7 @@ Backup writes with `value_input_option="USER_ENTERED"`, under which Sheets parse
 
 `execute_backup(db, action_type)` in `backup.py`. Called automatically at the end of Fill All / Replace All (`action_type="Auto"`) and by the nightly `deploy/backup/sheets.sh`. `POST /api/data-control/backup` (`action_type="Manual"`) goes through `start_backup` instead, which runs the same steps on a worker thread (below).
 
-**One Backup at a time, and never during a Pull.** Every Backup first takes a PostgreSQL session-level advisory lock (`BACKUP_LOCK_KEY`, declared in `worker.py`) on a connection of its own, so the web app and the separate `sheets.sh` process exclude each other. A second Backup — or any Backup while a Pull holds `PULL_LOCK_KEY`, since it would write a half-restored database over the sheet the Pull is reading — raises `BackupAlreadyRunning` before it reads or writes anything and logs no row; the route answers it with **409**, and a Fill All / Replace All that reaches its Auto Backup while another runs ends `Failed` with that message. Two writers on one sheet would each trim what the other wrote and share one per-minute Sheets quota. PostgreSQL drops the lock with its connection, so a process that dies cannot leave it held.
+**One Backup at a time, and never during a Pull, a Fill, a Replace or a Calculate.** Every Backup first takes a PostgreSQL session-level advisory lock (`BACKUP_LOCK_KEY`, declared in `worker.py`) on a connection of its own, so the web app and the separate `sheets.sh` process exclude each other. A second Backup — or any Backup while a Pull holds `PULL_LOCK_KEY`, since it would write a half-restored database over the sheet the Pull is reading, or while a Fill, Replace or Calculate holds `PIPELINE_LOCK_KEY`, since it would write half-filled or half-derived values — raises `BackupAlreadyRunning` before it reads or writes anything and logs no row; the route answers it with **409** ("A fill, replace or calculation is running. Back up once it has finished." for the last), and the nightly job's run fails with the same message. The Backup ending Fill All / Replace All is part of that run and passes `part_of_run=True`, so the pipeline lock its own run holds does not refuse it; a Fill All / Replace All that reaches its Auto Backup while another Backup or a Pull runs ends `Failed` with that message. Two writers on one sheet would each trim what the other wrote and share one per-minute Sheets quota. PostgreSQL drops the lock with its connection, so a process that dies cannot leave it held.
 
 **The wrong-database guard comes first.** A database whose `Media` table is
 empty is never this installation's catalogue - it is an empty worktree
@@ -102,7 +102,7 @@ Outcome:
 | a tab skipped (`WouldBlankTab`) | `Partial`, `error_message` naming the skipped tabs | `{"status": "warning", "message": "Backup completed with warnings: N tab(s) skipped ...", "skipped_tabs": [...], "deleted_tabs": [...]}`; the admin page shows it as a yellow toast |
 | the `Media` table is empty | `Failed` | `EmptyDatabase`; nothing written, not even the marker |
 | any other exception | `Backup` / `Backup` / `Failed` with `error_message` | `execute_backup` re-raises; the route streams a final `error` event with the message. The marker is left saying the run started and did not complete |
-| another Backup, or a Pull, running | none | `BackupAlreadyRunning`; the route answers **409** |
+| another Backup, a Pull, or a Fill, Replace or Calculate running | none | `BackupAlreadyRunning`; the route answers **409** |
 
 ---
 
@@ -969,15 +969,29 @@ without being able to overwrite it, and it is refused outside
 unreadable (`sheet_unavailable`) rather than empty. Procedure:
 [switching-environments.md](../switching-environments.md#refreshing-a-development-database-from-production).
 
-**One Pull at a time, and never during a Backup.** `start_pull` takes
-`PULL_LOCK_KEY`, then refuses if `BACKUP_LOCK_KEY` is held — a Backup rewrites
-the sheet tab by tab, so a Pull reading it then would restore from a sheet half
-old and half new. Either refusal raises `PullAlreadyRunning` before any tab is
+**One Pull at a time, and never during a Backup, a Fill, a Replace or a
+Calculate.** `start_pull` takes `PULL_LOCK_KEY`, then refuses if
+`BACKUP_LOCK_KEY` is held — a Backup rewrites the sheet tab by tab, so a Pull
+reading it then would restore from a sheet half old and half new — or if
+`PIPELINE_LOCK_KEY` is held, since a Fill, Replace or Calculate would write over
+the rows the Pull restores ("A fill, replace or calculation is running. Pull
+once it has finished."). Each refusal raises `PullAlreadyRunning` before any tab is
 read, and the route answers **409**. The held lock is read from `pg_locks`
 rather than by taking it, so checking never refuses the lock's owner. Of a
 Pull and a Backup that start in the same instant, each takes its own lock
 first and then sees the other's, so both refuse; neither can run beside the
-other.
+other. A running Pull also refuses every Fill, Replace and Calculate, and
+Clean Orphans' delete ([data-actions.md](../data-actions.md#which-runs-refuse-which)).
+
+**Calculate All follows a Pull.** A Pull derives nothing, so a Pull - all or
+an area - that returned, neither crashed nor left a tab unread, is followed by
+Calculate All, trigger `Auto`, on the same thread and still under the Pull's
+lock: it is part of the Pull and never refused by it. Rows not restored,
+ambiguous names and every other warning still trigger it; a crash or an unread
+tab does not, and derived values wait for the next Calculate All. The stream
+sends one more `processing` event, `current_entry` `Calculate All`, before the
+result; a Calculate that fails turns the result into a `warning` whose message
+ends `Calculate All failed: {error}`, and its own rows say which step.
 
 **The routes stream, and the Pull outlives them.** A Pull All reads every tab
 of the sheet, longer than the tunnel's ~100-second idle window, so `/pull` and
@@ -1163,6 +1177,8 @@ restoring them needs admin.authz."`
   (`unknown_content_ratings`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
+  That tab logs its own row, `Pull <tab>` / `Skipped`, its reason in
+  `error_message`, among the run's operations.
 
 A name a credit cell created because it matched nothing, and a franchise or
 series a group cell created the same way (`created_entities`), is reported in

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { fetchJson, jsonBody } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
 import { useApiQuery } from "../../hooks/useApiQuery";
+import { useToast } from "../../hooks/useToast";
 import ListCheckModal from "../../components/modals/ListCheckModal";
 
 /**
@@ -220,6 +221,7 @@ export default function CleanOrphansModal({ onClose, onApplied }) {
   });
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
+  const { showToast } = useToast();
 
   async function apply(items) {
     setApplying(true);
@@ -235,7 +237,12 @@ export default function CleanOrphansModal({ onClose, onApplied }) {
       // what is actually true now rather than what was requested.
       await scan.refetch();
     } catch (err) {
-      setApplyError(err.message);
+      if (err.status === 409) {
+        // Refused while a Pull or a Backup runs; nothing was deleted.
+        showToast("warning", err.message);
+      } else {
+        setApplyError(err.message);
+      }
     } finally {
       setApplying(false);
     }
