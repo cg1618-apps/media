@@ -523,36 +523,6 @@ export default function Orders() {
     }
   }
 
-  async function backfillRelease() {
-    if (
-      !window.confirm(
-        "Give every franchise, series and collection its built-in orders? " +
-          "Built-in orders an owner no longer qualifies for are removed, with " +
-          "their follows. Hand-built orders are untouched."
-      )
-    )
-      return;
-
-    setBusy(true);
-    try {
-      const res = await fetch(endpoints.order.backfillRelease(), {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(res.statusText);
-      const data = await res.json();
-      await loadLists();
-      showToast(
-        "success",
-        `Created ${data.created} built-in orders, removed ${data.removed}.`
-      );
-    } catch (e) {
-      showToast("error", e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function deleteList(id) {
     const target = lists.find((l) => l.system_id === id);
     if (
@@ -646,16 +616,6 @@ export default function Orders() {
               />
               Show built-in
             </label>
-            <button
-              type="button"
-              onClick={backfillRelease}
-              disabled={busy}
-              title="Give every franchise, series and collection its built-in orders"
-              className="text-[11px] font-bold text-text-faint hover:text-brand disabled:opacity-40"
-            >
-              <i className="fas fa-wand-magic-sparkles mr-1"></i>Backfill built-in
-              orders
-            </button>
           </div>
 
           {loading ? (

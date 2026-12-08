@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._patching import apply_column_patch
+from app.services.domain.built_in_orders import sync_built_in_orders
 from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.group_counts import attach_entry_counts
@@ -233,6 +234,20 @@ def create_series(
     return new_series
 
 
+def _rebuild_built_ins(db: Session, series, franchise_before) -> None:
+    """A series moved to another franchise: its built-in orders and those of
+    the franchise it left and the one it joined are rebuilt in the same
+    save."""
+    if series.franchise_id == franchise_before:
+        return
+    db.flush()
+    sync_built_in_orders(
+        db,
+        series_ids=[series.system_id],
+        franchise_ids=[franchise_before, series.franchise_id],
+    )
+
+
 @router.put(
     "/{system_id}", response_model=schemas.SeriesResponse, summary="Update Series"
 )
@@ -252,9 +267,11 @@ def update_series(
 
     update_data = series_in.model_dump(exclude_unset=True)
     _check_series_write(db, update_data, db_series)
+    franchise_before = db_series.franchise_id
     for key, value in update_data.items():
         setattr(db_series, key, value)
 
+    _rebuild_built_ins(db, db_series, franchise_before)
     db.commit()
     db.refresh(db_series)
 
@@ -283,8 +300,10 @@ def patch_series(
         raise HTTPException(status_code=404, detail="Series not found.")
 
     _check_series_write(db, payload, db_series)
+    franchise_before = db_series.franchise_id
     apply_column_patch(db_series, payload)
 
+    _rebuild_built_ins(db, db_series, franchise_before)
     db.commit()
     db.refresh(db_series)
 

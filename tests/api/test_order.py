@@ -11,6 +11,7 @@ import uuid
 import pytest
 
 from app import models
+from app.services.domain.built_in_orders import sync_built_in_orders
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -610,24 +611,24 @@ class TestSingleWorkFranchisesGetNoOrder:
         )
         assert response.status_code in (200, 201)
 
-    def test_backfill_skips_them_and_reports_it(
-        self, owner_client, sample_franchise, sample_anime
+    def test_sync_skips_them_and_reports_it(
+        self, db_session, owner_client, sample_franchise, sample_anime
     ):
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+        data = sync_built_in_orders(db_session)
         assert data["skipped_too_small"] >= 1
 
-    def test_backfill_creates_for_big_enough_owners(
-        self, owner_client, client, orderable_franchise
+    def test_sync_creates_for_big_enough_owners(
+        self, db_session, owner_client, client, orderable_franchise
     ):
-        owner_client.post("/api/order/lists/release/backfill")
+        sync_built_in_orders(db_session)
         rows = client.get("/api/order/lists?auto=only").json()
         assert any(
             r["franchise_id"] == str(orderable_franchise.system_id) for r in rows
         )
 
-    def test_backfill_is_repeatable(self, owner_client, orderable_franchise):
-        first = owner_client.post("/api/order/lists/release/backfill").json()
-        second = owner_client.post("/api/order/lists/release/backfill").json()
+    def test_sync_is_repeatable(self, db_session, owner_client, orderable_franchise):
+        first = sync_built_in_orders(db_session)
+        second = sync_built_in_orders(db_session)
         assert first["created"] >= 1
         assert second["created"] == 0
 
@@ -938,14 +939,14 @@ class TestCollectionOptOut:
         assert response.status_code == 400
         assert "opts out" in response.json()["detail"]
 
-    def test_backfill_skips_and_reports_them(self, owner_client, opted_out):
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+    def test_sync_skips_and_reports_them(self, db_session, owner_client, opted_out):
+        data = sync_built_in_orders(db_session)
         assert data["skipped_opted_out"] >= 1
 
-    def test_backfill_creates_nothing_for_that_franchise(
-        self, owner_client, client, opted_out
+    def test_sync_creates_nothing_for_that_franchise(
+        self, db_session, owner_client, client, opted_out
     ):
-        owner_client.post("/api/order/lists/release/backfill")
+        sync_built_in_orders(db_session)
         rows = client.get("/api/order/lists?auto=only").json()
         assert all(r["franchise_id"] != str(opted_out.system_id) for r in rows)
 
@@ -981,14 +982,14 @@ class TestCollectionOptOut:
         assert response.status_code == 400
         assert "opts out" in response.json()["detail"]
 
-    def test_backfill_skips_the_series(self, owner_client, client, opted_out_series):
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+    def test_sync_skips_the_series(self, db_session, owner_client, client, opted_out_series):
+        data = sync_built_in_orders(db_session)
         # The collection, its franchise and the series.
         assert data["skipped_opted_out"] == 3
         rows = client.get("/api/order/lists?auto=only").json()
         assert all(r["series_id"] != str(opted_out_series.system_id) for r in rows)
 
-    def test_backfill_removes_built_ins_already_there(
+    def test_sync_removes_built_ins_already_there(
         self, owner_client, db_session, sample_collection, opted_out, opted_out_series
     ):
         """Built-ins made before the opt-out go: on the series, the franchise
@@ -1019,7 +1020,7 @@ class TestCollectionOptOut:
         stale_ids = [row.system_id for row in stale]
         hand_built_id = hand_built.system_id
 
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+        data = sync_built_in_orders(db_session)
 
         assert data["removed"] == 3
         db_session.expire_all()
@@ -1044,14 +1045,14 @@ class TestCollectionOptOut:
         )
         db_session.flush()
 
-        owner_client.post("/api/order/lists/release/backfill")
+        sync_built_in_orders(db_session)
         rows = client.get("/api/order/lists?auto=only").json()
         assert any(r["collection_id"] == str(sample_collection.system_id) for r in rows)
 
 
-class TestBackfillPerType:
+class TestBuiltInOrdersSyncPerType:
     """
-    Backfill gives each franchise and series a per-type order for every media
+    The built-in orders sync gives each franchise and series a per-type order for every media
     type it holds 2+ media entries of, once it holds 2+ media types, and
     removes the per-type orders an owner no longer qualifies for.
     """
@@ -1096,8 +1097,8 @@ class TestBackfillPerType:
             ).json()
         )
 
-    def test_creates_one_per_qualifying_type(self, owner_client, mixed):
-        owner_client.post("/api/order/lists/release/backfill")
+    def test_creates_one_per_qualifying_type(self, db_session, owner_client, mixed):
+        sync_built_in_orders(db_session)
         assert self._sources(owner_client, mixed) == [
             "release",
             "release-anime",
@@ -1105,9 +1106,9 @@ class TestBackfillPerType:
         ]
 
     def test_single_type_owner_gets_release_order_only(
-        self, owner_client, orderable_franchise
+        self, db_session, owner_client, orderable_franchise
     ):
-        owner_client.post("/api/order/lists/release/backfill")
+        sync_built_in_orders(db_session)
         assert self._sources(owner_client, orderable_franchise) == ["release"]
 
     def test_removes_a_per_type_order_on_a_single_type_owner(
@@ -1140,7 +1141,7 @@ class TestBackfillPerType:
 
         stale_id, follow_id = stale.system_id, follow.system_id
 
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+        data = sync_built_in_orders(db_session)
 
         assert data["removed"] == 1
         assert self._sources(owner_client, orderable_franchise) == ["release"]
@@ -1160,19 +1161,19 @@ class TestBackfillPerType:
         )
         db_session.add(stale)
         db_session.flush()
-        data = owner_client.post("/api/order/lists/release/backfill").json()
+        data = sync_built_in_orders(db_session)
         assert data["removed"] == 1
 
     def test_keeps_hand_built_orders(
         self, owner_client, db_session, sample_list, orderable_franchise
     ):
-        owner_client.post("/api/order/lists/release/backfill")
+        sync_built_in_orders(db_session)
         db_session.expire_all()
         assert db_session.get(models.OrderList, sample_list.system_id) is not None
 
-    def test_rerun_creates_and_removes_nothing(self, owner_client, mixed):
-        owner_client.post("/api/order/lists/release/backfill")
-        second = owner_client.post("/api/order/lists/release/backfill").json()
+    def test_rerun_creates_and_removes_nothing(self, db_session, owner_client, mixed):
+        sync_built_in_orders(db_session)
+        second = sync_built_in_orders(db_session)
         assert (second["created"], second["removed"]) == (0, 0)
 
 
