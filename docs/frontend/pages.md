@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -216,7 +216,7 @@ gated on `isAdmin` or `admin.authz`, as is **Back up** (also behind `has("manage
 runs `runBackup` from `api/sheets.js`, which reads the endpoint's event
 stream: the button counts tabs ("Backing up 12/47…"), and the toast is
 success, an error with the server's message, or a **warning** - never a
-failure - when another Backup or a Pull is already running (409) or the stream drops
+failure - when another Backup, a Pull, or a Fill, Replace or Calculate is already running (409) or the stream drops
 before the Backup ends, since the Backup keeps running on the server and
 its result lands in the Data Control log. The admin page's **Push All Data**
 uses the same helper. **Log out** (POST `/api/auth/logout`, then a full

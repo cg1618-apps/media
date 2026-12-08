@@ -35,14 +35,15 @@ Every refusal is a **409** before the run starts: nothing is written and no log 
 
 | Started | Refused while running | Lock |
 |---|---|---|
-| Backup | Backup, Pull | `BACKUP_LOCK_KEY`; see [google-sheets.md](external-sources/google-sheets.md) |
-| Pull (all, or an area) | Pull, Backup | `PULL_LOCK_KEY` |
+| Backup (manual Push All Data, and the nightly job) | Backup, Pull, Fill, Replace or Calculate | `BACKUP_LOCK_KEY`; see [google-sheets.md](external-sources/google-sheets.md) |
+| Pull (all, or an area) | Pull, Backup, Fill, Replace or Calculate | `PULL_LOCK_KEY` |
 | Fill or bulk Replace of one type, Fill All, Replace All, Calculate All | Fill, Replace or Calculate, Pull, Backup | `PIPELINE_LOCK_KEY` (`claim_pipeline`) |
 | Clean Orphans' delete (`/clean/apply`) | Pull, Backup | none held: `refuse_while_sheet_busy` only looks |
 
 - Each lock is a PostgreSQL session-level advisory lock on a connection of its own, so it holds across every tab, account and process - the nightly Backup job included - and PostgreSQL drops it with the connection if the process dies.
 - A run takes its own lock first and then looks at the ones it may not overlap, so of two started at the same moment each may see the other and both are refused; neither proceeds unchecked.
-- A run started by another is part of it and takes no lock: the Backup ending Fill All / Replace All, and the Calculate All after a Fill, Replace or Pull (section 6). A Fill or Replace does not refuse a Backup or a Pull, which is what lets Fill All's own Backup run.
+- A run started by another is part of it and is not refused by that run's lock. The Backup ending Fill All / Replace All takes the Backup lock, but not the pipeline lock's refusal (`execute_backup(..., part_of_run=True)`); the Calculate All after a Fill, Replace or Pull takes no lock at all (section 6).
+- Refused by a Fill, Replace or Calculate, a Backup says "A fill, replace or calculation is running. Back up once it has finished." and a Pull "… Pull once it has finished." The nightly job's refusal fails that night's run with the same message, and nothing is written.
 - `pipeline_run()` in `data_control.py` holds the pipeline lock for a request that runs to its end inside it (Calculate All); a streamed Fill or Replace holds it in a `StreamLock` (`runner.py`) released when the stream ends - or handed to the Calculate All it starts.
 - A single-entry Replace (Autofill, Save & Replace, the Add save) takes no lock.
 
@@ -612,8 +613,8 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | POST | `/fill/{key}` | — | SSE | Fill one type (all seventeen keys, studio, publisher, person-mal, person-tmdb and character included) |
 | POST | `/replace/{key}` | — | SSE | bulk Replace one type; **not registered for `comic`** (`replace_select is None`) or `studio` / `publisher` / `person-mal` / `person-tmdb` / `character` (`fill_only`) — `game` (IGDB, then Steam) and `h-game` (DLsite, IGDB, Steam) are registered |
 | POST | `/replace/{key}/{entry_id}` | path `entry_id` = `system_id` | 200 JSON `{"status": "success", "message"}`, or `{"status": "warning", "message", "warnings"}` when a source failed or warned (comic's spent Comic Vine budget among them) and the entry is saved with what the others wrote; 404 when the entry is missing, 500 when the replace raised | single Replace (the twelve media keys; **not registered for `studio`, `publisher`, `person-mal`, `person-tmdb` or `character`**) |
-| POST | `/backup` | — | SSE (`processing` per tab, then `success`, `warning` (a tab skipped) or `error`; keepalive comments); **409** while another Backup or a Pull runs | Backup every tab, delete every tab not on the list; finishes even if the client disconnects |
-| POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success" or "warning", "message", "tabs", "details": {tab: processed}, "warnings", ...}`, or `{"status": "error", "message"}` when the last Backup did not complete, or a tab was unreadable or failed; keepalive comments); **409** while another Pull or a Backup runs | Pull All; finishes even if the client disconnects |
+| POST | `/backup` | — | SSE (`processing` per tab, then `success`, `warning` (a tab skipped) or `error`; keepalive comments); **409** while another Backup, a Pull, or a Fill, Replace or Calculate runs | Backup every tab, delete every tab not on the list; finishes even if the client disconnects |
+| POST | `/pull` | — | SSE (`processing` per tab, then Pull All's result `{"status": "success" or "warning", "message", "tabs", "details": {tab: processed}, "warnings", ...}`, or `{"status": "error", "message"}` when the last Backup did not complete, or a tab was unreadable or failed; keepalive comments); **409** while another Pull, a Backup, or a Fill, Replace or Calculate runs | Pull All; finishes even if the client disconnects |
 | GET | `/pull/areas` | — | JSON `[{key, label, tabs}]`; a gated type's area only for a session that may see the type | the areas `/pull/areas/{area}` takes |
 | POST | `/pull/areas/{area}` | path `area` = a key from `/pull/areas` (`anime`, `groups`, `options`, ...) | SSE as `/pull`; **400** `Unknown pull area: ...` before the stream for anything else; **409** as `/pull` | Pull one area: its parent tabs whole, its own tabs, its child tabs filtered |
 | GET | `/clean/scan` | — | JSON `{tabs, totals, last_backup_at, anomalies}`; **503** when the sheet is unreadable or a tab is empty | find rows the sheet no longer mentions; read-only, logs nothing |

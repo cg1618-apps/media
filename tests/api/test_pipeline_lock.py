@@ -166,14 +166,67 @@ def test_the_lock_holds_across_connections():
     claim_pipeline().release()
 
 
-def test_a_backup_is_not_refused_by_the_pipeline_lock():
-    """Fill All / Replace All end in a Backup while they hold the pipeline
-    lock, and D7 refuses a Backup only for a Backup or a Pull."""
+SHEET_ROUTES = [
+    "/api/data-control/backup",
+    "/api/data-control/pull",
+    "/api/data-control/pull/areas/options",
+]
+
+
+@pytest.mark.parametrize("path", SHEET_ROUTES)
+def test_a_backup_or_a_pull_is_refused_while_a_fill_replace_or_calculate_runs(
+    owner_client, db_session, baseline, monkeypatch, path
+):
+    started = []
+    monkeypatch.setattr(backup, "_write_backup", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(pull, "execute_pull_all", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(pull, "execute_pull_area", lambda *a, **k: started.append(a))
     claim = claim_pipeline()
     try:
-        backup.claim_backup().release()
+        res = owner_client.post(path)
     finally:
         claim.release()
+
+    assert res.status_code == 409
+    assert "fill, replace or calculation is running" in res.json()["detail"]
+    # Refused: nothing ran, nothing was logged.
+    assert started == []
+    assert _logged(db_session, baseline) == []
+    # The mirror: nothing held, the same claim is taken.
+    {"backup": backup.claim_backup}.get(path.rsplit("/", 1)[-1], pull.claim_pull)().release()
+
+
+def test_the_nightly_backup_is_refused_while_a_fill_replace_or_calculate_runs(
+    db_session, baseline, monkeypatch
+):
+    """deploy/backup/sheets.sh calls execute_backup in a process of its own."""
+    written = []
+    monkeypatch.setattr(backup, "_write_backup", lambda *a, **k: written.append(a) or {})
+    claim = claim_pipeline()
+    try:
+        with pytest.raises(backup.BackupAlreadyRunning, match="fill, replace or calculation"):
+            backup.execute_backup(db_session, "Auto")
+    finally:
+        claim.release()
+
+    assert written == []
+    assert _logged(db_session, baseline) == []
+    backup.execute_backup(db_session, "Auto")
+    assert len(written) == 1
+
+
+def test_the_backup_ending_fill_all_runs_under_its_own_runs_lock(db_session, monkeypatch):
+    """Fill All / Replace All hold the pipeline lock through their Backup: it
+    is part of that run, so the lock does not refuse it."""
+    written = []
+    monkeypatch.setattr(backup, "_write_backup", lambda *a, **k: written.append(a) or {})
+    claim = claim_pipeline()
+    try:
+        backup.execute_backup(db_session, "Auto", part_of_run=True)
+    finally:
+        claim.release()
+
+    assert len(written) == 1
 
 
 @pytest.mark.parametrize("holder", ["pull", "backup"])

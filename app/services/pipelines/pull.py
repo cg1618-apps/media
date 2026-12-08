@@ -116,6 +116,7 @@ from app.services.pipelines.tabs import (
 )
 from app.services.pipelines.worker import (
     BACKUP_LOCK_KEY,
+    PIPELINE_LOCK_KEY,
     PULL_LOCK_KEY,
     AlreadyRunning,
     Claim,
@@ -3303,11 +3304,15 @@ def _run_pull(
 # One Pull at a time: a second restore of the same sheet only repeats the
 # first, in a session contending for the same rows. Nor while a Backup runs: it rewrites the sheet
 # tab by tab, and a Pull reading it then restores from a sheet half old and
-# half new. See worker.py, and claim_backup for the other direction.
+# half new. Nor while a Fill, Replace or Calculate runs: it would write over
+# rows the Pull is restoring. The Calculate a Pull starts is part of the Pull
+# and holds no lock of its own. See worker.py, and claim_backup for the other
+# direction.
 
 
 class PullAlreadyRunning(AlreadyRunning):
-    """Another Pull, or a Backup, holds the sheet; this one was refused before reading."""
+    """Another Pull, a Backup, or a Fill, Replace or Calculate is running; this
+    one was refused before reading."""
 
 
 def claim_pull() -> Claim:
@@ -3315,10 +3320,11 @@ def claim_pull() -> Claim:
         PULL_LOCK_KEY,
         PullAlreadyRunning,
         "A pull is already running. Its result will appear in the Data Control log.",
-        excludes=[(
-            BACKUP_LOCK_KEY,
-            "A backup is running. Pull once it has finished.",
-        )],
+        excludes=[
+            (BACKUP_LOCK_KEY, "A backup is running. Pull once it has finished."),
+            (PIPELINE_LOCK_KEY,
+             "A fill, replace or calculation is running. Pull once it has finished."),
+        ],
     )
 
 

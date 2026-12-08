@@ -134,9 +134,11 @@ def claim_pipeline() -> Claim:
     while another of them, a Pull or a Backup runs - from any tab, account or
     process.
 
-    A run started BY one that holds a lock (Calculate All after a Fill, the
-    Backup ending Fill All, Calculate All after a Pull) is part of that run
-    and takes nothing of its own; see auto_calculate.py.
+    A Backup or a Pull is refused while this lock is held (claim_backup,
+    claim_pull). A run started BY one that holds a lock is part of that run:
+    the Calculate All after a Fill or a Pull takes nothing of its own (see
+    auto_calculate.py), and the Backup ending Fill All / Replace All takes the
+    Backup lock with part_of_run, which this lock does not refuse.
     """
     return claim(
         PIPELINE_LOCK_KEY,

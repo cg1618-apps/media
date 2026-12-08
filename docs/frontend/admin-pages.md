@@ -95,7 +95,8 @@ label reference and the RBAC pages — never the catalogue editors.
   server's message when the run completed with warnings ("Pull completed
   with warnings: …": rows or tabs skipped, no Backup Info marker; "Backup
   completed with warnings: …": a tab skipped), when the other run or a
-  second one already holds the sheet (409), or when the stream drops before
+  second one already holds the sheet, or a Fill, Replace or Calculate is
+  running (409), or when the stream drops before
   the run ends, since the run keeps going on the server and its result lands
   in the log table, which reloads either way; and red naming the server's
   message on an error (a failing tab, an unknown area, a sheet whose last

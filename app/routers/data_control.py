@@ -322,7 +322,8 @@ async def trigger_backup_all():
     """
     Starts the Backup on a worker of its own and relays its progress as SSE.
 
-    409 while another Backup or a Pull runs. Once started, the Backup finishes
+    409 while another Backup, a Pull, or a Fill, Replace or Calculate runs.
+    Once started, the Backup finishes
     and logs its row whether or not anyone is still listening - see
     start_backup.
     """
@@ -348,7 +349,8 @@ def _pull(viewer: Viewer, area: Optional[str] = None) -> StreamingResponse:
 async def trigger_pull_all(viewer: Viewer = Depends(require_manage_pipelines)):
     """
     Starts Pull All on a worker of its own and relays its progress as SSE; the
-    last event is Pull All's result. 409 while another Pull or a Backup runs.
+    last event is Pull All's result. 409 while another Pull, a Backup, or a
+    Fill, Replace or Calculate runs.
     """
     return _pull(viewer)
 

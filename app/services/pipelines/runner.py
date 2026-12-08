@@ -539,7 +539,8 @@ async def run_all(
             raise RuntimeError(f"Calculate All: {e}") from e
 
         yield _progress("Synchronizing to Google Sheets...", 1, 1)
-        execute_backup(db, action_type="Auto", log_ids=child_ids)
+        # Part of this run: the pipeline lock it holds does not refuse it.
+        execute_backup(db, action_type="Auto", log_ids=child_ids, part_of_run=True)
 
         # Partial when an operation lost some entries: the run finished and
         # backed up, but not everything it tried landed. Which entries is on

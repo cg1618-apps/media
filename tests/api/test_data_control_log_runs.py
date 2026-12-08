@@ -75,7 +75,7 @@ def no_auto_calculate(monkeypatch):
 def no_sheet_backup(monkeypatch):
     """The Backup at the end of a run, minus Google: it still logs its row."""
 
-    def fake_backup(db, action_type="Manual", log_ids=None):
+    def fake_backup(db, action_type="Manual", log_ids=None, part_of_run=False):
         log_id = log_data_control(db, "Backup", "Backup", action_type, "Success")
         if log_ids is not None:
             log_ids.append(log_id)
