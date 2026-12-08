@@ -36,10 +36,11 @@ from app.services.calculation import (
     run_sync_cartoon,
     run_sync_comic,
     run_sync_game,
-    run_sync_gated_labels,
     run_sync_h_comic,
+    run_sync_h_game,
     run_sync_hentai,
     run_sync_manga,
+    run_sync_movie,
     run_sync_tv_show,
 )
 from app.services.domain import (
@@ -124,6 +125,14 @@ from app.services.domain import (
     tv_show_post_processing,
 )
 from app.services.domain.aliases import needs_source_values
+from app.services.domain.post_processing import (
+    book_post_processing,
+    comic_post_processing,
+    h_comic_post_processing,
+    h_game_post_processing,
+    hentai_post_processing,
+    movie_post_processing,
+)
 from app.services.fetch_report import fetch_warning
 from app.services.integrations.anilist import (
     ANIME,
@@ -263,10 +272,11 @@ def _replace_comic(db, entry, bulk) -> None:
     is spent - a single click must not block on the limiter for the hour -
     so the entry is left as it was saved.
     """
-    if not comicvine_rate_limiter.has_capacity():
+    if comicvine_rate_limiter.has_capacity():
+        autofill_comic_from_comicvine(entry, db)
+    else:
         fetch_warning("Comic Vine", "hourly budget spent; try again later")
-        return
-    autofill_comic_from_comicvine(entry, db)
+    comic_post_processing(entry, db)
 
 
 def _start_game_run(db) -> None:
@@ -300,14 +310,14 @@ PIPELINES: dict[str, PipelineSpec] = {
         post_process=anime_post_processing,
         fill_after=(
             ("Deriving episode counts...", derive_ep_previous_all_anime),
-            ("Syncing seasonal data...", run_sync_anime),
+            ("Sync: Anime...", run_sync_anime),
         ),
         replace_select=_linked(Anime, Anime.mal_id, Anime.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_anime(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
         replace_after=(
             ("Deriving episode counts...", derive_ep_previous_all_anime),
-            ("Syncing seasonal data...", run_sync_anime),
+            ("Sync: Anime...", run_sync_anime),
         ),
         single_after=(run_sync_anime,),
     ),
@@ -324,11 +334,11 @@ PIPELINES: dict[str, PipelineSpec] = {
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=anime_movie_post_processing,
-        fill_after=(("Syncing system options...", run_sync_anime_movie),),
+        fill_after=(("Sync: Anime Movie...", run_sync_anime_movie),),
         replace_select=_linked(AnimeMovies, AnimeMovies.mal_id, AnimeMovies.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_anime_movie(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
-        replace_after=(("Syncing system options...", run_sync_anime_movie),),
+        replace_after=(("Sync: Anime Movie...", run_sync_anime_movie),),
         single_after=(run_sync_anime_movie,),
     ),
     # The IMDb-keyed types. Fill selects an entry with an IMDb id (extract_id
@@ -347,8 +357,12 @@ PIPELINES: dict[str, PipelineSpec] = {
         fill=lambda db, e: autofill_movie_from_imdb(
             e, db, force_replace_ratings=False, additive_tags=False
         ),
+        post_process=movie_post_processing,
+        fill_after=(("Sync: Movie...", run_sync_movie),),
         replace_select=_imdb_linked(Movies),
         replace=lambda db, e, bulk: apply_single_replace_movie(db, e, bulk=bulk),
+        replace_after=(("Sync: Movie...", run_sync_movie),),
+        single_after=(run_sync_movie,),
     ),
     "tv-show": PipelineSpec(
         key="tv-show", label="TV Show", model=TVShows,
@@ -361,10 +375,11 @@ PIPELINES: dict[str, PipelineSpec] = {
             e, db, force_replace_ratings=False, additive_tags=False
         ),
         post_process=tv_show_post_processing,
-        fill_after=(("Syncing system options...", run_sync_tv_show),),
+        fill_after=(("Sync: TV Show...", run_sync_tv_show),),
         replace_select=_imdb_linked(TVShows),
         replace=lambda db, e, bulk: apply_single_replace_tv_show(db, e, bulk=bulk),
-        replace_after=(("Syncing system options...", run_sync_tv_show),),
+        replace_after=(("Sync: TV Show...", run_sync_tv_show),),
+        single_after=(run_sync_tv_show,),
     ),
     "cartoon": PipelineSpec(
         key="cartoon", label="Cartoon", model=Cartoon,
@@ -379,10 +394,10 @@ PIPELINES: dict[str, PipelineSpec] = {
             e, db, force_replace_ratings=False, additive_tags=False
         ),
         post_process=cartoon_post_processing,
-        fill_after=(("Syncing system options...", run_sync_cartoon),),
+        fill_after=(("Sync: Cartoon...", run_sync_cartoon),),
         replace_select=_imdb_linked(Cartoon),
         replace=lambda db, e, bulk: apply_single_replace_cartoon(db, e, bulk=bulk),
-        replace_after=(("Syncing system options...", run_sync_cartoon),),
+        replace_after=(("Sync: Cartoon...", run_sync_cartoon),),
         single_after=(run_sync_cartoon,),
     ),
     "manga": PipelineSpec(
@@ -398,11 +413,11 @@ PIPELINES: dict[str, PipelineSpec] = {
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
         post_process=manga_post_processing,
-        fill_after=(("Syncing system options...", run_sync_manga),),
+        fill_after=(("Sync: Manga...", run_sync_manga),),
         replace_select=_linked(Manga, Manga.mal_id, Manga.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_manga(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
-        replace_after=(("Syncing system options...", run_sync_manga),),
+        replace_after=(("Sync: Manga...", run_sync_manga),),
         single_after=(run_sync_manga,),
     ),
     "book": PipelineSpec(
@@ -437,10 +452,11 @@ PIPELINES: dict[str, PipelineSpec] = {
             )
         ),
         fill=_fill_book,
+        post_process=book_post_processing,
         prime=lambda db, entries: prime_anilist_cache(entries, MANGA),
         post_run=lambda db: reset_anilist_cache(),
         fill_sleep=MAL_PAUSE,
-        fill_after=(("Syncing system options...", run_sync_book),),
+        fill_after=(("Sync: Book...", run_sync_book),),
         # Either source: a MAL-linked book refetches from MAL and AniList,
         # one linked only to Open Library from Open Library (the same
         # routing as `fill`, in apply_single_replace_book).
@@ -449,7 +465,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         replace=lambda db, e, bulk: apply_single_replace_book(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
-        replace_after=(("Syncing system options...", run_sync_book),),
+        replace_after=(("Sync: Book...", run_sync_book),),
         single_after=(run_sync_book,),
     ),
     "comic": PipelineSpec(
@@ -457,8 +473,9 @@ PIPELINES: dict[str, PipelineSpec] = {
         extract_id=apply_extract_comicvine_id,
         fill_eligible=lambda db, e: e.comicvine_id is not None and has_missing_values_comic(db, e),
         fill=lambda db, e: autofill_comic_from_comicvine(e, db),
+        post_process=comic_post_processing,
         fill_sleep=COMICVINE_PAUSE,
-        fill_after=(("Syncing system options...", run_sync_comic),),
+        fill_after=(("Sync: Comic...", run_sync_comic),),
         # ~200 requests/hour: stop when the budget is gone rather than block.
         budget=comicvine_rate_limiter.has_capacity,
         # Fill Comic is run on its own, never inside Fill All (quota), and there
@@ -510,7 +527,7 @@ PIPELINES: dict[str, PipelineSpec] = {
         # IGDB paces at 4/second; the Steam storefront's window is far
         # tighter, so it sets the pace of a game run.
         fill_sleep=STEAM_PAUSE,
-        fill_after=(("Syncing system options...", run_sync_game),),
+        fill_after=(("Sync: Game...", run_sync_game),),
         # ~200 requests/5 minutes: stop when the window is gone rather than
         # block, the same bargain Comic Vine makes with its hourly quota.
         budget=steam_store_rate_limiter.has_capacity,
@@ -524,14 +541,14 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         replace=lambda db, e, bulk: apply_single_replace_game(db, e, bulk=bulk),
         replace_sleep=STEAM_PAUSE,
-        replace_after=(("Syncing system options...", run_sync_game),),
+        replace_after=(("Sync: Game...", run_sync_game),),
         single_after=(run_sync_game,),
     ),
     # Tenrai's manga record, like manga minus AniList and the ratings:
     # serialization status, the two dates, the cover, and a finished KR
     # entry's chapter total (autofill_h_comic_from_mal), all fill-only. Every
-    # run and the single-entry Replace end in the h-comic sync, which keeps the
-    # region rule, and the gated label sync, which keeps the label on.
+    # run and the single-entry Replace end in the H-Comic Sync, which keeps the
+    # region rule and the label.
     "h-comic": PipelineSpec(
         key="h-comic", label="H-Comic", model=HComic,
         extract_id=apply_extract_mal_id_manga_book,
@@ -539,24 +556,19 @@ PIPELINES: dict[str, PipelineSpec] = {
             e.mal_id is not None and has_missing_values_h_comic(e)
         ),
         fill=lambda db, e: autofill_h_comic_from_mal(e, db=db),
+        post_process=h_comic_post_processing,
         fill_sleep=MAL_PAUSE,
-        fill_after=(
-            ("Syncing h-comic invariants...", run_sync_h_comic),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
+        fill_after=(("Sync: H-Comic...", run_sync_h_comic),),
         replace_select=_linked(HComic, HComic.mal_id, HComic.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_h_comic(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
-        replace_after=(
-            ("Syncing h-comic invariants...", run_sync_h_comic),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
-        single_after=(run_sync_h_comic, run_sync_gated_labels),
+        replace_after=(("Sync: H-Comic...", run_sync_h_comic),),
+        single_after=(run_sync_h_comic,),
     ),
     # Tenrai, like anime minus AniList, for four things only: airing status,
     # release date, episode count and the cover - all fill-only. Every run and
-    # the single-entry Replace end in the hentai sync and the gated label sync,
-    # which keeps the label on. The AniDB id is still extracted from its link,
+    # the single-entry Replace end in the Hentai Sync, which keeps the label
+    # on. The AniDB id is still extracted from its link,
     # but nothing fetches from AniDB.
     "hentai": PipelineSpec(
         key="hentai", label="Hentai", model=Hentai,
@@ -565,19 +577,14 @@ PIPELINES: dict[str, PipelineSpec] = {
             e.mal_id is not None and has_missing_values_hentai(e)
         ),
         fill=lambda db, e: autofill_hentai_from_mal(e, db=db),
+        post_process=hentai_post_processing,
         fill_sleep=MAL_PAUSE,
-        fill_after=(
-            ("Syncing system options...", run_sync_hentai),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
+        fill_after=(("Sync: Hentai...", run_sync_hentai),),
         replace_select=_linked(Hentai, Hentai.mal_id, Hentai.mal_link),
         replace=lambda db, e, bulk: apply_single_replace_hentai(db, e, bulk=bulk),
         replace_sleep=MAL_PAUSE,
-        replace_after=(
-            ("Syncing system options...", run_sync_hentai),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
-        single_after=(run_sync_hentai, run_sync_gated_labels),
+        replace_after=(("Sync: Hentai...", run_sync_hentai),),
+        single_after=(run_sync_hentai,),
     ),
     # Game's spec on the h-game table plus DLsite: game's two sources, gates
     # and pacing, with DLsite in front and the cover taken DLsite, then
@@ -596,13 +603,10 @@ PIPELINES: dict[str, PipelineSpec] = {
             or has_unlinked_igdb_companies(db, e)
         ),
         fill=_fill_h_game,
-        post_process=game_post_processing,
+        post_process=h_game_post_processing,
         pre_run=_start_game_run,
         fill_sleep=STEAM_PAUSE,
-        fill_after=(
-            ("Syncing system options...", run_sync_game),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
+        fill_after=(("Sync: H-Game...", run_sync_h_game),),
         budget=steam_store_rate_limiter.has_capacity,
         replace_select=_linked(
             HGame,
@@ -615,11 +619,8 @@ PIPELINES: dict[str, PipelineSpec] = {
         ),
         replace=lambda db, e, bulk: apply_single_replace_h_game(db, e, bulk=bulk),
         replace_sleep=STEAM_PAUSE,
-        replace_after=(
-            ("Syncing system options...", run_sync_game),
-            ("Syncing gated labels...", run_sync_gated_labels),
-        ),
-        single_after=(run_sync_game, run_sync_gated_labels),
+        replace_after=(("Sync: H-Game...", run_sync_h_game),),
+        single_after=(run_sync_h_game,),
     ),
     "studio": PipelineSpec(
         key="studio", label="Studio", model=Studio,

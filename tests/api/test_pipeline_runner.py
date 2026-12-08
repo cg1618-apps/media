@@ -223,7 +223,7 @@ async def test_exhausted_budget_stops_early_and_says_how_many_are_left(db_sessio
 async def test_post_process_and_after_steps_run_in_order(db_session, movies):
     seen = []
     spec = movie_spec(
-        post_process=lambda e, db: seen.append(("post", e.movie_name_en)),
+        post_process=lambda e, db, editors=None: seen.append(("post", e.movie_name_en)),
         fill_after=(("Deriving...", lambda db: seen.append("derive")), ("Syncing...", lambda db: seen.append("sync"))),
     )
     out = await events(run_fill(spec, db_session, FakeRequest()))
@@ -269,9 +269,61 @@ async def test_replace_post_run_fires_on_success_disconnect_and_crash(db_session
 
 
 @pytest.mark.anyio
-async def test_bulk_replace_with_nothing_linked_is_an_info_event(db_session):
-    out = await events(run_replace(movie_spec(), db_session, FakeRequest()))
-    assert out == [{"status": "info", "message": "No movie entries found to replace", "total": 0, "processed": 0}]
+async def test_bulk_replace_with_nothing_linked_still_post_processes_and_syncs(db_session, movies):
+    """Nothing to fetch is said, and the run goes on: post-processing over
+    every media entry of the type, then the after-steps."""
+    seen = []
+    spec = movie_spec(
+        replace_select=lambda db: [],
+        post_process=lambda e, db, editors=None: seen.append(("post", e.movie_name_en)),
+        replace_after=(("Sync: Movie...", lambda db: seen.append("sync")),),
+    )
+    out = await events(run_replace(spec, db_session, FakeRequest()))
+    assert out[0]["current_entry"] == "No movie entries found to replace"
+    assert out[-1]["status"] == "success"
+    assert seen == [("post", "A"), ("post", "B"), "sync"]
+
+
+@pytest.mark.anyio
+async def test_bulk_replace_post_processes_entries_it_did_not_fetch(db_session, movies):
+    seen = []
+    spec = movie_spec(
+        replace_select=lambda db: [movies[0]],
+        post_process=lambda e, db, editors=None: seen.append(e.movie_name_en),
+    )
+    await events(run_replace(spec, db_session, FakeRequest()))
+    assert sorted(seen) == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_a_sync_failing_after_an_autofill_is_a_warning_naming_it(db_session, movies):
+    """The fetched values are kept; the Sync's failure is a yellow warning
+    naming the Sync, not an error."""
+
+    def broken_sync(db):
+        raise RuntimeError("no luck")
+
+    broken_sync.sync_label = "Sync: Movie"
+    result = await run_replace_single(
+        movie_spec(single_after=(broken_sync,)), db_session, str(movies[0].system_id)
+    )
+    assert result["status"] == "warning"
+    assert "Sync: Movie failed: no luck" in result["message"]
+    db_session.refresh(movies[0])
+    assert movies[0].imdb_rating == 1.0
+
+
+def test_every_media_type_runs_its_own_sync_after_autofill_fill_and_replace():
+    """Every media type has a Sync, run by its Autofill and as the last
+    after-step of its Fill and its Replace."""
+    for key in MEDIA_TABLES:
+        spec = PIPELINES[key]
+        sync = spec.single_after[-1]
+        assert sync.sync_label.startswith("Sync: "), key
+        assert spec.fill_after[-1][1] is sync, key
+        if spec.replace_select is not None:
+            assert spec.replace_after[-1][1] is sync, key
+        assert spec.post_process is not None, key
 
 
 @pytest.mark.anyio

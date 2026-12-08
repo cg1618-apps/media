@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -175,8 +175,7 @@ one row its id names.
 
 A company that is credited with no IGDB id is what the Control Center check
 **Companies on Games Without an IGDB Link** lists (`company_checks.py`,
-`GET /api/data-control/check/companies-without-igdb-link`, and Calculate All's
-step 10): every studio and publisher credited on a Game or H-Game that has an
+`GET /api/data-control/check/companies-without-igdb-link`): every studio and publisher credited on a Game or H-Game that has an
 `igdb_id`, where the company has none - typically a company IGDB spells
 differently, or a clash above. Fill Game and Fill H-Game also pick a media
 entry with an `igdb_id` that credits such a company

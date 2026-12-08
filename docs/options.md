@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -129,7 +129,7 @@ follows, Plan rows (`kind`, and a `scope` its kind and media type do not
 take), notes (a kind or status of a section with a fixed list) and note
 marks (a personal value with options). Tags are left out. A record tied to a
 media entry the session cannot see, or a franchise its mode hides, is left
-out. Calculate All runs it as step 8 and reports the count.
+out. It is not a Calculate All step.
 
 ### `app/utils/constants.py`
 

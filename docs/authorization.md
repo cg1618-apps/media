@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -1243,8 +1243,9 @@ label means a public entry. The mechanics are shared by every gated type
 - **Stamped on every entry of the type on every write path**: the registry's
   `progress_hook` on create, update and the tracker PATCH; and
   `enforce_gated_label_invariants` after Pull restores the type's own tab
-  (H-Comic, H-Game, Hentai), Franchise or any label tab, and in Calculate
-  (`run_sync_gated_labels`).
+  (H-Comic, H-Game, Hentai), Franchise or any label tab, and in the Labels
+  part, last in every type's Sync (`enforce_gated_label_invariants(db,
+  [type])`).
 - **Stamped on every franchise whose type list names the type's franchise
   type** (`H-Comic` -> `h-comic`, `H-Game` -> `h-game`, `Hentai` -> `hentai`;
   a franchise holding `H-Comic` and `Hentai` carries both): when the resolver

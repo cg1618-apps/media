@@ -18,13 +18,11 @@ a check that lists nothing cannot pass them.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
-import json
 import uuid
 
 import pytest
 
 from app import models
-from app.services import calculation
 
 UNLINKED = "/api/data-control/check/sequels-not-linked"
 PAIR_RULES = "/api/data-control/check/relation-pair-rules"
@@ -254,48 +252,3 @@ def test_needs_manage_pipelines(user_client, owner_client, route):
     assert owner_client.get(route).status_code == 200
 
 
-def test_calculate_all_reports_both(owner_client, curated, breaking):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["sequels_not_linked"] == 1
-    assert body["relations_breaking_pair_rules"] == 3
-    assert (
-        "1 neighbouring season pair with no relation - see Sequels Not Linked."
-        in body["message"]
-    )
-    assert (
-        "3 relations breaking the pair rules - see Relations Breaking the Pair Rules."
-        in body["message"]
-    )
-
-
-def test_calculate_all_says_nothing_when_both_are_clear(owner_client):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["sequels_not_linked"] == 0
-    assert body["relations_breaking_pair_rules"] == 0
-    assert "Sequels Not Linked" not in body["message"]
-    assert "pair rules" not in body["message"]
-
-
-def test_calculate_all_logs_both_as_steps(db_session, curated, breaking, monkeypatch):
-    """The last two steps each log a row of their own, with their count."""
-    for name in ("run_post_processing", "run_derive_ep_previous", "run_sync_cast"):
-        monkeypatch.setattr(calculation, name, lambda db: {"counts": {}})
-    monkeypatch.setattr(calculation, "run_seed_sequel_relations", lambda db: {
-        "relations_created": 0, "franchises_seeded": 0, "groups_skipped_tied": 0,
-    })
-    monkeypatch.setattr(calculation, "run_sync_types", lambda db: {"owner_missing": 0})
-    monkeypatch.setattr(calculation, "run_sync_character_display_names",
-                        lambda db: {"counts": {}})
-    monkeypatch.setattr(calculation, "bulk_check_cover_image",
-                        lambda db: {"missing_count": 0, "should_use_count": 0})
-    calculation.run_calculate_all(db_session)
-    logged = db_session.query(models.DataControlLog).filter(
-        models.DataControlLog.action_specific.in_(
-            ["Sequels Not Linked", "Relations Breaking the Pair Rules"]
-        )
-    ).all()
-    details = {r.action_specific: json.loads(r.details_json) for r in logged}
-    assert details == {
-        "Sequels Not Linked": {"sequels_not_linked": 1},
-        "Relations Breaking the Pair Rules": {"relations_breaking_pair_rules": 3},
-    }

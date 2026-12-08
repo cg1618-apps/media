@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -35,7 +35,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
 | `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
-| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step | `manage.pipelines` |
+| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step: its four steps, and the parts of the Sync | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
 | `/content-labels` | `pages/admin/ContentLabels.jsx` | The read-only label reference | `admin.authz` **or** `manage.catalog` |
 
@@ -100,18 +100,9 @@ label reference and the RBAC pages — never the catalogue editors.
   Linked, Relations Breaking the Pair Rules, Seasonal Rows No Anime Holds, Data Completeness, Check &
   Download Covers, Remove Uncast Characters, Free Games With a List Price and
   Bought Copies Without a List Price. Calculate All's toast is the server's
-  `message`, which ends with a line per count check ("3 list rows above their
-  total - see Progress Above Total.", "2 books whose unit rows pass their
-  totals - see Book Totals and Unit Rows.") and per structure check that
-  found something, naming the check to open ("2 media entries and
-  1 series without a franchise - see Media Entries and Series Without a
-  Franchise."), a line for step 8's count when it is not 0 ("3 values
-  not on their list - see Values Not on Their List."), a line for step 10's
-  count when it is not 0 ("2 companies on IGDB-linked games without an IGDB
-  link - see Companies on Games Without an IGDB Link."), and one per relation
-  check that found something ("2 neighbouring season pairs with no relation
-  - see Sequels Not Linked.", "3 relations breaking the pair rules - see
-  Relations Breaking the Pair Rules."). **Sync
+  `message`: the sequel relations seeded, and the books left without a
+  reader's half when there is no installation owner. The report-only checks
+  are not part of Calculate All; each answers from its own button. **Sync
   Cast** (`POST /api/data-control/calculate/sync-cast`,
   `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
   the fill-only sync between cast rows and the characters and identities
@@ -225,8 +216,7 @@ label reference and the RBAC pages — never the catalogue editors.
     linked beneath. With none, "Every studio and publisher on an IGDB-linked
     game has an IGDB link."
 
-  None fixes anything; Calculate All runs each as a report-only step and
-  its toast names the check to open when one found something.
+  None fixes anything, and none is a Calculate All step.
 
   **The relation checks**, after Companies on Games Without an IGDB Link,
   read-only:
@@ -2109,7 +2099,8 @@ mode with unsaved changes asks first, and discards them on yes.
 Lists every order list (`GET /api/order/lists`, with the
 `auto=exclude|only` filter for generated Release Orders), opens
 `OrderEditor` for items, sections and reordering, and can duplicate or
-delete lists. The scoped owner and the open order are `?owner=` and `?order=`
+delete lists. Built-in orders are kept in line by the Sync and by every
+save, so the page has no button for them. The scoped owner and the open order are `?owner=` and `?order=`
 in the URL, which is how a hub's or the full page's "Edit" opens one order.
 Details in [../systems/orders.md](../systems/orders.md).
 

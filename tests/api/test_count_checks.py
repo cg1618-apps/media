@@ -15,13 +15,11 @@ steps, report only: step 7 and step 9.
 Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
-import json
 import uuid
 
 import pytest
 
 from app import models
-from app.services import calculation
 from tests.api.conftest import role_id_for
 
 ABOVE = "/api/data-control/check/progress-above-total"
@@ -179,42 +177,3 @@ def test_needs_manage_pipelines(user_client, owner_client, route):
     assert owner_client.get(route).status_code == 200
 
 
-def test_calculate_all_reports_both(owner_client, overrun, books):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["progress_above_total"] == 3
-    assert body["book_totals_over"] == 2
-    assert "3 list rows above their total - see Progress Above Total." in body["message"]
-    assert "2 books whose unit rows pass their totals - see Book Totals and Unit Rows." in body["message"]
-
-
-def test_calculate_all_says_nothing_when_both_are_clear(owner_client):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["progress_above_total"] == 0
-    assert body["book_totals_over"] == 0
-    assert "above their total" not in body["message"]
-    assert "unit rows" not in body["message"]
-
-
-def test_calculate_all_logs_both_as_steps(db_session, overrun, books, monkeypatch):
-    """Steps 7 and 9 each log a row of their own, with their count."""
-    for name in ("run_post_processing", "run_derive_ep_previous", "run_sync_cast"):
-        monkeypatch.setattr(calculation, name, lambda db: {"counts": {}})
-    monkeypatch.setattr(calculation, "run_seed_sequel_relations", lambda db: {
-        "relations_created": 0, "franchises_seeded": 0, "groups_skipped_tied": 0,
-    })
-    monkeypatch.setattr(calculation, "run_sync_types", lambda db: {"owner_missing": 0})
-    monkeypatch.setattr(calculation, "run_sync_character_display_names",
-                        lambda db: {"counts": {}})
-    monkeypatch.setattr(calculation, "bulk_check_cover_image",
-                        lambda db: {"missing_count": 0, "should_use_count": 0})
-    calculation.run_calculate_all(db_session)
-    logged = db_session.query(models.DataControlLog).filter(
-        models.DataControlLog.action_specific.in_(
-            ["Progress Above Total", "Book Totals and Unit Rows"]
-        )
-    ).all()
-    details = {r.action_specific: json.loads(r.details_json) for r in logged}
-    assert details == {
-        "Progress Above Total": {"progress_above_total": 3},
-        "Book Totals and Unit Rows": {"book_totals_over": 2},
-    }
