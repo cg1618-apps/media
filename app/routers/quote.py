@@ -28,7 +28,7 @@ from app.services.domain.user_favorite import (
     favorite_owner,
 )
 from app.services.rbac.enforcement import (
-    drop_hidden_rows,
+    apply_media_ref_visibility,
     entry_visible,
     require_visible_media,
 )
@@ -198,11 +198,13 @@ def get_all_quotes(
         favorite_user_id,
     )
 
+    # The quote TEXT is the leak, so the row goes, not just its entry
+    # reference - and it goes in the query, before paging, so every page is
+    # full.
+    query = apply_media_ref_visibility(query, db, viewer, models.Quote.media_id)
     quotes = (
         query.order_by(models.Quote.created_at.desc()).limit(limit).offset(offset).all()
     )
-    # The quote TEXT is the leak, so the row goes, not just its entry reference.
-    quotes = drop_hidden_rows(db, viewer, quotes, "media_type", "entry_id")
     attach_favorites(db, "quote", quotes, favorite_user_id)
 
     resolved = resolve_entries(db, [(q.media_type, q.entry_id) for q in quotes])
@@ -253,6 +255,7 @@ def get_quotes_grouped(
         favorite_user_id,
     )
 
+    query = apply_media_ref_visibility(query, db, viewer, models.Quote.media_id)
     quotes = (
         query.order_by(
             models.Quote.media_type,
@@ -263,7 +266,6 @@ def get_quotes_grouped(
         .limit(limit)
         .all()
     )
-    quotes = drop_hidden_rows(db, viewer, quotes, "media_type", "entry_id")
     attach_favorites(db, "quote", quotes, favorite_user_id)
 
     resolved = resolve_entries(db, [(q.media_type, q.entry_id) for q in quotes])
