@@ -156,7 +156,7 @@ about styling.
 | `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
 | `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
 | `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
-| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"`. Review Queue and Clean Orphans are not listed: the Control Center links to both |
+| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"` |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
 
@@ -2354,8 +2354,9 @@ converted into the copy's, so it shows under that currency and meets the rest
 in the converted totals. Bought and Should spend cover the same copies, so the
 two subtract to what waiting for a sale was worth; only a bought copy whose
 game has no list price in any region is counted under the column rather than
-priced at zero. The System page's Bought Copies Without a List Price lists
-those copies, so they can be found and filled in.
+priced at zero. The Control Center's Game Price Checks list the
+installation owner's such copies under Bought Copies Without a List Price,
+so they can be found and filled in.
 
 Only the converted TWD figure is highlighted (semibold, `text-text`): in
 each column of the totals, in every By Year and By Storefront row, and in

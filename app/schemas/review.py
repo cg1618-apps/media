@@ -1,9 +1,9 @@
-"""Pydantic schemas for the review queue's checks under /api/data-control/check."""
+"""Pydantic schemas for the Calculate & Fix runs under /api/data-control/check."""
 
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 
 class FlaggedMusicList(BaseModel):
@@ -48,16 +48,31 @@ class AloneGroup(BaseModel):
     entry: LoneEntry
 
 
+class LoneFranchise(BaseModel):
+    system_id: UUID
+    public_id: int
+    display_name: str
+
+
+class AloneCollection(BaseModel):
+    """A collection holding exactly one franchise."""
+
+    system_id: UUID
+    public_id: int
+    display_name: str
+    franchise: LoneFranchise
+
+
 class AloneGroupsReport(BaseModel):
     franchise: list[AloneGroup]
     series: list[AloneGroup]
+    collection: list[AloneCollection]
 
 
 class AloneGroupReviewed(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     system_id: UUID
-    alone_reviewed_media_id: UUID
+    # The lone member recorded: a media entry's id, or a collection's franchise.
+    reviewed_id: UUID
 
 
-AloneGroupKind = Literal["franchise", "series"]
+AloneGroupKind = Literal["franchise", "series", "collection"]

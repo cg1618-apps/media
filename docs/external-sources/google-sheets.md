@@ -781,10 +781,12 @@ clearing it (`formatter._anilist_link_from_sheet`).
 `Studio` and `Publisher` carry `igdb_id` and `igdb_link` the same way: a
 sheet with neither column leaves the local values as they are
 (`formatter._igdb_company_from_sheet`).
-`Franchise` and `Series` carry `alone_reviewed_media_id` the same way (the
-review queue's single-entry check); a sheet with no such column - a backup
-from before it existed - leaves the local value as it is rather than
-clearing it.
+`Franchise` and `Series` carry `alone_reviewed_media_id`, and `Collection`
+`alone_reviewed_franchise_id`, the same way (the Control Center's
+Single-Entry Groups): Backup writes the column, and a sheet with no such
+column - a backup from before it existed - leaves the local value as it is
+rather than clearing it; a cell that is not a uuid restores as blank
+(`formatter._alone_reviewed_from_sheet`).
 `Character` also carries `role` (`CHARACTER_ROLES`); a value outside the list
 restores as blank. It carries `mal_id`, `mal_link` and `anilist_link` too,
 restored as they are, as on `Person`, and the three free-text firsts, `first_mention`,

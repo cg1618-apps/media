@@ -20,7 +20,6 @@ label reference and the RBAC pages — never the catalogue editors.
 |---|---|---|---|
 | `/system` | `pages/admin/Admin.jsx` | Control Center: pipelines, announcements, review modals | `manage.pipelines` |
 | `/data-history` | `pages/admin/DataHistory.jsx` | Recent adds and edits, and deleted-record audit | `manage.pipelines` |
-| `/review-queue` | `pages/admin/ReviewQueue.jsx` | Checks that list something to look at: remarks, duplicates, music, single-entry groups | `manage.pipelines` |
 | `/request-inbox` | `pages/admin/RequestInbox.jsx` | Every account's requests and reports: mark done or declined, reopen, delete | `manage.requests` |
 | `/needs-work` | `pages/admin/NeedsWork.jsx` | 待補充 Needs Work: every entry and group marked as not complete yet, a section per common note and one Other section for the rest; change a note, clear a mark | `manage.requests` |
 | `/add` | `pages/admin/Add.jsx` + `pages/add-tabs/*` | Create entries, groups, options, quotes, memes | `manage.catalog` |
@@ -43,10 +42,9 @@ label reference and the RBAC pages — never the catalogue editors.
 
 ## /system — Control Center (`Admin.jsx`)
 
-- **Layout.** Titled **Control Center**, with three links on top: **Data
-  History**, **Review Queue** and **Clean Orphans**. The nav's System group
-  leaves the last two to this page; the Entry and Note pages, Needs Work and
-  the Inbox are reached from the nav. Then, in order: pending registrations, Current
+- **Layout.** Titled **Control Center**, with one link on top: **Data
+  History**. The Entry and Note pages, Needs Work and the Inbox are
+  reached from the nav. Then, in order: pending registrations, Current
   Season beside Data Control Actions, Calculate & Fix, Announcement & Notes,
   Exchange Rates and the Data Control Log.
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
@@ -105,74 +103,182 @@ label reference and the RBAC pages — never the catalogue editors.
   Calculate All and the cover-image maintenance endpoints are plain JSON
   calls with a busy state; Calculate All refused by the pipeline lock (409)
   is a yellow toast.
-- **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
-  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
-  and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Values Not on Their List, Progress Above Total, Book Totals
-  and Unit Rows, Companies on Games Without an IGDB Link, Sequels Not
-  Linked, Relations Breaking the Pair Rules, Seasonal Rows No Anime Holds, Data Completeness, Check &
-  Download Covers, Remove Uncast Characters, Free Games With a List Price and
-  Bought Copies Without a List Price. Calculate All's toast is the server's
-  `message`, which ends with a line per count check ("3 list rows above their
-  total - see Progress Above Total.", "2 books whose unit rows pass their
-  totals - see Book Totals and Unit Rows.") and per structure check that
-  found something, naming the check to open ("2 media entries and
-  1 series without a franchise - see Media Entries and Series Without a
-  Franchise."), a line for step 8's count when it is not 0 ("3 values
-  not on their list - see Values Not on Their List."), a line for step 10's
-  count when it is not 0 ("2 companies on IGDB-linked games without an IGDB
-  link - see Companies on Games Without an IGDB Link."), and one per relation
-  check that found something ("2 neighbouring season pairs with no relation
-  - see Sequels Not Linked.", "3 relations breaking the pair rules - see
-  Relations Breaking the Pair Rules."). **Sync
-  Cast** (`POST /api/data-control/calculate/sync-cast`,
-  `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
-  the fill-only sync between cast rows and the characters and identities
-  they cast, both ways except a remark, which only goes up to the
-  original - as the first row of an empty Remark list - and a credited name, which belongs to its entry and goes
-  nowhere - through the same `runCalc` as Calculate All: a
-  spinner while it runs, the server's `message` as the toast, then the log
-  reloads. Its tile carries the one-line description "Fill empty cast and
-  character fields from each other — never overwrites." The rules are on
-  `/business-logic`. **CN Display Names**
-  (`POST /api/data-control/calculate/sync-display-names`,
-  `endpoints.dataControl.syncDisplayNames`) runs Calculate All's display-name
-  step on its own, through the same `runCalc`: characters and identities on
-  the default display name are switched to CN where `name_cn` is filled. Its
-  tile reads "Characters and identities on the default display name show
-  their CN name when they have one." **Remove Uncast Characters** fetches
-  `endpoints.dataControl.checkUncastCharacters` and opens a modal listing
-  every character with no casting. Every row starts ticked and links to the
-  character's page in a new tab, with its identity count and a picture icon
-  when it has a portrait. Unticking a row keeps that character. Remove
-  Selected posts the ticked ids to
-  `endpoints.dataControl.removeUncastCharacters`, toasts the server's
-  `message` and reloads the log. With nothing uncast, the modal just says so.
-  **Free Games With a List Price** fetches
-  `endpoints.dataControl.checkFreeGamesWithListPrice` and opens a modal
-  listing every game and h-game the signed-in account holds a Free copy of
-  whose list price is not 0 in all three regions. Each row starts ticked,
-  links to the entry in a new tab and shows the Free copies' storefronts and
-  the US / JP / TW list price (`—` for a blank region). Set Selected to 0
-  posts the ticked ids to `endpoints.dataControl.zeroFreeGamesListPrice`,
-  toasts the server's `message` and reloads the log. **Bought Copies Without
-  a List Price** fetches
-  `endpoints.dataControl.checkBoughtCopiesWithoutListPrice` and opens a
-  list-only modal: one row per bought copy whose game has no list price in
-  any region, linked to the entry, with its storefront, format and price
-  paid. Every copy the game spend block on `/statistics` counts under Should
-  spend as having no list price is on it, so filling those list prices in is
-  what clears that note; it also lists h-game copies and bought copies with
-  no price paid, which that block does not count.
-  Both modals share `ListCheckModal`, run their fetch through `runCheck`,
-  and leave out an h-game row for a session that may not see the type
-  (`visibleByType`), so a hidden row is never ticked or posted.
-  Three structure checks sit beside With Remarks, each fetched through the
-  same `runCheck` and shown in a list-only `ListCheckModal` whose rows
+- **Calculate & Fix.** Three groups of buttons (`CalcGroup`, each button a
+  `CalcButton`: icon over label, a spinner while it loads), in this order:
+  - **Calculate** — Calculate All, Data Completeness, Music To Track.
+  - **Runs** — Remove Uncast Characters, Seasonal Rows No Anime Holds, Check
+    & Download Covers, Single-Entry Groups, Media Entries Without a Known
+    Total, Game Price Checks, Find Duplicates, Clean Orphans.
+  - **Checks** — the `CHECKS` array, each a read-only `GET` fetched through
+    `runCheck`: Media Entries and Series Without a Franchise, Franchises
+    Without a Type, Empty Franchises and Series, Progress Above Total, Book
+    Totals and Unit Rows, Values Not on Their List, Companies on Games
+    Without an IGDB Link, Relations Breaking the Pair Rules, Order Steps
+    Beyond Their Total, Sequels Not Linked.
+
+  Every button but Calculate All opens its results in a pop-up, and what a
+  run changes is done from its pop-up. Most pop-ups are `ListCheckModal`
+  (`components/modals/ListCheckModal.jsx`: a title, a close button, a
+  scrolling body, and a footer holding Close plus the run's own action;
+  `wide` for Clean Orphans). The three tabbed runs - Find Duplicates, Music
+  To Track, Single-Entry Groups - open in the wider `ReviewModal`, whose
+  header counts what was found, and share the tab bar and empty tab of
+  `components/review/ReviewBlock.jsx`. A failed fetch is an error toast.
+
+  **Calculate All** (`POST /api/data-control/calculate/all`) runs through
+  `runCalc`: a spinner while it runs, the server's `message` as the toast,
+  then the log reloads. The message ends with a line per count check ("3
+  list rows above their total - see Progress Above Total.", "2 books whose
+  unit rows pass their totals - see Book Totals and Unit Rows.") and per
+  structure check that found something, naming the check to open ("2 media
+  entries and 1 series without a franchise - see Media Entries and Series
+  Without a Franchise."), a line for step 8's count when it is not 0 ("3
+  values not on their list - see Values Not on Their List."), a line for
+  step 10's count when it is not 0 ("2 companies on IGDB-linked games
+  without an IGDB link - see Companies on Games Without an IGDB Link."), and
+  one per relation check that found something ("2 neighbouring season pairs
+  with no relation - see Sequels Not Linked.", "3 relations breaking the
+  pair rules - see Relations Breaking the Pair Rules."). Its cast sync and
+  CN display-name steps have no button of their own; the rules are on
+  `/business-logic`.
+
+  **Data Completeness** opens a `ListCheckModal` holding
+  `DataCompletenessList` (`components/review/DataCompletenessList.jsx`): a
+  **Type** dropdown (All types, then every media type the session can see),
+  then one collapsible section per tier - Complete, Sufficient, Temporarily
+  complete, Minimum, Incomplete - its header the tier and its count.
+  Complete starts collapsed, the rest open. The list is
+  `endpoints.dataControl.checkCompleteness({ mediaType })`
+  (`GET /api/data-control/check/completeness`), refetched on every change of
+  the dropdown; a section holds 50 rows a page, and its **Previous** /
+  **Next** (drawn only past one page) fetch that tier's page alone. One row
+  per media entry: its name linking to its Modify page in a new tab, its
+  type label and its own tier beside it, and below them one line per tier
+  above its own, naming the tier and one chip per field it still needs for
+  it, each with a **Does not exist** button - **No day** on a date short of
+  a day, which is named with "(no day)". A Complete row has no line. The
+  button PUTs the media entry's marks plus that field
+  (`endpoints.completeness.marks`), then refetches that one row
+  (`endpoints.dataControl.checkCompletenessEntry`, `GET
+  /api/data-control/check/completeness/{media_type}/{entry_id}`) and moves
+  it to the section of the tier it now shows, both counts adjusted, without
+  reloading the list. A failed mark is a toast. An empty section says "No
+  media entry." A gated type's rows are left out twice over, by the server
+  and by `visibleByType`.
+
+  **Music To Track** (`GET /api/data-control/check/music`, `MusicModal`
+  holding `MusicView`): every anime whose music is waiting, with only its
+  flagged song lists and songs (name, episode, status). Three chips - Need,
+  Pending, No Full Version, all on at first - narrow the rows to the
+  statuses picked; an anime stays while any of its flagged items matches. A
+  row opens the anime's detail page, where its music notes are.
+
+  The runs:
+  - **Remove Uncast Characters** fetches
+    `endpoints.dataControl.checkUncastCharacters` and opens a pop-up listing
+    every character with no casting. Every row starts ticked and links to
+    the character's page in a new tab, with its identity count and a picture
+    icon when it has a portrait. Unticking a row keeps that character.
+    Remove Selected posts the ticked ids to
+    `endpoints.dataControl.removeUncastCharacters`, toasts the server's
+    `message` and reloads the log. With nothing uncast, the pop-up just says
+    so.
+  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
+    /api/data-control/check/orphan-seasonal-rows`,
+    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
+    anime holds, with all four counts zero and no rating, as the season and
+    the username. Every row starts ticked; unticking one keeps it. Remove
+    Selected posts the ticked `{user_id, seasonal}` pairs to
+    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads
+    the log. With none, the pop-up says so. Not a Calculate All step.
+  - **Check & Download Covers** (`GET
+    /api/data-control/calculate/check-cover-image`, `CoverImageModal`): the
+    count of media entries checked, the missing covers - each ticked or not,
+    with **Download Selected** and **Download All** - the stored images no
+    row records, with **Set All Cover Image Fields**, and the orphaned files,
+    with **Delete All Orphaned Files**. What each does is in
+    [../external-sources/cover-images.md](../external-sources/cover-images.md).
+  - **Single-Entry Groups** (`checkAloneGroups`, `GET
+    /api/data-control/check/alone-groups`, `AloneGroupsModal` holding
+    `RelationView`): three tabs, Franchise, Series and Collection, each with
+    its count. A franchise or series row is the group (linked), its one
+    media entry's type and that media entry (linked); a collection row is
+    the collection, "Franchise" and its one franchise. Franchise lists only
+    a franchise whose lone media entry is a Movie or Anime Movie (see
+    [../business-rules.md](../business-rules.md#9a-single-entry-groups-alone_groupspy)).
+    **Reviewed – keep** POSTs
+    `/check/alone-groups/{kind}/{system_id}/reviewed` and drops the row; the
+    group comes back by itself once its lone member is replaced. A 409 (the
+    group changed since the list loaded) is shown above the table. The
+    server leaves out a group the session cannot see; a row whose lone media
+    entry is of a gated type the session cannot see is not drawn either.
+  - **Media Entries Without a Known Total** (`checkWithoutKnownTotal`, `GET
+    /api/data-control/check/without-known-total`, `WithoutKnownTotalModal`):
+    two sections, Finished and Not finished, each with its count, each row
+    the media entry's name linking to its Modify page in a new tab, its type
+    label and its release status (`—` when blank). With none, "Every media
+    entry with a progress counter has a known total."
+  - **Game Price Checks** fetches
+    `endpoints.dataControl.checkFreeGamesWithListPrice` and
+    `checkBoughtCopiesWithoutListPrice` together and opens one
+    `GamePriceChecksModal` holding both lists, over the installation
+    owner's copies, whoever pressed it. **Free Games With a List Price**:
+    every game and h-game the owner holds a Free copy of whose list price is
+    not 0 in all three regions. Each row starts ticked, links to the media
+    entry in a new tab and shows the Free copies' storefronts and the US /
+    JP / TW list price (`—` for a blank region). **Bought Copies Without a
+    List Price**: one row per bought copy whose game has no list price in
+    any region, linked to the media entry, with its storefront, format and
+    price paid. Every copy the game spend block on `/statistics` counts
+    under Should spend as having no list price is on it, so filling those
+    list prices in is what clears that note; it also lists h-game copies and
+    bought copies with no price paid, which that block does not count.
+    **Set Selected to 0**, in the footer while the first list has rows,
+    posts the ticked ids to `endpoints.dataControl.zeroFreeGamesListPrice`,
+    toasts the server's `message`, closes the pop-up and reloads the log.
+    With no installation owner, the pop-up says only "No installation
+    owner, so there are no copies to check." An h-game row is left out for a
+    session that may not see the type, by the server and by
+    `visibleByType`, so a hidden row is never ticked or posted.
+  - **Find Duplicates** (`GET /api/data-control/check/duplicates`,
+    `DuplicatesModal` holding `DuplicatesView`, titled "Duplicate Check
+    Results"): clusters per tab (see `find_all_duplicates` in
+    [../business-rules.md](../business-rules.md)) — franchise, series,
+    collection, character, every media type, system options (`[id]
+    option_value` per member) and people & companies (the `entities`
+    clusters: `kind` and each member's name). Above each cluster, the key
+    columns its members share; a blank franchise or series shows as `—`,
+    since media entries and series with no franchise are compared with each
+    other. A gated type the session cannot see has no tab, and the server
+    leaves it out of the answer too. Read only; a cluster is resolved on
+    `/modify`, `/delete` or a merge (people, studios, publishers,
+    characters).
+  - **Clean Orphans** (`pages/admin/CleanOrphans.jsx`, default export
+    `CleanOrphansModal({ onClose, onApplied })`, in the wide
+    `ListCheckModal`): scans (`GET /api/data-control/clean/scan`, through
+    `useApiQuery`, never cached) each time it opens. An aborted scan shows
+    the server's message and lists nothing. Otherwise the report
+    (`CleanOrphansReport`): the last successful Backup's time, any anomalies,
+    then one section per tab with candidates, each row with its name, type,
+    `public_id` and every count its deletion takes ("2 relations, 3 order
+    steps, 1 cover file") and what it unlinks ("detaches 2 quotes (they
+    survive)"); a tier row shows how many children survive it. Nothing
+    starts ticked. "Select all older than the last Backup" skips rows created
+    after it, each marked "Created after the last Backup - probably yours,
+    not garbage."; with no Backup ever it selects nothing. **Delete N
+    selected** posts the ticked `{tab, system_id}` pairs to
+    `/clean/apply`, calls `onApplied` with the server's
+    `{deleted, per_tab, skipped}`, and scans again, starting with nothing
+    ticked. A delete refused while a Pull or a Backup runs (409) is a yellow
+    toast with the server's message: nothing is deleted and the list stays
+    as it was. With no candidates, "Nothing to clean. Every local row is still
+    named in the sheet." There is no page or route of its own.
+
+  The checks. Nothing in them writes, none writes a log row of its own, and
+  each says so when it finds nothing. The structure checks' rows
   (`StructureRows`) link to the record's Modify page in a new tab
   (`/modify?id=<system_id>&type=<type>`, the deep link Modify opens straight
-  into the editor). Nothing in them writes, and the checks write no log of
-  their own.
+  into the editor):
   - **Media Entries and Series Without a Franchise**
     (`endpoints.dataControl.checkWithoutFranchise`, `GET
     /api/data-control/check/without-franchise`, `WithoutFranchiseModal`): a
@@ -190,6 +296,19 @@ label reference and the RBAC pages — never the catalogue editors.
     /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
     then series, holding no media entry. With none, "Every franchise and
     series holds a media entry."
+  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
+    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
+    a count line ("2 list rows above their total") and one row per value
+    above its total, linked to the media entry's detail page, with the
+    account, the type and "Episodes watched 15 / 12". With none, "No list
+    row is above its total."
+  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
+    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
+    book whose unit rows do not fit its totals or its type, linked to its
+    detail page, with "3 arc rows / arc total 2", "30 chapters in arcs /
+    chapter total 25" and/or "arc rows on a 輕小說" (the kinds held that the
+    book type does not take). With none, "No book has more arc rows or
+    chapters than its totals, or unit rows its type does not take."
   - **Values Not on Their List** (`checkValuesNotOnList`, `GET
     /api/data-control/check/values-not-on-list`, `ValuesNotOnListModal`): a
     count line ("2 values not on their list") and one row per stored
@@ -198,36 +317,7 @@ label reference and the RBAC pages — never the catalogue editors.
     entry", "List row (owner)", "Game copy", ...), the field, the value and
     the list. Changing the value to one on its list there fixes it; leaving
     it as it is saves too ([options.md](../options.md#fixed-choice-fields-refused-on-change)).
-    Report only. With none, "Every value is on its list."
-  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
-    /api/data-control/check/orphan-seasonal-rows`,
-    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
-    anime holds, with all four counts zero and no rating, as the season and
-    the username. Every row starts ticked; unticking one keeps it. Remove
-    Selected posts the ticked `{user_id, seasonal}` pairs to
-    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads the
-    log. With none, the modal says so. Its own button, not a Calculate All
-    step.
-
-  A gated type's media entries are left out for a session that cannot see
-  the type twice over: the server does not list them, and the modal filters
-  with `visibleByType` like the two game checks. A franchise or series
-  carrying a label the session's mode hides is left out by the server. None
-  of the three structure checks is part of Find Duplicates, which compares media entries with
-  no franchise with each other but does not list them.
-  **The count checks**, after Empty Franchises and Series, read-only:
-  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
-    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
-    a count line ("2 list rows above their total") and one row per value
-    above its total, linked to the media entry's detail page, with the
-    account, the type and "Episodes watched 15 / 12". A gated type's rows are
-    left out by the server and filtered with `visibleByType` here. With
-    none, "No list row is above its total."
-  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
-    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
-    book whose arc rows pass its totals, linked to its detail page, with "3
-    arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
-    With none, "No book has more arc rows or chapters than its totals."
+    With none, "Every value is on its list."
   - **Companies on Games Without an IGDB Link**
     (`checkCompaniesWithoutIgdbLink`, `GET
     /api/data-control/check/companies-without-igdb-link`,
@@ -237,45 +327,38 @@ label reference and the RBAC pages — never the catalogue editors.
     linked to its detail page, with the media entries it is credited on
     linked beneath. With none, "Every studio and publisher on an IGDB-linked
     game has an IGDB link."
-
-  None fixes anything; Calculate All runs each as a report-only step and
-  its toast names the check to open when one found something.
-
-  **The relation checks**, after Companies on Games Without an IGDB Link,
-  read-only:
-  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
-    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
-    count line ("2 neighbouring season pairs with no relation") and one row
-    per pair - the franchise, linked to its page, with the media type, then
-    the earlier and the later media entry, each linked to its detail page.
-    With none, "Every neighbouring season pair is related."
   - **Relations Breaking the Pair Rules** (`checkRelationPairRules`, `GET
     /api/data-control/check/relation-pair-rules`, `RelationPairRulesModal`):
     "N pairs related more than once", each pair's relations as sentences
     ("A is the Sequel of B", both media entries linked), and "N DLCs with a
     media entry that is not a game", one sentence each. With neither, "Every
     pair holds one relation, and every DLC joins two games."
+  - **Order Steps Beyond Their Total** (`checkOrderStepsBeyondTotal`, `GET
+    /api/data-control/check/order-steps-beyond-total`,
+    `OrderStepsBeyondTotalModal`): a count line ("2 order steps") and one
+    row per step, "order name · media entry name" linking to the order in a
+    new tab, where the step's range is edited, above "episode 3–14 / total 12"
+    (the unit, the range, `—` for an open end, and the media entry's
+    total). With none, "Every order step's range is within its media
+    entry's total."
+  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
+    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
+    count line ("2 neighbouring season pairs with no relation") and one row
+    per pair - the franchise, linked to its page, with the media type, then
+    the earlier and the later media entry, each linked to its detail page.
+    With none, "Every neighbouring season pair is related."
 
-  The server leaves out a row naming a media entry the session cannot see;
-  the modals filter by type too. Neither links nor deletes anything - the
-  fix is made on `/relations`; Calculate All runs both as its steps 11 and 12.
-
-  **Data Completeness**, after Seasonal Rows No Anime Holds, opens a
-  `ListCheckModal` holding `ShortOfTierList`
-  (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
-  Complete, Temporarily complete, Sufficient and Minimum (Complete first),
-  and the media entries `endpoints.dataControl.checkShortOfTier(tier)`
-  (`GET /api/data-control/check/short-of-tier?tier=`) lists for it,
-  refetched on every change of the dropdown. A count line ("3 media entries
-  short of Complete"), then one row per media entry: its name linking to its
-  Modify page in a new tab, its type label and its own tier beside it, and
-  below them one chip per field it still needs for the chosen tier, each with
-  a **Does not exist** button; a date short of a day is named with "(no
-  day)". The button PUTs the media entry's marks plus
-  that field (`endpoints.completeness.marks`); the chip leaves the row, and a
-  row left needing nothing leaves the list. A failed mark is a toast. With
-  none short, the modal says "No media entry is short of <tier>." A gated
-  type's rows are left out twice over, by the server and by `visibleByType`.
+  A gated type's media entries are left out for a session that cannot see
+  the type twice over: the server does not list them, and the pop-up
+  filters with `visibleByType`. A franchise or series carrying a label the
+  session's mode hides is left out by the server. None of the three
+  structure checks is part of Find Duplicates, which compares media entries
+  with no franchise with each other but does not list them. The relation
+  checks link and delete nothing - the fix is made on `/relations`.
+  Calculate All runs the structure, count, relation and Values Not on Their
+  List checks and Companies on Games Without an IGDB Link as report-only
+  steps, and its toast names the check to open when one found something;
+  Order Steps Beyond Their Total is not one of its steps.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -297,9 +380,6 @@ label reference and the RBAC pages — never the catalogue editors.
 
   The server accepts only that form, a 422 otherwise. Neither button writes
   to the Data Control Log.
-- **Remarks / Duplicates modals.** The Review Queue's own views, opened in
-  place: both modals render `RemarksView` and `DuplicatesView` from
-  `components/review/`, so the tab lists cannot drift apart.
 - **Exchange Rates** (`FxRatesEditor.jsx`). The rates the game spend block on
   `/statistics` converts with (`/api/fx-rates`), for USD, TWD and JPY only
   (`FX_CURRENCIES` in `config/fieldOptions.js`): a Base select, an As of date
@@ -349,48 +429,6 @@ Two lists, each eight to a page:
   character, a deleted entry its franchise and series. A row's × deletes it
   (`DELETE /api/system/deleted/{id}`), and **Clear Old** keeps the five
   newest.
-
-## /review-queue (`ReviewQueue.jsx`)
-
-Each block is one check under `GET /api/data-control/check/`, loaded when its
-button is pressed and reloaded by the same button. The blocks share one shell
-(`components/review/ReviewBlock.jsx`: title, count line, load button, empty
-state, error line) and one tab bar. A gated type's tab (h-comic, hentai,
-h-game) is drawn only for a session that may see the type
-(`visibleByType`, `lib/gatedTypes.js`); the server does not filter by access
-mode (the data-control router is gated on `manage.pipelines` alone).
-
-- **Entries with remarks** — `GET /check/remarks` (`RemarksView`): every
-  entry holding a shared 備註 remark, one tab per media type, all twelve. Each
-  row shows the names, the type's disambiguating column, the caller's status
-  and every one of the entry's remarks, one list item each; clicking a row
-  opens the entry's detail page (by `public_id`). The remarks are read-only
-  here: they are written in the entry's Notes card (see
-  [../systems/notes.md](../systems/notes.md)).
-- **Potential duplicates** — `GET /check/duplicates` (`DuplicatesView`):
-  clusters per tab (see `find_all_duplicates` in
-  [../business-rules.md](../business-rules.md)) — franchise, series,
-  collection, character, every media type, system options (`[id]
-  option_value` per member) and people & companies (the `entities` clusters:
-  `kind` and each member's name). Above each cluster, the key columns its
-  members share; a blank franchise or series shows as `—`, since media
-  entries and series with no franchise are compared with each other. A gated
-  type the session cannot see has no tab, and the server leaves it out of
-  the answer too. Read only; a cluster is resolved on `/modify`, `/delete` or
-  a merge (people, studios, publishers, characters).
-- **Music to track** — `GET /check/music` (`MusicView`): every anime whose
-  music is waiting, with only its flagged song lists and songs (name, episode,
-  status). Three chips — Need, Pending, No Full Version, all on at first —
-  narrow the rows to the statuses picked; an anime stays while any of its
-  flagged items matches. A row opens the anime's detail page, where its music
-  notes are.
-- **Single-entry groups** — `GET /check/alone-groups` (`RelationView`): two
-  tabs, Franchise and Series, each row the group (linked), its one entry's
-  type and the entry (linked). **Reviewed – keep** POSTs
-  `/check/alone-groups/{kind}/{system_id}/reviewed` and drops the row; the
-  group comes back by itself once its lone entry is replaced. A 409 (the group
-  changed since the list loaded) is shown above the table. A row whose entry
-  is of a gated type the session cannot see is not drawn.
 
 ## /request-inbox (`RequestInbox.jsx`)
 

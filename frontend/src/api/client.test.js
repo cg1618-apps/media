@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { errorMessage } from "./client";
+import { errorMessage, fetchJson } from "./client";
 
 describe("errorMessage", () => {
   it("reads an HTTPException's string detail", () => {
@@ -21,5 +21,26 @@ describe("errorMessage", () => {
   it("falls back when the body says nothing", () => {
     expect(errorMessage(null, "Request failed")).toBe("Request failed");
     expect(errorMessage({ detail: [] }, "Request failed")).toBe("Request failed");
+  });
+});
+
+describe("fetchJson", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("throws the server's message with the response status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 409,
+        statusText: "Conflict",
+        json: async () => ({ detail: "A pull is running." }),
+      })),
+    );
+
+    await expect(fetchJson("/x")).rejects.toMatchObject({
+      message: "A pull is running.",
+      status: 409,
+    });
   });
 });

@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 
+import { fetchJson, jsonBody } from "../../api/client";
 import { endpoints } from "../../api/endpoints";
+import { useApiQuery } from "../../hooks/useApiQuery";
 import { useToast } from "../../hooks/useToast";
+import ListCheckModal from "../../components/modals/ListCheckModal";
 
 /**
- * Review and delete rows the Google Sheet no longer mentions.
+ * Review and delete rows the Google Sheet no longer mentions: the Clean
+ * Orphans run, opened as a pop-up from the Control Center.
  *
- * The whole page exists to be honest about what disappears, so three rules
+ * The whole pop-up exists to be honest about what disappears, so three rules
  * drive the markup:
  *
  * 1. Nothing is selected for you. Ever.
@@ -27,13 +31,31 @@ function isNewerThanBackup(candidate, lastBackupAt) {
   return new Date(candidate.created_at) > new Date(lastBackupAt);
 }
 
+// How each count the scan sends is named on screen. A key missing here falls
+// back to its own words.
+const COST_LABELS = {
+  content_labels: "labels",
+  needs_work: "Needs Work marks",
+  list_rows: "list rows (every person's)",
+  order_steps: "order steps",
+  plan_rows: "plan rows",
+  game_copies: "game copies",
+  book_units: "book units",
+  ratings: "book unit ratings",
+  cast_rows: "cast rows",
+  image_attachments: "image attachments",
+  cover_file: "cover file",
+};
+
+function describeCounts(counts) {
+  return Object.entries(counts ?? {})
+    .filter(([, n]) => n > 0)
+    .map(([what, n]) => `${n} ${COST_LABELS[what] ?? what.replace(/_/g, " ")}`);
+}
+
 function describeBlastRadius(candidate) {
-  const deleted = Object.entries(candidate.blast_radius?.deleted ?? {})
-    .filter(([, n]) => n > 0)
-    .map(([what, n]) => `${n} ${what.replace(/_/g, " ")}`);
-  const detached = Object.entries(candidate.blast_radius?.detached ?? {})
-    .filter(([, n]) => n > 0)
-    .map(([what, n]) => `${n} ${what.replace(/_/g, " ")}`);
+  const deleted = describeCounts(candidate.blast_radius?.deleted);
+  const detached = describeCounts(candidate.blast_radius?.detached);
 
   const parts = [];
   if (deleted.length) parts.push(`also deletes ${deleted.join(", ")}`);
@@ -48,11 +70,11 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
   const [selected, setSelected] = useState(() => new Set());
 
   const lastBackupAt = report?.last_backup_at ?? null;
-  const tabs = report?.tabs ?? {};
 
   const populated = useMemo(
-    () => Object.entries(tabs).filter(([, rows]) => rows.length > 0),
-    [tabs],
+    () =>
+      Object.entries(report?.tabs ?? {}).filter(([, rows]) => rows.length > 0),
+    [report],
   );
 
   function toggle(systemId) {
@@ -87,14 +109,14 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
     <div className="space-y-6">
       <p data-testid="backup-stamp" className="text-sm text-text-muted">
         {lastBackupAt
-          ? `Last successful Backup: ${new Date(lastBackupAt).toLocaleString()}. Anything newer than that is not missing from the sheet — the sheet has simply not been told about it yet.`
-          : "No successful Backup has ever run, so nothing here can be judged old. Every row is treated as new and must be ticked by hand."}
+          ? `Last successful Backup: ${new Date(lastBackupAt).toLocaleString()}`
+          : "No successful Backup has ever run: every row counts as newer, and is ticked by hand."}
       </p>
 
       {report?.anomalies?.length > 0 && (
         <div
           data-testid="anomalies"
-          className="rounded border border-border bg-surface p-3 text-sm"
+          className="rounded-xl border border-border bg-surface-2 p-3 text-sm"
         >
           <p className="font-bold">Anomalies — reported, not deletable</p>
           <ul className="list-disc pl-5 text-text-muted">
@@ -106,22 +128,25 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
       )}
 
       {populated.length === 0 && (
-        <p className="text-text-muted">
-          Nothing to clean. Every local row is still named in the sheet.
-        </p>
+        <div className="text-center py-6">
+          <i className="fas fa-check-circle text-4xl text-success block mb-3"></i>
+          <p className="font-bold text-text-muted">
+            Nothing to clean. Every local row is still named in the sheet.
+          </p>
+        </div>
       )}
 
       {populated.map(([tab, rows]) => (
-        <section key={tab} className="rounded border border-border bg-surface">
+        <section key={tab} className="rounded-xl border border-border bg-surface-2">
           <header className="flex items-center justify-between border-b border-border p-3">
-            <h2 className="font-bold">
+            <h3 className="text-sm font-bold text-text">
               {tab} — {rows.length} candidate{rows.length === 1 ? "" : "s"}
-            </h2>
+            </h3>
             <button
               type="button"
               data-testid={`select-all-${tab}`}
               onClick={() => selectAll(rows)}
-              className="text-sm underline"
+              className="text-xs text-brand hover:underline"
             >
               Select all older than the last Backup
             </button>
@@ -137,7 +162,7 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
                     data-testid={`row-${candidate.system_id}`}
                     checked={selected.has(candidate.system_id)}
                     onChange={() => toggle(candidate.system_id)}
-                    className="mt-1"
+                    className="mt-1 accent-brand shrink-0"
                   />
                   <div className="min-w-0">
                     <p className="truncate font-medium">
@@ -156,8 +181,7 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
                     {isNew && (
                       <p
                         data-testid={`newer-${candidate.system_id}`}
-                        className="text-sm"
-                        style={{ color: "var(--color-warning)" }}
+                        className="text-sm text-warning"
                       >
                         Created after the last Backup — probably yours, not garbage.
                       </p>
@@ -170,98 +194,87 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
         </section>
       ))}
 
-      <button
-        type="button"
-        data-testid="apply"
-        onClick={apply}
-        disabled={busy || selected.size === 0}
-        className="rounded px-4 py-2 font-bold text-white disabled:opacity-50"
-        style={{ backgroundColor: "var(--color-danger)" }}
-      >
-        Delete {selected.size} selected
-      </button>
+      {populated.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="apply"
+            onClick={apply}
+            disabled={busy || selected.size === 0}
+            className="px-4 py-2 text-sm font-bold text-white bg-danger hover:opacity-90 rounded-lg transition disabled:opacity-40 flex items-center gap-2"
+          >
+            {busy && <i className="fas fa-circle-notch fa-spin"></i>}
+            Delete {selected.size} selected
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-export default function CleanOrphans() {
-  const [report, setReport] = useState(null);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+export default function CleanOrphansModal({ onClose, onApplied }) {
+  // Scans as it opens, and every time it opens: nothing is cached, because a
+  // report older than this moment may name rows that are gone.
+  const scan = useApiQuery("clean-orphans-scan", endpoints.dataControl.cleanScan(), {
+    staleTime: 0,
+    queryOptions: { gcTime: 0, retry: false, refetchOnWindowFocus: false },
+  });
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState(null);
   const { showToast } = useToast();
 
-  async function scan() {
-    setBusy(true);
-    setError(null);
+  async function apply(items) {
+    setApplying(true);
+    setApplyError(null);
     try {
-      const res = await fetch(endpoints.dataControl.cleanScan(), {
-        credentials: "include",
+      const result = await fetchJson(endpoints.dataControl.cleanApply(), {
+        method: "POST",
+        ...jsonBody({ items }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.detail || "Scan failed.");
-      setReport(body);
+      onApplied?.(result);
+      // Re-scan rather than mutating the list in place: the server may have
+      // skipped ids it no longer considers orphaned, and the pop-up must show
+      // what is actually true now rather than what was requested.
+      await scan.refetch();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 409) {
+        // Refused while a Pull or a Backup runs; nothing was deleted.
+        showToast("warning", err.message);
+      } else {
+        setApplyError(err.message);
+      }
     } finally {
-      setBusy(false);
+      setApplying(false);
     }
   }
 
-  async function apply(items) {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(endpoints.dataControl.cleanApply(), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
-      });
-      const body = await res.json();
-      if (res.status === 409) {
-        // Refused while a Pull or a Backup runs; nothing was deleted.
-        showToast("warning", body.detail);
-        return;
-      }
-      if (!res.ok) throw new Error(body.detail || "Delete failed.");
-      // Re-scan rather than mutating the list in place: the server may have
-      // skipped ids it no longer considers orphaned, and the screen must show
-      // what is actually true now rather than what was requested.
-      await scan();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // An aborted scan lists nothing: an earlier report must not stay up as
+  // though it were still true.
+  const error = applyError ?? (scan.isError ? scan.error.message : null);
+  const report = scan.isError ? null : scan.data;
 
   return (
-    <div className="mx-auto max-w-4xl p-4 md:p-6">
-      <h1 className="mb-2 text-2xl font-bold">Clean orphaned data</h1>
-      <p className="mb-4 text-text-muted">
-        Finds local rows the Google Sheet no longer mentions — usually entries
-        deleted on the other machine, which Pull cannot remove because it only
-        inserts and updates. Nothing is deleted until you tick it.
-      </p>
-
-      <button
-        type="button"
-        onClick={scan}
-        disabled={busy}
-        className="mb-6 rounded bg-surface px-4 py-2 font-bold disabled:opacity-50"
-      >
-        {busy ? "Working…" : "Scan"}
-      </button>
-
+    <ListCheckModal title="Clean Orphans" onClose={onClose} wide>
       {error && (
-        <p className="mb-4" style={{ color: "var(--color-danger)" }}>
+        <p data-testid="clean-error" className="text-sm text-danger">
           {error}
         </p>
       )}
-
-      {report && (
-        <CleanOrphansReport report={report} onApply={apply} busy={busy} />
+      {scan.isPending && (
+        <p className="text-sm text-text-muted flex items-center gap-2">
+          <i className="fas fa-circle-notch fa-spin"></i>
+          Scanning...
+        </p>
       )}
-    </div>
+      {report && (
+        <CleanOrphansReport
+          // Each scan starts the report afresh, with nothing ticked.
+          key={scan.dataUpdatedAt}
+          report={report}
+          onApply={apply}
+          busy={applying || scan.isFetching}
+        />
+      )}
+    </ListCheckModal>
   );
 }

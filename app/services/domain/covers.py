@@ -166,9 +166,14 @@ COVER_SOURCES: dict[str, tuple] = {
     "hentai": (_MAL_ANIME,),
     "manga": (_MAL_MANGA,),
     "h-comic": (_MAL_MANGA,),
+    # A Book with a MAL link takes Tenrai's cover alone; Open Library is a
+    # Book's source only when it has no MAL link, as in its Fill.
     "book": (
-        _MAL_MANGA,
-        (_has("openlibrary_id"), _from_url("Open Library", _openlibrary_url)),
+        (_has("mal_link"), _from_url("MAL", _mal_manga_url)),
+        (
+            lambda e: not e.mal_link and bool(e.openlibrary_id),
+            _from_url("Open Library", _openlibrary_url),
+        ),
     ),
     "movie": ((_has("imdb_id"), _from_url("TMDB", _movie_url)),),
     "tv-show": ((_has("imdb_id"), _from_url("TMDB", _tv_show_url)),),

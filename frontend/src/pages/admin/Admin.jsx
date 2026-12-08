@@ -22,21 +22,24 @@ import { entityPath } from "../../lib/entityPath";
 import { ownerTypeLabel } from "../../config/mediaRegistry";
 import { formatLogTime } from "../../lib/formatters";
 import { formatProgress } from "../../lib/progressStep";
-import ShortOfTierList from "../../components/review/ShortOfTierList";
+import DataCompletenessList from "../../components/review/DataCompletenessList";
+import ListCheckModal from "../../components/modals/ListCheckModal";
+import CleanOrphansModal from "./CleanOrphans";
 import {
   SEASON_CODES,
   followingSeason,
   formatSeasonValue,
   parseSeason,
 } from "../../lib/season";
-import RemarksView, {
-  countRemarks,
-  remarkSummary,
-} from "../../components/review/RemarksView";
 import DuplicatesView, {
   countDuplicates,
   duplicateSummary,
 } from "../../components/review/DuplicatesView";
+import MusicView, { musicSummary } from "../../components/review/MusicView";
+import RelationView, {
+  aloneSummary,
+  countAloneGroups,
+} from "../../components/review/RelationView";
 
 // Streaming box (Fill or Replace)
 // specificOptions: [{ label, url }] — renders a select+play row below the "All" button
@@ -646,38 +649,6 @@ function GameEntryLink({ row }) {
   );
 }
 
-function ListCheckModal({ title, onClose, children, footer }) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="bg-surface rounded-2xl shadow-xl w-full max-w-lg flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-          <h2 className="text-lg font-black text-text">{title}</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="text-text-faint hover:text-text-muted transition text-lg"
-          >
-            <i className="fas fa-times"></i>
-          </button>
-        </div>
-        <div className="p-6 flex flex-col gap-4 overflow-y-auto">{children}</div>
-        <div className="flex justify-end gap-3 px-6 pb-5 border-t border-border pt-4">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-bold text-text-muted bg-surface-2 hover:bg-surface-3 rounded-lg transition"
-          >
-            Close
-          </button>
-          {footer}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // Seasonal Rows No Anime Holds: each person's seasonal rows whose season no
 // anime holds, with every count zero and no rating, all ticked to start. The
 // server re-checks each ticked row and skips any that no longer qualifies.
@@ -826,16 +797,22 @@ function AllClear({ message }) {
   );
 }
 
-// Free Games With a List Price: every game held as a Free copy whose list
-// price is not 0 in all three regions, all ticked to start. The server
-// re-checks each ticked one and skips any that no longer qualifies.
-function FreeGamesListPriceModal({ result, onZero, onClose, zeroing }) {
+// Game price checks, over the installation owner's copies whoever presses
+// the button. Free Games With a List Price: every game held as a Free copy
+// whose list price is not 0 in all three regions, all ticked to start; the
+// server re-checks each ticked one and skips any that no longer qualifies.
+// Bought Copies Without a List Price: the copies the game spend page cannot
+// price, each linked to its game. The server leaves h-games out for a
+// session that cannot see the type; they are filtered by type here too.
+function GamePriceChecksModal({ free, bought, onZero, onClose, zeroing }) {
   const auth = useAuth();
-  const entries = visibleByType(auth, result.entries, (e) => e.media_type);
+  const entries = visibleByType(auth, free.entries, (e) => e.media_type);
+  const copies = visibleByType(auth, bought.copies, (c) => c.media_type);
   const allIds = entries.map((e) => e.system_id);
   const [selected, setSelected] = useState(() => new Set(allIds));
   const allSelected =
     allIds.length > 0 && allIds.every((id) => selected.has(id));
+  const ownerFound = free.owner_found !== false && bought.owner_found !== false;
 
   function toggleAll() {
     setSelected(allSelected ? new Set() : new Set(allIds));
@@ -850,7 +827,7 @@ function FreeGamesListPriceModal({ result, onZero, onClose, zeroing }) {
 
   return (
     <ListCheckModal
-      title="Free Games With a List Price"
+      title="Game Price Checks"
       onClose={onClose}
       footer={
         entries.length > 0 && (
@@ -865,100 +842,88 @@ function FreeGamesListPriceModal({ result, onZero, onClose, zeroing }) {
         )
       }
     >
-      {entries.length === 0 ? (
-        <AllClear message="Every free game's list price is already 0." />
+      {!ownerFound ? (
+        <p className="text-sm text-text-muted">
+          No installation owner, so there are no copies to check.
+        </p>
       ) : (
         <>
-          <p className="text-sm text-text-faint">
-            Sets the US, JP and TW list price to 0 on each ticked game. A
-            blank region counts as not 0. Untick any that should keep a price.
-          </p>
-          <div className="bg-surface-2 border border-border rounded-xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-bold text-text">
-                {entries.length} free game{entries.length !== 1 ? "s" : ""}{" "}
-                with a list price
+          <h3 className="text-sm font-black text-text">
+            Free Games With a List Price
+          </h3>
+          {entries.length === 0 ? (
+            <AllClear message="Every free game's list price is already 0." />
+          ) : (
+            <div className="bg-surface-2 border border-border rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-bold text-text">
+                  {entries.length} free game{entries.length !== 1 ? "s" : ""}{" "}
+                  with a list price; a blank region counts as not 0
+                </p>
+                <button
+                  onClick={toggleAll}
+                  className="text-xs text-brand hover:underline"
+                >
+                  {allSelected ? "Deselect All" : "Select All"}
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto space-y-1.5">
+                {entries.map((e) => (
+                  <label
+                    key={e.system_id}
+                    className="flex items-start gap-2 text-xs text-text-muted cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected.has(e.system_id)}
+                      onChange={() => toggleOne(e.system_id)}
+                      aria-label={e.name}
+                      className="accent-brand shrink-0 mt-0.5"
+                    />
+                    <span className="flex flex-col min-w-0">
+                      <GameEntryLink row={e} />
+                      <span className="text-text-faint font-mono">
+                        {e.storefronts.join(", ") || "—"} · {listPriceSummary(e)}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          <h3 className="text-sm font-black text-text">
+            Bought Copies Without a List Price
+          </h3>
+          {copies.length === 0 ? (
+            <AllClear message="Every bought copy's game has a list price." />
+          ) : (
+            <div className="bg-surface-2 border border-border rounded-xl p-4">
+              <p className="text-sm font-bold text-text mb-2">
+                {copies.length} bought cop{copies.length !== 1 ? "ies" : "y"}{" "}
+                with no list price
               </p>
-              <button
-                onClick={toggleAll}
-                className="text-xs text-brand hover:underline"
-              >
-                {allSelected ? "Deselect All" : "Select All"}
-              </button>
-            </div>
-            <div className="max-h-80 overflow-y-auto space-y-1.5">
-              {entries.map((e) => (
-                <label
-                  key={e.system_id}
-                  className="flex items-start gap-2 text-xs text-text-muted cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.has(e.system_id)}
-                    onChange={() => toggleOne(e.system_id)}
-                    aria-label={e.name}
-                    className="accent-brand shrink-0 mt-0.5"
-                  />
-                  <span className="flex flex-col min-w-0">
-                    <GameEntryLink row={e} />
-                    <span className="text-text-faint font-mono">
-                      {e.storefronts.join(", ") || "—"} · {listPriceSummary(e)}
+              <div className="max-h-80 overflow-y-auto space-y-1.5">
+                {copies.map((c) => (
+                  <div
+                    key={c.copy_id}
+                    className="flex flex-col text-xs text-text-muted min-w-0"
+                  >
+                    <GameEntryLink row={c} />
+                    <span className="text-text-faint font-mono flex gap-2">
+                      <span>
+                        {c.storefront || "—"} · {c.copy_format || "—"}
+                      </span>
+                      <span>
+                        {c.price_paid != null
+                          ? `${c.price_currency || ""} ${c.price_paid}`.trim()
+                          : "no price paid"}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              ))}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </>
-      )}
-    </ListCheckModal>
-  );
-}
-
-// Bought Copies Without a List Price: the copies the game spend page cannot
-// price, each linked to its game so the list price can be filled in. Read
-// only - there is no value to write on the admin's behalf.
-function BoughtWithoutListPriceModal({ result, onClose }) {
-  const auth = useAuth();
-  const copies = visibleByType(auth, result.copies, (c) => c.media_type);
-
-  return (
-    <ListCheckModal title="Bought Copies Without a List Price" onClose={onClose}>
-      {copies.length === 0 ? (
-        <AllClear message="Every bought copy's game has a list price." />
-      ) : (
-        <>
-          <p className="text-sm text-text-faint">
-            Their games have no US, JP or TW list price, so the game spend
-            page cannot say what they should have cost. Open each to fill one
-            in.
-          </p>
-          <div className="bg-surface-2 border border-border rounded-xl p-4">
-            <p className="text-sm font-bold text-text mb-2">
-              {copies.length} bought cop{copies.length !== 1 ? "ies" : "y"}{" "}
-              with no list price
-            </p>
-            <div className="max-h-80 overflow-y-auto space-y-1.5">
-              {copies.map((c) => (
-                <div
-                  key={c.copy_id}
-                  className="flex flex-col text-xs text-text-muted min-w-0"
-                >
-                  <GameEntryLink row={c} />
-                  <span className="text-text-faint font-mono flex gap-2">
-                    <span>
-                      {c.storefront || "—"} · {c.copy_format || "—"}
-                    </span>
-                    <span>
-                      {c.price_paid != null
-                        ? `${c.price_currency || ""} ${c.price_paid}`.trim()
-                        : "no price paid"}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </>
       )}
     </ListCheckModal>
@@ -1170,12 +1135,12 @@ function BookTotalsModal({ result, onClose }) {
   return (
     <ListCheckModal title="Book Totals and Unit Rows" onClose={onClose}>
       {result.books.length === 0 ? (
-        <AllClear message="No book has more arc rows or chapters than its totals." />
+        <AllClear message="No book has more arc rows or chapters than its totals, or unit rows its type does not take." />
       ) : (
         <div className="bg-surface-2 border border-border rounded-xl p-4">
           <p className="text-sm font-bold text-text mb-2">
-            {counted(result.books.length, "book", "books")} whose unit rows pass{" "}
-            {result.books.length === 1 ? "its" : "their"} totals
+            {counted(result.books.length, "book", "books")} whose unit rows do
+            not fit {result.books.length === 1 ? "its" : "their"} totals or type
           </p>
           <div className="max-h-80 overflow-y-auto space-y-1.5">
             {result.books.map((book) => (
@@ -1195,6 +1160,11 @@ function BookTotalsModal({ result, onClose }) {
                     <span>
                       {formatProgress(book.ch_sum)} chapters in arcs / chapter total{" "}
                       {formatProgress(book.ch_total)}
+                    </span>
+                  )}
+                  {book.wrong_kinds?.length > 0 && (
+                    <span>
+                      {book.wrong_kinds.join(", ")} rows on a {book.book_type || "book"}
                     </span>
                   )}
                 </span>
@@ -1360,8 +1330,8 @@ function RelationPairRulesModal({ result, onClose }) {
   );
 }
 
-// The Remarks and Duplicates checks, opened in place. The views are the
-// review queue's own (components/review), so the two screens cannot drift.
+// The runs whose results are tabbed tables - Find Duplicates, Music To Track,
+// Single-Entry Groups - opened in a wide pop-up whose header counts them.
 function ReviewModal({ title, summary, onClose, children }) {
   return (
     <div
@@ -1388,19 +1358,6 @@ function ReviewModal({ title, summary, onClose, children }) {
   );
 }
 
-function RemarksModal({ results, onClose }) {
-  const auth = useAuth();
-  return (
-    <ReviewModal
-      title="Entries With Remarks"
-      summary={remarkSummary(countRemarks(results, auth))}
-      onClose={onClose}
-    >
-      <RemarksView results={results} />
-    </ReviewModal>
-  );
-}
-
 function DuplicatesModal({ results, onClose }) {
   const auth = useAuth();
   return (
@@ -1414,6 +1371,214 @@ function DuplicatesModal({ results, onClose }) {
   );
 }
 
+function MusicModal({ results, onClose }) {
+  return (
+    <ReviewModal
+      title="Music To Track"
+      summary={musicSummary(results.length)}
+      onClose={onClose}
+    >
+      <MusicView results={results} />
+    </ReviewModal>
+  );
+}
+
+function AloneGroupsModal({ results, onReviewed, onClose }) {
+  const auth = useAuth();
+  return (
+    <ReviewModal
+      title="Single-Entry Groups"
+      summary={aloneSummary(countAloneGroups(results, auth))}
+      onClose={onClose}
+    >
+      <RelationView results={results} onReviewed={onReviewed} />
+    </ReviewModal>
+  );
+}
+
+// Order steps beyond their total: each links to its order, where the step's
+// range is edited.
+function OrderStepsBeyondTotalModal({ result, onClose }) {
+  return (
+    <ListCheckModal title="Order Steps Beyond Their Total" onClose={onClose}>
+      {result.steps.length === 0 ? (
+        <AllClear message="Every order step's range is within its media entry's total." />
+      ) : (
+        <div className="bg-surface-2 border border-border rounded-xl p-4">
+          <p className="text-sm font-bold text-text mb-2">
+            {counted(result.steps.length, "order step", "order steps")}
+          </p>
+          <div className="max-h-80 overflow-y-auto space-y-1.5">
+            {result.steps.map((step) => (
+              <div
+                key={step.step_id}
+                className="flex flex-col text-xs text-text-muted min-w-0"
+              >
+                <Link
+                  to={entityPath("order", {
+                    public_id: step.order_public_id,
+                    list_name: step.order_name,
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="truncate hover:text-brand hover:underline"
+                >
+                  {step.order_name} · {step.name}
+                </Link>
+                <span className="text-text-faint font-mono">
+                  {step.unit} {formatProgress(step.ep_start) ?? "—"}–
+                  {formatProgress(step.ep_end) ?? "—"} / total{" "}
+                  {formatProgress(step.total)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ListCheckModal>
+  );
+}
+
+// Media entries without a known total, grouped by release status. Read
+// only; each links to its Modify page, where a total is filled in.
+function WithoutKnownTotalModal({ result, onClose }) {
+  const groups = [
+    { key: "finished", heading: "Finished" },
+    { key: "not_finished", heading: "Not finished" },
+  ];
+  return (
+    <ListCheckModal title="Media Entries Without a Known Total" onClose={onClose}>
+      {result.count === 0 ? (
+        <AllClear message="Every media entry with a progress counter has a known total." />
+      ) : (
+        groups
+          .filter(({ key }) => result[key].length > 0)
+          .map(({ key, heading }) => (
+            <div key={key} className="bg-surface-2 border border-border rounded-xl p-4">
+              <p className="text-sm font-bold text-text mb-2">
+                {heading} ({result[key].length})
+              </p>
+              <div className="max-h-80 overflow-y-auto space-y-1.5">
+                {result[key].map((row) => (
+                  <div
+                    key={row.system_id}
+                    className="flex items-center justify-between gap-2 text-xs text-text-muted min-w-0"
+                  >
+                    <Link
+                      to={`/modify?id=${row.system_id}&type=${row.media_type}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate hover:text-brand hover:underline"
+                    >
+                      {row.name}
+                    </Link>
+                    <span className="text-text-faint font-mono shrink-0">
+                      {ownerTypeLabel(row.media_type)} · {row.release_status || "—"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+      )}
+    </ListCheckModal>
+  );
+}
+
+
+// One Calculate & Fix button: icon over label, a spinner while it loads.
+function CalcButton({ icon, label, loading = false, onClick, primary = false }) {
+  const tone = primary
+    ? "bg-brand-soft hover:bg-brand/10 border-brand/30 hover:border-brand/50 text-brand"
+    : "bg-surface-2 hover:bg-brand-soft border-border hover:border-brand/30 text-text-muted hover:text-brand";
+  return (
+    <button
+      onClick={onClick}
+      disabled={!!loading}
+      className={`flex flex-col items-center gap-2 p-3 border rounded-xl text-xs font-bold transition disabled:opacity-60 ${tone}`}
+    >
+      <i className={`fas ${icon} text-lg`}></i>
+      {loading ? <i className="fas fa-circle-notch fa-spin"></i> : label}
+    </button>
+  );
+}
+
+function CalcGroup({ label, children }) {
+  return (
+    <section aria-label={label}>
+      <h3 className="text-xs font-black text-text-faint mb-2">
+        {label}
+      </h3>
+      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+// The checks group, in D2's order: each a read-only GET opened in its pop-up.
+const CHECKS = [
+  {
+    key: "nofranchise",
+    icon: "fa-unlink",
+    label: "Media Entries and Series Without a Franchise",
+    url: () => endpoints.dataControl.checkWithoutFranchise(),
+  },
+  {
+    key: "untyped",
+    icon: "fa-tag",
+    label: "Franchises Without a Type",
+    url: () => endpoints.dataControl.checkFranchisesWithoutType(),
+  },
+  {
+    key: "emptygroups",
+    icon: "fa-box-open",
+    label: "Empty Franchises and Series",
+    url: () => endpoints.dataControl.checkEmptyGroups(),
+  },
+  {
+    key: "progressabove",
+    icon: "fa-arrow-up-right-dots",
+    label: "Progress Above Total",
+    url: () => endpoints.dataControl.checkProgressAboveTotal(),
+  },
+  {
+    key: "booktotals",
+    icon: "fa-book",
+    label: "Book Totals and Unit Rows",
+    url: () => endpoints.dataControl.checkBookTotals(),
+  },
+  {
+    key: "offlist",
+    icon: "fa-list-ul",
+    label: "Values Not on Their List",
+    url: () => endpoints.dataControl.checkValuesNotOnList(),
+  },
+  {
+    key: "unlinkedcompanies",
+    icon: "fa-industry",
+    label: "Companies on Games Without an IGDB Link",
+    url: () => endpoints.dataControl.checkCompaniesWithoutIgdbLink(),
+  },
+  {
+    key: "pairrules",
+    icon: "fa-diagram-project",
+    label: "Relations Breaking the Pair Rules",
+    url: () => endpoints.dataControl.checkRelationPairRules(),
+  },
+  {
+    key: "ordersteps",
+    icon: "fa-list-ol",
+    label: "Order Steps Beyond Their Total",
+    url: () => endpoints.dataControl.checkOrderStepsBeyondTotal(),
+  },
+  {
+    key: "sequelsunlinked",
+    icon: "fa-link-slash",
+    label: "Sequels Not Linked",
+    url: () => endpoints.dataControl.checkSequelsNotLinked(),
+  },
+];
 
 // The Announcement & Notes card: the board the dashboard shows, and the one
 // announcement editor (components/dashboard/AnnouncementEditor), which the
@@ -1479,8 +1644,6 @@ export default function Admin() {
   const [calcLoading, setCalcLoading] = useState({});
   const [duplicateResults, setDuplicateResults] = useState(null);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
-  const [remarksResults, setRemarksResults] = useState(null);
-  const [remarksOpen, setRemarksOpen] = useState(false);
   const [coverCheckResult, setCoverCheckResult] = useState(null);
   const [coverCheckOpen, setCoverCheckOpen] = useState(false);
   const [coverDownloading, setCoverDownloading] = useState(false);
@@ -1488,9 +1651,13 @@ export default function Admin() {
   const [coverDeleting, setCoverDeleting] = useState(false);
   const [uncastResult, setUncastResult] = useState(null);
   const [uncastRemoving, setUncastRemoving] = useState(false);
-  const [freeListPriceResult, setFreeListPriceResult] = useState(null);
+  const [gamePriceResult, setGamePriceResult] = useState(null);
   const [freeListPriceZeroing, setFreeListPriceZeroing] = useState(false);
-  const [boughtNoListPriceResult, setBoughtNoListPriceResult] = useState(null);
+  const [musicResult, setMusicResult] = useState(null);
+  const [aloneResult, setAloneResult] = useState(null);
+  const [orderStepsResult, setOrderStepsResult] = useState(null);
+  const [unknownTotalResult, setUnknownTotalResult] = useState(null);
+  const [cleanOpen, setCleanOpen] = useState(false);
   const [noFranchiseResult, setNoFranchiseResult] = useState(null);
   const [untypedResult, setUntypedResult] = useState(null);
   const [emptyGroupsResult, setEmptyGroupsResult] = useState(null);
@@ -1813,6 +1980,36 @@ export default function Admin() {
     }
   }
 
+  // Game price checks: both lists in one pop-up.
+  async function runGamePriceChecks() {
+    setCalcLoading((prev) => ({ ...prev, gameprices: true }));
+    try {
+      const [free, bought] = await Promise.all(
+        [
+          endpoints.dataControl.checkFreeGamesWithListPrice(),
+          endpoints.dataControl.checkBoughtCopiesWithoutListPrice(),
+        ].map(async (url) => {
+          const res = await fetch(url, { credentials: "include" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Check failed.");
+          return data;
+        }),
+      );
+      setGamePriceResult({ free, bought });
+    } catch (e) {
+      showToast("error", `Error: ${e.message}`);
+    } finally {
+      setCalcLoading((prev) => ({ ...prev, gameprices: false }));
+    }
+  }
+
+  function dropAloneGroup(kind, systemId) {
+    setAloneResult((prev) => ({
+      ...prev,
+      [kind]: prev[kind].filter((g) => g.system_id !== systemId),
+    }));
+  }
+
   async function handleZeroFreeGamesListPrice(systemIds) {
     setFreeListPriceZeroing(true);
     try {
@@ -1825,7 +2022,7 @@ export default function Admin() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Update failed.");
       showToast("success", data.message);
-      setFreeListPriceResult(null);
+      setGamePriceResult(null);
       loadLogs();
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
@@ -1873,23 +2070,6 @@ export default function Admin() {
     }
   }
 
-  async function runFindRemarks() {
-    setCalcLoading((prev) => ({ ...prev, remarks: true }));
-    try {
-      const res = await fetch("/api/data-control/check/remarks", {
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to fetch remarks.");
-      setRemarksResults(data);
-      setRemarksOpen(true);
-    } catch (e) {
-      showToast("error", `Error: ${e.message}`);
-    } finally {
-      setCalcLoading((prev) => ({ ...prev, remarks: false }));
-    }
-  }
-
   async function runCalc(key, url) {
     setCalcLoading((prev) => ({ ...prev, [key]: true }));
     try {
@@ -1909,6 +2089,20 @@ export default function Admin() {
     }
   }
 
+  // Each check's result setter, keyed as CHECKS keys it.
+  const checkSetters = {
+    nofranchise: setNoFranchiseResult,
+    untyped: setUntypedResult,
+    emptygroups: setEmptyGroupsResult,
+    progressabove: setProgressAboveResult,
+    booktotals: setBookTotalsResult,
+    offlist: setOffListResult,
+    unlinkedcompanies: setUnlinkedCompaniesResult,
+    pairrules: setPairRulesResult,
+    ordersteps: setOrderStepsResult,
+    sequelsunlinked: setSequelsUnlinkedResult,
+  };
+
   return (
     <div className="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
       {uncastResult && (
@@ -1919,27 +2113,51 @@ export default function Admin() {
           removing={uncastRemoving}
         />
       )}
-      {freeListPriceResult && (
-        <FreeGamesListPriceModal
-          result={freeListPriceResult}
+      {gamePriceResult && (
+        <GamePriceChecksModal
+          free={gamePriceResult.free}
+          bought={gamePriceResult.bought}
           onZero={handleZeroFreeGamesListPrice}
-          onClose={() => setFreeListPriceResult(null)}
+          onClose={() => setGamePriceResult(null)}
           zeroing={freeListPriceZeroing}
-        />
-      )}
-      {boughtNoListPriceResult && (
-        <BoughtWithoutListPriceModal
-          result={boughtNoListPriceResult}
-          onClose={() => setBoughtNoListPriceResult(null)}
         />
       )}
       {completenessOpen && (
         <ListCheckModal
           title="Data Completeness"
           onClose={() => setCompletenessOpen(false)}
+          wide
         >
-          <ShortOfTierList onError={(message) => showToast("error", message)} />
+          <DataCompletenessList onError={(message) => showToast("error", message)} />
         </ListCheckModal>
+      )}
+      {musicResult && (
+        <MusicModal results={musicResult} onClose={() => setMusicResult(null)} />
+      )}
+      {aloneResult && (
+        <AloneGroupsModal
+          results={aloneResult}
+          onReviewed={dropAloneGroup}
+          onClose={() => setAloneResult(null)}
+        />
+      )}
+      {orderStepsResult && (
+        <OrderStepsBeyondTotalModal
+          result={orderStepsResult}
+          onClose={() => setOrderStepsResult(null)}
+        />
+      )}
+      {unknownTotalResult && (
+        <WithoutKnownTotalModal
+          result={unknownTotalResult}
+          onClose={() => setUnknownTotalResult(null)}
+        />
+      )}
+      {cleanOpen && (
+        <CleanOrphansModal
+          onClose={() => setCleanOpen(false)}
+          onApplied={() => loadLogs()}
+        />
       )}
       {noFranchiseResult && (
         <WithoutFranchiseModal
@@ -2021,16 +2239,9 @@ export default function Admin() {
           onClose={() => setDuplicateOpen(false)}
         />
       )}
-      {remarksOpen && remarksResults && (
-        <RemarksModal
-          results={remarksResults}
-          onClose={() => setRemarksOpen(false)}
-        />
-      )}
-      {/* 1. Header. The links are the System pages reached from here: Data
-          History, and Review Queue and Clean Orphans, which the nav leaves
-          to this page. The Entry and Note pages have nav groups of their
-          own. */}
+      {/* 1. Header. The link is the System page reached from here, Data
+          History, which the nav leaves to this page. The Entry and Note
+          pages have nav groups of their own. */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-border pb-6">
         <h1 className="text-3xl font-black text-text tracking-tight">
           Control Center
@@ -2041,18 +2252,6 @@ export default function Admin() {
             className="bg-surface border border-border-strong text-text-muted px-5 py-2.5 rounded-lg text-sm font-bold hover:text-brand hover:border-brand transition shadow-sm flex items-center"
           >
             Data History
-          </Link>
-          <Link
-            to="/review-queue"
-            className="bg-surface border border-border-strong text-text-muted px-5 py-2.5 rounded-lg text-sm font-bold hover:text-brand hover:border-brand transition shadow-sm flex items-center"
-          >
-            Review Queue
-          </Link>
-          <Link
-            to="/clean-orphans"
-            className="bg-surface border border-border-strong text-text-muted px-5 py-2.5 rounded-lg text-sm font-bold hover:text-brand hover:border-brand transition shadow-sm flex items-center"
-          >
-            Clean Orphans
           </Link>
         </div>
       </div>
@@ -2301,250 +2500,50 @@ export default function Admin() {
         </div>
       </div>
 
-      {/* 3. Calculate & Fix */}
-      <div className="bg-surface rounded-2xl border border-border shadow-sm p-6">
-        <h2 className="text-lg font-black text-text mb-4 flex items-center border-b border-border pb-2">
+      {/* 3. Calculate & Fix: Calculate All and every run and check that
+          creates reviewable results, in three groups - Calculate All and the
+          catalogue-wide reviews, the other runs, the checks. Each button
+          opens its results in a pop-up, whose own actions act from there. */}
+      <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 space-y-5">
+        <h2 className="text-lg font-black text-text flex items-center border-b border-border pb-2">
           Calculate &amp;
           Fix
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button
+        <CalcGroup label="Calculate">
+          <CalcButton
+            icon="fa-calculator"
+            label="Calculate All"
+            loading={calcLoading.calculateall}
             onClick={() =>
               runCalc("calculateall", "/api/data-control/calculate/all")
             }
-            disabled={!!calcLoading.calculateall}
-            className="flex flex-col items-center gap-2 p-3 bg-brand-soft hover:bg-brand/10 border border-brand/30 hover:border-brand/50 rounded-xl text-xs font-bold text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-calculator text-lg"></i>
-            {calcLoading.calculateall ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Calculate All"
-            )}
-          </button>
-          {/* Calculate All's cast step on its own. */}
-          <button
-            onClick={() => runCalc("synccast", endpoints.dataControl.syncCast())}
-            disabled={!!calcLoading.synccast}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-people-arrows text-lg"></i>
-            {calcLoading.synccast ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Sync Cast"
-            )}
-            <span className="text-[10px] font-medium text-text-faint text-center">
-              Fill empty cast and character fields from each other — never
-              overwrites.
-            </span>
-          </button>
-          {/* Calculate All's CN display-name step on its own. */}
-          <button
+            primary
+          />
+          <CalcButton
+            icon="fa-tasks"
+            label="Data Completeness"
+            onClick={() => setCompletenessOpen(true)}
+          />
+          <CalcButton
+            icon="fa-music"
+            label="Music To Track"
+            loading={calcLoading.music}
             onClick={() =>
-              runCalc("syncdisplaynames", endpoints.dataControl.syncDisplayNames())
+              runCheck("music", endpoints.dataControl.checkMusic(), setMusicResult)
             }
-            disabled={!!calcLoading.syncdisplaynames}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-language text-lg"></i>
-            {calcLoading.syncdisplaynames ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "CN Display Names"
-            )}
-            <span className="text-[10px] font-medium text-text-faint text-center">
-              Characters and identities on the default display name show
-              their CN name when they have one.
-            </span>
-          </button>
-          <button
-            onClick={runFindDuplicates}
-            disabled={!!calcLoading.duplicates}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-clone text-lg"></i>
-            {calcLoading.duplicates ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Find Duplicates"
-            )}
-          </button>
-          <button
-            onClick={runFindRemarks}
-            disabled={!!calcLoading.remarks}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-comment-alt text-lg"></i>
-            {calcLoading.remarks ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "With Remarks"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "nofranchise",
-                endpoints.dataControl.checkWithoutFranchise(),
-                setNoFranchiseResult,
-              )
-            }
-            disabled={!!calcLoading.nofranchise}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-unlink text-lg"></i>
-            {calcLoading.nofranchise ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Media Entries and Series Without a Franchise"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "untyped",
-                endpoints.dataControl.checkFranchisesWithoutType(),
-                setUntypedResult,
-              )
-            }
-            disabled={!!calcLoading.untyped}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-tag text-lg"></i>
-            {calcLoading.untyped ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Franchises Without a Type"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "emptygroups",
-                endpoints.dataControl.checkEmptyGroups(),
-                setEmptyGroupsResult,
-              )
-            }
-            disabled={!!calcLoading.emptygroups}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-box-open text-lg"></i>
-            {calcLoading.emptygroups ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Empty Franchises and Series"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "offlist",
-                endpoints.dataControl.checkValuesNotOnList(),
-                setOffListResult,
-              )
-            }
-            disabled={!!calcLoading.offlist}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-list-ul text-lg"></i>
-            {calcLoading.offlist ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Values Not on Their List"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "progressabove",
-                endpoints.dataControl.checkProgressAboveTotal(),
-                setProgressAboveResult,
-              )
-            }
-            disabled={!!calcLoading.progressabove}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-arrow-up-right-dots text-lg"></i>
-            {calcLoading.progressabove ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Progress Above Total"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "booktotals",
-                endpoints.dataControl.checkBookTotals(),
-                setBookTotalsResult,
-              )
-            }
-            disabled={!!calcLoading.booktotals}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-book text-lg"></i>
-            {calcLoading.booktotals ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Book Totals and Unit Rows"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "unlinkedcompanies",
-                endpoints.dataControl.checkCompaniesWithoutIgdbLink(),
-                setUnlinkedCompaniesResult,
-              )
-            }
-            disabled={!!calcLoading.unlinkedcompanies}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-industry text-lg"></i>
-            {calcLoading.unlinkedcompanies ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Companies on Games Without an IGDB Link"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "sequelsunlinked",
-                endpoints.dataControl.checkSequelsNotLinked(),
-                setSequelsUnlinkedResult,
-              )
-            }
-            disabled={!!calcLoading.sequelsunlinked}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-link-slash text-lg"></i>
-            {calcLoading.sequelsunlinked ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Sequels Not Linked"
-            )}
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "pairrules",
-                endpoints.dataControl.checkRelationPairRules(),
-                setPairRulesResult,
-              )
-            }
-            disabled={!!calcLoading.pairrules}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-diagram-project text-lg"></i>
-            {calcLoading.pairrules ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Relations Breaking the Pair Rules"
-            )}
-          </button>
-          <button
+          />
+        </CalcGroup>
+        <CalcGroup label="Runs">
+          <CalcButton
+            icon="fa-user-slash"
+            label="Remove Uncast Characters"
+            loading={calcLoading.uncastcharacters}
+            onClick={runCheckUncastCharacters}
+          />
+          <CalcButton
+            icon="fa-calendar-times"
+            label="Seasonal Rows No Anime Holds"
+            loading={calcLoading.orphanseasonal}
             onClick={() =>
               runCheck(
                 "orphanseasonal",
@@ -2552,97 +2551,64 @@ export default function Admin() {
                 setOrphanSeasonalResult,
               )
             }
-            disabled={!!calcLoading.orphanseasonal}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-calendar-times text-lg"></i>
-            {calcLoading.orphanseasonal ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Seasonal Rows No Anime Holds"
-            )}
-          </button>
-          {/* Media entries short of a data completeness tier, with the
-              fields each still needs and a Does not exist button on each. */}
-          <button
-            onClick={() => setCompletenessOpen(true)}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-tasks text-lg"></i>
-            Data Completeness
-          </button>
-          <button
+          />
+          <CalcButton
+            icon="fa-image"
+            label="Check & Download Covers"
+            loading={calcLoading.checkcoverimage}
             onClick={runCheckCoverImage}
-            disabled={!!calcLoading.checkcoverimage}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-image text-lg"></i>
-            {calcLoading.checkcoverimage ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Check & Download Covers"
-            )}
-          </button>
-          <button
-            onClick={runCheckUncastCharacters}
-            disabled={!!calcLoading.uncastcharacters}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-user-slash text-lg"></i>
-            {calcLoading.uncastcharacters ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Remove Uncast Characters"
-            )}
-            <span className="text-[10px] font-medium text-text-faint text-center">
-              Characters cast on nothing, with their identities and portraits.
-              Review the list first.
-            </span>
-          </button>
-          <button
+          />
+          <CalcButton
+            icon="fa-object-ungroup"
+            label="Single-Entry Groups"
+            loading={calcLoading.alone}
+            onClick={() =>
+              runCheck("alone", endpoints.dataControl.checkAloneGroups(), setAloneResult)
+            }
+          />
+          <CalcButton
+            icon="fa-question-circle"
+            label="Media Entries Without a Known Total"
+            loading={calcLoading.unknowntotal}
             onClick={() =>
               runCheck(
-                "freelistprice",
-                endpoints.dataControl.checkFreeGamesWithListPrice(),
-                setFreeListPriceResult,
+                "unknowntotal",
+                endpoints.dataControl.checkWithoutKnownTotal(),
+                setUnknownTotalResult,
               )
             }
-            disabled={!!calcLoading.freelistprice}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-gift text-lg"></i>
-            {calcLoading.freelistprice ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Free Games With a List Price"
-            )}
-            <span className="text-[10px] font-medium text-text-faint text-center">
-              Games you hold a free copy of whose list price is not 0. Review
-              the list, then set it to 0.
-            </span>
-          </button>
-          <button
-            onClick={() =>
-              runCheck(
-                "boughtnolistprice",
-                endpoints.dataControl.checkBoughtCopiesWithoutListPrice(),
-                setBoughtNoListPriceResult,
-              )
-            }
-            disabled={!!calcLoading.boughtnolistprice}
-            className="flex flex-col items-center gap-2 p-3 bg-surface-2 hover:bg-brand-soft border border-border hover:border-brand/30 rounded-xl text-xs font-bold text-text-muted hover:text-brand transition disabled:opacity-60"
-          >
-            <i className="fas fa-tags text-lg"></i>
-            {calcLoading.boughtnolistprice ? (
-              <i className="fas fa-circle-notch fa-spin"></i>
-            ) : (
-              "Bought Copies Without a List Price"
-            )}
-            <span className="text-[10px] font-medium text-text-faint text-center">
-              Purchases the game spend page cannot price. List only.
-            </span>
-          </button>
-        </div>
+          />
+          <CalcButton
+            icon="fa-tags"
+            label="Game Price Checks"
+            loading={calcLoading.gameprices}
+            onClick={runGamePriceChecks}
+          />
+          <CalcButton
+            icon="fa-clone"
+            label="Find Duplicates"
+            loading={calcLoading.duplicates}
+            onClick={runFindDuplicates}
+          />
+          <CalcButton
+            icon="fa-broom"
+            label="Clean Orphans"
+            onClick={() => setCleanOpen(true)}
+          />
+        </CalcGroup>
+        <CalcGroup label="Checks">
+          {CHECKS.map((check) => (
+            <CalcButton
+              key={check.key}
+              icon={check.icon}
+              label={check.label}
+              loading={calcLoading[check.key]}
+              onClick={() =>
+                runCheck(check.key, check.url(), checkSetters[check.key])
+              }
+            />
+          ))}
+        </CalcGroup>
       </div>
 
       {/* 4. Announcement & Notes. Its own permission, not the
