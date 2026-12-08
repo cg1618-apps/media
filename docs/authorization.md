@@ -326,7 +326,7 @@ The matrix above is the grants; this is what holding one means.
 | write a personal note — a review or a 個人筆記 Personal Notes row | — | **never** | yes | yes | **never** |
 | file a request or report, and read and edit their own (`self.requests`) | — | **always** | **always** | **always** | **never** |
 | handle requests — the inbox: mark done or declined, reopen, delete (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
-| mark an entry or a group 待補充 Needs Work, and read the Needs Work page, names included (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
+| mark an entry or a group 待補充 Needs Work, and read the Needs Work page, marks the session may see (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | write the catalogue — entries, groups, people, credits, relations, orders, a game's choice graph, quotes, memes, catalogue notes - the 備註 remark among them - form and picker defaults (`manage.catalog`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **never** |
 | write, edit and remove announcements (`manage.announcements`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | read the Note pages' inventories — System Options, Alias Conversion, External APIs — and review the pending source values on Alias Review (`manage.options`); an option itself is written on the forms under `manage.catalog` | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
@@ -1332,7 +1332,7 @@ type's nav row, routes, tabs and pickers out rather than render them empty.
 | own favourites (`PUT /api/me/favorites/{kind}/{id}`) | `routers/me_favorites.py`, behind the `favourites` **and** `quotes_memes` features on the router **and** the item's own read check (`entry_visible` on a quote's entry, `drop_hidden_rows` on a meme's owner): 404 "Quote not found." / "Meme not found." for a hidden or missing one. Read back as each quote's and meme's `is_favorite` (`user_favorite.attach_favorites`) |
 | account settings (`/api/account/settings`) | `routers/account.py` - a read of the caller's own username and role; no path takes a user id, and there is no write |
 | requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. Filing checks the target is visible to the filer (404 as missing, `requests._target_visible`); the inbox serves every target unfiltered - see [Accepted residuals](#accepted-residuals) |
-| 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. **No object check**, as on the inbox: an owner must exist, not be visible, and the page names every marked owner - see [Accepted residuals](#accepted-residuals) |
+| 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. The page (`GET /api/needs-work`) leaves out every mark on an owner the session may not see (`needs_work.grouped`, `filter_visible_pairs`); the one-owner routes ask only that the owner exists - see [Accepted residuals](#accepted-residuals) |
 | `data_control` / `system` GETs | behind `require_manage_pipelines` |
 | Pull's six authorization tabs (`Users`, `Content Label`, `Media Content Label`, `Franchise Content Label`, `Collection Content Label`, `Series Content Label`) | `routers/data_control.py` passes `may_restore_authz=viewer.has(PERM_ADMIN_AUTHZ)` into `pull.py`. Without it each returns `status: "skipped"` and is named in `unresolved_refs`, so the rest of the restore still lands and the gap is visible. Stops a `manage.pipelines` holder promoting themselves by typing `admin` into the sheet's Users tab. **Backup is not gated** - it writes local -> sheet and cannot change this database |
 
@@ -1458,13 +1458,10 @@ is a **422**, checked before anything is deleted - see
   sitting in a narrow mode sees the name of a hidden entry somebody reported
   from a wider one. The handler already holds the inbox, and the link still
   404s for a session that may not see it.
-- **The Needs Work page names every marked owner whatever the reader's
-  mode**, for the same reason and to the same two readers. Its readers are
-  `manage.requests` holders - `super` and the admin - and the admin account
-  reaches no catalogue object at all, so a page narrowed by mode would be
-  empty for one of the two roles it exists for. A mark is set or cleared on
-  an owner that exists, visible or not; the link still 404s for a session
-  that may not see it.
+- **A Needs Work mark is set or cleared on an owner that exists, visible or
+  not**, and the one-owner read answers it. The page itself lists only the
+  marks the session may see (`filter_visible_pairs`), so the admin account,
+  which resolves no mode, is listed no mark on a media entry.
 - A `content_label` row the code does not name reaches **`unrestricted` and
   no other mode**, so it hides its entries from every narrower session. Only a
   hand edit could leave one: the migration refuses to keep a cited one and

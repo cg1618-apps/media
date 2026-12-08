@@ -3125,7 +3125,7 @@ inbox's key, which only `super` and the `admin` hold; everyone else gets
 
 | Method | Path | Auth | Body / notes |
 |---|---|---|---|
-| GET | `/api/needs-work` | `manage.requests` | Every mark as `[NeedsWorkGroup]`, one group per note: the noted groups by note (case-insensitive), then the group whose `note` is null. Inside a group, by owner type in `OWNER_TABLES` order, then by name. `[]` when nothing is marked. |
+| GET | `/api/needs-work` | `manage.requests` | Every mark the session may see as `[NeedsWorkGroup]` - a mark on a media entry or group hidden from the viewer (a type the role lacks, a label the mode lacks) is left out, so the admin account, which has no mode, is listed no media entry - one group per note: the noted groups by note (case-insensitive), then the group whose `note` is null. Inside a group, by owner type in `OWNER_TABLES` order, then by name. `[]` when nothing is marked. |
 | GET | `/api/needs-work/{owner_type}/{owner_id}` | `manage.requests` | `NeedsWorkMark` for one owner: `flagged: false` and nulls when it is not marked. **404** for an unknown `owner_type` or an owner that does not exist. |
 | PUT | `/api/needs-work/{owner_type}/{owner_id}` | `manage.requests` | Body `{note?}` (`NeedsWorkWrite`): marks the owner, or changes the note of its mark - one mark per owner, so it is idempotent. The note is trimmed, and a blank one is stored as null. Returns the `NeedsWorkMark`. **404** as GET; **422** for any other key. |
 | DELETE | `/api/needs-work/{owner_type}/{owner_id}` | `manage.requests` | **204**. Clears the mark; clearing an owner that is not marked changes nothing. **404** as GET. |
