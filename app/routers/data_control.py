@@ -497,7 +497,13 @@ def trigger_download_missing_covers(
         "Download Missing Covers",
         lambda: bulk_download_missing_covers(db, system_ids=body.system_ids),
         lambda r: {
-            "status": outcome_status(r["downloaded"], len(r["failed"])),
+            # Media entries a used-up rate limit left unfetched make the run
+            # Partial, as they make a Fill Partial.
+            "status": (
+                "Partial"
+                if r["skipped_rate_limit"] and not r["failed"]
+                else outcome_status(r["downloaded"], len(r["failed"]))
+            ),
             "rows_updated": r["downloaded"],
             "rows_failed": len(r["failed"]),
             "details_json": json.dumps(
@@ -505,6 +511,7 @@ def trigger_download_missing_covers(
                     "total": r["total"],
                     "skipped_uploads": r["skipped_uploads"],
                     "skipped_no_source": r["skipped_no_source"],
+                    "skipped_rate_limit": r["skipped_rate_limit"],
                     "failed": [f["name"] for f in r["failed"]],
                 },
                 ensure_ascii=False,

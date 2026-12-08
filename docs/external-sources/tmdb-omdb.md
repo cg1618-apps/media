@@ -194,7 +194,7 @@ Any other exception inside an autofill is caught by its own handler and reported
 
 ## Cover download
 
-The Control Center's **Download missing covers** (`app/services/domain/covers.py`) fetches a movie's, TV show's or cartoon's cover from **TMDB alone**: OMDb carries no image, so it is never asked there and its quota is spent only on ratings. The poster is chosen as the autofill would choose it - a movie's poster, a TV-path season's poster (the show's when the season has none), and a Special routed by Find, an episode taking its show's poster. Every cartoon and TV show with an `imdb_id` has this source, whatever its airing type.
+The Control Center's **Download missing covers** re-runs a movie's, TV show's or cartoon's Fill, so OMDb is asked as Fill asks it, and a spent OMDb day stops the download for those three types as it stops Fill ([Cover images](cover-images.md#download-missing-covers)).
 
 ## Genres — `map_tmdb_source_values`
 

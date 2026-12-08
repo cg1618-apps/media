@@ -2309,7 +2309,8 @@ Conversion, Alias Review and the Control Center. Then two lists up front:
   fetches nothing, on every media type and entity;
   Autofill & update is the single Replace the Add page and Save & Replace
   also call; Fill takes entries with something missing; Replace takes every
-  linked entry; Download missing covers writes covers only.
+  linked entry; Download missing covers runs Fill on each media entry whose
+  cover file is gone.
 - **Overwritten by Replace** — every field whose rule is `overwrite`, with
   the sources that write it, computed from the catalog rather than written
   into the page.

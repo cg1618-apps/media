@@ -354,7 +354,7 @@ def test_when_asked_says_a_save_fetches_nothing():
         "Download missing covers",
     ]
     assert "fetch nothing" in asked["Save"]
-    assert "cover only" in asked["Download missing covers"]
+    assert "Fill run for that entry" in asked["Download missing covers"]
     assert catalog_payload()["when_asked"] == [
         {"key": k, "description": v} for k, v in WHEN_ASKED
     ]

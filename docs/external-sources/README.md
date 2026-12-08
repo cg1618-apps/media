@@ -1,6 +1,6 @@
 # External sources
 
-Last verified: 2026-12-07
+Last verified: 2026-12-08
 
 ## What this is for
 
@@ -283,7 +283,7 @@ From `PIPELINES` in `app/services/pipelines/specs.py` (the runner loop itself is
 | `hentai` | `apply_extract_hentai_ids` (MAL, and the AniDB id from `anidb_link`, which nothing fetches) | `autofill_hentai_from_mal`; all fill-only; in Fill All; Replace (`apply_single_replace_hentai`) runs the same fetch | 1 s | Tenrai |
 | `h-game` | as game | `_fill_h_game`: `autofill_h_game_from_dlsite`, then the IGDB slug lookup and game's IGDB and Steam autofills on the `h_game` table writing only what it has (IGDB's cover held back; IGDB writes no tag - an h-game's genre and theme are the gated, alias-free `H Game Genre` / `H Game Theme`, hand-entered, and DLsite writes no genre either), then `autofill_hltb_source` as game, then `autofill_cover_from_steam`, `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - the cover comes DLsite, Steam's capsule, IGDB, Steam's header (see [DLsite](dlsite.md)); in Fill All; Replace (`apply_single_replace_h_game`) runs the same order and also selects entries linked only to DLsite. `/api/h-game/search-igdb` is game's picker | `STEAM_PAUSE` (0.5 s) | DLsite, IGDB (+ Twitch), Steam (storefront and image CDN), HowLongToBeat |
 
-Fill passes `force_replace_ratings=False` and AniList `overwrite=False`, so it writes a MAL, AniList or IMDb score or rank only where the entry has none. Bulk Replace (`_linked(...)`, and `_imdb_linked(...)` for the three IMDb-keyed types) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. A run whose OMDb quota runs out does not fail the entries it could not rate: it says how many entries' ratings were not refreshed and lists them in the log ([TMDB and OMDb](tmdb-omdb.md#omdbs-daily-quota)). On the four AniList types the batched AniList fetch covers exactly the run's entries: the spec's `prime` hook runs once Fill has read ids from links and picked its queue, and once bulk Replace has selected its entries ([AniList](anilist.md)). Backup and Pull use Sheets only; the cover tools on the Calculate page touch local disk and, for missing covers, a cover-only fetch per source ([Cover images](cover-images.md)).
+Fill passes `force_replace_ratings=False` and AniList `overwrite=False`, so it writes a MAL, AniList or IMDb score or rank only where the entry has none. Bulk Replace (`_linked(...)`, and `_imdb_linked(...)` for the three IMDb-keyed types) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. A run whose OMDb quota runs out does not fail the entries it could not rate: it says how many entries' ratings were not refreshed and lists them in the log ([TMDB and OMDb](tmdb-omdb.md#omdbs-daily-quota)). On the four AniList types the batched AniList fetch covers exactly the run's entries: the spec's `prime` hook runs once Fill has read ids from links and picked its queue, and once bulk Replace has selected its entries ([AniList](anilist.md)). Backup and Pull use Sheets only; the cover tools on the Calculate page touch local disk and, for missing covers, a Fill of each media entry whose file is gone ([Cover images](cover-images.md)).
 
 ## Known rough edges
 

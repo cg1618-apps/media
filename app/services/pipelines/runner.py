@@ -216,6 +216,17 @@ def _keeping_marks(spec: PipelineSpec, fetch: Callable) -> Callable:
     return run
 
 
+def fill_one(spec: PipelineSpec, db: Session, entry) -> FetchReport:
+    """Fill's per-entry fetch: the spec's fill, never writing a field the
+    entry marks Does not exist, then the marks its values cleared. Returns
+    what the sources reported. Does not commit - Fill and the Control
+    Center's cover download commit each media entry themselves."""
+    with collecting() as report:
+        _keeping_marks(spec, spec.fill)(db, entry)
+    clear_filled_marks(db, spec.key, entry)
+    return report
+
+
 async def _run_steps(db: Session, request: Request, steps: tuple[Step, ...], done: int, total: int):
     for message, fn in steps:
         await _check_alive(request)
@@ -279,9 +290,7 @@ async def run_fill(
             name = entry.display_name or f"Unknown {spec.label}"
             yield _progress(name, index, total)
             try:
-                with collecting() as report:
-                    await run_in_threadpool(_keeping_marks(spec, spec.fill), db, entry)
-                clear_filled_marks(db, spec.key, entry)
+                report = await run_in_threadpool(fill_one, spec, db, entry)
                 db.commit()
                 tally.fetched(name, report)
             except Exception as e:  # one bad entry must not end the run

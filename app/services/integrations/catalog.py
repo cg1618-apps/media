@@ -130,8 +130,9 @@ WHEN_ASKED: tuple[tuple[str, str], ...] = (
     ),
     (
         "Download missing covers",
-        "Every entry with no cover file on disk, uploads aside: the type's "
-        "cover sources in order until one lands. Writes the cover only.",
+        "Every entry with no cover file on disk, uploads aside: the cover "
+        "cleared and the type's Fill run for that entry, which also fills "
+        "any other blank field.",
     ),
 )
 
