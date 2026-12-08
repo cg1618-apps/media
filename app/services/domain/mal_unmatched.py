@@ -12,8 +12,9 @@ review lists them grouped None found / Several found, and settles each one:
 - **Create** - a new studio or person named as R11 names one created from a
   credit, carrying MAL's id and link.
 
-Either way the credit is written while the media entry still has no credit
-in that role, and the row goes. A later fetch that finds the studio or
+Either way the studio or person is added to the media entry's role unless it
+is already credited there, beside the credits the role holds (never removed),
+and the row goes. A later fetch that finds the studio or
 person releases the row too (`release`). Nothing here is logged.
 
 The table (`mal_unmatched_name`) is local to the machine: it is not a sheet
@@ -26,10 +27,12 @@ from __future__ import annotations
 from typing import Optional
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
 from app.services.domain.credits import (
+    _TARGET_COLUMNS,
     MalMatch,
     _add_alt_spelling,
     _credited_entities,
@@ -38,7 +41,6 @@ from app.services.domain.credits import (
     _new_person,
     book_type_of,
     mal_item_spelling,
-    replace_credit_targets,
 )
 from app.services.domain.display_name import title_sort_key
 from app.services.rbac.gated_types import unseeable_gated_types
@@ -192,11 +194,23 @@ def _held(db: Session, row_id: UUID, viewer: Optional[object]):
 
 
 def _credit_and_settle(db: Session, row, media, entity) -> bool:
-    """Credit `entity` while the media entry still has no credit in the
-    role, then drop the row. True when the credit was written."""
-    written = not _credited_entities(db, row.media_id, row.role)
+    """Add `entity` to the media entry's role unless it is already credited
+    there - beside whatever the role holds, which is never removed - then
+    drop the row. True when the credit was written."""
+    credited = _credited_entities(db, row.media_id, row.role)
+    written = all(c.system_id != entity.system_id for c in credited)
     if written:
-        replace_credit_targets(db, row.media_id, row.role, [entity])
+        column = _TARGET_COLUMNS[CREDIT_ROLES[row.role].target]
+        last = (
+            db.query(func.max(models.MediaCredit.position))
+            .filter_by(media_id=row.media_id, role=row.role)
+            .scalar()
+        )
+        db.add(models.MediaCredit(
+            media_id=row.media_id, role=row.role,
+            position=0 if last is None else last + 1,
+            **{column: entity.system_id},
+        ))
     db.delete(row)
     db.flush()
     return written

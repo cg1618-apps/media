@@ -134,8 +134,7 @@ def test_link_gives_the_studio_mals_id_link_and_spelling_and_credits_it(
     assert db_session.query(models.MalUnmatchedName).count() == 0
 
 
-def test_link_leaves_a_role_already_credited_as_it_is(owner_client, db_session, sample_anime):
-    """The mirror: the row still goes, the credit is not written."""
+def test_link_adds_beside_a_studio_already_in_the_role(owner_client, db_session, sample_anime):
     replace_credits(db_session, "anime", sample_anime.system_id, "studio", ["Bones"])
     studio = models.Studio(name_en="Madhouse")
     db_session.add(studio)
@@ -143,9 +142,33 @@ def test_link_leaves_a_role_already_credited_as_it_is(owner_client, db_session, 
     row = _hold(db_session, sample_anime.system_id)
 
     response = owner_client.post(_route(row, "link"), json={"target_id": str(studio.system_id)})
-    assert response.json()["credited"] is False
-    assert credit_names(db_session, sample_anime.system_id, "studio") == ["Bones"]
+    assert response.status_code == 200, response.text
+    assert response.json()["credited"] is True
+    assert credit_names(db_session, sample_anime.system_id, "studio") == ["Bones", "Madhouse"]
     assert db_session.query(models.MalUnmatchedName).count() == 0
+
+
+def test_link_to_a_studio_already_credited_adds_no_duplicate(
+    owner_client, db_session, sample_anime
+):
+    """The mirror: the row still goes, the credit is not written twice."""
+    replace_credits(db_session, "anime", sample_anime.system_id, "studio", ["Bones", "Madhouse"])
+    studio = db_session.query(models.Studio).filter_by(name_en="Madhouse").one()
+    row = _hold(db_session, sample_anime.system_id)
+
+    response = owner_client.post(_route(row, "link"), json={"target_id": str(studio.system_id)})
+    assert response.status_code == 200, response.text
+    assert response.json()["credited"] is False
+    assert credit_names(db_session, sample_anime.system_id, "studio") == ["Bones", "Madhouse"]
+    assert db_session.query(models.MalUnmatchedName).count() == 0
+
+
+def test_create_adds_beside_the_credits_already_there(owner_client, db_session, sample_anime):
+    replace_credits(db_session, "anime", sample_anime.system_id, "studio", ["Bones"])
+    row = _hold(db_session, sample_anime.system_id)
+
+    assert owner_client.post(_route(row, "create")).status_code == 200
+    assert credit_names(db_session, sample_anime.system_id, "studio") == ["Bones", "Madhouse"]
 
 
 def test_link_refuses_a_studio_with_another_mal_id(owner_client, db_session, sample_anime):

@@ -1944,8 +1944,9 @@ is settled one of two ways:
   carrying MAL's `mal_id` and `mal_link`. Refused (409) when a row already
   holds the MAL id.
 
-Either way the credit is written while the media entry still has no credit in
-that role, and the held row goes. Nothing in the review is logged. The table is
+Either way the studio or person is added to the media entry's role unless it
+is already credited there, beside whatever the role holds - credits already
+there are never removed - and the held row goes. Nothing in the review is logged. The table is
 local to the machine: not a sheet tab, so Backup and Pull never carry it, and
 the next Fill holds again whatever is still unmatched.
 
