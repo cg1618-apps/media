@@ -21,11 +21,13 @@ Every NEW username and password passes the checks in services/security.py
 detail is the sentence to show. Names already stored are left alone.
 """
 
+import json
 import logging
 from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -67,6 +69,8 @@ from app.services.security import (
     validate_new_password,
     validate_new_username,
 )
+from app.utils.data_control_utils import log_data_control
+from app.utils.note_sections import SCOPE_PERSONAL, sections_by_scope
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +105,39 @@ def _denied_keys(db: Session, user: models.User) -> tuple[list, list]:
         if group_key is not None:
             groups.append(group_key)
     return sorted(labels), sorted(groups)
+
+
+# Every account change the admin makes writes one Data Control Log row:
+# `Account` / one of these, Manual, Success, the account and the admin who
+# made it in Details. Written after the change commits, as log_data_control
+# commits on its own.
+LOG_ACTION = "Account"
+LOG_APPROVE = "Approve Registration"
+LOG_DECLINE = "Decline Registration"
+LOG_CREATE = "Create Account"
+LOG_EDIT = "Edit Account"
+LOG_DELETE = "Delete Account"
+
+
+def _log_account_change(
+    db: Session, action: str, username: str, admin: Viewer, **details
+) -> None:
+    counts = {
+        LOG_CREATE: {"rows_added": 1},
+        LOG_DECLINE: {"rows_deleted": 1},
+        LOG_DELETE: {"rows_deleted": 1},
+    }.get(action, {"rows_updated": 1})
+    log_data_control(
+        db,
+        LOG_ACTION,
+        action,
+        "Manual",
+        "Success",
+        details_json=json.dumps(
+            {"account": username, "by": admin.username, **details}
+        ),
+        **counts,
+    )
 
 
 def _to_response(
@@ -253,6 +290,14 @@ def approve_user(
     db.commit()
     db.refresh(user)
     logger.info("%s approved the registration of %s", admin.username, user.username)
+    _log_account_change(
+        db,
+        LOG_APPROVE,
+        user.username,
+        admin,
+        role=user.role_ref.name if user.role_ref else None,
+        mode=f"{user.mode_ceiling} / {user.mode_default}",
+    )
     return _to_response(user, db)
 
 
@@ -273,6 +318,7 @@ def reject_user(
     _pending_or_409(lambda: decline_registration(db, user))
     db.commit()
     logger.info("%s declined the registration of %s", admin.username, username)
+    _log_account_change(db, LOG_DECLINE, username, admin)
     return None
 
 
@@ -282,7 +328,11 @@ def reject_user(
     status_code=201,
     summary="Create User",
 )
-def create_user(payload: schemas.ManagedUserCreate, db: Session = Depends(get_db)):
+def create_user(
+    payload: schemas.ManagedUserCreate,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_admin_authz),
+):
     _checked(validate_new_username, payload.username)
     _checked(validate_new_password, payload.password)
     if username_taken(db, payload.username):
@@ -304,6 +354,7 @@ def create_user(payload: schemas.ManagedUserCreate, db: Session = Depends(get_db
     # A login cookie naming this username resolved as a guest until now, and
     # the cover route may still hold that answer (cover_viewer.py).
     cache.bump()
+    _log_account_change(db, LOG_CREATE, user.username, admin, role=role.name)
     return _to_response(user, db)
 
 
@@ -316,6 +367,7 @@ def replace_access_modes(
     user_id: UUID,
     payload: schemas.UserAccessModes,
     db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_admin_authz),
 ):
     """
     Replace an account's ceiling, default and denials in one write.
@@ -396,6 +448,13 @@ def replace_access_modes(
     # concurrent request cached from the old rows in between.
     cache.bump()
     db.refresh(user)
+    _log_account_change(
+        db,
+        LOG_EDIT,
+        user.username,
+        admin,
+        changed=[f"access modes ({payload.ceiling} / {payload.default})"],
+    )
     return _to_response(user, db)
 
 
@@ -465,23 +524,28 @@ def update_user(
             status_code=409,
             detail="A pending registration is approved or declined, not edited.",
         )
-    if (
-        payload.status == USER_STATUS_DISABLED
-        and admin.username == user.username
-    ):
+    if payload.status == USER_STATUS_DISABLED and admin.user_id == user.id:
         raise HTTPException(status_code=409, detail="You cannot disable yourself.")
 
+    # What the log row names: never a value, only which settings changed.
+    changed: list[str] = []
+    old_username = user.username
+
+    # A rename keeps the account's sessions: a login token names the account
+    # by id (accounts.set_login_cookie), the caller's own included.
     if payload.username is not None and payload.username != user.username:
         _checked(validate_new_username, payload.username)
         if username_taken(db, payload.username, excluding=user.id):
             raise HTTPException(status_code=409, detail="That username is taken.")
         user.username = payload.username
+        changed.append(f"username (was {old_username})")
 
     # None is "leave it"; anything else, the empty string included, is a new
     # password and passes the checks.
     if payload.password is not None:
         _checked(validate_new_password, payload.password)
         user.hashed_password = get_password_hash(payload.password)
+        changed.append("password")
         if ADMIN_SET_PASSWORD_REVOKES_SESSIONS:
             revoke_sessions(user)
             own_sessions_revoked = admin.user_id == user.id
@@ -490,22 +554,30 @@ def update_user(
         if payload.status == USER_STATUS_DISABLED:
             revoke_sessions(user)
         user.status = payload.status
+        changed.append(f"status ({payload.status})")
 
     if new_role is not None:
         user.role_id = new_role.system_id
+        changed.append(f"role ({new_role.name})")
 
     # The limit follows the role: a role change resets it to the new role's
     # default, unless this same save sets it.
     if limit_set:
+        if payload.open_request_limit != user.open_request_limit:
+            changed.append("open request limit")
         user.open_request_limit = payload.open_request_limit
     elif new_role is not None:
         user.open_request_limit = default_request_limit(new_role.name)
     for column, value in features.items():
+        if getattr(user, column) != value:
+            changed.append(f"{column} ({'on' if value else 'off'})")
         setattr(user, column, value)
 
     db.commit()
     db.refresh(user)
     cache.bump()
+    if changed:
+        _log_account_change(db, LOG_EDIT, user.username, admin, changed=changed)
     if own_sessions_revoked and KEEP_OWN_SESSION_ON_ADMIN_SET_PASSWORD:
         set_login_cookie(
             response, db, user, expires_at=login_deadline(admin.token_payload)
@@ -546,9 +618,17 @@ def delete_user(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_admin_authz),
 ):
+    """
+    Delete an account and everything that is its own: list rows, ratings,
+    plans, seasonal ratings, followed orders, game copies and choices,
+    personal notes and marks, favourites (each by ON DELETE CASCADE, the
+    personal notes here). Its requests and uploaded images, and the
+    catalogue notes, quotes and memes it wrote, stay, unattributed (ON DELETE
+    SET NULL). Its sessions stop at once: the token's account is gone.
+    """
     user = _get_or_404(db, user_id)
 
-    if admin.username == user.username:
+    if admin.user_id == user.id:
         raise HTTPException(status_code=409, detail="You cannot delete yourself.")
     if _is_shared(db, user):
         raise HTTPException(
@@ -560,9 +640,30 @@ def delete_user(
             status_code=409, detail="The admin account cannot be deleted."
         )
 
+    username = user.username
+    _delete_personal_notes(db, user)
     db.delete(user)
     db.commit()
     # The account's live cookies must stop resolving to it at once - the
     # cover route caches viewers per cookie (cover_viewer.py).
     cache.bump()
+    _log_account_change(db, LOG_DELETE, username, admin)
     return None
+
+
+def _delete_personal_notes(db: Session, user: models.User) -> None:
+    """
+    The account's own note rows: every row of a personal section and the
+    personal rows of a mixed one. A catalogue row it wrote is not touched -
+    the foreign key leaves it unattributed. A child row nested under a
+    deleted one goes with it (note.parent_id CASCADE), and every child of a
+    personal row is its author's own.
+    """
+    personal_sections = [section.key for section in sections_by_scope(SCOPE_PERSONAL)]
+    db.query(models.Note).filter(
+        models.Note.author_id == user.id,
+        or_(
+            models.Note.personal.is_(True),
+            models.Note.section.in_(personal_sections),
+        ),
+    ).delete(synchronize_session=False)

@@ -74,7 +74,8 @@ the site in between; then sign in again.
 
 **Too many wrong attempts.** After several failed sign-ins in a short time,
 you have to wait before trying again. The message says how long. A
-correct password does not skip the wait.
+correct password does not skip the wait. A wrong current password when
+changing your own password counts the same way, toward the same limit.
 
 **A disabled account** cannot sign in until the admin turns it back on.
 Nothing in it is lost. You only learn it is disabled after typing the
@@ -143,6 +144,9 @@ admin changes their password.
 2. Enter your current password, then the new one twice.
 3. Save. You stay signed in, here and on your other devices.
 
+A wrong current password counts as a failed sign-in: after several, both
+this form and signing in make you wait.
+
 If you think someone else knows your password, ask the admin for a reset
 link instead: a reset signs out every device, and a change does not.
 Shared accounts have no password setting.
@@ -170,6 +174,16 @@ disabling your account. There is no separate "sign out everywhere".
 - **Disable an account** — it cannot sign in and is signed out everywhere;
   its data stays. Enable it again on `/users`. You cannot disable your own
   account.
+- **Rename an account** — in its Edit dialog. It stays signed in under the
+  new name, on every device; so do you when you rename yourself.
+- **Delete an account** — **Delete** on `/users`, after a confirm. Its list
+  rows, ratings, plans, seasonal ratings, followed orders, game copies and
+  choices, personal notes and marks, and favourites go with it, and it is
+  signed out everywhere. Its requests, uploaded images, and the catalogue
+  notes, quotes and memes it wrote stay, unattributed. Not offered for the
+  admin account, a shared account or your own.
+- **The log** — creating, editing, deleting, approving and declining an
+  account each write a row to the Data Control Log on `/system`.
 - **Locked out yourself** — run the reset-link command on the box, as
   given in [authentication.md](authentication.md), and open the link it
   prints.

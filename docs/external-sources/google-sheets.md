@@ -1081,11 +1081,14 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        `Seasonal` and `Order Follow` drop `user_id`: `users.id` is minted
        per database — `admin` above all, which `app/main.py`'s lifespan mints
        on every machine — so the uuid would name nobody on the other one. Pull
-       resolves the name back to the local account. A name nobody here holds,
-       a blank cell, or a sheet written before the column existed (which
-       carries `author_id` and no `username` header, and is tried by uuid)
-       files the row under the **installation owner** rather than skipping it:
-       the column is `NOT NULL`, a line whose author is uncertain is still the
+       resolves the name back to the local account. A blank cell is an
+       unattributed row - Backup writes one for a row whose author's account
+       was deleted - and restores unattributed (`author_id` null), except a
+       personal note, which belongs to somebody by definition. A name nobody
+       here holds, a blank cell on a personal note, or a sheet written before
+       the column existed (which carries `author_id` and no `username` header,
+       and is tried by uuid) files the row under the **installation owner**
+       rather than skipping it: a line whose author is uncertain is still the
        line, and without the fallback the tab's commit fails with a
        `ForeignKeyViolation` that rolls back every row in it. With no owner
        either, the row is skipped and counted as
