@@ -1851,8 +1851,13 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **Franchise / Series tabs** also expose the plan-next / rewatch toggles
   (`PlanKindToggles`) and size-group overrides (`SizeGroupControls`). The
   Franchise tab ends with the detail page's **Related franchises** box and
-  the Series tab with its **Related series** box (`RelatedRecords`), each
-  saving through its own button, not with the form.
+  the Series tab with its **Related series** box (`RelatedRecords` with
+  `onChange`), a part of the form: it opens straight into editing with no
+  buttons of its own, its changes are held on the page, and the record's
+  Save sends the whole list as `related` in its one `PUT` (an "Also related
+  to" tick goes once per pair). Leaving without saving drops them; nothing
+  is sent when the box was left as it was. The Plan Next and Rewatch
+  toggles still save on their own.
 - **The viewer's own rating.** The Collection, Franchise and Series tabs draw
   **My Rating** and **Expectation** under Other Information for a viewer who
   keeps a list, as on `/add`; the Person, Character, Studio and Publisher
@@ -1900,7 +1905,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   seeded on load, because a seed cannot be told apart from a stored value
   and would be written back on the next save of any field. Under the form
   sits the detail page's **Related companies** box (`RelatedRecords
-  type="studio"`): outside the `<form>`, saved through its own button.
+  type="studio"` with `onChange`), a part of the save: no buttons of its
+  own, its changes held on the page and sent whole as `related` in the
+  studio's one `PUT`; leaving without saving drops them.
 - **Publisher tab (Entity).** `PublisherModifyTab.jsx`, self-contained the
   same way over `/api/publisher/` (query key `["publishers-admin"]`): its own
   picker listing every publisher up front, the same all-four-names filter,
@@ -1914,7 +1921,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   Replace running `POST /api/publisher/{id}/autofill`. Two `activeTab !== "publisher"` guards on the page suppress the generic
   entry search bar and save footer, as the studio and person tabs do. Like
   the studio tab it seeds no default country, and it carries the same
-  **Related companies** box under the form.
+  **Related companies** box, saved by the form's Save in the same way.
 - **Person tab (Entity).** `PersonModifyTab.jsx`, self-contained the same way
   over `/api/person/`. A `PersonSubTabBar` picks the role — the analogue of
   the option tab's category. It opens on **All**, first in the bar, which

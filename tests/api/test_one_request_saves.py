@@ -375,3 +375,83 @@ def test_a_patch_that_clears_the_franchise_is_refused(owner_client, franchise_fo
     kept = owner_client.patch(f"/api/anime/{entry_id}", json={"anime_name_cn": "補"})
     assert kept.status_code == 200, kept.text
     assert kept.json()["franchise_id"] is not None
+
+
+# --- The Related box is saved by the record's Save (P1, D5) ---------------
+
+
+def _relations_of(db_session, model, owner_column, owner_id):
+    db_session.expire_all()
+    return db_session.query(model).filter(getattr(model, owner_column) == owner_id).all()
+
+
+def test_a_franchise_put_writes_its_related_list(owner_client, db_session, franchise_for):
+    from app import models
+
+    one = franchise_for("anime")
+    other = franchise_for("manga")
+    r = owner_client.put(
+        f"/api/franchise/{one.system_id}",
+        json={
+            "franchise_name_en": one.franchise_name_en,
+            "related": [{"id": str(other.system_id), "remark": "spin-off"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    rows = _relations_of(db_session, models.FranchiseRelation, "franchise_id", one.system_id)
+    assert [(row.related_franchise_id, row.remark) for row in rows] == [
+        (other.system_id, "spin-off")
+    ]
+    # The other side's row comes with it.
+    assert _relations_of(db_session, models.FranchiseRelation, "franchise_id", other.system_id)
+
+
+def test_a_refused_franchise_put_writes_no_relation(owner_client, db_session, franchise_for):
+    from app import models
+
+    one = franchise_for("anime")
+    other = franchise_for("manga")
+    r = owner_client.put(
+        f"/api/franchise/{one.system_id}",
+        json={
+            "franchise_name_en": None,
+            "franchise_name_cn": None,
+            "franchise_name_roman": None,
+            "franchise_name_jp": None,
+            "franchise_name_alt": None,
+            "related": [{"id": str(other.system_id)}],
+        },
+    )
+    assert r.status_code == 422
+    db_session.rollback()
+    assert _relations_of(db_session, models.FranchiseRelation, "franchise_id", one.system_id) == []
+
+
+def test_a_studio_put_writes_its_related_companies(owner_client, db_session):
+    from app import models
+
+    studio = owner_client.post("/api/studio/", json={"name_en": "Rel Studio"}).json()
+    publisher = owner_client.post("/api/publisher/", json={"name_en": "Rel Pub"}).json()
+    r = owner_client.put(
+        f"/api/studio/{studio['system_id']}",
+        json={
+            "name_en": "Rel Studio",
+            "related": [{"kind": "publisher", "id": publisher["system_id"]}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    assert db_session.query(models.CompanyRelation).count() == 2
+
+
+def test_a_relation_to_an_unknown_record_refuses_the_whole_save(owner_client, db_session):
+    from uuid import uuid4
+
+    studio = owner_client.post("/api/studio/", json={"name_en": "Kept Name"}).json()
+    r = owner_client.put(
+        f"/api/studio/{studio['system_id']}",
+        json={"name_en": "Changed Name", "related": [{"kind": "studio", "id": str(uuid4())}]},
+    )
+    assert r.status_code == 422
+    db_session.rollback()
+    assert owner_client.get(f"/api/studio/{studio['system_id']}").json()["name_en"] == "Kept Name"

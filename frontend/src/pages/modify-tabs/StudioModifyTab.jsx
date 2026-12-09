@@ -79,6 +79,10 @@ export default function StudioModifyTab({ initialId = null } = {}) {
   // The studio as last loaded or saved: what the form's rating change is
   // measured against.
   const [loaded, setLoaded] = useState(null);
+  // The Related box as the Save sends it: null until the box changes; the
+  // box is remounted (relatedKey) after a save to read the stored list.
+  const [relatedDraft, setRelatedDraft] = useState(null);
+  const [relatedKey, setRelatedKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   const { data: studios = [], isLoading } = useQuery({
@@ -114,6 +118,7 @@ export default function StudioModifyTab({ initialId = null } = {}) {
     return fetchJson(endpoints.studio.detail(systemId))
       .then((fresh) => {
         setSelectedId(fresh.system_id);
+        setRelatedDraft(null);
         setLoaded(fresh);
         setStudioForm(studioToForm(fresh));
         setSavedName(studioLabel(fresh));
@@ -135,6 +140,7 @@ export default function StudioModifyTab({ initialId = null } = {}) {
     setSelectedId(null);
     setStudioForm(null);
     setLoaded(null);
+    setRelatedDraft(null);
   }
 
   const hasAnyName = studioForm
@@ -173,6 +179,8 @@ export default function StudioModifyTab({ initialId = null } = {}) {
           content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
           // The editor's rating, in the same request and commit.
           ...rating,
+          // The related companies, whole, when the box changed.
+          ...(relatedDraft !== null ? { related: relatedDraft } : {}),
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ["studios-admin"] });
@@ -180,6 +188,10 @@ export default function StudioModifyTab({ initialId = null } = {}) {
       const result = replace ? await runEntityAutofill("studio", selectedId) : null;
       const shown = result?.entity ?? updated;
       setLoaded(shown);
+      if (relatedDraft !== null) {
+        setRelatedDraft(null);
+        setRelatedKey((k) => k + 1);
+      }
       setStudioForm(studioToForm(shown));
       setSavedName(studioLabel(shown));
       // Back to the top: the toast renders at the top of the page and
@@ -273,10 +285,16 @@ export default function StudioModifyTab({ initialId = null } = {}) {
         </form>
       )}
 
-      {/* The detail page's Related box. Outside the form: it saves through
-          its own button, never with the form's Save. */}
+      {/* The detail page's Related box, sent by the form's Save in its one
+          request (onChange); nothing is written before. */}
       {selectedId && studioForm && (
-        <RelatedRecords type="studio" recordId={selectedId} isAdmin />
+        <RelatedRecords
+          key={`${selectedId}:${relatedKey}`}
+          type="studio"
+          recordId={selectedId}
+          isAdmin
+          onChange={setRelatedDraft}
+        />
       )}
 
       {/* The record's notes. Outside the form: each row saves on its own. */}

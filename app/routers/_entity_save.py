@@ -18,6 +18,7 @@ from pydantic import create_model
 from sqlalchemy.orm import Session
 
 from app.schemas.record_save import EntitySaveExtras
+from app.services.domain.peer_relation import write_related
 from app.services.domain.record_save import attach_saved_image, write_record_rating
 from app.services.rbac.shared_visibility import apply_shared_visibility
 from app.utils.name_normalize import names_of, normalize_name
@@ -95,9 +96,11 @@ def write_entity_extras(
     record_id,
     extras: Optional[EntitySaveExtras],
 ) -> None:
-    """The editor's rating of the record and the image picked before it
-    existed, inside the record's save. Nothing is committed."""
+    """The editor's rating of the record, the image picked before it
+    existed and (studio, publisher) the related list, inside the record's
+    save. Nothing is committed."""
     if extras is None:
         return
     write_record_rating(db, viewer, owner_type, record_id, extras.rating)
+    write_related(db, viewer, owner_type, record_id, extras.related)
     attach_saved_image(db, viewer, extras.image_id, IMAGE_OWNERS[owner_type], record_id)

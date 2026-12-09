@@ -19,6 +19,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.schemas.image_focus import ImageFocus
+from app.schemas.peer_relation import PeerRelationItem
 from app.utils.constants import FRANCHISE_EXPECTATIONS
 from app.utils.entity_vocab import check_my_rating
 
@@ -237,6 +238,9 @@ class GroupSaveExtras(BaseModel):
     rating: Optional[RatingWrite] = None
     content_labels: Optional[List[str]] = None
     needs_work: Optional[NeedsWorkSave] = None
+    # A franchise's or series' whole related list as its Related box holds
+    # it (peer_relation); left out, the relations stay as they are.
+    related: Optional[List[PeerRelationItem]] = None
 
 
 class EntitySaveExtras(BaseModel):
@@ -245,6 +249,9 @@ class EntitySaveExtras(BaseModel):
     rating: Optional[RatingWrite] = None
     # A logo or photo picked from the library before the record existed.
     image_id: Optional[UUID] = None
+    # A studio's or publisher's whole related list (peer_relation); left
+    # out, the relations stay as they are.
+    related: Optional[List[PeerRelationItem]] = None
 
 
 def take_extras(model: BaseModel, extras_cls, **dump_kwargs):

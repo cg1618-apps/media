@@ -398,6 +398,10 @@ export default function Modify() {
   // The 待補充 mark as the form holds it and as it was loaded: Save sends it
   // in its one request when it changed.
   const [needsWork, setNeedsWork] = useState(EMPTY_NEEDS_WORK);
+  // A franchise's or series' Related box, as its Save sends it: null until
+  // the box changes; the box is remounted (relatedKey) after a save.
+  const [relatedDraft, setRelatedDraft] = useState(null);
+  const [relatedKey, setRelatedKey] = useState(0);
   const [loadedNeedsWork, setLoadedNeedsWork] = useState(null);
   const auth = useAuth();
   const { ownData } = useViewScope();
@@ -1297,6 +1301,8 @@ export default function Modify() {
   ) {
     setEditingItem(item);
     setEditingType(type);
+    // Another record's Related box: nothing of the last one's is sent.
+    setRelatedDraft(null);
     if (type === "anime") {
       setAf(animeToForm(item, franchises, series, md("anime")));
       loadCreditsIntoForm("anime", item.system_id, setAf);
@@ -1534,6 +1540,7 @@ export default function Modify() {
   // content labels (last) - lib/entrySave.js. Answers the saved row, or null
   // when the save was refused (a toast says why).
   async function putGroup(kind, payload, form, franchiseType) {
+    if (relatedDraft !== null) payload = { ...payload, related: relatedDraft };
     const res = await fetch(endpoints.resource(kind).update(editingItem.system_id), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -1554,6 +1561,10 @@ export default function Modify() {
     }
     const updated = await res.json();
     markSaved();
+    if (relatedDraft !== null) {
+      setRelatedDraft(null);
+      setRelatedKey((k) => k + 1);
+    }
     if (loadedLabels.current !== null) {
       loadedLabels.current = groupLabelKeys(kind, contentLabels, franchiseType);
       setContentLabels(loadedLabels.current);
@@ -2995,6 +3006,8 @@ export default function Modify() {
                 allBooks={allBooks}
                 allComics={allComics}
                 editingItem={editingItem}
+                onRelatedChange={setRelatedDraft}
+                relatedKey={relatedKey}
               />
             )}
 
@@ -3013,6 +3026,8 @@ export default function Modify() {
                 allBooks={allBooks}
                 allComics={allComics}
                 editingItem={editingItem}
+                onRelatedChange={setRelatedDraft}
+                relatedKey={relatedKey}
               />
             )}
 

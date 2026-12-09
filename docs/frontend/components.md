@@ -589,7 +589,11 @@ columns.
   franchise list); draws nothing for a reader when nothing is related. What
   differs per type is one `KINDS` entry - title, routes, the kinds it relates
   to - and per offered kind one `CANDIDATES` entry. The same box sits on the
-  detail pages and under the franchise, studio and publisher Modify forms),
+  detail pages, saving through its own Save, and under the franchise, series,
+  studio and publisher Modify forms, where `onChange` makes it a part of the
+  form: it opens in editing with no buttons, writes nothing, and hands every
+  change up as the save's `related` list; the page remounts it (`key`) after
+  a save),
   `AffiliatedPeople` (a studio's people from `GET /api/studio/{id}/people`,
   each a person link; nothing at all when there are none),
   `RecordSummaryCard` (one record of any type the Delete page handles - entry,

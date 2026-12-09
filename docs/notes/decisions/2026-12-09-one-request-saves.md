@@ -90,3 +90,18 @@ there to ask; it reports what it could not settle.
 
 Rejected: **a server default of creating a franchise from the media entry's
 names** - it is the silent choice this removes.
+
+## The Related box on Modify is part of the record's save
+
+On the franchise, series, studio and publisher Modify pages the Related box
+holds its changes and the record's Save sends the whole related list in its
+one request, written by `peer_relation` - the only writer of the three
+relation tables - inside the same commit. Saving it on its own button would
+make one Modify page two saves: a refused record save could leave relations
+written, and an edit could be lost or half-kept depending on which button
+was pressed last. The detail pages keep the box's own Save and
+`PUT /{id}/related`, since there the box is the only thing being edited.
+
+Rejected: **dropping `PUT /{id}/related`** - the detail pages still edit
+through it. **Sending only the changed rows** - the list is small, and a
+whole list is what the box's endpoint already takes, so one rule serves both.
