@@ -21,3 +21,22 @@ class NameMatch(BaseModel):
     name: str
     franchise: Optional[str] = None  # the franchise's display name
     season: Optional[str] = None  # season_part, on the types that have one
+
+
+class GroupNameMatch(NameMatch):
+    """A collection, franchise or series sharing a name - POST
+    /api/<group>/name-matches. A franchise carries its types, a series its
+    franchise's id, so a page can keep only those of one family or one
+    franchise."""
+
+    franchise_id: Optional[UUID] = None
+    franchise_type: Optional[str] = None
+
+
+class EntityNameMatch(BaseModel):
+    """A studio, publisher or person the Add form's first name already
+    belongs to - POST /api/<kind>/name-matches - for the page to link to."""
+
+    system_id: UUID
+    public_id: int
+    name: str

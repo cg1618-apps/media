@@ -17,6 +17,7 @@ import pytest
 from app import models
 from app.main import app
 from app.services.domain import autofill as autofill_module
+from app.services.domain import cast_save as cast_save_module
 from app.services.domain import mal_cast as mal_cast_module
 from app.services.domain.checking import has_missing_values_character
 from app.services.pipelines import runner as runner_module
@@ -83,7 +84,7 @@ def downloaded(monkeypatch):
         return f"{owner_type}/{system_id}.jpg"
 
     monkeypatch.setattr(autofill_module, "download_cover_image", fake_download)
-    monkeypatch.setattr(mal_cast_module, "download_cover_image", fake_download)
+    monkeypatch.setattr(cast_save_module, "download_cover_image", fake_download)
     return calls
 
 
@@ -323,14 +324,17 @@ def _import(client, media_type="anime", link=FMA_LINK):
     return client.post("/api/casting/mal", json={"media_type": media_type, "mal_link": link})
 
 
-def test_a_mal_cast_creates_what_is_missing_and_reuses_what_is_not(
+def test_a_mal_cast_marks_what_is_missing_and_creates_nothing(
     owner_client, db_session, cast_calls, downloaded
 ):
-    # Edward already exists, linked to MAL; Rie Kugimiya exists by name only.
+    # Edward already exists, linked to MAL; Rie Kugimiya exists by name only
+    # and holds no seiyuu role yet, so her voice comes back new.
     edward = models.Character(system_id=uuid.uuid4(), name_en="Ed", mal_id=11)
     rie = models.Person(system_id=uuid.uuid4(), name_en="Rie Kugimiya")
     db_session.add_all([edward, rie])
     db_session.commit()
+    characters_before = db_session.query(models.Character).count()
+    people_before = db_session.query(models.Person).count()
 
     r = _import(owner_client)
     assert r.status_code == 200, r.text
@@ -340,40 +344,65 @@ def test_a_mal_cast_creates_what_is_missing_and_reuses_what_is_not(
     cast = body["cast"]
     assert [row["character_name"] for row in cast] == ["Ed", "Alphonse Elric", "Roy Mustang"]
     assert cast[0]["character_id"] == str(edward.system_id)
+    assert cast[0].get("new_character") is None
+    assert cast[1]["character_id"] is None
+    assert cast[1]["new_character"]["key"] == "mal:12"
+    assert cast[1]["new_character"]["mal_id"] == 12
+    assert cast[1]["new_character"]["photo_url"] == "https://cdn.example/12.jpg"
     assert [row["role"] for row in cast] == ["Main", "Main", "Other"]
     assert [[v["person_name"] for v in row["voices"]] for row in cast] == [
         ["Romi Park"], ["Rie Kugimiya"], ["Shinichiro Miki"],
     ]
-    assert cast[1]["voices"][0]["person_id"] == str(rie.system_id)
-    assert body["created_characters"] == 2
-    assert body["created_people"] == 2
+    assert cast[1]["voices"][0]["new_person"]["mal_id"] == 8
+    assert body["new_characters"] == 2
+    assert body["new_people"] == 3
 
-    # A minted character points at its own portrait key at once; the file
-    # itself is fetched after the response.
+    # Nothing written (P2): no character, person, role, cast row or download.
     db_session.expire_all()
-    alphonse = db_session.get(models.Character, uuid.UUID(cast[1]["character_id"]))
-    assert alphonse.mal_id == 12
-    assert alphonse.photo_file == f"character/{alphonse.system_id}.jpg"
-    assert (
-        "https://cdn.example/12.jpg", str(alphonse.system_id)
-    ) in downloaded
+    assert db_session.query(models.Character).count() == characters_before
+    assert db_session.query(models.Person).count() == people_before
+    assert db_session.get(models.Person, rie.system_id).roles == []
+    assert db_session.query(models.CharacterCasting).count() == 0
+    assert downloaded == []
 
-    # Rie was matched by name and now carries her MAL id and the seiyuu role.
+
+def test_saving_an_imported_cast_creates_what_it_marked_new(
+    owner_client, db_session, cast_calls, downloaded, anime
+):
+    """The cast save creates the marked characters and seiyuu: a voice whose
+    name a person already holds is that person, given the seiyuu role; a new
+    character's portrait is fetched after the save."""
+    rie = models.Person(system_id=uuid.uuid4(), name_en="Rie Kugimiya")
+    db_session.add(rie)
+    db_session.commit()
+    cast = _import(owner_client).json()["cast"]
+
+    r = owner_client.put(f"/api/casting/anime/{anime.system_id}", json={"cast": cast})
+    assert r.status_code == 200, r.text
+
+    db_session.expire_all()
+    alphonse = db_session.query(models.Character).filter_by(mal_id=12).one()
+    assert alphonse.photo_file == f"character/{alphonse.system_id}.jpg"
+    assert ("https://cdn.example/12.jpg", str(alphonse.system_id)) in downloaded
     rie = db_session.get(models.Person, rie.system_id)
     assert rie.mal_id == 8
-    assert ("seiyuu", "anime") in {(r.role, r.scope) for r in rie.roles}
-    # Nothing was cast: the editor saves the rows itself.
-    assert db_session.query(models.CharacterCasting).count() == 0
+    assert ("seiyuu", "anime") in {(role.role, role.scope) for role in rie.roles}
+    assert db_session.query(models.CharacterCasting).filter_by(
+        entry_id=anime.system_id
+    ).count() == 3
 
 
-def test_a_second_import_creates_nothing(owner_client, cast_calls):
-    _import(owner_client)
+def test_a_second_import_after_the_save_marks_nothing_new(
+    owner_client, cast_calls, anime
+):
+    cast = _import(owner_client).json()["cast"]
+    owner_client.put(f"/api/casting/anime/{anime.system_id}", json={"cast": cast})
     body = _import(owner_client).json()
-    assert body["created_characters"] == 0
-    assert body["created_people"] == 0
+    assert body["new_characters"] == 0
+    assert body["new_people"] == 0
 
 
-def test_a_main_only_import_creates_nothing_for_the_side_cast(
+def test_a_main_only_import_marks_nothing_for_the_side_cast(
     owner_client, db_session, cast_calls
 ):
     # FMA_CAST holds a Supporting character with a seiyuu of his own, so the
@@ -389,11 +418,8 @@ def test_a_main_only_import_creates_nothing_for_the_side_cast(
     ]
     assert [row["role"] for row in body["cast"]] == ["Main", "Main"]
     assert [row["position"] for row in body["cast"]] == [0, 1]
-    assert body["created_characters"] == 2
-    assert body["created_people"] == 2
-    # Roy and his voice were never minted, not just left out of the rows.
-    assert db_session.query(models.Character).filter_by(mal_id=13).count() == 0
-    assert db_session.query(models.Person).filter_by(mal_id=89).count() == 0
+    assert body["new_characters"] == 2
+    assert body["new_people"] == 2
 
 
 def test_a_manga_cast_carries_no_voices(owner_client, cast_calls):
@@ -402,7 +428,7 @@ def test_a_manga_cast_carries_no_voices(owner_client, cast_calls):
     ).json()
     assert cast_calls == [("manga", 25)]
     assert all(row["voices"] == [] for row in body["cast"])
-    assert body["created_people"] == 0
+    assert body["new_people"] == 0
 
 
 def test_a_link_of_the_wrong_kind_is_a_422(owner_client, cast_calls):
@@ -453,10 +479,6 @@ def _character(db_session, **columns):
     return character
 
 
-def _with_mal_id(db_session, mal_id):
-    return db_session.query(models.Character).filter_by(mal_id=mal_id).all()
-
-
 def test_a_held_character_without_a_mal_id_is_reused_by_name(
     owner_client, db_session, cast_calls
 ):
@@ -467,12 +489,10 @@ def test_a_held_character_without_a_mal_id_is_reused_by_name(
     body = r.json()
 
     assert body["cast"][0]["character_id"] == str(edward.system_id)
-    assert body["created_characters"] == 2  # Alphonse and Roy, not Edward
+    assert body["new_characters"] == 2  # Alphonse and Roy, not Edward
+    # The import writes nothing, the MAL id included.
     db_session.expire_all()
-    edward = db_session.get(models.Character, edward.system_id)
-    assert edward.mal_id == 11
-    assert edward.mal_link == "https://myanimelist.net/character/11/x"
-    assert [c.system_id for c in _with_mal_id(db_session, 11)] == [edward.system_id]
+    assert db_session.get(models.Character, edward.system_id).mal_id is None
 
 
 @pytest.mark.parametrize(
@@ -504,9 +524,7 @@ def test_a_name_match_outside_the_cast_still_creates_a_new_character(
     body = _import_holding(owner_client).json()  # holds nothing
 
     assert body["cast"][0]["character_id"] != str(edward.system_id)
-    assert body["created_characters"] == 3
-    db_session.expire_all()
-    assert db_session.get(models.Character, edward.system_id).mal_id is None
+    assert body["new_characters"] == 3
 
 
 def test_a_request_without_character_ids_matches_no_name(
@@ -517,7 +535,7 @@ def test_a_request_without_character_ids_matches_no_name(
     body = _import(owner_client).json()
 
     assert body["cast"][0]["character_id"] != str(edward.system_id)
-    assert body["created_characters"] == 3
+    assert body["new_characters"] == 3
 
 
 def test_a_held_character_with_another_mal_id_is_not_matched_by_name(
@@ -528,7 +546,7 @@ def test_a_held_character_with_another_mal_id_is_not_matched_by_name(
     body = _import_holding(owner_client, other).json()
 
     assert body["cast"][0]["character_id"] != str(other.system_id)
-    assert body["created_characters"] == 3
+    assert body["new_characters"] == 3
     db_session.expire_all()
     assert db_session.get(models.Character, other.system_id).mal_id == 999
 
@@ -544,25 +562,8 @@ def test_two_held_characters_with_the_name_are_not_guessed_between(
     assert [row["character_name"] for row in body["cast"]] == [
         "Alphonse Elric", "Roy Mustang",
     ]
-    assert body["created_characters"] == 2
+    assert body["new_characters"] == 2
     assert any("Edward Elric" in w for w in body["warnings"])
-    db_session.expire_all()
-    assert _with_mal_id(db_session, 11) == []
-
-
-def test_a_reused_characters_set_mal_link_is_kept(
-    owner_client, db_session, cast_calls
-):
-    kept = "https://myanimelist.net/character/11/Edward_Elric"
-    edward = _character(db_session, name_en="Edward Elric", mal_link=kept)
-
-    body = _import_holding(owner_client, edward).json()
-
-    assert body["cast"][0]["character_id"] == str(edward.system_id)
-    db_session.expire_all()
-    edward = db_session.get(models.Character, edward.system_id)
-    assert edward.mal_id == 11
-    assert edward.mal_link == kept
 
 
 def test_a_mal_import_leaves_a_saved_credited_name_alone(

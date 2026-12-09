@@ -23,8 +23,12 @@ ANIME_MOVIE = "/api/anime-movie/"
 MOVIE = "/api/movies/"
 
 
-def _create(client, path, **body):
-    response = client.post(path, json=body)
+FRANCHISE_TYPE_OF = {ANIME_MOVIE: "anime-movie", MOVIE: "movie"}
+
+
+def _create(client, franchise_for, path, **body):
+    franchise_id = str(franchise_for(FRANCHISE_TYPE_OF[path]).system_id)
+    response = client.post(path, json={"franchise_id": franchise_id, **body})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -34,33 +38,40 @@ def _create(client, path, **body):
 # ---------------------------------------------------------------------------
 
 
-def test_a_new_movie_is_not_released(owner_client):
-    data = _create(owner_client, MOVIE, movie_name_en="New Movie")
+def test_a_new_movie_is_not_released(owner_client, franchise_for):
+    data = _create(owner_client, franchise_for, MOVIE, movie_name_en="New Movie")
     assert data["release_status"] == "Not Released"
     assert "airing_status" not in data
 
 
-def test_a_new_anime_movie_is_a_cinema_release_not_yet_released(owner_client):
-    data = _create(owner_client, ANIME_MOVIE, anime_movie_name_en="New Film")
+def test_a_new_anime_movie_is_a_cinema_release_not_yet_released(owner_client, franchise_for):
+    data = _create(owner_client, franchise_for, ANIME_MOVIE, anime_movie_name_en="New Film")
     assert data["release_status"] == "Not Released"
     assert data["release_type"] == "Cinema"
 
 
-def test_other_is_a_release_type(owner_client):
-    data = _create(owner_client, ANIME_MOVIE, anime_movie_name_en="Short", release_type="Other")
+def test_other_is_a_release_type(owner_client, franchise_for):
+    data = _create(
+        owner_client, franchise_for, ANIME_MOVIE, anime_movie_name_en="Short", release_type="Other"
+    )
     assert data["release_type"] == "Other"
 
 
-def test_release_type_is_closed(owner_client):
+def test_release_type_is_closed(owner_client, franchise_for):
     response = owner_client.post(
-        ANIME_MOVIE, json={"anime_movie_name_en": "Bad", "release_type": "OVA"}
+        ANIME_MOVIE,
+        json={
+            "anime_movie_name_en": "Bad",
+            "release_type": "OVA",
+            "franchise_id": str(franchise_for("anime-movie").system_id),
+        },
     )
     assert response.status_code == 422
 
 
-def test_the_movie_list_filters_on_release_status(owner_client):
-    _create(owner_client, MOVIE, movie_name_en="Out", release_status="Released")
-    _create(owner_client, MOVIE, movie_name_en="Coming")
+def test_the_movie_list_filters_on_release_status(owner_client, franchise_for):
+    _create(owner_client, franchise_for, MOVIE, movie_name_en="Out", release_status="Released")
+    _create(owner_client, franchise_for, MOVIE, movie_name_en="Coming")
     response = owner_client.get(MOVIE, params={"release_status": "Released"})
     assert response.status_code == 200
     assert [m["movie_name_en"] for m in response.json()] == ["Out"]
@@ -71,9 +82,10 @@ def test_the_movie_list_filters_on_release_status(owner_client):
 # ---------------------------------------------------------------------------
 
 
-def test_a_cinema_release_keeps_its_two_dates_apart(owner_client):
+def test_a_cinema_release_keeps_its_two_dates_apart(owner_client, franchise_for):
     data = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="Cinema",
         release_date_jp="2024-07-01",
@@ -82,9 +94,10 @@ def test_a_cinema_release_keeps_its_two_dates_apart(owner_client):
     assert (data["release_date_jp"], data["release_date_tw"]) == ("2024-07-01", "2024-08-15")
 
 
-def test_an_ona_created_with_one_date_holds_it_twice(owner_client):
+def test_an_ona_created_with_one_date_holds_it_twice(owner_client, franchise_for):
     data = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="ONA",
         release_type="ONA",
@@ -93,9 +106,10 @@ def test_an_ona_created_with_one_date_holds_it_twice(owner_client):
     assert (data["release_date_jp"], data["release_date_tw"]) == ("2024-07-01", "2024-07-01")
 
 
-def test_an_ona_created_with_only_a_tw_date_holds_it_twice(owner_client):
+def test_an_ona_created_with_only_a_tw_date_holds_it_twice(owner_client, franchise_for):
     data = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="ONA",
         release_type="ONA",
@@ -104,9 +118,10 @@ def test_an_ona_created_with_only_a_tw_date_holds_it_twice(owner_client):
     assert (data["release_date_jp"], data["release_date_tw"]) == ("2024-07", "2024-07")
 
 
-def test_switching_a_cinema_release_to_ona_carries_jp_to_tw(owner_client):
+def test_switching_a_cinema_release_to_ona_carries_jp_to_tw(owner_client, franchise_for):
     created = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="Switch",
         release_date_jp="2024-07-01",
@@ -121,26 +136,29 @@ def test_switching_a_cinema_release_to_ona_carries_jp_to_tw(owner_client):
 
 
 @pytest.mark.parametrize("method", ["put", "patch"])
-def test_an_ona_edit_of_the_tw_date_alone_carries_it_to_jp(owner_client, method):
+def test_an_ona_edit_of_the_tw_date_alone_carries_it_to_jp(owner_client, method, franchise_for):
     """The date the write changed wins: a TW-only edit is not undone by JP."""
     created = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="ONA",
         release_type="ONA",
         release_date_jp="2024-07-01",
     )
     response = getattr(owner_client, method)(
-        f"{ANIME_MOVIE}{created['system_id']}", json={"release_date_tw": "2024-09-09"}
+        f"{ANIME_MOVIE}{created['system_id']}",
+        json={"release_date_tw": "2024-09-09", "franchise_id": created["franchise_id"]},
     )
     assert response.status_code == 200, response.text
     data = response.json()
     assert (data["release_date_jp"], data["release_date_tw"]) == ("2024-09-09", "2024-09-09")
 
 
-def test_an_ona_edit_of_the_jp_date_carries_it_to_tw(owner_client):
+def test_an_ona_edit_of_the_jp_date_carries_it_to_tw(owner_client, franchise_for):
     created = _create(
         owner_client,
+        franchise_for,
         ANIME_MOVIE,
         anime_movie_name_en="ONA",
         release_type="ONA",
@@ -158,8 +176,8 @@ def test_an_ona_edit_of_the_jp_date_carries_it_to_tw(owner_client):
 # ---------------------------------------------------------------------------
 
 
-def test_completing_a_film_releases_it(owner_client):
-    created = _create(owner_client, ANIME_MOVIE, anime_movie_name_en="Done")
+def test_completing_a_film_releases_it(owner_client, franchise_for):
+    created = _create(owner_client, franchise_for, ANIME_MOVIE, anime_movie_name_en="Done")
     response = owner_client.post(f"{ANIME_MOVIE}{created['system_id']}/complete")
     assert response.status_code == 200
     assert response.json()["release_status"] == "Released"
@@ -255,7 +273,7 @@ def test_constants_serve_the_film_vocabularies(client):
 
 
 def test_releasing_a_film_moves_only_the_acting_viewers_row(
-    owner_client, db_session, owner_user, plain_user
+    owner_client, db_session, owner_user, plain_user, franchise_for
 ):
     """
     The release button writes the film's release_status through the catalogue
@@ -264,7 +282,7 @@ def test_releasing_a_film_moves_only_the_acting_viewers_row(
     waiting on the same film stays waiting: that row is what makes the
     isolation bite.
     """
-    created = _create(owner_client, MOVIE, movie_name_en="Awaited")
+    created = _create(owner_client, franchise_for, MOVIE, movie_name_en="Awaited")
     movie = db_session.get(models.Movies, created["system_id"])
     # The create wrote the acting account's row; it is waiting on the release.
     mine = (

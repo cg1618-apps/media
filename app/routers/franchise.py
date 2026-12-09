@@ -15,13 +15,17 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
+from app.routers._group_save import group_save_body, write_group_extras
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import GroupNameMatch, NameMatchRequest
+from app.schemas.record_save import GroupSaveExtras, take_extras
 from app.services.domain.built_in_orders import (
     sync_built_in_orders,
     sync_built_in_orders_under,
 )
 from app.services.domain.content_labels import attach_franchise_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
+from app.services.domain.duplicates import find_group_name_matches
 from app.services.domain.fixed_choices import (
     RECORD_CHOICES,
     check_changed_or_422,
@@ -235,48 +239,60 @@ def _check_names(data: dict, stored=None) -> None:
         raise HTTPException(status_code=422, detail=group_nameless_message("franchise"))
 
 
+FranchiseSave = group_save_body(schemas.FranchiseCreate)
+FranchiseUpdateSave = group_save_body(schemas.FranchiseUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[GroupNameMatch],
+    summary="Franchises Sharing a Name",
+)
+def franchise_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add and Modify pages' duplicate warning: read-only, refuses
+    nothing, compares names alone (duplicates.find_group_name_matches)."""
+    return find_group_name_matches(
+        db, "franchise", payload.names, admin, exclude_id=payload.exclude_id
+    )
+
+
 @router.post("/", response_model=schemas.FranchiseResponse, summary="Create Franchise")
 def create_franchise(
-    payload: schemas.FranchiseCreate,
+    payload: FranchiseSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Creates a new Franchise. Does NOT trigger a background Google Sheets backup in V2."""
-    # Outside the try: its blanket except turns everything into a 500.
-    _check_type_family(db, None, payload.model_dump(exclude_unset=True))
-    _check_names(payload.model_dump(exclude_unset=True))
-    try:
-        # Build from the validated payload rather than field-by-field. The previous
-        # explicit form silently dropped cover_entry_id, type_covers, type_slots
-        # and watch_next_group on every create.
-        # Explicitly assign UUID and Timestamps in Python to bypass missing database default constraints
-        data = payload.model_dump(exclude_unset=True)
-        new_franchise = models.Franchise(
-            **data,
-            system_id=uuid.uuid4(),
-            created_at=get_taipei_now(),
-            updated_at=get_taipei_now(),
-        )
+    """
+    Add: the franchise, the editor's rating and expectation, its 待補充 mark
+    and its content labels (last), in one request and one commit (D5). A
+    refusal is a 422 with a plain message and saves nothing; any other
+    failure is the plain 500 every route answers, its detail in the log only.
+    """
+    data, extras = take_extras(payload, GroupSaveExtras, exclude_unset=True)
+    _check_type_family(db, None, data)
+    _check_names(data)
+    now = get_taipei_now()
+    new_franchise = models.Franchise(
+        **data, system_id=uuid.uuid4(), created_at=now, updated_at=now
+    )
+    db.add(new_franchise)
+    db.flush()
+    # A franchise whose type names a gated type's franchise type (H-Comic,
+    # Hentai) carries that type's label from its first write.
+    ensure_franchise_labels(db, new_franchise)
+    db.flush()
+    write_group_extras(db, viewer, "franchise", new_franchise, extras)
+    db.commit()
+    db.refresh(new_franchise)
 
-        db.add(new_franchise)
-        db.flush()
-        # A franchise whose type names a gated type's franchise type (H-Comic, Hentai)
-        # carries that type's label from its first write - otherwise it is
-        # public until someone labels it by hand.
-        ensure_franchise_labels(db, new_franchise)
-        db.commit()
-        db.refresh(new_franchise)
-
-        attach_ratings(db, "franchise", new_franchise, viewer.user_id)
-
-        return new_franchise
-    except Exception as e:
-        logger.error("CRITICAL ERROR creating franchise: %s", str(e), exc_info=True)
-        db.rollback()
-        raise HTTPException(
-            status_code=500, detail=f"Database Insertion Error: {str(e)}"
-        )
+    attach_ratings(db, "franchise", new_franchise, viewer.user_id)
+    attach_franchise_content_labels(db, new_franchise)
+    return new_franchise
 
 
 def _rebuild_built_ins(db: Session, franchise, collection_before) -> None:
@@ -297,12 +313,17 @@ def _rebuild_built_ins(db: Session, franchise, collection_before) -> None:
 )
 def update_franchise(
     system_id: str,
-    payload: schemas.FranchiseUpdate,
+    payload: FranchiseUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Fully updates a Franchise's metadata."""
+    """
+    Modify's Save: the whole franchise, the editor's rating and expectation
+    and its content labels (last), in one request and one commit (D5). A
+    move to another collection rebuilds the built-in orders it touches in
+    the same save.
+    """
     db_franchise = (
         db.query(models.Franchise)
         .filter(models.Franchise.system_id == system_id)
@@ -311,7 +332,7 @@ def update_franchise(
     if not db_franchise or not franchise_visible(db, viewer, db_franchise.system_id):
         raise HTTPException(status_code=404, detail="Franchise not found.")
 
-    update_data = payload.model_dump(exclude_unset=True)
+    update_data, extras = take_extras(payload, GroupSaveExtras, exclude_unset=True)
     _check_type_family(db, db_franchise, update_data)
     _check_names(update_data, db_franchise)
     collection_before = db_franchise.collection_id
@@ -322,10 +343,13 @@ def update_franchise(
     # A type that GAINS a gated franchise type (H-Comic, Hentai) gains its label.
     ensure_franchise_labels(db, db_franchise)
     _rebuild_built_ins(db, db_franchise, collection_before)
+    db.flush()
+    write_group_extras(db, viewer, "franchise", db_franchise, extras)
     db.commit()
     db.refresh(db_franchise)
 
     attach_ratings(db, "franchise", db_franchise, viewer.user_id)
+    attach_franchise_content_labels(db, db_franchise)
 
     return db_franchise
 

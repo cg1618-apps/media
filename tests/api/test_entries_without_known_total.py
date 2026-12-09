@@ -67,12 +67,17 @@ def test_groups_media_entries_with_no_known_total_by_release_status(
 
 
 def test_hides_a_gated_media_entry_from_a_mode_that_cannot_see_the_type(
-    owner_client, mode_client
+    owner_client, mode_client, franchise_for
 ):
     """Borderline cannot see H-Comic; the h-comic's create stamped its label,
     so the gate has something to refuse. Unrestricted is the mirror."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "No Pages", "region": "JP"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "No Pages",
+            "region": "JP",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
 
     def listed(client):

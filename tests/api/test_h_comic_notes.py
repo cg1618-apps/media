@@ -14,9 +14,10 @@ from app.services.rbac.seed_modes import MODE_UNRESTRICTED
 SECTION = "h_comic_highlights"
 
 
-def _entry(owner_client, region):
+def _entry(owner_client, franchise_id, region):
     body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": f"Zvornik {region}", "region": region}
+        "/api/h-comic/",
+        json={"h_comic_name_cn": f"Zvornik {region}", "region": region, "franchise_id": franchise_id},
     ).json()
     return body
 
@@ -37,13 +38,13 @@ def _row(entry, **overrides):
 
 
 @pytest.fixture
-def kr(owner_client):
-    return _entry(owner_client, "KR")
+def kr(owner_client, franchise_for):
+    return _entry(owner_client, str(franchise_for("h-comic").system_id), "KR")
 
 
 @pytest.fixture
-def jp(owner_client):
-    return _entry(owner_client, "JP")
+def jp(owner_client, franchise_for):
+    return _entry(owner_client, str(franchise_for("h-comic").system_id), "JP")
 
 
 def test_a_kr_highlight_round_trips(user_client, kr):
@@ -145,7 +146,7 @@ def test_h_comic_and_hentai_keep_a_reviews_card_of_two(owner_client, owner_type,
 
 
 def test_personal_reviews_takes_a_row_where_advantages_does_not(
-    owner_client, mode_client, plain_user
+    owner_client, mode_client, plain_user, franchise_for
 ):
     """
     Personal sections, so a member in the unrestricted mode writes them - an
@@ -153,7 +154,13 @@ def test_personal_reviews_takes_a_row_where_advantages_does_not(
     refused advantages is the mirror: the 201 is the section's, not the
     member's.
     """
-    hentai = owner_client.post("/api/hentai/", json={"hentai_name_cn": "Zvornik Hentai"}).json()
+    hentai = owner_client.post(
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Zvornik Hentai",
+            "franchise_id": str(franchise_for("hentai").system_id),
+        },
+    ).json()
     member = mode_client(MODE_UNRESTRICTED, user=plain_user)
 
     def post(section):

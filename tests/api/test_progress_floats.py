@@ -127,10 +127,15 @@ def test_an_update_takes_a_fractional_total():
 # ---------------------------------------------------------------------------
 
 
-def test_an_anime_stores_fractional_totals(owner_client):
+def test_an_anime_stores_fractional_totals(owner_client, franchise_for):
     created = owner_client.post(
         "/api/anime/",
-        json={"anime_name_cn": "半集", "ep_previous": 12.5, "ep_total": 13.5},
+        json={
+            "anime_name_cn": "半集",
+            "ep_previous": 12.5,
+            "ep_total": 13.5,
+            "franchise_id": str(franchise_for("anime").system_id),
+        },
     )
     assert created.status_code == 201, created.text
     fetched = owner_client.get(f"/api/anime/{created.json()['public_id']}").json()
@@ -139,10 +144,15 @@ def test_an_anime_stores_fractional_totals(owner_client):
     assert fetched["cum_ep_total"] == 26.0
 
 
-def test_an_h_comic_stores_fractional_chapters_behind(owner_client, db_session):
+def test_an_h_comic_stores_fractional_chapters_behind(owner_client, db_session, franchise_for):
     created = owner_client.post(
         "/api/h-comic/",
-        json={"h_comic_name_kr": "반 장", "region": "KR", "ch_behind": 2.5},
+        json={
+            "h_comic_name_kr": "반 장",
+            "region": "KR",
+            "ch_behind": 2.5,
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     )
     assert created.status_code == 201, created.text
     row = db_session.get(models.HComic, uuid.UUID(created.json()["system_id"]))

@@ -26,10 +26,15 @@ def _route(entry, media_type="anime", tail=""):
 
 
 @pytest.fixture
-def anime(owner_client):
+def anime(owner_client, franchise_for):
     response = owner_client.post(
         "/api/anime/",
-        json={"anime_name_cn": "完整", "anime_name_en": "Kanzen", "airing_type": "TV"},
+        json={
+            "anime_name_cn": "完整",
+            "anime_name_en": "Kanzen",
+            "airing_type": "TV",
+            "franchise_id": str(franchise_for("anime").system_id),
+        },
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -95,12 +100,17 @@ def test_an_unknown_type_is_a_400(owner_client, anime):
 
 
 def test_a_gated_media_entry_is_a_404_to_a_mode_that_cannot_see_it(
-    owner_client, mode_client
+    owner_client, mode_client, franchise_for
 ):
     """The h-comic carries its required label (its create stamps it), so the
     set the gate computes over is not empty; unrestricted is the mirror."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "門", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "門",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     route = _route(h_comic, "h-comic")
     assert mode_client("borderline").get(route).status_code == 404
@@ -267,10 +277,15 @@ def test_a_mark_stands_on_a_date_short_of_a_day(owner_client, db_session, anime)
 
 
 @pytest.fixture
-def listed_pair(owner_client, anime):
+def listed_pair(owner_client, anime, franchise_for):
     """The bare anime, Incomplete, and a bare h-comic beside it."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "門", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "門",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     return {"anime": anime, "h-comic": h_comic}
 
@@ -404,12 +419,25 @@ def test_shows_the_gated_media_entry_to_a_mode_that_can(mode_client, listed_pair
     assert mode_client("unrestricted").get(one).status_code == 200
 
 
-def test_temporarily_complete_needs_show_only_on_ongoing_manga(owner_client, listed_pair):
+def test_temporarily_complete_needs_show_only_on_ongoing_manga(
+    owner_client, listed_pair, franchise_for
+):
+    franchise_id = str(franchise_for("manga").system_id)
     ongoing = owner_client.post(
-        "/api/manga/", json={"manga_name_cn": "連載", "serialization_status": "連載中"}
+        "/api/manga/",
+        json={
+            "manga_name_cn": "連載",
+            "serialization_status": "連載中",
+            "franchise_id": franchise_id,
+        },
     ).json()
     finished = owner_client.post(
-        "/api/manga/", json={"manga_name_cn": "完結", "serialization_status": "完結"}
+        "/api/manga/",
+        json={
+            "manga_name_cn": "完結",
+            "serialization_status": "完結",
+            "franchise_id": franchise_id,
+        },
     ).json()
     rows = _rows(owner_client.get(CHECK))
     assert c.TEMPORARILY_COMPLETE in _needs(rows[ongoing["system_id"]])
@@ -438,10 +466,15 @@ def test_the_list_writes_no_log_row(owner_client, db_session, listed_pair):
     assert db_session.query(models.DataControlLog).count() == before
 
 
-def test_a_tv_shows_original_source_is_keyed_as_its_form_keys_it(owner_client):
+def test_a_tv_shows_original_source_is_keyed_as_its_form_keys_it(
+    owner_client, franchise_for
+):
     """Served as source_official, edited as original_source: the table keys
     it as the form does, so its mark button and its value meet."""
-    show = owner_client.post("/api/tv-shows/", json={"tv_name_cn": "劇"}).json()
+    show = owner_client.post(
+        "/api/tv-shows/",
+        json={"tv_name_cn": "劇", "franchise_id": str(franchise_for("tv-show").system_id)},
+    ).json()
     route = _route(show, "tv-show")
     before = {f["key"]: f for f in owner_client.get(route).json()["fields"]}
     owner_client.put(

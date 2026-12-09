@@ -24,6 +24,7 @@ from app.services.domain.content_labels import (
     label_keys_for_entry,
     label_keys_for_franchise,
 )
+from app.services.domain.hierarchy import resolve_franchise
 from app.services.rbac import cache as rbac_cache
 from app.services.rbac.seed_modes import ensure_access_mode_seed
 from app.services.security import get_password_hash
@@ -34,8 +35,12 @@ LABEL = "hentai"
 TITLE = "Zvornik Hidden Hentai"
 
 
-def _create(owner_client, **fields):
-    payload = {"hentai_name_cn": TITLE, **fields}
+def _create(owner_client, franchise_for, **fields):
+    payload = {
+        "hentai_name_cn": TITLE,
+        "franchise_id": str(franchise_for("hentai").system_id),
+        **fields,
+    }
     response = owner_client.post(f"{ROUTE}/", json=payload)
     assert response.status_code == 201, response.text
     return response.json()
@@ -64,9 +69,10 @@ def plain_member(db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_an_entry_round_trips(owner_client):
+def test_an_entry_round_trips(owner_client, franchise_for):
     body = _create(
         owner_client,
+        franchise_for,
         hentai_name_jp="日本語タイトル",
         hentai_name_roman="Nihongo",
         source_material="Manga",
@@ -87,10 +93,10 @@ def test_an_entry_round_trips(owner_client):
     assert fetched["watching_status"] == "Might Watch"
 
 
-def test_an_author_is_credited_and_read_back(owner_client):
+def test_an_author_is_credited_and_read_back(owner_client, franchise_for):
     """h-comic's author role, on hentai: written through /api/credits like
     every credit, read back joined and as linkable refs labelled Author."""
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
         f"/api/credits/hentai/{body['system_id']}",
         json={"credits": {"author": ["Zvornik Writer", "Zvornik Second"]}},
@@ -119,8 +125,8 @@ def test_an_author_is_credited_and_read_back(owner_client):
     assert "author" not in cleared["credit_refs"]
 
 
-def test_display_name_falls_back_through_the_names(owner_client):
-    body = owner_client.post(f"{ROUTE}/", json={"hentai_name_roman": "Romaji Only"}).json()
+def test_display_name_falls_back_through_the_names(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, hentai_name_cn=None, hentai_name_roman="Romaji Only")
     assert body["display_name"] == "Romaji Only"
 
 
@@ -135,18 +141,28 @@ def test_display_name_falls_back_through_the_names(owner_client):
         ("usefulness", "very"),
     ],
 )
-def test_the_vocabularies_are_checked_on_create(owner_client, field, value):
+def test_the_vocabularies_are_checked_on_create(owner_client, franchise_for, field, value):
     response = owner_client.post(
-        f"{ROUTE}/", json={"hentai_name_cn": TITLE, field: value}
+        f"{ROUTE}/",
+        json={
+            "hentai_name_cn": TITLE,
+            "franchise_id": str(franchise_for("hentai").system_id),
+            field: value,
+        },
     )
     assert response.status_code == 422
 
 
-def test_a_game_source_and_the_renamed_originality_are_accepted(owner_client):
+def test_a_game_source_and_the_renamed_originality_are_accepted(owner_client, franchise_for):
     """The mirror of the refusals above: the same fields take the new values."""
     response = owner_client.post(
         f"{ROUTE}/",
-        json={"hentai_name_cn": TITLE, "source_material": "Game", "originality": "原版"},
+        json={
+            "hentai_name_cn": TITLE,
+            "franchise_id": str(franchise_for("hentai").system_id),
+            "source_material": "Game",
+            "originality": "原版",
+        },
     )
     assert response.status_code in (200, 201), response.text
     assert (response.json()["source_material"], response.json()["originality"]) == (
@@ -155,8 +171,8 @@ def test_a_game_source_and_the_renamed_originality_are_accepted(owner_client):
     )
 
 
-def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client):
-    body = _create(owner_client)
+def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for)
     for payload in (
         {"source_material": "Comic"},
         {"originality": "原創"},
@@ -167,8 +183,8 @@ def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client):
         assert response.status_code == 422, payload
 
 
-def test_the_personal_fields_land_on_the_list_row(owner_client, db_session, owner_user):
-    body = _create(owner_client)
+def test_the_personal_fields_land_on_the_list_row(owner_client, db_session, owner_user, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.patch(
         f"{ROUTE}/{body['system_id']}",
         json={"watching_status": "Active Watching", "my_rating": "A", "usefulness": "實用"},
@@ -183,8 +199,8 @@ def test_the_personal_fields_land_on_the_list_row(owner_client, db_session, owne
     assert response.json()["usefulness"] == "實用"
 
 
-def test_complete_marks_it_watched_and_aired(owner_client):
-    body = _create(owner_client, airing_status="Airing", ep_total=3)
+def test_complete_marks_it_watched_and_aired(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, airing_status="Airing", ep_total=3)
     response = owner_client.post(f"{ROUTE}/{body['system_id']}/complete")
     assert response.status_code == 200
     assert response.json()["watching_status"] == "Completed"
@@ -198,16 +214,19 @@ def test_complete_marks_it_watched_and_aired(owner_client):
 # ---------------------------------------------------------------------------
 
 
-def test_an_update_changes_the_episode_total(owner_client):
-    body = _create(owner_client, ep_total=2)
-    response = owner_client.put(f"{ROUTE}/{body['system_id']}", json={"ep_total": 6})
+def test_an_update_changes_the_episode_total(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, ep_total=2)
+    response = owner_client.put(
+        f"{ROUTE}/{body['system_id']}",
+        json={"ep_total": 6, "franchise_id": body["franchise_id"]},
+    )
     assert response.status_code == 200, response.text
     assert response.json()["ep_total"] == 6
     assert owner_client.get(f"{ROUTE}/{body['public_id']}").json()["ep_total"] == 6
 
 
-def test_ep_fin_lands_on_the_list_row(owner_client, db_session, owner_user):
-    body = _create(owner_client, ep_total=4)
+def test_ep_fin_lands_on_the_list_row(owner_client, db_session, owner_user, franchise_for):
+    body = _create(owner_client, franchise_for, ep_total=4)
     response = owner_client.patch(f"{ROUTE}/{body['system_id']}", json={"ep_fin": 2})
     assert response.status_code == 200, response.text
     assert response.json()["ep_fin"] == 2
@@ -221,8 +240,8 @@ def test_ep_fin_lands_on_the_list_row(owner_client, db_session, owner_user):
     assert _db_entry(db_session, body).ep_total == 4
 
 
-def test_stepping_to_the_total_finishes_it(owner_client):
-    body = _create(owner_client, airing_status="Airing", ep_total=2)
+def test_stepping_to_the_total_finishes_it(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, airing_status="Airing", ep_total=2)
     owner_client.patch(
         f"{ROUTE}/{body['system_id']}", json={"watching_status": "Active Watching", "ep_fin": 1}
     )
@@ -234,9 +253,9 @@ def test_stepping_to_the_total_finishes_it(owner_client):
     assert data["airing_status"] == "Finished Airing"
 
 
-def test_stepping_below_the_total_does_not(owner_client):
+def test_stepping_below_the_total_does_not(owner_client, franchise_for):
     # The mirror case: the same entry, one short of its total.
-    body = _create(owner_client, airing_status="Airing", ep_total=3)
+    body = _create(owner_client, franchise_for, airing_status="Airing", ep_total=3)
     owner_client.patch(
         f"{ROUTE}/{body['system_id']}", json={"watching_status": "Active Watching"}
     )
@@ -246,17 +265,17 @@ def test_stepping_below_the_total_does_not(owner_client):
     assert data["airing_status"] == "Airing"
 
 
-def test_my_list_put_accepts_ep_fin(owner_client, mode_client, plain_member):
+def test_my_list_put_accepts_ep_fin(owner_client, mode_client, plain_member, franchise_for):
     """A member, not the admin: root holds no list rows."""
-    body = _create(owner_client, ep_total=4)
+    body = _create(owner_client, franchise_for, ep_total=4)
     member = mode_client("unrestricted", user=plain_member)
     response = member.put(f"/api/me/list/{body['system_id']}", json={"ep_fin": 3})
     assert response.status_code == 200, response.text
     assert response.json()["ep_fin"] == 3
 
 
-def test_delete_removes_the_entry(owner_client, db_session):
-    body = _create(owner_client)
+def test_delete_removes_the_entry(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.delete(f"{ROUTE}/{body['system_id']}")
     assert response.status_code == 200
     assert _db_entry(db_session, body) is None
@@ -269,18 +288,21 @@ def test_delete_removes_the_entry(owner_client, db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_create_stamps_the_label(owner_client, db_session):
-    body = _create(owner_client)
+def test_create_stamps_the_label(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     assert label_keys_for_entry(db_session, uuid.UUID(body["system_id"])) == [LABEL, "nsfw"]
     assert [label["key"] for label in body["content_labels"]] == [LABEL, "nsfw"]
 
 
 def test_update_and_patch_restore_a_label_removed_behind_the_api(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     entry_id = uuid.UUID(body["system_id"])
-    for method, payload in (("put", {"hentai_name_en": "x"}), ("patch", {"series_number": 1})):
+    for method, payload in (
+        ("put", {"hentai_name_en": "x", "franchise_id": body["franchise_id"]}),
+        ("patch", {"series_number": 1}),
+    ):
         db_session.query(models.MediaContentLabel).filter_by(media_id=entry_id).delete()
         db_session.flush()
         assert label_keys_for_entry(db_session, entry_id) == []
@@ -289,8 +311,8 @@ def test_update_and_patch_restore_a_label_removed_behind_the_api(
         assert label_keys_for_entry(db_session, entry_id) == [LABEL, "nsfw"], method
 
 
-def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session):
-    body = _create(owner_client)
+def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
         f"/api/content-labels/entry/hentai/{body['system_id']}",
         json={"label_keys": []},
@@ -300,9 +322,9 @@ def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session):
 
 
 def test_the_label_endpoint_accepts_a_set_that_keeps_it(
-    owner_client, db_session, nsfw_label
+    owner_client, db_session, nsfw_label, franchise_for
 ):
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
         f"/api/content-labels/entry/hentai/{body['system_id']}",
         json={"label_keys": [LABEL, "nsfw"]},
@@ -329,8 +351,8 @@ def test_the_required_label_cannot_be_deleted(owner_client, db_session):
 
 
 @pytest.fixture
-def labelled_hentai(owner_client, db_session):
-    body = _create(owner_client)
+def labelled_hentai(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     # The set the gate computes over is not empty: the entry carries the label.
     assert label_keys_for_entry(db_session, uuid.UUID(body["system_id"])) == [LABEL, "nsfw"]
     return body
@@ -423,32 +445,32 @@ def _franchise(db_session, franchise_type, name="Fate"):
     return row
 
 
-def test_an_auto_created_franchise_is_typed_and_labelled(owner_client, db_session):
-    body = _create(owner_client)
-    franchise = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+def test_an_auto_created_franchise_is_typed_and_labelled(db_session):
+    franchise_id = resolve_franchise(db_session, None, {"cn": TITLE}, "hentai")
+    franchise = db_session.get(models.Franchise, franchise_id)
     assert franchise.franchise_type == "Hentai"
     assert label_keys_for_franchise(db_session, franchise.system_id) == [LABEL, "nsfw"]
 
 
-def test_a_hentai_attaches_to_the_h_comic_franchise_of_its_name(owner_client, db_session):
+def test_a_hentai_attaches_to_the_h_comic_franchise_of_its_name(db_session):
     """D5: an h-comic and its adaptation share a franchise."""
     own = _franchise(db_session, "H-Comic")
-    body = _create(owner_client, hentai_name_cn=None, hentai_name_en="Fate")
-    assert body["franchise_id"] == str(own.system_id)
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "hentai")
+    assert str(franchise_id) == str(own.system_id)
 
 
-def test_a_hentai_never_attaches_to_a_mainstream_franchise(owner_client, db_session):
+def test_a_hentai_never_attaches_to_a_mainstream_franchise(db_session):
     mainstream = _franchise(db_session, "Anime")
-    body = _create(owner_client, hentai_name_cn=None, hentai_name_en="Fate")
-    assert body["franchise_id"] != str(mainstream.system_id)
-    created = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "hentai")
+    assert str(franchise_id) != str(mainstream.system_id)
+    created = db_session.get(models.Franchise, franchise_id)
     assert created.franchise_type == "Hentai"
 
 
-def test_a_mainstream_entry_never_attaches_to_a_hentai_franchise(owner_client, db_session):
+def test_a_mainstream_entry_never_attaches_to_a_hentai_franchise(db_session):
     own = _franchise(db_session, "Hentai")
-    body = owner_client.post("/api/anime/", json={"anime_name_en": "Fate"}).json()
-    assert body["franchise_id"] != str(own.system_id)
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "anime")
+    assert str(franchise_id) != str(own.system_id)
 
 
 def test_a_mainstream_franchise_named_by_id_is_refused(owner_client, db_session):
@@ -461,9 +483,9 @@ def test_a_mainstream_franchise_named_by_id_is_refused(owner_client, db_session)
 
 
 def test_a_mainstream_franchise_named_by_id_is_refused_on_the_update(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     mainstream = _franchise(db_session, "Anime")
     response = owner_client.put(
         f"{ROUTE}/{body['system_id']}", json={"franchise_id": str(mainstream.system_id)}
@@ -471,15 +493,24 @@ def test_a_mainstream_franchise_named_by_id_is_refused_on_the_update(
     assert response.status_code == 422
 
 
-def test_an_h_comic_franchise_named_by_id_is_accepted(owner_client, db_session):
+def test_an_h_comic_franchise_named_by_id_is_accepted(owner_client, db_session, franchise_for):
     """The mirror: the same family is allowed."""
     own = _franchise(db_session, "H-Comic")
-    body = _create(owner_client, franchise_id=str(own.system_id))
+    body = _create(owner_client, franchise_for, franchise_id=str(own.system_id))
     assert body["franchise_id"] == str(own.system_id)
 
 
-def test_the_franchise_label_cannot_be_removed(owner_client, db_session):
-    body = _create(owner_client)
+def _labelled_franchise_id(owner_client) -> str:
+    """A Hentai franchise made through the API, which labels it from birth."""
+    response = owner_client.post(
+        "/api/franchise/", json={"franchise_name_en": "Zvornik H", "franchise_type": "Hentai"}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["system_id"]
+
+
+def test_the_franchise_label_cannot_be_removed(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for, franchise_id=_labelled_franchise_id(owner_client))
     response = owner_client.put(
         f"/api/content-labels/franchise/{body['franchise_id']}", json={"label_keys": []}
     )
@@ -487,8 +518,8 @@ def test_the_franchise_label_cannot_be_removed(owner_client, db_session):
     assert label_keys_for_franchise(db_session, uuid.UUID(body["franchise_id"])) == [LABEL, "nsfw"]
 
 
-def test_a_hentai_franchise_hides_from_a_guest(client, owner_client, db_session):
-    body = _create(owner_client)
+def test_a_hentai_franchise_hides_from_a_guest(client, owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for, franchise_id=_labelled_franchise_id(owner_client))
     franchise_id = body["franchise_id"]
     assert label_keys_for_franchise(db_session, uuid.UUID(franchise_id)) == [LABEL, "nsfw"]
     assert client.get(f"/api/franchise/{franchise_id}").status_code == 404
@@ -528,10 +559,11 @@ def test_find_all_duplicates_reports_hentai(db_session):
     assert "hentai" in find_all_duplicates(db_session)
 
 
-def test_plan_next_flags_watch_next_and_to_rewatch(owner_client):
-    body = _create(owner_client)
+def test_plan_next_flags_watch_next_and_to_rewatch(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
-        f"{ROUTE}/{body['system_id']}", json={"watch_next": True, "to_rewatch": True}
+        f"{ROUTE}/{body['system_id']}",
+        json={"watch_next": True, "to_rewatch": True, "franchise_id": body["franchise_id"]},
     )
     assert response.status_code == 200, response.text
     assert response.json()["watch_next"] is True

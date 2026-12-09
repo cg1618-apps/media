@@ -26,9 +26,10 @@ UNIT_DATES = ("release_date_jp", "release_date_tw")
 MANGA_DATES = ("next_vol_release_date_jp", "next_vol_release_date_tw")
 
 
-def _book_payload(**overrides):
+def _book_payload(franchise_for, **overrides):
     payload = {
         "book_name_cn": "預定之書",
+        "franchise_id": str(franchise_for("book").system_id),
         "type": "輕小說",
         "units": [
             {
@@ -48,8 +49,8 @@ def _book_payload(**overrides):
 # ---------------------------------------------------------------------------
 
 
-def test_a_unit_keeps_its_two_dates(owner_client):
-    resp = owner_client.post("/api/book/", json=_book_payload())
+def test_a_unit_keeps_its_two_dates(owner_client, franchise_for):
+    resp = owner_client.post("/api/book/", json=_book_payload(franchise_for))
 
     assert resp.status_code == 201, resp.text
     unit = resp.json()["units"][0]
@@ -57,7 +58,7 @@ def test_a_unit_keeps_its_two_dates(owner_client):
     assert unit["cover_image_file"] is None
 
 
-def test_every_unit_kind_takes_a_date(owner_client):
+def test_every_unit_kind_takes_a_date(owner_client, franchise_for):
     # No book type holds all four kinds: 其他 holds volume, story and chapter,
     # 網路小說 arc (check_book_unit_kinds).
     for book_type, kinds in (("其他", ("volume", "story", "chapter")), ("網路小說", ("arc",))):
@@ -66,16 +67,16 @@ def test_every_unit_kind_takes_a_date(owner_client):
             for i, kind in enumerate(kinds)
         ]
         resp = owner_client.post(
-            "/api/book/", json=_book_payload(type=book_type, units=units)
+            "/api/book/", json=_book_payload(franchise_for, type=book_type, units=units)
         )
 
         assert resp.status_code == 201, resp.text
         assert [u["release_date_jp"] for u in resp.json()["units"]] == ["2028"] * len(kinds)
 
 
-def test_the_book_list_carries_the_unit_dates(owner_client):
+def test_the_book_list_carries_the_unit_dates(owner_client, franchise_for):
     """Future Releases reads units from the list, so the list must carry them."""
-    owner_client.post("/api/book/", json=_book_payload())
+    owner_client.post("/api/book/", json=_book_payload(franchise_for))
 
     rows = owner_client.get("/api/book/").json()
 
@@ -83,13 +84,14 @@ def test_the_book_list_carries_the_unit_dates(owner_client):
     assert (unit["release_date_jp"], unit["release_date_tw"]) == ("2027-03", "2027-09-15")
 
 
-def test_an_update_changes_and_clears_a_unit_date(owner_client):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+def test_an_update_changes_and_clears_a_unit_date(owner_client, franchise_for):
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     unit = created["units"][0]
 
     resp = owner_client.put(
         f"/api/book/{created['system_id']}",
         json=_book_payload(
+            franchise_for,
             units=[
                 {
                     "system_id": unit["system_id"],
@@ -108,35 +110,35 @@ def test_an_update_changes_and_clears_a_unit_date(owner_client):
 
 
 @pytest.mark.parametrize("field", UNIT_DATES)
-def test_put_refuses_a_malformed_unit_date(owner_client, field):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+def test_put_refuses_a_malformed_unit_date(owner_client, field, franchise_for):
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     unit = {"unit_kind": "volume", "position": 1, field: "next spring"}
 
     resp = owner_client.put(
-        f"/api/book/{created['system_id']}", json=_book_payload(units=[unit])
+        f"/api/book/{created['system_id']}", json=_book_payload(franchise_for, units=[unit])
     )
 
     assert resp.status_code == 422
 
 
 @pytest.mark.parametrize("field", UNIT_DATES)
-def test_put_takes_the_same_unit_with_a_good_date(owner_client, field):
+def test_put_takes_the_same_unit_with_a_good_date(owner_client, field, franchise_for):
     """Mirror of the refusal: the same write with a valid value succeeds."""
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     unit = {"unit_kind": "volume", "position": 1, field: "2027-05"}
 
     resp = owner_client.put(
-        f"/api/book/{created['system_id']}", json=_book_payload(units=[unit])
+        f"/api/book/{created['system_id']}", json=_book_payload(franchise_for, units=[unit])
     )
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["units"][0][field] == "2027-05"
 
 
-def test_patch_refuses_a_malformed_unit_date(owner_client, db_session):
+def test_patch_refuses_a_malformed_unit_date(owner_client, db_session, franchise_for):
     """PATCH's body is a raw dict, so the writer checks it rather than the
     CHECK constraint answering with a 500."""
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
 
     resp = owner_client.patch(
         f"/api/book/{created['system_id']}",
@@ -146,8 +148,8 @@ def test_patch_refuses_a_malformed_unit_date(owner_client, db_session):
     assert resp.status_code == 422
 
 
-def test_patch_takes_a_good_unit_date(owner_client):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+def test_patch_takes_a_good_unit_date(owner_client, franchise_for):
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
 
     resp = owner_client.patch(
         f"/api/book/{created['system_id']}",
@@ -304,16 +306,20 @@ def test_a_units_save_never_writes_the_cover(owner_client, unit, _library_in_tmp
 # ---------------------------------------------------------------------------
 
 
-def _manga_payload(**overrides):
-    payload = {"manga_name_cn": "下一卷", "region": "日漫"}
+def _manga_payload(franchise_for, **overrides):
+    payload = {
+        "manga_name_cn": "下一卷",
+        "region": "日漫",
+        "franchise_id": str(franchise_for("manga").system_id),
+    }
     payload.update(overrides)
     return payload
 
 
-def test_a_manga_keeps_its_next_volume_dates(owner_client):
+def test_a_manga_keeps_its_next_volume_dates(owner_client, franchise_for):
     resp = owner_client.post(
         "/api/manga/",
-        json=_manga_payload(next_vol_release_date_jp="2027-01-05", next_vol_release_date_tw="2027"),
+        json=_manga_payload(franchise_for, next_vol_release_date_jp="2027-01-05", next_vol_release_date_tw="2027"),
     )
 
     assert resp.status_code == 201, resp.text
@@ -324,14 +330,14 @@ def test_a_manga_keeps_its_next_volume_dates(owner_client):
     )
 
 
-def test_an_update_moves_the_next_volume_date(owner_client):
+def test_an_update_moves_the_next_volume_date(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/manga/", json=_manga_payload(next_vol_release_date_jp="2027-01")
+        "/api/manga/", json=_manga_payload(franchise_for, next_vol_release_date_jp="2027-01")
     ).json()
 
     resp = owner_client.put(
         f"/api/manga/{created['system_id']}",
-        json=_manga_payload(next_vol_release_date_jp="2027-06", next_vol_release_date_tw=""),
+        json=_manga_payload(franchise_for, next_vol_release_date_jp="2027-06", next_vol_release_date_tw=""),
     )
 
     assert resp.status_code == 200, resp.text
@@ -340,16 +346,16 @@ def test_an_update_moves_the_next_volume_date(owner_client):
 
 
 @pytest.mark.parametrize("field", MANGA_DATES)
-def test_a_malformed_next_volume_date_is_refused(owner_client, field):
-    resp = owner_client.post("/api/manga/", json=_manga_payload(**{field: "soon"}))
+def test_a_malformed_next_volume_date_is_refused(owner_client, field, franchise_for):
+    resp = owner_client.post("/api/manga/", json=_manga_payload(franchise_for, **{field: "soon"}))
 
     assert resp.status_code == 422
 
 
 @pytest.mark.parametrize("field", MANGA_DATES)
-def test_the_same_manga_with_a_good_date_is_taken(owner_client, field):
+def test_the_same_manga_with_a_good_date_is_taken(owner_client, field, franchise_for):
     """Mirror of the refusal."""
-    resp = owner_client.post("/api/manga/", json=_manga_payload(**{field: "2027-02"}))
+    resp = owner_client.post("/api/manga/", json=_manga_payload(franchise_for, **{field: "2027-02"}))
 
     assert resp.status_code == 201, resp.text
     assert resp.json()[field] == "2027-02"

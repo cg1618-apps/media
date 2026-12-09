@@ -65,27 +65,41 @@ def get_mark(
 
 
 def set_mark(
-    db: Session, owner_type: str, owner_id: UUID, note: Optional[str]
+    db: Session,
+    owner_type: str,
+    owner_id: UUID,
+    note: Optional[str],
+    commit: bool = True,
 ) -> models.NeedsWork:
-    """Mark the owner, or change the note of its mark. One row per owner."""
+    """Mark the owner, or change the note of its mark. One row per owner.
+    `commit=False` leaves the transaction to the caller: a record's save
+    writes its mark inside its own one commit."""
     require_owner(db, owner_type, owner_id)
     row = get_mark(db, owner_type, owner_id)
     if row is None:
         row = models.NeedsWork(**{owner_column(owner_type): owner_id})
         db.add(row)
     row.note = note
-    db.commit()
-    db.refresh(row)
+    if commit:
+        db.commit()
+        db.refresh(row)
+    else:
+        db.flush()
     return row
 
 
-def clear_mark(db: Session, owner_type: str, owner_id: UUID) -> None:
+def clear_mark(
+    db: Session, owner_type: str, owner_id: UUID, commit: bool = True
+) -> None:
     """Delete the owner's mark. Clearing what is not marked changes nothing."""
     require_owner(db, owner_type, owner_id)
     row = get_mark(db, owner_type, owner_id)
     if row is not None:
         db.delete(row)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
 
 
 def grouped(db: Session, viewer=None) -> list[dict]:

@@ -259,26 +259,42 @@ def test_the_admin_may_not_write_an_ng_goal(admin_client, user_client, game):
 
 
 @pytest.fixture
-def kr(owner_client):
+def kr(owner_client, franchise_for):
     r = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik KR", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik KR",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     )
     assert r.status_code in (200, 201), r.text
     return r.json()
 
 
 @pytest.fixture
-def jp(owner_client):
+def jp(owner_client, franchise_for):
     r = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik JP", "region": "JP"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik JP",
+            "region": "JP",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     )
     assert r.status_code in (200, 201), r.text
     return r.json()
 
 
 @pytest.fixture
-def h_game(owner_client):
-    r = owner_client.post("/api/h-game/", json={"h_game_name_cn": "Zvornik Order"})
+def h_game(owner_client, franchise_for):
+    r = owner_client.post(
+        "/api/h-game/",
+        json={
+            "h_game_name_cn": "Zvornik Order",
+            "franchise_id": str(franchise_for("h-game").system_id),
+        },
+    )
     assert r.status_code in (200, 201), r.text
     return r.json()
 

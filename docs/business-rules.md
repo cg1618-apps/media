@@ -1,6 +1,6 @@
 # Business Rules
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** This is the catalogue of every rule the backend applies to
 data on its own — values it derives, checks it runs, and normalisations it
@@ -1797,6 +1797,22 @@ Only the media entries the caller may see are compared
 (`apply_entry_visibility`), so a gated type answers nothing to a session that
 cannot see it. Route: `POST /api/<type>/name-matches` ([api.md](api.md)).
 
+A collection's, franchise's or series' Add and Modify ask the same of the
+other groups of its tier (`find_group_name_matches`, `POST
+/api/<tier>/name-matches`), only those the caller may see; a series match
+names its franchise. The same route is the match check before a save
+creates a group it names by typing: there a franchise match counts only when
+it is of the new franchise's family, and a series match only under the
+franchise the series goes under, and the page offers **Use existing** or
+**Create new** ([frontend/admin-pages.md](frontend/admin-pages.md)).
+
+A studio's, publisher's or person's Add is not asked: it is refused. A first
+name a record of that kind already answers to (`normalize_name`, section 10)
+is a 422 naming that record, nothing written, and the page links to it
+through `POST /api/<kind>/name-matches`. A name typed into a media entry's
+credit field is found or created instead (`resolve_*`), and a character is
+never refused for its name.
+
 ---
 
 ## 9a. Single-entry groups (`alone_groups.py`)
@@ -1948,7 +1964,7 @@ contributes its stripped value. Every name match reads names through it:
 | Match | Where | Compared as |
 | --- | --- | --- |
 | person / studio / publisher credit resolution (`_find_by_name`, `resolve_*`, `find_*`, and the name step of the MAL credit match below) | `app/services/domain/credits.py` | `normalize_name` |
-| `POST /api/person`, `/api/studio`, `/api/publisher` find-or-create - the lookup name is the body's first name, so a body carrying only `name_alt` is looked up by its first fragment | the three routers | `normalize_name` |
+| `POST /api/person`, `/api/studio`, `/api/publisher` refusing a known name, and their `POST /name-matches` - the lookup name is the body's first name, so a body carrying only `name_alt` is looked up by its first fragment | `app/routers/_entity_save.py` | `normalize_name` |
 | the entity duplicate check (`find_duplicate_entities`) | `app/services/domain/checking.py` | `normalize_name` |
 | every entry, franchise, series, collection and character duplicate finder (`get_all_names`, section 9) | `app/models/base.py` | stripped, lowercased |
 | the Add and Modify duplicate warning (`find_name_matches`, section 9) | `app/services/domain/duplicates.py` | `loose_name_key` |
@@ -2129,6 +2145,10 @@ at every way in:
   only name is refused. It runs first, before the franchise family check and
   before anything is applied, so a refused write changes nothing - no column,
   and no franchise resolved or created for an entry that is not stored.
+- **The Add and Modify pages.** Both refuse a form whose name fields are all
+  blank, before anything is sent, with the server's words
+  (`entryHasName` / `entryNameRefusal`, `frontend/src/lib/naming.js`): any
+  one of the type's name columns counts, as on the server.
 - **Pull.** An entry-tab row that would leave its entry with no name is
   skipped and reported, never stored - judged like the routes, on the row's
   cells and, for a name column the sheet does not carry, the stored entry's
@@ -2299,7 +2319,12 @@ One rule for every media type, not one per type. Input is
 whatever a form or a sheet row carries in its `franchise_id` / `series_id`
 cells.
 
-**Franchise** (`resolve_franchise(db, franchise_id, names, media_type)`):
+**Franchise** (`resolve_franchise(db, franchise_id, names, media_type)`).
+A media entry's Add and Modify name the franchise by id and refuse a save
+that would leave none (422, "Franchise is required."), so only step 1 serves
+them; steps 2 to 4 serve Pull, and a `PATCH` whose body names
+`franchise_id` (a string that is not an id is read as a name; a blank one
+is refused with the same 422):
 
 1. A UUID (anything non-string and truthy) passes through.
 2. A non-empty string names the franchise: looked up across all five
@@ -2487,12 +2512,17 @@ keeping them.
 
 ### Every entry belongs to a franchise
 
-Every entry belongs to a franchise. The resolver above is what guarantees it
-on the way in: every create and every `PUT` through the router factory
-resolves one, and so does Pull for every entry-tab row, and since every entry
-has a name (section 10b) step 4 always has a name to create a franchise
-with when none is found. A `PATCH` resolves the links only when its body
-names one, and leaves them as they are otherwise.
+Every media entry belongs to a franchise. On the way in: a media entry's Add
+(`POST`) and Modify (`PUT`) refuse a save that names no franchise, judged on
+the result - the body's `franchise_id` where it carries one, the stored one
+where it does not - with a 422 "Franchise is required." and nothing written
+(`_check_franchise`, `app/routers/_factory.py`); the page refuses it first
+with the same words, a franchise typed rather than picked being created, or
+matched, before the save. Pull resolves one for every entry-tab row through
+the resolver above, and since every media entry has a name (section 10b)
+step 4 always has a name to create a franchise with when none is found. A
+`PATCH` resolves the links only when its body names one, and leaves them as
+they are otherwise.
 
 The one way an entry ends up without a franchise is deleting its franchise
 with **Cascade Delete unticked** on the Delete page. The franchise route
@@ -2520,9 +2550,9 @@ What makes such a media entry or series findable again:
   check of its own, separate from Find Duplicates (section 9), which
   compares these media entries with each other but does not list them.
 
-Saving such an entry on Modify gives it a franchise again: a franchise picked
-or typed in the form is used, and a blank one is found or created from the
-entry's own names (steps 3 and 4 above).
+Saving such a media entry on Modify gives it a franchise again: the form
+refuses a blank one ("Franchise is required."), so a franchise is picked, or
+typed and created through the new-franchise dialog.
 
 ### Franchises without a type, and empty franchises and series
 

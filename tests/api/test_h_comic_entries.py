@@ -24,6 +24,7 @@ from app.services.domain.content_labels import (
     label_keys_for_entry,
     label_keys_for_franchise,
 )
+from app.services.domain.hierarchy import resolve_franchise
 from app.services.rbac import cache as rbac_cache
 from app.services.security import get_password_hash
 from tests.api.conftest import role_id_for
@@ -33,8 +34,13 @@ LABEL = "h-comic"
 TITLE = "Zvornik Hidden H-Comic"
 
 
-def _create(owner_client, **fields):
-    payload = {"h_comic_name_cn": TITLE, "region": "JP", **fields}
+def _create(owner_client, franchise_for, **fields):
+    payload = {
+        "h_comic_name_cn": TITLE,
+        "region": "JP",
+        "franchise_id": str(franchise_for("h-comic").system_id),
+        **fields,
+    }
     response = owner_client.post(f"{ROUTE}/", json=payload)
     assert response.status_code == 201, response.text
     return response.json()
@@ -63,9 +69,10 @@ def plain_member(db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_a_jp_entry_round_trips(owner_client):
+def test_a_jp_entry_round_trips(owner_client, franchise_for):
     body = _create(
         owner_client,
+        franchise_for,
         h_comic_name_jp="日本語タイトル",
         originality="同人",
         animation_status="Announced",
@@ -85,9 +92,10 @@ def test_a_jp_entry_round_trips(owner_client):
     assert fetched["page_fin"] == 0
 
 
-def test_a_kr_entry_round_trips(owner_client):
+def test_a_kr_entry_round_trips(owner_client, franchise_for):
     body = _create(
         owner_client,
+        franchise_for,
         region="KR",
         h_comic_name_kr="한국어 제목",
         ch_total=40,
@@ -99,28 +107,38 @@ def test_a_kr_entry_round_trips(owner_client):
     assert fetched["ch_behind"] == 5
 
 
-def test_display_name_falls_back_to_the_kr_name(owner_client):
-    body = owner_client.post(
-        f"{ROUTE}/", json={"region": "KR", "h_comic_name_kr": "한국어만"}
-    ).json()
+def test_display_name_falls_back_to_the_kr_name(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, h_comic_name_cn=None, region="KR",
+                   h_comic_name_kr="한국어만")
     assert body["display_name"] == "한국어만"
 
 
-def test_region_is_required_on_create(owner_client):
-    response = owner_client.post(f"{ROUTE}/", json={"h_comic_name_cn": TITLE})
-    assert response.status_code == 422
-
-
-def test_an_unknown_region_is_refused(owner_client):
+def test_region_is_required_on_create(owner_client, franchise_for):
     response = owner_client.post(
-        f"{ROUTE}/", json={"h_comic_name_cn": TITLE, "region": "CN"}
+        f"{ROUTE}/",
+        json={"h_comic_name_cn": TITLE, "franchise_id": str(franchise_for("h-comic").system_id)},
     )
     assert response.status_code == 422
 
 
-def test_a_put_cannot_null_the_region(owner_client):
-    body = _create(owner_client)
-    response = owner_client.put(f"{ROUTE}/{body['system_id']}", json={"region": None})
+def test_an_unknown_region_is_refused(owner_client, franchise_for):
+    response = owner_client.post(
+        f"{ROUTE}/",
+        json={
+            "h_comic_name_cn": TITLE,
+            "region": "CN",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_a_put_cannot_null_the_region(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for)
+    response = owner_client.put(
+        f"{ROUTE}/{body['system_id']}",
+        json={"region": None, "franchise_id": body["franchise_id"]},
+    )
     assert response.status_code == 422
 
 
@@ -132,15 +150,21 @@ def test_a_put_cannot_null_the_region(owner_client):
         ("usefulness", "very"),
     ],
 )
-def test_the_vocabularies_are_checked_on_create(owner_client, field, value):
+def test_the_vocabularies_are_checked_on_create(owner_client, franchise_for, field, value):
     response = owner_client.post(
-        f"{ROUTE}/", json={"h_comic_name_cn": TITLE, "region": "JP", field: value}
+        f"{ROUTE}/",
+        json={
+            "h_comic_name_cn": TITLE,
+            "region": "JP",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+            field: value,
+        },
     )
     assert response.status_code == 422
 
 
-def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client):
-    body = _create(owner_client)
+def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.patch(
         f"{ROUTE}/{body['system_id']}", json={"animation_status": "Airing"}
     )
@@ -151,8 +175,8 @@ def test_the_vocabularies_are_checked_on_the_tracker_patch(owner_client):
     assert response.status_code == 422
 
 
-def test_delete_removes_the_entry(owner_client, db_session):
-    body = _create(owner_client)
+def test_delete_removes_the_entry(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.delete(f"{ROUTE}/{body['system_id']}")
     assert response.status_code == 200
     assert _db_entry(db_session, body) is None
@@ -173,24 +197,27 @@ JP_ONLY = {
 KR_ONLY = {"ch_total": 50, "ch_behind": 3}
 
 
-def test_create_kr_clears_the_jp_only_columns(owner_client):
-    body = _create(owner_client, region="KR", **JP_ONLY, **KR_ONLY)
+def test_create_kr_clears_the_jp_only_columns(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, region="KR", **JP_ONLY, **KR_ONLY)
     for column in JP_ONLY:
         assert body[column] is None, column
     assert body["ch_total"] == 50
 
 
-def test_create_jp_clears_the_kr_only_columns(owner_client):
-    body = _create(owner_client, region="JP", **JP_ONLY, **KR_ONLY)
+def test_create_jp_clears_the_kr_only_columns(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for, region="JP", **JP_ONLY, **KR_ONLY)
     for column in KR_ONLY:
         assert body[column] is None, column
     assert body["page_total"] == 30
 
 
-def test_put_switching_to_kr_clears_the_jp_only_columns(owner_client, db_session):
-    body = _create(owner_client, region="JP", **JP_ONLY)
+def test_put_switching_to_kr_clears_the_jp_only_columns(
+    owner_client, db_session, franchise_for
+):
+    body = _create(owner_client, franchise_for, region="JP", **JP_ONLY)
     response = owner_client.put(
-        f"{ROUTE}/{body['system_id']}", json={"region": "KR", "ch_total": 9}
+        f"{ROUTE}/{body['system_id']}",
+        json={"region": "KR", "ch_total": 9, "franchise_id": body["franchise_id"]},
     )
     assert response.status_code == 200, response.text
     entry = _db_entry(db_session, body)
@@ -200,8 +227,8 @@ def test_put_switching_to_kr_clears_the_jp_only_columns(owner_client, db_session
     assert entry.ch_total == 9
 
 
-def test_patch_cannot_set_a_column_the_region_does_not_use(owner_client, db_session):
-    body = _create(owner_client, region="JP")
+def test_patch_cannot_set_a_column_the_region_does_not_use(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for, region="JP")
     response = owner_client.patch(
         f"{ROUTE}/{body['system_id']}", json={"ch_behind": 4, "page_total": 12}
     )
@@ -210,8 +237,10 @@ def test_patch_cannot_set_a_column_the_region_does_not_use(owner_client, db_sess
     assert response.json()["page_total"] == 12
 
 
-def test_the_personal_counters_follow_the_region(owner_client, db_session, owner_user):
-    body = _create(owner_client, region="JP", page_total=20)
+def test_the_personal_counters_follow_the_region(
+    owner_client, db_session, owner_user, franchise_for
+):
+    body = _create(owner_client, franchise_for, region="JP", page_total=20)
     response = owner_client.patch(
         f"{ROUTE}/{body['system_id']}",
         json={"page_fin": 7, "ch_fin": 3, "usefulness": "實用"},
@@ -229,7 +258,8 @@ def test_the_personal_counters_follow_the_region(owner_client, db_session, owner
 
     # Switching to KR clears the JP counter on the next write of the row.
     response = owner_client.put(
-        f"{ROUTE}/{body['system_id']}", json={"region": "KR", "ch_fin": 4}
+        f"{ROUTE}/{body['system_id']}",
+        json={"region": "KR", "ch_fin": 4, "franchise_id": body["franchise_id"]},
     )
     assert response.status_code == 200, response.text
     db_session.refresh(row)
@@ -237,10 +267,10 @@ def test_the_personal_counters_follow_the_region(owner_client, db_session, owner
     assert row.ch_fin == 4
 
 
-def test_my_list_put_checks_usefulness(owner_client, mode_client, plain_member):
+def test_my_list_put_checks_usefulness(owner_client, mode_client, plain_member, franchise_for):
     """/api/me/list writes the same row the tracker does, so it runs the same
     per-type list hook. A member, not the admin: root holds no list rows."""
-    body = _create(owner_client, region="JP")
+    body = _create(owner_client, franchise_for, region="JP")
     member = mode_client("unrestricted", user=plain_member)
     url = f"/api/me/list/{body['system_id']}"
     response = member.put(url, json={"usefulness": "bogus"})
@@ -252,9 +282,9 @@ def test_my_list_put_checks_usefulness(owner_client, mode_client, plain_member):
 
 
 def test_my_list_put_clears_the_counter_the_region_does_not_use(
-    owner_client, mode_client, plain_member, db_session
+    owner_client, mode_client, plain_member, db_session, franchise_for
 ):
-    body = _create(owner_client, region="JP")
+    body = _create(owner_client, franchise_for, region="JP")
     member = mode_client("unrestricted", user=plain_member)
     response = member.put(
         f"/api/me/list/{body['system_id']}", json={"page_fin": 7, "ch_fin": 3}
@@ -271,8 +301,8 @@ def test_my_list_put_clears_the_counter_the_region_does_not_use(
     assert row.ch_fin is None
 
 
-def test_complete_fills_the_region_counter(owner_client, db_session, owner_user):
-    body = _create(owner_client, region="KR", ch_total=12)
+def test_complete_fills_the_region_counter(owner_client, db_session, owner_user, franchise_for):
+    body = _create(owner_client, franchise_for, region="KR", ch_total=12)
     response = owner_client.post(f"{ROUTE}/{body['system_id']}/complete")
     assert response.status_code == 200
     assert response.json()["reading_status"] == "Completed"
@@ -284,18 +314,19 @@ def test_complete_fills_the_region_counter(owner_client, db_session, owner_user)
 # ---------------------------------------------------------------------------
 
 
-def test_create_stamps_the_label(owner_client, db_session):
-    body = _create(owner_client)
+def test_create_stamps_the_label(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     assert label_keys_for_entry(db_session, uuid.UUID(body["system_id"])) == [LABEL, "nsfw"]
     assert [label["key"] for label in body["content_labels"]] == [LABEL, "nsfw"]
 
 
 def test_update_and_patch_restore_a_label_removed_behind_the_api(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     entry_id = uuid.UUID(body["system_id"])
-    for method, payload in (("put", {"h_comic_name_en": "x"}), ("patch", {"ch_total": 1})):
+    put_payload = {"h_comic_name_en": "x", "franchise_id": body["franchise_id"]}
+    for method, payload in (("put", put_payload), ("patch", {"ch_total": 1})):
         db_session.query(models.MediaContentLabel).filter_by(media_id=entry_id).delete()
         db_session.flush()
         assert label_keys_for_entry(db_session, entry_id) == []
@@ -304,8 +335,8 @@ def test_update_and_patch_restore_a_label_removed_behind_the_api(
         assert label_keys_for_entry(db_session, entry_id) == [LABEL, "nsfw"], method
 
 
-def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session):
-    body = _create(owner_client)
+def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
         f"/api/content-labels/entry/h-comic/{body['system_id']}",
         json={"label_keys": []},
@@ -315,9 +346,9 @@ def test_the_label_endpoint_refuses_to_remove_it(owner_client, db_session):
 
 
 def test_the_label_endpoint_accepts_a_set_that_keeps_it(
-    owner_client, db_session, nsfw_label
+    owner_client, db_session, nsfw_label, franchise_for
 ):
-    body = _create(owner_client)
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
         f"/api/content-labels/entry/h-comic/{body['system_id']}",
         json={"label_keys": [LABEL, "nsfw"]},
@@ -344,8 +375,8 @@ def test_the_required_label_cannot_be_deleted(owner_client, db_session):
 
 
 @pytest.fixture
-def labelled_h_comic(owner_client, db_session):
-    body = _create(owner_client)
+def labelled_h_comic(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for)
     # The set the gate computes over is not empty: the entry carries the label.
     assert label_keys_for_entry(db_session, uuid.UUID(body["system_id"])) == [LABEL, "nsfw"]
     return body
@@ -475,45 +506,46 @@ def test_me_names_nothing_for_borderline(mode_client, plain_member):
 # ---------------------------------------------------------------------------
 
 
-def test_an_auto_created_franchise_is_typed_and_labelled(owner_client, db_session):
-    body = _create(owner_client)
-    franchise = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+def test_an_auto_created_franchise_is_typed_and_labelled(db_session):
+    """The Pull's name search: no franchise of the name, so one is created."""
+    franchise_id = resolve_franchise(db_session, None, {"cn": TITLE}, "h-comic")
+    franchise = db_session.get(models.Franchise, franchise_id)
     assert franchise.franchise_type == "H-Comic"
     assert label_keys_for_franchise(db_session, franchise.system_id) == [LABEL, "nsfw"]
 
 
-def test_an_h_comic_never_attaches_to_a_mainstream_franchise(owner_client, db_session):
+def test_an_h_comic_never_attaches_to_a_mainstream_franchise(db_session):
     mainstream = models.Franchise(
         system_id=uuid.uuid4(), franchise_type="Anime", franchise_name_en="Fate"
     )
     db_session.add(mainstream)
     db_session.flush()
 
-    body = _create(owner_client, h_comic_name_cn=None, h_comic_name_en="Fate")
-    assert body["franchise_id"] != str(mainstream.system_id)
-    created = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "h-comic")
+    assert str(franchise_id) != str(mainstream.system_id)
+    created = db_session.get(models.Franchise, franchise_id)
     assert created.franchise_type == "H-Comic"
 
 
-def test_an_h_comic_attaches_to_an_h_comic_franchise_of_that_name(owner_client, db_session):
+def test_an_h_comic_attaches_to_an_h_comic_franchise_of_that_name(db_session):
     """The mirror: the resolver does match, within its own type."""
     own = models.Franchise(
         system_id=uuid.uuid4(), franchise_type="H-Comic", franchise_name_en="Fate"
     )
     db_session.add(own)
     db_session.flush()
-    body = _create(owner_client, h_comic_name_cn=None, h_comic_name_en="Fate")
-    assert body["franchise_id"] == str(own.system_id)
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "h-comic")
+    assert str(franchise_id) == str(own.system_id)
 
 
-def test_a_mainstream_entry_never_attaches_to_an_h_comic_franchise(owner_client, db_session):
+def test_a_mainstream_entry_never_attaches_to_an_h_comic_franchise(db_session):
     own = models.Franchise(
         system_id=uuid.uuid4(), franchise_type="H-Comic", franchise_name_en="Fate"
     )
     db_session.add(own)
     db_session.flush()
-    body = owner_client.post("/api/manga/", json={"manga_name_en": "Fate"}).json()
-    assert body["franchise_id"] != str(own.system_id)
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "manga")
+    assert str(franchise_id) != str(own.system_id)
 
 
 def test_a_mainstream_franchise_named_by_id_is_refused(owner_client, db_session):
@@ -529,8 +561,17 @@ def test_a_mainstream_franchise_named_by_id_is_refused(owner_client, db_session)
     assert response.status_code == 422
 
 
-def test_an_h_comic_franchise_hides_from_a_guest(client, owner_client, db_session):
-    body = _create(owner_client)
+def _labelled_franchise_id(owner_client) -> str:
+    """An H-Comic franchise made through the API, which labels it from birth."""
+    response = owner_client.post(
+        "/api/franchise/", json={"franchise_name_en": "Zvornik H", "franchise_type": "H-Comic"}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["system_id"]
+
+
+def test_an_h_comic_franchise_hides_from_a_guest(client, owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for, franchise_id=_labelled_franchise_id(owner_client))
     franchise_id = body["franchise_id"]
     assert label_keys_for_franchise(db_session, uuid.UUID(franchise_id)) == [LABEL, "nsfw"]
     assert client.get(f"/api/franchise/{franchise_id}").status_code == 404
@@ -560,8 +601,8 @@ def test_a_franchise_created_with_the_type_carries_the_label(owner_client, db_se
     assert label_keys_for_franchise(db_session, uuid.UUID(created["system_id"])) == [LABEL, "nsfw"]
 
 
-def test_the_franchise_label_cannot_be_removed(owner_client, db_session):
-    body = _create(owner_client)
+def test_the_franchise_label_cannot_be_removed(owner_client, db_session, franchise_for):
+    body = _create(owner_client, franchise_for, franchise_id=_labelled_franchise_id(owner_client))
     response = owner_client.put(
         f"/api/content-labels/franchise/{body['franchise_id']}", json={"label_keys": []}
     )
@@ -604,10 +645,11 @@ def test_find_all_duplicates_reports_h_comic(db_session):
     assert "h_comic" in find_all_duplicates(db_session)
 
 
-def test_plan_next_flags_read_next_and_to_reread(owner_client):
-    body = _create(owner_client)
+def test_plan_next_flags_read_next_and_to_reread(owner_client, franchise_for):
+    body = _create(owner_client, franchise_for)
     response = owner_client.put(
-        f"{ROUTE}/{body['system_id']}", json={"read_next": True, "to_reread": True}
+        f"{ROUTE}/{body['system_id']}",
+        json={"read_next": True, "to_reread": True, "franchise_id": body["franchise_id"]},
     )
     assert response.status_code == 200, response.text
     assert response.json()["read_next"] is True

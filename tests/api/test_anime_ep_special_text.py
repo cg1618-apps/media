@@ -55,9 +55,9 @@ def test_a_number_loses_its_trailing_zero_and_a_label_is_kept(value, expected):
     "sent, stored",
     [("17.5A", "17.5A"), ("17.5", "17.5"), ("17.0", "17"), (17.5, "17.5"), (0, "0"), ("", None)],
 )
-def test_a_create_stores_the_canonical_text(owner_client, sent, stored):
+def test_a_create_stores_the_canonical_text(owner_client, sent, stored, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "ep_special": sent}
+        "/api/anime/", json={"franchise_id": str(franchise_for("anime").system_id), "anime_name_cn": "動畫", "ep_special": sent}
     )
     assert created.status_code == 201, created.text
     assert created.json()["ep_special"] == stored
@@ -66,11 +66,14 @@ def test_a_create_stores_the_canonical_text(owner_client, sent, stored):
     assert fetched["ep_special"] == stored
 
 
-def test_an_update_writes_a_lettered_special(owner_client):
+def test_an_update_writes_a_lettered_special(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "ep_special": "17.5A"}
+        "/api/anime/", json={"franchise_id": str(franchise_for("anime").system_id), "anime_name_cn": "動畫", "ep_special": "17.5A"}
     ).json()
-    ok = owner_client.put(f"/api/anime/{created['system_id']}", json={"ep_special": "17.5B"})
+    ok = owner_client.put(
+        f"/api/anime/{created['system_id']}",
+        json={"ep_special": "17.5B", "franchise_id": created["franchise_id"]},
+    )
     assert ok.status_code == 200, ok.text
     assert ok.json()["ep_special"] == "17.5B"
 

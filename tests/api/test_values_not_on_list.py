@@ -31,15 +31,31 @@ def _found(body, field):
 
 
 @pytest.fixture
-def planted(owner_client, owner_user, db_session):
+def planted(owner_client, owner_user, db_session, franchise_for):
+    anime_franchise = str(franchise_for("anime").system_id)
     odd = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Odd Anime", "airing_status": "Airing"}
+        "/api/anime/",
+        json={
+            "anime_name_en": "Odd Anime",
+            "airing_status": "Airing",
+            "franchise_id": anime_franchise,
+        },
     ).json()
     fine = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Fine Anime", "airing_status": "Airing"}
+        "/api/anime/",
+        json={
+            "anime_name_en": "Fine Anime",
+            "airing_status": "Airing",
+            "franchise_id": anime_franchise,
+        },
     ).json()
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_en": "Odd H-Comic", "region": "JP"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_en": "Odd H-Comic",
+            "region": "JP",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     db_session.get(models.Anime, uuid.UUID(odd["system_id"])).airing_status = "Airng"
     db_session.get(models.HComic, uuid.UUID(h_comic["system_id"])).originality = "翻譯"

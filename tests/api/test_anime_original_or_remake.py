@@ -36,10 +36,14 @@ def test_constants_serves_it_beside_is_main(client):
 # ---------------------------------------------------------------------------
 
 
+def _body(franchise_for):
+    return {"anime_name_cn": "動畫", "franchise_id": str(franchise_for("anime").system_id)}
+
+
 @pytest.mark.parametrize("value", ["Original", "Remake"])
-def test_each_value_round_trips(owner_client, value):
+def test_each_value_round_trips(owner_client, value, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "original_or_remake": value}
+        "/api/anime/", json={**_body(franchise_for), "original_or_remake": value}
     )
     assert created.status_code == 201, created.text
     assert created.json()["original_or_remake"] == value
@@ -48,42 +52,52 @@ def test_each_value_round_trips(owner_client, value):
     assert fetched["original_or_remake"] == value
 
 
-def test_an_anime_that_says_nothing_is_the_original(owner_client):
-    created = owner_client.post("/api/anime/", json={"anime_name_cn": "動畫"})
+def test_an_anime_that_says_nothing_is_the_original(owner_client, franchise_for):
+    created = owner_client.post("/api/anime/", json=_body(franchise_for))
     assert created.status_code == 201, created.text
     assert created.json()["original_or_remake"] == "Original"
 
 
 @pytest.mark.parametrize("value", ["本傳", "Remaster", "remake", "", None])
-def test_a_value_outside_the_vocabulary_is_refused_on_create(owner_client, value):
+def test_a_value_outside_the_vocabulary_is_refused_on_create(owner_client, value, franchise_for):
     # 本傳 is is_main's vocabulary and Remaster is game's: neither belongs
     # here. None and "" are refused too - the column is never empty.
     response = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "original_or_remake": value}
+        "/api/anime/", json={**_body(franchise_for), "original_or_remake": value}
     )
     assert response.status_code == 422
 
 
 @pytest.mark.parametrize("value", ["外傳", None])
-def test_a_value_outside_the_vocabulary_is_refused_on_update(owner_client, value):
+def test_a_value_outside_the_vocabulary_is_refused_on_update(owner_client, value, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "original_or_remake": "Original"}
+        "/api/anime/", json={**_body(franchise_for), "original_or_remake": "Original"}
     )
     assert created.status_code == 201, created.text
     entry_id = created.json()["system_id"]
-    refused = owner_client.put(f"/api/anime/{entry_id}", json={"original_or_remake": value})
+    franchise_id = created.json()["franchise_id"]
+    refused = owner_client.put(
+        f"/api/anime/{entry_id}",
+        json={"original_or_remake": value, "franchise_id": franchise_id},
+    )
     assert refused.status_code == 422
     # The mirror: a value inside it is accepted on the same route.
-    ok = owner_client.put(f"/api/anime/{entry_id}", json={"original_or_remake": "Remake"})
+    ok = owner_client.put(
+        f"/api/anime/{entry_id}",
+        json={"original_or_remake": "Remake", "franchise_id": franchise_id},
+    )
     assert ok.status_code == 200, ok.text
     assert ok.json()["original_or_remake"] == "Remake"
 
 
-def test_an_update_that_omits_it_keeps_it(owner_client):
+def test_an_update_that_omits_it_keeps_it(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "original_or_remake": "Remake"}
+        "/api/anime/", json={**_body(franchise_for), "original_or_remake": "Remake"}
     ).json()
-    ok = owner_client.put(f"/api/anime/{created['system_id']}", json={"anime_name_en": "Anime"})
+    ok = owner_client.put(
+        f"/api/anime/{created['system_id']}",
+        json={"anime_name_en": "Anime", "franchise_id": created["franchise_id"]},
+    )
     assert ok.status_code == 200, ok.text
     assert ok.json()["original_or_remake"] == "Remake"
 

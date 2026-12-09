@@ -28,10 +28,11 @@ def db(db_session):
 
 
 @pytest.fixture
-def book_with_arcs(owner_client):
+def book_with_arcs(owner_client, franchise_for):
     response = owner_client.post(
         "/api/book/",
         json={
+            "franchise_id": str(franchise_for("book").system_id),
             "book_name_en": "Unit Rating Sentinel",
             "type": "網路小說",
             "units": [
@@ -103,7 +104,7 @@ def test_deleting_the_unit_removes_the_rating(db, book_with_arcs, user_client):
 
 
 @pytest.mark.parametrize("method", ["post", "put", "patch"])
-def test_a_catalogue_units_save_creates_no_rating_row(db, owner_client, method):
+def test_a_catalogue_units_save_creates_no_rating_row(db, owner_client, method, franchise_for):
     """my_rating and remark on a units item are ignored, by every write
     verb. The owner holds self.list, so it could keep a rating - and still
     gets no row through the catalogue."""
@@ -112,16 +113,21 @@ def test_a_catalogue_units_save_creates_no_rating_row(db, owner_client, method):
     if method == "post":
         r = owner_client.post(
             "/api/book/",
-            json={"book_name_en": "Admin Units", "type": "網路小說", "units": units},
+            json={"book_name_en": "Admin Units", "type": "網路小說", "units": units,
+                  "franchise_id": str(franchise_for("book").system_id)},
         )
         assert r.status_code == 201, r.text
     else:
         book = owner_client.post(
-            "/api/book/", json={"book_name_en": "Admin Units", "type": "網路小說"}
+            "/api/book/",
+            json={"book_name_en": "Admin Units", "type": "網路小說",
+                  "franchise_id": str(franchise_for("book").system_id)},
         ).json()
         body = {"units": units}
         if method == "put":
-            body.update(book_name_en="Admin Units", type="網路小說")
+            body.update(
+                book_name_en="Admin Units", type="網路小說", franchise_id=book["franchise_id"]
+            )
         r = getattr(owner_client, method)(f"/api/book/{book['system_id']}", json=body)
         assert r.status_code == 200, r.text
 
@@ -153,7 +159,11 @@ def test_a_readers_unit_rating_survives_a_catalogue_units_save(
          "position": 2, "name_en": "Arc Two", "ch_count": 12},
     ]}
     if method == "put":
-        body.update(book_name_en="Unit Rating Sentinel", type="網路小說")
+        body.update(
+            book_name_en="Unit Rating Sentinel",
+            type="網路小說",
+            franchise_id=book_with_arcs["franchise_id"],
+        )
     r = getattr(owner_client, method)(
         f"/api/book/{book_with_arcs['system_id']}", json=body
     )
@@ -193,7 +203,11 @@ def test_an_editors_own_unit_rating_survives_their_units_save(
          "name_en": "Arc One", "ch_count": 10},
     ]}
     if method == "put":
-        body.update(book_name_en="Unit Rating Sentinel", type="網路小說")
+        body.update(
+            book_name_en="Unit Rating Sentinel",
+            type="網路小說",
+            franchise_id=book_with_arcs["franchise_id"],
+        )
     r = getattr(editor, method)(f"/api/book/{book_with_arcs['system_id']}", json=body)
     assert r.status_code == 200, r.text
 

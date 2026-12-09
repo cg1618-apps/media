@@ -20,8 +20,14 @@ from app.services.rbac.permissions import PERM_MANAGE_OPTIONS
 
 
 @pytest.fixture
-def h_game_id(owner_client, db_session):
-    body = owner_client.post("/api/h-game/", json={"h_game_name_cn": "Zvornik Shared H-Game"}).json()
+def h_game_id(owner_client, db_session, franchise_for):
+    body = owner_client.post(
+        "/api/h-game/",
+        json={
+            "h_game_name_cn": "Zvornik Shared H-Game",
+            "franchise_id": str(franchise_for("h-game").system_id),
+        },
+    ).json()
     entry_id = uuid.UUID(body["system_id"])
     # The hidden set is not empty: the entry carries the label.
     assert label_keys_for_entry(db_session, entry_id) == ["h-game", "nsfw"]

@@ -124,11 +124,17 @@ def test_a_hidden_persons_photo_is_not_served(
 
 
 def test_the_rating_never_reveals_what_the_connections_hide(
-    mode_client, db_session, owner_client
+    mode_client, db_session, owner_client, franchise_for
 ):
     """A `normal` studio credited only on a hentai stays hidden from a mode
     that cannot see hentai: the rating only ever hides."""
-    body = owner_client.post("/api/hentai/", json={"hentai_name_cn": "Rated Hentai"}).json()
+    body = owner_client.post(
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Rated Hentai",
+            "franchise_id": str(franchise_for("hentai").system_id),
+        },
+    ).json()
     hentai_id = uuid.UUID(body["system_id"])
     credits_service.replace_credits(db_session, "hentai", hentai_id, "studio", ["Hentai Only"])
     studio = credits_service.find_studio(db_session, "Hentai Only")
@@ -309,15 +315,19 @@ def test_create_defaults_to_normal_and_takes_a_rating(owner_client, kind):
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
-def test_a_create_that_finds_an_existing_record_keeps_its_rating(owner_client, kind):
-    """POST is find-or-create: the quick-create a form fires for a typed name
-    always sends a rating, and must not lower the found record's."""
+def test_a_create_naming_an_existing_record_keeps_its_rating(owner_client, kind):
+    """POST refuses a name a record already holds, so a create carrying a
+    lower rating cannot lower the existing record's."""
     created = _create(owner_client, kind, f"Found {kind}", content_rating="unrestricted")
 
-    found = _create(owner_client, kind, f"Found {kind}", content_rating="normal")
+    refused = owner_client.post(
+        f"{KINDS[kind][2]}/", json={"name_en": f"Found {kind}", "content_rating": "normal"}
+    )
 
-    assert found["system_id"] == created["system_id"]
-    assert found["content_rating"] == "unrestricted"
+    assert refused.status_code == 422, refused.text
+    assert "already exists" in refused.json()["detail"]
+    stored = owner_client.get(f"{KINDS[kind][2]}/{created['system_id']}").json()
+    assert stored["content_rating"] == "unrestricted"
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))

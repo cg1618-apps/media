@@ -28,10 +28,14 @@ def studios(db_session):
 
 
 @pytest.fixture
-def hidden_studio(owner_client, db_session):
+def hidden_studio(owner_client, db_session, franchise_for):
     """A studio credited only on a hentai: hidden outside `unrestricted`."""
     body = owner_client.post(
-        "/api/hentai/", json={"hentai_name_cn": "Zvornik Aff Hentai"}
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Zvornik Aff Hentai",
+            "franchise_id": str(franchise_for("hentai").system_id),
+        },
     ).json()
     hentai_id = uuid.UUID(body["system_id"])
     assert "hentai" in label_keys_for_entry(db_session, hentai_id)

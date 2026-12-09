@@ -162,9 +162,13 @@ def test_picker_defaults_do_not_leak_into_announcements(owner_client):
 
 
 @pytest.fixture
-def hentai_label_exists(owner_client, db_session):
+def hentai_label_exists(owner_client, db_session, franchise_for):
     """An entry carrying the hentai label, so the gate has a label to hide."""
-    res = owner_client.post("/api/hentai/", json={"hentai_name_cn": "Picker Gate"})
+    res = owner_client.post(
+        "/api/hentai/",
+        json={"hentai_name_cn": "Picker Gate",
+              "franchise_id": str(franchise_for("hentai").system_id)},
+    )
     assert res.status_code == 201, res.text
     assert label_keys_for_entry(db_session, uuid.UUID(res.json()["system_id"])) == ["hentai", "nsfw"]
 

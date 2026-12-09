@@ -41,7 +41,12 @@ from app.models import (
     TVShows,
 )
 from app.services.domain.checking import find_duplicate_entities
-from app.services.rbac.enforcement import apply_entry_visibility
+from app.services.rbac.enforcement import (
+    apply_collection_visibility,
+    apply_entry_visibility,
+    apply_franchise_visibility,
+    apply_series_visibility,
+)
 from app.services.rbac.gated_types import hidden_franchise_types, unseeable_gated_types
 from app.utils.clustering import cluster
 from app.utils.name_normalize import loose_name_key, names_of
@@ -444,6 +449,65 @@ def find_name_matches(
             "name": row.display_name,
             "franchise": franchises.get(row.franchise_id),
             "season": getattr(row, "season_part", None),
+        }
+        for row in sorted(matches, key=lambda r: r.display_name.casefold())
+    ]
+
+
+# A collection's, franchise's or series' model and the query filter that
+# keeps only what the viewer may see, for the group duplicate warning.
+_GROUP_TIERS = {
+    "collection": (Collection, apply_collection_visibility),
+    "franchise": (Franchise, apply_franchise_visibility),
+    "series": (Series, apply_series_visibility),
+}
+
+
+def find_group_name_matches(
+    db: Session,
+    tier: str,
+    names: dict,
+    viewer,
+    exclude_id: Optional[str] = None,
+) -> list[dict]:
+    """
+    The collection, franchise or series duplicate warning (P1): the groups of
+    `tier` sharing a name with `names`, as find_name_matches answers for a
+    media entry - every name column, each Alt piece on its own, ignoring
+    case, width, spaces and punctuation; nothing else compared; `exclude_id`
+    (the group being modified) left out; only the groups `viewer` may see.
+    A series names its franchise.
+    """
+    model, apply_visibility = _GROUP_TIERS[tier]
+    wanted = {loose_name_key(name) for name in names_of(names, model._name_fields)}
+    wanted.discard("")
+    if not wanted:
+        return []
+    excluded = str(exclude_id or "")
+    matches = [
+        row
+        for row in apply_visibility(db.query(model), db, viewer).all()
+        if str(row.system_id) != excluded
+        and wanted & {loose_name_key(n) for n in names_of(row, model._name_fields)}
+    ]
+    franchise_ids = {getattr(row, "franchise_id", None) for row in matches} - {None}
+    franchises = (
+        {
+            f.system_id: f.display_name
+            for f in db.query(Franchise).filter(Franchise.system_id.in_(franchise_ids))
+        }
+        if franchise_ids
+        else {}
+    )
+    return [
+        {
+            "system_id": str(row.system_id),
+            "public_id": row.public_id,
+            "name": row.display_name,
+            "franchise": franchises.get(getattr(row, "franchise_id", None)),
+            "season": None,
+            "franchise_id": getattr(row, "franchise_id", None),
+            "franchise_type": getattr(row, "franchise_type", None),
         }
         for row in sorted(matches, key=lambda r: r.display_name.casefold())
     ]

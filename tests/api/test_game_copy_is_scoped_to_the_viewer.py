@@ -32,8 +32,14 @@ def db(db_session):
 
 
 @pytest.fixture
-def a_game(db, owner_client):
-    response = owner_client.post("/api/game/", json={"game_name_en": "Scope Sentinel"})
+def a_game(db, owner_client, franchise_for):
+    response = owner_client.post(
+        "/api/game/",
+        json={
+            "game_name_en": "Scope Sentinel",
+            "franchise_id": str(franchise_for("game").system_id),
+        },
+    )
     assert response.status_code == 201, response.text
     return uuid.UUID(response.json()["system_id"])
 

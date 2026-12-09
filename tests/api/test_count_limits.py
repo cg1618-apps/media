@@ -175,10 +175,11 @@ def test_a_patch_refuses_a_negative_total(owner_client, db_session, sample_franc
         ({"unit_kind": "arc", "position": 1, "ch_count": -5}, "Chapter count cannot be below 0."),
     ],
 )
-def test_a_patch_refuses_a_negative_unit(owner_client, db_session, unit, message):
+def test_a_patch_refuses_a_negative_unit(owner_client, db_session, franchise_for, unit, message):
+    franchise_id = str(franchise_for("book").system_id)
     db_session.commit()
     created = owner_client.post(
-        "/api/book/", json={"book_name_cn": "負數", "type": "網路小說"}
+        "/api/book/", json={"book_name_cn": "負數", "type": "網路小說", "franchise_id": franchise_id}
     ).json()
     refused = owner_client.patch(f"/api/book/{created['system_id']}", json={"units": [unit]})
     assert refused.status_code == 422
@@ -223,16 +224,19 @@ def test_a_row_already_above_takes_a_status_change(client, member, db_session, s
     assert _put(client, entry, ep_fin=15).status_code == 422
 
 
-def test_create_refuses_progress_above_the_total(owner_client, db_session):
+def test_create_refuses_progress_above_the_total(owner_client, db_session, sample_franchise):
+    franchise_id = str(sample_franchise.system_id)
     db_session.commit()
     refused = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "超過", "ep_total": 12, "ep_fin": 13}
+        "/api/anime/",
+        json={"anime_name_cn": "超過", "ep_total": 12, "ep_fin": 13, "franchise_id": franchise_id},
     )
     assert refused.status_code == 422
     assert refused.json()["detail"] == "Episodes watched (13) is above the episode total (12)."
     assert db_session.query(models.Anime).filter_by(anime_name_cn="超過").count() == 0
     accepted = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "超過", "ep_total": 12, "ep_fin": 12}
+        "/api/anime/",
+        json={"anime_name_cn": "超過", "ep_total": 12, "ep_fin": 12, "franchise_id": franchise_id},
     )
     assert accepted.status_code == 201, accepted.text
 

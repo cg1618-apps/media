@@ -88,8 +88,8 @@ def _path(key: str) -> str:
 
 
 @pytest.mark.parametrize("key", TYPES)
-def test_create_and_update_fetch_nothing(owner_client, fetched, key):
-    payload = TYPES[key]
+def test_create_and_update_fetch_nothing(owner_client, fetched, franchise_for, key):
+    payload = {**TYPES[key], "franchise_id": str(franchise_for(key).system_id)}
     created = owner_client.post(f"{_path(key)}/", json=payload)
     assert created.status_code == 201, created.text
     system_id = created.json()["system_id"]
@@ -104,10 +104,11 @@ def test_create_and_update_fetch_nothing(owner_client, fetched, key):
 
 
 @pytest.mark.parametrize("key", TYPES)
-def test_the_autofill_route_does_fetch_the_same_entry(owner_client, fetched, key):
+def test_the_autofill_route_does_fetch_the_same_entry(owner_client, fetched, franchise_for, key):
     """The mirror: the recorder sees a fetch when there is one, so the empty
     record above is the save's doing."""
-    created = owner_client.post(f"{_path(key)}/", json=TYPES[key])
+    payload = {**TYPES[key], "franchise_id": str(franchise_for(key).system_id)}
+    created = owner_client.post(f"{_path(key)}/", json=payload)
     assert created.status_code == 201, created.text
     system_id = created.json()["system_id"]
 

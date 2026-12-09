@@ -25,8 +25,11 @@ def franchise_url(sample_franchise):
 
 
 @pytest.fixture
-def movie_url(owner_client):
-    response = owner_client.post("/api/movies/", json={"movie_name_en": "Heat"})
+def movie_url(owner_client, franchise_for):
+    response = owner_client.post(
+        "/api/movies/",
+        json={"movie_name_en": "Heat", "franchise_id": str(franchise_for("movie").system_id)},
+    )
     assert response.status_code == 201, response.text
     return f"/api/movies/{response.json()['system_id']}"
 

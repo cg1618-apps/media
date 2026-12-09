@@ -14,11 +14,16 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.database import get_taipei_now
 from app.dependencies import get_db
+from app.routers._group_save import group_save_body, write_group_extras
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import GroupNameMatch, NameMatchRequest
+from app.schemas.record_save import GroupSaveExtras, take_extras
 from app.services.domain.built_in_orders import sync_built_in_orders
 from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
+from app.services.domain.duplicates import find_group_name_matches
 from app.services.domain.group_counts import attach_entry_counts
 from app.services.domain.hierarchy import SERIES_ALL_NAME_FIELDS, series_name_clash
 from app.services.domain.peer_relation import SERIES_RELATIONS
@@ -210,25 +215,54 @@ def _check_series_write(db: Session, data: dict, stored=None) -> None:
         raise HTTPException(status_code=422, detail=clash)
 
 
+SeriesSave = group_save_body(schemas.SeriesCreate)
+SeriesUpdateSave = group_save_body(schemas.SeriesUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[GroupNameMatch],
+    summary="Series Sharing a Name",
+)
+def series_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add and Modify pages' duplicate warning: read-only, refuses
+    nothing, compares names alone (duplicates.find_group_name_matches)."""
+    return find_group_name_matches(
+        db, "series", payload.names, admin, exclude_id=payload.exclude_id
+    )
+
+
 @router.post(
     "/", response_model=schemas.SeriesResponse, status_code=201, summary="Create Series"
 )
 def create_series(
-    series_in: schemas.SeriesCreate,
+    series_in: SeriesSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Creates a new Series under the franchise it names (required)."""
-    payload = series_in.model_dump()
+    """
+    Add: the series under the franchise it names (required), the editor's
+    rating and expectation, its 待補充 mark and its content labels (last),
+    in one request and one commit (D5).
+    """
+    payload, extras = take_extras(series_in, GroupSaveExtras)
     _check_series_write(db, payload)
-    new_series = models.Series(**payload)
+    now = get_taipei_now()
+    new_series = models.Series(**payload, created_at=now, updated_at=now)
     new_series.system_id = uuid.uuid4()
 
     db.add(new_series)
+    db.flush()
+    write_group_extras(db, viewer, "series", new_series, extras)
     db.commit()
     db.refresh(new_series)
 
+    attach_group_content_labels(db, "series", new_series)
     attach_ratings(db, "series", new_series, viewer.user_id)
 
     return new_series
@@ -253,25 +287,31 @@ def _rebuild_built_ins(db: Session, series, franchise_before) -> None:
 )
 def update_series(
     system_id: str,
-    series_in: schemas.SeriesUpdate,
+    series_in: SeriesUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Fully updates a Series' metadata; it must keep a franchise."""
+    """
+    Modify's Save: the whole series - it must keep a franchise - the
+    editor's rating and expectation and its content labels (last), in one
+    request and one commit (D5), its last-modified time stamped.
+    """
     db_series = (
         db.query(models.Series).filter(models.Series.system_id == system_id).first()
     )
     if not db_series or not series_visible(db, viewer, db_series.system_id):
         raise HTTPException(status_code=404, detail="Series not found.")
 
-    update_data = series_in.model_dump(exclude_unset=True)
+    update_data, extras = take_extras(series_in, GroupSaveExtras, exclude_unset=True)
     _check_series_write(db, update_data, db_series)
     franchise_before = db_series.franchise_id
     for key, value in update_data.items():
         setattr(db_series, key, value)
 
+    db_series.updated_at = get_taipei_now()
     _rebuild_built_ins(db, db_series, franchise_before)
+    write_group_extras(db, viewer, "series", db_series, extras)
     db.commit()
     db.refresh(db_series)
 
@@ -303,6 +343,7 @@ def patch_series(
     franchise_before = db_series.franchise_id
     apply_column_patch(db_series, payload)
 
+    db_series.updated_at = get_taipei_now()
     _rebuild_built_ins(db, db_series, franchise_before)
     db.commit()
     db.refresh(db_series)

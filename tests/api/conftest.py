@@ -996,6 +996,40 @@ def sample_franchise(db_session):
 
 
 @pytest.fixture
+def franchise_for(db_session):
+    """
+    `franchise_for(media_type)` - a franchise of that media type's own
+    franchise type, made once per test and type. Every media entry's Add
+    and Modify names its franchise (R1), and a franchise named by id must be
+    of the media entry's family, so an H-Comic cannot borrow the anime
+    sample_franchise. A gated type's franchise carries that type's label.
+    """
+    from app.services.domain.gated_labels import ensure_franchise_labels
+    from app.services.domain.hierarchy import FRANCHISE_TYPE_FOR
+
+    made = {}
+
+    def _make(media_type: str):
+        key = media_type.replace("_", "-")
+        if key not in made:
+            franchise = models.Franchise(
+                system_id=uuid.uuid4(),
+                franchise_type=FRANCHISE_TYPE_FOR[key],
+                franchise_name_en=f"{key} franchise",
+            )
+            db_session.add(franchise)
+            db_session.flush()
+            # A gated type's franchise carries its label, as one made
+            # through POST /api/franchise/ does.
+            ensure_franchise_labels(db_session, franchise)
+            db_session.flush()
+            made[key] = franchise
+        return made[key]
+
+    return _make
+
+
+@pytest.fixture
 def sample_series(db_session, sample_franchise):
     s = models.Series(
         system_id=uuid.uuid4(),

@@ -32,10 +32,16 @@ def seeded_movie(db_session):
 
 
 @pytest.fixture
-def seeded_h_game(super_client):
+def seeded_h_game(super_client, franchise_for):
     # Through the API, so the gated type's content label is stamped as it is
     # on every real h-game; super_client sits in a mode that sees the type.
-    res = super_client.post("/api/h-game/", json={"h_game_name_cn": "Test H-Game"})
+    res = super_client.post(
+        "/api/h-game/",
+        json={
+            "h_game_name_cn": "Test H-Game",
+            "franchise_id": str(franchise_for("h-game").system_id),
+        },
+    )
     assert res.status_code == 201, res.text
     return res.json()["system_id"]
 

@@ -15,10 +15,14 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
+from app.routers._group_save import group_save_body, write_group_extras
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import GroupNameMatch, NameMatchRequest
+from app.schemas.record_save import GroupSaveExtras, take_extras
 from app.services.domain.built_in_orders import sync_built_in_orders_under
 from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
+from app.services.domain.duplicates import find_group_name_matches
 from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import (
@@ -118,42 +122,57 @@ def _check_names(data: dict, stored=None) -> None:
         raise HTTPException(status_code=422, detail=group_nameless_message("collection"))
 
 
+CollectionSave = group_save_body(schemas.CollectionCreate)
+CollectionUpdateSave = group_save_body(schemas.CollectionUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[GroupNameMatch],
+    summary="Collections Sharing a Name",
+)
+def collection_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add and Modify pages' duplicate warning: read-only, refuses
+    nothing, compares names alone (duplicates.find_group_name_matches)."""
+    return find_group_name_matches(
+        db, "collection", payload.names, admin, exclude_id=payload.exclude_id
+    )
+
+
 @router.post(
     "/", response_model=schemas.CollectionResponse, summary="Create Collection"
 )
 def create_collection(
-    payload: schemas.CollectionCreate,
+    payload: CollectionSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Creates a new Collection."""
-    # Build from the validated payload rather than field-by-field, so newly
-    # added schema fields persist automatically instead of being dropped.
-    data = payload.model_dump(exclude_unset=True)
-    # Outside the try: its blanket except turns everything into a 500.
+    """
+    Add: the collection, the editor's rating, its 待補充 mark and its
+    content labels (last), in one request and one commit (D5). A refusal is
+    a 422 with a plain message and saves nothing; any other failure is the
+    plain 500 every route answers, its detail in the log only.
+    """
+    data, extras = take_extras(payload, GroupSaveExtras, exclude_unset=True)
     _check_names(data)
-    try:
-        new_collection = models.Collection(
-            **data,
-            system_id=uuid.uuid4(),
-            created_at=get_taipei_now(),
-            updated_at=get_taipei_now(),
-        )
+    now = get_taipei_now()
+    new_collection = models.Collection(
+        **data, system_id=uuid.uuid4(), created_at=now, updated_at=now
+    )
+    db.add(new_collection)
+    db.flush()
+    write_group_extras(db, viewer, "collection", new_collection, extras)
+    db.commit()
+    db.refresh(new_collection)
 
-        db.add(new_collection)
-        db.commit()
-        db.refresh(new_collection)
-
-        attach_ratings(db, "collection", new_collection, viewer.user_id)
-
-        return new_collection
-    except Exception as e:
-        logger.error("CRITICAL ERROR creating collection: %s", str(e), exc_info=True)
-        db.rollback()
-        raise HTTPException(
-            status_code=500, detail=f"Database Insertion Error: {str(e)}"
-        )
+    attach_group_content_labels(db, "collection", new_collection)
+    attach_ratings(db, "collection", new_collection, viewer.user_id)
+    return new_collection
 
 
 def _rebuild_built_ins(db: Session, collection, opted_out_before) -> None:
@@ -171,12 +190,16 @@ def _rebuild_built_ins(db: Session, collection, opted_out_before) -> None:
 )
 def update_collection(
     system_id: str,
-    payload: schemas.CollectionUpdate,
+    payload: CollectionUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Fully updates a Collection's metadata."""
+    """
+    Modify's Save: the whole collection, the editor's rating and its content
+    labels (last), in one request and one commit (D5). A changed "no
+    built-in orders" rebuilds the built-in orders under it in the same save.
+    """
     db_collection = (
         db.query(models.Collection)
         .filter(models.Collection.system_id == system_id)
@@ -189,7 +212,7 @@ def update_collection(
     ):
         raise HTTPException(status_code=404, detail="Collection not found.")
 
-    update_data = payload.model_dump(exclude_unset=True)
+    update_data, extras = take_extras(payload, GroupSaveExtras, exclude_unset=True)
     _check_names(update_data, db_collection)
     opted_out_before = db_collection.no_built_in_orders
     for key, value in update_data.items():
@@ -197,6 +220,7 @@ def update_collection(
 
     db_collection.updated_at = get_taipei_now()
     _rebuild_built_ins(db, db_collection, opted_out_before)
+    write_group_extras(db, viewer, "collection", db_collection, extras)
     db.commit()
     db.refresh(db_collection)
 

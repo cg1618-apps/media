@@ -53,7 +53,7 @@ def test_a_role_the_media_type_does_not_have_is_rejected(owner_client, db_sessio
         f"/api/credits/anime/{a.system_id}",
         json={"credits": {"author": ["X"]}, "tags": {}},
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_an_unknown_media_type_is_rejected(client):
@@ -81,7 +81,7 @@ def test_exclusive_source_rejects_a_second_value(owner_client, sample_anime):
         f"/api/credits/anime/{sample_anime.system_id}",
         json={"tags": {"exclusive_source": ["Netflix", "Crunchyroll"]}},
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_anime_payload_carries_linkable_studio_refs(
@@ -151,7 +151,7 @@ def test_genre_main_is_still_refused_on_a_game(owner_client, db_session):
     refused = owner_client.put(
         f"/api/credits/game/{g.system_id}", json={"tags": {"genre_main": ["奇幻"]}}
     )
-    assert refused.status_code == 400
+    assert refused.status_code == 422
 
     accepted = owner_client.put(
         f"/api/credits/game/{g.system_id}", json={"tags": {"label": ["神作"]}}
@@ -168,7 +168,7 @@ def test_genre_main_is_still_refused_on_a_game(owner_client, db_session):
     ],
 )
 def test_every_type_with_a_studio_role_carries_linkable_studio_refs(
-    owner_client, db_session, media_type, route, name_field
+    owner_client, db_session, franchise_for, media_type, route, name_field
 ):
     """A game's developer links to its studio page the way its 發行商 links
     to the publisher's: studio_refs is offered to every type whose roles
@@ -176,7 +176,10 @@ def test_every_type_with_a_studio_role_carries_linkable_studio_refs(
     and is credited, so an empty list means the refs were never built."""
     db_session.add(models.Studio(name_en="Zvornik Dev Studio"))
     db_session.commit()
-    body = owner_client.post(f"/api/{route}/", json={name_field: "Zvornik Developer Entry"})
+    body = owner_client.post(f"/api/{route}/", json={
+        name_field: "Zvornik Developer Entry",
+        "franchise_id": str(franchise_for(media_type).system_id),
+    })
     assert body.status_code in (200, 201), body.text
     entry_id = body.json()["system_id"]
     r = owner_client.put(
@@ -308,15 +311,17 @@ def test_an_ambiguous_company_name_is_refused_naming_the_clash(
         ),
     ],
 )
-def test_a_quick_create_naming_several_records_is_refused(
+def test_an_add_naming_several_records_is_refused(
     owner_client, db_session, route, body, twins
 ):
-    """The forms' quick-create (ensureSourceValues) on an ambiguous name: a
-    422 naming the clash rather than a server error."""
+    """A studio, publisher or person Add whose name two records already
+    hold: a 422 naming both, rather than a server error."""
     db_session.add_all(twins())
     db_session.commit()
 
     r = owner_client.post(route, json=body)
 
     assert r.status_code == 422, r.text
-    assert '"Zvornik Twin" matches 2' in r.json()["detail"]
+    detail = r.json()["detail"]
+    assert '"Zvornik Twin" already exists' in detail
+    assert detail.count("(#") == 2

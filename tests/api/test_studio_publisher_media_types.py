@@ -24,18 +24,27 @@ from app import models
 from app.services.domain.content_labels import label_keys_for_entry
 
 
-def _hentai(owner_client, db_session):
+def _hentai(owner_client, db_session, franchise_for):
     body = owner_client.post(
-        "/api/hentai/", json={"hentai_name_cn": "Zvornik Company Hentai"}
+        "/api/hentai/",
+        json={
+            "hentai_name_cn": "Zvornik Company Hentai",
+            "franchise_id": str(franchise_for("hentai").system_id),
+        },
     ).json()
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["hentai", "nsfw"]
     return entry_id
 
 
-def _h_comic(owner_client, db_session):
+def _h_comic(owner_client, db_session, franchise_for):
     body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik Company H-Comic", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik Company H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["h-comic", "nsfw"]
@@ -52,24 +61,24 @@ def _credit(db_session, kind, company, media_id):
 
 
 @pytest.fixture
-def credited_studio(db_session, owner_client, anime):
+def credited_studio(db_session, owner_client, anime, franchise_for):
     """Credited on a visible anime and on a gated hentai."""
     studio = models.Studio(system_id=uuid.uuid4(), name_en="Zvornik Studio")
     db_session.add(studio)
     db_session.flush()
     _credit(db_session, "studio", studio, anime.system_id)
-    _credit(db_session, "studio", studio, _hentai(owner_client, db_session))
+    _credit(db_session, "studio", studio, _hentai(owner_client, db_session, franchise_for))
     return studio
 
 
 @pytest.fixture
-def credited_publisher(db_session, owner_client, manga_entry):
+def credited_publisher(db_session, owner_client, manga_entry, franchise_for):
     """Credited on a visible manga and on a gated h-comic."""
     publisher = models.Publisher(system_id=uuid.uuid4(), name_en="Zvornik Publisher")
     db_session.add(publisher)
     db_session.flush()
     _credit(db_session, "publisher", publisher, manga_entry.system_id)
-    _credit(db_session, "publisher", publisher, _h_comic(owner_client, db_session))
+    _credit(db_session, "publisher", publisher, _h_comic(owner_client, db_session, franchise_for))
     return publisher
 
 
