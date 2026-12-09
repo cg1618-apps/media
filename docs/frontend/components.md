@@ -6,8 +6,9 @@ Last verified: 2026-12-09
 assembled from: how data is fetched and cached, how auth and theme reach
 components, the colour tokens that make light and dark mode work, the config
 tables, the shared components by folder, the `lib/` utilities, and a checklist
-for adding a media type. Page-by-page behaviour is in [pages.md](pages.md) and
-[admin-pages.md](admin-pages.md).
+for adding a media type. Page-by-page construction is in [pages.md](pages.md)
+and [admin-pages.md](admin-pages.md); what each screen does is in
+[../business-logic/](../business-logic/README.md).
 
 ## Directory layout
 
@@ -653,8 +654,10 @@ columns.
   draw from the Serialization Platform vocabulary, so a platform normally has
   one) or a row of its own; an entry may name several — one
   component composing from both the `media_source` table and the surviving
-  columns/tag fields, per the guiding rule in
-  [business-rules.md](../business-rules.md#18-media-sources-appservicesdomainsourcespy-apputilscredit_rolespy).
+  columns/tag fields. The split follows one rule (`app/services/domain/sources.py`):
+  a link the system acts on (`mal_link`, `imdb_link`, `comicvine_link`,
+  `openlibrary_link`) is a column, and a link that is only ever displayed is a
+  `media_source` row ([../data-model.md](../data-model.md#media_source)).
   An `available === false` row still renders (muted, no link) — that state
   means "known not to be there", not "hide this row".
   Each row leads with its site's icon, looked up by exact name in
@@ -1499,7 +1502,7 @@ server puts through the same rule anyway.
 | `characterForm.js` | A character's two tag lists between the API and the form: `CHARACTER_TAG_FIELDS` (`appearance` → `Character Appearance`, `trait` → `Character Trait`), `characterTagsToForm(character)` (each array comma-joined for `MultiSelect`) and `characterTagsPayload(form)` (each string split into trimmed, non-empty values, `[]` when empty — the server replaces a list wholesale). Shared by the Add page's `POST` and the character Modify tab's load and `PUT`. Also the three firsts a character and an identity both carry: `CHARACTER_FIRST_FIELDS` (`first_mention`, `first_appearance`, `first_encounter`, each with its label and hint), `CHARACTER_FIRST_PLACEHOLDER` (`第1卷 第13章, 1-13, S1 ep 8`), `firstsToForm(record)` (`""` when unset), `firstsPayload(form)` (trimmed, a blank one as `null`) and `firstsRows(record)` (the detail pages' `InfoCard` rows, only the firsts that are set). |
 | `genreLabelFields.js` | The Genre Main, Genre Sub and Label fields of the eight types that share them (`GENRE_LABEL_TYPES`: anime, anime-movie, movie, tv-show, cartoon, manga, book, comic): `GENRE_LABEL_FIELDS` (form key, option category, label, placeholder), and `genreLabelSource(mediaType, category)` (the option descriptor, always scoped to the type). `fieldMeta.js` builds the three field entries per type from the same list, except anime's, which it keeps as its own entries |
 | `hentaiForm.js` | `HENTAI_SOURCES`: the option sources of the hentai form - the studio (no scope of its own: it is counted and scoped under the form's type), the director and the author (each with its role and the `hentai` scope) and h-comic's three H genre vocabularies asked for under the `hentai` scope. `fieldMeta.js` reads it too, so the defaults page suggests from the lists the form does |
-| `progressStep.js` | The one rule every progress stepper follows ([business-rules.md](../business-rules.md#progress-numbers-are-floats)). `stepUp(value, total)` is `floor(value) + 1`, stopped at the total and never past it, a fractional one included; `stepDown(value)` is `ceil(value) - 1`, stopped at 0; a value within `STEP_TOLERANCE` (`1e-9`) of an integer counts as that integer. `stepBy(value, steps)` is the unclamped multi-step form `arcStep` and `wholeArcStep` carry with, over `nextIntegerAbove` / `nextIntegerBelow`. `parseProgressTotal` reads a total (`null`, blank, `"?"` and unparseable are no total), `formatProgress` shows a progress number - whole values without `.0`, a sum's float noise rounded away - and `FLOAT_PROGRESS_FIELDS` names the counters whose Add-tab inputs take `step="any"`. |
+| `progressStep.js` | The one rule every progress stepper follows ([R7](../business-logic/R07-counts-and-totals.md#fractional-counts)). `stepUp(value, total)` is `floor(value) + 1`, stopped at the total and never past it, a fractional one included; `stepDown(value)` is `ceil(value) - 1`, stopped at 0; a value within `STEP_TOLERANCE` (`1e-9`) of an integer counts as that integer. `stepBy(value, steps)` is the unclamped multi-step form `arcStep` and `wholeArcStep` carry with, over `nextIntegerAbove` / `nextIntegerBelow`. `parseProgressTotal` reads a total (`null`, blank, `"?"` and unparseable are no total), `formatProgress` shows a progress number - whole values without `.0`, a sum's float noise rounded away - and `FLOAT_PROGRESS_FIELDS` names the counters whose Add-tab inputs take `step="any"`. |
 | `bookUnits.js` | `BOOK_UNIT_KINDS_BY_TYPE` (hand-mirrored from `app/utils/constants.py`, pinned by `config/bookUnitKinds.test.js`), `kindsForType`, `unitDisplayKey`, `arcStep` (frontend mirror of `normalize_arc_progress`), `arcProgressView` / `arcCursorFromView` (the arc being read as screens show it, and a typed arc and chapter back to the stored cursor), `arcCursorForChapters` (a typed chapter total folded into the arcs) |
 
 ## In-page table of contents
@@ -1636,6 +1639,8 @@ Every detail page is addressed `/<type>/<public_id>/<slug>` - `/anime/47/cowboy-
   leaves the page in one press.
 
 ## Gated media types
+
+Behaviour: [access](../business-logic/access.md#content-labels-and-gated-types-who-sees-what), [R9](../business-logic/R09-labels-and-gated-types.md).
 
 A **gated type** is a media type whose every entry carries a required content
 label - today `h-comic`, `h-game` and `hentai`

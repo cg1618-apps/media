@@ -10,7 +10,9 @@ an admin. Read it when a page misbehaves ("where does the dashboard get its
 schedule from?"), when you add a page (copy a neighbour's pattern), or when you
 change an endpoint (grep the query keys below). Admin routes live in
 [admin-pages.md](admin-pages.md); shared components, hooks and theming in
-[components.md](components.md).
+[components.md](components.md). What each screen shows and does, and who
+sees it, is in [../business-logic/](../business-logic/README.md) (P4 and
+`access.md`); this page is how it is built.
 
 ## Route map
 
@@ -87,6 +89,8 @@ in → `/`, signed out → `/login`.
 
 ## The guest scope
 
+Behaviour: [access](../business-logic/access.md#who-sees-what-per-record-type).
+
 A guest — a logged-out visitor, or any account on the `guest` role — browses
 the media and the groups and nothing else: the dashboard's Announcements and
 Broadcast schedule, the `/library/:type` lists, `/library/collection`,
@@ -143,6 +147,8 @@ overwrites the bundled `config/fieldOptions.js` arrays in place so every
 `<select>` in the Add/Modify tabs switches from the fallback to API values.
 
 ## The navigation model
+
+Behaviour: [access](../business-logic/access.md#what-the-browser-is-told-and-which-pages-each-role-sees).
 
 Both the desktop tab strip and the mobile drawer render from one data file,
 `frontend/src/config/navigation.js` (`NAV_SECTIONS`). Nothing in it knows
@@ -354,6 +360,8 @@ cannot paint stale data.
 ## Pages
 
 ### Index (dashboard) — `/`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees), [P4](../business-logic/P4-reading-pages.md#dashboard-type-filter-view-progress-stepper).
 
 File `pages/public/Index.jsx`.
 
@@ -579,6 +587,8 @@ the TW volume total (12).", "Issues read cannot be below 0."
 
 ### Search — `/search`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#search-page-what-it-finds-in-what-order).
+
 File `pages/public/Search.jsx`. Reads `?q`, `?scope` (default `all`) and
 `?tab`.
 `useApiQuery(["api","search"], "/api/search/", { params: { q, scope, characters: true }, enabled: hasQuery })`
@@ -653,6 +663,8 @@ from `MediaCard` itself.
 
 ### The library toolbar — every library
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#library-pages-search-sort-filters).
+
 Every library draws the same toolbar row, `components/layout/LibraryToolbar.jsx`:
 the twelve media libraries (through `LibraryLayout`), the three group
 libraries and the four entity libraries. Left to right:
@@ -683,6 +695,8 @@ starts it in its own natural direction again. Nothing about it is persisted,
 any more than the sort is.
 
 ### Library — `/library/:type`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#library-pages-search-sort-filters), [P4](../business-logic/P4-reading-pages.md#library-pages-status-button-and-plan-flag-column).
 
 Files `pages/library/Library.jsx`, `pages/library/configs/index.js` +
 `configs/{anime,animeMovie,movie,tvShow,cartoon,manga,book,comic,game,hComic,hGame,hentai}.jsx`,
@@ -913,6 +927,8 @@ toggles.
 
 ### CollectionLibrary — `/library/collection`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
+
 File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`,
 once `/api/auth/me` has answered: `/api/collection/`, `/api/franchise/` and
 the entry list of every type the viewer may see (`visibleEntrySources` in
@@ -936,6 +952,8 @@ tone on a Highest expectation and the neutral ink tone on any other
 shows an expectation.
 
 ### FranchiseLibrary — `/library/franchise`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
 
 File `pages/library/FranchiseLibrary.jsx`. Raw `fetch` of `/api/franchise/`,
 `/api/collection/` and **every** entry list the session may see, each
@@ -982,6 +1000,8 @@ rather than widening the page. Clicking a row navigates to the franchise.
 
 ### SeriesLibrary — `/library/series`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
+
 File `pages/library/SeriesLibrary.jsx`, laid out as `FranchiseLibrary` is, one
 tier down. Raw `fetch` of `/api/series/`, `/api/franchise/` (for the parent's
 name) and every entry list a series can hold that the session may see, each
@@ -1008,6 +1028,8 @@ are), Entries, Expectation (`lg`), My; Expectation and My carry `personal:
 true`. Clicking a row navigates to the series.
 
 ### StudioLibrary — `/library/studio`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/StudioLibrary.jsx`. A studio is a public **entity**, not a
 media type, so this sits outside `LIBRARY_CONFIGS` as its own component,
@@ -1086,6 +1108,8 @@ the display name and the credit count, and links to `/studio/:system_id`.
 
 ### PublisherLibrary — `/library/publisher`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
+
 File `pages/library/PublisherLibrary.jsx`. Same shape and the same reasoning as
 `StudioLibrary`: a publisher is a public **entity**, not a media type, so it
 sits outside `LIBRARY_CONFIGS` with its route declared before `/library/:type`.
@@ -1129,6 +1153,8 @@ shows the logo — `display_logo_file`, as on `StudioCard` — with the `my_rati
 the display name and the credit count, and links to `/publisher/:system_id`.
 
 ### PersonLibrary — `/library/person`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/PersonLibrary.jsx`. Same shape and the same reasoning as
 `StudioLibrary` — a person is a public **entity**, not a media type, so it sits
@@ -1182,6 +1208,8 @@ default, under No entries: `person_role` exists precisely so a seiyuu can
 show up before their first casting, and hiding them here would defeat that.
 
 ### CharacterLibrary — `/library/character`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/CharacterLibrary.jsx`. Same shape as `PersonLibrary` and
 `StudioLibrary` — a character is a public **entity**, not a media type, so it
@@ -1240,6 +1268,8 @@ when unrated), the display name and casting count, and links to
 `/character/:system_id`.
 
 ### Entity detail pages: what the five share
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#character-person-studio-publisher-pages).
 
 The person, character, identity, publisher and studio pages are hand-built
 beside the media detail pages, and share these parts:
@@ -1557,6 +1587,8 @@ permissions hide every one of this studio's credits sees.
 
 ### Hubs — `/franchise/:id`, `/series/:id`, `/collection/:id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#franchise-series-and-collection-pages).
+
 Files `pages/detail/FranchisePage.jsx`, `SeriesPage.jsx`, `CollectionPage.jsx`
 (thin wrappers `Franchise.jsx`, `Series.jsx`, `Collection.jsx`). Chrome comes
 from `components/hub/` (`HubShell`, `Crumbs` — whose `action` slot holds the
@@ -1664,6 +1696,8 @@ to the placeholder in silence.
 
 ### Detail pages — `/{type}/:system_id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#media-entry-page).
+
 Files `pages/detail/Anime.jsx`, `AnimeMovie.jsx`, `Movie.jsx`, `TV.jsx`,
 `Cartoon.jsx`, `Manga.jsx`, `Book.jsx`, `Comic.jsx`, `Game.jsx`, `HComic.jsx`,
 `HGame.jsx`, `Hentai.jsx`.
@@ -1739,35 +1773,14 @@ Top to bottom:
    The page passes `canTrack={ownData}`; without `self.list` the step moves
    no status and the dialog does not ask for My watch day:
 
-   | Type | Shown when | Label → writes |
-   | --- | --- | --- |
-   | Anime, TV Show, Cartoon, Hentai | `airing_status` is `Not Yet Aired` | **Mark airing** → `Airing` |
-   | | `airing_status` is `Airing` | **Mark finished airing** → `Finished Airing` |
-   | Movie, Anime Movie | `release_status` is `Not Released` | **Mark released** → `release_status` `Released` |
-   | An Anime or Cartoon whose `airing_type` is `Movie` | `airing_status` is `Not Yet Aired` | **Mark released** → `Finished Airing` |
-   | Manga, Book | `serialization_status` is `未出` | **Mark serializing** → `連載中` |
-   | Manga, Comic, H-Comic, Book | `serialization_status` is `連載中` (on Manga and Book also `連載中 (不穩定)` / `連載中 (有生之年)`) | **Mark finished serializing** → `完結` |
-   | Game, H-Game | `release_status` is `Unreleased` or `Early Access` | **Mark released** → `Released` |
-
-   An empty status, `Canceled`/`Cancelled`, `停更`, `腰斬` and a game's
-   `Ongoing` show no button: none of them has a next step. Manga, Comic and
-   H-Comic have no not-yet-released value, so they only ever show the
-   finishing step. The **release** step (not the finishing one) first opens
-   `ReleaseDetailsModal` for whichever details the entry is still missing:
-   every release-date column the type has (`releaseDate.js`
-   `RELEASE_PRIORITY`), plus on a non-movie Anime `broadcast_day`,
-   `broadcast_time` and `my_watch_day`. Every field is optional; confirming
-   writes the status plus only what was filled in, Cancel writes nothing, and
-   with nothing missing the button writes at once.
-   **Mark airing** also sets `watching_status` from `Watch When Airs` to
-   `Active Watching` in the same write, as the future-release card's bolt
-   does; any other watching status is left alone. **Mark released** on a
-   movie or an anime movie moves `Watch When Released` to `Active Watching`
-   the same way, and leaves any other watching status alone; on a Game or an
-   H-Game it moves `playing_status` `Play When Released` to `Active Playing`
-   and leaves any other playing status alone. A viewer with no personal list
-   gets no move. Each move rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
-   nobody else's. A plain edit of the status field, and Fill, move nothing.
+   Which step each type shows, the details dialog and which status each
+   step moves: [P4](../business-logic/P4-reading-pages.md#entry-detail-page-release-status-button).
+   The steps per type are `lib/releaseAction.js`. The release step (not the
+   finishing one) first opens `ReleaseDetailsModal` for the details still
+   missing - the type's release-date columns (`RELEASE_PRIORITY` in
+   `releaseDate.js`), plus on a non-movie Anime `broadcast_day`,
+   `broadcast_time` and `my_watch_day` - and with nothing missing writes at
+   once.
 
    **A film's release.** Movie and Anime Movie show **Release Status**
    (`Not Released` / `Released` / `Canceled`) where the airing types show
@@ -2114,6 +2127,8 @@ The rules are in [systems/game-choices.md](../systems/game-choices.md).
 
 ### OrderPage — `/order/:system_id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#orders-reading-and-following).
+
 File `pages/detail/OrderPage.jsx`. GET `/api/order/lists/{id}`
 (404 → "Order not found."), then the owner - whichever of collection,
 franchise or series the order names (`ownerKeyOf`), read from
@@ -2175,6 +2190,8 @@ account's own rows.
 
 ### SeasonalOverall — `/seasonal` · SeasonalDetail — `/seasonal/:seasonal_id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#seasonal-pages).
+
 Files `pages/public/SeasonalOverall.jsx`, `SeasonalDetail.jsx`. Raw fetch.
 Overall loads `/api/seasonal/current-season`, `/api/seasonal/`,
 `/api/franchise/`, then `/api/anime/?airing_season=` for the current and next
@@ -2219,6 +2236,8 @@ its reasons and each failure with the server's `detail`: red when any
 failed, yellow when some only warned, green otherwise.
 
 ### Statistics — `/statistics` · Completions — `/completions`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#statistics-and-completions-pages).
 
 Files `pages/public/Statistics.jsx`, `pages/statistics/useStatisticsData.js`,
 `StatsFavoriteGrids.jsx`, `StatsFranchiseSummary.jsx`, `StatsCompletions.jsx`,
@@ -2409,6 +2428,8 @@ the `sm` breakpoint. No admin controls on either page.
 
 ### FutureReleases — `/future-releases`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#future-releases-page-and-its-release-button-bolt).
+
 File `pages/public/FutureReleases.jsx`. `useMediaList("anime")`,
 `useMediaList("franchise")` (with a list only: it feeds the expectation sort),
 `useApiQuery(["api","seasonal","current-season"], "/api/seasonal/current-season")`,
@@ -2478,6 +2499,8 @@ no waiting status and no release status, so its card keeps the
 reading-status button and draws no bolt.
 
 ### RandomPicker — `/random` · `/random/:type`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#random-picker-and-picker-defaults).
 
 Files `pages/public/RandomPicker.jsx`, `lib/randomPicker.js`,
 `lib/pickerWeights.js`, `hooks/usePickerData.js`,
@@ -2598,6 +2621,8 @@ tables, so it lists exactly what the draw uses.
 
 ### Plan — `/plan`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#plan-page-plan).
+
 Files `pages/public/Plan.jsx`, `pages/plan/usePlanData.js`, `PlanWatchNext.jsx`,
 `PlanToRewatch.jsx`, `PlanToWatchFuture.jsx`, `PlanNextCard.jsx`.
 `usePlanData` runs a `useMediaList` for franchise, series and each of the twelve
@@ -2657,6 +2682,8 @@ page. See systems/plan-next.md.
 
 ### Quotes — `/quote` · Memes — `/meme`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#quotes-and-memes-pages).
+
 Files `pages/public/Quotes.jsx`, `Memes.jsx`, shell
 `components/layout/GroupedEntryPage.jsx`. Quotes:
 `useApiQuery(["quotes-grouped"], "/api/quote/grouped", { params })` with
@@ -2673,6 +2700,8 @@ Row actions: copy text/image for everyone; the viewer's own favourite star
 by `invalidateQueries` on the grouped key.
 
 ### Resources — `/resources`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#resources-page).
 
 Files `pages/public/Resources.jsx`, `components/resources/ResourceTree.jsx`,
 `components/resources/ResourceText.jsx`, helpers `lib/resourceTree.js`,
@@ -2723,6 +2752,8 @@ that order and sorts nothing.
 
 ### MyRequests — `/requests`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
+
 File `pages/public/MyRequests.jsx`; data `useMyRequests()` from
 `api/mutations/useRequestMutations.js` (`GET /api/requests/mine`, key
 `["requests", "mine", "all"]`). The account's own requests and reports,
@@ -2756,6 +2787,8 @@ design.
 
 ### Login — `/login`
 
+Behaviour: [access](../business-logic/access.md#signing-in).
+
 File `pages/public/Login.jsx`. Heading "Sign in". POSTs
 `/api/auth/login` as `application/x-www-form-urlencoded` (`username`,
 `password`), then **always loads the dashboard, `/`**, whatever page the
@@ -2776,6 +2809,8 @@ hours and shows your username. It is a note only - no form, and no link to
 `/reset`, which is useless without a code from the admin.
 
 ### ResetPassword — `/reset`
+
+Behaviour: [access](../business-logic/access.md#password-reset-links-and-your-own-password).
 
 File `pages/public/ResetPassword.jsx`, in no menu: the only way here is a
 reset link from the admin, `/reset?code=…`. On load it asks
