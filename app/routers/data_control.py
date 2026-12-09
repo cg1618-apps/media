@@ -102,6 +102,11 @@ from app.services.pipelines.worker import (
 from app.services.rbac.gated_types import unseeable_gated_types, visible_gated_types
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ
 from app.services.rbac.resolver import Viewer, require_manage_pipelines
+from app.services.review_summary import (
+    UnknownLogic,
+    review_counts,
+    run_calculate_and_review,
+)
 from app.utils.data_control_utils import log_data_control, outcome_status
 from app.utils.media_resolver import MEDIA_TABLES
 
@@ -424,28 +429,20 @@ class CleanApplyBody(BaseModel):
 
 
 @router.get("/clean/scan", summary="Find local rows the sheet no longer mentions")
-def clean_scan(db: Session = Depends(get_db)):
+def clean_scan(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
     """
     Read-only, and logs nothing - like check/duplicates.
 
-    Both Clean routes are gated on `manage.pipelines` and nothing else.
-
-    Clean is the one place on this router where the removed mode gate did
-    something real, and it is recorded here rather than left to be found. The
-    rest of the router is viewer-blind in a way that made the gate inert; this
-    report is an unrestricted READ of the whole catalogue by construction - it
-    names every orphan row, including entries a narrow mode hides - and apply
-    deletes by system_id. So a narrowed operator now sees orphans it could not
-    see through any entry route.
-
-    Accepted: that operator holds `manage.pipelines`, which is `admin` or
-    `super`, and a mode is a view ceiling they chose for themselves rather
-    than a boundary against them. If this ever needs closing, close it here,
-    by filtering the report - not by gating the router on a mode that the
-    other four pipelines never read.
+    Both Clean routes are gated on `manage.pipelines` and nothing else. The
+    report leaves out a media entry of a gated type the session may not see,
+    as every Calculate & Fix pop-up does; apply re-scans unfiltered, since no
+    action is limited by the access mode.
     """
     try:
-        return JSONResponse(content=scan_orphans(db))
+        return JSONResponse(content=scan_orphans(db, viewer))
     except CleanAborted as exc:
         # 503, not 500: the request was fine, the sheet is unavailable or
         # untrustworthy, and retrying later is the right advice.
@@ -480,6 +477,15 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------------
 
 
+def _failed_step(exc: Exception) -> HTTPException:
+    """A failed Calculate step as the 500 the page shows: "<step>: <error>",
+    as the run's log row reads."""
+    step = getattr(exc, "failed_step", None)
+    if step is None:
+        raise exc
+    return HTTPException(status_code=500, detail=f"{step}: {exc}")
+
+
 @router.post("/calculate/all")
 def trigger_calculate_all(
     db: Session = Depends(get_db),
@@ -487,7 +493,46 @@ def trigger_calculate_all(
 ):
     # Every step runs over the whole database, whoever pressed the button.
     with pipeline_run():
-        return JSONResponse(content=run_calculate_all(db))
+        try:
+            return JSONResponse(content=run_calculate_all(db))
+        except Exception as exc:
+            raise _failed_step(exc) from exc
+
+
+@router.post("/calculate/review", summary="Calculate & Review")
+def trigger_calculate_and_review(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    Calculate All's work steps, then every Calculate & Fix run and check
+    list-only: `{status, counts: {logic: {name: n}}}` for the Review summary,
+    each count leaving out what that logic's pop-up leaves out for this
+    session. One log row, the counts in its Details. 409 while another
+    pipeline, a Pull or a Backup runs, as Calculate All.
+    """
+    with pipeline_run():
+        try:
+            return JSONResponse(content=run_calculate_and_review(db, viewer))
+        except Exception as exc:
+            raise _failed_step(exc) from exc
+
+
+@router.get("/check/review-counts", summary="Calculate & Review's counts, again")
+def check_review_counts(
+    logic: Optional[list[str]] = Query(None),
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    The Review summary's counts without the work steps - every logic's, or
+    each `logic` named: what the summary asks once a logic's pop-up closes.
+    Read-only, logs nothing, takes no lock.
+    """
+    try:
+        return JSONResponse(content=review_counts(db, viewer, logic))
+    except UnknownLogic as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _logged_cover_action(
@@ -513,12 +558,16 @@ def _logged_cover_action(
 
 @router.get("/calculate/check-cover-image")
 def trigger_check_cover_image(
-    db: Session = Depends(get_db), entry_type: Optional[str] = Query(None)
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+    entry_type: Optional[str] = Query(None),
 ):
+    # A gated type the session may not see is left out of the lists and
+    # the count checked (bulk_check_cover_image).
     return _logged_cover_action(
         db,
         "Check Cover Images",
-        lambda: bulk_check_cover_image(db, entry_type=entry_type),
+        lambda: bulk_check_cover_image(db, entry_type=entry_type, viewer=viewer),
         lambda r: {
             "details_json": json.dumps(
                 {

@@ -1,6 +1,7 @@
 // Frontend: admin page file for FxRatesEditor.
 import { useCallback, useEffect, useState } from "react";
 import { endpoints } from "../../api/endpoints";
+import { errorMessage } from "../../api/client";
 import { FX_CURRENCIES } from "../../config/fieldOptions";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -84,7 +85,12 @@ export default function FxRatesEditor({ showToast }) {
         body: JSON.stringify({ base, as_of: asOf, rates: payload }),
         credentials: "include",
       });
-      if (!res.ok) throw new Error("Failed to save exchange rates");
+      if (!res.ok) {
+        // A refusal names its reason (a bad base, a rate out of range):
+        // shown as the server words it.
+        const data = await res.json().catch(() => null);
+        throw new Error(errorMessage(data, "Failed to save exchange rates"));
+      }
       showToast("success", "Exchange rates updated.");
       await load();
     } catch (e) {

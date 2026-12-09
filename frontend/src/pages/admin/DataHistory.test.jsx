@@ -2,7 +2,7 @@
 // written under, so a book deleted before Novel became Book still reads
 // "Novel" and must get the same franchise/series detail as one labelled "Book".
 // A character identity's tombstone carries its character's name in `category`.
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DataHistory from "./DataHistory";
@@ -104,5 +104,45 @@ describe("DataHistory - recent adds and edits", () => {
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
     expect(urls).toContain("/api/system/history");
     expect(urls.some((url) => url.startsWith("/api/anime"))).toBe(false);
+  });
+});
+
+describe("DataHistory - deleting a record", () => {
+  function renderWith(fetchMock) {
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <DataHistory />
+      </MemoryRouter>,
+    );
+  }
+
+  const deletes = (fetchMock) =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
+
+  it("asks to confirm, and deletes nothing when refused", async () => {
+    const fetchMock = vi.fn((url) =>
+      ok(String(url).startsWith("/api/system/deleted") ? DELETED : []),
+    );
+    const confirmed = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmed);
+    renderWith(fetchMock);
+
+    fireEvent.click((await screen.findAllByTitle("Delete this record"))[0]);
+
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    expect(deletes(fetchMock)).toHaveLength(0);
+  });
+
+  it("deletes the record once confirmed", async () => {
+    const fetchMock = vi.fn((url) =>
+      ok(String(url).startsWith("/api/system/deleted") ? DELETED : []),
+    );
+    vi.stubGlobal("confirm", () => true);
+    renderWith(fetchMock);
+
+    fireEvent.click((await screen.findAllByTitle("Delete this record"))[0]);
+
+    await waitFor(() => expect(deletes(fetchMock)).toHaveLength(1));
   });
 });

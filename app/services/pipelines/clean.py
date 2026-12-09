@@ -421,26 +421,31 @@ def _tier_children(db, tab: str, row) -> int:
     )
 
 
-def scan_orphans(db) -> dict:
+def scan_orphans(db, viewer=None) -> dict:
     """
     Every local row the sheet no longer mentions, with what deleting it costs.
 
     Read-only, and all-or-nothing: raises CleanAborted rather than returning a
     partial answer, because from in here a half-read sheet and a genuinely
     emptied database look identical.
+
+    A media entry of a gated type `viewer` may not see is left out, and so is
+    an anomaly naming one; a None viewer - apply_clean's re-scan, which is
+    not limited by the access mode - sees every row.
     """
-    return _scan(db, with_costs=True)
+    return _scan(db, with_costs=True, viewer=viewer)
 
 
-def count_orphans(db) -> dict:
+def count_orphans(db, viewer=None) -> dict:
     """
     The scan, list-only: how many rows it would offer, without the per-row
-    costs. Never raises CleanAborted - an aborted scan comes back as
+    costs, leaving out what scan_orphans leaves out for `viewer`. Never
+    raises CleanAborted - an aborted scan comes back as
     {"status": "aborted", "message": ...}, a finished one as
     {"status": "ok", "count": n}.
     """
     try:
-        report = _scan(db, with_costs=False)
+        report = _scan(db, with_costs=False, viewer=viewer)
     except CleanAborted as exc:
         return {"status": "aborted", "message": str(exc)}
     return {"status": "ok", "count": report["totals"]["candidates"]}
@@ -449,9 +454,12 @@ def count_orphans(db) -> dict:
 _NO_COSTS = {"deleted": {}, "detached": {}}
 
 
-def _scan(db, *, with_costs: bool) -> dict:
+def _scan(db, *, with_costs: bool, viewer=None) -> dict:
     from app import models
+    from app.services.rbac.gated_types import unseeable_gated_types
     from app.utils.media_resolver import MEDIA_TABLES
+
+    hidden = unseeable_gated_types(db, viewer)
 
     # Read EVERY tab before looking at a single local row, so that read_tab's
     # refusals fire before anything is reported rather than halfway through.
@@ -464,6 +472,8 @@ def _scan(db, *, with_costs: bool) -> dict:
     anomalies: list[str] = []
 
     for media_row in db.query(models.Media).all():
+        if media_row.media_type in hidden:
+            continue
         if not is_orphan_media(media_row, indexes["Media"]):
             continue
         ref = MEDIA_TABLES.get(media_row.media_type)
@@ -497,6 +507,8 @@ def _scan(db, *, with_costs: bool) -> dict:
     # ON DELETE CASCADE - so it is an ANOMALY to report, never a candidate to
     # delete. Clean is not the right tool for a corruption it did not cause.
     for ref in MEDIA_TABLES.values():
+        if ref.key in hidden:
+            continue
         stranded = (
             db.query(ref.model)
             .outerjoin(models.Media, models.Media.system_id == ref.model.system_id)
