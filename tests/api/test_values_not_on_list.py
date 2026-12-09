@@ -105,15 +105,3 @@ def test_needs_manage_pipelines(user_client, owner_client):
     assert owner_client.get(CHECK).status_code == 200
 
 
-def test_calculate_all_reports_the_count(owner_client, planted):
-    expected = _ok(owner_client.get(CHECK))["count"]
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["values_not_on_list"] == expected > 0
-    assert f"{expected} values not on their list" in body["message"]
-
-
-def test_calculate_all_says_nothing_when_every_value_is_on_its_list(owner_client):
-    owner_client.post("/api/anime/", json={"anime_name_en": "Fine", "airing_status": "Airing"})
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["values_not_on_list"] == 0
-    assert "not on" not in body["message"]

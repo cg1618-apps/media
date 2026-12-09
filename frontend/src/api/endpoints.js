@@ -201,7 +201,6 @@ export const endpoints = {
     removeSection: (sectionId) => `/api/order/sections/${sectionId}`,
     candidates: () => "/api/order/candidates",
     createRelease: () => "/api/order/lists/release",
-    backfillRelease: () => "/api/order/lists/release/backfill",
     // The caller's own follows; PUT follows (replacing the group's previous
     // one) or sets the follow's importance, DELETE unfollows.
     follows: () => "/api/order/follows",

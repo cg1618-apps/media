@@ -35,6 +35,7 @@ from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.registry import MEDIA_REGISTRY
 from app.routers._patching import coerce_patch_dates
+from app.services.domain.completion_agreement import agree_completion
 from app.services.domain.count_limits import CountRefused
 from app.services.domain.fixed_choices import (
     ENTRY_CHOICES,
@@ -228,6 +229,15 @@ def write_my_list_row(
             # finishes their own row and nothing else.
             spec.mark_completed(entry)
             entry.updated_at = get_taipei_now()
+        # A tracker save ends in Completion agreement, over every list row
+        # of the media entry, as post-processing does - except that a status
+        # this save sent wins over this row's count.
+        db.flush()
+        sent = STATUS_FIELD[media.media_type] in payload
+        agree_completion(
+            db, media.media_type, entry,
+            status_sent=frozenset({row.system_id} if sent else ()),
+        )
     if media.media_type == "anime":
         # A person's seasonal counts follow their list.
         recount_user_seasonal(db, user_id)

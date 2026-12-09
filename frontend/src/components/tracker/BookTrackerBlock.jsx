@@ -11,6 +11,7 @@ import {
 import {
   arcCursorForChapters,
   arcCursorFromView,
+  arcCountShown,
   arcProgressView,
   arcStep,
   countsChapters,
@@ -282,7 +283,7 @@ export default function BookTrackerBlock({
                   className={STEP_INPUT_CLS}
                   aria-label="Arc being read"
                 />
-                <span className={UNIT_CLS}>of {arcs.length}</span>
+                <span className={UNIT_CLS}>of {arcCountShown(book)}</span>
               </span>
               <span className="text-text-faint">·</span>
               <StepButton onClick={() => handleArcChapterStep(-1)} label="Previous chapter">
@@ -328,7 +329,7 @@ export default function BookTrackerBlock({
                   className={STEP_INPUT_CLS}
                   aria-label="Arc being read"
                 />
-                <span className={UNIT_CLS}>/ {arcs.length}</span>
+                <span className={UNIT_CLS}>/ {arcCountShown(book)}</span>
                 {view.arc && (
                   <span className="text-text-muted">
                     {" · "}

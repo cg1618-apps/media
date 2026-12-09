@@ -102,27 +102,3 @@ describe("Orders open order in the URL", () => {
     expect(params()).toEqual({ owner: "franchise:FR001", order: "L2" });
   });
 });
-
-describe("Orders backfill", () => {
-  it("reports what it created and what it removed", async () => {
-    vi.stubGlobal("confirm", () => true);
-    fetch.mockImplementation((url, init = {}) => {
-      const u = String(url);
-      if (u.endsWith("/release/backfill") && init.method === "POST")
-        return jsonRes({ created: 4, removed: 2 });
-      if (u.startsWith("/api/order/lists")) return jsonRes(LISTS);
-      if (u.startsWith("/api/franchise")) return jsonRes(FRANCHISES);
-      return jsonRes([]);
-    });
-    renderAt("/orders");
-
-    fireEvent.click(await screen.findByText(/Backfill built-in/));
-
-    await vi.waitFor(() =>
-      expect(toast.showToast).toHaveBeenCalledWith(
-        "success",
-        "Created 4 built-in orders, removed 2.",
-      ),
-    );
-  });
-});

@@ -215,15 +215,18 @@ def test_manga_volumes_below_the_volume_total_do_not_finish(
     assert body["reading_status"] == "Active Reading"
 
 
-def test_manga_volumes_already_at_the_total_do_not_refinish(
-    client, member, ten_volume_manga
+def test_manga_volumes_already_at_the_total_complete_on_the_next_save(
+    db_session, client, member, ten_volume_manga
 ):
-    """A crossing, not a level: volumes already at the total, chapters moving
-    below theirs, finish nothing."""
+    """No crossing, so no finish by count - but Completion agreement
+    completes a row whose counter is at its total, with no date (R12). A
+    save that sends a status keeps it."""
     _put(client, ten_volume_manga, reading_status="Active Reading", vol_fin=10)
-    _put(client, ten_volume_manga, reading_status="Paused")
-    body = _put(client, ten_volume_manga, ch_fin=5)
+    body = _put(client, ten_volume_manga, reading_status="Paused")
     assert body["reading_status"] == "Paused"
+    body = _put(client, ten_volume_manga, ch_fin=5)
+    assert body["reading_status"] == "Completed"
+    assert _row(db_session, "tracker-member", ten_volume_manga).completed_at is None
 
 
 def test_light_novel_volumes_reaching_the_shown_total_finish_the_row(

@@ -5,11 +5,11 @@ A mark is one `needs_work` row (app/models/needs_work.py) on any OWNER_TABLES
 owner - the twelve media types and the three grouping tiers - with an
 optional note. The row is the flag: clearing deletes it.
 
-The page lists every mark grouped by note, and is not narrowed by the
-viewer's access mode. Its readers are the ones who handle requests
-(manage.requests: super and the admin), and the admin account reaches no
-catalogue object at all, so narrowing would leave it an empty page. The
-request inbox names its targets the same way.
+The page lists every mark the session may see, grouped by note: a mark on a
+media entry or group hidden from the viewer (a type the role lacks, a label
+the mode lacks, its own or a group's above it) is left out, as hidden reads as
+missing everywhere. The admin account resolves no mode and so reaches no media
+entry; a mark on one is not listed for it.
 """
 
 from typing import Optional
@@ -88,13 +88,21 @@ def clear_mark(db: Session, owner_type: str, owner_id: UUID) -> None:
         db.commit()
 
 
-def grouped(db: Session) -> list[dict]:
+def grouped(db: Session, viewer=None) -> list[dict]:
     """
-    Every mark, grouped by note: the noted groups by note, then the group of
-    marks with no note. Inside a group, by owner type in OWNER_TABLES order,
-    then by name.
+    Every mark the viewer may see, grouped by note: the noted groups by note,
+    then the group of marks with no note. Inside a group, by owner type in
+    OWNER_TABLES order, then by name. `viewer=None` (an internal caller) sees
+    every mark.
     """
     rows = db.query(models.NeedsWork).all()
+    if viewer is not None:
+        from app.services.rbac.enforcement import filter_visible_pairs
+
+        visible = filter_visible_pairs(
+            db, viewer, [(row.owner_type, row.owner_id) for row in rows]
+        )
+        rows = [row for row in rows if (row.owner_type, row.owner_id) in visible]
     resolved = resolve_entries(
         db, [(row.owner_type, row.owner_id) for row in rows], OWNER_TABLES
     )

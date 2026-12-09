@@ -1,13 +1,14 @@
 """
 Service layer for plan_next: size-group derivation and target validation.
 
-Derivation is a Calculate-time sweep. It rewrites size_group_derived on every
-franchise and series and never reads or writes size_group_manual, which is what
+Derivation runs in the Anime, Movie, TV Show, Cartoon and Comic Syncs and on
+every save of one of their media entries, for its franchise and series. It
+rewrites size_group_derived and never reads or writes size_group_manual, which is what
 lets the admin's override survive every run.
 """
 
 import logging
-from typing import Optional
+from typing import Iterable, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -69,16 +70,32 @@ def _map_for(db: Session, tier: str, group_id: UUID) -> dict:
     return result
 
 
-def derive_size_groups(db: Session) -> int:
+def derive_size_groups(
+    db: Session,
+    franchise_ids: Optional[Iterable[UUID]] = None,
+    series_ids: Optional[Iterable[UUID]] = None,
+) -> int:
     """
-    Rewrite size_group_derived on every franchise and series.
+    Rewrite size_group_derived on every franchise and series - or, when
+    either id list is given, on those franchises and series only (a save's
+    own groups, a type's Sync's).
 
-    Returns how many groups changed, so Calculate can log something useful.
-    Never touches size_group_manual.
+    Returns how many groups changed. Never touches size_group_manual.
+    Flushes nothing, commits nothing.
     """
+    scoped = franchise_ids is not None or series_ids is not None
+    wanted = {
+        "franchise": {i for i in franchise_ids or () if i is not None},
+        "series": {i for i in series_ids or () if i is not None},
+    }
     changed = 0
     for tier, model in (("franchise", models.Franchise), ("series", models.Series)):
-        for group in db.query(model).all():
+        query = db.query(model)
+        if scoped:
+            if not wanted[tier]:
+                continue
+            query = query.filter(model.system_id.in_(wanted[tier]))
+        for group in query.all():
             fresh = _map_for(db, tier, group.system_id)
             if group.size_group_derived != fresh:
                 group.size_group_derived = fresh

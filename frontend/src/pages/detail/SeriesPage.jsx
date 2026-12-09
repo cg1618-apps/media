@@ -600,8 +600,8 @@ export default function SeriesPage() {
             )}
           </header>
 
-          {/* The rating and expectation are the viewer's own (self.list);
-              the rewatch controls stay the catalogue manager's. */}
+          {/* The rating, expectation and redo marks are each the viewer's
+              own (self.list). */}
           {(ownData || isAdmin) && (
             <Slip title="Personal Status">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -649,7 +649,7 @@ export default function SeriesPage() {
                     </Field>
                   </>
                 )}
-                {isAdmin && seriesApplicableRewatchTypes.length > 0 && (
+                {ownData && seriesApplicableRewatchTypes.length > 0 && (
                   <Field
                     label={kindLabel("rewatch", seriesApplicableRewatchTypes)}
                     className="sm:col-span-2"

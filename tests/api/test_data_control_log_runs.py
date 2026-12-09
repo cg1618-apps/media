@@ -231,38 +231,27 @@ async def test_every_row_records_when_it_started(db_session, no_sheet_backup):
 
 @pytest.fixture
 def quiet_calculate(monkeypatch):
-    """Every Calculate All step, minus walking every table and the covers."""
+    """Every Calculate All step, minus walking every table."""
+    monkeypatch.setattr(
+        calculation, "run_read_ids_from_links", lambda db: {"counts": {"anime": 0}}
+    )
     monkeypatch.setattr(calculation, "run_post_processing", lambda db: None)
     monkeypatch.setattr(calculation, "run_derive_ep_previous", lambda db: None)
     monkeypatch.setattr(
         calculation, "run_seed_sequel_relations",
         lambda db: {"relations_created": 0, "franchises_seeded": 0, "groups_skipped_tied": 0},
     )
-    monkeypatch.setattr(calculation, "run_sync_types", lambda db: {"owner_missing": 0})
-    monkeypatch.setattr(calculation, "run_sync_cast", lambda db: {"counts": {"cast_role": 2}})
-    monkeypatch.setattr(
-        calculation, "run_sync_character_display_names", lambda db: {"counts": {}}
-    )
-    monkeypatch.setattr(
-        calculation, "bulk_check_cover_image",
-        lambda db: {"missing_count": 3, "should_use_count": 0},
-    )
+    monkeypatch.setattr(calculation, "run_sync", lambda db: {
+        "owner_missing": 0, "cast": {"cast_role": 2}, "display_names": {},
+    })
     return monkeypatch
 
 
 CALCULATE_STEPS = [
+    "Ids Read from Links",
     "Post-processing",
     "Seed Sequel Relations",
     "Sync",
-    "Sync Cast",
-    "Sync Display Names",
-    "Check Cover Images",
-    "Progress Above Total",
-    "Values Not on Their List",
-    "Book Totals and Unit Rows",
-    "Companies on Games Without an IGDB Link",
-    "Sequels Not Linked",
-    "Relations Breaking the Pair Rules",
 ]
 
 
@@ -275,17 +264,15 @@ def test_calculate_all_logs_each_step_under_the_run(db_session, quiet_calculate)
     children = [r for r in logged if r.parent_id == run.id]
     assert [c.action_specific for c in children] == CALCULATE_STEPS
     assert {c.status for c in children} == {"Success"}
-    covers = children[CALCULATE_STEPS.index("Check Cover Images")]
-    assert json.loads(covers.details_json)["missing_covers"] == 3
-    off_list = children[CALCULATE_STEPS.index("Values Not on Their List")]
-    assert json.loads(off_list.details_json) == {"values_not_on_list": 0}
+    sync = children[CALCULATE_STEPS.index("Sync")]
+    assert json.loads(sync.details_json)["cast"] == {"cast_role": 2}
 
 
 def test_a_failed_step_names_itself_and_stops_the_run(db_session, quiet_calculate):
     def crash(db):
         raise RuntimeError("cast table locked")
 
-    quiet_calculate.setattr(calculation, "run_sync_cast", crash)
+    quiet_calculate.setattr(calculation, "run_seed_sequel_relations", crash)
 
     with pytest.raises(RuntimeError):
         calculation.run_calculate_all(db_session)
@@ -293,10 +280,10 @@ def test_a_failed_step_names_itself_and_stops_the_run(db_session, quiet_calculat
     logged = rows(db_session)
     (run,) = [r for r in logged if r.parent_id is None]
     assert run.status == "Failed"
-    assert run.error_message == "Sync Cast: cast table locked"
+    assert run.error_message == "Seed Sequel Relations: cast table locked"
     children = [r for r in logged if r.parent_id == run.id]
-    assert [c.action_specific for c in children] == CALCULATE_STEPS[:4]
-    assert [c.status for c in children] == ["Success", "Success", "Success", "Failed"]
+    assert [c.action_specific for c in children] == CALCULATE_STEPS[:3]
+    assert [c.status for c in children] == ["Success", "Success", "Failed"]
 
 
 # ------------------------------------------------------------------ Pull All

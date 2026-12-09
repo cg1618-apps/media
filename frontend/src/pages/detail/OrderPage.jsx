@@ -24,6 +24,12 @@ import { useCanonicalPath } from "../../hooks/useCanonicalPath";
 import { entityPath } from "../../lib/entityPath";
 import { ownerKeyOf, orderEditPath } from "../../lib/orderPaths";
 
+const OWNER_LABELS = {
+  collection: "Collection",
+  franchise: "Franchise",
+  series: "Series",
+};
+
 export default function OrderPage() {
   const { publicId } = useParams();
   const { isAdmin, has } = useAuth();
@@ -70,19 +76,21 @@ export default function OrderPage() {
         setError(null);
 
         // The owner's name and its other orders are two extra round trips, so
-        // they load after the guide itself rather than blocking it.
-        const ownerType = data.franchise_id ? "franchise" : "collection";
-        const ownerId = data.franchise_id || data.collection_id;
+        // they load after the guide itself rather than blocking it. The owner
+        // is whichever of collection, franchise or series the order names.
+        const [ownerType, ownerId] = ownerKeyOf(data).split(":");
+        if (!ownerId) {
+          setOwner(null);
+          setSiblings([]);
+          return;
+        }
 
         const [ownerRes, siblingRes] = await Promise.all([
           fetch(endpoints.resource(ownerType).detail(ownerId), {
             credentials: "include",
           }).then((r) => (r.ok ? r.json() : null)),
           fetch(
-            buildUrl(endpoints.order.lists(), {
-              franchise_id: data.franchise_id,
-              collection_id: data.collection_id,
-            }),
+            buildUrl(endpoints.order.lists(), { [`${ownerType}_id`]: ownerId }),
             { credentials: "include" }
           ).then((r) => (r.ok ? r.json() : [])),
         ]);
@@ -131,7 +139,7 @@ export default function OrderPage() {
   }
 
   const ownerName = owner ? getDisplayName(owner.data, owner.type) : null;
-  const ownerLabel = owner?.type === "collection" ? "Collection" : "Franchise";
+  const ownerLabel = OWNER_LABELS[owner?.type] || null;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
@@ -145,7 +153,7 @@ export default function OrderPage() {
             <span>{ownerLabel}</span>
             <span aria-hidden="true">/</span>
             <Link
-              to={`/${owner.type}/${owner.id}`}
+              to={entityPath(owner.type, owner.data) || `/${owner.type}/${owner.id}`}
               className="hover:text-brand transition normal-case tracking-normal truncate max-w-xs"
             >
               {ownerName}

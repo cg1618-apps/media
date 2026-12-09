@@ -24,7 +24,8 @@ The write paths that keep the label on:
                                         after every gated entry tab, the
                                         Franchise tab and the label tabs
                                         (pull.GATED_LABEL_INVARIANT_TABS)
-  Calculate                             run_sync_gated_labels, the same pass
+  every type's Sync                     its Labels part, the same pass for
+                                        that type (sync_labels)
 
 A gated label belongs to its gated type only: an entry carries its own type's
 and no other (refuse_misplaced_gated_labels on the label PUT, and
@@ -35,7 +36,7 @@ Every function is idempotent.
 """
 
 import logging
-from typing import Iterable
+from typing import Iterable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -237,11 +238,14 @@ def refuse_misplaced_gated_labels(media_type: str, wanted_keys: Iterable[str]) -
         )
 
 
-def remove_misplaced_gated_labels(db: Session) -> int:
+def remove_misplaced_gated_labels(
+    db: Session, media_types: Optional[Iterable[str]] = None
+) -> int:
     """
     Delete every gated label an entry carries that its type may not
-    (misplaced_gated_labels) - rows a Pull or older data left. The nsfw that
-    came with it stays. Returns how many rows went; flushes, never commits.
+    (misplaced_gated_labels) - rows a Pull or older data left - on the
+    entries of `media_types` when it is given. The nsfw that came with it
+    stays. Returns how many rows went; flushes, never commits.
     """
     gated = set(_required_label_for_type().values())
     if not gated:
@@ -254,10 +258,11 @@ def remove_misplaced_gated_labels(db: Session) -> int:
             models.ContentLabel.system_id == models.MediaContentLabel.label_id,
         )
         .filter(models.ContentLabel.key.in_(gated))
-        .all()
     )
+    if media_types is not None:
+        rows = rows.filter(models.Media.media_type.in_(list(media_types)))
     removed = 0
-    for row, media_type, key in rows:
+    for row, media_type, key in rows.all():
         if misplaced_gated_labels(media_type, [key]):
             db.delete(row)
             removed += 1
@@ -292,28 +297,37 @@ def refuse_label_removal_on_franchise(
 # ---------------------------------------------------------------------------
 
 
-def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
+def enforce_gated_label_invariants(
+    db: Session, media_types: Optional[Iterable[str]] = None
+) -> dict[str, int]:
     """
-    Every entry of every gated type carries its required label, no entry
-    carries a gated label its type may not, and every franchise whose types
-    name a gated type's franchise type carries that label. Idempotent.
+    The Labels part, in its order: a gated label on an entry of a type that
+    cannot take it removed (its nsfw stays); every entry of a gated type and
+    every franchise of its franchise type carrying the type's label; a label
+    that brings nsfw given nsfw, on entries, collections, franchises and
+    series; label tags made to match labels, the label winning. Idempotent.
 
-    A Pull writes rows straight to the tables, so no write hook ran; this is
-    the net under it. Returns {media type: entries checked}. Does not commit -
-    the caller owns the transaction.
+    `media_types` narrows it to one type's Sync: that type's entries, and
+    its franchise type's franchises; the nsfw rule always runs over every
+    record, being one statement each. None is every type - what Pull runs
+    after the tabs land, where no write hook ran. Returns {media type:
+    entries checked}. Does not commit - the caller owns the transaction.
     """
     # The label rows themselves first: a Pull of a sheet without one leaves
     # it missing.
     ensure_labels(db)
     # A gated label stored on an entry it does not belong to goes; its nsfw
     # stays.
-    remove_misplaced_gated_labels(db)
+    remove_misplaced_gated_labels(db, media_types)
     # Then the nsfw rule over every row a Pull or a migration wrote.
     from app.services.domain.label_rules import add_missing_nsfw
 
     add_missing_nsfw(db)
+    wanted = None if media_types is None else set(media_types)
     counts: dict[str, int] = {}
     for media_type, key in _required_label_for_type().items():
+        if wanted is not None and media_type not in wanted:
+            continue
         ids = [
             media_id
             for (media_id,) in db.query(models.Media.system_id).filter(
@@ -324,7 +338,19 @@ def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
             ensure_entry_label(db, media_id, key)
         counts[media_type] = len(ids)
 
+    from app.services.domain.hierarchy import FRANCHISE_TYPE_FOR
+
+    franchise_types = (
+        None
+        if wanted is None
+        else {
+            str(getattr(FRANCHISE_TYPE_FOR.get(t), "value", FRANCHISE_TYPE_FOR.get(t)))
+            for t in wanted
+        }
+    )
     for franchise_type in label_for_franchise_type():
+        if franchise_types is not None and franchise_type not in franchise_types:
+            continue
         for franchise in franchises_of_type(db, franchise_type):
             ensure_franchise_labels(db, franchise)
     db.flush()
@@ -332,5 +358,5 @@ def enforce_gated_label_invariants(db: Session) -> dict[str, int]:
     # its labels, the label winning.
     from app.services.domain.label_tags import reconcile_label_tags
 
-    reconcile_label_tags(db)
+    reconcile_label_tags(db, media_types)
     return counts

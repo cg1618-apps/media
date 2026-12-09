@@ -485,11 +485,9 @@ def trigger_calculate_all(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # The viewer only scopes the entries-without-a-franchise count in the
-    # report, so it matches what the check of that name lists for this
-    # session; every derivation still runs over the whole database.
+    # Every step runs over the whole database, whoever pressed the button.
     with pipeline_run():
-        return JSONResponse(content=run_calculate_all(db, viewer))
+        return JSONResponse(content=run_calculate_all(db))
 
 
 def _logged_cover_action(

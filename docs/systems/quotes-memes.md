@@ -148,7 +148,8 @@ is no second copy to keep in sync.
 | DELETE | `/api/meme/{meme_id}` | admin; the linked quote is **not** deleted; image left on disk |
 
 `MemeResolved` folds in `quote_speaker` and `quote_translation` from the
-linked quote plus `owner_display_name`, `owner_label` (`"Anime"`,
+linked quote - only when the viewer may see that quote's media entry; a linked
+quote on a hidden media entry is left out whole, `quote_id` included - plus `owner_display_name`, `owner_label` (`"Anime"`,
 `"Franchise"`, …), `owner_is_tier`, `cover_image_file`, `cover_image_focus`, `franchise_id`,
 `owner_nav_path`, `missing`.
 
@@ -174,8 +175,17 @@ Deleting the quote, the meme or the account deletes the favourite with it.
 ## Visibility
 
 Quotes and memes carry their own text, so hiding the referenced entry is not
-enough — the row itself is the leak. Every list, grouped and detail read calls
-`drop_hidden_rows(db, viewer, rows, type_attr, id_attr)` from
+enough — the row itself is the leak.
+
+Quote lists (`/api/quote/`, `/api/quote/grouped`) filter in the query, before
+`limit` / `offset`, with `apply_media_ref_visibility(query, db, viewer,
+Quote.media_id)`: a quote with no media entry is kept, one whose media entry is
+of a type the role lacks or carries a hidden label (its own or a group's above
+it) is dropped. So a hidden quote never takes a place on a page, and every page
+is full. The same filter decides which linked quotes a meme read may show
+(`_hydrate_quotes`).
+
+Meme reads call `drop_hidden_rows(db, viewer, rows, type_attr, id_attr)` from
 `app/services/rbac/enforcement.py`:
 
 - A `None` viewer — an internal caller, not a request — gets everything. No

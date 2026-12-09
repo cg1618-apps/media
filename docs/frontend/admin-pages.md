@@ -34,7 +34,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
 | `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
-| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step | `manage.pipelines` |
+| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step: its four steps, and the parts of the Sync | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
 | `/content-labels` | `pages/admin/ContentLabels.jsx` | The read-only label reference | `admin.authz` **or** `manage.catalog` |
 
@@ -127,19 +127,12 @@ label reference and the RBAC pages — never the catalogue editors.
 
   **Calculate All** (`POST /api/data-control/calculate/all`) runs through
   `runCalc`: a spinner while it runs, the server's `message` as the toast,
-  then the log reloads. The message ends with a line per count check ("3
-  list rows above their total - see Progress Above Total.", "2 books whose
-  unit rows pass their totals - see Book Totals and Unit Rows.") and per
-  structure check that found something, naming the check to open ("2 media
-  entries and 1 series without a franchise - see Media Entries and Series
-  Without a Franchise."), a line for step 8's count when it is not 0 ("3
-  values not on their list - see Values Not on Their List."), a line for
-  step 10's count when it is not 0 ("2 companies on IGDB-linked games
-  without an IGDB link - see Companies on Games Without an IGDB Link."), and
-  one per relation check that found something ("2 neighbouring season pairs
-  with no relation - see Sequels Not Linked.", "3 relations breaking the
-  pair rules - see Relations Breaking the Pair Rules."). Its cast sync and
-  CN display-name steps have no button of their own; the rules are on
+  then the log reloads. The message names the sequel relations seeded, and
+  the books left without a reader's half when there is no installation
+  owner. Its four steps are Ids Read from Links, Post-processing, Seed
+  Sequel Relations and Sync, each saved whole; the checks are not among
+  them. The Sync ends in the cast sync and the CN display names, which have
+  no button of their own; the rules are on
   `/business-logic`.
 
   **Data Completeness** opens a `ListCheckModal` holding
@@ -459,8 +452,9 @@ Data: `useRequestInbox(status)` from `api/mutations/useRequestMutations.js`
 
 ## /needs-work (`NeedsWork.jsx`)
 
-待補充 Needs Work: every entry and group whose data is not complete yet - a
-sequel not added, names missing, an official name not released. The route
+待補充 Needs Work: every media entry and group the session may see whose data
+is not complete yet - a sequel not added, names missing, an official name not
+released. The route
 asks `manage.requests`, the inbox's key - super and the admin - and so does
 its **待補充** row in the System tab. Server side:
 [../api.md](../api.md#needs-work--apineeds-work).
@@ -2173,7 +2167,8 @@ mode with unsaved changes asks first, and discards them on yes.
 Lists every order list (`GET /api/order/lists`, with the
 `auto=exclude|only` filter for generated Release Orders), opens
 `OrderEditor` for items, sections and reordering, and can duplicate or
-delete lists. The scoped owner and the open order are `?owner=` and `?order=`
+delete lists. Built-in orders are kept in line by the Sync and by every
+save, so the page has no button for them. The scoped owner and the open order are `?owner=` and `?order=`
 in the URL, which is how a hub's or the full page's "Edit" opens one order.
 Details in [../systems/orders.md](../systems/orders.md).
 

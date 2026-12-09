@@ -225,7 +225,7 @@ export default function OrderSection({ franchiseId, collectionId, seriesId }) {
   }
 
   // Release Order only: the per-type orders (Release Order (<type>)) come
-  // from Backfill on the admin /orders page, not from a hub.
+  // from the Sync and every save, not from a hub.
   async function createRelease() {
     try {
       const res = await fetch(

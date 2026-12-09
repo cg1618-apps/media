@@ -41,7 +41,11 @@ from app.services.domain.user_favorite import (
     favorite_filter,
     favorite_owner,
 )
-from app.services.rbac.enforcement import drop_hidden_rows, require_visible_owner
+from app.services.rbac.enforcement import (
+    apply_media_ref_visibility,
+    drop_hidden_rows,
+    require_visible_owner,
+)
 from app.services.rbac.features import require_feature_quotes_memes
 from app.services.rbac.resolver import (
     Viewer,
@@ -64,19 +68,20 @@ router = APIRouter(prefix="/api/meme", tags=["Meme Management"])
 # ==========================================
 
 
-def _hydrate_quotes(db: Session, memes: list[models.Meme]) -> dict:
+def _hydrate_quotes(db: Session, memes: list[models.Meme], viewer) -> dict:
     """
-    Batch-load every quote named by these memes.
+    Batch-load every quote named by these memes that the viewer may see.
 
     One query for the whole response rather than one per meme, so a page never
-    degrades into N+1 lookups.
+    degrades into N+1 lookups. A quote whose media entry is hidden from the
+    viewer is left out, so its speaker and translation never ride along on a
+    visible meme.
     """
     wanted = {m.quote_id for m in memes if m.quote_id}
     if not wanted:
         return {}
-    rows = (
-        db.query(models.Quote).filter(models.Quote.system_id.in_(list(wanted))).all()
-    )
+    query = db.query(models.Quote).filter(models.Quote.system_id.in_(list(wanted)))
+    rows = apply_media_ref_visibility(query, db, viewer, models.Quote.media_id).all()
     return {row.system_id: row for row in rows}
 
 
@@ -84,8 +89,12 @@ def _to_resolved(
     meme: models.Meme, owner_refs: dict, quotes: dict
 ) -> schemas.MemeResolved:
     quote = quotes.get(meme.quote_id) if meme.quote_id else None
+    fields = schemas.MemeResponse.model_validate(meme).model_dump()
+    if quote is None:
+        # A linked quote the viewer may not see is left out whole, its id too.
+        fields["quote_id"] = None
     return schemas.MemeResolved(
-        **schemas.MemeResponse.model_validate(meme).model_dump(),
+        **fields,
         **entry_ref_for(owner_refs, meme.owner_type, meme.owner_id).as_owner_dict(),
         quote_speaker=quote.speaker if quote else None,
         quote_translation=quote.translation if quote else None,
@@ -278,7 +287,7 @@ def get_all_memes(
     owner_refs = resolve_entries(
         db, [(m.owner_type, m.owner_id) for m in memes], OWNER_TABLES
     )
-    quotes = _hydrate_quotes(db, memes)
+    quotes = _hydrate_quotes(db, memes, viewer)
     return [_to_resolved(m, owner_refs, quotes) for m in memes]
 
 
@@ -332,7 +341,7 @@ def get_memes_grouped(
     owner_refs = resolve_entries(
         db, [(m.owner_type, m.owner_id) for m in memes], OWNER_TABLES
     )
-    quotes = _hydrate_quotes(db, memes)
+    quotes = _hydrate_quotes(db, memes, viewer)
 
     groups: dict = {}
     for m in memes:
@@ -369,7 +378,7 @@ def get_meme(
     owner_refs = resolve_entries(
         db, [(db_meme.owner_type, db_meme.owner_id)], OWNER_TABLES
     )
-    return _to_resolved(db_meme, owner_refs, _hydrate_quotes(db, [db_meme]))
+    return _to_resolved(db_meme, owner_refs, _hydrate_quotes(db, [db_meme], viewer))
 
 
 # ==========================================

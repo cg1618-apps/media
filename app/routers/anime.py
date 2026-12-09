@@ -1,7 +1,7 @@
 """routers/anime.py - endpoints built from the shared media-router factory.
 Per-type config lives in app/registry.py; endpoint logic in app/routers/_factory.py.
-Anime's local derivations and ep_previous on write are its
-`pre_commit_hook` (app/services/domain/anime_write.py); a save fetches nothing.
+What a save derives is every type's (app/services/domain/save_derivations.py);
+a save fetches nothing.
 
 Anime additionally exposes a MyAnimeList search for the Add-tab picker, which
 writes the pick's `mal_link`, and the picked record's form prefill

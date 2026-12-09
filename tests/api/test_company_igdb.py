@@ -335,16 +335,6 @@ def test_the_check_needs_manage_pipelines(user_client):
     assert user_client.get(CHECK).status_code in (401, 403)
 
 
-def test_calculate_all_reports_the_check(owner_client, credited, monkeypatch):
-    from app.services import calculation
-
-    monkeypatch.setattr(calculation, "bulk_check_cover_image",
-                        lambda db: {"missing_count": 0, "should_use_count": 0})
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["companies_without_igdb_link"] >= 2
-    assert "without an IGDB link" in body["message"]
-
-
 # ---------------------------------------------------------------------------
 # Sheets
 # ---------------------------------------------------------------------------
