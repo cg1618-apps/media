@@ -663,7 +663,11 @@ def drop_non_columns(model, payload: dict) -> dict:
 # current sheet is read exactly as written.
 RENAMED_COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
     # One release date became the JP and the TW one; it stood for both.
-    "Anime": {"release_date": ("release_date_jp", "release_date_tw")},
+    # original_or_remake (Original / Remake) became the boolean is_remake.
+    "Anime": {
+        "release_date": ("release_date_jp", "release_date_tw"),
+        "original_or_remake": ("is_remake",),
+    },
     "Cartoons": {"length_ep_min": ("runtime_min",)},
     # Novel became Book. Its one release date was the original's, so it
     # becomes the JP one and the TW one starts empty.

@@ -41,6 +41,7 @@ def test_the_records_with_fixed_choices():
 
 
 ANIME = ENTRY_CHOICES["anime"]
+ANIME_MOVIE = ENTRY_CHOICES["anime-movie"]
 
 
 def test_add_checks_every_value_sent():
@@ -66,9 +67,9 @@ def test_a_field_without_a_list_is_not_looked_at():
 
 def test_a_required_field_may_not_be_blanked():
     with pytest.raises(FixedChoiceError, match="is required"):
-        check_changed(ANIME, {"original_or_remake": ""}, {"original_or_remake": "Original"}.get)
+        check_changed(ANIME_MOVIE, {"release_type": ""}, {"release_type": "Cinema"}.get)
     # Left blank as stored, it is not a change.
-    check_changed(ANIME, {"original_or_remake": None}, {}.get)
+    check_changed(ANIME_MOVIE, {"release_type": None}, {}.get)
 
 
 def test_franchise_type_checks_only_the_tokens_a_save_adds():

@@ -656,18 +656,17 @@ describe("anime ep_special", () => {
   });
 });
 
-describe("anime original or remake", () => {
+describe("anime remake flag", () => {
   it("sends the chosen value", () => {
-    const body = buildAnimePayload({ original_or_remake: "Remake" });
-    expect(body.original_or_remake).toBe("Remake");
+    expect(buildAnimePayload({ is_remake: true }).is_remake).toBe(true);
+    expect(buildAnimePayload({ is_remake: false }).is_remake).toBe(false);
   });
 
-  it("never sends it empty: a blank is the original", () => {
+  it("never sends it empty: a blank is not a remake", () => {
     // The column is NOT NULL, so a null would be refused on the way in.
-    expect(buildAnimePayload({}).original_or_remake).toBe("Original");
-    expect(buildAnimePayload({ original_or_remake: "" }).original_or_remake).toBe(
-      "Original",
-    );
+    expect(buildAnimePayload({}).is_remake).toBe(false);
+    expect(buildAnimePayload({ is_remake: null }).is_remake).toBe(false);
+    expect(buildAnimePayload({}).original_or_remake).toBeUndefined();
   });
 });
 

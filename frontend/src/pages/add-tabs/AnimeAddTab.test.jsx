@@ -194,4 +194,16 @@ describe("Anime form", () => {
     expect(s.series_id).toBeNull();
     expect(s.series_text).toBe("");
   });
+
+  it.each(["add", "modify"])("%s: Remake is a checkbox, unticked for a new anime", async (mode) => {
+    const user = userEvent.setup();
+    const { container } = renderTab(mode);
+    const box = screen.getByRole("checkbox", { name: "Remake" });
+    expect(box).not.toBeChecked();
+    expect(state().is_remake).toBe(false);
+    await user.click(box);
+    expect(state().is_remake).toBe(true);
+    // Never worded "Original": an original anime is one with no adaptation source.
+    expect(container.textContent).not.toMatch(/Original/);
+  });
 });

@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -327,7 +327,8 @@ values empty.
 A tab backed up before a column was renamed still restores. `RENAMED_COLUMNS`
 in `pull.py` names the old header and the columns its parser reads it into -
 the Anime tab's single `release_date` into both `release_date_jp` and
-`release_date_tw`, the Cartoons tab's `length_ep_min` into `runtime_min`, the
+`release_date_tw` and its `original_or_remake` into the boolean `is_remake`
+(`Remake` is `true`, anything else `false`), the Cartoons tab's `length_ep_min` into `runtime_min`, the
 Book tab's `novel_name_*` into `book_name_*` and its single `release_date`
 into `release_date_jp` only (it was always the original's date, so
 `release_date_tw` starts empty), and the Book Unit tab's `novel_id` into

@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -353,7 +353,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `airing_type` | String | yes | | ANIME_AIRING_TYPES |
 | `airing_status` | String | yes | | AiringStatus |
 | `is_main` | String | yes | | IS_MAIN (本傳/外傳/...) |
-| `original_or_remake` | String | no | `'Original'` | ANIME_ORIGINAL_OR_REMAKE (Original / Remake): whether the entry is the original work or a remake of one. A column of its own beside `is_main`, which answers a different question. Required and a fixed choice: a save changing it off the vocabulary, `null` and `""` included, is a 422 ([options.md](options.md#fixed-choice-fields-refused-on-change)); a Sheets cell that is blank or unknown reads as `Original`. Part of the duplicate key. |
+| `is_remake` | Boolean | no | `false` | Remake when true, Not remake when false; never worded "Original", which means an anime with no adaptation source. A column of its own beside `is_main`, which answers a different question. Never empty: a save sending `null` is a 422; a Sheets cell that is blank or unknown reads as `false`, and an older sheet's `original_or_remake` cell reads `Remake` as `true` and anything else as `false`. Part of the duplicate key. |
 | `ep_previous` | Float | yes | | Episodes accumulated by prequels; **derived** by `derive_ep_previous_all_anime` after Fill/Replace. |
 | `ep_total` | Float | yes | | |
 | `ep_special` | String | yes | | Where a special sits among the episodes, as a label (`0`, `14.5`, `17.5A`) - a position, not a count. Canonical per `app/utils/ep_special.py`: a plain number is written in its shortest form (`17.0` -> `17`, `17.50` -> `17.5`), anything else kept as typed, trimmed, and a blank is NULL - on a create or full update, which also accepts a JSON number, and on a Sheets Pull, which reads an old numeric cell (`17.0`) the same way. Shown as written and compared by equality only (the duplicate key); nothing sorts it or does arithmetic on it. |
