@@ -9,7 +9,7 @@ Downgrade restores the text column, `Remake` where is_remake is true and
 `Original` everywhere else, which is every value the text column allowed.
 
 Revision ID: r1e2makeflag3
-Revises: a1u2thorkeep3
+Revises: h1l2labeltag3
 Create Date: 2026-12-09 00:00:00.000000
 
 """
@@ -19,7 +19,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "r1e2makeflag3"
-down_revision: Union[str, Sequence[str], None] = "a1u2thorkeep3"
+down_revision: Union[str, Sequence[str], None] = "h1l2labeltag3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
