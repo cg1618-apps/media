@@ -13,6 +13,8 @@
 //   Calculate All       calculation.calculate_work_steps / run_sync
 //   Calculate & Review  review_summary.run_calculate_and_review
 //   Autofill & Update   pipelines/runner.run_replace_single
+//   Entity Autofill     routers/{studio,publisher,person,character}.py's
+//                       /autofill, domain/autofill.py
 //   Fill, Replace       runner.run_fill / run_replace, then_calculate
 //   Fill All / Replace  runner.run_all
 //   Pull                pipelines/pull.start_pull / _run_pull
@@ -102,6 +104,30 @@ const AUTOFILL = {
     },
     "Save",
     "The type's Sync",
+    "Result shown; not logged",
+  ],
+};
+
+const ENTITY_AUTOFILL = {
+  key: "entity-autofill",
+  title: "Autofill & Update (entity)",
+  steps: [
+    {
+      title: "Ids read from links",
+      on: "Studio: MAL, IGDB; Publisher: IGDB; Person: MAL, IMDb; Character: MAL",
+    },
+    "No source link: 422, nothing fetched",
+    {
+      title: "Fetch, blank fields only",
+      steps: [
+        { title: "MAL", on: "Studio, Person, Character" },
+        { title: "IGDB id looked up from the page link's slug", on: "Studio, Publisher" },
+        { title: "IGDB", on: "Studio, Publisher" },
+        { title: "TMDB, by the IMDb id", on: "Person" },
+      ],
+    },
+    { title: "Display name prefers a filled CN name", on: "Character" },
+    "Save",
     "Result shown; not logged",
   ],
 };
@@ -259,6 +285,7 @@ export const BUSINESS_LOGIC_TOPICS = [
   CALCULATE_ALL,
   CALCULATE_AND_REVIEW,
   AUTOFILL,
+  ENTITY_AUTOFILL,
   FILL,
   REPLACE,
   FILL_ALL,

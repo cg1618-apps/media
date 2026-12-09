@@ -62,14 +62,15 @@
 
 ## Autofill & Update (entity)
 
-- This is the Single-Replace pipeline
+- Its own route per entity (`/api/studio|publisher|person|character/{id}/autofill`), not the Single-Replace pipeline
 
 - Runs on: Autofill & update on its detail page; Add save; Modify: Save & Replace
 
 1. Not found → 404 (not found)
 2. Read its source ids out of its links
 3. No source id → 422 ("… has no … link to autofill from."), nothing fetched
-4. Fetch from its sources, in order, blank fields only (R11): person MAL, then TMDB; studio MAL, then IGDB; publisher IGDB; character MAL
+4. Fetch from its sources, in order, blank fields only (R11): person MAL, then TMDB (by the IMDb id); studio MAL, then IGDB; publisher IGDB; character MAL
+    - Studio, publisher: an IGDB page link with no id → the id looked up by the page's slug first (one request), then IGDB
 5. Character only: display name prefers a filled CN name, as on save
 6. Save (commit)
 7. Result shown: green "Autofill completed"; yellow "Autofill ran, but: <reasons>" when a source failed, with what the other source wrote kept

@@ -96,8 +96,8 @@
 - Runs on: every type's Sync (D3), last part: that type's media entries, and the collections, franchises, series holding them
 - Parts, in order:
     1. Gated label on a media entry of a type that cannot take it → removed; its nsfw stays (R9)
-    2. A label that brings nsfw (ecchi, erotica, h-comic, h-game, hentai) → missing nsfw added; media entries, collections, franchises, series
-    3. Gated type's own label on every media entry of the type and every franchise of its franchise type
+    2. Gated type's own label on every media entry of the type and every franchise of its franchise type
+    3. A label that brings nsfw (ecchi, erotica, h-comic, h-game, hentai) → missing nsfw added; media entries, collections, franchises, series
     4. Label and its tag disagree (nsfw / NSFW, ecchi / 輕微色情, erotica / 擦邊肉番), the nine ungated types → the label wins
 
 ### Size groups
