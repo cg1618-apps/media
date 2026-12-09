@@ -10,7 +10,7 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; what a relation may be and what a write refuses are [R15](../business-logic/R15-relations.md).
 
 Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
@@ -160,7 +160,7 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 
 ## UI
 
-Dependencies: `@xyflow/react` (React Flow 12) is the only graph library in `frontend/package.json`. **Dagre is no longer used** — `relationLayout.js` states that centring a column on its rank was exactly what bent the spine, so layout is hand-rolled.
+Dependencies: `@xyflow/react` (React Flow 12) is the only graph library in `frontend/package.json`. **Dagre is not used** — centring a column on its rank bends the spine (`relationLayout.js` says so), so layout is hand-rolled.
 
 ### Where it appears
 
@@ -235,4 +235,5 @@ Unknown families fall back to the derivation style. Stroke width is 2 throughout
 - Cross-table resolver and `MEDIA_TABLES`: `app/utils/media_resolver.py`.
 - RBAC visibility used by every read: `app/services/rbac/enforcement.py` (`entry_visible`, `filter_visible_pairs`), `app/services/rbac/resolver.py` (`get_viewer`).
 - Orders share `list_candidate_entries`: `app/services/domain/order.py`.
-- Older prose (partly stale): `../frontend/pages.md` relation-graph section, `docs/api.md`, `../business-rules.md`, `../data-model.md`.
+- Rules: [R15](../business-logic/R15-relations.md); the canvas: [P2](../business-logic/P2-editors.md#editing-relations-on-the-canvas-relations).
+- `../frontend/pages.md` relation-graph section, `../api.md`, `../data-model.md`.

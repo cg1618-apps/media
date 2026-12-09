@@ -1,6 +1,6 @@
 # Comic Vine
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 A Comic Vine **volume** is one numbered run, which is what one `comic` row is. Titles collide too often to search by name, so the row stores `comicvine_id` and the admin picks the run through a search UI.
 
@@ -19,7 +19,7 @@ A Comic Vine **volume** is one numbered run, which is what one `comic` row is. T
 |---|---|---|---|
 | `name` | `comic_name_en` | nothing | Mapped but **never written** — the name is the entry's identity. |
 | `start_year` | `volume_label` | `comic.volume_label` | `2018` → `"(2018)"`; fill-only |
-| `start_year` | `release_date` | `comic.release_date` | year-precision canonical date, e.g. `1963`; written only where blank, since a year never completes a stored date ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). A year-only release date does not make a comic eligible for Fill: Comic Vine has no day to give |
+| `start_year` | `release_date` | `comic.release_date` | year-precision canonical date, e.g. `1963`; written only where blank, since a year never completes a stored date ([the date rule](../business-logic/D4-autofill-fill-and-replace.md#fill-per-type)). A year-only release date does not make a comic eligible for Fill: Comic Vine has no day to give |
 | `count_of_issues` | `issue_total` | `comic.issue_total` | fill-only |
 | `publisher.name` | `publisher` | `media_credit` role `publisher` via `fill_credits_by_name` | only if the entry has no publisher credit yet. The name resolves to a `publisher` entity scoped to `comic` — it is a credit, not a tag |
 | `person_credits` with role token `writer` | `writer` | `media_credit` role `author` via `fill_credits_by_name` | only if no author credit yet; names comma-joined, deduplicated, matched on whole tokens (`ARTIST_ROLES = ("penciler", "penciller", "artist")`, so `inker` never matches) |

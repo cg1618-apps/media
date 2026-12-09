@@ -1,6 +1,8 @@
 # AniList
 
-Last verified: 2026-12-01
+Last verified: 2026-12-09
+
+What Fill and Replace write, and when: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 AniList is a public GraphQL API. No key is needed and no key exists — `ANILIST_URL = "https://graphql.anilist.co"` is called anonymously.
 

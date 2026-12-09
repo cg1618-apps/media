@@ -1,6 +1,6 @@
 # To do next
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **Decided work that is not built yet, in the order it is to be built.** An
 item here has been settled with the owner — what to build is known — but
@@ -17,17 +17,9 @@ document exists — under `superpowers/specs/` while it is being built — the
 item points at it instead, and the present-tense pages take over once it
 ships.
 
-## Finish the business-logic review
-
-The discussion is finished. What is left is building every task in the
-review's "Changes implementing now" list, and then one docs-only pull request
-that brings `docs/business-logic/` into `dev` and trims the existing pages to
-point to it. The procedure is the temporary section "The business-logic review:
-finishing" in `CLAUDE.md`.
-
 ## Clean up the Markdown docs
 
-Right after the business-logic review lands. Every page under `docs/`, the
+Every page under `docs/`, the
 media `CLAUDE.md`, and the `CLAUDE.local.md` of both machines (each machine
 cleans its own; the file never travels): cut what is stale, duplicated or
 history, so each page says what is true now, once.

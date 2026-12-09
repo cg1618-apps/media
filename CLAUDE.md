@@ -10,32 +10,6 @@ says otherwise.
 What belongs here is what names this application: its stack, its commands, its
 schema vocabulary and the mistakes that are specific to it.
 
-## The business-logic review: finishing (temporary)
-
-**The final docs PR described below deletes this section.** The discussion is
-finished. One implementation session builds the rest, and no discussion
-session runs any more.
-
-- **Where it lives.** The review is the doc "Media business logic"
-  (https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27, read through the Claude
-  Docs connector) and its complete Markdown in `docs/business-logic/` on the
-  branch `docs/business-logic-review`, worktree `../media_business_logic`. Both
-  describe the **end state**: the system once every task is built.
-- **Build every task in "Changes implementing now"** (the doc tab and
-  `changes-implementing-now.md`, kept identical). Batch them into branches and
-  pull requests as usual. Each code PR updates the ordinary `docs/` pages it
-  changes, and each release PR into `main` is the owner's to merge. Tick nothing
-  in the doc; a task leaves the list once its release PR is open.
-- **The owner may decide something while a task is built.** Record it as rule
-  text in the matching review file and doc tab, commit, and push that branch.
-- **Then one docs-only PR**, the Docs list in Changes implementing now:
-  `docs/business-logic/` lands in `dev` as the permanent description of what the
-  system does, the existing pages are trimmed to how it is built and point to
-  it, `business-rules.md` and this section are deleted, and the doc's Changes
-  to make and Changes implementing now tabs are deleted.
-- **After that**, development is back to normal, and the next task is the
-  docs clean-up in `docs/to-do-next.md`.
-
 ## Project Overview
 
 **CG1618 Media Tracker & Database** — a FastAPI web application for tracking a personal media collection. Data is organized in a three-tier relational hierarchy: `Collection → Franchise → Series → entry`. Media entry types: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai (all implemented; H-Comic, H-Game and Hentai are gated types, seen in the `unrestricted` access mode only). Access: guests browse (subject to role permissions and content labels), admins manage everything.
@@ -48,7 +22,7 @@ Start at **`docs/README.md`** — it indexes every doc. Docs are written for hum
 - New or changed media type → `docs/entry-types.md`, `docs/data-actions.md`, `docs/frontend/components.md` ("adding a media type").
 - Auth or visibility → `docs/authentication.md`, `docs/authorization.md`.
 - Pipelines (Fill/Replace/Calculate) → `docs/data-actions.md`, `docs/external-sources/README.md`; Backup/Pull → `docs/external-sources/google-sheets.md`.
-- Rules and derivations → `docs/business-rules.md`; per-subsystem detail → `docs/systems/*.md`.
+- What the system does — rules, derivations, data control, pages, access → `docs/business-logic/` (its README indexes it); per-subsystem how → `docs/systems/*.md`.
 - Endpoints → `docs/api.md`. UI → `docs/frontend/*.md`; any visual change → `docs/frontend/design-system.md` first. Tests → `docs/testing.md`. Production: what runs → `docs/deployment-selfhost.md`, deploying and rolling back → `deploy/README.md`, building a box from scratch → `docs/setup-selfhost.md`; `docs/deployment-gcp.md` is history.
 - Decided work not built yet, in build order → **`docs/to-do-next.md`**.
 - Known defects and unmade decisions → **`docs/open-items.md`**. Machine state — which database is at which revision, where the recovery dumps are → `docs/switching-environments.md`.

@@ -1,6 +1,6 @@
 # What each viewer sees
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -13,7 +13,9 @@ How access is enforced — permissions, guards, the role and mode matrices,
 the tests — is [authorization.md](authorization.md). How to sign in,
 register and recover an account is [account.md](account.md); what is the
 catalogue and what is an account's own data is
-[catalogue.md](catalogue.md).
+[catalogue.md](catalogue.md). The rules are
+[access](business-logic/access.md) (roles, pages per role, modes) and
+[P4](business-logic/P4-reading-pages.md) (what each reading page shows).
 
 ## At a glance
 
@@ -35,7 +37,7 @@ it; "per account" is a per-account feature switch, off by default.
 | Plan, Completions | — | ✓ | ✓ | — | — |
 | Quotes, memes | — | per account | per account | — | — |
 | `/resources` | ✓ | ✓ | — | — | — |
-| Content (modes) | none | up to ceiling | up to ceiling | `safe`, fixed | its own mode, fixed |
+| Content (modes) | none | up to ceiling | up to ceiling | `safe`, fixed | up to ceiling |
 | Own personal data | — | ✓ | ✓ | — | — |
 | Rows in mixed sections | — | catalogue | personal | — | — |
 | Granted features | — | per account | per account | — | — |
@@ -184,8 +186,8 @@ The logged-out visitor.
 
 A guest that can view more, with no data of its own.
 
-- **Reads** everything a guest reads, in its own fixed mode (`normal` or
-  `borderline`), plus the **Random Picker** in its shared version and
+- **Reads** everything a guest reads, up to its mode ceiling (seeded
+  `normal` or `borderline`; widening needs the shared password), plus the **Random Picker** in its shared version and
   **recently added** entries on the dashboard. **Never quotes or memes**,
   not even by switch.
 - **Entity pages are off by default**, as for a guest; the `shared` role's
@@ -199,53 +201,21 @@ A guest that can view more, with no data of its own.
 
 ## Requests and reports
 
-- **Who files:** shared accounts, users and super. Not guests, not the
-  admin.
-- **Kinds:** new entry request, data error report, **incomplete data
-  report**, bug report, other / suggestion.
-- **A request has** a kind, an optional target (the entry, group or entity
-  page it was filed from, or a page address for a bug), a description and an
-  optional remark. A "Report a problem" button on entry, group and entity
-  pages fills the target in; a general form covers the rest.
-- **One inbox** for every kind, read by the admin and by super.
-- **Status:** open, then done or declined, with an optional response from
-  whoever handled it. **The filer sees the status and the response** for
-  their own requests, and nobody else's. A shared account's requests are
-  seen by everyone using that login. A handler can set a closed request
-  back to open, and the filer can then edit it again.
-- **After sending, the filer can edit the content — description and
-  remark — while the request is open, but cannot delete it.** Editing locks
-  once it is done or declined, so a status never applies to text the
-  handler did not see.
-- **Nothing is removed automatically.** The inbox opens on open requests;
-  a filter shows done and declined ones, which stay stored — the filer
-  keeps the answer, and a declined request with its remark is the record
-  of why. Space is no reason: a request is a few lines of text.
-- **Admin and super can delete a request by hand**, with a confirmation —
-  for spam, abuse, or something nobody should see; the filer then no longer
-  sees it either. A duplicate is declined with a remark naming the original
-  instead, so the filer gets an answer.
-- **Requesting something the filer's mode hides is allowed.**
-- **Limits are set per account** by the admin. A limit counts **open**
-  requests at once, so a handled request frees a place. The defaults are
-  `user` 15 and `shared` 10. `super` has none, and that is fixed.
+- **Who files:** shared accounts, users and super (`self.requests`). Not
+  guests, not the admin.
+- **One inbox** for every kind, read by the admin and by super
+  (`manage.requests`).
+- **Limits are set per account** by the admin; the defaults are `user` 15
+  and `shared` 10, and `super` has none.
+
+Rules: [R18](business-logic/R18-requests-needs-work-announcements.md#requests-filing-and-editing),
+[P4](business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
 
 ## Customised pages
 
-Beyond being shown or hidden, many pages differ by viewer. Each page gets a
-section here as it is decided; the designs — how a page looks — come from
-the owner, so these sections say what differs, not where it sits.
-
-**Each page is settled here in its general version only.** The detailed
-customisation per viewer — columns, defaults, layout, wording — is
-discussed after the rework is built; see [open-items.md](open-items.md),
-"Per-viewer page detail".
-
-Every page listed below is settled in its general version.
+Beyond being shown or hidden, many pages differ by viewer.
 
 ### Removed
-
-*Built — true today.*
 
 - There are no **public profiles** (`/user/<username>`) and no **community
   card** on entry pages. Everything per user is private to its account, so
@@ -279,7 +249,7 @@ Every page listed below is settled in its general version.
   alone, Note, System and Admin. No Library,
   Restricted, Track or Explore, and no search box.
 - **The mode switcher** appears only for an account that can use more than
-  one mode - a ceiling above `safe` - so never for a shared account.
+  one mode - a ceiling above `safe` - shared accounts included.
 
 ### Libraries
 
@@ -353,21 +323,12 @@ admin approves them: for super it is a prompt to switch to the admin login.
 
 ### Search
 
-**Results follow every switch that can be off.** A result group appears
-only where the viewer may open what it links to: an entity kind whose
-switch is off, a media type its role does not hold, anything its mode
-hides — none of these return results, so search never leads to a page the
-viewer cannot see.
-
-The server leaves such a type's bucket out of the response altogether
-rather than send it empty, because an empty list would still say the type
-exists. People, studios, publishers and characters need `view.person`,
-`view.studio`, `view.publisher` and `view.character`; each media type needs
-the role's `media_type.<type>` grant, and a gated type also a mode that
-shows it. Collections, franchises, series and seasons are always searched.
-So `/search` draws no tab and no section for a type the viewer cannot see,
-the nav search offers no scope for it, and an entity card or row whose
-kind's key the viewer lacks is plain text rather than a link.
+The server leaves a type's bucket out of the response altogether rather
+than send it empty. People, studios, publishers and characters need
+`view.person`, `view.studio`, `view.publisher` and `view.character`; each
+media type needs the role's `media_type.<type>` grant, and a gated type also
+a mode that shows it. Rules:
+[P4](business-logic/P4-reading-pages.md#search-page-what-it-finds-in-what-order).
 
 ### Settings
 
@@ -376,14 +337,4 @@ kind's key the viewer lacks is plain text rather than a link.
 
 ### Dashboard (`/`)
 
-| Viewer | Shows |
-| --- | --- |
-| **super** | announcements, the broadcast schedule, its own tracker, and a **summary of pending registrations and open requests and reports**: counts and the fewest words that say what waits. Open requests link to the inbox; registrations read as waiting for the admin, unlinked, since only the admin approves them. Not the admin's inbox. **Hidden entirely when nothing waits.** |
-| **user** | announcements, the broadcast schedule, its own tracker |
-| **guest** | announcements, the broadcast schedule, and **a way into each library** — the header's own Library and Restricted rows |
-| **shared** | the guest's dashboard, plus **recently added**: one section per type it may see, newest first — two rows of anime, one row of every other type; a type with nothing visible has no section |
-| **admin** | its own page: the same summary of pending registrations and open requests, shown even when nothing waits and linking to the pending-registrations panel and the inbox; the latest pipeline runs; and announcements to edit. No catalogue |
-
-The tracker is the viewer's own My Schedule, Coming Next, followed watch
-orders and the Pinged, Watching, Reading and Playing divisions.
-
+Per viewer: [P4](business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees).

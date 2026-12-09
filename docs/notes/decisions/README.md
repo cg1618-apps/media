@@ -9,7 +9,7 @@ change that "obviously" simplifies something.
   be one more file every pull request appends to.
 - **A decision file holds the why, not the what.** Present-tense behaviour,
   rules and schema live on the matching page under `docs/` (`api.md`,
-  `business-rules.md`, `data-model.md`, …).
+  `business-logic/`, `data-model.md`, …).
 - **Add a file in the pull request that makes the decision.** Two pull requests
   that each add a file cannot conflict.
 - **Delete a file when it stops binding** — the code it is about is gone, or a

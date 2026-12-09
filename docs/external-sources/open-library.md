@@ -1,6 +1,8 @@
 # Open Library
 
-Last verified: 2026-12-03
+Last verified: 2026-12-09
+
+What Fill and Replace write, and when: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 Open Library fills `book` entries that MAL does not catalogue — mainly Western
 published books, the `小說` bucket of `book.type`. It is the first client in

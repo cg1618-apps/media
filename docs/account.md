@@ -1,6 +1,6 @@
 # Your account
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -163,7 +163,7 @@ disabling your account. There is no separate "sign out everywhere".
   (**User** or **Super**) and access modes. It works at once.
 - **Hand out a shared account** — `shared-normal` and `shared-borderline`
   exist on every installation, but nobody can sign in to either until you
-  set its password on `/users`. Its role and mode are fixed, and it cannot be
+  set its password on `/users`. Its role is fixed, and it cannot be
   deleted; disable it to stop it being used.
 - **Set a password** — `/users` sets any account's password, and signs
   that account out everywhere. Setting your **own** password there keeps

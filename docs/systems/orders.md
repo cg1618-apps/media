@@ -57,7 +57,7 @@ Constraint `ck_order_list_single_owner`: exactly one of `franchise_id`, `collect
 
 `media_type` and `entry_id` are **not stored**: the column is `media_id`, and the pair is derived — `entry_id` is a **synonym** for it and `media_type` a read-only `column_property` off the `media` row (`app/models/__init__.py`). The API wire format, the editor, the guide and the Google Sheets tab all speak the pair, and a step cannot claim a `media_type` that disagrees with the entry it points at. The FK is CASCADE, unlike `quote`'s SET NULL, and for the opposite reason: a step is almost pure pointer — `ep_start`, `ep_end`, `position` and `section_id` only mean something relative to an entry — so a step left pointing at nothing is a blank row in a curated list.
 
-The same entry may appear in several items of one list (a split run). A **dangling** step can no longer exist: deleting an entry now removes its steps in the database. `resolve_items` still flags `missing: true` for a step whose `media_id` is null or whose type is unknown, so the admin can see and remove it; a *hidden* entry's step is dropped instead, since `missing` means "broken reference, go fix it" and a hidden entry is neither broken nor the viewer's business.
+The same entry may appear in several items of one list (a split run). A **dangling** step cannot exist: deleting an entry removes its steps in the database. `resolve_items` still flags `missing: true` for a step whose `media_id` is null or whose type is unknown, so the admin can see and remove it; a *hidden* entry's step is dropped instead, since `missing` means "broken reference, go fix it" and a hidden entry is neither broken nor the viewer's business.
 
 ### Constants (`app/services/domain/order.py`, `app/routers/order.py`)
 
@@ -265,7 +265,8 @@ Hooks: `frontend/src/api/mutations/useOrderFollows.js` — `useOrderFollows`, `u
 
 ## Related
 
-- `../data-model.md`, `docs/api.md`, `../frontend/pages.md`, `../business-rules.md` — older overviews; this file is the current reference for orders.
+- Rules: [R16](../business-logic/R16-orders.md); building orders by hand: [P2](../business-logic/P2-editors.md#building-an-order-by-hand-orders).
+- `../data-model.md`, `../api.md`, `../frontend/pages.md` — the table, the endpoints and the page.
 - `app/utils/release_date.py` — `RELEASE_PRIORITY`, `sort_key`, `display` used by built-in orders.
 - `app/services/rbac/enforcement.py` — `apply_entry_visibility`, `drop_hidden_rows`.
 - `tests/api/test_order_hidden_owner.py` — an order or relations scope whose owning group is hidden reads as missing.

@@ -1,6 +1,8 @@
 # Cover images (local disk)
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
+
+Rules: [R10](../business-logic/R10-images.md); Check & Download Covers: [D2](../business-logic/D2-will-create-reviewable-results.md#check--download-covers).
 
 Images are stored one per row at `"{owner_type}/{system_id}.jpg"` under `COVER_DIR = "static/covers"`, and the column that references one (`cover_image_file`, `photo_file`, `logo_file`) holds that whole key, folder included. The owner type is the table the id belongs to - each table has its own id space, so a bare id does not identify a file. `image_manager.cover_key()` is the only place the layout is spelled out, and `COVER_OWNERS` lists the seventeen folders: the twelve media types plus `staff`, `character`, `character-identity`, `publisher` and `studio`.
 

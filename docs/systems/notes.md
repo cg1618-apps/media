@@ -2,6 +2,8 @@
 
 Last verified: 2026-12-09
 
+Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass); the editing UI: [P2](../business-logic/P2-editors.md#notes-editing-ui).
+
 ## What this is for
 
 Notes are the structured commentary you attach to anything in the library: a media entry (anime, comic, book...), one of the three grouping tiers (collection, franchise, series), or - for 備註 Remark, 個人筆記 Personal Notes and 資源 Resources only - one of the five entities (studio, publisher, person, character, identity). Every bullet — an advantage, an episode comment, an OP you still need to find, a link to a resource — is one row in the single `note` table, and a backend registry decides which *sections* exist, which owners they apply to, and what each row may contain. The frontend notes page reads that registry and renders it; it does not know section names itself (with two narrow, documented exceptions). An owner's remarks are just one more section, `remark`, read and written in the Notes card like the rest.

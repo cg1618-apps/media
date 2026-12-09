@@ -1,6 +1,8 @@
 # Quotes and memes
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
+
+Rules: [R17](../business-logic/R17-notes-quotes-memes.md#quotes-and-memes).
 
 ## What this is for
 
@@ -70,19 +72,18 @@ after a delete, and the two tables do it differently on purpose:
   is its own flag.
 - **`meme`'s four owner columns are `CASCADE`**, so a deleted owner takes its
   memes with it and `missing: true` never appears on one.
-- A **dangling** reference can no longer exist on either table: an id that
+- A **dangling** reference cannot exist on either table: an id that
   points at nothing is not representable. What a deleted entry leaves behind is
   an *unattached* quote — `media_id` NULL — which `entry_ref_for` reports as
   `missing: true` exactly as it reports a general quote, since neither names an
-  entry. So the flag survives, but it now means "no entry", not "broken
+  entry. So the flag means "no entry", not "broken
   pointer".
 
-The API still speaks the old pair, and nothing in the SPA or the sheet changed:
+The API speaks an `entry_id` / `media_type` pair over the one column:
 `quote.entry_id` is a **synonym** for `media_id` (readable, writable,
 filterable) and `quote.media_type` is a read-only `column_property` off the
-`media` row (`app/models/__init__.py`), so the two can no longer disagree — the
-old pair could store `media_type="manga"` beside an anime's `entry_id` and
-nothing would object. `meme.owner_type` / `owner_id` are the same idea as
+`media` row (`app/models/__init__.py`), so the two cannot disagree - an anime's
+`entry_id` can never sit beside `media_type="manga"`. `meme.owner_type` / `owner_id` are the same idea as
 read-only properties over its four columns, exactly as `note`'s are.
 
 `quote_id` was always a real FK because it points at exactly one table; its

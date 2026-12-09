@@ -245,7 +245,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/external-sources/google-sheets.md`, Pull All; `app/routers/character.py` merge |
 | A Pull fails with `duplicate key value violates unique constraint "uq_character_casting"` when the sheet's casting for an entry was rebuilt under new row ids while this database still holds the old rows: Pull writes the sheet's rows before removing local ones, so the same character-in-entry exists twice for a moment. Seen pulling production onto the company machine, on a book whose casting production had re-saved. Until Pull removes the local rows of a re-cast entry first, delete that entry's local casting rows (or rebuild the database from the sheet) before pulling | `app/services/pipelines/pull.py`, the Character Casting tab |
 | A person, character or other public entity created on **both** machines fails Pull at commit with `duplicate key value violates unique constraint "uq_<table>_public_id"`. Each machine mints the row under its own uuid and `public_id`; Pull matches it to the local copy only by uuid or, for a person, by all four names exactly, so a copy whose names differ (one filled in from MAL, one not) restores as a second row carrying the sheet's `public_id`, which a row that exists only here may already hold. Nothing renumbers a local-only row. Until it does, delete or merge the local duplicate before pulling. A copy that does not collide still arrives as a duplicate, which the credit pass then reports as ambiguous | `app/services/pipelines/pull.py`, `_match_by_natural_key`, `resync_public_id_sequence` |
-| Undecided: should a franchise auto-created from an Anime Movie be typed `Anime Movie`? The Anime Movie form's franchise picker offers only `Anime Movie` and untyped franchises, but `FRANCHISE_TYPE_FOR["anime-movie"]` creates the franchise as `Anime`, so the next anime movie is not offered it. The recommendation is to create it as `Anime Movie`; existing franchises would not be retyped. The picker rule is enforced in the frontend only; the server checks the family alone | `app/services/domain/hierarchy.py`, `FRANCHISE_TYPE_FOR`; `docs/business-rules.md` |
 
 ## External sources
 
@@ -298,6 +297,14 @@ are:
 It is left until a run on CI goes red on one of them.
 
 ## Frontend
+
+**Whether the Does not exist mark buttons on the edit forms are hidden
+behind a toggle is undecided.** Every field in a type's completeness table
+has its mark button beside it, always shown. If that makes the forms too
+busy, the buttons go behind a toggle that shows them all, or another layout;
+the owner decides once the forms have been used
+([R03](business-logic/R03-data-completeness.md)).
+
 
 **The controls for each account's own data are plain placeholders, waiting
 for the owner's designs.** They are built from existing controls and the

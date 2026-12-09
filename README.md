@@ -14,7 +14,7 @@ OMDb and Comic Vine, and backs the whole database up to Google Sheets.
 | Backend | FastAPI · SQLAlchemy 2 · PostgreSQL · Alembic · Python 3.13 |
 | Frontend | React 18 · Vite 6 · Tailwind CSS v4 (light/dark) · TanStack Query · React Router |
 | Auth | JWT in an HttpOnly cookie; role-based permissions and content labels |
-| Integrations | Tenrai v1 (MAL), TMDB, OMDb, Comic Vine, Google Sheets, Google Cloud Storage |
+| Integrations | Tenrai v1 (MAL), TMDB, OMDb, Comic Vine, Google Sheets |
 | Deployment | Docker → GitHub Actions (tests gate deploy) → Cloud Run + Cloud SQL |
 
 ## Quick start

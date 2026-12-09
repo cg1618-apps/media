@@ -3,9 +3,9 @@
 Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
-`frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
-the rules that are easy to get wrong (cascade deletes, enrichment, form
-defaults). Public pages are in [pages.md](pages.md); the shared data layer,
+`frontend/src/App.jsx`: which file draws it, what it loads and which
+endpoints it calls. What each page shows and does is in
+[../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
 theming and component catalog are in [components.md](components.md); the
 server side of every action is in [../api.md](../api.md) and
 [../data-actions.md](../data-actions.md).
@@ -47,70 +47,38 @@ label reference and the RBAC pages — never the catalogue editors.
   reached from the nav. Then, in order: pending registrations, Current
   Season beside Data Control Actions, Calculate & Fix, Announcement & Notes,
   Exchange Rates and the Data Control Log.
+Behaviour: [P3](../business-logic/P3-control-center.md); what each run
+fetches is [D4](../business-logic/D4-autofill-fill-and-replace.md), Pull and
+Backup are [D6](../business-logic/D6-google-sheet.md), running and the log are
+[D7](../business-logic/D7-running-and-logging.md).
+
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
   `/replace/<type>`, `/fill/all`, `/replace/all` as Server-Sent Event streams
   (`startStream`). The reader parses `data: {...}` events (`processing`,
-  `success`, `error`) into a status line. Each type's end (`success`) sets
-  the status line to its message and counts and reloads the log; a run of one
-  type toasts "Pipeline streaming completed." (a Replace with nothing linked
-  too: it ends with 0 rows as a finished run). Fill All and Replace All toast
-  once, at the end, with the run's last message - "Fill All and Backup
-  completed.", with the failed count when entries failed - and none per type;
-  a run whose closing Backup fails is one red toast with that error. A crash
-  (`error`) is a red status line and, for a run of one type, a red toast; the
-  log reloads either way. **Force
-  Stop** aborts the fetch via an `AbortController`, and the page aborts any
-  running stream on unmount. Only one stream runs at a time on the page, and
-  the server's pipeline lock keeps it one at a time everywhere: a run refused
-  because a Fill, Replace, Calculate, Pull or Backup is running (409) is a
-  yellow toast with the server's message, and nothing starts. A Fill or
-  Replace of one type that ends Success or Partial goes on to Calculate All on
-  the server: the status line adds **Calculating...** (`calculating`) until
-  it ends (`calculated`), and the log reloads then; a failed one
-  (`calculate_error`) is a red status line and toast. Force Stop or leaving
-  the page while it calculates drops only the events - the status line says
-  Calculate All keeps running on the server. The Fill box's
-  **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
-  a session that can see the type; both fetch Tenrai's manga record over the
-  h-comic table, fill-only, and end in the region clears and the label. The
-  **H-Game** buttons (`/fill/h-game` in the Fill box, `/replace/h-game` in the
-  Replace box) are gated the same way; they run DLsite and then Game's IGDB,
-  Steam and HowLongToBeat fill and Game's Replace (IGDB fill-only, then Steam
-  and HowLongToBeat) over the h-game table. The
-  **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
-  way too; both fetch Tenrai's airing status, release date and cover over the
-  hentai table, and both are fill-only - Replace completes what is blank and
-  overwrites nothing. The Fill box ends on the five entity buttons, which have
-  no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
-  facts from MAL's producer record, then what is still blank from IGDB's
-  company record), **Publisher** (`/fill/publisher`, a publisher's logo,
-  country, founding date and website from IGDB's company record), **Person (MAL)** (`/fill/person-mal`,
-  every person with a MAL link, whatever their role, from MAL's people
-  record), **Person (TMDB)** (`/fill/person-tmdb`, every person with an IMDb
-  link, from TMDB's person record, filling only what MAL left blank) and
-  **Character** (`/fill/character`, characters with a MAL link, from MAL's
-  character record). Fill All runs all five, Publisher right after Studio and Person (MAL)
-  before Person (TMDB).
+  `success`, `error`) into a status line; each type's `success` reloads the
+  log, and an `error` reloads it too. A Fill or Replace of one type goes on to
+  Calculate All on the server, reported by `calculating`, `calculated` and
+  `calculate_error` events. **Force Stop** aborts the fetch via an
+  `AbortController`, and the page aborts any running stream on unmount; a
+  Calculate All already started on the server is not stopped by either. Only one stream runs at a time
+  on the page, and the server's pipeline lock keeps it one at a time
+  everywhere: a refusal is a 409 carrying the server's message. The gated
+  types' buttons (`/fill/h-comic`, `/replace/h-comic`, `/fill/h-game`,
+  `/replace/h-game`, `/fill/hentai`, `/replace/hentai`) are drawn only for a
+  session that can see the type. The Fill box ends on the five entity
+  buttons, which have no Replace twin: `/fill/studio`, `/fill/publisher`,
+  `/fill/person-mal`, `/fill/person-tmdb` and `/fill/character`.
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/67`, out of every sheet tab). The area
-  dropdown is the server's list (`GET /api/data-control/pull/areas`): the
-  twelve entry types - a gated one only for a session that may see it -
-  then Groups, Order lists, Options, System Configs and Seasonal. The toast
-  is green on success; a yellow **warning** - never a failure - carrying the
-  server's message when the run completed with warnings ("Pull completed
-  with warnings: …": rows or tabs skipped, no Backup Info marker; "Backup
-  completed with warnings: …": a tab skipped), when the other run or a
-  second one already holds the sheet, or a Fill, Replace or Calculate is
-  running (409), or when the stream drops before
-  the run ends, since the run keeps going on the server and its result lands
-  in the log table, which reloads either way; and red naming the server's
-  message on an error (a failing tab, an unknown area, a sheet whose last
-  Backup did not complete). A Pull ends with Calculate All on the server, so
-  its button stays busy through it and the log it reloads holds that run too.
-  Calculate All, Calculate & Review and the cover-image maintenance
-  endpoints are plain JSON calls with a busy state; Calculate All or
-  Calculate & Review refused by the pipeline lock (409) is a yellow toast.
+  endpoint's event stream; the busy button counts tabs out of every sheet
+  tab. The area dropdown is the server's list (`GET
+  /api/data-control/pull/areas`, `endpoints.dataControl.pullAreas`, query key
+  `["pull-areas"]`), already
+  narrowed to the types the session may see. A stream that drops before the
+  run ends leaves the run going on the server; the log table reloads either
+  way. A Pull ends with Calculate All on the server, so its button stays busy
+  through it. Calculate All, Calculate & Review and the cover-image
+  maintenance endpoints are plain JSON calls with a busy state.
 - **Calculate & Fix.** Three groups of buttons (`CalcGroup`, each button a
   `CalcButton`: icon over label, a spinner while it loads), in this order:
   - **Calculate** — Calculate All, Calculate & Review, Data Completeness,
@@ -233,7 +201,7 @@ label reference and the RBAC pages — never the catalogue editors.
     media entry's type and that media entry (linked); a collection row is
     the collection, "Franchise" and its one franchise. Franchise lists only
     a franchise whose lone media entry is a Movie or Anime Movie (see
-    [../business-rules.md](../business-rules.md#9a-single-entry-groups-alone_groupspy)).
+    [D2](../business-logic/D2-will-create-reviewable-results.md#single-entry-groups)).
     **Reviewed – keep** POSTs
     `/check/alone-groups/{kind}/{system_id}/reviewed` and drops the row; the
     group comes back by itself once its lone member is replaced. A 409 (the
@@ -282,8 +250,8 @@ label reference and the RBAC pages — never the catalogue editors.
     `visibleByType`, so a hidden row is never ticked or posted.
   - **Find Duplicates** (`GET /api/data-control/check/duplicates`,
     `DuplicatesModal` holding `DuplicatesView`, titled "Duplicate Check
-    Results"): clusters per tab (see `find_all_duplicates` in
-    [../business-rules.md](../business-rules.md)) — franchise, series,
+    Results"): clusters per tab (`find_all_duplicates`; the key is
+    [R2](../business-logic/R02-duplicates-and-uniqueness.md#what-counts-as-a-duplicate)) — franchise, series,
     collection, character, every media type, system options (`[id]
     option_value` per member) and people & companies (the `entities`
     clusters: `kind` and each member's name). Above each cluster, the key
@@ -473,6 +441,8 @@ Two lists, each eight to a page:
 
 ## /request-inbox (`RequestInbox.jsx`)
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
+
 The handler's side of requests and reports
 ([../systems/requests.md](../systems/requests.md)). The route asks
 `manage.requests` — super and the admin, each by lock — and so does its
@@ -499,6 +469,8 @@ Data: `useRequestInbox(status)` from `api/mutations/useRequestMutations.js`
 `GET /api/requests/summary` has no page yet; it is there for the dashboard.
 
 ## /needs-work (`NeedsWork.jsx`)
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#needs-work-待補充-marks).
 
 待補充 Needs Work: every media entry and group the session may see whose data
 is not complete yet - a sequel not added, names missing, an official name not
@@ -563,6 +535,8 @@ is never added to the category.
 
 ## /add (`Add.jsx`)
 
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#add-page), [P1](../business-logic/P1-add-modify-delete.md#add-and-modify-pages).
+
 A two-level tab bar (`config/adminTabs.js`): **Entries** (anime, anime movie,
 movie, TV show, cartoon, manga, book, comic, game, and the gated h-comic,
 h-game and hentai, each for a session that can see it), **Structure** (collection,
@@ -625,7 +599,7 @@ cartoon and hentai, under status and rating on movie and anime movie. It
 posts as typed, a blank as `null`; the server strips it and clears it when
 `ep_fin` goes up or down or the entry becomes Completed, and the Modify form's echo
 of the stored value does not count as a new one
-([business-rules.md](../business-rules.md#a-paused-position-is-cleared-by-progress)).
+([R12](../business-logic/R12-personal-tracking.md#completed-date-and-paused-at)).
 It takes no default and auto-fill never copies it (`defaultable: false`,
 `autofillable: false` in `fieldMeta.js`): it is one viewer's place in one
 work.
@@ -670,25 +644,15 @@ suggestion sources — all started together, in one wave.
 
 ### Every entry needs a name
 
-The server refuses any write that would leave an entry with no name at all
-(422, "<A/An> <Label> entry needs at least one name.";
-[business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)).
-The forms check the same rule before sending, Add and Modify alike: Save
-(and Modify's Save & Replace) refuse a form whose name fields are all blank,
-before anything is sent - before a franchise or series is quick-created for
-it, too - with the yellow toast "<A/An> <Label> entry needs at least one
-name." ("A Movie entry ...", "An H-Comic entry ..."), the server's wording
-(`entryNameRefusal`, `lib/naming.js`). Any one name counts, in any of the
-type's name fields: `entryHasName` checks every column `NAMING_CONFIGS` lists
-for the type - EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN,
-JP, Romaji and Alt on the other AniManga and game types; and JP and KR both
-on h-comic, whichever its region shows - and a value of only spaces is blank.
+Behaviour: [R5](../business-logic/R05-names-shown.md#names-required),
+[P1](../business-logic/P1-add-modify-delete.md#franchise-required-and-which-franchises-the-picker-lists-media-entries).
 
-**A franchise is required** the same way, on every media type: a form whose
-franchise is neither picked nor typed is refused with the yellow toast
-"Franchise is required." (`franchiseMissing`, `lib/entrySave.js`), and the
-server refuses an Add or Modify that would leave the media entry with no
-franchise with the same words (422).
+Add and Modify check both before anything is sent, before any franchise or
+series is quick-created. `entryHasName` (`lib/naming.js`) checks every column
+`NAMING_CONFIGS` lists for the type, a value of only spaces counting as
+blank, and `entryNameRefusal` builds the refusal in the server's wording.
+`franchiseMissing` (`lib/entrySave.js`) is the franchise check. The server
+repeats both and answers 422 with the same words.
 
 On either page, a 422 that comes back anyway is shown as the server's
 message as text (`errorMessage`, `api/client.js`), not the raw JSON detail.
@@ -1009,7 +973,7 @@ the link, and both pages send it as typed, with or without a link.
 
 **Franchise / series pickers.** `ComboBox` over the loaded lists, narrowed to
 the type's franchises (`FamilyLineageFields`; the rule per type is in
-[business-rules.md](../business-rules.md)); the Series picker offers only the
+[P1](../business-logic/P1-add-modify-delete.md#franchise-required-and-which-franchises-the-picker-lists-media-entries)); the Series picker offers only the
 series under an offered franchise, or under the picked one, or none while a
 new franchise is typed; a series picked with the franchise blank fills the
 franchise with its parent. Both pages build
@@ -1033,7 +997,7 @@ franchise and season (a series with its franchise), and **Proceed Anyway**
 or **Cancel**. Cancel stops the save with nothing written; Proceed Anyway
 carries on as though nothing had matched. A check that fails lets the save
 go on: the warning only asks. The rule is
-[business-rules.md](../business-rules.md), section 9.
+[R2](../business-logic/R02-duplicates-and-uniqueness.md#duplicate-warning-on-add-and-modify).
 
 **Creating the missing franchise and series.** Every media type's Add save
 and Modify save, the Series tab's Add and Modify saves (for their franchise)
@@ -1377,7 +1341,7 @@ set both hold (a Needs Work mark; a book's units; a game's or h-game's
 choice graph) keeps the survivor's, and on a franchise that its types join
 the survivor's.
 Confirm sends `POST <type>/{target}/merge` with the selected record as
-`source_id` ([business-rules.md](../business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy));
+`source_id` ([R11](../business-logic/R11-people-characters-credits.md#merging-two-duplicate-records));
 a refused merge shows the server's message in the dialog, under the Confirm
 Merge row, and as a toast, and a merge that succeeds clears
 the selection and reloads the lists.
@@ -1652,6 +1616,8 @@ record has an IGDB id or link, with the studio tab's toast.
 
 ## /images (`Images.jsx`)
 
+Behaviour: [P2](../business-logic/P2-editors.md#image-library-images).
+
 The image library: every file ever uploaded, from this machine or another,
 behind `manage.images` — the route, the Entry tab's Images row and every
 `/api/images` call. The admin holds it without `manage.catalog`, so Images is
@@ -1681,6 +1647,8 @@ editor instead. **Delete** is disabled until every attachment and cast photo
 is gone.
 
 ## /modify (`Modify.jsx`)
+
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#modify-page), [P1](../business-logic/P1-add-modify-delete.md#add-and-modify-pages).
 
 Same tab bar and the same per-type forms (`pages/modify-tabs/*`), plus
 **Fav 3x3** (`Fav3x3ModifyTab.jsx`: the favourite grids of
@@ -2047,6 +2015,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 
 ## /delete (`Delete.jsx`)
 
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#delete-page), [R4](../business-logic/R04-deleting.md).
+
 **Identity tab.** `IdentityDeleteTab.jsx` bypasses the per-type search/confirm pattern: it picks an identity with `IdentityPicker`, shows it in a `RecordSummaryCard` (names, character, gender, cast-row count and the entries it is cast in), then confirms with the number of cast rows that will move to the character's main identity (`casting_count`). That count travels as `DELETE /api/character-identity/{id}?castings=N`; a 409 means it moved, and the tab shows the server's message. Deleting never deletes cast history - the rows fold into the main identity ([api.md](../api.md#character-identity--apicharacter-identity)).
 
 Loads the five entity lists (options, studios, publishers, people,
@@ -2060,7 +2030,7 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it in one request, all or nothing, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any media entry or series, the dialog says "N media entries and M series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center." - N being the media entries listed under it, of every type the session sees, and M its series, a count of 0 left out; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way a media entry ends up without a franchise outside a Pull ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
+| Franchise | **Cascade** (checkbox): one request deleting every series and every media entry of *every* type listed under it, or, unchecked, leaving them with `franchise_id = NULL`; the unchecked dialog counts what is left behind from the members it lists. Behaviour: [P1](../business-logic/P1-add-modify-delete.md#collection-franchise-series), [R4](../business-logic/R04-deleting.md#deleting-a-collection-franchise-or-series). |
 | Series | **Cascade** over every media entry listed under it, of every type, in one request, all or nothing; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no media entry outside a series; a failure of that follow-up delete is reported. |
 | Any media entry, every type | **Last Media Entry in Series** offer when it is the last media entry of any type in its series; **Last Media Entry in Franchise** offer when it is the last media entry of any type in the franchise and the franchise has no series left (the one ticked for deletion aside). A follow-up delete that fails is reported in an error toast naming it, after the media entry's own delete. |
 
@@ -2291,6 +2261,8 @@ for them entirely.
 
 ## /random-defaults (`PickerDefaults.jsx`)
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#random-picker-and-picker-defaults).
+
 What each Random Picker mode opens with. A mode strip (`components/picker/ModeStrip.jsx`,
 the picker's own, as buttons) offers Franchise, then every type the session may see, in the picker's order, and opens on Franchise;
 each mode loads through `usePickerData`, the same hook the picker uses, so the
@@ -2306,6 +2278,8 @@ mode with unsaved changes asks first, and discards them on yes.
 
 ## /orders (`Orders.jsx`)
 
+Behaviour: [P2](../business-logic/P2-editors.md#building-an-order-by-hand-orders).
+
 Lists every order list (`GET /api/order/lists`, with the
 `auto=exclude|only` filter for generated Release Orders), opens
 `OrderEditor` for items, sections and reordering, and can duplicate or
@@ -2316,6 +2290,8 @@ Details in [../systems/orders.md](../systems/orders.md).
 
 ## /relations (`Relations.jsx`)
 
+Behaviour: [P2](../business-logic/P2-editors.md#editing-relations-on-the-canvas-relations).
+
 Picks a lens (franchise or collection) and renders `RelationGraph`
 (`GET /api/media-relation/graph`), with drag-to-connect, the edge inspector,
 undo and scope reset. The picked lens is `?owner=<tier>:<system_id>` in the
@@ -2323,6 +2299,8 @@ URL - the key `/orders` uses - so a reload or a hub's "Edit relations"
 link opens on that scope. Details in [../systems/relations.md](../systems/relations.md).
 
 ## /options (`SystemOptions.jsx`)
+
+Behaviour: [P2](../business-logic/P2-editors.md#system-options-page).
 
 Read-only, in four tiers. The page has no description under its title; each
 tier carries one note saying where its lists are edited.
@@ -2538,6 +2516,8 @@ that code. `BusinessLogic.test.jsx` pins the post-processing, Sync and
 Calculate All orders.
 
 ## /roles, /users, /access-modes, /content-labels
+
+Behaviour: [access](../business-logic/access.md).
 
 - **Roles** — the five fixed roles, with no way to add or remove one;
   replace a role's permission set from the catalog

@@ -1,10 +1,12 @@
 # Authentication
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
 Authentication answers one question: *who is making this request?* The app has a single login form, a single kind of session (a signed JWT in an HTTP-only cookie), and a single seeded `admin` account plus whatever accounts an admin creates later. This document covers the login/logout round trip, how passwords and tokens are handled, what the browser learns from `/api/auth/me`, and how the React app reacts to being logged in or out. What a logged-in (or anonymous) viewer is *allowed* to see is a separate question, covered in [authorization.md](authorization.md).
+
+Rules: [access](business-logic/access.md#signing-in-and-sessions).
 
 ## Files
 
@@ -73,10 +75,8 @@ to Production for the same reason. Both dev machines therefore carry
 the point. It refuses to start while `JWT_SECRET_KEY` or `ADMIN_PASSWORD`
 still holds the value `.env.example` ships, in development as well as
 production — Django's `SECRET_KEY` raises whether or not `DEBUG` is set, for
-exactly the reason this codebase already learned: the previous check,
-`validate_production()`, returned early unless it was running on Cloud Run, so
-it never fired on a developer's machine and then left with the GCP code
-without anybody noticing it had gone. Both problems are reported in one
+the same reason: a check that only runs in production never fires on a
+developer's machine, so nobody notices when it stops working. Both problems are reported in one
 message, and neither message quotes the offending value.
 
 It is called as the first statement of the lifespan in `app/main.py`, before
@@ -109,8 +109,8 @@ can verify against it: `checkpw` raises on the malformed salt and
 `verify_password` returns `False`. Django uses the same leading `"!"`
 convention for the same reason.
 
-Accounts carrying it come from **one place**: a Google Sheets Pull. Since Step
-4 the `Users` tab carries who exists and what role they hold but deliberately
+Accounts carrying it come from **one place**: a Google Sheets Pull. The
+`Users` tab carries who exists and what role they hold but deliberately
 **not** `hashed_password` — it is credential material for other people's
 accounts, and a Backup writes the sheet outside this database's trust boundary
 ([google-sheets.md](external-sources/google-sheets.md#sheet-tab-registry-tabspy)). Pull stamps
@@ -132,7 +132,7 @@ at `/users`.
 
 `sub` names the account by id, not by name, so renaming an account keeps its sessions. `resolver.account_for_subject` looks the account up by id; a `sub` that is not a uuid is a token minted while `sub` carried the username, and is matched by name until it expires. A uuid is never a username (36 characters, past the 32 a name may have), so the two cannot be confused. The `access_mode` cookie's token names the account the same way.
 
-The `role` claim is **vestigial**. Nothing reads it for authorization: the server resolves the user's role and permissions from the database on every request (`resolver.py`), so a token minted before a role change carries a stale claim that is simply ignored. It is still minted because the login response and the old `User.role` shape returned it, and `User.role` is now a read-only `column_property` over `role.name` (`app/models/__init__.py`).
+The `role` claim is **vestigial**. Nothing reads it for authorization: the server resolves the user's role and permissions from the database on every request (`resolver.py`), so a token minted before a role change carries a stale claim that is simply ignored. It is still minted beside the login response's `role`; `User.role` is a read-only `column_property` over `role.name` (`app/models/__init__.py`).
 
 `settings.validate_secrets()` runs from the lifespan (`app/main.py`) in every environment and refuses to boot while `JWT_SECRET_KEY` or `ADMIN_PASSWORD` still holds the value `.env.example` ships. It is environment-blind on purpose: a guard that only fires in production is a guard nobody has ever seen fire.
 
@@ -191,7 +191,7 @@ Every write route names the capability it needs — `require_manage_catalog`, `r
 Two columns on `users` decide whether a signed login cookie still speaks for its account, and `resolve_viewer` checks both right after it looks the account up (`session_is_current` in `resolver.py`). A cookie that fails either resolves to the **guest**, exactly as an expired one does.
 
 - **`status`** - `pending`, `active` or `disabled` (CHECK-constrained, default `active`). Only an `active` account has sessions. `pending` is a registration awaiting approval; `disabled` is an account the admin switched off, reversibly, on `/users`.
-- **`session_version`** - an integer, default 0, minted into the token as `sv`. A token is honoured only while its `sv` equals the column. A token with **no** `sv` (minted before the claim existed) reads as 0, every account's starting value, so the deploy that added the claim signed nobody out. A claim that is not an integer is a mismatch.
+- **`session_version`** - an integer, default 0, minted into the token as `sv`. A token is honoured only while its `sv` equals the column. A token with **no** `sv` reads as 0, every account's starting value. A claim that is not an integer is a mismatch.
 
 Incrementing `session_version` ends every session the account holds, at once, with no token list to keep. Every increment goes through `revoke_sessions(user)` in `app/services/domain/accounts.py`, so grepping that name answers "what signs an account out":
 
@@ -290,7 +290,7 @@ There is no library: slowapi keys per route, and the login limit needs a per-use
 `lifespan` in `app/main.py`, before the first request:
 
 1. `ensure_rbac_seed(db)` creates the `guest` and `admin` roles if missing (idempotent - see [authorization.md](authorization.md)).
-2. If a `users` row named `admin` exists with a `NULL` `role_id` (a row from before the RBAC migration, or restored from a backup), it is attached to the `admin` role.
+2. If a `users` row named `admin` exists with a `NULL` `role_id` (a row restored from a backup), it is attached to the `admin` role.
 3. If no `admin` user exists at all, one is created with `ADMIN_PASSWORD` (default `admin123`) hashed via `get_password_hash` and `role_id` = the admin role.
 4. `ensure_admin_accounts_modeless(db)` sets every `admin`-role account's mode ceiling and default to NULL - the admin has no mode. It is an UPDATE after the INSERT because the INSERT takes the columns' `normal` default even when None is passed, and it runs on every boot, so a Pull or a hand edit that gave the account a mode is undone on the next start.
 
@@ -352,8 +352,8 @@ Swapping the snapshot is not enough, and the failure is a leak rather than a
 cosmetic one: every answer React Query has already cached was computed for the
 outgoing identity, and `staleTime` (30 s, `refetchOnWindowFocus` off) serves
 those cached answers again without asking the server. Signing out on a
-dashboard therefore left the previous account's rows on screen, to a guest,
-until something happened to evict them. Clearing the query cache would fix that
+dashboard in place would leave the previous account's rows on screen, to a
+guest, until something happened to evict them. Clearing the query cache would fix that
 half and not the other: component state holds the same rows in places the cache
 does not own.
 
