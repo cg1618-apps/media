@@ -595,6 +595,16 @@ export const endpoints = {
     pullAll: () => "/api/data-control/pull",
     backup: () => "/api/data-control/backup",
     calculateAll: () => "/api/data-control/calculate/all",
+    // Calculate & Review: Calculate All's work steps, then every run and
+    // check's count. `reviewCounts` counts again without the steps, every
+    // logic or each one named.
+    calculateReview: () => "/api/data-control/calculate/review",
+    reviewCounts: (logics = []) => {
+      const params = new URLSearchParams();
+      logics.forEach((logic) => params.append("logic", logic));
+      const query = params.toString();
+      return `/api/data-control/check/review-counts${query ? `?${query}` : ""}`;
+    },
     cleanScan: () => "/api/data-control/clean/scan",
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
@@ -644,5 +654,8 @@ export const endpoints = {
       "/api/data-control/calculate/zero-free-games-list-price",
     checkBoughtCopiesWithoutListPrice: () =>
       "/api/data-control/check/bought-copies-without-list-price",
+    checkMalNamesNotMatched: () => "/api/data-control/check/mal-names-not-matched",
+    linkMalName: (id) => `/api/data-control/mal-names-not-matched/${id}/link`,
+    createFromMalName: (id) => `/api/data-control/mal-names-not-matched/${id}/create`,
   },
 };

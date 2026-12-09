@@ -66,4 +66,20 @@ describe("FxRatesEditor", () => {
       rates: { USD: 0.031, JPY: 4.7 },
     });
   });
+
+  it("shows the server's message when the save is refused", async () => {
+    const reason = "JPY: a rate must be greater than zero.";
+    fetchMock.mockImplementation(async (url, options) =>
+      options?.method === "PUT"
+        ? { ok: false, status: 422, json: async () => ({ detail: reason }) }
+        : { ok: true, json: async () => STORED },
+    );
+    const showToast = vi.fn();
+    render(<FxRatesEditor showToast={showToast} />);
+    await screen.findByDisplayValue("0.031");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Rates" }));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", reason));
+  });
 });

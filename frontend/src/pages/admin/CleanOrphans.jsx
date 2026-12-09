@@ -102,6 +102,9 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
       .flatMap(([, rows]) => rows)
       .filter((c) => selected.has(c.system_id))
       .map((c) => ({ tab: c.tab, system_id: c.system_id }));
+    const noun = items.length === 1 ? "row" : "rows";
+    if (!confirm(`Delete ${items.length} selected ${noun}? Each is re-checked against the sheet first.`))
+      return;
     onApply(items);
   }
 
@@ -212,6 +215,25 @@ export function CleanOrphansReport({ report, onApply, busy = false }) {
   );
 }
 
+// The rows the re-scan spared, each named as the report it was ticked in
+// named it, with the server's reason.
+function SparedRows({ spared }) {
+  return (
+    <div data-testid="spared" className="rounded-xl border border-warning/40 bg-warning/15 p-3 text-sm">
+      <p className="font-bold text-warning">
+        {spared.length} {spared.length === 1 ? "row" : "rows"} not deleted
+      </p>
+      <ul className="list-disc pl-5 text-text-muted">
+        {spared.map((row) => (
+          <li key={`${row.tab} ${row.system_id}`}>
+            {row.name} · {row.tab}: {row.reason}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function CleanOrphansModal({ onClose, onApplied }) {
   // Scans as it opens, and every time it opens: nothing is cached, because a
   // report older than this moment may name rows that are gone.
@@ -221,16 +243,30 @@ export default function CleanOrphansModal({ onClose, onApplied }) {
   });
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
+  const [spared, setSpared] = useState([]);
   const { showToast } = useToast();
 
   async function apply(items) {
     setApplying(true);
     setApplyError(null);
+    setSpared([]);
+    // Names as the reviewed report showed them: the re-scan replaces it.
+    const names = new Map(
+      Object.values(scan.data?.tabs ?? {})
+        .flat()
+        .map((c) => [`${c.tab} ${c.system_id}`, c.display_name || "(no name)"]),
+    );
     try {
       const result = await fetchJson(endpoints.dataControl.cleanApply(), {
         method: "POST",
         ...jsonBody({ items }),
       });
+      setSpared(
+        (result.skipped ?? []).map((row) => ({
+          ...row,
+          name: names.get(`${row.tab} ${row.system_id}`) ?? row.system_id,
+        })),
+      );
       onApplied?.(result);
       // Re-scan rather than mutating the list in place: the server may have
       // skipped ids it no longer considers orphaned, and the pop-up must show
@@ -260,6 +296,7 @@ export default function CleanOrphansModal({ onClose, onApplied }) {
           {error}
         </p>
       )}
+      {spared.length > 0 && <SparedRows spared={spared} />}
       {scan.isPending && (
         <p className="text-sm text-text-muted flex items-center gap-2">
           <i className="fas fa-circle-notch fa-spin"></i>

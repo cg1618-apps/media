@@ -153,22 +153,6 @@ def test_modify_keeps_an_off_list_value_it_leaves_as_it_is(
     assert refused.status_code == 422
 
 
-def test_an_unchanged_legacy_original_or_remake_saves(owner_client, db_session, franchise_for):
-    anime = _anime(owner_client, franchise_for)
-    _plant(db_session, models.Anime, anime["system_id"], original_or_remake="Reboot")
-    saved = owner_client.put(
-        f"/api/anime/{anime['system_id']}",
-        json={"original_or_remake": "Reboot", "anime_name_en": "x",
-              "franchise_id": anime["franchise_id"]},
-    )
-    assert saved.status_code == 200, saved.text
-    refused = owner_client.put(
-        f"/api/anime/{anime['system_id']}",
-        json={"original_or_remake": "Remaster", "franchise_id": anime["franchise_id"]},
-    )
-    assert refused.status_code == 422
-
-
 def test_an_unchanged_legacy_game_is_main_saves(owner_client, db_session, franchise_for):
     game = owner_client.post(
         "/api/game/",

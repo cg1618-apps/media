@@ -71,6 +71,7 @@ from app.services.integrations.image_manager import (
     cover_key,
     list_all_cover_images,
 )
+from app.services.rbac.gated_types import unseeable_gated_types
 from app.utils.data_control_utils import log_data_control, log_run
 from app.utils.media_resolver import MEDIA_TABLES
 
@@ -99,7 +100,9 @@ COVER_OWNER_TABLES: tuple[tuple[str | None, type, str], ...] = (
 # ==========================================
 
 
-def bulk_check_unused_cover_images(db: Session) -> dict:
+def bulk_check_unused_cover_images(
+    db: Session, hidden_types: frozenset[str] = frozenset()
+) -> dict:
     """
     Compare what is in storage against what the database references.
 
@@ -109,6 +112,10 @@ def bulk_check_unused_cover_images(db: Session) -> dict:
     names an image (image_usage.FILE_COLUMNS, and the attached `image` rows)
     is read here, in either spelling of the key, or its images are deleted as
     strays.
+
+    `hidden_types` are the gated media types the caller may not see: a media
+    entry of one is left out of `should_use`. An orphaned file has no record,
+    so nothing about it is gated.
     """
     all_files = set(list_all_cover_images())
 
@@ -139,13 +146,13 @@ def bulk_check_unused_cover_images(db: Session) -> dict:
     orphaned = []
     for key in sorted(all_files - referenced):
         row = owned.get(key)
-        if row is not None:
+        if row is None:
+            orphaned.append(key)
+        elif getattr(row, "media_type", None) not in hidden_types:
             system_id = str(row.system_id)
             should_use.append(
                 {"system_id": system_id, "name": row.display_name or system_id}
             )
-        else:
-            orphaned.append(key)
 
     return {
         "status": "success",
@@ -157,163 +164,54 @@ def bulk_check_unused_cover_images(db: Session) -> dict:
     }
 
 
-def bulk_check_cover_image(db: Session, entry_type: Optional[str] = None) -> dict:
-    unused_result = bulk_check_unused_cover_images(db)
+# The type a missing cover's row is badged with: an anime's airing type, any
+# other media entry's type as the check has always sent it.
+_MISSING_COVER_TYPES = {"anime-movie": "anime_movie", "tv-show": "tv_show"}
+
+
+def bulk_check_cover_image(
+    db: Session, entry_type: Optional[str] = None, viewer: Optional[object] = None
+) -> dict:
+    """
+    Check & Download Covers' check: every media entry whose cover is recorded
+    but whose file is gone (`missing`), with the files storage holds that no
+    record points at (bulk_check_unused_cover_images). `entry_type` narrows
+    the missing scan to anime of that airing type. A gated type `viewer` may
+    not see is left out of `missing`, `should_use` and the count checked; a
+    None viewer - not a request - sees everything.
+    """
+    hidden = unseeable_gated_types(db, viewer)
+    unused_result = bulk_check_unused_cover_images(db, hidden)
 
     missing = []
-
-    query = db.query(Anime).join(Anime.media_row).filter(Media.cover_image_file.isnot(None))
-    if entry_type:
-        query = query.filter(Anime.airing_type == entry_type)
-    animes = query.all()
-    for anime in animes:
-        if not cover_image_exists("anime", str(anime.system_id)):
+    total_checked = 0
+    for model, media_type in _COVER_MODELS:
+        if media_type in hidden or (entry_type and media_type != "anime"):
+            continue
+        query = (
+            db.query(model)
+            .join(model.media_row)
+            .filter(Media.cover_image_file.isnot(None))
+        )
+        if entry_type:
+            query = query.filter(Anime.airing_type == entry_type)
+        rows = query.all()
+        total_checked += len(rows)
+        for row in rows:
+            if cover_image_exists(media_type, str(row.system_id)):
+                continue
             missing.append(
                 {
-                    "system_id": str(anime.system_id),
-                    "name": anime.display_name or str(anime.system_id),
-                    "entry_type": anime.airing_type,
+                    "system_id": str(row.system_id),
+                    "name": row.display_name or str(row.system_id),
+                    "entry_type": (
+                        row.airing_type
+                        if media_type == "anime"
+                        else _MISSING_COVER_TYPES.get(media_type, media_type)
+                    ),
                 }
             )
 
-    if not entry_type:
-        anime_movies = (
-            db.query(AnimeMovies).join(AnimeMovies.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        )
-        for am in anime_movies:
-            if not cover_image_exists("anime-movie", str(am.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(am.system_id),
-                        "name": am.display_name or str(am.system_id),
-                        "entry_type": "anime_movie",
-                    }
-                )
-
-        cartoons = db.query(Cartoon).join(Cartoon.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for c in cartoons:
-            if not cover_image_exists("cartoon", str(c.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(c.system_id),
-                        "name": c.display_name or str(c.system_id),
-                        "entry_type": "cartoon",
-                    }
-                )
-
-        movies = db.query(Movies).join(Movies.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for m in movies:
-            if not cover_image_exists("movie", str(m.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(m.system_id),
-                        "name": m.display_name or str(m.system_id),
-                        "entry_type": "movie",
-                    }
-                )
-
-        tv_shows = db.query(TVShows).join(TVShows.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for t in tv_shows:
-            if not cover_image_exists("tv-show", str(t.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(t.system_id),
-                        "name": t.display_name or str(t.system_id),
-                        "entry_type": "tv_show",
-                    }
-                )
-
-        mangas = db.query(Manga).join(Manga.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for mg in mangas:
-            if not cover_image_exists("manga", str(mg.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(mg.system_id),
-                        "name": mg.display_name or str(mg.system_id),
-                        "entry_type": "manga",
-                    }
-                )
-
-        books = db.query(Book).join(Book.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for nv in books:
-            if not cover_image_exists("book", str(nv.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(nv.system_id),
-                        "name": nv.display_name or str(nv.system_id),
-                        "entry_type": "book",
-                    }
-                )
-
-        games = db.query(Game).join(Game.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for gm in games:
-            if not cover_image_exists("game", str(gm.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(gm.system_id),
-                        "name": gm.display_name or str(gm.system_id),
-                        "entry_type": "game",
-                    }
-                )
-
-        comics = db.query(Comic).join(Comic.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for cm in comics:
-            if not cover_image_exists("comic", str(cm.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(cm.system_id),
-                        "name": cm.display_name or str(cm.system_id),
-                        "entry_type": "comic",
-                    }
-                )
-
-        h_comics = db.query(HComic).join(HComic.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for hc in h_comics:
-            if not cover_image_exists("h-comic", str(hc.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(hc.system_id),
-                        "name": hc.display_name or str(hc.system_id),
-                        "entry_type": "h-comic",
-                    }
-                )
-
-        hentais = db.query(Hentai).join(Hentai.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for he in hentais:
-            if not cover_image_exists("hentai", str(he.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(he.system_id),
-                        "name": he.display_name or str(he.system_id),
-                        "entry_type": "hentai",
-                    }
-                )
-        h_games = db.query(HGame).join(HGame.media_row).filter(Media.cover_image_file.isnot(None)).all()
-        for hg in h_games:
-            if not cover_image_exists("h-game", str(hg.system_id)):
-                missing.append(
-                    {
-                        "system_id": str(hg.system_id),
-                        "name": hg.display_name or str(hg.system_id),
-                        "entry_type": "h-game",
-                    }
-                )
-
-    total_checked = len(animes) + (
-        0
-        if entry_type
-        else len(anime_movies)
-        + len(cartoons)
-        + len(movies)
-        + len(tv_shows)
-        + len(mangas)
-        + len(books)
-        + len(comics)
-        + len(games)
-        + len(h_comics)
-        + len(hentais)
-        + len(h_games)
-    )
     return {
         "status": "success",
         "total_checked": total_checked,

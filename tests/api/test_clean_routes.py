@@ -1,10 +1,10 @@
 """
 Clean: the two routes.
 
-Both sit on the data-control router and inherit its two gates. The mode gate
-matters more here than for the pipelines it was written for: clean/scan names
-every orphan in the database, so the report is an unrestricted read of the
-whole catalogue by construction, and clean/apply deletes by system_id.
+Both sit on the data-control router and inherit its one gate,
+`manage.pipelines`. The scan leaves out a media entry of a gated type the
+session cannot see, as every Calculate & Fix pop-up does; apply re-scans
+unfiltered and deletes by system_id.
 """
 
 import uuid
@@ -107,15 +107,8 @@ def test_apply_is_503_when_the_sheet_cannot_be_read(
 def test_a_narrowed_session_reaches_the_scan(
     mode_client, nsfw_label, db_session, fake_sheet  # noqa: F811
 ):
-    """Clean is gated on `manage.pipelines` alone; the access mode is not
-    consulted. This REVERSES decision 9, and it is the one route on the
-    router where the removed mode gate did something real: the report names
-    every orphan row in the database, including entries `normal` conceals.
-
-    Accepted deliberately - the caller holds manage.pipelines, so it is
-    `admin` or `super`, and a mode is a view ceiling they chose themselves.
-    If it ever needs closing, filter the REPORT; do not gate the router on a
-    mode the other four pipelines never read.
+    """Clean is gated on `manage.pipelines` alone; the access mode does not
+    refuse it - it only narrows the report (the gated-type test below).
 
     nsfw_label is load-bearing, not decoration. With no labels in the
     database `normal` withholds nothing, so it would be vacuously unscoped
@@ -126,6 +119,24 @@ def test_a_narrowed_session_reaches_the_scan(
     narrowed = mode_client("normal")
 
     assert narrowed.get("/api/data-control/clean/scan").status_code == 200
+
+
+def test_the_scan_leaves_out_a_gated_media_entry_a_mode_cannot_see(
+    owner_client, mode_client, fake_sheet, franchise_for  # noqa: F811
+):
+    """Borderline cannot see H-Comic, whose create stamped its gated label,
+    so the filter has something to refuse; Unrestricted is the mirror."""
+    h_comic = owner_client.post(
+        "/api/h-comic/", json={"h_comic_name_cn": "Forgotten", "region": "JP", "franchise_id": str(franchise_for("h-comic").system_id)}
+    ).json()
+    fake_sheet(media_rows=[])
+
+    def offered(client):
+        body = client.get("/api/data-control/clean/scan").json()
+        return [c["system_id"] for c in body["tabs"]["Media"]]
+
+    assert h_comic["system_id"] not in offered(mode_client("borderline"))
+    assert h_comic["system_id"] in offered(mode_client("unrestricted"))
 
 
 def test_a_narrowed_session_reaches_the_apply(mode_client, nsfw_label):

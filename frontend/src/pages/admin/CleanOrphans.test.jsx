@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CleanOrphansModal, { CleanOrphansReport } from "./CleanOrphans";
 
@@ -56,6 +56,15 @@ function renderReport(overrides = {}) {
   );
 }
 
+// Delete asks to confirm, with the count; a test answers yes unless it says
+// otherwise.
+let confirmed;
+beforeEach(() => {
+  confirmed = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirmed);
+});
+afterEach(() => vi.unstubAllGlobals());
+
 describe("CleanOrphansReport", () => {
   it("starts with nothing selected", () => {
     renderReport();
@@ -100,6 +109,23 @@ describe("CleanOrphansReport", () => {
     fireEvent.click(screen.getByTestId("row-a"));
     fireEvent.click(screen.getByTestId("apply"));
     expect(sent).toEqual([{ tab: "Media", system_id: "a" }]);
+  });
+
+  it("asks to confirm with the count before it applies", () => {
+    const onApply = vi.fn();
+    render(<CleanOrphansReport report={report} onApply={onApply} />);
+    fireEvent.click(screen.getByTestId("row-a"));
+    fireEvent.click(screen.getByTestId("row-b"));
+    confirmed.mockReturnValue(false);
+
+    fireEvent.click(screen.getByTestId("apply"));
+
+    expect(confirmed).toHaveBeenCalledWith(expect.stringMatching(/^Delete 2 selected rows\?/));
+    expect(onApply).not.toHaveBeenCalled();
+
+    confirmed.mockReturnValue(true);
+    fireEvent.click(screen.getByTestId("apply"));
+    expect(onApply).toHaveBeenCalledTimes(1);
   });
 
   it("will not apply when nothing is ticked", () => {
@@ -182,7 +208,6 @@ function renderModal(props) {
 
 describe("CleanOrphansModal", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     showToast.mockReset();
   });
 
@@ -238,6 +263,30 @@ describe("CleanOrphansModal", () => {
       expect.objectContaining({ deleted: 1 }),
     );
     expect(screen.getByTestId("row-b").checked).toBe(false);
+  });
+
+  it("lists each row the re-scan spared, with why", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => jsonResponse(report))
+      .mockImplementationOnce(() =>
+        jsonResponse({
+          deleted: 0,
+          per_tab: {},
+          skipped: [{ tab: "Media", system_id: "a", reason: "already gone" }],
+        }),
+      )
+      .mockImplementationOnce(() => jsonResponse({ ...report, tabs: { Media: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("confirm", () => true);
+    renderModal();
+
+    fireEvent.click(await screen.findByTestId("row-a"));
+    fireEvent.click(screen.getByTestId("apply"));
+
+    const spared = await screen.findByTestId("spared");
+    expect(spared.textContent).toMatch(/1 row not deleted/);
+    expect(spared.textContent).toMatch(/Old Show · Media: already gone/);
   });
 
   it("closes from either Close button", async () => {

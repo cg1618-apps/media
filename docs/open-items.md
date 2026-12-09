@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -254,7 +254,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time (HowLongToBeat often has no completionist time, and a 0 is never written), a game whose stored HowLongToBeat id no longer appears in the search results while a time is empty, a game whose IGDB link names a slug IGDB does not know | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
 | For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
 | For the Calculate All discussion: a Comic Vine link typed by hand is not read into `comicvine_id` until a Fill Comic run | `apply_extract_comicvine_id`; the comic save path |
-| For the Control Center discussion, Check & Download Covers: one entry's error fails the whole download; the download writes no log row; the missing list's type badge always reads "?"; gated entries are listed whatever the viewer's mode; Set All does not set entity images; Delete All Orphaned Files has no confirm | `app/services/calculation.py`, the cover tools; `frontend/src/pages/admin/` Control Center |
 
 ## Tooling
 

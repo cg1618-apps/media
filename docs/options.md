@@ -97,7 +97,7 @@ The server checks **only what a save changes**:
 - A value off its list that the save changes to is a **422 naming the field,
   the value and the list**: `Airing status 'Airng' is not on its list (Not
   Yet Aired, Airing, Finished Airing, Canceled).`
-- Three fields are required and may not be blanked: `anime.original_or_remake`,
+- Two fields are required and may not be blanked:
   `anime_movies.release_type` and `h_comic.region`.
 
 So a value already stored and left as it is - restored by a Pull, or older
@@ -184,7 +184,6 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `COMIC_TYPES` | `Ongoing`, `Limited`, `One-Shot`, `Annual` | `comic.comic_type` | `comic_type` |
 | `GAME_TYPES` | `Base Game`, `DLC`, `Expansion`, `Bundle` | `games.game_type`, `h_game.game_type`; `Base Game` is the value `ck_games_base_no_parent` / `ck_h_game_base_no_parent` name | `game_type` |
 | `GAME_IS_MAIN` | `Main`, `Remake`, `Remaster` | `games.is_main`, `h_game.is_main` - the game types' own `is_main` vocabulary in place of `IS_MAIN`. A plain label with no tie to the `remake` / `remaster` relation kinds. Checked on change on both types, and the Sheets parser drops an unknown cell to NULL. The Add form starts a new entry on `Main` | `game_is_main` |
-| `ANIME_ORIGINAL_OR_REMAKE` | `Original`, `Remake` | `anime.original_or_remake` - anime only, a column beside `is_main` rather than a vocabulary for it. A plain label with no tie to the `remake` relation kind. Never empty: `Original` is the column's default and the Add form's starting value. Required and checked on change: a save changing it to anything else, `null` or `""` included, is a 422; the Sheets parser reads a blank or unknown cell as `Original` | `anime_original_or_remake` |
 | `COMPLETION_LEVELS` | `Main Story`, `Main + Extras`, `Post-game`, `Completionist` | `games.completion_level`, `h_game.completion_level`. A ladder of **content depth only** - every ending seen and achievements earned are separate columns, because they move independently of this | `completion_level` |
 | `GAME_RELEASE_STATUSES` | `Unreleased`, `Early Access`, `Released`, `Ongoing`, `Discontinued`, `Cancelled` | `games.release_status`, `h_game.release_status`. Pull reads a retired `Rumored` as `Unreleased` (`_game_release_status_from_sheet`) | `game_release_status` |
 | `GAME_COMPLETION_FLAGS` | `Yes`, `No`, `Inapplicable` | `games.all_endings`, `games.all_collected`, `h_game.all_endings`, `h_game.all_cg`. `NULL` is outside the vocabulary and means "not recorded yet"; `Inapplicable` means the game has none of that thing to find. `games.steam_progress_sync` is **not** one of these - it is a boolean lock on Steam writes | `game_completion_flag` |

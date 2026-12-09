@@ -36,9 +36,8 @@ class AnimeBase(BaseModel):
     airing_status: Optional[str] = None
     watching_status: str = "Might Watch"
     is_main: Optional[str] = None
-    # ANIME_ORIGINAL_OR_REMAKE. Never empty; checked on a write by
-    # AnimeWriteChecks.
-    original_or_remake: str = "Original"
+    # Never empty: a write sending null is a 422, one omitting it is False.
+    is_remake: bool = False
 
     ep_previous: Optional[float] = None
     ep_total: Optional[float] = None
@@ -82,9 +81,7 @@ class AnimeBase(BaseModel):
 class AnimeWriteChecks(BaseModel):
     """
     What an anime write needs beyond its fields' types: ep_special as text.
-    original_or_remake - never empty, one of its list - is the router's
-    fixed-choice check (fixed_choices.py). Response schemas do not mix this
-    in: a stored row is served as it is, and a read must never 500 on a value
+    Response schemas do not mix this in: a stored row is served as it is, and a read must never 500 on a value
     a Pull restored.
     """
 

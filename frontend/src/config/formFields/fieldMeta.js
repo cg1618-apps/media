@@ -26,7 +26,6 @@
 import {
   AIRING_STATUSES,
   ANIME_AIRING_TYPES,
-  ANIME_ORIGINAL_OR_REMAKE,
   CARTOON_AIRING_TYPES,
   TV_SHOW_AIRING_TYPES,
   COMIC_TYPES,
@@ -371,15 +370,9 @@ export const TYPE_FIELD_META = {
       options: ANIME_AIRING_TYPES,
       group: "Classification",
     },
-    // ANIME_ORIGINAL_OR_REMAKE, a column beside is_main rather than its
-    // vocabulary. Not in BUILTIN_AUTOFILL: copying it from the entry a
-    // remake is filled from would mark the remake as the original.
-    original_or_remake: {
-      label: "Original / Remake",
-      control: "select",
-      options: ANIME_ORIGINAL_OR_REMAKE,
-      group: "Classification",
-    },
+    // A yes / no beside is_main. Not in BUILTIN_AUTOFILL: copying it from
+    // the media entry a remake is filled from would make that one a remake.
+    is_remake: { label: "Remake", control: "checkbox", group: "Classification" },
     genre_main: {
       label: "Genre Main",
       control: "tags",

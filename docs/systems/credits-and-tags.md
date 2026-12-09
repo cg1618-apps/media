@@ -762,7 +762,8 @@ Uncast Characters** sweeps them up
 
 - `GET /api/data-control/check/uncast-characters` lists every character with
   no `character_casting` row, sorted by display name, each with
-  `identity_count` and `has_photo`. It is read-only.
+  `identity_count`, `identities` (their names, which Remove Selected's
+  confirmation lists) and `has_photo`. It is read-only.
 - `POST /api/data-control/calculate/remove-uncast-characters`
   `{system_ids}` deletes the listed characters **that are still uncast**. A
   character cast since the list was drawn is skipped and counted in

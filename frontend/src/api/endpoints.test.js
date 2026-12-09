@@ -175,6 +175,20 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.pullArea("anime")).toBe("/api/data-control/pull/areas/anime");
     expect(endpoints.dataControl.pullAll()).toBe("/api/data-control/pull");
     expect(endpoints.dataControl.backup()).toBe("/api/data-control/backup");
+    expect(endpoints.dataControl.calculateReview()).toBe("/api/data-control/calculate/review");
+    expect(endpoints.dataControl.reviewCounts()).toBe("/api/data-control/check/review-counts");
+    expect(endpoints.dataControl.reviewCounts(["covers", "duplicates"])).toBe(
+      "/api/data-control/check/review-counts?logic=covers&logic=duplicates",
+    );
+    expect(endpoints.dataControl.checkMalNamesNotMatched()).toBe(
+      "/api/data-control/check/mal-names-not-matched",
+    );
+    expect(endpoints.dataControl.linkMalName("X")).toBe(
+      "/api/data-control/mal-names-not-matched/X/link",
+    );
+    expect(endpoints.dataControl.createFromMalName("X")).toBe(
+      "/api/data-control/mal-names-not-matched/X/create",
+    );
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");
     expect(endpoints.dataControl.checkDuplicates()).toBe("/api/data-control/check/duplicates");
     expect(endpoints.dataControl.checkOrderStepsBeyondTotal()).toBe(

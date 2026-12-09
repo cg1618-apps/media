@@ -118,9 +118,13 @@ const BOUGHT_ROWS = [
 ];
 
 let fetchMock;
+// Every confirm the page asks is answered yes unless a test says otherwise.
+let confirmMock;
 
 beforeEach(() => {
   showToast.mockReset();
+  confirmMock = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirmMock);
   fetchMock = vi.fn(async (url) => {
     if (url === UNCAST_SCAN) {
       return {
@@ -130,7 +134,10 @@ beforeEach(() => {
           count: 2,
           characters: [
             { system_id: "a", public_id: 1, name: "Asuna", identity_count: 0, has_photo: true },
-            { system_id: "b", public_id: 2, name: "Kirito", identity_count: 2, has_photo: false },
+            {
+              system_id: "b", public_id: 2, name: "Kirito", identity_count: 2,
+              identities: ["Black Swordsman", "Kirigaya Kazuto"], has_photo: false,
+            },
           ],
         }),
       };
@@ -229,7 +236,7 @@ describe("Control Center Calculate & Fix groups", () => {
         .map((b) => b.textContent.trim());
 
     expect(names("Calculate")).toEqual([
-      "Calculate All", "Data Completeness", "Music To Track",
+      "Calculate All", "Calculate & Review", "Data Completeness", "Music To Track",
     ]);
     expect(names("Runs")).toEqual([
       "Remove Uncast Characters",
@@ -237,6 +244,7 @@ describe("Control Center Calculate & Fix groups", () => {
       "Check & Download Covers",
       "Single-Entry Groups",
       "Media Entries Without a Known Total",
+      "MAL Names Not Matched",
       "Game Price Checks",
       "Find Duplicates",
       "Clean Orphans",
@@ -268,9 +276,28 @@ describe("Control Center Remove Uncast Characters", () => {
     await waitFor(() =>
       expect(showToast).toHaveBeenCalledWith("success", "Removed 1 uncast character."),
     );
+    expect(confirmMock).toHaveBeenCalledWith("Remove 1 uncast character?");
     const call = fetchMock.mock.calls.find(([url]) => url === UNCAST_REMOVE);
     expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
     expect(JSON.parse(call[1].body)).toEqual({ system_ids: ["a"] });
+  });
+});
+
+describe("Control Center Remove Uncast Characters' confirmation", () => {
+  it("names the identities that go with the ticked characters", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Remove Uncast Characters/ }));
+    await screen.findByRole("checkbox", { name: "Kirito" });
+    confirmMock.mockReturnValue(false);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Selected (2)" }));
+
+    expect(confirmMock).toHaveBeenCalledWith(
+      "Remove 2 uncast characters? Their identities are deleted with them: " +
+        "Black Swordsman, Kirigaya Kazuto.",
+    );
+    // Refused: nothing removed.
+    expect(fetchMock.mock.calls.some(([url]) => url === UNCAST_REMOVE)).toBe(false);
   });
 });
 
@@ -1104,5 +1131,399 @@ describe("Control Center Clean Orphans", () => {
     fireEvent.click(screen.getByRole("button", { name: /Clean Orphans/ }));
 
     expect(await screen.findByRole("heading", { name: "Clean Orphans" })).toBeInTheDocument();
+  });
+});
+
+// Answers each URL named in `routes` (exact match, or a function of the URL),
+// everything else as beforeEach does.
+function answerWith(routes) {
+  const fallback = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(async (url, init) => {
+    for (const [match, response] of routes) {
+      if (typeof match === "function" ? match(url) : url === match) return response(url, init);
+    }
+    return fallback(url, init);
+  });
+}
+
+function json(body, status = 200) {
+  return {
+    ok: status < 400,
+    status,
+    statusText: status < 400 ? "OK" : "Error",
+    json: async () => body,
+  };
+}
+
+const REVIEW = "/api/data-control/calculate/review";
+const REVIEW_COUNTS = "/api/data-control/check/review-counts";
+
+// Every logic counted, as the server sends them; uncast characters 2, the
+// rest 0 or near it.
+function reviewCounts(overrides = {}) {
+  const zero = { count: 0 };
+  return {
+    data_completeness: {
+      Complete: 4, Sufficient: 0, "Temporarily complete": 0, Minimum: 1, Incomplete: 2,
+    },
+    music_to_track: zero,
+    uncast_characters: { count: 2 },
+    orphan_seasonal_rows: zero,
+    covers: { missing: 0, not_linked: 0, orphaned: 0 },
+    alone_groups: { franchise: 0, series: 0, collection: 0 },
+    without_known_total: { finished: 0, not_finished: 0 },
+    mal_names_not_matched: { none_found: 0, several_found: 0 },
+    free_games_with_list_price: zero,
+    bought_copies_without_list_price: zero,
+    duplicates: zero,
+    clean_orphans: zero,
+    without_franchise: zero,
+    franchises_without_type: zero,
+    empty_groups: zero,
+    progress_above_total: zero,
+    book_totals: zero,
+    values_not_on_list: zero,
+    companies_without_igdb_link: zero,
+    relation_pair_rules: zero,
+    order_steps_beyond_total: zero,
+    sequels_not_linked: zero,
+    ...overrides,
+  };
+}
+
+describe("Control Center Calculate & Review", () => {
+  it("opens the Review summary with a count per logic, 0 greyed", async () => {
+    answerWith([[REVIEW, () => json({ status: "success", counts: reviewCounts() })]]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Calculate & Review/ }));
+
+    expect(await screen.findByRole("heading", { name: "Review summary" })).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([url]) => url === REVIEW);
+    expect(call[1]).toMatchObject({ method: "POST" });
+    expect(
+      screen.getByRole("button", { name: "Remove Uncast Characters: 2 characters" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Data Completeness: 4 Complete" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Data Completeness: 2 Incomplete" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Find Duplicates: 0 duplicate groups" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Sequels Not Linked: 0 rows" }),
+    ).toBeDisabled();
+  });
+
+  it("opens a logic's pop-up from its count, then returns and counts it again", async () => {
+    answerWith([
+      [REVIEW, () => json({ status: "success", counts: reviewCounts() })],
+      [
+        (url) => url.startsWith(REVIEW_COUNTS),
+        () => json({ uncast_characters: { count: 1 } }),
+      ],
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Calculate & Review/ }));
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove Uncast Characters: 2 characters" }),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Uncast Characters" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Review summary" })).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+
+    expect(
+      await screen.findByRole("button", { name: "Remove Uncast Characters: 1 characters" }),
+    ).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      `${REVIEW_COUNTS}?logic=uncast_characters`,
+    );
+  });
+
+  it("says Sheet unreadable for Clean Orphans and counts the rest", async () => {
+    answerWith([
+      [
+        REVIEW,
+        () =>
+          json({
+            status: "success",
+            counts: reviewCounts({ clean_orphans: { unreadable: "Could not read 'Media'" } }),
+          }),
+      ],
+    ]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Calculate & Review/ }));
+
+    expect(await screen.findByText("Sheet unreadable")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Uncast Characters: 2 characters" }),
+    ).toBeEnabled();
+  });
+
+  it("a refused Calculate & Review is a yellow toast", async () => {
+    answerWith([[REVIEW, () => json({ detail: BUSY }, 409)]]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Calculate & Review/ }));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", BUSY));
+    expect(screen.queryByRole("heading", { name: "Review summary" })).toBeNull();
+  });
+});
+
+describe("Control Center Calculate All failure", () => {
+  it("names the failing step and its error, as the log", async () => {
+    answerWith([
+      [CALCULATE_ALL, () => json({ detail: "Seed Sequel Relations: cast table locked" }, 500)],
+    ]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Calculate All$/ }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        "error",
+        "Calculate All failed: Seed Sequel Relations: cast table locked",
+      ),
+    );
+  });
+});
+
+describe("Control Center Check & Download Covers", () => {
+  const COVER_CHECK = "/api/data-control/calculate/check-cover-image";
+  const COVER_RESULT = {
+    status: "success",
+    total_checked: 3,
+    missing_count: 2,
+    missing: [
+      { system_id: "m1", name: "Frieren", entry_type: "TV" },
+      { system_id: "m2", name: "Dune", entry_type: "movie" },
+    ],
+    should_use: [],
+    should_use_count: 0,
+    orphaned: ["anime/x.jpg", "movie/y.jpg", "staff/z.jpg"],
+    orphaned_count: 3,
+  };
+
+  it("badges each missing cover with the type the check sends", async () => {
+    answerWith([[COVER_CHECK, () => json(COVER_RESULT)]]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /Check & Download Covers/ }));
+
+    const row = (await screen.findByText("Frieren")).closest("label");
+    expect(within(row).getByText("TV")).toBeInTheDocument();
+    expect(within(screen.getByText("Dune").closest("label")).getByText("movie")).toBeInTheDocument();
+    expect(screen.queryByText("?")).toBeNull();
+  });
+
+  it("asks to confirm with the count before deleting orphaned files", async () => {
+    answerWith([[COVER_CHECK, () => json(COVER_RESULT)]]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Check & Download Covers/ }));
+    confirmMock.mockReturnValue(false);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete All Orphaned Files" }));
+
+    expect(confirmMock).toHaveBeenCalledWith(expect.stringMatching(/^Delete 3 orphaned files\?/));
+    expect(
+      fetchMock.mock.calls.some(([url]) => url.includes("delete-orphaned-covers")),
+    ).toBe(false);
+  });
+});
+
+describe("Control Center log row delete", () => {
+  it("asks to confirm, as Clear Old does", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+    confirmMock.mockReturnValue(false);
+
+    fireEvent.click(screen.getAllByTitle("Delete this log entry")[0]);
+
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE"),
+    ).toBe(false);
+
+    confirmMock.mockReturnValue(true);
+    fireEvent.click(screen.getAllByTitle("Delete this log entry")[0]);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true),
+    );
+  });
+});
+
+describe("Control Center Fill and Replace messages", () => {
+  const FILL_ALL = "/api/data-control/fill/all";
+  const REPLACE_ANIME = "/api/data-control/replace/anime";
+
+  const logLoads = () =>
+    fetchMock.mock.calls.filter(([url]) => url.startsWith(`${LOGS}?`)).length;
+
+  function startIn(box, which) {
+    const heading = screen.getByRole("heading", { name: new RegExp(`^${box}$`) });
+    const panel = heading.parentElement;
+    if (which === "all") fireEvent.click(within(panel).getByRole("button", { name: `${box} All` }));
+    else fireEvent.click(within(panel).getByRole("combobox").nextElementSibling);
+  }
+
+  it("Fill All toasts once at the end, none per type", async () => {
+    answerWith([
+      [
+        FILL_ALL,
+        () =>
+          eventStream([
+            { status: "success", message: "Fill Anime complete", processed: 2, total: 2, failed: 0 },
+            { status: "success", message: "Fill Movie complete", processed: 1, total: 1, failed: 0 },
+            { status: "processing", current_entry: "Calculating...", processed: 1, total: 1 },
+            { status: "success", message: "Fill All and Backup completed.", processed: 1, total: 1 },
+          ]),
+      ],
+    ]);
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+
+    startIn("Fill", "all");
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Fill All and Backup completed."),
+    );
+    expect(showToast).toHaveBeenCalledTimes(1);
+  });
+
+  it("Fill All whose closing Backup fails is one red toast with its error", async () => {
+    answerWith([
+      [
+        FILL_ALL,
+        () =>
+          eventStream([
+            { status: "success", message: "Fill Anime complete", processed: 2, total: 2, failed: 0 },
+            { status: "error", message: "Backup failed: quota exceeded" },
+          ]),
+      ],
+    ]);
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+    const before = logLoads();
+
+    startIn("Fill", "all");
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("error", "Error: Backup failed: quota exceeded"),
+    );
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(logLoads()).toBeGreaterThan(before);
+  });
+
+  it("a one-type crash is a red status line, a red toast and a log reload", async () => {
+    answerWith([[FILL_ANIME, () => eventStream([{ status: "error", message: "Tenrai down" }])]]);
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+    const before = logLoads();
+
+    startIn("Fill", "one");
+
+    expect(await screen.findByText("Error: Tenrai down")).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith("error", "Error: Tenrai down");
+    await waitFor(() => expect(logLoads()).toBeGreaterThan(before));
+  });
+
+  it("a Replace with nothing to replace ends as a finished run", async () => {
+    answerWith([
+      [
+        REPLACE_ANIME,
+        () =>
+          eventStream([
+            { status: "processing", current_entry: "No anime entries found to replace", processed: 0, total: 0 },
+            { status: "success", message: "Replace Anime complete", processed: 0, total: 0, failed: 0 },
+          ]),
+      ],
+    ]);
+    renderPage();
+    await screen.findByRole("button", { name: "Details for Fill All" });
+    const before = logLoads();
+
+    startIn("Replace", "one");
+
+    expect(await screen.findByText("Replace Anime complete (0/0)")).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith("success", "Pipeline streaming completed.");
+    await waitFor(() => expect(logLoads()).toBeGreaterThan(before));
+  });
+});
+
+describe("Control Center MAL Names Not Matched", () => {
+  const ROUTE = "/api/data-control/check/mal-names-not-matched";
+  const ROW = {
+    id: "r1",
+    mal_name: "Studio Bind",
+    mal_id: 1993,
+    mal_link: "https://myanimelist.net/anime/producer/1993",
+    role: "studio",
+    role_label: "Studio",
+    target: "studio",
+    media: { system_id: "e1", public_id: 5, media_type: "anime", name: "Mushoku Tensei" },
+    candidates: [],
+  };
+  const SEVERAL = {
+    ...ROW,
+    id: "r2",
+    mal_name: "Kim Lee",
+    role: "author",
+    role_label: "Author",
+    target: "person",
+    media: { system_id: "e2", public_id: 6, media_type: "manga", name: "Solo Leveling" },
+    candidates: [
+      { system_id: "p1", public_id: 1, name: "Kim Lee (writer)" },
+      { system_id: "p2", public_id: 2, name: "Kim Lee (artist)" },
+    ],
+  };
+
+  it("lists None found and Several found, and settles a row with Create", async () => {
+    answerWith([
+      [ROUTE, () => json({ count: 2, none_found: [ROW], several_found: [SEVERAL] })],
+      [
+        "/api/data-control/mal-names-not-matched/r1/create",
+        () =>
+          json({ status: "success", entity: { system_id: "s9", name: "Studio Bind" }, credited: true }),
+      ],
+    ]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /MAL Names Not Matched/ }));
+
+    expect(await screen.findByText("None found (1)")).toBeInTheDocument();
+    expect(screen.getByText("Several found (1)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mushoku Tensei" })).toHaveAttribute(
+      "href",
+      "/modify?id=e1&type=anime",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Create Studio Bind" }));
+
+    await waitFor(() => expect(screen.queryByText("None found (1)")).toBeNull());
+    expect(showToast).toHaveBeenCalledWith("success", "Studio Bind credited on Mushoku Tensei.");
+  });
+
+  it("links a row to one of the candidates the fetch found", async () => {
+    answerWith([
+      [ROUTE, () => json({ count: 1, none_found: [], several_found: [SEVERAL] })],
+      [
+        "/api/data-control/mal-names-not-matched/r2/link",
+        () =>
+          json({ status: "success", entity: { system_id: "p2", name: "Kim Lee (artist)" }, credited: true }),
+      ],
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /MAL Names Not Matched/ }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Link to Kim Lee (artist)" }));
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/r2/link"))).toBe(true),
+    );
+    const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith("/r2/link"));
+    expect(JSON.parse(init.body)).toEqual({ target_id: "p2" });
+    expect(await screen.findByText("Every name MAL gave was matched.")).toBeInTheDocument();
   });
 });
