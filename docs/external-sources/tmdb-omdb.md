@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
 
@@ -110,7 +110,7 @@ OMDb is called for the one thing TMDB does not expose: IMDb ratings. A movie, a 
 | Server error | A 5xx returns `None` without retrying. |
 | Not found | A body with `"Response": "False"` (e.g. `Incorrect IMDb ID.`, `Series or season not found!`) raises `omdb.RecordNotFound`, not retried. |
 | 401 | Read by its `Error` text: `Request limit reached!` is the spent quota (`QuotaSpent`, see below); anything else - `Invalid API key!`, `No API key provided.` - raises `omdb.KeyRejected`, a real error. |
-| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
+| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated. Unrated (`N/A`) episodes are left out and the mean is unweighted, since the season listing carries no vote counts; a season with no rated episode in a show of several seasons stays unrated rather than borrowing the show's rating. |
 | Season number | `_parse_season_number(season_part)`: the `N` of `Season N`, and 1 for anything else - the same number the TMDB season call uses. |
 
 ## When each source is asked
@@ -134,7 +134,7 @@ Requests per entry, when both sources are asked: a movie makes 3 (Find, movie de
 
 ### Writes
 
-- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run. The one exception is a date short of a day (`2001`, `2001-07`): TMDB's date completes it when the two agree on the year and any stored month, and never otherwise ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). Such a date also counts as empty when deciding whether TMDB is asked.
+- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run. The one exception is a date short of a day (`2001`, `2001-07`): TMDB's date completes it when the two agree on the year and any stored month, and never otherwise ([the date rule](../business-logic/D4-autofill-fill-and-replace.md#fill-per-type)). Such a date also counts as empty when deciding whether TMDB is asked.
 - **The IMDb ratings are fill-only in Fill and overwritten by Replace.** The `fill` of the three specs passes `force_replace_ratings=False`, so a rating lands only where the column is empty; the bulk Replace and the single Replace leave it `True`, so OMDb's value replaces what was stored. In both, a `None` never writes: OMDb's `N/A` maps to `None`, so an unrated title or season never blanks a rating already stored (`_write_rating`).
 - **The cover** is downloaded only while `cover_needs_download` says so, never over an upload.
 - **`ratings_refreshed_at`** (`movies`, `tv_shows`, `cartoons`) is set to `get_taipei_now()` whenever OMDb answered for the entry - in Fill and in Replace alike, and with `N/A` too, because the rating was asked for and IMDb has none yet. On the TV path it is set only when the title **and** the season both answered; a season OMDb does not have counts as an answer (it comes back as an empty listing, `{}`), a season skipped for the quota or lost to an error does not. It is not set when OMDb was not asked. The column is not shown in the UI; it orders the bulk Replace and travels in Backup / Pull.

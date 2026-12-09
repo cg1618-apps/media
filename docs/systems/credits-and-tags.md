@@ -2,6 +2,8 @@
 
 Last verified: 2026-12-09
 
+Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../business-logic/R08-fixed-choices-and-options.md).
+
 ## What this is for
 
 A credit or a tag is a **row**, never a comma-joined string in a column. The
@@ -163,7 +165,7 @@ that names a credit which does not exist.
 | `genre_sub` | Genre Sub | Genre Sub | anime, anime-movie, movie, tv-show, cartoon, manga, book, comic |
 | `label` | Label | Label | anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, game |
 | `original_source` | Original Source (labelled Exclusive Source on movie) | Platform | tv-show, cartoon, movie, h-comic (the KR official source) |
-| `exclusive_source` | Exclusive Source (single-valued; needs an available `main` access row on the same platform - [business-rules.md](../business-rules.md#an-exclusive-source-is-one-of-the-main-sources)) | Platform | anime, anime-movie |
+| `exclusive_source` | Exclusive Source (single-valued; needs an available `main` access row on the same Platform option, matched by `option_id` - `exclusive_source_problem` in `sources.py`) | Platform | anime, anime-movie |
 | `serialization_platform` | Serialization Platform | Serialization Platform | manga, book |
 | `comic_imprint` | Imprint | Comic Imprint | comic |
 | `comic_continuity` | Continuity | Comic Continuity | comic |
@@ -290,7 +292,7 @@ choice — `_find_by_name` matches on all four columns and `display_name` falls
 back through all four — so only the label is at stake. `name_alt` is a
 comma-separated list, and `_find_by_name` matches each of its fragments as a
 name of its own, never the whole value (`names_of`, see
-[business-rules.md](../business-rules.md), section 10).
+[R11](../business-logic/R11-people-characters-credits.md#credits-each-entry-type-takes-and-how-credited-names-are-matched)).
 
 `normalize_name(raw)` = NFKC fold (full-width Latin → half-width), strip **all**
 whitespace, `casefold()`. It is a comparison key only — the original spelling is

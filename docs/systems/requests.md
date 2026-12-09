@@ -1,6 +1,6 @@
 # Requests and reports
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -45,8 +45,8 @@ the rules below read.
 
 ## Rules
 
-Owner: `app/services/domain/requests.py`. The business-rules summary is
-[business-rules.md](../business-rules.md#18a-requests-and-reports-appservicesdomainrequestspy).
+Owner: `app/services/domain/requests.py`. Rules:
+[R18](../business-logic/R18-requests-needs-work-announcements.md#requests-filing-and-editing).
 
 ### Filing
 

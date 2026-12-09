@@ -1,6 +1,6 @@
 # Steam
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
@@ -199,7 +199,7 @@ Replace it runs **before** the fetch below, so a storefront that is down or
 out of budget does not cost the entry its link; in Fill it runs as
 post-processing, over every entry rather than only the queued ones. It is
 fill-only: a hand-entered SteamDB row is left alone. See
-[business-rules.md](../business-rules.md#steamdb-derived-from-the-appid).
+[D1](../business-logic/D1-logic-that-does-work.md#steamdb-link-from-the-steam-appid).
 
 ## The Metacritic link rides on the same answer
 
@@ -215,7 +215,7 @@ Metacritic path of any other shape keeps its path; another host is no link.
 game and an h-game alike — an h-game has no score column, but the page is still
 the game's. Fill-only, through `upsert_main_source`: a hand-entered Metacritic
 row is left alone. A game Steam has no Metacritic block for gets no row. See
-[business-rules.md](../business-rules.md#metacritic-and-howlongtobeat-links).
+[D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 ## Mapping — `map_steam_to_game_data`
 

@@ -2,10 +2,10 @@
 
 ## Backup: database → Google Sheet
 
-1. Refused while another Backup or a Pull runs, across every browser and the nightly job
+1. Refused while another Backup, a Pull, or a Fill, Replace or Calculate runs (D7), across every browser and the nightly job
 2. Media table empty → the whole Backup refused (not this installation's database)
 3. Backup Info tab: "started at" written before the first tab
-4. Per tab, in Pull's order (66 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
+4. Per tab, in Pull's order (67 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
 5. Table empty here while its sheet tab holds rows → that tab skipped, warned; the rest still written
 6. Overwrite the sheet tab: new rows written from the top, old rows left below them cleared
 7. Sheet tabs not on the tab list deleted
@@ -19,8 +19,8 @@
 
 ## Pull All: Google Sheet → database, every tab
 
-1. Refused while another Pull or a Backup runs; refused when Backup Info says the last Backup started and did not complete; no Backup Info tab → pulled, warned
-2. Pull every tab, in order (66 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the four label link tabs, Seasonal
+1. Refused while another Pull, a Backup, or a Fill, Replace or Calculate runs (D7); refused when Backup Info says the last Backup started and did not complete; no Backup Info tab → pulled, warned
+2. Pull every tab, in order (67 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the four label link tabs, Seasonal
 3. A tab Google will not return → noted, the run goes on
 4. Any other tab error → the run stops; tabs pulled before it stay restored; that tab's rows rolled back
 5. After all tabs: franchises still typed ACG (a retired type) retyped by the entries they hold; old remarks stashed during the Pull turned into Remark notes [rule → R1, R17]
@@ -33,7 +33,7 @@
 ## Pull an area: Google Sheet → database, one area
 
 - Areas: each media type; Groups; Order lists; Options; System Configs; Seasonal. A gated type's area offered only to a session that may see the type
-- Unknown area → refused before anything starts; refused while a Pull or a Backup runs
+- Unknown area → refused before anything starts; refused while a Pull, a Backup, or a Fill, Replace or Calculate runs (D7)
 - Tabs, in Pull All's order:
     1. Parent tabs whole: every tab the area's rows point at, directly or through another parent; never Media or another type's tab
     2. The area's own tabs whole; a media type's area: Media filtered to that type

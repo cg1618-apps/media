@@ -1,6 +1,8 @@
 # Aliases and source values
 
-Last verified: 2026-12-03
+Last verified: 2026-12-09
+
+Rules: [R8](../business-logic/R08-fixed-choices-and-options.md#adding-options-and-aliases); genre tags in Fill and Replace: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 ## What this is for
 

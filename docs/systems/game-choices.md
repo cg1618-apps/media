@@ -1,6 +1,8 @@
 # Game Choices
 
-Last verified: 2026-12-02
+Last verified: 2026-12-09
+
+Rules: [R12](../business-logic/R12-personal-tracking.md#game-choice-graph-game-h-game-data); the editor: [P2](../business-logic/P2-editors.md#game-choice-graph-game-h-game).
 
 ## What this is for
 

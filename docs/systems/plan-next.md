@@ -1,6 +1,6 @@
 # Plan Next
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -34,7 +34,7 @@ There is **no collection scope**. `SCOPES` is `("entry", "series", "franchise")`
 Four design points worth knowing:
 
 - **Row existence is the flag.** There is no `is_next` column. Marking inserts, un-marking deletes, so the table only ever holds what is actually planned.
-- **The owner is three real foreign keys** - `media_id` / `franchise_id` / `series_id` - not an FK-less `(scope, media_type, target_id)` pair. Every owner cascades in the database, so there is no `delete_plans_for` to call and a dangling plan row cannot exist: `missing: true` is unreachable for these rows, though the field stays on the schema.
+- **The owner is three real foreign keys** - `media_id` / `franchise_id` / `series_id` - not an FK-less `(scope, media_type, target_id)` pair. Every owner cascades in the database, so no delete path removes plan rows by hand and a dangling plan row cannot exist: `missing: true` is unreachable for these rows, though the field stays on the schema.
 - **A plan queue is private.** Every `/api/plan-next` route requires an account (`Depends(get_current_user_id)`, 401 otherwise) and answers only with the caller's own rows; `/plan` redirects a logged-out visitor to `/login`. There is no site-owner fallback and no public view of anybody's queue.
 - **`kind` has a server default, and that is load-bearing.** A Google Sheets "Plan Next" tab backed up before `kind` existed has no `kind` header. `app/services/pipelines/pull.py` drops every parsed key the header did not carry, so the ORM builds the row with `kind` unset. SQLAlchemy sends an unset NOT NULL column as an explicit `NULL` unless the *model* declares a default, and that fails the NOT NULL check; a database-side `SET DEFAULT` alone does not help because the NULL is sent explicitly. Declaring `server_default="next"` on the model makes SQLAlchemy omit the column so PostgreSQL fills it. A row carrying no `kind` is a queue entry rather than a rewatch mark, so `next` is the right answer. The column carries the same default, so the database and the model agree.
 
@@ -56,6 +56,8 @@ Media entries have no stored bucket; the Plan page resolves one at display time 
 Both Sheets parsers (`parse_franchise_from_sheet`, `parse_series_from_sheet` in `app/utils/formatter.py`) must carry both JSONB keys via `_safe_json`, and `app/schemas/franchise.py` exposes both fields on the Franchise and Series schemas; the derived one is Calculate-owned and the API does not write it back.
 
 ## Rules
+
+What may be marked, and how size groups are counted: [R12](../business-logic/R12-personal-tracking.md#plan-marks-next--redo).
 
 ### Allowed scopes
 
@@ -100,7 +102,7 @@ A fraction is banded by its value: anime's `24ep` band runs from just above 12 t
 
 Owner: `PLAN_FLAG_FIELDS` in `app/utils/plan_next_kinds.py` (the map) and `pop_plan_flag` / `attach_plan_flag` / `set_entry_flag` / `planned_entry_ids` in `app/services/domain/plan_next.py`, wired through `app/routers/_factory.py`.
 
-The entry Pydantic schemas still expose boolean flags so Add/Modify forms, detail pages and library filters work unchanged, but no entry table has such a column any more. Each flag is an entry-scope `plan_next` row of one kind:
+The entry Pydantic schemas expose boolean flags so Add/Modify forms, detail pages and library filters read and write them like columns, but no entry table has such a column. Each flag is an entry-scope `plan_next` row of one kind:
 
 | Media type | `next` flag | `rewatch` flag |
 | --- | --- | --- |
@@ -125,7 +127,7 @@ How the factory uses them (`app/routers/_factory.py`):
 
 ### Group and entry deletes
 
-The database does it. `delete_plans_for` no longer exists and no delete path calls anything:
+The database does it; no delete path calls anything:
 
 | Deleting | What removes the plan rows |
 | --- | --- |
@@ -142,10 +144,10 @@ Router: `app/routers/plan_next.py`, prefix `/api/plan-next`, registered in `app/
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/plan-next/kinds` | account | none | `{scopes, kinds, allowed_scopes: {kind: {media_type: [scopes]}}, size_groups: {media_type: [{key, label}]}, platform_groups: {media_type: [groups]}}` | none |
 | GET | `/api/plan-next/` | account | query `media_type?`, `scope?`, `kind?` (all optional filters) | `PlanNextRead[]`, the caller's own | `400` unknown scope |
-| POST | `/api/plan-next/` | admin | body `PlanNextCreate`: `media_type`, `scope`, `target_id`, `remark?`, `kind` (defaults to `"next"`), `platform_group?` | `201` + `PlanNextRead` | `422` unknown kind, or a `platform_group` outside `PLATFORM_GROUPS` or on anything but a game's or an h-game's `next` row; `400` unknown scope or scope not allowed for that type/kind; `404` target does not exist; `409` already planned |
+| POST | `/api/plan-next/` | account | body `PlanNextCreate`: `media_type`, `scope`, `target_id`, `remark?`, `kind` (defaults to `"next"`), `platform_group?` | `201` + `PlanNextRead` | `422` unknown kind, or a `platform_group` outside `PLATFORM_GROUPS` or on anything but a game's or an h-game's `next` row; `400` unknown scope or scope not allowed for that type/kind; `404` target does not exist; `409` already planned |
 | PATCH | `/api/plan-next/{system_id}` | account | body `PlanNextUpdate`: `platform_group` (`null` is ungrouped) | `PlanNextRead` | `422` as on create; `404` "Plan not found." for another user's row or a hidden target |
-| DELETE | `/api/plan-next/target` | admin | **query params only**: `scope`, `media_type`, `target_id` (required), `kind` (default `next`) | `{"status": "success"}` | `404` "Not planned." |
-| DELETE | `/api/plan-next/{system_id}` | admin | path id | `{"status": "success"}` | `404` "Plan not found." |
+| DELETE | `/api/plan-next/target` | account | **query params only**: `scope`, `media_type`, `target_id` (required), `kind` (default `next`) | `{"status": "success"}` | `404` "Not planned." |
+| DELETE | `/api/plan-next/{system_id}` | account | path id | `{"status": "success"}` | `404` "Plan not found." |
 
 Notes:
 
@@ -153,7 +155,7 @@ Notes:
 - Neither delete is recorded in Data History.
 - `GET /` runs `drop_hidden_rows` (`app/services/rbac/enforcement.py`) on entry-scope rows only; group-scope rows are always returned.
 - `PlanNextRead` adds resolved display data: `missing` (default `True`; set `False` only when the target row is found), `display_name`, `label`, `is_tier`, `cover_image_file`, `cover_image_focus`, `nav_path`, and `expectation` (the caller's own expectation of a franchise or series target, from `user_rating` through `own_expectations` - one query per tier per page - and `null` for an entry, so the browser can sort without knowing the tier). Franchise and series carry no `cover_image_file` or `cover_image_focus`, so the frontend resolves their covers itself.
-- Nothing here derives plans automatically; every row is curated from the admin forms, the franchise/series pages, or the entry flags. `GET /kinds` is documented and public but nothing in the frontend calls it (see UI).
+- Nothing here derives plans automatically; every row is curated from the admin forms, the franchise/series pages, or the entry flags. `GET /kinds` needs an account like every route here, and nothing in the frontend calls it (see UI).
 
 ## UI
 
@@ -192,7 +194,7 @@ The game and h-game tabs group by the plan row's own `platform_group` (`PLATFORM
 
 ## Sheets
 
-The "Plan Next" tab is registered in `SHEET_TABS` in `app/services/pipelines/tabs.py`, after the group and entry tabs and Media Relation, because its FK-less targets must already exist on restore.
+The "Plan Next" tab is registered in `SHEET_TABS` in `app/services/pipelines/tabs.py`, after the group and entry tabs and Media Relation, because its targets must already exist on restore.
 
 | Direction | Mechanism | File |
 | --- | --- | --- |
