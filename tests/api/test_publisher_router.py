@@ -74,7 +74,7 @@ def test_delete_removes_the_publisher_and_its_logo(owner_client, monkeypatch):
         "/api/publisher/", json={"name_en": "Doomed", "logo_file": "publisher/x.jpg"}
     ).json()
     assert (
-        owner_client.delete(f"/api/publisher/{created['system_id']}").status_code == 200
+        owner_client.delete(f"/api/publisher/{created['system_id']}", params={"credits": 0}).status_code == 200
     )
     assert deleted == [("publisher", created["system_id"])]
 

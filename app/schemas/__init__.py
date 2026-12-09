@@ -178,6 +178,7 @@ from app.schemas.note import (
     NoteReorder,
     NoteResponse,
     NoteSectionOut,
+    NoteTagValue,
     NoteUpdate,
 )
 from app.schemas.order import (
@@ -292,7 +293,7 @@ from app.schemas.system import (
     FormDefaultsResponse,
     FxRatesResponse,
     FxRatesUpdate,
-    OptionRecordCounts,
+    OptionEntityRecord,
     RandomPickerDefaultsPayload,
     RandomPickerDefaultsResponse,
     RecentChangeResponse,
@@ -356,7 +357,7 @@ __all__ = [
     "UserBase",
     "UserCreate",
     "UserOut",
-    "OptionRecordCounts",
+    "OptionEntityRecord",
     "SystemOptionBase",
     "SystemOptionCreate",
     "SystemOptionResponse",
@@ -546,6 +547,7 @@ __all__ = [
     "NgResetResult",
     "NoteGroupRename",
     "NoteGroupRenameResult",
+    "NoteTagValue",
     "NoteKindUpdate",
     "NoteMarkWrite",
     "NoteReorder",

@@ -11,7 +11,7 @@ import {
 } from "../../components/forms/FormField";
 import ComboBox from "../../components/forms/ComboBox";
 import { useAuth } from "../../contexts/AuthContext";
-import { visibleFranchiseTypes } from "../../lib/gatedTypes";
+import { canSeeGatedType, visibleFranchiseTypes } from "../../lib/gatedTypes";
 import {
   FRANCHISE_TYPES,
 } from "../../config/fieldOptions";
@@ -23,15 +23,20 @@ import PlanKindToggles, {
 import { scopesFor } from "../../config/planNextGroups";
 import RelatedRecords from "../../components/info/RelatedRecords";
 
+// The media types each franchise type's 3x3 cover is picked from.
 const TYPE_TO_ENTRY_TYPES = {
-  Anime: ["anime", "anime_movie"],
+  Anime: ["anime", "anime-movie"],
   Manga: ["manga"],
-  "Anime Movie": ["anime_movie"],
+  "Anime Movie": ["anime-movie"],
   TV: ["tv-show"],
   Movie: ["movie"],
   Cartoon: ["cartoon"],
   Book: ["book"],
   Comic: ["comic"],
+  Game: ["game"],
+  "H-Comic": ["h-comic"],
+  "H-Game": ["h-game"],
+  Hentai: ["hentai"],
 };
 
 function getEntryYear(e) {
@@ -55,6 +60,10 @@ export default function FranchiseModifyTab({
   allMangas,
   allBooks,
   allComics,
+  allGames,
+  allHComics,
+  allHGames,
+  allHentai,
   collectionItems,
   editingItem,
 }) {
@@ -170,42 +179,34 @@ export default function FranchiseModifyTab({
     );
   }
 
-  const franchiseEntries = [
-    ...(allAnime || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "anime" })),
-    ...(allAnimeMovies || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "anime_movie" })),
-    ...(allMovies || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "movie" })),
-    ...(allTvShows || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "tv-show" })),
-    ...(allCartoons || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "cartoon" })),
-    ...(allMangas || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "manga" })),
-    ...(allBooks || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "book" })),
-    ...(allComics || [])
-      .filter((e) => e.franchise_id === franchiseId)
-      .map((e) => ({ ...e, _type: "comic" })),
-  ].sort((a, b) => getEntryYear(b) - getEntryYear(a));
+  // Every media entry of the franchise, all twelve types; a gated type's
+  // only for a session that can see the type.
+  const entriesByType = {
+    anime: allAnime,
+    "anime-movie": allAnimeMovies,
+    movie: allMovies,
+    "tv-show": allTvShows,
+    cartoon: allCartoons,
+    manga: allMangas,
+    book: allBooks,
+    comic: allComics,
+    game: allGames,
+    "h-comic": allHComics,
+    "h-game": allHGames,
+    hentai: allHentai,
+  };
+  const franchiseEntries = Object.entries(entriesByType)
+    .filter(([type]) => canSeeGatedType(auth, type))
+    .flatMap(([type, rows]) =>
+      (rows || [])
+        .filter((e) => e.franchise_id === franchiseId)
+        .map((e) => ({ ...e, _type: type })),
+    )
+    .sort((a, b) => getEntryYear(b) - getEntryYear(a));
 
-  // Media types this franchise actually holds entries for, keyed the way
-  // scopesFor/PlanKindToggles expect (hyphenated, not franchiseEntries'
-  // underscored "anime_movie" _type tag).
+  // Media types this franchise actually holds media entries for.
   const franchiseMediaTypes = Array.from(
-    new Set(
-      franchiseEntries.map((e) =>
-        e._type === "anime_movie" ? "anime-movie" : e._type,
-      ),
-    ),
+    new Set(franchiseEntries.map((e) => e._type)),
   );
 
   const franchiseApplicableRewatchTypes = applicableTypes(

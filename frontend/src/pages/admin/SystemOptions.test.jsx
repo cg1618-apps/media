@@ -26,19 +26,22 @@ const PLATFORMS = Array.from({ length: 13 }, (_, i) =>
 
 const OPTIONS = [option("Genre Main", "奇幻"), ...PLATFORMS, option("Country", "Japan")];
 
-const COUNTS = {
-  person_roles: { director: 4, author: 2 },
-  studios: 7,
-  publishers: 3,
-  characters: 9,
-};
+// The entity rows as the server serves them: a session that cannot see
+// H-Comic is sent no club row, so none is drawn.
+const ENTITY_RECORDS = [
+  { record: "Studio", table: "studio", role: null, scopes: ["anime", "game"], count: 7 },
+  { record: "Publisher", table: "publisher", role: null, scopes: ["manga"], count: 3 },
+  { record: "Director", table: "person", role: "director", scopes: ["anime"], count: 4 },
+  { record: "Author", table: "person", role: "author", scopes: ["manga", "book"], count: 2 },
+  { record: "Character", table: "character", role: null, scopes: ["anime"], count: 9 },
+];
 
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((url) => {
-      const body = String(url).startsWith("/api/options/record-counts")
-        ? COUNTS
+      const body = String(url).startsWith("/api/options/entity-records")
+        ? ENTITY_RECORDS
         : String(url).startsWith("/api/options/")
           ? OPTIONS
           : null;
@@ -60,7 +63,7 @@ const tier = (id) => document.getElementById(id);
 
 // The entities table's row whose Record cell reads `name`.
 const entityRow = (name) =>
-  [...tier("tier-1").querySelectorAll("tbody tr")].find(
+  [...(document.querySelector("[data-testid=entity-records]")?.querySelectorAll("tbody tr") ?? [])].find(
     (tr) => tr.querySelector("td")?.textContent === name,
   );
 
@@ -80,23 +83,29 @@ describe("SystemOptions", () => {
     expect(within(tier("tier-2")).queryByText("奇幻")).toBeNull();
   });
 
-  it("lists the entity records under Internal Keys, with their counts", async () => {
+  it("lists the entity records the server serves, with their scopes and counts", async () => {
     renderPage();
-    const records = (name) => entityRow(name).querySelectorAll("td")[4];
-    await waitFor(() => expect(records("Publisher")).toHaveTextContent(/^3$/));
-    expect(records("Studio")).toHaveTextContent(/^7$/);
-    expect(records("Character")).toHaveTextContent(/^9$/);
-    expect(records("Director")).toHaveTextContent(/^4$/);
+    const cells = (name) => entityRow(name).querySelectorAll("td");
+    await waitFor(() => expect(entityRow("Publisher")).toBeDefined());
+    expect(cells("Publisher")[3]).toHaveTextContent(/^3$/);
+    expect(cells("Studio")[3]).toHaveTextContent(/^7$/);
+    expect(cells("Character")[3]).toHaveTextContent(/^9$/);
+    expect(cells("Director")[3]).toHaveTextContent(/^4$/);
+    expect(cells("Studio")[1]).toHaveTextContent("studio");
+    expect(cells("Author")[1]).toHaveTextContent("person · author");
+    expect(cells("Author")[2]).toHaveTextContent("manga");
+    expect(cells("Author")[2]).toHaveTextContent("book");
   });
 
-  it("leaves out a person role the server does not count", async () => {
+  it("draws only the rows the server sends, with no description of its own", async () => {
     renderPage();
-    // Until the counts arrive the served person_role list decides, and it may
-    // name club; wait for the counts, or this passes or fails on timing.
-    await waitFor(() =>
-      expect(entityRow("Director")?.querySelectorAll("td")[4]).toHaveTextContent(/^4$/),
-    );
+    await waitFor(() => expect(entityRow("Director")).toBeDefined());
+    expect(
+      screen.getByTestId("entity-records").querySelectorAll("tbody tr"),
+    ).toHaveLength(ENTITY_RECORDS.length);
     expect(entityRow("Club")).toBeUndefined();
+    expect(screen.queryByText(/scoped by media type on person_role/)).toBeNull();
+    expect(screen.queryByText(/Replaced categories/)).toBeNull();
   });
 
   it("carries none of the old page descriptions", () => {

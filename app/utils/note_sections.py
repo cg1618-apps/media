@@ -232,6 +232,15 @@ class NoteField:
     # Only on a free-text `text` field or a `names` field; checked at import
     # (`_check_suggest_from`).
     suggest_from: str | None = None
+    # The system_option category a `names` field's values are TAGS of: unlike
+    # `option_category`, which only suggests, every value saved is a value of
+    # the category - one the category does not hold is created inside the
+    # save (app/routers/note.py, `_resolve_tag_fields`), and one it holds is
+    # stored as the category spells it. The picker offers the category's
+    # values ordered by how many rows of the field carry each, every
+    # account's rows counted (GET /api/notes/tag-values). Only on a `names`
+    # field stored in `fields`; checked at import (`_check_tag_category`).
+    tag_category: str | None = None
     # A PERSONAL field on a catalogue row: the row is shared, this value is
     # each viewer's own. It is never stored on the row - a catalogue write
     # drops it - but in the viewer's `note_mark` for the row, and every read
@@ -638,6 +647,11 @@ WEAPON_GEAR_TYPE_CATEGORY = "Weapon & Gear Type"
 ENEMY_TIER_CATEGORY = "Enemy Tier"
 GEOGRAPHY_GROUP_CATEGORY = "Geography Group"
 SIDE_QUEST_TYPE_CATEGORY = "Side Quest Type"
+
+# The vocabulary an H-Comic highlight's Label is tagged from
+# (`NoteField.tag_category`). A tag category, not a common option: a label
+# typed that it does not hold is created by the save.
+H_COMIC_HIGHLIGHT_LABEL_CATEGORY = "H-Comic Highlight Label"
 
 
 def _named_thing_fields(
@@ -1062,8 +1076,14 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
                 placeholder="Chapter(s), e.g. 1-5",
             ),
             NoteField(key="location", label="Location"),
-            # A `kind`-backed field with no options is free text.
-            NoteField(key="label", label="Label", column="kind"),
+            # Tags of H_COMIC_HIGHLIGHT_LABEL_CATEGORY, several per row.
+            # h_game_highlights' Label stays free text in `kind`.
+            NoteField(
+                key="label",
+                label="Label",
+                type=FIELD_NAMES,
+                tag_category=H_COMIC_HIGHLIGHT_LABEL_CATEGORY,
+            ),
             NoteField(
                 key="usefulness",
                 label="Usefulness",
@@ -2392,6 +2412,19 @@ def _check_option_categories(section: NoteSection) -> None:
             )
 
 
+def _check_tag_category(section: NoteSection) -> None:
+    """A field's `tag_category` makes its values tags, so it sits only on a
+    `names` field stored in `fields`, and never beside `option_category`."""
+    for f in section.fields:
+        if f.tag_category and (
+            f.type != FIELD_NAMES or f.column or f.option_category or f.suggest_from
+        ):
+            raise ValueError(
+                f"Section '{section.key}' field '{f.key}' names a "
+                "tag_category but is not a names field of its own."
+            )
+
+
 def _check_suggest_from(section: NoteSection) -> None:
     """
     A field's `suggest_from` names a section whose rows are named, held by
@@ -2585,6 +2618,7 @@ for _section in NOTE_SECTIONS:
     _check_always_grouped(_section)
     _check_option_categories(_section)
     _check_suggest_from(_section)
+    _check_tag_category(_section)
     _check_kind_category(_section)
     _check_type_status(_section)
     _check_personal(_section)
@@ -2654,6 +2688,29 @@ NOTE_SUGGESTION_CATEGORIES: tuple[str, ...] = tuple(
         if f.option_category
     )
 )
+
+# The tag categories of note fields (`NoteField.tag_category`): {category:
+# the owner types of the sections whose fields name it}, in registry order.
+# Tag categories, so credit_roles puts them in TAG_CATEGORIES and not among
+# the common options, and gated_types withholds one whose owners are all
+# gated types a session cannot see.
+NOTE_TAG_CATEGORIES: dict[str, tuple[str, ...]] = {}
+for _s in NOTE_SECTIONS:
+    for _f in _s.fields:
+        if _f.tag_category:
+            NOTE_TAG_CATEGORIES[_f.tag_category] = tuple(
+                dict.fromkeys(NOTE_TAG_CATEGORIES.get(_f.tag_category, ()) + _s.owners)
+            )
+
+
+def tag_field(section_key: str, field_key: str) -> "NoteField | None":
+    """The field `field_key` of `section_key` when it is a tag field."""
+    section = section_by_key(section_key)
+    if section is None:
+        return None
+    field = field_by_key(section, field_key)
+    return field if field is not None and field.tag_category else None
+
 
 # Every system_option category the registry draws suggestions from - the
 # field-level ones above and the section-level kind_category and

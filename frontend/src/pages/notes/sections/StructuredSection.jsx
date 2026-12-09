@@ -15,7 +15,10 @@
 //
 // Two more things come from the registry rather than from this file:
 //   - a `names` field (a list of free-text names, always under `fields`) gets
-//     NamesInput, which suggests `nameSuggestions` - the page's cast;
+//     NamesInput, which suggests `nameSuggestions` - the page's cast; one
+//     naming a `tag_category` suggests that category's values instead
+//     (`optionValues`, fetched by NotesContext most-used first), and a value
+//     typed that the category does not hold is created by the save;
 //   - a section naming `group_by` reads as one group per name of that field
 //     (groupedRows.js). The GROUPS are ordered - by the owner's stored order,
 //     `groupOrder`, which a drag of a group header rewrites through
@@ -475,6 +478,7 @@ function ChoiceNodeInput({ field, value, onChange }) {
 // inline controls set them too, without opening the form.
 function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = false }) {
   const sectionTitles = useContext(SectionTitlesContext);
+  const optionValues = useContext(OptionValuesContext);
   const shown = (withPersonal ? section.fields : catalogueFields(section)).filter(
     (f) => shownFor(section, f, (key) => val[key]),
   );
@@ -490,9 +494,11 @@ function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = 
               value={val[field.key] || []}
               onChange={set}
               suggestions={
-                field.suggest_from
-                  ? sectionTitles?.[field.suggest_from] || []
-                  : nameSuggestions
+                field.tag_category
+                  ? optionValues?.[field.tag_category] || []
+                  : field.suggest_from
+                    ? sectionTitles?.[field.suggest_from] || []
+                    : nameSuggestions
               }
             />
           );

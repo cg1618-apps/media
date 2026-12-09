@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_db
 from app.services.domain.aliases import alias_conflicts, sync_option_aliases
-from app.services.domain.credit_counts import entity_count, person_role_counts, studio_count
+from app.services.domain.credit_counts import entity_records
 from app.services.rbac.resolver import (
     Viewer,
     get_viewer,
@@ -125,32 +125,28 @@ def get_all_system_options(
 
 
 @router.get(
-    "/record-counts",
-    response_model=schemas.OptionRecordCounts,
-    summary="Count the Entity Records System Options Lists",
+    "/entity-records",
+    response_model=List[schemas.OptionEntityRecord],
+    summary="The Entity Records System Options Lists",
 )
-def get_record_counts(
+def get_entity_records(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_options),
 ):
     """
-    How many people hold each person role, and how many studios, publishers
-    and characters exist: the counts System Options' Entities table shows.
+    System Options' entity rows: Studio, Publisher, every person role and
+    Character, each with its table, role, scopes and how many exist - served
+    here so the page holds no row or description of its own.
 
     `manage.options` rather than `view.person` / `view.studio`, because it is
     the page's own key - the admin reaches System Options holding neither
     view key. Numbers only, never a name, and counted as the viewer may see
     them, the same tally /api/person/role-counts heads its list with.
 
-    Declared BEFORE /{category}, which would otherwise take "record-counts"
+    Declared BEFORE /{category}, which would otherwise take "entity-records"
     as a category name and answer an empty list.
     """
-    return {
-        "person_roles": person_role_counts(db, viewer),
-        "studios": studio_count(db, viewer),
-        "publishers": entity_count(db, viewer, models.Publisher),
-        "characters": entity_count(db, viewer, models.Character),
-    }
+    return entity_records(db, viewer)
 
 
 @router.get(

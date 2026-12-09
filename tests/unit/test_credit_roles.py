@@ -627,8 +627,9 @@ def test_the_needs_work_note_and_country_categories_are_unscoped():
 def test_the_tags_sub_tab_holds_every_vocabulary_that_tags_the_work():
     """
     The genres and labels every mainstream type shares, the game genres and
-    themes, the three gated H Genre vocabularies and a character's two tag
-    lists: each value reads as a tag on the thing it is attached to.
+    themes, the three gated H Genre vocabularies, a character's two tag
+    lists and the H-Comic highlight Label: each value reads as a tag on the
+    thing it is attached to.
     """
     assert cr.TAG_CATEGORIES == (
         "Genre Main",
@@ -643,8 +644,12 @@ def test_the_tags_sub_tab_holds_every_vocabulary_that_tags_the_work():
         "H Genre Relation",
         "Character Appearance",
         "Character Trait",
+        "H-Comic Highlight Label",
     )
     assert set(cr.TAG_CATEGORIES) <= set(cr.OPTION_CATEGORIES)
+    # A tag category, so its values are created by the save: never a common
+    # option, whose values are only ever suggested.
+    assert "H-Comic Highlight Label" not in cr.COMMON_OPTION_CATEGORIES
     # The ones naming an outside party, or a mode of play, stay under Options.
     for category in ("Game Mode", "Game Platform", "Platform", "Comic Era"):
         assert category not in cr.TAG_CATEGORIES

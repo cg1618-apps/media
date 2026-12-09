@@ -134,10 +134,15 @@ def gated_tag_categories() -> dict[str, frozenset[str]]:
     no scope row is still hidden with its type.
     """
     from app.utils.credit_roles import TAG_FIELDS
+    from app.utils.note_sections import NOTE_TAG_CATEGORIES
 
     served: dict[str, set[str]] = {}
     for field in TAG_FIELDS.values():
         served.setdefault(field.category, set()).update(field.media_types)
+    # A note tag field's category serves the owner types of its section: the
+    # H-Comic highlight Label, h-comic's alone.
+    for category, owners in NOTE_TAG_CATEGORIES.items():
+        served.setdefault(category, set()).update(owners)
     gated = gated_types()
     return {
         category: frozenset(types)

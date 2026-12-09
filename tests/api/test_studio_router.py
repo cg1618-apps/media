@@ -90,7 +90,7 @@ def test_delete_cascades_the_credits(owner_client, db_session):
     )
     db_session.commit()
 
-    owner_client.delete(f"/api/studio/{created['system_id']}")
+    owner_client.delete(f"/api/studio/{created['system_id']}", params={"credits": 1})
     assert db_session.query(models.MediaCredit).count() == 0
 
 

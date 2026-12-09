@@ -514,6 +514,9 @@ export const OPTION_CATEGORIES = [
   // A character's two tag lists (CHARACTER_OPTION_CATEGORIES there).
   "Character Appearance",
   "Character Trait",
+  // The H-Comic highlight Label's tags (NOTE_TAG_CATEGORIES there). Gated:
+  // withheld by /api/constants from a session that cannot see h-comic.
+  "H-Comic Highlight Label",
   // From here on, the common options (COMMON_OPTION_CATEGORIES below).
   // What 彩蛋 Easter Eggs' optional Group suggests.
   "Easter Egg Group",
@@ -553,6 +556,8 @@ export const TAG_CATEGORIES = [
   "H Genre Relation",
   "Character Appearance",
   "Character Trait",
+  // Gated: withheld by /api/constants from a session that cannot see h-comic.
+  "H-Comic Highlight Label",
 ];
 
 // The subset of OPTION_CATEGORIES the admin pages group under their "Common

@@ -59,6 +59,7 @@ from app.services.domain.note_marks import (
     notes_out,
     write_mark,
 )
+from app.services.domain.note_tags import resolve_tag_fields, tag_values
 from app.services.rbac.enforcement import (
     entry_visible,
     require_visible_owner,
@@ -88,6 +89,7 @@ from app.utils.note_sections import (
     field_by_key,
     personal_values,
     section_by_key,
+    tag_field,
 )
 
 router = APIRouter(prefix="/api/notes", tags=["Note Management"])
@@ -583,6 +585,31 @@ def get_sections(
     return sections_out(owner_type, features_held(db, viewer))
 
 
+@router.get("/tag-values", response_model=List[schemas.NoteTagValue])
+def get_tag_values(
+    section: str = Query(...),
+    field: str = Query(...),
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(get_viewer),
+):
+    """
+    The picker of a tag field (`NoteField.tag_category` - the H-Comic
+    highlight Label): every value of its category, with how many rows of the
+    field carry it, every account's rows counted, most first. Numbers only,
+    never whose rows they are.
+
+    404 for a field that is not a tag field, and for a section every owner
+    type of which is a gated type this viewer cannot see - the category
+    names the type as surely as its rows would. Declared before
+    "/{note_id}".
+    """
+    spec = tag_field(section, field)
+    hidden = unseeable_gated_types(db, viewer)
+    if spec is None or set(section_by_key(section).owners) <= set(hidden):
+        raise HTTPException(status_code=404, detail="Not a tag field.")
+    return tag_values(db, viewer, section, spec)
+
+
 @router.get("", response_model=List[schemas.NoteResponse])
 def list_notes(
     owner_type: str = Query(...),
@@ -662,6 +689,10 @@ def create_note(
     data.pop("owner_type", None)
     data.pop("owner_id", None)
     data.update(_owner_columns(payload.owner_type, payload.owner_id))
+    # Last, after every check: a label the category does not hold is created
+    # here, inside the save, and a refused save creates none.
+    if data.get("fields") is not None:
+        data["fields"] = resolve_tag_fields(db, payload.section, data["fields"])
 
     # The kind is the server's, like the author: _authorize_write decided it,
     # reading the payload's `personal` only where the section lets the
@@ -1033,6 +1064,10 @@ def update_note(
     # rows it is no longer with.
     if merged.section != db_note.section and data.get("sort_index") is None:
         data["sort_index"] = _next_sort_index(db, merged)
+
+    # Last, after every check, as on create.
+    if data.get("fields") is not None:
+        data["fields"] = resolve_tag_fields(db, merged.section, data["fields"])
 
     for key, value in data.items():
         setattr(db_note, key, value)

@@ -107,11 +107,11 @@ def test_serves_the_tag_categories_as_a_subset_of_option_categories(client):
     assert set(TAG_CATEGORIES) <= set(OPTION_CATEGORIES)
 
     body = client.get("/api/constants").json()
-    # The anonymous session sees no gated type, so the three H Genre and two
-    # H Game tag categories are withheld; the unrestricted test below gets
-    # all of them.
+    # The anonymous session sees no gated type, so the three H Genre, the two
+    # H Game and the H-Comic Highlight Label tag categories are withheld; the
+    # unrestricted test below gets all of them.
     assert body["tag_categories"] == [
-        c for c in TAG_CATEGORIES if not c.startswith(("H Genre", "H Game"))
+        c for c in TAG_CATEGORIES if not c.startswith(("H Genre", "H Game", "H-Comic"))
     ]
     assert set(body["tag_categories"]) <= set(body["option_categories"])
     assert "Label" in body["tag_categories"]

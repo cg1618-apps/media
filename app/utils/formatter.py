@@ -2616,6 +2616,19 @@ def _reshape_pulled_note(row: dict) -> dict:
             # Text with no link has nowhere to live in a row of titled links.
             row["section"] = "story_other"
             row["content"] = "【角色劇情】 " + text
+    elif section == "h_comic_highlights" and _blank_to_none(row.get("kind")):
+        # A sheet backed up while the Label was free text in `kind`: the text
+        # becomes the row's one label tag, as the revision that made Label a
+        # tag field moved the local rows. Pull stores the value as it arrives;
+        # the category gains it on the row's next save.
+        fields = dict(row.get("fields") or {})
+        labels = list(fields.get("label") or [])
+        label = row["kind"].strip()
+        if label not in labels:
+            labels.append(label)
+        fields["label"] = labels
+        row["fields"] = fields
+        row["kind"] = None
     elif section == "trivia" and _blank_to_none(row.get("locator")):
         if not _blank_to_none(row.get("title")):
             row["title"] = row["locator"]

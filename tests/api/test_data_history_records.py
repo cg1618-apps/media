@@ -49,7 +49,7 @@ def test_an_en_only_entity_is_recorded_under_its_en_name(owner_client, db_sessio
     db_session.add(studio)
     db_session.commit()
 
-    owner_client.delete(f"/api/studio/{studio.system_id}")
+    owner_client.delete(f"/api/studio/{studio.system_id}", params={"credits": 0})
 
     [record] = _records(db_session, "Studio")
     assert (record.name_cn, record.name_en) == ("Only EN", None)
@@ -60,7 +60,7 @@ def test_publisher_delete_is_recorded(owner_client, db_session):
     db_session.add(publisher)
     db_session.commit()
 
-    owner_client.delete(f"/api/publisher/{publisher.system_id}")
+    owner_client.delete(f"/api/publisher/{publisher.system_id}", params={"credits": 0})
 
     assert [r.name_cn for r in _records(db_session, "Publisher")] == ["Kodansha"]
 

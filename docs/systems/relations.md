@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -153,7 +153,7 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 | `GET /graph` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `RelationGraphResponse` `{nodes, edges}`. Node: `key, media_type, entry_id, in_scope, missing, display_name, search_names, cover_image_file, cover_image_focus, franchise_id, nav_path, type_label`. Edge: `system_id, from, to, relation_type, label, inverse_label, family, remark` (`from`/`to` are node keys). A collection's hidden member franchises are skipped | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer (`visible_scope`), worded as for a missing one |
 | `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self, duplicate, or a pair already related; `422` a DLC off games, or a malformed body |
 | `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization; `422` a DLC off games |
-| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), one commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
+| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for the editor in that scope (including ghost links with one end outside); a row touching a media entry hidden from the editor is kept and not counted. One commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
 | `DELETE /{system_id}` | admin | — | `{status, message}` | `404` |
 
 `DELETE /scope` is declared before `DELETE /{system_id}` on purpose: otherwise a reset would be routed as a delete of the relation with id `"scope"`.
@@ -200,7 +200,7 @@ Four handles in two groups: left/right = `timeline` (sequel/prequel only), top/b
 | Missing node | Endpoint whose row is gone: red border/background with a `fa-link-slash` icon (`components/relations/RelationNode.jsx`). Defensive only — the foreign keys keep a stored relation from naming a deleted entry |
 | Undo | `undoLast` replays the inverse request recorded for the last write (see below); a failure drops the entry |
 | Tidy | Clears `positionsRef` and refetches, so `layoutGraph` recomputes everything from scratch |
-| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone; there is no recovery |
+| Reset | Confirm dialog, then `DELETE /scope` (the relations the editor can see; those touching a hidden media entry stay); empties the undo stack because the rows it remembers are gone; there is no recovery |
 | Fullscreen | Class swap on the wrapper |
 | Dark mode | `colorMode={theme}` on `<ReactFlow>` from `useThemeOrLight()` (`contexts/ThemeContext`) |
 
