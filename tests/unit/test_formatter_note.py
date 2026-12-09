@@ -228,3 +228,34 @@ def test_backup_writes_public_only_on_a_public_pros_row():
     assert note_public_cell(SimpleNamespace(section="advantages", personal=False), None) is True
     assert note_public_cell(SimpleNamespace(section="advantages", personal=True), None) is None
     assert note_public_cell(SimpleNamespace(section="items", personal=False), None) is None
+
+
+def _highlight_row(kind, fields):
+    return {
+        "system_id": str(uuid.uuid4()),
+        "media_id": str(uuid.uuid4()),
+        "section": "h_comic_highlights",
+        "kind": kind,
+        "fields": json.dumps(fields),
+    }
+
+
+def test_an_old_sheets_free_text_highlight_label_pulls_as_a_label_tag():
+    parsed = parse_note_from_sheet(_highlight_row("Office", {"female_characters": ["Ana"]}))
+    assert parsed["kind"] is None
+    assert parsed["fields"] == {"female_characters": ["Ana"], "label": ["Office"]}
+
+
+def test_a_current_highlight_row_pulls_its_labels_unchanged():
+    fields = {"female_characters": ["Ana"], "label": ["Office", "Night"]}
+    parsed = parse_note_from_sheet(_highlight_row("", fields))
+    assert parsed["kind"] is None
+    assert parsed["fields"] == fields
+
+
+def test_an_h_game_highlight_keeps_its_free_text_label():
+    row = _highlight_row("Office", {"female_characters": ["Ana"]})
+    row["section"] = "h_game_highlights"
+    parsed = parse_note_from_sheet(row)
+    assert parsed["kind"] == "Office"
+    assert "label" not in parsed["fields"]

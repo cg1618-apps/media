@@ -178,14 +178,23 @@ def test_release_order_leaves_out_a_media_type_the_role_cannot_read(
 
 
 # ---------------------------------------------------------------------------
-# The reorder reply is filtered as a read is
+# Reordering around steps hidden from the editor
 # ---------------------------------------------------------------------------
+
+SECOND_NAME = "Zvornik Second Visible"
 
 
 @pytest.fixture
 def hand_built(db_session, sample_franchise, visible_anime, hidden_anime):
-    """A hand-built order with a step on a hidden media entry. Load-bearing:
-    without it the reply has nothing to leave out."""
+    """A hand-built order: visible, hidden, visible. Load-bearing: the hidden
+    step in the middle is what a reorder could move or a reply could name."""
+    second = models.Anime(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        anime_name_en=SECOND_NAME,
+        airing_type="TV",
+    )
+    db_session.add(second)
     lst = models.OrderList(
         system_id=uuid.uuid4(),
         franchise_id=sample_franchise.system_id,
@@ -195,7 +204,9 @@ def hand_built(db_session, sample_franchise, visible_anime, hidden_anime):
     db_session.add(lst)
     db_session.flush()
     items = []
-    for position, entry in enumerate((visible_anime, hidden_anime), start=1):
+    for position, entry in enumerate(
+        (visible_anime, hidden_anime, second), start=1
+    ):
         item = models.OrderItem(
             system_id=uuid.uuid4(),
             list_id=lst.system_id,
@@ -209,35 +220,66 @@ def hand_built(db_session, sample_franchise, visible_anime, hidden_anime):
     return lst, items
 
 
-def _reorder(c, hand_built):
-    lst, items = hand_built
-    return c.put(
-        f"/api/order/lists/{lst.system_id}/reorder",
-        json={"item_ids": [str(items[1].system_id), str(items[0].system_id)]},
-    )
-
-
-def test_the_reorder_reply_leaves_out_a_hidden_media_entry(
-    db_session, client, hand_built
-):
+@pytest.fixture
+def narrow_editor(db_session, client):
+    """An editor whose mode carries no label, so `hidden_anime` is hidden."""
     from app.services.rbac.permissions import PERM_MANAGE_CATALOG
     from app.services.rbac.seed import ordinary_media_type_permissions
 
-    editor = make_viewer(
+    make_viewer(
         db_session,
         client,
         "narroweditor",
         {PERM_MANAGE_CATALOG, *ordinary_media_type_permissions()},
         label_keys=(),
     )
-    response = _reorder(editor, hand_built)
-    assert response.status_code == 200
+    return client
+
+
+def _reorder(c, lst, ordered):
+    return c.put(
+        f"/api/order/lists/{lst.system_id}/reorder",
+        json={"item_ids": [str(item.system_id) for item in ordered]},
+    )
+
+
+def _positions(db_session, items):
+    for item in items:
+        db_session.refresh(item)
+    return [item.position for item in items]
+
+
+def test_a_hidden_step_keeps_its_position_when_the_editor_reorders(
+    db_session, narrow_editor, hand_built
+):
+    lst, (first, hidden, second) = hand_built
+    response = _reorder(narrow_editor, lst, [second, first])
+    assert response.status_code == 200, response.text
+    assert _positions(db_session, [second, hidden, first]) == [1.0, 2.0, 3.0]
+
+
+def test_the_reorder_reply_leaves_out_a_hidden_media_entry(
+    narrow_editor, hand_built
+):
+    lst, (first, _, second) = hand_built
+    response = _reorder(narrow_editor, lst, [second, first])
+    assert response.status_code == 200, response.text
     assert HIDDEN_NAME not in response.text
 
 
-def test_the_reorder_reply_shows_it_to_a_mode_carrying_the_label(
+def test_naming_a_hidden_step_in_a_reorder_is_refused(narrow_editor, hand_built):
+    lst, (first, hidden, second) = hand_built
+    response = _reorder(narrow_editor, lst, [second, hidden, first])
+    assert response.status_code == 400
+
+
+def test_an_editor_who_sees_every_step_must_name_every_step(
     owner_client, hand_built
 ):
-    response = _reorder(owner_client, hand_built)
-    assert response.status_code == 200
+    """The mirror: in a mode carrying the label the step is visible, so a
+    payload leaving it out is partial and refused."""
+    lst, (first, hidden, second) = hand_built
+    assert _reorder(owner_client, lst, [second, first]).status_code == 400
+    response = _reorder(owner_client, lst, [second, hidden, first])
+    assert response.status_code == 200, response.text
     assert HIDDEN_NAME in response.text

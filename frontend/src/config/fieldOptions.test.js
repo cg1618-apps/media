@@ -265,6 +265,7 @@ describe("declared option categories", () => {
       "H Genre Relation",
       "Character Appearance",
       "Character Trait",
+      "H-Comic Highlight Label",
     ]);
     for (const c of TAG_CATEGORIES) expect(OPTION_CATEGORIES).toContain(c);
   });

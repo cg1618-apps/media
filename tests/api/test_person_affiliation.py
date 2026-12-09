@@ -123,7 +123,7 @@ def test_a_hidden_studio_is_not_shown_and_survives_a_narrow_save(
 def test_deleting_the_studio_drops_the_affiliation(owner_client, db_session, studios):
     a, _ = studios
     person = _create(owner_client, "Zvornik Orphan", [a.system_id]).json()
-    assert owner_client.delete(f"/api/studio/{a.system_id}").status_code == 200
+    assert owner_client.delete(f"/api/studio/{a.system_id}", params={"credits": 0}).status_code == 200
     db_session.expire_all()
     assert owner_client.get(f"/api/person/{person['system_id']}").json()["affiliations"] == []
 

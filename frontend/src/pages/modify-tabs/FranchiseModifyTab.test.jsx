@@ -6,7 +6,15 @@ import { render, screen } from "@testing-library/react";
 
 import FranchiseModifyTab from "./FranchiseModifyTab";
 
+vi.mock("../../components/info/RelatedRecords", () => ({ default: () => null }));
+
+let visibleGatedTypes = [];
+vi.mock("../../contexts/AuthContext", () => ({
+  useAuth: () => ({ has: () => true, visibleGatedTypes }),
+}));
+
 beforeEach(() => {
+  visibleGatedTypes = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({ ok: true, json: async () => [] })),
@@ -17,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderForm(ff) {
+function renderForm(ff, lists = {}, editingItem = null) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -34,8 +42,13 @@ function renderForm(ff) {
         allMangas={[]}
         allBooks={[]}
         allComics={[]}
+        allGames={[]}
+        allHComics={[]}
+        allHGames={[]}
+        allHentai={[]}
+        {...lists}
         collectionItems={[]}
-        editingItem={null}
+        editingItem={editingItem}
       />
     </QueryClientProvider>,
   );
@@ -57,5 +70,37 @@ describe("FranchiseModifyTab favourite grid", () => {
 
     expect(screen.getByText("3x3 Cover — Anime")).toBeInTheDocument();
     expect(screen.getByText("3x3 Cover — Manga")).toBeInTheDocument();
+  });
+});
+
+describe("FranchiseModifyTab cover picker", () => {
+  const FRANCHISE = { system_id: "F1" };
+  const lists = {
+    allGames: [{ system_id: "G1", franchise_id: "F1", game_name_en: "Sentinel Game" }],
+    allHGames: [
+      { system_id: "HG1", franchise_id: "F1", h_game_name_en: "Sentinel H-Game" },
+    ],
+  };
+  const offered = () =>
+    screen
+      .getAllByRole("option")
+      .map((o) => o.textContent)
+      .join(" | ");
+
+  it("offers a game of the franchise", () => {
+    renderForm({ franchise_type: "Game" }, lists, FRANCHISE);
+    expect(offered()).toContain("Sentinel Game");
+  });
+
+  it("leaves out a gated type's media entry from a session that cannot see it", () => {
+    renderForm({ franchise_type: "Game" }, lists, FRANCHISE);
+    expect(offered()).not.toContain("Sentinel H-Game");
+  });
+
+  it("offers it to a session that can see the type", () => {
+    visibleGatedTypes = ["h-game"];
+    renderForm({ franchise_type: "Game, H-Game" }, lists, FRANCHISE);
+    expect(offered()).toContain("Sentinel H-Game");
+    expect(screen.getByText("3x3 Cover — H-Game")).toBeInTheDocument();
   });
 });

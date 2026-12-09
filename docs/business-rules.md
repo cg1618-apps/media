@@ -2494,11 +2494,12 @@ has a name (section 10b) step 4 always has a name to create a franchise
 with when none is found. A `PATCH` resolves the links only when its body
 names one, and leaves them as they are otherwise.
 
-The one way an entry ends up without a franchise is deleting its franchise
-with **Cascade Delete unticked** on the Delete page. The franchise route
-deletes only the franchise row (`DELETE /api/franchise/{id}`); the cascade
-is the page's, which deletes the listed entries and series first when it is
-ticked. Unticked, the entries are kept and `media.franchise_id`'s
+An entry ends up without a franchise by deleting its franchise with
+**Cascade Delete unticked** on the Delete page, or by being hidden from the
+editor who ran Cascade Delete. The franchise route deletes only the
+franchise row (`DELETE /api/franchise/{id}`) unless `cascade=true`, which
+deletes the media entries and series the editor can see first, in the same
+commit. Unticked, the entries are kept and `media.franchise_id`'s
 `ON DELETE SET NULL` clears their link; an entry keeps its series, and the
 series is left without a franchise the same way. That delete behaviour is
 deliberate and stays: an admin who wants the entries kept gets exactly that.

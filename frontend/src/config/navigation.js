@@ -359,7 +359,7 @@ export const NAV_SECTIONS = [
     // read-only inventories of how the data is described: the vocabulary,
     // which columns each external API writes, and the vocabulary's
     // translations. manage.options, the key App.jsx's routes,
-    // /api/options/record-counts and /api/constants/external-apis ask; an
+    // /api/options/entity-records and /api/constants/external-apis ask; an
     // option itself is written on the forms, under manage.catalog.
     items: [
       // Resources is the admin's and super's alone - manage.resources, the

@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1589,7 +1589,9 @@ only land in its own grid. The swap is a draft until **Save Grid**.
 This tab is the only place a slot is set: the franchise and series forms
 carry no slot field. What a group form still owns is the cover a grid
 borrows — the franchise form's per-type **3x3 Cover** (`type_covers`) and a
-group's `cover_entry_id`. Clicking a card opens the picker, which assigns a
+group's `cover_entry_id`. The franchise form's Main Cover and 3x3 Cover
+pickers, and its Rewatch toggles, offer the franchise's media entries of all
+twelve types; a gated type's only to a session that can see the type. Clicking a card opens the picker, which assigns a
 row or clears the slot; a filled card and a filled ranked row also carry a
 **×** that empties the slot directly, without opening the picker or starting
 a drag. Save then PATCHes every row whose slot in that grid changed — a
@@ -1919,9 +1921,9 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any media entry or series, the dialog says "N media entries and M series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center." - N being the media entries listed under it, of every type the session sees, and M its series, a count of 0 left out; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way a media entry ends up without a franchise outside a Pull ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
-| Series | **Cascade** over every entry listed under it, of every type; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no entry outside a series. |
-| Any media entry | **Orphan series** offer when it is the last entry of any type in its series; **orphan franchise** offer when it is the last entry of any type in the franchise and the franchise has no (remaining) series. |
+| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it in one request, all or nothing, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any media entry or series, the dialog says "N media entries and M series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center." - N being the media entries listed under it, of every type the session sees, and M its series, a count of 0 left out; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way a media entry ends up without a franchise outside a Pull ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
+| Series | **Cascade** over every media entry listed under it, of every type, in one request, all or nothing; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no media entry outside a series; a failure of that follow-up delete is reported. |
+| Any media entry, every type | **Last Media Entry in Series** offer when it is the last media entry of any type in its series; **Last Media Entry in Franchise** offer when it is the last media entry of any type in the franchise and the franchise has no series left (the one ticked for deletion aside). A follow-up delete that fails is reported in an error toast naming it, after the media entry's own delete. |
 
 **The picked record is summarised in full** (`components/info/RecordSummaryCard.jsx`,
 captioned "To delete"), on every tab, so a duplicate can be told from the
@@ -1952,11 +1954,13 @@ and answer with every anime movie. The card and the modal both show a count
 per type, then every member by name, grouped by type and linking to its
 page. The search dropdown shows names only; the counts are on the card.
 
-**What is shown is what a cascade deletes.** The cascade walks exactly the
-listed members - entries first, then a franchise's series, then the group,
-then a ticked orphan franchise - through each type's `DELETE` endpoint, and
-stops at the first one that fails, naming it in an error toast; whatever was
-deleted before it stays deleted, and the cards re-read what is left. Confirm
+**What is shown is what a cascade deletes.** Cascade Delete is one request,
+`DELETE /api/franchise/{id}?cascade=true` or `/api/series/{id}?cascade=true`:
+the server deletes every media entry of the group the editor can see, each as
+a media entry's own delete does, then a franchise's series, then the group,
+in one commit - any failure deletes nothing, and the server's message is the
+error toast. A ticked orphan franchise follows a series' delete as a request
+of its own; its failure is reported. Confirm
 Delete stays disabled while the members are loading or if they failed to load.
 The modal also says that the group's memes, notes and orders are
 deleted with it: each is `ON DELETE CASCADE` on the collection, franchise or
@@ -1966,12 +1970,9 @@ The **Game tab**'s panel adds one line of its own: when the selected game has
 copy rows it warns how many will be deleted with it. Its DLC and expansion rows
 are not cascaded — they survive with `base_game_id` set to `NULL`.
 
-The **H-Comic tab** (gated like its Add tab) offers the same orphan series
-and orphan franchise checkboxes as the manga tab. The **H-Game tab** (gated
-the same way) offers them too, and warns about copy rows as the Game tab
-does; its DLC rows likewise survive with `base_game_id` set to `NULL`. The
-**Hentai tab** (gated the same way) offers the orphan series and orphan
-franchise checkboxes as well.
+The **H-Game tab** (gated like its Add tab) warns about copy rows as the
+Game tab does; its DLC rows likewise survive with `base_game_id` set to
+`NULL`.
 
 **Every Delete button only opens this modal** — franchise and series
 included; nothing is deleted until **Confirm Delete** is pressed, and Cancel
@@ -1983,8 +1984,8 @@ A media entry's orphan offers are computed across all twelve media types
 list to be in** — lazily loaded ones included. A list that was never fetched
 reads as empty, which would offer to delete a franchise that still holds
 entries. The modal says "Checking what else this would delete…" while that
-completes. Deletion order is the entry, then any orphaned parents the admin
-ticked. Every delete goes through the type's `DELETE` endpoint, which also
+completes. Deletion order is the media entry, then the series, then the
+franchise the admin ticked. Every delete goes through the type's `DELETE` endpoint, which also
 removes plan rows, credit links, relations, cast rows, image attachments and the cover file (kept while anything else uses it) and writes a `deleted_record`.
 
 **The quote and meme tabs list nothing until asked.** They render
@@ -2028,7 +2029,9 @@ therefore offers **Merge Into Another Studio** beside Delete — merge
 repoints the credits onto the survivor first, fills the survivor's blank
 fields from the duplicate, and is the correct fix for a duplicate. Every
 Merge Into Another confirmation says so, and a refused merge shows the
-server's message. Delete itself is two-step (confirm, then execute), writes a
+server's message. Delete itself is two-step (confirm, then execute), sends
+the credit count the panel showed as `?credits=N` - as the person tab does,
+a count that moved comes back as a 409 and its message is shown - writes a
 `deleted_record`, and removes the studio's downloaded logo file unless
 anything else uses it.
 
@@ -2038,7 +2041,7 @@ that `media_credit.publisher_id` is `ON DELETE CASCADE`, so deleting destroys
 this publisher's *n* credits; **Merge Into Another Publisher**
 (`POST /api/publisher/{keep}/merge` with the selected publisher as
 `source_id`) offered beside Delete as the correct fix for a duplicate; and a
-two-step delete writing a `deleted_record` and removing the publisher's
+two-step delete sending the credit count as `?credits=N`, writing a `deleted_record` and removing the publisher's
 downloaded logo file unless anything else uses it — see
 [../api.md](../api.md#publisher--apipublisher).
 
@@ -2200,15 +2203,15 @@ its own arrangement; [../options.md](../options.md) defines the three
 architectural ones (code, `system_option`, entity tables) that the first
 tier and the other three map onto.
 
-**Entities** has one row per record kind: Studio, Publisher, each person role
-(Director, Producer, Music / Composer, Author, Illustrator, Club, Seiyuu) and
-Character, with its table, the option categories it replaced and its count.
-The counts read `/api/options/record-counts`, which returns numbers only,
-because the route - like `/aliases` and `/external-apis` - asks
-`manage.options` and the admin holds none of the entity view keys. A person
-role the server does not count (Club, for a session that cannot see the type
-it belongs to) is not drawn; until the counts arrive, the served
-`person_role` list decides.
+**Entities** draws the rows `/api/options/entity-records` serves, one per
+record kind - Studio, Publisher, each person role (Director, Producer,
+Music / Composer, Author, Illustrator, Club, Seiyuu) and Character - with its
+label, table and role, scopes and count; the page holds no row, label or note
+of its own. The route - like `/aliases` and `/external-apis` - asks
+`manage.options`, because the admin holds none of the entity view keys, and
+returns no record's name. A role that exists only for a gated type the
+session cannot see (Club) is not served, so it is not drawn, and a hidden
+type is no row's scope.
 
 No tier is one alphabetical wall: `lib/optionsPageGroups.js` sorts each into
 named groups, with everything unclaimed under a final **Other**. Tier 1

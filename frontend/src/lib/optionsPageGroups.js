@@ -144,6 +144,12 @@ export const TIER2_GROUPS = [
     title: "H Genre",
     categories: ["H Genre Plot", "H Genre Appearance", "H Genre Relation"],
   },
+  // The H-Comic highlight Label's tags (a note field's tag_category): gated
+  // with h-comic.
+  {
+    title: "H-Comic Highlight",
+    categories: ["H-Comic Highlight Label"],
+  },
   {
     title: "Comic",
     categories: [

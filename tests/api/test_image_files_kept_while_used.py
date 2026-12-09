@@ -252,7 +252,7 @@ def test_studio_delete_removes_its_logo_file(owner_client, db_session, deleted_f
     studio.logo_file = f"studio/{studio.system_id}.jpg"
     db_session.commit()
 
-    assert owner_client.delete(f"/api/studio/{studio.system_id}").status_code == 200
+    assert owner_client.delete(f"/api/studio/{studio.system_id}", params={"credits": 0}).status_code == 200
 
     assert deleted_files["covers"] == [f"studio/{studio.system_id}.jpg"]
 
@@ -270,7 +270,7 @@ def test_studio_delete_keeps_a_logo_file_another_record_uses(
     )
     db_session.commit()
 
-    owner_client.delete(f"/api/studio/{studio.system_id}")
+    owner_client.delete(f"/api/studio/{studio.system_id}", params={"credits": 0})
 
     assert key not in deleted_files["covers"]
 
@@ -285,7 +285,7 @@ def test_publisher_delete_keeps_a_logo_file_another_record_uses(
     publisher.logo_file = key
     _anime(db_session, cover=key, name="Borrower")
 
-    owner_client.delete(f"/api/publisher/{publisher.system_id}")
+    owner_client.delete(f"/api/publisher/{publisher.system_id}", params={"credits": 0})
 
     assert key not in deleted_files["covers"]
 

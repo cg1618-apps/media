@@ -503,6 +503,7 @@ def autofill_publisher(
 @router.delete("/{system_id}", summary="Delete Publisher")
 def delete_publisher(
     system_id: UUID,
+    credits: int = Query(..., description="Credit count the admin confirmed"),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -518,6 +519,21 @@ def delete_publisher(
     if publisher is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
+
+    # The count the confirmation showed - the card's credit_count, worked
+    # out the same way - rides along, as a person's delete does: a count that
+    # moved while the dialog was open is not what the admin agreed to.
+    actual = credit_summaries(
+        db, admin, [system_id], models.MediaCredit.publisher_id
+    )[system_id].count
+    if actual != credits:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This publisher now has {actual} credits, not {credits}. "
+                "Reload and confirm again."
+            ),
+        )
 
     released = release_owner_images(
         db,

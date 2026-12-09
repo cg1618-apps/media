@@ -13,17 +13,15 @@
 // (person, studio, publisher, character, quote, meme, alias, options) all do.
 import { ENTITY_LIST_TYPES, MEDIA_LIST_TYPES } from "../hooks/useEntryLists";
 
-// The grouping-tier editors show a ribbon of everything hanging off the tier,
-// one section per media type. Games and the gated types are absent from both
-// by design: FranchiseModifyTab and SeriesModifyTab take no allGames,
-// allHComics, allHGames or allHentai prop, so none appears in a franchise or
-// series ribbon.
-const NO_RIBBON = new Set(["game", "h-comic", "h-game", "hentai"]);
-const RIBBON_TYPES = MEDIA_LIST_TYPES.filter((type) => !NO_RIBBON.has(type));
-
-// SeriesModifyTab additionally takes no allAnimeMovies prop - an anime movie
-// belongs to a franchise but is never listed under a series.
-const SERIES_RIBBON_TYPES = RIBBON_TYPES.filter((type) => type !== "anime-movie");
+// The franchise editor's cover and plan pickers offer media entries of all
+// twelve types; the server answers [] for a gated type the session cannot
+// see, and the tab filters them out too.
+//
+// SeriesModifyTab reads neither games nor the gated types, and no anime
+// movie - an anime movie belongs to a franchise but is never listed under a
+// series.
+const SERIES_NO_LIST = new Set(["game", "h-comic", "h-game", "hentai", "anime-movie"]);
+const SERIES_LIST_TYPES = MEDIA_LIST_TYPES.filter((type) => !SERIES_NO_LIST.has(type));
 
 // Add: every media tab reads its own list, for the auto-fill typeahead.
 // Nothing reads another tab's list.
@@ -31,7 +29,7 @@ export const ADD_TAB_LISTS = Object.fromEntries(
   MEDIA_LIST_TYPES.map((type) => [type, [type]]),
 );
 
-// Modify: the same, plus the three tiers that render cross-type ribbons.
+// Modify: the same, plus the tiers whose editors pick from their media entries.
 // fav3x3 reads every list, games included: two of its grids hold game rows
 // (the favourite game franchises and the favourite games themselves), and two
 // hold h-game rows - the server answers [] for a session that cannot see the
@@ -40,8 +38,8 @@ export const ADD_TAB_LISTS = Object.fromEntries(
 // studios and people, so those two lists come with it.
 export const MODIFY_TAB_LISTS = {
   ...ADD_TAB_LISTS,
-  franchise: RIBBON_TYPES,
-  series: SERIES_RIBBON_TYPES,
+  franchise: MEDIA_LIST_TYPES,
+  series: SERIES_LIST_TYPES,
   fav3x3: [
     ...MEDIA_LIST_TYPES.filter((type) => type !== "h-comic" && type !== "hentai"),
     ...ENTITY_LIST_TYPES,

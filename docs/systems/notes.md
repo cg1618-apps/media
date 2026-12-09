@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -377,9 +377,23 @@ Personal scope, owners `("h-comic",)`, `group_by = "female_characters"`,
 | `male_characters` | names | `fields.male_characters` | |
 | `chapter` | text | `locator` | free text, e.g. `1-5` |
 | `location` | text | `fields.location` | |
-| `label` | text | `kind` | a `kind`-backed field with no options: free text |
+| `label` | names | `fields.label` | tags of the `H-Comic Highlight Label` category (`tag_category`), several per row - see below |
 | `usefulness` | select | `status` | `H_COMIC_USEFULNESS` |
 | `description` | textarea | `content` | |
+
+**The Label is tags, not free text.** Each value is a value of the
+`H-Comic Highlight Label` system_option category, a tag category
+(`TAG_CATEGORIES`, gated with h-comic). A save resolves every label against
+the category - width, case and interior whitespace folded, as an entry's tag
+is matched (`resolve_option`) - and stores it as the category spells it; a
+label the category does not hold is created there inside the same save,
+after every check, so a refused save creates none
+(`app/services/domain/note_tags.py`, `resolve_tag_fields`). The editor offers
+the category's values most-used first: `GET /api/notes/tag-values` counts the
+rows of the field naming each value, every account's rows counted, and
+`NotesContext` re-reads it whenever the rows reload. The field is a `names`
+field, so the editor is `NamesInput` and a saved row reads its labels as
+tags. H-Game's Label stays free text in `kind`.
 
 **The group order is the viewer's, not the rows'.** Rows inside a group
 follow `sort_index`. The order of the groups is the viewer's own row in
@@ -536,6 +550,15 @@ both get them (`GET /api/options/{category}?scope=` treats a value with no
 scope rows as offered everywhere). The editor renders such a field as a
 `SuggestInput` over the category's values, which `NotesContext` fetches once
 per page with the section-level ones; any value typed is stored as typed.
+
+A `names` field may name a **`tag_category`** instead, and then its values
+are tags of that category rather than suggestions: the H-Comic highlight
+Label, above, is the one. `NOTE_TAG_CATEGORIES` collects them with the owner
+types of their sections; they join `OPTION_CATEGORIES` and `TAG_CATEGORIES`,
+never the common options, and `gated_tag_categories` withholds one whose
+owners are all gated types a session cannot see. An import check
+(`_check_tag_category`) keeps `tag_category` on a `names` field stored in
+`fields`.
 
 `NOTE_SUGGESTION_CATEGORIES` collects the field-level categories from the
 registry, so the set is exactly what the registry names — a new one is a

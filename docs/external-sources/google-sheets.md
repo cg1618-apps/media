@@ -492,6 +492,14 @@ writing one would roll back every relation in the tab at its commit.
 `unresolved_refs` the same way (`_missing_cast_entry`): a cast row's pair is
 `fk_casting_media` onto `media`, and a voice's is a key onto its cast row.
 
+**An H-Comic highlight's labels travel in `fields`** (`fields.label`, a
+list). A sheet backed up while the Label was free text holds it in `kind`;
+Pull files that text as the row's one label and clears `kind`, as revision
+`h1l2labeltag3` moved the local rows. Pull does not add it to the
+`H-Comic Highlight Label` category - the System Option tab restores the
+category - so a label the sheet's category lacks joins it on the row's next
+save.
+
 **The Note tab's owner columns** are every owner column of `note`, the five
 entity columns (`studio_id`, `publisher_id`, `person_id`, `character_id`,
 `identity_id`) after `series_id`.
