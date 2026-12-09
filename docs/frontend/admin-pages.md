@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -1589,7 +1589,9 @@ only land in its own grid. The swap is a draft until **Save Grid**.
 This tab is the only place a slot is set: the franchise and series forms
 carry no slot field. What a group form still owns is the cover a grid
 borrows — the franchise form's per-type **3x3 Cover** (`type_covers`) and a
-group's `cover_entry_id`. Clicking a card opens the picker, which assigns a
+group's `cover_entry_id`. The franchise form's Main Cover and 3x3 Cover
+pickers, and its Rewatch toggles, offer the franchise's media entries of all
+twelve types; a gated type's only to a session that can see the type. Clicking a card opens the picker, which assigns a
 row or clears the slot; a filled card and a filled ranked row also carry a
 **×** that empties the slot directly, without opening the picker or starting
 a drag. Save then PATCHes every row whose slot in that grid changed — a
