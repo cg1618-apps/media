@@ -1,6 +1,6 @@
 # Documentation index
 
-Last verified: 2026-12-02
+Last verified: 2026-12-09
 
 These docs describe the CG1618 Media Tracker as it is in the code. Every file
 opens with a short "what this is for", then reference sections. Each file
@@ -22,10 +22,10 @@ right and the doc needs the fix.
 
 | File | Scope |
 |---|---|
+| [business-logic/](business-logic/README.md) | what the system does: rules (R01–R18), data control (D1–D7), pages (P1–P4), access. The pages below say how it is built and point here |
 | [data-model.md](data-model.md) | every table, every column, links between tables, computed fields |
 | [options.md](options.md) | every vocabulary: code enums (Tier 1), system options (Tier 2), people/studios (Tier 3), fixed constants |
 | [api.md](api.md) | every endpoint by router — method, path, auth, params, body, response |
-| [business-rules.md](business-rules.md) | derivations and checks (release dates, ep_previous, completion, size groups, duplicates…), including retired/unused rules |
 | [data-actions.md](data-actions.md) | Fill, Replace, Calculate All, Clean — end to end; Backup and Pull are [external-sources/google-sheets.md](external-sources/google-sheets.md) |
 | [external-sources/](external-sources/README.md) | Every outside source, one page each: when it is asked, what it writes, how a failure is reported |
 
