@@ -25,13 +25,13 @@ from app.services.domain.content_labels import attach_group_content_labels
 from app.services.domain.display_name import group_nameless_message, has_a_name_after_write
 from app.services.domain.duplicates import find_group_name_matches
 from app.services.domain.group_counts import attach_entry_counts
+from app.services.domain.group_delete import delete_group_request
 from app.services.domain.hierarchy import SERIES_ALL_NAME_FIELDS, series_name_clash
 from app.services.domain.peer_relation import SERIES_RELATIONS
 from app.services.domain.record_merge import merge_group_request
 from app.services.domain.user_rating import attach_ratings
 from app.services.rbac.enforcement import apply_series_visibility, series_visible
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.name_order import sort_name_expression
 
@@ -358,13 +358,17 @@ def patch_series(
 @router.delete("/{system_id}", summary="Delete Series")
 def delete_series(
     system_id: str,
+    cascade: bool = Query(False),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
     Permanently deletes a Series.
-    Note: Anime entries linked to this Series will simply have their
-    series_id set to NULL due to the V2 PostgreSQL ON DELETE SET NULL constraint.
+
+    Without `cascade`, its media entries are kept with series_id NULL (ON
+    DELETE SET NULL). With it, every media entry of the series the editor can
+    see goes too, in one request: all or nothing
+    (app/services/domain/group_delete.py).
     """
     db_series = (
         db.query(models.Series).filter(models.Series.system_id == system_id).first()
@@ -372,13 +376,8 @@ def delete_series(
     if not db_series or not series_visible(db, admin, db_series.system_id):
         raise HTTPException(status_code=404, detail="Series not found")
 
-    log_deleted_record(db, db_series, "Series")
-
     # fk_plan_next_series cascades the series' plan rows away.
-    db.delete(db_series)
-    db.commit()
-
-    return {"status": "success", "message": "Series deleted successfully."}
+    return delete_group_request(db, admin, "series", db_series, cascade)
 
 
 @router.post("/{system_id}/merge", summary="Merge Another Series Into This One")

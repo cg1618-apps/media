@@ -33,6 +33,7 @@ from app.services.domain.fixed_choices import (
 )
 from app.services.domain.gated_labels import ensure_franchise_labels
 from app.services.domain.group_counts import attach_entry_counts
+from app.services.domain.group_delete import delete_group_request
 from app.services.domain.hierarchy import (
     FRANCHISE_TYPE_VALUES,
     check_franchise_entries_family,
@@ -47,7 +48,6 @@ from app.services.rbac.enforcement import (
     franchise_visible,
 )
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.name_order import sort_name_expression
 
@@ -393,14 +393,18 @@ def patch_franchise(
 @router.delete("/{system_id}", summary="Delete Franchise")
 def delete_franchise(
     system_id: str,
+    cascade: bool = Query(False),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
     viewer: Viewer = Depends(get_viewer),
 ):
     """
     Permanently deletes a Franchise.
-    Note: Series and Anime entries linked to this Franchise will simply have their
-    franchise_id set to NULL due to the V2 PostgreSQL ON DELETE SET NULL constraint.
+
+    Without `cascade`, its series and media entries are kept with
+    franchise_id NULL (ON DELETE SET NULL). With it, every media entry and
+    series the editor can see goes too, in one request: all or nothing
+    (app/services/domain/group_delete.py).
     """
     db_franchise = (
         db.query(models.Franchise)
@@ -410,14 +414,8 @@ def delete_franchise(
     if not db_franchise or not franchise_visible(db, viewer, db_franchise.system_id):
         raise HTTPException(status_code=404, detail="Franchise not found")
 
-    # Stage the deleted record log before actually deleting
-    log_deleted_record(db, db_franchise, "Franchise")
-
     # fk_plan_next_franchise cascades the franchise's plan rows away.
-    db.delete(db_franchise)
-    db.commit()
-
-    return {"status": "success", "message": "Franchise deleted successfully."}
+    return delete_group_request(db, admin, "franchise", db_franchise, cascade)
 
 
 @router.post("/{system_id}/merge", summary="Merge Another Franchise Into This One")

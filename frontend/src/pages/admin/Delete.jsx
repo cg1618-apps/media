@@ -3,7 +3,11 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { endpoints } from "../../api/endpoints";
-import { useEntryLists, GROUP_LIST_TYPES } from "../../hooks/useEntryLists";
+import {
+  useEntryLists,
+  GROUP_LIST_TYPES,
+  MEDIA_LIST_TYPES,
+} from "../../hooks/useEntryLists";
 import { useGroupMembers } from "../../hooks/useGroupMembers";
 import { mediaTypeLabel, ownerTypeLabel } from "../../config/mediaRegistry";
 import { entityPath } from "../../lib/entityPath";
@@ -301,13 +305,13 @@ export default function Delete() {
   const [preparing, setPreparing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Every media type that can hang off a franchise or series. Cascade and
-  // orphan checks count all of them: the old anime-only counts offered to
-  // delete franchises that still held movies/comics and cascaded past
-  // non-anime children, leaving them with franchise_id = NULL.
-  const MEDIA_KEYS = ["anime", "anime-movie", "movie", "tv-show", "cartoon", "manga", "book", "comic", "game", "h-comic", "h-game", "hentai"];
+  // How many media entries, of all twelve types, a series or franchise
+  // holds: what decides whether deleting one leaves it empty.
   const entriesIn = (field, id) =>
-    MEDIA_KEYS.reduce((n, k) => n + db[k].filter((e) => e[field] === id).length, 0);
+    MEDIA_LIST_TYPES.reduce(
+      (n, k) => n + db[k].filter((e) => e[field] === id).length,
+      0,
+    );
 
   const [selectedAnime, setSelectedAnime] = useState(null);
   const [selectedAnimeMovie, setSelectedAnimeMovie] = useState(null);
@@ -321,6 +325,21 @@ export default function Delete() {
   const [selectedHComic, setSelectedHComic] = useState(null);
   const [selectedHGame, setSelectedHGame] = useState(null);
   const [selectedHentai, setSelectedHentai] = useState(null);
+  // Clears a media type's picked media entry once it is deleted.
+  const ENTRY_SELECTION = {
+    anime: setSelectedAnime,
+    "anime-movie": setSelectedAnimeMovie,
+    movie: setSelectedMovie,
+    "tv-show": setSelectedTvShow,
+    cartoon: setSelectedCartoon,
+    manga: setSelectedManga,
+    book: setSelectedBook,
+    comic: setSelectedComic,
+    game: setSelectedGame,
+    "h-comic": setSelectedHComic,
+    "h-game": setSelectedHGame,
+    hentai: setSelectedHentai,
+  };
   const [selectedCollection, setSelectedCollection] = useState(null);
   const [selectedFranchise, setSelectedFranchise] = useState(null);
   const [selectedSeries, setSelectedSeries] = useState(null);
@@ -530,11 +549,16 @@ export default function Delete() {
   async function executeStudioDelete(item) {
     setDeleting(true);
     try {
-      const res = await fetch(endpoints.studio.remove(item.system_id), {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to delete studio");
+      // The count the confirmation showed rides along, as a person's does:
+      // the API answers 409 if it moved while the dialog was open.
+      const res = await fetch(
+        endpoints.studio.remove(item.system_id, item.credit_count),
+        { method: "DELETE", credentials: "include" },
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail || "Failed to delete studio");
+      }
       setSelectedStudio(null);
       setStudioConfirm(false);
       showToast("success", "Deletion successful");
@@ -551,11 +575,16 @@ export default function Delete() {
   async function executePublisherDelete(item) {
     setDeleting(true);
     try {
-      const res = await fetch(endpoints.publisher.remove(item.system_id), {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to delete publisher");
+      // The count the confirmation showed rides along, as a person's does:
+      // the API answers 409 if it moved while the dialog was open.
+      const res = await fetch(
+        endpoints.publisher.remove(item.system_id, item.credit_count),
+        { method: "DELETE", credentials: "include" },
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail || "Failed to delete publisher");
+      }
       setSelectedPublisher(null);
       setPublisherConfirm(false);
       showToast("success", "Deletion successful");
@@ -751,10 +780,9 @@ export default function Delete() {
     }
   }
 
-  // One DELETE of a group's cascade. A failure stops the run where it is,
-  // naming the row, so the admin is never told a cascade finished that did
-  // not: whatever was deleted before it stays deleted, and nothing after it
-  // is attempted.
+  // One follow-up DELETE: the series or franchise a delete left empty. A
+  // failure stops the run where it is, naming the row, so the admin is never
+  // told a follow-up happened that did not.
   async function deleteOrStop(type, row) {
     const res = await fetch(endpoints.resource(type).remove(row.system_id), {
       method: "DELETE",
@@ -762,26 +790,23 @@ export default function Delete() {
     });
     if (!res.ok) {
       throw new Error(
-        `Stopped: could not delete ${mediaTypeLabel(type)} "${getDisplayTitle(row, type)}" (HTTP ${res.status}). Nothing after it was deleted.`,
+        `Could not delete ${mediaTypeLabel(type)} "${getDisplayTitle(row, type)}" (HTTP ${res.status}).`,
       );
     }
   }
 
-  // Collection, franchise and series. The cascade runs over exactly the
-  // members the modal listed (useGroupMembers): children first, then a
-  // franchise's series, then the row, then a parent franchise the admin
-  // ticked as orphaned. A collection never cascades - its franchises keep
-  // existing with collection_id = NULL.
-  async function executeGroupDelete(type, item) {
-    const members = membersOf(type);
-    if (cascadeChecked && type !== "collection") {
-      for (const group of members.entries) {
-        for (const row of group.rows) await deleteOrStop(group.type, row);
-      }
-      for (const row of members.series) await deleteOrStop("series", row);
+  // The series or franchise the admin ticked to delete after `item`; the
+  // series first, since the franchise is only offered once it is empty.
+  async function deleteFollowUps(item) {
+    if (orphanSeriesChecked && item.series_id) {
+      await deleteOrStop(
+        "series",
+        db.series.find((s) => s.system_id === item.series_id) || {
+          system_id: item.series_id,
+        },
+      );
     }
-    await deleteOrStop(type, item);
-    if (type === "series" && orphanFranchiseChecked && item.franchise_id) {
+    if (orphanFranchiseChecked && item.franchise_id) {
       await deleteOrStop(
         "franchise",
         db.franchise.find((f) => f.system_id === item.franchise_id) || {
@@ -789,13 +814,62 @@ export default function Delete() {
         },
       );
     }
+  }
 
+  // The delete itself has landed; a follow-up that failed is reported as
+  // such, and the page reloads either way.
+  async function finishWithFollowUps(item, deletedWhat) {
+    try {
+      await deleteFollowUps(item);
+      showToast("success", "Deletion successful");
+    } catch (e) {
+      showToast("error", `${deletedWhat} deleted. ${e.message}`);
+    }
+    await Promise.all([loadDb(), reloadLoaded()]);
+    setModal(null);
+  }
+
+  // Collection, franchise and series. Cascade Delete is one request: the
+  // server deletes every media entry and series listed, then the group, or
+  // nothing at all. A collection never cascades - its franchises keep
+  // existing with collection_id = NULL. Deleting a series may then delete the
+  // parent franchise the admin ticked as left empty.
+  async function executeGroupDelete(type, item) {
+    const cascade = cascadeChecked && type !== "collection";
+    const url = endpoints.resource(type).remove(item.system_id);
+    const res = await fetch(cascade ? `${url}?cascade=true` : url, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(
+        body.detail ||
+          `Could not delete ${mediaTypeLabel(type)} "${getDisplayTitle(item, type)}" (HTTP ${res.status}).`,
+      );
+    }
     setSelectedCollection(null);
     setSelectedFranchise(null);
     setSelectedSeries(null);
-    showToast("success", "Deletion successful");
-    await Promise.all([loadDb(), reloadLoaded()]);
-    setModal(null);
+    await finishWithFollowUps(
+      type === "series" ? { franchise_id: item.franchise_id } : {},
+      mediaTypeLabel(type),
+    );
+  }
+
+  // Any of the twelve media types: the media entry, then the series and the
+  // franchise it left empty, when ticked.
+  async function executeEntryDelete(type, item) {
+    const res = await fetch(endpoints.resource(type).remove(item.system_id), {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || `Failed to delete ${mediaTypeLabel(type)}`);
+    }
+    ENTRY_SELECTION[type](null);
+    await finishWithFollowUps(item, mediaTypeLabel(type));
   }
 
   async function executeDelete() {
@@ -835,254 +909,8 @@ export default function Delete() {
         return;
       }
 
-      if (type === "anime-movie") {
-        const res = await fetch(`/api/anime-movie/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete anime movie");
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedAnimeMovie(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "movie") {
-        const res = await fetch(`/api/movies/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete movie");
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedMovie(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "tv-show") {
-        const res = await fetch(`/api/tv-shows/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete TV show");
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedTvShow(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "cartoon") {
-        const res = await fetch(`/api/cartoon/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete cartoon");
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedCartoon(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "manga") {
-        const res = await fetch(`/api/manga/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete manga");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedManga(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "book") {
-        const res = await fetch(`/api/book/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete book");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedBook(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "h-comic") {
-        const res = await fetch(endpoints.resource("h-comic").remove(item.system_id), {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete h-comic");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedHComic(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "h-game") {
-        const res = await fetch(endpoints.resource("h-game").remove(item.system_id), {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete h-game");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedHGame(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "hentai") {
-        const res = await fetch(endpoints.resource("hentai").remove(item.system_id), {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete hentai");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedHentai(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "game") {
-        const res = await fetch(`/api/game/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete game");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedGame(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
-        return;
-      }
-
-      if (type === "comic") {
-        const res = await fetch(`/api/comic/${item.system_id}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to delete comic");
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        setSelectedComic(null);
-        showToast("success", "Deletion successful");
-        await Promise.all([loadDb(), reloadLoaded()]);
-        setModal(null);
+      if (MEDIA_LIST_TYPES.includes(type)) {
+        await executeEntryDelete(type, item);
         return;
       }
 
@@ -1091,33 +919,7 @@ export default function Delete() {
         return;
       }
 
-      // Primary deletion
-      const res = await fetch(`/api/${type}/${item.system_id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(`Failed to delete ${type}`);
-
-      // Orphan cleanup
-      if (type === "anime") {
-        if (orphanSeriesChecked && item.series_id) {
-          await fetch(`/api/series/${item.series_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-        if (orphanFranchiseChecked && item.franchise_id) {
-          await fetch(`/api/franchise/${item.franchise_id}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
-        }
-      }
-
-      setSelectedAnime(null);
-      showToast("success", "Deletion successful");
-      await Promise.all([loadDb(), reloadLoaded()]);
-      setModal(null);
+      throw new Error(`Nothing deletes a ${type} here.`);
     } catch (e) {
       showToast("error", e.message);
     } finally {
@@ -1155,6 +957,23 @@ export default function Delete() {
   // A group's confirmation is held until its members are in, since they are
   // what a cascade deletes.
   const isGroupModal = !!modal && GROUP_LIST_TYPES.includes(modal.type);
+  // A media entry's delete offers its series when it was the series' last
+  // media entry, and its franchise when it was the franchise's last and no
+  // series is left in it (the one being deleted with it aside).
+  const isEntryModal = !!modal && MEDIA_LIST_TYPES.includes(modal.type);
+  const offersSeries =
+    isEntryModal &&
+    !!modal.item.series_id &&
+    entriesIn("series_id", modal.item.series_id) === 1;
+  const offersFranchise =
+    isEntryModal &&
+    !!modal.item.franchise_id &&
+    entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
+    db.series.filter(
+      (s) =>
+        s.franchise_id === modal.item.franchise_id &&
+        !(orphanSeriesChecked && s.system_id === modal.item.series_id),
+    ).length === 0;
   const modalMembers = isGroupModal ? membersOf(modal.type) : null;
 
   if (loading) {
@@ -3100,57 +2919,49 @@ export default function Delete() {
                   </p>
                 )}
 
-              {/* Orphan series warning */}
-              {modal.type === "anime" &&
-                modal.item.series_id &&
-                entriesIn("series_id", modal.item.series_id) === 1 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanSeriesChecked}
-                      onChange={(e) => setOrphanSeriesChecked(e.target.checked)}
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Anime in
-                        Series
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Series Hub too.
-                      </div>
+              {/* A media entry that was its series' or franchise's last:
+                  offer to delete that too. The franchise only once nothing
+                  else is left in it - no other series. */}
+              {isEntryModal && offersSeries && (
+                <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={orphanSeriesChecked}
+                    onChange={(e) => setOrphanSeriesChecked(e.target.checked)}
+                    className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-text">
+                      <i className="fas fa-link mr-1"></i> Last Media Entry in
+                      Series
                     </div>
-                  </label>
-                )}
+                    <div className="text-xs text-text-muted mt-0.5">
+                      Delete the series {getSeriesTitle(modal.item.series_id)} too.
+                    </div>
+                  </div>
+                </label>
+              )}
 
-              {/* Orphan franchise warning (anime) */}
-              {modal.type === "anime" &&
-                !modal.item.series_id &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Anime in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
+              {isEntryModal && offersFranchise && (
+                <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={orphanFranchiseChecked}
+                    onChange={(e) => setOrphanFranchiseChecked(e.target.checked)}
+                    className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-text">
+                      <i className="fas fa-link mr-1"></i> Last Media Entry in
+                      Franchise
                     </div>
-                  </label>
-                )}
+                    <div className="text-xs text-text-muted mt-0.5">
+                      Delete the franchise{" "}
+                      {getFranchiseTitle(modal.item.franchise_id)} too.
+                    </div>
+                  </div>
+                </label>
+              )}
 
               {/* Orphan franchise warning (series): this is the parent's
                   only series and the parent holds no entry outside a series. */}
@@ -3174,280 +2985,6 @@ export default function Delete() {
                     <div>
                       <div className="text-xs font-bold text-text">
                         <i className="fas fa-link mr-1"></i> Last Series in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (movie) */}
-              {modal.type === "movie" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (tv-show) */}
-              {modal.type === "tv-show" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (cartoon) */}
-              {modal.type === "cartoon" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan series warning (manga) */}
-              {(modal.type === "manga" ||
-                modal.type === "h-comic" ||
-                modal.type === "h-game" ||
-                modal.type === "hentai") &&
-                modal.item.series_id &&
-                entriesIn("series_id", modal.item.series_id) === 1 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanSeriesChecked}
-                      onChange={(e) => setOrphanSeriesChecked(e.target.checked)}
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Series
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Series Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (manga) */}
-              {(modal.type === "manga" ||
-                modal.type === "h-comic" ||
-                modal.type === "h-game" ||
-                modal.type === "hentai") &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                (db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 ||
-                  orphanSeriesChecked) && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan series warning (book) */}
-              {modal.type === "book" &&
-                modal.item.series_id &&
-                entriesIn("series_id", modal.item.series_id) === 1 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanSeriesChecked}
-                      onChange={(e) => setOrphanSeriesChecked(e.target.checked)}
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Series
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Series Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (book) */}
-              {modal.type === "book" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                (db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 ||
-                  orphanSeriesChecked) && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan series warning (comic) */}
-              {modal.type === "comic" &&
-                modal.item.series_id &&
-                entriesIn("series_id", modal.item.series_id) === 1 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanSeriesChecked}
-                      onChange={(e) => setOrphanSeriesChecked(e.target.checked)}
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Series
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Series Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (comic) */}
-              {modal.type === "comic" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                (db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 ||
-                  orphanSeriesChecked) && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
-                        Franchise
-                      </div>
-                      <div className="text-xs text-text-muted mt-0.5">
-                        Delete the orphaned Franchise Hub too.
-                      </div>
-                    </div>
-                  </label>
-                )}
-
-              {/* Orphan franchise warning (anime-movie) */}
-              {modal.type === "anime-movie" &&
-                modal.item.franchise_id &&
-                entriesIn("franchise_id", modal.item.franchise_id) === 1 &&
-                db.series.filter(
-                  (s) => s.franchise_id === modal.item.franchise_id,
-                ).length === 0 && (
-                  <label className="flex items-start gap-3 bg-surface-2 border border-border rounded-xl p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orphanFranchiseChecked}
-                      onChange={(e) =>
-                        setOrphanFranchiseChecked(e.target.checked)
-                      }
-                      className="mt-0.5 rounded border-border-strong accent-brand w-4 h-4"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-text">
-                        <i className="fas fa-link mr-1"></i> Last Entry in
                         Franchise
                       </div>
                       <div className="text-xs text-text-muted mt-0.5">

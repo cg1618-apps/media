@@ -2,7 +2,7 @@
 The admin's own pages, each on its own key rather than manage.catalog.
 
 Announcements (manage.announcements), the Note pages' reads -
-/api/options/record-counts and /api/constants/external-apis (manage.options),
+/api/options/entity-records and /api/constants/external-apis (manage.options),
 /api/images (manage.images) and /api/resources, reads and writes
 (manage.resources).
 
@@ -119,7 +119,7 @@ def option(db_session):
 
 _NOTE_PAGE_READS = [
     ("get", "/api/constants/external-apis", None),
-    ("get", "/api/options/record-counts", None),
+    ("get", "/api/options/entity-records", None),
 ]
 
 

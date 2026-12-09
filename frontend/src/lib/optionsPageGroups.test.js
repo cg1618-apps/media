@@ -204,6 +204,7 @@ const CATEGORIES = [
   "H Genre Appearance",
   "H Genre Plot",
   "H Genre Relation",
+  "H-Comic Highlight Label",
   "Item Type",
   "Label",
   "Needs Work Note",

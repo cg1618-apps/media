@@ -56,7 +56,7 @@ export const endpoints = {
   options: {
     list: () => "/api/options/",
     byCategory: (category) => `/api/options/${category}`,
-    recordCounts: () => "/api/options/record-counts",
+    entityRecords: () => "/api/options/entity-records",
     create: () => "/api/options/",
     update: (id) => `/api/options/${id}`,
     remove: (id) => `/api/options/${id}`,
@@ -200,7 +200,6 @@ export const endpoints = {
     patchSection: (sectionId) => `/api/order/sections/${sectionId}`,
     removeSection: (sectionId) => `/api/order/sections/${sectionId}`,
     candidates: () => "/api/order/candidates",
-    createRelease: () => "/api/order/lists/release",
     // The caller's own follows; PUT follows (replacing the group's previous
     // one) or sets the follow's importance, DELETE unfollows.
     follows: () => "/api/order/follows",
@@ -378,7 +377,7 @@ export const endpoints = {
     autofill: (id) => `/api/publisher/${id}/autofill`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/publisher/${id}`,
-    remove: (id) => `/api/publisher/${id}`,
+    remove: (id, credits) => `/api/publisher/${id}?credits=${credits}`,
     merge: (id) => `/api/publisher/${id}/merge`,
     entries: (id) => `/api/publisher/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with
@@ -399,7 +398,7 @@ export const endpoints = {
     // Autofill & update, and the Add page's after its save. Answers the
     // studio as GET does; 422 when there is nothing to fetch.
     autofill: (id) => `/api/studio/${id}/autofill`,
-    remove: (id) => `/api/studio/${id}`,
+    remove: (id, credits) => `/api/studio/${id}?credits=${credits}`,
     merge: (id) => `/api/studio/${id}/merge`,
     entries: (id) => `/api/studio/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with

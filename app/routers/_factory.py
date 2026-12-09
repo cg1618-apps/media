@@ -49,10 +49,10 @@ from app.services.domain.fixed_choices import (
     stored_on,
 )
 from app.services.domain.game_copies import attach_own_copies
+from app.services.domain.group_delete import delete_media_entry
 from app.services.domain.h_comic import attach_animation_status
 from app.services.domain.hierarchy import HierarchyError, check_entry_franchise_family
 from app.services.domain.highlight_group_order import attach_group_orders
-from app.services.domain.image_release import release_media_entry_images
 from app.services.domain.plan_next import (
     attach_plan_flag,
     pop_plan_flag,
@@ -84,7 +84,6 @@ from app.services.domain.user_list import (
 from app.services.rbac.enforcement import apply_entry_visibility, entry_visible
 from app.services.rbac.field_gate import gate
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog, viewer_user_id
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import media_entity_ref_filter
 
 
@@ -794,19 +793,12 @@ def make_media_router(spec) -> APIRouter:
         admin: Viewer = Depends(require_manage_catalog),
     ):
         entry = _get_or_404(db, entry_id, admin)
-        # The resolved row's own UUID, never entry_id: that is the raw URL
-        # segment and may be a public_id, which would build a storage key no
-        # file matches and orphan the cover silently. Its attachments go, the
-        # images and files only while nothing else uses them.
-        released = release_media_entry_images(
-            db, spec.owner_type, entry.system_id, entry.cover_image_file
-        )
-        log_deleted_record(db, entry, spec.label)
-        # plan_next, media_relation, character_casting (and its voices),
-        # media_credit, media_tag and media_source need no cleanup call: each
-        # has a foreign key that cascades from the media row, which the
-        # entry's own AFTER DELETE trigger removes.
-        db.delete(entry)
+        # Its attachments go, the images and files only while nothing else
+        # uses them. plan_next, media_relation, character_casting (and its
+        # voices), media_credit, media_tag and media_source need no cleanup
+        # call: each has a foreign key that cascades from the media row, which
+        # the entry's own AFTER DELETE trigger removes.
+        released = delete_media_entry(db, spec.owner_type, entry, spec.label)
         db.commit()
         released.delete()
         return {"status": "success", "message": f"{spec.label} entry deleted successfully."}

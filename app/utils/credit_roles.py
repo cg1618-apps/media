@@ -37,7 +37,7 @@ that derived it are gone.
 
 from dataclasses import dataclass
 
-from app.utils.note_sections import NOTE_OPTION_CATEGORIES, NOTE_SECTIONS
+from app.utils.note_sections import NOTE_OPTION_CATEGORIES, NOTE_SECTIONS, NOTE_TAG_CATEGORIES
 from app.utils.source_fields import PLATFORM_CATEGORY, SERIALIZATION_CATEGORY
 
 
@@ -383,6 +383,9 @@ TAG_CATEGORIES: tuple[str, ...] = (
     "H Genre Relation",
     "Character Appearance",
     "Character Trait",
+    # Note tag fields' categories (NoteField.tag_category): the H-Comic
+    # highlight Label.
+    *NOTE_TAG_CATEGORIES,
 )
 
 # Five sources, each declared where its readers live: the entry tag fields
@@ -397,6 +400,7 @@ OPTION_CATEGORIES: tuple[str, ...] = tuple(
         + list(CHARACTER_OPTION_CATEGORIES)
         + list(FILTER_ONLY_CATEGORIES)
         + list(NOTE_OPTION_CATEGORIES)
+        + list(NOTE_TAG_CATEGORIES)
         + [NEEDS_WORK_NOTE_CATEGORY, COUNTRY_CATEGORY]
     )
 )

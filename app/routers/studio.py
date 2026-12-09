@@ -12,7 +12,7 @@ import logging
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -471,6 +471,7 @@ def autofill_studio(
 @router.delete("/{system_id}", summary="Delete Studio")
 def delete_studio(
     system_id: UUID,
+    credits: int = Query(..., description="Credit count the admin confirmed"),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -486,6 +487,21 @@ def delete_studio(
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
+
+    # The count the confirmation showed - the card's credit_count, worked
+    # out the same way - rides along, as a person's delete does: a count that
+    # moved while the dialog was open is not what the admin agreed to.
+    actual = credit_summaries(
+        db, admin, [system_id], models.MediaCredit.studio_id
+    )[system_id].count
+    if actual != credits:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This studio now has {actual} credits, not {credits}. "
+                "Reload and confirm again."
+            ),
+        )
 
     released = release_owner_images(
         db, [("studio", studio.system_id, studio.logo_file)], keep_uploads=True

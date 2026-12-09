@@ -3005,6 +3005,10 @@ export default function Modify() {
                 allMangas={allMangas}
                 allBooks={allBooks}
                 allComics={allComics}
+                allGames={allGames}
+                allHComics={allHComics}
+                allHGames={allHGames}
+                allHentai={allHentai}
                 editingItem={editingItem}
                 onRelatedChange={setRelatedDraft}
                 relatedKey={relatedKey}

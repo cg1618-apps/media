@@ -84,6 +84,21 @@ describe("OrderSection admin links", () => {
     expect(linkParams(link)).toEqual({ owner: "franchise:FR001", order: "L1" });
   });
 
+  // Built-in orders are created by Built-in orders alone (every save, every
+  // type's Sync), never from the owner's page.
+  it("offers no button that adds a built-in order", async () => {
+    renderSection({ franchiseId: "FR001" });
+    await screen.findByText("No order has been written yet.");
+    expect(screen.queryByRole("button", { name: /built-in/i })).toBeNull();
+  });
+
+  it("offers no built-in button beside an order either", async () => {
+    lists = [ORDER];
+    renderSection({ franchiseId: "FR001" });
+    await screen.findByRole("link", { name: "Edit" });
+    expect(screen.queryByRole("button", { name: /built-in/i })).toBeNull();
+  });
+
   it("draws no link for a guest", async () => {
     isAdmin = false;
     renderSection({ franchiseId: "FR001" });

@@ -27,9 +27,8 @@ def _row(entry, **overrides):
         "owner_type": "h-comic",
         "owner_id": entry["system_id"],
         "section": SECTION,
-        "fields": {"female_characters": ["Ana"], "location": "classroom"},
+        "fields": {"female_characters": ["Ana"], "location": "classroom", "label": ["Office"]},
         "locator": "1-5",
-        "kind": "free text label",
         "status": "實用",
         "content": "what happens",
     }
@@ -50,14 +49,21 @@ def jp(owner_client, franchise_for):
 def test_a_kr_highlight_round_trips(user_client, kr):
     response = user_client.post(
         "/api/notes",
-        json=_row(kr, fields={"female_characters": ["Ana", "Bea"], "male_characters": ["Cy"]}),
+        json=_row(
+            kr,
+            fields={
+                "female_characters": ["Ana", "Bea"],
+                "male_characters": ["Cy"],
+                "label": ["Office", "Night"],
+            },
+        ),
     )
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["fields"]["female_characters"] == ["Ana", "Bea"]
     assert body["fields"]["male_characters"] == ["Cy"]
     assert body["locator"] == "1-5"
-    assert body["kind"] == "free text label"
+    assert body["fields"]["label"] == ["Office", "Night"]
     assert body["status"] == "實用"
 
 
@@ -106,7 +112,8 @@ def test_the_section_is_offered_to_h_comic_with_its_grouping(owner_client):
     assert fields["female_characters"]["required"] is True
     assert fields["female_characters"]["column"] is None
     assert fields["chapter"]["column"] == "locator"
-    assert fields["label"]["column"] == "kind"
+    assert fields["label"]["type"] == "names"
+    assert fields["label"]["column"] is None
     assert fields["usefulness"]["column"] == "status"
     assert fields["description"]["column"] == "content"
 

@@ -6,13 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { buildUrl } from "../../api/client";
-import { useToast } from "../../hooks/useToast";
 import { endpoints } from "../../api/endpoints";
 import { useAuth } from "../../contexts/AuthContext";
 import { entityPath } from "../../lib/entityPath";
 import { ownerKeyOf, orderEditPath } from "../../lib/orderPaths";
 import { useOrderFollows } from "../../api/mutations/useOrderFollows";
-import { Button, Chip, Eyebrow } from "../ui/primitives";
+import { Chip, Eyebrow } from "../ui/primitives";
 import FollowOrderButton, { isFollowed } from "./FollowOrderButton";
 import OrderGuide, {
   MediaScopeLine,
@@ -154,7 +153,6 @@ function OrderChips({ groups, selectedId, followedId, onSelect }) {
 
 export default function OrderSection({ franchiseId, collectionId, seriesId }) {
   const { isAdmin, has } = useAuth();
-  const { showToast } = useToast();
   // The admin page opened on this group; "Edit" also opens the order shown.
   const ownerKey = ownerKeyOf({
     franchise_id: franchiseId,
@@ -224,32 +222,6 @@ export default function OrderSection({ franchiseId, collectionId, seriesId }) {
     );
   }
 
-  // Release Order only: the per-type orders (Release Order (<type>)) come
-  // from the Sync and every save, not from a hub.
-  async function createRelease() {
-    try {
-      const res = await fetch(
-        buildUrl(endpoints.order.createRelease(), {
-          franchise_id: franchiseId,
-          collection_id: collectionId,
-          series_id: seriesId,
-        }),
-        { method: "POST", credentials: "include" }
-      );
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.detail || res.statusText);
-      }
-      const created = await res.json();
-      loadLists();
-      setSelectedId(created.system_id);
-      showToast("success", "Built-in order added.");
-    } catch (e) {
-      showToast("error", e.message);
-    }
-  }
-
-  const hasRelease = lists.some((l) => l.auto_source === "release");
   // The full-page link needs the whole order (public_id + name), not just the id.
   const selectedList = lists.find((l) => l.system_id === selectedId) || null;
   const selectedHref = entityPath("order", selectedList);
@@ -280,9 +252,6 @@ export default function OrderSection({ franchiseId, collectionId, seriesId }) {
         </p>
         {isAdmin && (
           <div className="flex items-center justify-center gap-2 mt-4">
-            <Button kind="primary" size="sm" onClick={() => createRelease()}>
-              Add built-in order
-            </Button>
             <Link
               to={orderEditPath(ownerKey)}
               className="inline-flex items-center px-2.5 py-1 text-xs font-medium border border-border-strong text-text hover:border-text bg-surface"
@@ -392,11 +361,6 @@ export default function OrderSection({ franchiseId, collectionId, seriesId }) {
             >
               Open full page <i className="fas fa-arrow-up-right-from-square ml-1"></i>
             </Link>
-          )}
-          {isAdmin && !hasRelease && (
-            <Button kind="ghost" size="sm" onClick={() => createRelease()}>
-              Add built-in
-            </Button>
           )}
           {isAdmin && (
             <Link

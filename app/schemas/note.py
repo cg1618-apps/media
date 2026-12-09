@@ -148,6 +148,10 @@ class NoteFieldOut(BaseModel):
     # this free-text field - the owner's rows, which the page already holds.
     # Suggestions only, like `option_category`.
     suggest_from: Optional[str] = None
+    # The system_option category a `names` field's values are tags of: the
+    # picker reads GET /api/notes/tag-values, and a value the category does
+    # not hold is created by the save.
+    tag_category: Optional[str] = None
     # Populated for `list` fields alone: the shape of one nested row.
     item_fields: List["NoteFieldOut"] = []
     # The value is the VIEWER's own, not the row's: it is read from and
@@ -292,6 +296,13 @@ class NoteGroupRename(BaseModel):
     to: str
 
 
+class NoteTagValue(BaseModel):
+    """One value of a note tag field's category, with how many rows carry it."""
+
+    value: str
+    count: int
+
+
 class NoteGroupRenameResult(BaseModel):
     renamed: int
 
@@ -336,6 +347,7 @@ def field_out(field: NoteField) -> NoteFieldOut:
         placeholder=field.placeholder,
         option_category=field.option_category,
         suggest_from=field.suggest_from,
+        tag_category=field.tag_category,
         item_fields=[field_out(f) for f in field.item_fields],
         personal=field.personal,
         granted=field.granted,

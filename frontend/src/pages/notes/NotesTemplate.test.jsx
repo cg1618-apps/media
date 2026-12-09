@@ -451,3 +451,43 @@ describe("NotesTemplate field suggestion categories", () => {
     expect(api.fetchOptionValues).toHaveBeenCalledWith("Character Group", "game");
   });
 });
+
+// A tag field's picker is read from /api/notes/tag-values, per field, not
+// from its category's plain option list.
+describe("NotesTemplate tag fields", () => {
+  const HIGHLIGHTS = {
+    key: "h_comic_highlights",
+    shape: "structured",
+    label: "亮點 Highlights",
+    kinds: [],
+    require_any: [],
+    hierarchical: false,
+    groupable_by: null,
+    fields: [
+      {
+        key: "label",
+        label: "Label",
+        type: "names",
+        column: null,
+        options: [],
+        tag_category: "H-Comic Highlight Label",
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.fetchSections).mockResolvedValue([HIGHLIGHTS]);
+    vi.mocked(api.fetchNotes).mockResolvedValue([]);
+    vi.mocked(api.fetchOptionValues).mockClear();
+    vi.mocked(api.fetchTagValues).mockClear();
+    vi.mocked(api.fetchTagValues).mockResolvedValue(["Pool", "Office"]);
+  });
+
+  it("reads the field's picker, most-used first, and not the plain option list", async () => {
+    renderTemplate({ ownerType: "h-comic" });
+    await waitFor(() =>
+      expect(api.fetchTagValues).toHaveBeenCalledWith("h_comic_highlights", "label"),
+    );
+    expect(api.fetchOptionValues).not.toHaveBeenCalled();
+  });
+});

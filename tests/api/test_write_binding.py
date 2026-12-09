@@ -624,7 +624,43 @@ class TestRelationAndOrderWrites:
         )
         assert row.remark != "should not land"
 
-    def test_resetting_a_scope_touching_a_hidden_entry_answers_as_missing(
+    def _reset_fixture(self, owner_client, db_session, sample_anime, hidden_anime):
+        """One relation touching the hidden media entry and one between two
+        visible ones. Load-bearing: the hidden one is what Reset must keep, the
+        visible one proves Reset ran rather than refused."""
+        visible = models.Anime(
+            system_id=uuid.uuid4(),
+            franchise_id=sample_anime.franchise_id,
+            anime_name_en="Visible Neighbour",
+            airing_type="TV",
+        )
+        db_session.add(visible)
+        db_session.flush()
+        ids = []
+        for other in (hidden_anime, visible):
+            ids.append(
+                owner_client.post(
+                    "/api/media-relation/",
+                    json={
+                        "from_type": "anime",
+                        "from_id": str(sample_anime.system_id),
+                        "kind": "sequel",
+                        "to_type": "anime",
+                        "to_id": str(other.system_id),
+                    },
+                ).json()["system_id"]
+            )
+        return ids
+
+    def _relation_exists(self, db_session, system_id):
+        return (
+            db_session.query(models.MediaRelation)
+            .filter(models.MediaRelation.system_id == system_id)
+            .first()
+            is not None
+        )
+
+    def test_resetting_a_scope_keeps_a_relation_touching_a_hidden_entry(
         self,
         owner_client,
         catalog_writer,
@@ -633,30 +669,35 @@ class TestRelationAndOrderWrites:
         sample_franchise,
         db_session,
     ):
-        created = owner_client.post(
-            "/api/media-relation/",
-            json={
-                "from_type": "anime",
-                "from_id": str(sample_anime.system_id),
-                "kind": "sequel",
-                "to_type": "anime",
-                "to_id": str(hidden_anime.system_id),
-            },
-        ).json()
+        hidden_id, visible_id = self._reset_fixture(
+            owner_client, db_session, sample_anime, hidden_anime
+        )
         client = catalog_writer()
         response = client.delete(
             "/api/media-relation/scope",
             params={"franchise_id": str(sample_franchise.system_id)},
         )
-        assert response.status_code == 400
-        assert response.json()["detail"] == "Referenced entry does not exist."
+        assert response.status_code == 200, response.text
+        assert response.json()["deleted"] == 1
         assert HIDDEN_NAME not in response.text
-        assert (
-            db_session.query(models.MediaRelation)
-            .filter(models.MediaRelation.system_id == created["system_id"])
-            .first()
-            is not None
+        assert self._relation_exists(db_session, hidden_id)
+        assert not self._relation_exists(db_session, visible_id)
+
+    def test_resetting_a_scope_in_a_mode_seeing_both_removes_both(
+        self, owner_client, hidden_anime, sample_anime, sample_franchise, db_session
+    ):
+        """The mirror: the label is what kept the relation above."""
+        hidden_id, visible_id = self._reset_fixture(
+            owner_client, db_session, sample_anime, hidden_anime
         )
+        response = owner_client.delete(
+            "/api/media-relation/scope",
+            params={"franchise_id": str(sample_franchise.system_id)},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["deleted"] == 2
+        assert not self._relation_exists(db_session, hidden_id)
+        assert not self._relation_exists(db_session, visible_id)
 
     def test_deleting_a_relation_touching_a_hidden_entry_answers_as_missing(
         self, owner_client, catalog_writer, hidden_anime, sample_anime, db_session
