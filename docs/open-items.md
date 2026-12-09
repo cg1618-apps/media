@@ -298,6 +298,14 @@ It is left until a run on CI goes red on one of them.
 
 ## Frontend
 
+**Whether the Does not exist mark buttons on the edit forms are hidden
+behind a toggle is undecided.** Every field in a type's completeness table
+has its mark button beside it, always shown. If that makes the forms too
+busy, the buttons go behind a toggle that shows them all, or another layout;
+the owner decides once the forms have been used
+([R03](business-logic/R03-data-completeness.md)).
+
+
 **The controls for each account's own data are plain placeholders, waiting
 for the owner's designs.** They are built from existing controls and the
 design system so the behaviour can be used, and their look is undecided:

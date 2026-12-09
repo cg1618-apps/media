@@ -9,7 +9,7 @@
 - Entity tab: Studio, Publisher, Person, Character, Identity
 - System tab: System Option (Options, Tags, Common Options), Alias
 - Save button "Append Entry" ("Saving..." while running); Identity has "Add Identity", Alias "Save Aliases"; Studio, Publisher, Person, Character grey until a name is typed
-- Every form starts from the defaults set on the /defaults page, else the built-in defaults; reset to them after each append [FB]
+- Every form starts from the defaults set on the /defaults page, else the built-in defaults; reset to them after each append
 
 ### Flags, 待補充 mark, content labels
 
@@ -54,7 +54,7 @@
 - Deep link ?id=…&type=… opens the editor; no type → looked for across the entry lists; entity links open on their own tab
 - Opening an entry
     1. Form filled from the stored row; blank status → the type's default
-    2. Credits and tags fetched and merged; fetch failed → warning, those fields left out of the save, not wiped [FB]
+    2. Credits and tags fetched and merged; fetch failed → warning, those fields left out of the save, not wiped
     3. Cast fetched (types with a cast), ordered by role then position
     4. Content labels loaded
 - Form body = the type's Add form, plus Structured Notes (saved on their own); page title = the record's name

@@ -25,7 +25,7 @@
 
 ## Labels that bring nsfw with them
 
-- Each label says in the code whether it brings nsfw; today ecchi, erotica, h-comic, h-game, hentai all do; a later label may not; the browser reads it from the server's label list, keeping no copy of its own
+- Each label says in the code whether it brings nsfw; ecchi, erotica, h-comic, h-game, hentai all do; a later label may not; the browser reads it from the server's label list, keeping no copy of its own
 - A label that brings nsfw → nsfw stored with it, added automatically on media entries, collections, franchises, series
 - Removing nsfw while a label that brings it stays → refused; removing every label at once → allowed
 - Pull and Calculate (every type's Sync, Labels part, D1) add a missing nsfw to media entries, collections, franchises, series

@@ -44,5 +44,5 @@
 ## Data History page: recent changes and deletes
 
 - Recent adds and edits: one server list across every media type, group and entity, newest 50, eight per page; not filtered by the viewer's mode, so the admin account sees it too
-- Recently Deleted Records: records removed by Delete and Clean Orphans (decided, R4: groups, media entries and entities only), eight per page, newest 50 fetched
+- Recently Deleted Records: records removed by Delete and Clean Orphans (groups, media entries and entities only: R4), eight per page, newest 50 fetched
 - x on a record: deletes it, no confirm; Clear Old: confirm, keeps the 5 newest

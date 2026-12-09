@@ -17,7 +17,7 @@
   - Image by checksum
   - Public id per kind
 - Person, studio, publisher names: no database rule; Find Duplicates and Merge (R11) only
-- Pull: each person, studio or publisher row pairs with one local namesake, never folding two namesakes into one; Game Copy matched by id only (decided)
+- Pull: each person, studio or publisher row pairs with one local namesake, never folding two namesakes into one; Game Copy matched by id only
 
 ## What counts as a duplicate
 

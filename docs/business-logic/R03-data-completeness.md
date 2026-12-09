@@ -24,7 +24,6 @@
 - Marks a blank field that has no value and never will (e.g. no MAL page); counts as filled for every tier
 - Set by hand only; typing a value or clicking the mark clears it; Fill and Replace never count a marked field as empty and never write into it (D4)
 - Edit form: a mark button beside each field in the type's table; fields not in the table get none. A marked field shows its mark, greyed, in place of the input (e.g. "MAL Link — does not exist"). The form shows the tier the entry would reach on Save.
-- If the buttons make the form too busy once built: hidden by default behind a toggle that shows them all, or another layout; decided after implementation
 - Control Center: Data Completeness shows every media entry by its tier, each row with its missing fields and the same mark buttons, to mark without opening each edit page (D2)
 - Storage: one field-marks value per entry holding only the marked fields (e.g. `{"mal_link": "does_not_exist"}`); Backup and Pull carry it as one extra column in each type's tab
 - No "Not out yet" mark: Temporarily complete's own column already leaves out what is not out yet (End Date, chapter / volume / issue totals)

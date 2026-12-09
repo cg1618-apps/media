@@ -17,7 +17,7 @@
     - Members: Coming Next, Followed orders, Pinged, Watching, Reading, Playing
 - Coming Next
     - Two blocks: This season · not yet out; Next season; each split into Watch when airs / released and Planned to; grouped by type; by release date
-    - Not out yet: the type's own status (Not Yet Aired, Not Released, Unreleased); no status → primary release date after today [FB]
+    - Not out yet: the type's own status (Not Yet Aired, Not Released, Unreleased); no status → primary release date after today
     - Year-only date: no season → left out; reading types and gated types never shown
 - Followed orders: one row per followed order; done / total; steps in progress; step up next (following an order → below, Orders)
 - Pinged: every pinned entry, any status; grouped Watching / Reading / Playing
@@ -68,7 +68,7 @@
     - My Rating ties: the type's public score (MAL, IMDb, Metacritic), then title; Comic and the gated types straight to title
     - Status chip groups: Might (incl. no status), Planned, Watching / Reading, Stopped (Paused, Temp Dropped), Completed (incl. Completed (解說)), Dropped (incl. Won't …)
     - Advanced filters: genres, labels, exclusive source, runtime range, HowLongToBeat hours range, ownership; My Rating with an Unrated chip
-- Viewer without a personal list (guest, shared account): every personal filter, sort and column removed (status, my rating, usefulness, progress, plan flags, ownership); a default sort that was removed → first remaining sort [FB]
+- Viewer without a personal list (guest, shared account): every personal filter, sort and column removed (status, my rating, usefulness, progress, plan flags, ownership); a default sort that was removed → first remaining sort
 
 ### Library pages: status button and plan-flag column
 
@@ -178,7 +178,7 @@
     3. Entries reached indirectly through a chain of Alternative / Corresponding relations also listed; the chain's weakest kind labels the row; marked as derived, "via" the neighbour
     4. Rows whose far entry the viewer may not see → dropped; chains walked through visible entries only
     5. Grouped by family (timeline, equivalence, branch, derivation); Prequel above Sequel
-    - Unknown relation kind → its stored key shown [FB]
+    - Unknown relation kind → its stored key shown
 - Relations added by hand listed first, chained ones after; one added by hand hides a chained one of the same kind to the same entry
 - Chained rows: no remark, no edit, entry pages only (never on the canvas)
 
@@ -291,7 +291,7 @@
 
 - Modes: Franchise, then one per visible type (Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai)
 - Open a mode
-    1. Load its saved defaults; none or unreadable → every filter empty [FB]
+    1. Load its saved defaults; none or unreadable → every filter empty
     2. Drop saved filters the layout no longer has; for a shared account, every personal filter
 - Pick
     1. Filter the pool (OR within a filter, AND across)
@@ -309,7 +309,7 @@
 - With a list
     - Favourite Media 3×3 grids; Favourite Entity grids (only with the permission to view both studio and person pages)
     - My rating distributions per type; Novel = only 輕小說, 小說, 網路小說, 短篇集 books; Comic, H-Comic, Hentai per entry, others per franchise
-    - Game spend: Owned (copies with a price paid), Bought, Should spend (bought copies at the list price in the copy's currency, else US, JP, TW [FB]); converted figures only with exchange rates entered [D1]; Value = cost per hour, excluding titles without hours, a convertible price or a list price
+    - Game spend: Owned (copies with a price paid), Bought, Should spend (bought copies at the list price in the copy's currency, else US, JP, TW); converted figures only with exchange rates entered [D1]; Value = cost per hour, excluding titles without hours, a convertible price or a list price
     - No rates stored, or unreadable: per-currency subtotals, no converted total
 - Completions (members): All plus one tab per visible type; newest first; ten per page; an entry counts when it has a completed status and a finish date
 
@@ -324,7 +324,7 @@
     - Done / Decline: confirm, optional response; records who and when
     - Reopen: back to open; handler cleared; author can edit again [rule → R18]
     - Delete: confirm; hard delete; only a log line remains [rule → R4]
-- Target shown by its current name, or the copied name + "(deleted)" once gone [FB]
+- Target shown by its current name, or the copied name + "(deleted)" once gone
 
 ### Needs Work (待補充) marks
 

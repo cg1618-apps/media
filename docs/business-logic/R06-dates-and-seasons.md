@@ -80,7 +80,7 @@
 
 ## Current season value
 
-- Current season: admin-set, else the calendar's [FB]
+- Current season: admin-set; none set → the Dashboard uses the calendar's, Future Releases and the Plan page filter by no season
 - Pressing Set saves "\<CODE\> \<YEAR\>" (e.g. "WIN 2027")
 - Control Center shows the current season with Next (sets the following season; FAL → WIN of the next year; none stored → the season after today's) and Set manually (pop-up with the season and year form) (D1)
 - Stored as "FAL 2026"; server accepts only WIN / SPR / SUM / FAL + a 4-digit year; not logged

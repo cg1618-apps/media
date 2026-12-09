@@ -9,7 +9,7 @@
 ## Fixed-choice fields checked against their list
 
 - A value not on its list refused by every edit form and the server, on every fixed-choice field; only a field the save changes is checked: Add checks every field, Modify a field whose value differs from the stored one
-- A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list" (the mark's look [waits for its own review])
+- A value already stored and left as it is (Pull, older data) does not block the save; Modify marks the field "not on its list"
 - Fields:
     - Anime Movie: release type (Cinema, ONA, Other)
     - Book units: kind (volume, arc, story, chapter); chapter count on arc rows only; a kind the book type does not allow refused by the server (R12)
@@ -29,7 +29,7 @@
 ## Values arriving by Pull
 
 - Content rating: unknown value → unrestricted, the row named in Pull's details; the database refuses anything outside normal / borderline / unrestricted
-- Other fields [waits for its own review]: Pull stores each value as it arrives, on its list or not; old (legacy) values still translated; a value dropped only where the database refuses it (not a number in a number column, …); never refuses a row
+- Other fields: Pull stores each value as it arrives, on its list or not; old (legacy) values still translated; a value dropped only where the database refuses it (not a number in a number column, …); never refuses a row
 - A value not on its list is listed by the check "Values not on their list"
 
 ## Check: values not on their list

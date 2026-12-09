@@ -15,15 +15,15 @@
 
 - Pending or disabled is told only to someone who knows the password
 - A right password on a pending or disabled account clears the username's failure count too
-- Failure counts kept in server memory; forgotten on restart [FB]
+- Failure counts kept in server memory; forgotten on restart
 
 ### Staying signed in, signing out
 
 - A login lasts 30 days from sign-in; use does not extend it
 - Every request re-checks the session: account exists, is active, its sessions not ended since
 - Role and mode read on every request → a change takes effect on the next click
-- Account whose role row is gone → guest [FB]
-- Bad or expired cookie, deleted account → guest, never an error [FB]
+- Account whose role row is gone → guest
+- Bad or expired cookie, deleted account → guest, never an error
 - These end every session of the account at once
     - a reset link spent for it
     - the admin disabling it
@@ -47,7 +47,7 @@
 
 - A locked username stays locked even for the right password
 - Refusal says how many minutes to wait
-- Counts kept per running server; forgotten on restart [FB]
+- Counts kept per running server; forgotten on restart
 
 ## Accounts
 
@@ -78,7 +78,7 @@
 - Approve
     1. Super chosen while the role list has not loaded → red toast "The roles have not loaded yet; try again."; nothing sent
     2. Account must still be pending, else "This account is not a pending registration."
-    3. Role left out → user [FB]; must be user or super
+    3. Role left out → user; must be user or super
     4. Unrestricted as ceiling or default → "Unrestricted is granted on Users after approval, not from this form."
     5. Ceiling and default checked as a pair (default not above ceiling), saved
     6. Role set; open-request limit reset to the role's default
@@ -263,7 +263,7 @@
     - Connection: a credit, casting, tag or source on an entry (hidden when the entry is label-hidden), or a scope naming a gated type the session cannot see
     - A missing media-type permission does not hide a connection (a guest without games still sees a person credited only on games)
     - People, studios, publishers carry a content rating, no labels; it hides the record above the session's mode; never reveals what connections hide; it does not spread to their entries
-    - No resolved mode → treated as Safe [FB]
+    - No resolved mode → treated as Safe
 - /content-labels reference page: Manage authorization or Manage catalogue permission
 
 ### Who sees what, per record type
@@ -293,7 +293,7 @@
 - **Notes**
     - Catalogue sections (備註 Remark and most others): editors write
     - Personal sections (個人筆記, reviews, highlights, todos, Saves, NG+ Goals, Questions …): members and editors, own rows only; another account's row → not found
-    - Mixed sections (武器&裝備, 道具, 收集物, 敵人, 角色, 地理, 配裝&流派, 隊伍組成, 攻略資源, Resources): editors write catalogue rows; members write their own rows (marked Mine) beside them
+    - Mixed sections (優點, 缺點, 優缺點, 武器&裝備, 道具, 收集物, 敵人, 角色, 地理, 配裝&流派, 隊伍組成, 攻略資源, Resources): editors write catalogue rows; members write their own rows (marked Mine) beside them
     - Quotes and Memes sections: accounts with the switch; written by editors
     - Guest: no personal section; admin account: no write control
     - My value on a catalogue row: members and editors; music / mod statuses also need their feature switch

@@ -10,7 +10,7 @@
 
 - Removes:
     - The entry (`media` + the type's table, e.g. `anime`)
-    - Cover file (on disk; its name in `media.cover_image_file`); kept while anything else uses it (another record's cover, an attachment, a cast photo); the same guard on every path that deletes a cover file (decided)
+    - Cover file (on disk; its name in `media.cover_image_file`); kept while anything else uses it (another record's cover, an attachment, a cast photo); the same guard on every path that deletes a cover file
     - Credits (`media_credit`)
     - Tags (`media_tag`)
     - Sources (`media_source`)
@@ -26,20 +26,20 @@
     - Plan-next rows (`plan_next`; no foreign key, removed by the delete code)
     - Highlight orders (`user_highlight_group_order`)
     - Book units and their ratings (`book_unit`, `user_book_unit_rating`)
-    - Cast rows and voices (`character_casting`, `character_casting_voice`) (decided; kept today, pointing at nothing)
-    - Image attachments (`image_attachment`); the image itself too (`image` row and file, uploaded or downloaded) when nothing else uses it, kept when anything does (decided; today attachments are kept pointing at nothing and a downloaded cover's library row stays with its file deleted)
+    - Cast rows and voices (`character_casting`, `character_casting_voice`)
+    - Image attachments (`image_attachment`); the image itself too (`image` row and file, uploaded or downloaded) when nothing else uses it, kept when anything does
 - Kept: quotes (unlinked), characters, people, studios, user requests ("(deleted)")
 - DLC of a deleted game: base game cleared
-- Not recalculated afterwards: other media entries' previous-episode counts (filled only while empty, never recomputed: R7); seasonal rows, stale until Calculate (decided: stays)
+- Not recalculated afterwards: other media entries' previous-episode counts (filled only while empty, never recomputed: R7); seasonal rows, stale until Calculate
 
 ## Deleting other records
 
 | Record | Goes with it |
 | --- | --- |
-| Character | Castings; identities; photo files and image attachments, kept while anything else uses them (decided) |
-| Identity | Its cast rows fold into the main identity; photo files and image attachments, kept while anything else uses them (decided) |
-| Person | Credits, voices, works gallery and its files; photo files and image attachments, kept while anything else uses them (decided); cast rows stay |
-| Studio | Credits; logo file, kept while anything else uses it (decided; today it stays) |
+| Character | Castings; identities; photo files and image attachments, kept while anything else uses them |
+| Identity | Its cast rows fold into the main identity; photo files and image attachments, kept while anything else uses them |
+| Person | Credits, voices, works gallery and its files; photo files and image attachments, kept while anything else uses them; cast rows stay |
+| Studio | Credits; logo file, kept while anything else uses it |
 | Publisher | Credits; cover file |
 | Quote | Image kept |
 | Meme | Quote kept |
@@ -54,7 +54,5 @@
 
 ## What Data History records
 
-- Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), a media entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these (decided)
-- Today also recorded, to stop: order (with its steps and parts), note, meme, quote, plan-next row, option, resource, relation, canvas Reset, game choice block (and its links) and link
-- Old Data History rows of kinds no longer recorded: removed (decided)
-- Today not recorded, to add: entity deletes (person, character, identity, studio, publisher, a merge's loser, Remove Uncast)
+- Recently deleted records (`deleted_record`, the Data History page): deleting a group (collection, franchise, series), a media entry, or an entity (person, character, character identity, studio, publisher) — nothing else; also a merge's loser, Remove Uncast and Clean Orphans when they delete one of these
+- Old Data History rows of kinds no longer recorded: removed
