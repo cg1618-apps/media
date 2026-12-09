@@ -70,9 +70,7 @@ ADMIN_PERMISSION_LABELS: dict[str, tuple[str, str]] = {
         "Manage Authorization",
         "Create and edit roles and accounts, and the adjustable parts of the "
         "access modes - that is, change who may do what. Does not itself "
-        "grant any catalogue write. Not the only way to change these, "
-        "though: manage.pipelines can rewrite accounts and role assignments "
-        "too, by running Pull All over the sheet.",
+        "grant any catalogue write.",
     ),
 }
 
@@ -412,8 +410,7 @@ def locked_permissions(role_name: str) -> tuple[frozenset[str], frozenset[str]]:
     if role_name == SUPER_ROLE_NAME:
         return frozenset(every - {PERM_ADMIN_AUTHZ}), frozenset({PERM_ADMIN_AUTHZ})
     # Running a pipeline is never a free choice below super, because one Pull
-    # All rewrites every row the sheet carries, accounts and role assignments
-    # included.
+    # All rewrites every catalogue row the sheet carries.
     refused = {PERM_ADMIN_AUTHZ, PERM_MANAGE_PIPELINES}
     if role_name == USER_ROLE_NAME:
         # Filing requests and changing your own password are fixed for a

@@ -136,10 +136,12 @@ class Note(Base):
     # note has an author too, and recording it is the only provenance the
     # catalogue has. What scope changes is who the row is FILTERED for, not
     # whether somebody wrote it - see app/utils/note_sections.py.
+    # SET NULL: deleting an account keeps what it wrote, unattributed. Its
+    # personal notes the delete route removes itself (routers/users.py).
     author_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
 

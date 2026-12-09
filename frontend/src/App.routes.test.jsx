@@ -2,7 +2,7 @@
 //
 // A guest (no view.* key) reaches the dashboard, the media and group
 // libraries and their detail pages; every member-only route sends them to log
-// in. navigation.test.js pins the nav half of the same question; this pins the
+// in, and a signed-in session without the key goes home. navigation.test.js pins the nav half of the same question; this pins the
 // route half, against App.jsx's real route tree. Each closed route is asserted
 // both ways with the same render, so a redirect is the gate's doing.
 //
@@ -150,7 +150,7 @@ describe("the retired seiyuu library", () => {
 describe("the catalogue Explore routes", () => {
   // Future Releases and Seasonal read the catalogue, so each asks for any
   // ordinary media type - a guest's nine keys open it, with no list - and a
-  // session holding none (the admin's shape) is sent to log in.
+  // signed-in session holding none (the admin's shape) is sent home.
   for (const [path, page] of [
     ["/future-releases", "future releases"],
     ["/seasonal", "seasonal"],
@@ -162,11 +162,11 @@ describe("the catalogue Explore routes", () => {
       expect(await screen.findByText(`${page} page`)).toBeInTheDocument();
     });
 
-    it(`sends a session holding no media type from ${path} to log in`, async () => {
+    it(`sends a session holding no media type from ${path} home`, async () => {
       // A list alone is not enough: the pages read the catalogue.
       session(["self.list"], "listonly");
       await visit(path);
-      expect(await screen.findByText("login page")).toBeInTheDocument();
+      expect(await screen.findByText("dashboard page")).toBeInTheDocument();
       expect(screen.queryByText(`${page} page`)).toBeNull();
     });
   }
@@ -194,10 +194,10 @@ describe("the quotes and memes routes", () => {
     ["/quote", "quotes"],
     ["/meme", "memes"],
   ]) {
-    it(`send a member without the switch from ${path} to log in`, async () => {
+    it(`send a member without the switch from ${path} home`, async () => {
       asMemberWithoutQuotes();
       await visit(path);
-      expect(await screen.findByText("login page")).toBeInTheDocument();
+      expect(await screen.findByText("dashboard page")).toBeInTheDocument();
       expect(screen.queryByText(`${page} page`)).toBeNull();
     });
   }
@@ -236,10 +236,10 @@ describe("the admin's own pages", () => {
     "/images": "images",
   };
   for (const [path, page] of Object.entries(ADMIN_PAGES)) {
-    it(`sends a member from ${path} to log in`, async () => {
+    it(`sends a member from ${path} home`, async () => {
       asMember();
       await visit(path);
-      expect(await screen.findByText("login page")).toBeInTheDocument();
+      expect(await screen.findByText("dashboard page")).toBeInTheDocument();
       expect(screen.queryByText(`${page} page`)).toBeNull();
     });
 
@@ -280,10 +280,10 @@ describe("the Guide route", () => {
 // is the gate's doing; the admin, who holds no catalogue key, and super are
 // the mirror.
 describe("the Needs Work page", () => {
-  it("sends a member to log in", async () => {
+  it("sends a member home", async () => {
     asMember();
     await visit("/needs-work");
-    expect(await screen.findByText("login page")).toBeInTheDocument();
+    expect(await screen.findByText("dashboard page")).toBeInTheDocument();
     expect(screen.queryByText("needs work page")).toBeNull();
   });
 

@@ -1902,7 +1902,7 @@ its section's *shape* in `app/utils/note_sections.py`
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier |
 | `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID | yes | | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE, indexed - set when the owner is an entity. Created by `e1n2tremark3`. An entity owns only the `remark`, `personal_notes` and `resources` sections. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed. Who wrote the row - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed. Who wrote the row; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
 | `section` | String | yes | | Key in NOTE_SECTIONS, indexed |
 | `personal` | Boolean | **no** | false (server default) | A personal row of a mixed section (`NoteSection.mixed`): one account's own, read and written by its `author_id` alone, beside the section's catalogue rows. False on a catalogue row and on a row of a personal-scope section, which is personal by its section. Set by the server on create from `manage.catalog`; nothing changes it after. A catalogue row may not nest under a personal one (the router refuses it). In a section with `kind_choice` (優點, 缺點, 優缺點) its writer picks it, and an editor may switch it on a row it wrote |
 | `parent_id` | UUID | yes | | FK `note.system_id` ON DELETE CASCADE, indexed. The row this one nests under, for a section the registry marks `hierarchical`; unbounded depth. In a mixed section, deleting a catalogue row first moves members' personal rows under it to the top level, so the CASCADE takes only catalogue rows. A child is kept in its parent's owner and section by the router, not by the database - a CHECK cannot read another row. |
@@ -1974,7 +1974,7 @@ a specific work). Model: `Quote`.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE SET NULL - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
 | `text` | Text | yes | | |
 | `translation` | Text | yes | | |
 | `language` | String | yes | | |
@@ -2007,7 +2007,7 @@ gag often spans a franchise). Sibling of Quote, not a variant of it. Model: `Mem
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - set when the owner is a media entry |
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed - provenance only; memes are universal and no read consults it |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed - provenance only; memes are universal and no read consults it. Null once its author's account is deleted |
 | `text` | Text | yes | | |
 | `image_file` | String | yes | | Bare filename under `static/quotes/`, local only |
 | `quote_id` | UUID | yes | | FK `quote.system_id` ON DELETE SET NULL, **UNIQUE** (a quote belongs to at most one meme; many NULLs allowed), indexed |
@@ -3177,10 +3177,14 @@ the database.
 
 ### `note`, `quote` and `meme`: who wrote it
 
-All three carry a `NOT NULL author_id` referencing `users(id) ON DELETE
-CASCADE` (`fk_note_author`, `fk_quote_author`, `fk_meme_author`). It is always
-set — a catalogue note has an author too, and recording it is the only
-provenance the catalogue has. What a section's **scope** - and, in a mixed
+All three carry an `author_id` referencing `users(id) ON DELETE SET NULL`
+(`note_author_id_fkey`, `quote_author_id_fkey`, `meme_author_id_fkey`). Every
+write sets it — a catalogue note has an author too, and recording it is the
+only provenance the catalogue has. It is null only on a row whose author's
+account was deleted: the catalogue notes, quotes and memes it wrote stay,
+unattributed. Its personal notes - every row of a personal section and the
+personal rows of a mixed one - are deleted by `DELETE /api/users/{id}` before
+the account, since a personal row without its author belongs to nobody. What a section's **scope** - and, in a mixed
 section, a row's `personal` - changes is who a row is *filtered* for, not
 whether somebody wrote it; quotes and memes are
 universal and nothing filters on their author at all. See

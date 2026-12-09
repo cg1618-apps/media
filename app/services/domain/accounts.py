@@ -15,7 +15,8 @@ out" is answered by grepping one name. Today that is:
                                       ADMIN_SET_PASSWORD_REVOKES_SESSIONS
 
 and deliberately NOT changing your own password (you are the one holding the
-session) or logging out (which only clears one browser's cookie).
+session), renaming the account (a token names the account by id), or logging
+out (which only clears one browser's cookie).
 
 Every login cookie is minted by set_login_cookie(), so the token's claims and
 the cookie's flags are written once: by login, and by update_user when the
@@ -84,8 +85,11 @@ def set_login_cookie(
     #
     # `sv` is NOT decorative: resolve_viewer refuses the token once it stops
     # matching users.session_version (resolver.session_is_current).
+    #
+    # `sub` is the account's id, not its name, so renaming an account keeps
+    # its sessions (resolver.account_for_subject).
     token_data = {
-        "sub": user.username,
+        "sub": str(user.id),
         "role": user.role,
         "mode": str(default_mode_id(db, user) or ""),
         "sv": user.session_version or 0,

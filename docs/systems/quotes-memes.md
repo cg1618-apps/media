@@ -26,7 +26,7 @@ declaration order is also the Google Sheets column order
 |---|---|---|
 | `system_id` | UUID PK | |
 | `media_id` | UUID, indexed | FK → `media.system_id`, **`ON DELETE SET NULL`**. The entry this line is said in; null on a general quote or on one whose entry was deleted |
-| `author_id` | UUID, indexed, **NOT NULL** | FK → `users.id`, `ON DELETE CASCADE`. Who added the line. Quotes are universal — shared, unfiltered, no per-user copies — so this is provenance and nothing else; no read consults it |
+| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`: a deleted account's quotes stay, unattributed. Who added the line. Quotes are universal — shared, unfiltered, no per-user copies — so this is provenance and nothing else; no read consults it |
 | `text` | text | the line itself |
 | `translation` | text | |
 | `language` | text | free text (`JP / CN / EN` placeholder) |
@@ -49,7 +49,7 @@ declaration order is also the Google Sheets column order
 | `system_id` | UUID PK | |
 | `media_id` | UUID, indexed | FK → `media.system_id`, `ON DELETE CASCADE`. Set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID, indexed | FK to the matching tier table, `ON DELETE CASCADE`. Set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
-| `author_id` | UUID, indexed, **NOT NULL** | FK → `users.id`, `ON DELETE CASCADE`. Provenance only, as on `quote` |
+| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`. Provenance only, as on `quote` |
 | `text` | text | one text and/or one image — never a list |
 | `image_file` | text | file name under `static/quotes/` (shared folder) |
 | `quote_id` | UUID FK → `quote.system_id`, `ON DELETE SET NULL`, **unique** | set when the meme's text *is* a quote |
@@ -291,8 +291,9 @@ duplicates. The **tab headers are unchanged**: the sheet still carries the
 an environment switch, and the parser translates it onto the columns (a Meme
 row's pair is renamed to `_legacy_*` on the way in). The author travels as
 `username` in place of `author_id`, whose uuid is minted per database, and Pull
-resolves it back to the local account. `author_id` is NOT NULL, so a row whose
-author is unknown here, blank, or absent falls back to the installation owner
+resolves it back to the local account. A blank `username` is an unattributed
+row and restores with `author_id` null; a row whose author is unknown here, or
+a sheet with no `username` column, falls back to the installation owner
 rather than failing — and with no owner either is skipped and reported as
 `no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner));
 a sheet written before the column existed is resolved by
