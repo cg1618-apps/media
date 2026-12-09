@@ -2,15 +2,10 @@
 // ImagePicker cannot attach the picked image at pick time - it hands the
 // image id up as `pending_image_id` instead (see ImagePicker.jsx's module
 // comment and config/formFactories.js). This mirrors Add.person.test.jsx for
-// a MEDIA entry tab rather than an entity tab: Anime goes through the
-// `media` supertable and the `af` form state, a different shape from
-// Person's find-or-create /api/person - this test guards that the same
-// attach-after-save wiring holds there too. Once the anime is created,
-// submitAnime() must attach the pending image itself, using the new entry's
-// id, and must surface a failure to attach rather than dropping it silently
-// - a dropped attach would leave the upload orphaned and show as Unused on
-// /images, where the unused-only Delete would remove a file the saved entry
-// still points at.
+// a MEDIA entry tab rather than an entity tab. The anime's one POST carries
+// that id as `cover_image_id`, and the server attaches it inside the same
+// commit as the entry - so nothing is attached from the page, and a refused
+// save leaves no attach behind to orphan the upload.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -44,7 +39,7 @@ vi.mock("../../components/forms/ImagePicker", () => ({
 
 const FRANCHISE = { system_id: "f1", franchise_name_en: "Test Franchise" };
 
-function mockFetch(animeResponse) {
+function mockFetch(animeResponse, { createOk = true } = {}) {
   return vi.fn((url, options = {}) => {
     const u = String(url);
     const method = options.method || "GET";
@@ -53,6 +48,13 @@ function mockFetch(animeResponse) {
         ok: true,
         status: 200,
         json: () => Promise.resolve([FRANCHISE]),
+      });
+    }
+    if (u === "/api/anime/" && method === "POST" && !createOk) {
+      return Promise.resolve({
+        ok: false,
+        status: 422,
+        json: () => Promise.resolve({ detail: "Not saved." }),
       });
     }
     // The create, and the re-read after the Replace.
@@ -111,13 +113,15 @@ async function fillAnimeForm(user) {
   await user.click(screen.getByRole("option", { name: "Test Franchise" }));
 }
 
+const animePost = (fetchMock) =>
+  fetchMock.mock.calls.find(
+    ([u, o]) => String(u) === "/api/anime/" && o?.method === "POST",
+  );
+
 describe("Add page — Anime tab image attach", () => {
-  it("attaches the pending image once the entry is saved", async () => {
-    vi.stubGlobal(
-      "fetch",
-      mockFetch({ system_id: "anime-1", anime_name_en: "Test Anime" }),
-    );
-    attachUploadedImage.mockResolvedValue({});
+  it("sends the picked image as cover_image_id in the one POST", async () => {
+    const fetchMock = mockFetch({ system_id: "anime-1", anime_name_en: "Test Anime" });
+    vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
 
     mount();
@@ -128,24 +132,37 @@ describe("Add page — Anime tab image attach", () => {
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
     await waitFor(() =>
-      expect(attachUploadedImage).toHaveBeenCalledWith(
-        "img-1",
-        "anime",
-        "anime-1",
-        "cover",
-      ),
+      expect(showToast).toHaveBeenCalledWith("success", "Anime added successfully."),
     );
-    expect(showToast).not.toHaveBeenCalledWith("error", expect.anything());
+    expect(JSON.parse(animePost(fetchMock)[1].body).cover_image_id).toBe("img-1");
+    expect(attachUploadedImage).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u).startsWith("/api/images")),
+    ).toBe(false);
 
     vi.unstubAllGlobals();
   });
 
-  it("surfaces a failed post-save attach instead of dropping it", async () => {
+  it("sends no cover_image_id when no image was picked", async () => {
+    const fetchMock = mockFetch({ system_id: "anime-4", anime_name_en: "Test Anime" });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    mount();
+    await fillAnimeForm(user);
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() => expect(animePost(fetchMock)).toBeDefined());
+    expect(JSON.parse(animePost(fetchMock)[1].body)).not.toHaveProperty("cover_image_id");
+
+    vi.unstubAllGlobals();
+  });
+
+  it("a refused save says why and attaches nothing", async () => {
     vi.stubGlobal(
       "fetch",
-      mockFetch({ system_id: "anime-2", anime_name_en: "Test Anime" }),
+      mockFetch({ system_id: "anime-2", anime_name_en: "Test Anime" }, { createOk: false }),
     );
-    attachUploadedImage.mockRejectedValue(new Error("Unknown owner type"));
     const user = userEvent.setup();
 
     mount();
@@ -156,14 +173,10 @@ describe("Add page — Anime tab image attach", () => {
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("error", "Unknown owner type"),
+      expect(showToast).toHaveBeenCalledWith("error", "Not saved."),
     );
-    // The entry itself still saved - a failed attach must not be reported
-    // as a failed save.
-    expect(showToast).toHaveBeenCalledWith(
-      "success",
-      expect.stringContaining("Entry appended"),
-    );
+    expect(attachUploadedImage).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalledWith("success", expect.anything());
 
     vi.unstubAllGlobals();
   });

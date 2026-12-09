@@ -4,8 +4,9 @@
 // body draws.
 //   - Movie sends imdb_rating as a number, as TV show
 //     and cartoon do.
-//   - Anime creates a genre or label value the admin typed that the sources
-//     do not hold yet, scoped to anime, as every other genre/label type does.
+//   - Anime sends a genre or label value the admin typed that the sources do
+//     not hold yet inside its one POST's `tags`; the server creates the
+//     value in the same save, so the page sends nothing to /api/options.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -29,6 +30,7 @@ vi.mock("../../lib/autofill", async (importOriginal) => {
 });
 
 const FRANCHISE = { system_id: "f1", franchise_name_en: "Test Franchise" };
+const IN_FRANCHISE = { franchise_id: "f1", franchise_text: "Test Franchise" };
 
 function json(body) {
   return Promise.resolve({
@@ -99,7 +101,7 @@ describe("Add page — what a save sends", () => {
     await autofillAndSave({
       label: "Movie",
       sourceName: "Source Movie",
-      patch: { movie_name_en: "New Movie", imdb_rating: "7.8" },
+      patch: { movie_name_en: "New Movie", imdb_rating: "7.8", ...IN_FRANCHISE },
     });
 
     let call;
@@ -126,7 +128,7 @@ describe("Add page — what a save sends", () => {
     await autofillAndSave({
       label: "Movie",
       sourceName: "Source Movie",
-      patch: { movie_name_en: "New Movie", imdb_rating: "" },
+      patch: { movie_name_en: "New Movie", imdb_rating: "", ...IN_FRANCHISE },
     });
 
     let call;
@@ -181,7 +183,7 @@ describe("Add page — what a save sends", () => {
     vi.unstubAllGlobals();
   });
 
-  it("anime creates a typed genre and label it does not know yet, scoped to anime", async () => {
+  it("anime sends a typed genre and label it does not know yet in its one POST's tags", async () => {
     const fetchMock = mockFetch(
       "anime",
       { system_id: "a-src", anime_name_en: "Source Anime" },
@@ -201,22 +203,25 @@ describe("Add page — what a save sends", () => {
       },
     });
 
-    const created = () =>
-      fetchMock.mock.calls
-        .filter(
-          ([url, opts]) =>
-            String(url) === endpoints.options.create() &&
-            opts?.method === "POST",
-        )
-        .map(([, opts]) => JSON.parse(opts.body));
-    await waitFor(() =>
-      expect(created()).toEqual(
-        expect.arrayContaining([
-          { category: "Genre Main", value: "Brand New Genre", scopes: ["anime"] },
-          { category: "Label", value: "Brand New Label", scopes: ["anime"] },
-        ]),
-      ),
+    let call;
+    await waitFor(() => {
+      call = fetchMock.mock.calls.find(
+        ([url, opts]) =>
+          String(url) === endpoints.resource("anime").list() &&
+          opts?.method === "POST",
+      );
+      expect(call).toBeTruthy();
+    });
+    const tagValues = Object.values(JSON.parse(call[1].body).tags).flat();
+    expect(tagValues).toEqual(
+      expect.arrayContaining(["Brand New Genre", "Brand New Label"]),
     );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, opts]) =>
+          String(url) === endpoints.options.create() && opts?.method === "POST",
+      ),
+    ).toBe(false);
     vi.unstubAllGlobals();
   });
 });

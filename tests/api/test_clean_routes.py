@@ -122,12 +122,12 @@ def test_a_narrowed_session_reaches_the_scan(
 
 
 def test_the_scan_leaves_out_a_gated_media_entry_a_mode_cannot_see(
-    owner_client, mode_client, fake_sheet  # noqa: F811
+    owner_client, mode_client, fake_sheet, franchise_for  # noqa: F811
 ):
     """Borderline cannot see H-Comic, whose create stamped its gated label,
     so the filter has something to refuse; Unrestricted is the mirror."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Forgotten", "region": "JP"}
+        "/api/h-comic/", json={"h_comic_name_cn": "Forgotten", "region": "JP", "franchise_id": str(franchise_for("h-comic").system_id)}
     ).json()
     fake_sheet(media_rows=[])
 

@@ -59,8 +59,9 @@ def _list_row(db, user_id, media_id):
 
 @pytest.mark.parametrize("media_type,name_key,counts,extra", CASES)
 def test_create_with_null_counts_stores_null_and_reads_back_zero(
-    owner_client, owner_user, db_session, media_type, name_key, counts, extra
+    owner_client, owner_user, db_session, franchise_for, media_type, name_key, counts, extra
 ):
+    extra = {**extra, "franchise_id": str(franchise_for(media_type).system_id)}
     body = {name_key: f"Blank Count {media_type}", **extra, **{k: None for k in counts}}
     resp = owner_client.post(f"/api/{media_type}/", json=body)
     assert resp.status_code == 201, resp.text
@@ -80,10 +81,11 @@ def test_create_with_null_counts_stores_null_and_reads_back_zero(
 
 @pytest.mark.parametrize("media_type,name_key,counts,extra", CASES)
 def test_patch_with_null_counts_clears_them(
-    owner_client, owner_user, db_session, media_type, name_key, counts, extra
+    owner_client, owner_user, db_session, franchise_for, media_type, name_key, counts, extra
 ):
     """The Modify form's save of a blank count. PATCH takes the body as a raw
     dict, so no schema stands between the null and the list row."""
+    extra = {**extra, "franchise_id": str(franchise_for(media_type).system_id)}
     created = owner_client.post(
         f"/api/{media_type}/",
         json={name_key: f"Patched Count {media_type}", **extra, **{k: 3 for k in counts}},
@@ -103,11 +105,12 @@ def test_patch_with_null_counts_clears_them(
 
 @pytest.mark.parametrize("media_type,name_key,counts,extra", CASES)
 def test_put_with_null_counts_clears_them(
-    owner_client, owner_user, db_session, media_type, name_key, counts, extra
+    owner_client, owner_user, db_session, franchise_for, media_type, name_key, counts, extra
 ):
     """PUT validates against the Update schema, which PATCH (a raw dict) does
     not - so this is the write path the Optional declarations open."""
     name = f"Put Count {media_type}"
+    extra = {**extra, "franchise_id": str(franchise_for(media_type).system_id)}
     created = owner_client.post(
         f"/api/{media_type}/", json={name_key: name, **extra, **{k: 3 for k in counts}}
     ).json()

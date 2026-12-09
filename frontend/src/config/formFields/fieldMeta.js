@@ -339,8 +339,8 @@ function genreLabelMeta(mediaType) {
 
 export const ANIME_STUDIO_SOURCE = Object.freeze({ kind: "studio", scope: "anime" });
 
-// A game's developer and publisher: entity rows picked from these lists, never
-// created by the game form (GameAddTab, lib/gameForm.js). The publisher list
+// A game's developer and publisher: entity rows picked from these lists (the
+// game form, GameAddTab). The publisher list
 // is the game-scoped one; an unscoped publisher descriptor suggests nothing.
 export const GAME_STUDIO_SOURCE = Object.freeze({ kind: "studio" });
 export const GAME_PUBLISHER_SOURCE = Object.freeze({ kind: "publisher", scope: "game" });

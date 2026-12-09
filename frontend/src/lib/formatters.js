@@ -61,10 +61,9 @@ export function getRatingWeight(rating) {
  *   publisher -> sources.publishers[scope] — already server-filtered, because
  *                a publisher IS scoped to the media types it is offered on
  *
- * Every value is returned, whatever its scope: ensureSourceValues reads this
- * list to decide what already exists, and a value left out would be created a
- * second time. Where lib/suggestionOrder.js has counts for the field, the list
- * is most-used first (ties by name); otherwise it keeps the endpoint's order.
+ * Every value is returned, whatever its scope. Where lib/suggestionOrder.js
+ * has counts for the field, the list is most-used first (ties by name);
+ * otherwise it keeps the endpoint's order.
  */
 export function getSourceValues(sources, source) {
   return orderedSourceItems(sources, source).map((item) => item.name);
@@ -95,10 +94,9 @@ function orderedSourceItems(sources, source) {
 }
 
 // { id, name } for every value of one descriptor, in the endpoint's order.
-// Empty names are dropped: they would collide with a typed value in the
-// Set-based "already exists" check in ensureSourceValues.js. display_name is
-// computed server-side for people, studios and publishers - do not re-derive
-// it here, that would be a second source of truth.
+// Empty names are dropped: a picker has nothing to show for them.
+// display_name is computed server-side for people, studios and publishers -
+// do not re-derive it here, that would be a second source of truth.
 function sourceItems(sources, source) {
   if (!source || !sources) return [];
   let rows = [];

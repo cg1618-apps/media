@@ -1,7 +1,8 @@
 """
 Person and studio names are not unique in the database - Find Duplicates and
 Merge handle two records sharing them - while uq_person_role must fire, and
-the find-or-create API paths must not mint a second row for a known name.
+an Add naming a known person or studio is refused rather than minting a
+second row.
 
 Requires PostgreSQL 15+ (the run's own database). See tests/api/conftest.py.
 """
@@ -59,14 +60,10 @@ def test_one_person_cannot_hold_the_same_role_and_scope_twice(db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_posting_an_existing_person_adds_the_role_instead_of_a_second_row(
-    owner_client, db_session
-):
-    """
-    ensureSourceValues.js POSTs here whenever a typed name is missing from a
-    ROLE-FILTERED list, so typing a known producer into the Director field
-    arrives as a create for someone who already exists.
-    """
+def test_posting_an_existing_person_is_refused(owner_client, db_session):
+    """A person Add naming someone already held is a 422 naming them (P1);
+    the roles of the person held are left as they are. A name typed into a
+    media entry's credit field is the find-or-create path, not this."""
     first = owner_client.post(
         "/api/person/",
         json={"name": "新海誠", "roles": [{"role": "producer", "scope": "anime"}]},
@@ -75,8 +72,8 @@ def test_posting_an_existing_person_adds_the_role_instead_of_a_second_row(
         "/api/person/",
         json={"name": "新海誠", "roles": [{"role": "director", "scope": "anime"}]},
     )
-    assert second.status_code == 200
-    assert second.json()["system_id"] == first["system_id"]
+    assert second.status_code == 422
+    assert f"(#{first['public_id']})" in second.json()["detail"]
     assert db_session.query(models.Person).filter_by(name_cn="新海誠").count() == 1
     held = {
         (r.role, r.scope)
@@ -84,26 +81,24 @@ def test_posting_an_existing_person_adds_the_role_instead_of_a_second_row(
         .filter_by(person_id=first["system_id"])
         .all()
     }
-    assert held == {("producer", "anime"), ("director", "anime")}
+    assert held == {("producer", "anime")}
 
 
-def test_posting_an_existing_studio_returns_it(owner_client, db_session):
-    first = owner_client.post("/api/studio/", json={"name_en": "MAPPA"}).json()
+def test_posting_an_existing_studio_is_refused(owner_client, db_session):
+    owner_client.post("/api/studio/", json={"name_en": "MAPPA"})
     second = owner_client.post("/api/studio/", json={"name_en": " mappa "})
-    assert second.status_code == 200
-    assert second.json()["system_id"] == first["system_id"]
+    assert second.status_code == 422
     assert db_session.query(models.Studio).count() == 1
 
 
-def test_posting_only_an_alt_list_finds_the_studio_holding_it(owner_client, db_session):
+def test_posting_only_an_alt_list_a_studio_holds_is_refused(owner_client, db_session):
     """name_alt is a comma-separated list, so the lookup is by its first name,
     not by the whole value - which is no longer one of any studio's names."""
-    first = owner_client.post(
+    owner_client.post(
         "/api/studio/", json={"name_en": "Studio 1", "name_alt": "S1, Studio One"}
-    ).json()
+    )
     second = owner_client.post("/api/studio/", json={"name_alt": "S1, Studio One"})
-    assert second.status_code == 200
-    assert second.json()["system_id"] == first["system_id"]
+    assert second.status_code == 422
     assert db_session.query(models.Studio).count() == 1
 
 
@@ -116,11 +111,10 @@ def test_posting_an_alt_list_no_studio_holds_creates_one(owner_client, db_sessio
     assert db_session.query(models.Studio).count() == 2
 
 
-def test_posting_only_an_alt_list_finds_the_person_holding_it(owner_client, db_session):
-    first = owner_client.post(
+def test_posting_only_an_alt_list_a_person_holds_is_refused(owner_client, db_session):
+    owner_client.post(
         "/api/person/", json={"name_en": "Taro Tanaka", "name_alt": "Tanaka T., タナカ"}
-    ).json()
+    )
     second = owner_client.post("/api/person/", json={"name_alt": "Tanaka T., タナカ"})
-    assert second.status_code == 200
-    assert second.json()["system_id"] == first["system_id"]
+    assert second.status_code == 422
     assert db_session.query(models.Person).count() == 1

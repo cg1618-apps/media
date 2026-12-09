@@ -64,10 +64,13 @@ CASES = {
 
 
 @pytest.mark.parametrize("base", list(CASES))
-def test_create_writes_personal_fields_to_the_list_row(owner_client, db, base, owner_user):
+def test_create_writes_personal_fields_to_the_list_row(
+    owner_client, db, base, owner_user, franchise_for
+):
     model, name_col, media_type, status_key, status, cat_col, cat_val = CASES[base]
     payload = {name_col: "Typed Sentinel", status_key: status,
-               "my_rating": "A", cat_col: cat_val}
+               "my_rating": "A", cat_col: cat_val,
+               "franchise_id": str(franchise_for(media_type).system_id)}
     response = owner_client.post(f"{base}/", json=payload)
     assert response.status_code == 201, response.text
     body = response.json()
@@ -85,10 +88,12 @@ def test_create_writes_personal_fields_to_the_list_row(owner_client, db, base, o
 
 
 @pytest.mark.parametrize("base", list(CASES))
-def test_the_catalogue_column_stays_on_the_detail_table(owner_client, db, base):
+def test_the_catalogue_column_stays_on_the_detail_table(owner_client, db, base, franchise_for):
     model, name_col, media_type, status_key, status, cat_col, cat_val = CASES[base]
     response = owner_client.post(
-        f"{base}/", json={name_col: "Catalogue Sentinel", cat_col: cat_val}
+        f"{base}/",
+        json={name_col: "Catalogue Sentinel", cat_col: cat_val,
+              "franchise_id": str(franchise_for(media_type).system_id)},
     )
     assert response.status_code == 201, response.text
     entry = db.get(model, uuid.UUID(response.json()["system_id"]))
@@ -109,9 +114,13 @@ def test_an_entry_with_no_list_row_reads_as_the_type_default(owner_client, db, b
 
 
 @pytest.mark.parametrize("base", list(CASES))
-def test_patch_updates_the_list_row(owner_client, db, base):
+def test_patch_updates_the_list_row(owner_client, db, base, franchise_for):
     model, name_col, media_type, status_key, status, cat_col, cat_val = CASES[base]
-    created = owner_client.post(f"{base}/", json={name_col: "Patch Sentinel"}).json()
+    created = owner_client.post(
+        f"{base}/",
+        json={name_col: "Patch Sentinel",
+              "franchise_id": str(franchise_for(media_type).system_id)},
+    ).json()
     response = owner_client.patch(
         f"{base}/{created['system_id']}", json={"my_rating": "B", status_key: status}
     )

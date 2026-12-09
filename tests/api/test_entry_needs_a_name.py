@@ -36,25 +36,35 @@ def _blank_names(key: str) -> dict:
     return {field: blanks[i % len(blanks)] for i, field in enumerate(_fields(key))}
 
 
-def _named(key: str, field_index: int = 0, name: str = "Zvornik") -> dict:
+def _extra(key: str, franchise_for) -> dict:
+    """The type's EXTRA plus its franchise, which every Add and Modify names."""
+    franchise_id = str(franchise_for(key).system_id)
+    return {**EXTRA.get(key, {}), "franchise_id": franchise_id}
+
+
+def _named(
+    key: str, franchise_for, field_index: int = 0, name: str = "Zvornik"
+) -> dict:
     payload = _blank_names(key)
     payload[_fields(key)[field_index]] = name
-    return {**payload, **EXTRA.get(key, {})}
+    return {**payload, **_extra(key, franchise_for)}
 
 
-def _create(client, key: str) -> str:
-    created = client.post(f"{_path(key)}/", json=_named(key))
+def _create(client, key: str, franchise_for) -> str:
+    created = client.post(f"{_path(key)}/", json=_named(key, franchise_for))
     assert created.status_code == 201, created.text
     return created.json()["system_id"]
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_create_without_a_name_is_refused(owner_client, db_session, key):
+def test_create_without_a_name_is_refused(
+    owner_client, db_session, franchise_for, key
+):
     model = MEDIA_REGISTRY[key].model
     before = db_session.query(model).count()
 
     response = owner_client.post(
-        f"{_path(key)}/", json={**_blank_names(key), **EXTRA.get(key, {})}
+        f"{_path(key)}/", json={**_blank_names(key), **_extra(key, franchise_for)}
     )
 
     assert response.status_code == 422, response.text
@@ -63,19 +73,20 @@ def test_create_without_a_name_is_refused(owner_client, db_session, key):
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_create_with_any_one_name_is_stored(owner_client, key):
+def test_create_with_any_one_name_is_stored(owner_client, franchise_for, key):
     """The mirror: the same payload with its LAST name column filled."""
     last = len(_fields(key)) - 1
-    response = owner_client.post(f"{_path(key)}/", json=_named(key, last))
+    response = owner_client.post(f"{_path(key)}/", json=_named(key, franchise_for, last))
     assert response.status_code == 201, response.text
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_update_that_blanks_every_name_is_refused(owner_client, key):
-    system_id = _create(owner_client, key)
+def test_update_that_blanks_every_name_is_refused(owner_client, franchise_for, key):
+    system_id = _create(owner_client, key, franchise_for)
 
     response = owner_client.put(
-        f"{_path(key)}/{system_id}", json={**_blank_names(key), **EXTRA.get(key, {})}
+        f"{_path(key)}/{system_id}",
+        json={**_blank_names(key), **_extra(key, franchise_for)},
     )
 
     assert response.status_code == 422, response.text
@@ -85,11 +96,11 @@ def test_update_that_blanks_every_name_is_refused(owner_client, key):
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_update_that_moves_the_name_to_another_column_is_stored(owner_client, key):
-    system_id = _create(owner_client, key)
+def test_update_that_moves_the_name_to_another_column_is_stored(owner_client, franchise_for, key):
+    system_id = _create(owner_client, key, franchise_for)
 
     response = owner_client.put(
-        f"{_path(key)}/{system_id}", json=_named(key, 1, "Sarajevo")
+        f"{_path(key)}/{system_id}", json=_named(key, franchise_for, 1, "Sarajevo")
     )
 
     assert response.status_code == 200, response.text
@@ -97,8 +108,8 @@ def test_update_that_moves_the_name_to_another_column_is_stored(owner_client, ke
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_patch_whose_result_has_no_name_is_refused(owner_client, key):
-    system_id = _create(owner_client, key)
+def test_patch_whose_result_has_no_name_is_refused(owner_client, franchise_for, key):
+    system_id = _create(owner_client, key, franchise_for)
 
     response = owner_client.patch(
         f"{_path(key)}/{system_id}", json={_fields(key)[0]: "  "}
@@ -111,10 +122,10 @@ def test_patch_whose_result_has_no_name_is_refused(owner_client, key):
 
 
 @pytest.mark.parametrize("key", MEDIA_REGISTRY)
-def test_patch_that_leaves_a_name_is_stored(owner_client, key):
+def test_patch_that_leaves_a_name_is_stored(owner_client, franchise_for, key):
     """The mirror: one patch that does not touch the names, and one that
     clears the only name while filling another."""
-    system_id = _create(owner_client, key)
+    system_id = _create(owner_client, key, franchise_for)
     first, second = _fields(key)[0], _fields(key)[1]
 
     untouched = owner_client.patch(f"{_path(key)}/{system_id}", json={})
@@ -127,7 +138,9 @@ def test_patch_that_leaves_a_name_is_stored(owner_client, key):
     assert moved.json()[second] == "Sarajevo"
 
 
-def test_the_message_names_the_type(owner_client):
-    response = owner_client.post(f"{_path('h_comic')}/", json={"region": "KR"})
+def test_the_message_names_the_type(owner_client, franchise_for):
+    response = owner_client.post(
+        f"{_path('h_comic')}/", json=_extra("h_comic", franchise_for)
+    )
     assert response.status_code == 422
     assert response.json()["detail"] == "An H-Comic entry needs at least one name."

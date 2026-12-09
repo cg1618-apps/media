@@ -31,8 +31,14 @@ def _row(entry, **overrides):
 
 
 @pytest.fixture
-def entry(owner_client):
-    return owner_client.post("/api/h-game/", json={"h_game_name_cn": "Zvornik Notes"}).json()
+def entry(owner_client, franchise_for):
+    return owner_client.post(
+        "/api/h-game/",
+        json={
+            "h_game_name_cn": "Zvornik Notes",
+            "franchise_id": str(franchise_for("h-game").system_id),
+        },
+    ).json()
 
 
 def _sections(c, owner_type):

@@ -66,6 +66,8 @@ export default function FranchiseModifyTab({
   allHentai,
   collectionItems,
   editingItem,
+  onRelatedChange,
+  relatedKey = 0,
 }) {
   // A gated type's franchise type (H-Comic) only for a session that can see it.
   const auth = useAuth();
@@ -364,10 +366,17 @@ export default function FranchiseModifyTab({
           />
         </Field>
       )}
-      {/* The detail page's box, here too. It saves through its own button,
-          not with this form - like the Plan Next toggles above. */}
+      {/* The detail page's box, as a part of this form: its changes are
+          sent by the form's Save (onRelatedChange), unlike the Plan Next
+          toggles above. */}
       {franchiseId && (
-        <RelatedRecords type="franchise" recordId={franchiseId} isAdmin />
+        <RelatedRecords
+          key={`${franchiseId}:${relatedKey}`}
+          type="franchise"
+          recordId={franchiseId}
+          isAdmin
+          onChange={onRelatedChange}
+        />
       )}
     </>
   );

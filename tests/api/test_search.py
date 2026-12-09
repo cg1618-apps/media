@@ -408,9 +408,14 @@ class TestPersonalFields:
     have to be attached, or every result reads as an untouched entry."""
 
     @pytest.fixture
-    def tracked_anime(self, owner_client):
+    def tracked_anime(self, owner_client, franchise_for):
         created = owner_client.post(
-            "/api/anime/", json={"anime_name_en": "Tracked Sentinel", "airing_type": "TV"}
+            "/api/anime/",
+            json={
+                "anime_name_en": "Tracked Sentinel",
+                "airing_type": "TV",
+                "franchise_id": str(franchise_for("anime").system_id),
+            },
         ).json()
         response = owner_client.patch(
             f"/api/anime/{created['system_id']}",

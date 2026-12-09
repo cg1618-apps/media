@@ -1401,6 +1401,13 @@ franchise of its franchise type (`h-comic` / `H-Comic`, `h-game` / `H-Game`, `he
 is a **422**, checked before anything is deleted - see
 [Gated types](#gated-types).
 
+A media entry's, collection's, franchise's or series' Add and Modify carry
+the label set too, as `content_labels`, and write it by the same rules
+(`app/services/domain/content_label_writes.py`, shared with these routes),
+last in the save's one commit: a label can hide the record from the editor's
+own mode, so nothing in the save may come after it, and a refusal leaves the
+whole save unwritten. The SPA writes labels only that way.
+
 **Accepted residuals, deliberately not closed here:**
 
 - `franchise.py` stores `cover_entry_id` unvalidated. The consequence of a
@@ -1530,10 +1537,13 @@ another.
   is always present, so every viewer gets one shape.
 - **Written under `self.list`**, through
   `PUT /api/me/ratings/{owner_type}/{owner_id}` and
-  `PUT /api/me/book-units/{unit_id}` (`routers/me_ratings.py`). The
-  catalogue create and update schemas for the tiers and entities do not
-  carry these fields, so a `manage.catalog` write cannot make one account's
-  opinion everybody's. A book's `units` payload (`POST` / `PUT` / `PATCH
+  `PUT /api/me/book-units/{unit_id}` (`routers/me_ratings.py`), or under
+  `rating` in a collection's, franchise's, series', studio's, publisher's,
+  person's or character's own Add or Modify request - written as the
+  caller's own `user_rating` row, inside the record's commit, and refused
+  with a 401 (the whole save with it) for a caller without `self.list`. The
+  catalogue columns of the tiers and entities carry no rating, so a
+  `manage.catalog` write cannot make one account's opinion everybody's. A book's `units` payload (`POST` / `PUT` / `PATCH
   /api/book`, `manage.catalog`) carries no personal values either:
   `BookUnitWrite` has no `my_rating` or `remark`, an item naming one has it
   ignored, and `write_book_units` writes only the unit's own columns - so a

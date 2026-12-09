@@ -39,9 +39,14 @@ def _row(entry, labels, **overrides):
 
 
 @pytest.fixture
-def kr(owner_client):
+def kr(owner_client, franchise_for):
     return owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik KR", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik KR",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
 
 

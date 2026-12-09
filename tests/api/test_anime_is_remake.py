@@ -32,10 +32,18 @@ def test_constants_serves_no_vocabulary_for_it(client):
 # ---------------------------------------------------------------------------
 
 
+def _body(franchise_for, **fields):
+    return {
+        "anime_name_cn": "動畫",
+        "franchise_id": str(franchise_for("anime").system_id),
+        **fields,
+    }
+
+
 @pytest.mark.parametrize("value", [True, False])
-def test_each_value_round_trips(owner_client, value):
+def test_each_value_round_trips(owner_client, value, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "is_remake": value}
+        "/api/anime/", json=_body(franchise_for, is_remake=value)
     )
     assert created.status_code == 201, created.text
     assert created.json()["is_remake"] is value
@@ -45,40 +53,40 @@ def test_each_value_round_trips(owner_client, value):
     assert "original_or_remake" not in fetched
 
 
-def test_an_anime_that_says_nothing_is_not_a_remake(owner_client):
-    created = owner_client.post("/api/anime/", json={"anime_name_cn": "動畫"})
+def test_an_anime_that_says_nothing_is_not_a_remake(owner_client, franchise_for):
+    created = owner_client.post("/api/anime/", json=_body(franchise_for))
     assert created.status_code == 201, created.text
     assert created.json()["is_remake"] is False
 
 
 @pytest.mark.parametrize("value", [None, "Remake", "maybe"])
-def test_a_non_boolean_is_refused_on_create(owner_client, value):
+def test_a_non_boolean_is_refused_on_create(owner_client, value, franchise_for):
     # None is refused too - the column is never empty.
     response = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "is_remake": value}
+        "/api/anime/", json=_body(franchise_for, is_remake=value)
     )
     assert response.status_code == 422
 
 
-def test_null_is_refused_on_update(owner_client):
+def test_null_is_refused_on_update(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "is_remake": False}
+        "/api/anime/", json=_body(franchise_for, is_remake=False)
     )
     assert created.status_code == 201, created.text
     entry_id = created.json()["system_id"]
-    refused = owner_client.put(f"/api/anime/{entry_id}", json={"is_remake": None})
+    refused = owner_client.put(f"/api/anime/{entry_id}", json={"is_remake": None, "franchise_id": created.json()["franchise_id"]})
     assert refused.status_code == 422
     # The mirror: a boolean is accepted on the same route.
-    ok = owner_client.put(f"/api/anime/{entry_id}", json={"is_remake": True})
+    ok = owner_client.put(f"/api/anime/{entry_id}", json={"is_remake": True, "franchise_id": created.json()["franchise_id"]})
     assert ok.status_code == 200, ok.text
     assert ok.json()["is_remake"] is True
 
 
-def test_an_update_that_omits_it_keeps_it(owner_client):
+def test_an_update_that_omits_it_keeps_it(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_cn": "動畫", "is_remake": True}
+        "/api/anime/", json=_body(franchise_for, is_remake=True)
     ).json()
-    ok = owner_client.put(f"/api/anime/{created['system_id']}", json={"anime_name_en": "Anime"})
+    ok = owner_client.put(f"/api/anime/{created['system_id']}", json={"anime_name_en": "Anime", "franchise_id": created["franchise_id"]})
     assert ok.status_code == 200, ok.text
     assert ok.json()["is_remake"] is True
 

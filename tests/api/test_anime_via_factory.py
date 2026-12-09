@@ -51,12 +51,16 @@ def test_anime_movie_create_has_no_series(owner_client, sample_franchise):
     assert body["franchise_id"] == str(sample_franchise.system_id)
 
 
-def test_anime_movie_create_without_a_franchise_creates_one_from_its_titles(owner_client, db_session):
+def test_an_anime_movie_add_without_a_franchise_is_refused(owner_client, db_session):
+    """Every media entry names its franchise (R1): a blank one is a 422 and
+    nothing is made from the titles - that name search is the Pull's."""
+    before = db_session.query(models.Franchise).count()
     response = owner_client.post("/api/anime-movie/", json={"anime_movie_name_en": "Your Name"})
-    assert response.status_code == 201, response.text
-    fran = db_session.get(models.Franchise, response.json()["franchise_id"])
-    assert fran.franchise_name_en == "Your Name"
-
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Franchise is required."
+    db_session.rollback()
+    assert db_session.query(models.Franchise).count() == before
+    assert db_session.query(models.AnimeMovies).count() == 0
 
 def test_anime_movie_list_filters_by_watching_status(
     owner_client, db_session, sample_franchise, list_row

@@ -156,12 +156,15 @@ def test_fill_eligibility_follows_the_filled_columns(db_session):
     assert not eligible(db_session, unlinked)
 
 
-def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, tenrai):
+def test_a_save_keeps_the_label_and_fetches_nothing(
+    owner_client, db_session, tenrai, franchise_for
+):
     """The label is the progress hook's, so a create keeps it with no
     fetch and no sync behind it."""
     response = owner_client.post(
         "/api/h-comic/",
         json={
+            "franchise_id": str(franchise_for("h-comic").system_id),
             "h_comic_name_cn": "Zvornik Saved",
             "region": "KR",
             "mal_link": "https://myanimelist.net/manga/777/Some_Title",
@@ -174,13 +177,14 @@ def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, te
 
 
 def test_the_autofill_route_fetches_from_the_link_and_keeps_the_label(
-    owner_client, db_session, tenrai
+    owner_client, db_session, tenrai, franchise_for
 ):
     """Create with only a MAL link, then Autofill: the id is extracted, the
     columns are filled, and the sync keeps the label on."""
     created = owner_client.post(
         "/api/h-comic/",
         json={
+            "franchise_id": str(franchise_for("h-comic").system_id),
             "h_comic_name_cn": "Zvornik Hooked",
             "region": "KR",
             "mal_link": "https://myanimelist.net/manga/777/Some_Title",

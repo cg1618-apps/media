@@ -50,14 +50,26 @@ def _ids(rows) -> set:
 
 
 @pytest.fixture
-def orphaned(owner_client, db_session):
+def orphaned(owner_client, db_session, franchise_for):
     """One anime and one h-comic without a franchise, and one anime with;
     one series without a franchise, and one with."""
-    anime = owner_client.post("/api/anime/", json={"anime_name_en": "Orphan Anime"}).json()
-    h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Orphan H-Comic", "region": "KR"}
+    anime_franchise = str(franchise_for("anime").system_id)
+    anime = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Orphan Anime", "franchise_id": anime_franchise},
     ).json()
-    kept = owner_client.post("/api/anime/", json={"anime_name_en": "Kept Anime"}).json()
+    h_comic = owner_client.post(
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Orphan H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
+    ).json()
+    kept = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Kept Anime", "franchise_id": anime_franchise},
+    ).json()
     for entry in (anime, h_comic):
         _without_franchise(db_session, entry["system_id"])
     # The media entry that keeps its franchise is the mirror inside every
@@ -169,11 +181,14 @@ def test_hides_a_labelled_franchise_without_a_type_from_a_mode_that_cannot_see_i
 
 
 @pytest.fixture
-def groups(owner_client, db_session):
+def groups(owner_client, db_session, franchise_for):
     """A franchise holding a media entry, one holding none, an empty H-Comic
     franchise (labelled on its create), and two series of the first
     franchise, one holding the media entry and one empty."""
-    anime = owner_client.post("/api/anime/", json={"anime_name_en": "Held"}).json()
+    anime = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Held", "franchise_id": str(franchise_for("anime").system_id)},
+    ).json()
     held = db_session.get(models.Media, uuid.UUID(anime["system_id"])).franchise_id
     empty = owner_client.post(
         "/api/franchise/", json={"franchise_name_en": "Empty", "franchise_type": "Anime"}

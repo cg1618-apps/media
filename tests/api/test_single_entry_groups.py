@@ -190,13 +190,18 @@ def test_reviewing_a_collection_without_exactly_one_franchise_is_refused(
 
 
 def test_a_series_whose_lone_entry_is_hidden_is_left_out_for_that_mode(
-    owner_client, mode_client, db_session
+    owner_client, mode_client, db_session, franchise_for
 ):
     """Borderline cannot see H-Comic. The h-comic carries its required label
     (its create stamped it), so the gate has something to refuse; the mirror
     is the same series listed for unrestricted."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Lone H-Comic", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Lone H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     media = db_session.get(models.Media, uuid.UUID(h_comic["system_id"]))
     series = _series(db_session, db_session.get(models.Franchise, media.franchise_id), "H Series")

@@ -10,9 +10,14 @@ from app import models
 from app.utils.formatter import parse_book_from_sheet
 
 
-def test_a_book_saves_and_reads_back_its_anime_studio(owner_client):
+def test_a_book_saves_and_reads_back_its_anime_studio(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/book/", json={"book_name_cn": "測試小說", "anime_studio": "Kyoto Animation"}
+        "/api/book/",
+        json={
+            "book_name_cn": "測試小說",
+            "anime_studio": "Kyoto Animation",
+            "franchise_id": str(franchise_for("book").system_id),
+        },
     )
     assert created.status_code == 201
     assert created.json()["anime_studio"] == "Kyoto Animation"

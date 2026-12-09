@@ -1,7 +1,8 @@
 // Frontend: the Add page labels a collection and a series the way it labels a
 // franchise - the picker is drawn on the tab, says what the tier's label
-// hides, and the selection is PUT to the tier's own endpoint once the create
-// call has returned the new id.
+// hides, and the selection rides in the create's one POST as
+// `content_labels` - after a confirm that says what the label hides. No
+// separate content-labels request is made.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -33,14 +34,11 @@ function json(body, ok = true) {
   });
 }
 
-// `labelsOk` false makes the label PUT fail, to prove the failure is said.
-function mockFetch({ createPath, created, labelsOk = true }) {
+function mockFetch({ createPath, created }) {
   return vi.fn((url, options = {}) => {
     const u = String(url);
     const method = options.method || "GET";
     if (u === "/api/content-labels/" && method === "GET") return json(VOCABULARY);
-    if (u.startsWith("/api/content-labels/") && method === "PUT")
-      return json(labelsOk ? JSON.parse(options.body).label_keys : {}, labelsOk);
     if (u.startsWith("/api/franchise/") && method === "GET")
       return json([FRANCHISE]);
     if (u === createPath && method === "POST") return json(created);
@@ -63,12 +61,19 @@ function inputUnder(labelText) {
   return screen.getByText(labelText).parentElement.querySelector("input");
 }
 
-function labelPut(fetchMock) {
+function createBody(fetchMock, createPath) {
   const call = fetchMock.mock.calls.find(
-    ([url, opts]) =>
-      String(url).startsWith("/api/content-labels/") && opts?.method === "PUT",
+    ([url, opts]) => String(url) === createPath && opts?.method === "POST",
   );
-  return call && { url: call[0], body: JSON.parse(call[1].body) };
+  return call && JSON.parse(call[1].body);
+}
+
+function labelWrites(fetchMock) {
+  return fetchMock.mock.calls.filter(
+    ([url, opts]) =>
+      String(url).startsWith("/api/content-labels/") &&
+      (opts?.method || "GET") !== "GET",
+  );
 }
 
 async function openTab(user, name) {
@@ -83,12 +88,13 @@ async function openTab(user, name) {
 
 beforeEach(() => {
   showToast.mockReset();
+  vi.stubGlobal("confirm", vi.fn(() => true));
   vi.mocked(notesApi.fetchSections).mockResolvedValue([]);
   vi.mocked(notesApi.fetchNotes).mockResolvedValue([]);
 });
 
 describe("Add page - collection labels", () => {
-  it("PUTs the chosen labels to the new collection", async () => {
+  it("sends the chosen labels in the collection's one POST", async () => {
     const fetchMock = mockFetch({
       createPath: "/api/collection/",
       created: { system_id: "c-new", collection_name_en: "Marvel" },
@@ -105,11 +111,15 @@ describe("Add page - collection labels", () => {
     await user.click(screen.getByLabelText("擦邊肉番"));
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(labelPut(fetchMock)).toBeTruthy());
-    expect(labelPut(fetchMock)).toEqual({
-      url: "/api/content-labels/collection/c-new",
-      body: { label_keys: ["erotica", "nsfw"] },
-    });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Collection added successfully."),
+    );
+    expect(createBody(fetchMock, "/api/collection/").content_labels).toEqual([
+      "erotica",
+      "nsfw",
+    ]);
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(labelWrites(fetchMock)).toEqual([]);
     vi.unstubAllGlobals();
   });
 
@@ -128,15 +138,13 @@ describe("Add page - collection labels", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says so when the collection saved but its labels did not", async () => {
-    vi.stubGlobal(
-      "fetch",
-      mockFetch({
-        createPath: "/api/collection/",
-        created: { system_id: "c-new", collection_name_en: "Marvel" },
-        labelsOk: false,
-      }),
-    );
+  it("asks before saving a labelled collection, and Cancel sends nothing", async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const fetchMock = mockFetch({
+      createPath: "/api/collection/",
+      created: { system_id: "c-new", collection_name_en: "Marvel" },
+    });
+    vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     mount();
     await openTab(user, "Collection");
@@ -144,18 +152,37 @@ describe("Add page - collection labels", () => {
     await user.click(await screen.findByLabelText("擦邊肉番"));
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "error",
-        "Collection saved, but its content labels failed to save.",
-      ),
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining("hides"),
     );
+    expect(createBody(fetchMock, "/api/collection/")).toBeUndefined();
+    expect(showToast).not.toHaveBeenCalledWith("success", expect.anything());
+    vi.unstubAllGlobals();
+  });
+
+  it("asks nothing when no label is chosen, and sends no labels", async () => {
+    const fetchMock = mockFetch({
+      createPath: "/api/collection/",
+      created: { system_id: "c-new", collection_name_en: "Marvel" },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    mount();
+    await openTab(user, "Collection");
+    await user.type(inputUnder("Collection Name EN"), "Marvel");
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Collection added successfully."),
+    );
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(createBody(fetchMock, "/api/collection/").content_labels).toEqual([]);
     vi.unstubAllGlobals();
   });
 });
 
 describe("Add page - series labels", () => {
-  it("PUTs the chosen labels to the new series", async () => {
+  it("sends the chosen labels in the series' one POST", async () => {
     const fetchMock = mockFetch({
       createPath: "/api/series/",
       created: { system_id: "s-new", series_name_en: "Saga" },
@@ -177,11 +204,13 @@ describe("Add page - series labels", () => {
     await user.click(screen.getByLabelText("擦邊肉番"));
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(labelPut(fetchMock)).toBeTruthy());
-    expect(labelPut(fetchMock)).toEqual({
-      url: "/api/content-labels/series/s-new",
-      body: { label_keys: ["erotica", "nsfw"] },
-    });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Series added successfully."),
+    );
+    const body = createBody(fetchMock, "/api/series/");
+    expect(body.content_labels).toEqual(["erotica", "nsfw"]);
+    expect(body.franchise_id).toBe("f1");
+    expect(labelWrites(fetchMock)).toEqual([]);
     vi.unstubAllGlobals();
   });
 });

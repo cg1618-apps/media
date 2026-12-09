@@ -23,6 +23,12 @@ from sqlalchemy.orm import Session, selectinload
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch, resolve_fallback
+from app.routers._entity_save import (
+    entity_save_body,
+    name_matches,
+    refuse_known_name,
+    write_entity_extras,
+)
 from app.routers._external_search import SEARCH_LIMIT, SEARCH_QUERY, run_search
 from app.routers._patching import apply_column_patch
 from app.routers._tmdb_resolve import (
@@ -30,7 +36,9 @@ from app.routers._tmdb_resolve import (
     TmdbImdbId,
     run_resolve,
 )
+from app.schemas.duplicates import EntityNameMatch, NameMatchRequest
 from app.schemas.external_search import ExternalSearchResult
+from app.schemas.record_save import EntitySaveExtras, take_extras
 from app.services.domain import person_work_images
 from app.services.domain.affiliation import (
     affiliations_by_person,
@@ -44,7 +52,6 @@ from app.services.domain.autofill import (
 from app.services.domain.casting import fallback_photo
 from app.services.domain.credit_cards import credit_cards
 from app.services.domain.credit_counts import person_role_counts
-from app.services.domain.credits import find_person
 from app.services.domain.derivation import apply_extract_person_ids
 from app.services.domain.entity_photos import EntityMedia, person_media
 from app.services.domain.image_release import PERSON_OWNER, release_owner_images
@@ -93,7 +100,7 @@ from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_person_gender
 from app.utils.media_resolver import MEDIA_TABLES
-from app.utils.name_normalize import name_slot_for, names_of
+from app.utils.name_normalize import name_slot_for
 
 logger = logging.getLogger(__name__)
 
@@ -726,36 +733,44 @@ def get_person_by_id(
 # ==========================================
 
 
+PersonSave = entity_save_body(schemas.PersonCreate)
+PersonUpdateSave = entity_save_body(schemas.PersonUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[EntityNameMatch],
+    summary="People Already Holding a Name",
+)
+def person_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add page's check: the people the form's first name already
+    belongs to (ignoring case and spacing), which POST would refuse."""
+    return name_matches(db, models.Person, payload.names, admin)
+
+
 @router.post("/", response_model=schemas.PersonResponse, summary="Create Person")
 def create_person(
-    payload: schemas.PersonCreate,
+    payload: PersonSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Creates a person, or returns the existing one under that name with the
-    requested roles added.
-
-    Deliberately find-or-create, matching resolve_person, because this endpoint
-    is not only an admin form: ensureSourceValues.js POSTs here whenever a
-    typed name is missing from a ROLE-FILTERED suggestion list. Typing an
-    existing producer's name into anime's Director field therefore arrives as
-    a "create" for someone who already exists, and minting a second row would
-    split their credits across two people. Matching is on the normalized name,
-    the same key resolve_person uses, so the two writers agree.
+    Add: the person with their roles and studio affiliations, the editor's
+    rating and the photo picked before they existed, in one request and one
+    commit (D5). A first name already known (ignoring case and spacing) is
+    refused with a 422 naming the person it belongs to; a name typed into a
+    media entry's credit field is the one find-or-create (resolve_person).
 
     A payload may carry the four labelled name columns (the admin form) or one
-    unslotted `name` (every other writer); see schemas.PersonCreate. An
-    unslotted name is placed by name_slot_for, using the first requested role
-    for context, so the column it lands in matches what resolve_person would
-    have chosen for the same name. `book_type` is the type of the book whose
-    form typed the name, so a new book author lands where resolve_person would
-    put it for that book.
+    unslotted `name`; see schemas.PersonCreate. An unslotted name is placed by
+    name_slot_for, using the first requested role for context; `book_type` is
+    the type of the book whose form typed the name.
 
-    Metadata on an existing person is left untouched - use PUT to edit it.
-    A photo_fallback_entry_id is a 422: a new person is linked to nothing,
-    and an existing one's metadata is not written here.
-
+    A photo_fallback_entry_id is a 422: a new person is linked to nothing.
     A new person's mal_id and imdb_id are derived from its links. Nothing is
     fetched: the Add page runs POST /{system_id}/autofill after the save.
     """
@@ -764,43 +779,32 @@ def create_person(
             status_code=422,
             detail="photo_fallback_entry_id must name an entry this person is linked to.",
         )
+    columns, extras = take_extras(payload, EntitySaveExtras)
+    refuse_known_name(
+        db, models.Person, {"name_en": payload.name} if payload.name else columns, "person"
+    )
     data = without_unset_rating(
-        payload.model_dump(exclude={"roles", "name", "studio_ids", "book_type"})
+        {k: v for k, v in columns.items() if k not in {"roles", "name", "studio_ids", "book_type"}}
     )
-    # name_alt is a comma-separated list, so its first name is looked up,
-    # never the whole value.
-    lookup = payload.name or next(
-        iter(names_of(payload, ("name_en", "name_cn", "name_jp", "name_alt"))), ""
-    )
-    person = find_person(db, lookup)
-    created = person is None
-    if created:
-        if payload.name:
-            first = payload.roles[0] if payload.roles else None
-            slot = name_slot_for(
-                payload.name.strip(),
-                role=first.role if first else "",
-                scope=(first.scope or "") if first else "",
-                book_type=payload.book_type,
-            )
-            data[f"name_{slot}"] = payload.name.strip()
-        person = models.Person(**data)
-        db.add(person)
-        db.flush()
+    if payload.name:
+        first = payload.roles[0] if payload.roles else None
+        slot = name_slot_for(
+            payload.name.strip(),
+            role=first.role if first else "",
+            scope=(first.scope or "") if first else "",
+            book_type=payload.book_type,
+        )
+        data[f"name_{slot}"] = payload.name.strip()
+    person = models.Person(**data)
+    db.add(person)
+    db.flush()
 
     for role, scope in normalized_pairs((r.role, r.scope) for r in payload.roles):
         grant_role(db, person, role, scope)
-
     if payload.studio_ids:
-        # Additive on a person found by name, as the roles are.
-        held = [] if created else [
-            a["system_id"]
-            for a in affiliations_by_person(db, admin, [person.system_id])[person.system_id]
-        ]
-        replace_affiliations(db, admin, person.system_id, held + payload.studio_ids)
-
-    if created:
-        apply_extract_person_ids(person)
+        replace_affiliations(db, admin, person.system_id, payload.studio_ids)
+    apply_extract_person_ids(person)
+    write_entity_extras(db, admin, "person", person.system_id, extras)
 
     db.commit()
     db.refresh(person)
@@ -812,7 +816,7 @@ def create_person(
 )
 def update_person(
     system_id: UUID,
-    payload: schemas.PersonUpdate,
+    payload: PersonUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -833,7 +837,10 @@ def update_person(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Person, system_id, NOT_FOUND)
 
-    data = without_unset_rating(payload.model_dump(exclude={"roles", "studio_ids"}))
+    columns, extras = take_extras(payload, EntitySaveExtras)
+    data = without_unset_rating(
+        {k: v for k, v in columns.items() if k not in {"roles", "studio_ids"}}
+    )
     data["photo_fallback_entry_id"] = resolve_fallback(
         db, admin, models.Person, person, data["photo_fallback_entry_id"], "person"
     )
@@ -863,6 +870,7 @@ def update_person(
         replace_affiliations(db, admin, system_id, payload.studio_ids)
 
     apply_extract_person_ids(person)
+    write_entity_extras(db, admin, "person", system_id, extras)
 
     db.commit()
     db.refresh(person)

@@ -1,7 +1,8 @@
 // Frontend: on Modify, the Label field and the content-label picker move
-// together (hooks/useLabelTagSync.js), and after a save the form shows what
-// the server stored: the labels the label PUT answered with, and the tags
-// read again after that write, which rewrites them.
+// together (hooks/useLabelTagSync.js). A save carries both halves in its one
+// PUT - `tags.label` and `content_labels` - and afterwards the form shows what
+// the server stored: the tags are read again after that write, which
+// rewrites them.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -32,7 +33,9 @@ const VOCABULARY = [
   { system_id: "3", key: "erotica", label: "擦邊肉番", description: "" },
 ];
 
-const ENTRY = { system_id: "a1", anime_name_en: "A" };
+// A media entry save needs a franchise (R1).
+const ENTRY = { system_id: "a1", anime_name_en: "A", franchise_id: "f1" };
+const SAVE_PATH = "/api/anime/a1";
 const LABEL_PATH = "/api/content-labels/entry/anime/a1";
 const CREDITS_PATH = "/api/credits/anime/a1";
 
@@ -52,10 +55,6 @@ function mockFetch({ storedTags } = {}) {
     const method = options.method || "GET";
     if (u === "/api/content-labels/" && method === "GET") return ok(VOCABULARY);
     if (u === LABEL_PATH && method === "GET") return ok(["ecchi", "nsfw"]);
-    if (u === LABEL_PATH && method === "PUT") {
-      saved = true;
-      return ok(JSON.parse(options.body).label_keys);
-    }
     if (u === CREDITS_PATH && method === "GET")
       return ok({
         credits: {},
@@ -64,8 +63,10 @@ function mockFetch({ storedTags } = {}) {
         },
       });
     if (method === "GET" && u.startsWith("/api/anime/?")) return ok([ENTRY]);
-    if ((method === "PATCH" || method === "PUT") && u === "/api/anime/a1")
+    if (method === "PUT" && u === SAVE_PATH) {
+      saved = true;
       return ok(ENTRY);
+    }
     return ok([]);
   });
 }
@@ -144,7 +145,7 @@ describe("Modify page - Label tags follow the content labels", () => {
 
   it("saves both halves in step and reads the tags again afterwards", async () => {
     // What the server answers after the save differs from what was sent, so
-    // the last assertion can only pass on a read made after the label write.
+    // the last assertion can only pass on a read made after the save.
     const fetchMock = mockFetch({ storedTags: ["校園", "戀愛"] });
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -168,19 +169,22 @@ describe("Modify page - Label tags follow the content labels", () => {
 
     const calls = () => fetchMock.mock.calls.map(([u, o]) => [String(u), o?.method || "GET", o]);
     await waitFor(() =>
-      expect(calls().some(([u, m]) => u === LABEL_PATH && m === "PUT")).toBe(true),
+      expect(calls().some(([u, m]) => u === SAVE_PATH && m === "PUT")).toBe(true),
     );
-    const creditsPut = calls().find(([u, m]) => u === CREDITS_PATH && m === "PUT");
-    expect(JSON.parse(creditsPut[2].body).tags.label).toEqual(["校園"]);
-    const labelPut = calls().find(([u, m]) => u === LABEL_PATH && m === "PUT");
-    expect(JSON.parse(labelPut[2].body)).toEqual({ label_keys: [] });
+    const save = calls().find(([u, m]) => u === SAVE_PATH && m === "PUT");
+    const body = JSON.parse(save[2].body);
+    expect(body.tags.label).toEqual(["校園"]);
+    expect(body.content_labels).toEqual([]);
+    // One request: neither half has a write of its own.
+    expect(calls().some(([u, m]) => u === LABEL_PATH && m === "PUT")).toBe(false);
+    expect(calls().some(([u, m]) => u === CREDITS_PATH && m === "PUT")).toBe(false);
 
-    // A credits read after the label write, which is what the form shows.
-    const labelPutAt = calls().findIndex(([u, m]) => u === LABEL_PATH && m === "PUT");
+    // A credits read after the save, which is what the form shows.
+    const savedAt = calls().findIndex(([u, m]) => u === SAVE_PATH && m === "PUT");
     await waitFor(() =>
       expect(
         calls().some(
-          ([u, m], i) => i > labelPutAt && u === CREDITS_PATH && m === "GET",
+          ([u, m], i) => i > savedAt && u === CREDITS_PATH && m === "GET",
         ),
       ).toBe(true),
     );

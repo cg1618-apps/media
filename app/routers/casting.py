@@ -23,66 +23,23 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
 from app.dependencies import get_db
-from app.schemas.image_focus import ImageFocus
+from app.schemas.record_save import CastRowIn
 from app.services.domain import casting as casting_service
 from app.services.domain import casting_sync
 from app.services.domain import mal_cast as mal_cast_service
+from app.services.domain.cast_save import download_new_portraits, save_cast
 from app.services.rbac.enforcement import entry_visible, filter_visible_pairs
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.services.rbac.shared_visibility import own_hiding
 from app.utils.media_resolver import MEDIA_TABLES
 
 router = APIRouter(prefix="/api/casting", tags=["Casting"])
-
-
-class CastVoiceIn(BaseModel):
-    person_id: UUID
-    # What tells this voice apart from the casting's others - "child", "ep 13-".
-    remark: Optional[str] = None
-
-
-class CastRowIn(BaseModel):
-    character_id: UUID
-    # NULL is the character's main identity; otherwise one of ITS identities
-    # (casting_service._validate_rows checks which).
-    identity_id: Optional[UUID] = None
-    # In display order. Empty on a type nobody voices (casting.VOICED_MEDIA_TYPES).
-    voices: List[CastVoiceIn] = []
-    # Optional: NULL means no role recorded. One of CHARACTER_ROLES otherwise,
-    # checked by casting_service._validate_row.
-    role: Optional[str] = None
-    position: Optional[int] = None
-    photo_file: Optional[str] = None
-    photo_focus: ImageFocus = None
-    # The name the character goes by in this entry; blank is none.
-    credited_name: Optional[str] = None
-    remark: Optional[str] = None
-
-    @field_validator("credited_name", mode="before")
-    @classmethod
-    def _trim_credited_name(cls, v):
-        """Trimmed; blank or whitespace is no credited name, as NULL is."""
-        if isinstance(v, str):
-            return v.strip() or None
-        return v
-
-    @field_validator("role", mode="before")
-    @classmethod
-    def _blank_role_is_none(cls, v):
-        """
-        A select's empty option arrives as "" - and "" is neither None nor
-        a CHARACTER_ROLES value, so without this one blank role refused the
-        whole cast. Blank or whitespace means no role, as NULL does.
-        """
-        if isinstance(v, str) and not v.strip():
-            return None
-        return v
 
 
 class CastIn(BaseModel):
@@ -176,15 +133,13 @@ class MalCastIn(BaseModel):
     # The characters the editor's form holds, saved or not. A MAL character
     # no mal_id matches may match one of these by name - and only these.
     character_ids: List[UUID] = []
-    # Only the characters MAL calls Main; the rest are neither returned nor
-    # created.
+    # Only the characters MAL calls Main; the rest are not returned.
     main_only: bool = False
 
 
 @router.post("/mal", summary="Build a cast from MyAnimeList")
 def import_mal_cast(
     payload: MalCastIn,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -192,14 +147,14 @@ def import_mal_cast(
     The MAL entry's cast as cast rows, for the editor to append and save.
     Characters are matched on mal_id, then by name among the form's own
     `character_ids` that have none; seiyuu on mal_id then name. With
-    `main_only`, only MAL's Main characters are taken. Any
-    missing are created and committed here, the cast itself is not; new
-    characters' portraits download after the response. 422 for
+    `main_only`, only MAL's Main characters are taken. Nothing is
+    written: a character or seiyuu not found comes back marked new, and the
+    save that writes the cast creates it (P2). 422 for
     a bad link or an unknown type, 502 when MAL answers with no cast. Keyed
     on the link rather than an entry, like /sources, so Add can use it.
     """
     try:
-        result, portraits = mal_cast_service.mal_cast_rows(
+        result = mal_cast_service.mal_cast_rows(
             db,
             admin,
             payload.media_type,
@@ -211,8 +166,6 @@ def import_mal_cast(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except mal_cast_service.MalCastUnavailable as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    db.commit()
-    background_tasks.add_task(mal_cast_service.download_portraits, portraits)
     return result
 
 
@@ -296,23 +249,18 @@ def replace_casting(
     media_type: str,
     entry_id: UUID,
     payload: CastIn,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Replaces the whole cast in the order submitted. A voice by a person the
-    editor's mode hides (rated above it) stays on its casting:
-    GET never showed it.
+    Replaces the whole cast in the order submitted. A row may name a
+    character, identity or seiyuu not created yet; it is created here, in
+    the same commit (cast_save). A voice by a person the editor's mode hides
+    (rated above it) stays on its casting: GET never showed it.
     """
     _resolve_entry(db, media_type, entry_id, admin)
-
-    rows = [row.model_dump(exclude_none=True) for row in payload.cast]
-    try:
-        casting_service.replace_casting(
-            db, media_type, entry_id, rows, own_hiding(db, admin)
-        )
-    except casting_service.CastingValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
+    portraits = save_cast(db, admin, media_type, entry_id, payload.cast)
     db.commit()
+    background_tasks.add_task(download_new_portraits, portraits)
     return {"status": "success"}

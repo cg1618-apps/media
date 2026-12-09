@@ -1,5 +1,6 @@
-// Frontend: every media entry type's Add save runs the single-entry Replace
-// (POST data-control/replace) once the entry exists, then re-reads it. The
+// Frontend: every media entry type's Add save is one POST - credits and tags
+// ride in its body - and runs the single-entry Replace (POST
+// data-control/replace) once the entry exists, then re-reads it. The
 // server fetches nothing on create, so this is the only fetch the new entry
 // gets. The toast says how the Replace went: green on success, the server's
 // message in yellow on a warning, and a yellow "saved, but" on an error -
@@ -38,20 +39,20 @@ vi.mock("../../lib/autofill", async (importOriginal) => {
 const FRANCHISE = { system_id: "f1", franchise_name_en: "Test Franchise" };
 const IN_FRANCHISE = { franchise_id: "f1", franchise_text: "Test Franchise" };
 
-// [type, tab label, name column, success toast, extra form fields]
+// [type, tab label, name column, extra form fields]
 const TYPES = [
-  ["anime", "Anime", "anime_name_en", "Entry appended and enriched successfully.", IN_FRANCHISE],
-  ["anime-movie", "Anime Movie", "anime_movie_name_en", "Anime movie appended and enriched successfully.", IN_FRANCHISE],
-  ["movie", "Movie", "movie_name_en", "Movie appended successfully.", {}],
-  ["tv-show", "TV Show", "tv_name_en", "TV Show appended successfully.", {}],
-  ["cartoon", "Cartoon", "cartoon_name_en", "Cartoon appended successfully.", IN_FRANCHISE],
-  ["manga", "Manga", "manga_name_en", "Manga appended successfully.", IN_FRANCHISE],
-  ["book", "Book", "book_name_en", "Book appended successfully.", IN_FRANCHISE],
-  ["comic", "Comic", "comic_name_en", "Comic appended successfully.", IN_FRANCHISE],
-  ["game", "Game", "game_name_en", "Game appended successfully.", IN_FRANCHISE],
-  ["h-comic", "H-Comic", "h_comic_name_en", "H-Comic appended successfully.", { ...IN_FRANCHISE, region: "JP" }],
-  ["h-game", "H-Game", "h_game_name_en", "H-Game appended successfully.", IN_FRANCHISE],
-  ["hentai", "Hentai", "hentai_name_en", "Hentai appended successfully.", IN_FRANCHISE],
+  ["anime", "Anime", "anime_name_en", IN_FRANCHISE],
+  ["anime-movie", "Anime Movie", "anime_movie_name_en", IN_FRANCHISE],
+  ["movie", "Movie", "movie_name_en", IN_FRANCHISE],
+  ["tv-show", "TV Show", "tv_name_en", IN_FRANCHISE],
+  ["cartoon", "Cartoon", "cartoon_name_en", IN_FRANCHISE],
+  ["manga", "Manga", "manga_name_en", IN_FRANCHISE],
+  ["book", "Book", "book_name_en", IN_FRANCHISE],
+  ["comic", "Comic", "comic_name_en", IN_FRANCHISE],
+  ["game", "Game", "game_name_en", IN_FRANCHISE],
+  ["h-comic", "H-Comic", "h_comic_name_en", { ...IN_FRANCHISE, region: "JP" }],
+  ["h-game", "H-Game", "h_game_name_en", IN_FRANCHISE],
+  ["hentai", "Hentai", "hentai_name_en", IN_FRANCHISE],
 ];
 
 function json(body, { ok = true, status = 200 } = {}) {
@@ -104,7 +105,7 @@ const order = (fetchMock, type, listUrl) =>
     .filter(
       ([u, m]) =>
         (u === listUrl && m === "POST") ||
-        (u.startsWith("/api/credits/") && m === "PUT") ||
+        (u.startsWith("/api/credits/") && m !== "GET") ||
         u.startsWith(`/api/data-control/replace/${type}/`) ||
         (u === endpoints.resource(type).detail(`${type}-1`) && m === "GET"),
     )
@@ -120,18 +121,26 @@ beforeEach(() => {
 
 describe("Add page — the Replace after a create", () => {
   it.each(TYPES)(
-    "%s: creates, saves its credits, then runs Replace and re-reads",
-    async (type, label, nameKey, success, extra) => {
+    "%s: one POST carrying its credits and tags, then Replace and a re-read",
+    async (type, label, nameKey, extra) => {
       const fetchMock = mockFetch(type, nameKey, json({ status: "success", message: "ok" }));
       vi.stubGlobal("fetch", fetchMock);
 
       await fillAndSave(label, { [nameKey]: "New Entry", ...extra });
 
-      await waitFor(() => expect(showToast).toHaveBeenCalledWith("success", success));
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith("success", `${label} added successfully.`),
+      );
       const listUrl = endpoints.resource(type).list();
+      const [, post] = fetchMock.mock.calls.find(
+        ([u, o]) => String(u) === listUrl && o?.method === "POST",
+      );
+      const body = JSON.parse(post.body);
+      expect(body).toHaveProperty("credits");
+      expect(body).toHaveProperty("tags");
+      expect(body.franchise_id).toBe("f1");
       expect(order(fetchMock, type, listUrl)).toEqual([
         `POST ${listUrl}`,
-        `PUT /api/credits/${type}/${type}-1`,
         `POST /api/data-control/replace/${type}/${type}-1`,
         `GET ${endpoints.resource(type).detail(`${type}-1`)}`,
       ]);
@@ -157,7 +166,7 @@ describe("Add page — the Replace after a create", () => {
     await fillAndSave("Comic", { comic_name_en: "New Entry", ...IN_FRANCHISE });
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith("warning", message));
-    expect(showToast).not.toHaveBeenCalledWith("success", "Comic appended successfully.");
+    expect(showToast).not.toHaveBeenCalledWith("success", "Comic added successfully.");
     vi.unstubAllGlobals();
   });
 
@@ -171,7 +180,7 @@ describe("Add page — the Replace after a create", () => {
       ),
     );
 
-    await fillAndSave("Movie", { movie_name_en: "New Entry" });
+    await fillAndSave("Movie", { movie_name_en: "New Entry", ...IN_FRANCHISE });
 
     await waitFor(() =>
       expect(showToast).toHaveBeenCalledWith(
@@ -179,7 +188,7 @@ describe("Add page — the Replace after a create", () => {
         "Saved, but autofill failed: Replace crashed. - run Autofill later.",
       ),
     );
-    expect(showToast).not.toHaveBeenCalledWith("success", "Movie appended successfully.");
+    expect(showToast).not.toHaveBeenCalledWith("success", "Movie added successfully.");
     vi.unstubAllGlobals();
   });
 });

@@ -99,12 +99,13 @@ class TestTheEditFormNeverStamps:
         assert row.completed_at == STALE
 
     def test_adding_an_entry_as_completed_leaves_completed_at_null(
-        self, owner_client, db_session, owner_user
+        self, owner_client, db_session, owner_user, sample_franchise
     ):
         response = owner_client.post(
             "/api/anime/",
             json={
                 "anime_name_en": "Added Finished",
+                "franchise_id": str(sample_franchise.system_id),
                 "airing_type": "TV",
                 "watching_status": "Completed",
             },

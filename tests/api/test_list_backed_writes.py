@@ -26,11 +26,12 @@ def _list_row(db, media_id):
 
 
 def test_create_writes_the_personal_fields_to_a_list_row(
-    owner_client, db, owner_user
+    owner_client, db, owner_user, franchise_for
 ):
     response = owner_client.post(
         "/api/anime/",
         json={
+            "franchise_id": str(franchise_for("anime").system_id),
             "anime_name_en": "Created Sentinel",
             "airing_type": "TV",
             "ep_total": 12,
@@ -53,9 +54,11 @@ def test_create_writes_the_personal_fields_to_a_list_row(
     assert row.user_id == owner_user.id
 
 
-def test_create_with_no_personal_fields_still_makes_a_default_row(owner_client, db):
+def test_create_with_no_personal_fields_still_makes_a_default_row(owner_client, db, franchise_for):
     response = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Bare Sentinel", "airing_type": "TV"}
+        "/api/anime/",
+        json={"franchise_id": str(franchise_for("anime").system_id),
+              "anime_name_en": "Bare Sentinel", "airing_type": "TV"},
     )
     assert response.status_code == 201, response.text
     row = _list_row(db, uuid.UUID(response.json()["system_id"]))
@@ -63,10 +66,11 @@ def test_create_with_no_personal_fields_still_makes_a_default_row(owner_client, 
     assert row.status == "Might Watch"
 
 
-def test_the_catalogue_columns_still_land_on_the_detail_table(owner_client, db):
+def test_the_catalogue_columns_still_land_on_the_detail_table(owner_client, db, franchise_for):
     response = owner_client.post(
         "/api/anime/",
         json={
+            "franchise_id": str(franchise_for("anime").system_id),
             "anime_name_en": "Split Sentinel",
             "airing_type": "TV",
             "ep_total": 24,
@@ -78,9 +82,11 @@ def test_the_catalogue_columns_still_land_on_the_detail_table(owner_client, db):
     assert entry.anime_name_en == "Split Sentinel"
 
 
-def test_patch_updates_the_list_row_not_the_entry(owner_client, db):
+def test_patch_updates_the_list_row_not_the_entry(owner_client, db, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Patched Sentinel", "airing_type": "TV"}
+        "/api/anime/",
+        json={"franchise_id": str(franchise_for("anime").system_id),
+              "anime_name_en": "Patched Sentinel", "airing_type": "TV"},
     ).json()
     response = owner_client.patch(
         f"/api/anime/{created['system_id']}", json={"my_rating": "C", "ep_fin": 3}
@@ -93,13 +99,16 @@ def test_patch_updates_the_list_row_not_the_entry(owner_client, db):
     assert row.ep_fin == 3
 
 
-def test_put_updates_the_list_row(owner_client, db):
+def test_put_updates_the_list_row(owner_client, db, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Put Sentinel", "airing_type": "TV"}
+        "/api/anime/",
+        json={"franchise_id": str(franchise_for("anime").system_id),
+              "anime_name_en": "Put Sentinel", "airing_type": "TV"},
     ).json()
     response = owner_client.put(
         f"/api/anime/{created['system_id']}",
         json={
+            "franchise_id": created["franchise_id"],
             "anime_name_en": "Put Sentinel",
             "airing_type": "TV",
             "watching_status": "Completed",
@@ -112,9 +121,11 @@ def test_put_updates_the_list_row(owner_client, db):
     assert row.my_rating == "S"
 
 
-def test_reaching_completed_stamps_completed_at_on_the_list_row(owner_client, db):
+def test_reaching_completed_stamps_completed_at_on_the_list_row(owner_client, db, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Stamp Sentinel", "airing_type": "TV"}
+        "/api/anime/",
+        json={"franchise_id": str(franchise_for("anime").system_id),
+              "anime_name_en": "Stamp Sentinel", "airing_type": "TV"},
     ).json()
     owner_client.put(
         f"/api/me/list/{created['system_id']}", json={"watching_status": "Completed"}
@@ -124,9 +135,11 @@ def test_reaching_completed_stamps_completed_at_on_the_list_row(owner_client, db
     assert row.completed_at is not None
 
 
-def test_completed_at_is_stamped_once_and_not_refreshed(owner_client, db):
+def test_completed_at_is_stamped_once_and_not_refreshed(owner_client, db, franchise_for):
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Once Sentinel", "airing_type": "TV"}
+        "/api/anime/",
+        json={"franchise_id": str(franchise_for("anime").system_id),
+              "anime_name_en": "Once Sentinel", "airing_type": "TV"},
     ).json()
     owner_client.put(
         f"/api/me/list/{created['system_id']}", json={"watching_status": "Completed"}

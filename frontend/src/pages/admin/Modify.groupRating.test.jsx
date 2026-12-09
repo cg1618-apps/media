@@ -1,10 +1,11 @@
 // Frontend: Modify edits the viewer's own rating and expectation of a
 // collection, franchise or series.
 //
-// Both are kept per account and written through PUT /api/me/ratings under
-// self.list, never in the group's PATCH. So the fields are drawn only for a
-// viewer who keeps a list, and the PUT goes after the PATCH succeeds, only
-// when a value changed from what the form loaded.
+// Both are kept per account, and travel in the group's one save: PUT
+// /api/<tier>/{id} carries them under `rating` ({my_rating?, expectation?},
+// only what changed from the row as loaded), and only for a viewer who keeps
+// a list (self.list) - who is also the only one the fields are drawn for.
+// Nothing is sent to /api/me/ratings.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -79,30 +80,27 @@ const TIERS = {
   },
 };
 
-const ratingPath = (tier) => `/api/me/ratings/${tier}/c1`;
+const savePath = (tier) => `${TIERS[tier].listPath}/c1`;
 
-function mockFetch(tier, { ratingFails = false } = {}) {
+function mockFetch(tier, { saveFails = false } = {}) {
   const { listPath, entry } = TIERS[tier];
   return vi.fn((url, options = {}) => {
     const u = String(url);
     const method = options.method || "GET";
-    if (u === ratingPath(tier) && method === "PUT") {
-      if (ratingFails) return failed();
-      const body = JSON.parse(options.body);
+    if (method === "PUT" && u === savePath(tier)) {
+      if (saveFails) return failed();
+      // The save answers the row with the stored rating.
+      const { rating = {}, ...columns } = JSON.parse(options.body);
       return ok({
-        owner_type: tier,
-        owner_id: "c1",
-        my_rating: "my_rating" in body ? body.my_rating : entry.my_rating,
-        expectation:
-          "expectation" in body ? body.expectation : (entry[`${tier}_expectation`] ?? null),
+        ...entry,
+        ...columns,
+        ...("my_rating" in rating ? { my_rating: rating.my_rating } : {}),
+        ...("expectation" in rating ? { [`${tier}_expectation`]: rating.expectation } : {}),
       });
     }
     if (method === "GET" && u.startsWith(`${listPath}/?`)) return ok([entry]);
     if (method === "GET" && u.startsWith("/api/franchise/?"))
       return ok([{ system_id: "f1", franchise_name_en: "Parent" }]);
-    // The PATCH answers the row as it was read, rating included: the rating
-    // is not the PATCH's to change.
-    if (method === "PATCH" && u === `${listPath}/${entry.system_id}`) return ok(entry);
     return ok([]);
   });
 }
@@ -122,6 +120,10 @@ const callsTo = (fetchMock, method, path) =>
   fetchMock.mock.calls.filter(
     ([url, opts]) => String(url) === path && (opts?.method || "GET") === method,
   );
+const savedBody = (fetchMock, tier) =>
+  JSON.parse(callsTo(fetchMock, "PUT", savePath(tier))[0][1].body);
+const ratingRequests = (fetchMock) =>
+  fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/me/ratings"));
 
 beforeEach(() => {
   showToast.mockReset();
@@ -156,7 +158,7 @@ describe("Modify franchise — rating and expectation are the viewer's own", () 
     expect(screen.queryByLabelText("Expectation")).not.toBeInTheDocument();
   });
 
-  it("PUTs a changed rating and expectation after the PATCH, and nothing in the PATCH", async () => {
+  it("sends a changed rating and expectation under `rating` in the one PUT", async () => {
     const fetchMock = mockFetch("franchise");
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
@@ -167,20 +169,16 @@ describe("Modify franchise — rating and expectation are the viewer's own", () 
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() =>
-      expect(callsTo(fetchMock, "PUT", ratingPath("franchise"))).toHaveLength(1),
+      expect(callsTo(fetchMock, "PUT", savePath("franchise"))).toHaveLength(1),
     );
-    const [, init] = callsTo(fetchMock, "PUT", ratingPath("franchise"))[0];
-    expect(JSON.parse(init.body)).toEqual({ my_rating: "S", expectation: "Highest" });
-
-    const patch = callsTo(fetchMock, "PATCH", "/api/franchise/c1")[0];
-    const patchBody = JSON.parse(patch[1].body);
-    expect(patchBody).not.toHaveProperty("my_rating");
-    expect(patchBody).not.toHaveProperty("franchise_expectation");
-    expect(patchBody).not.toHaveProperty("expectation");
-    const order = fetchMock.mock.calls.map(([url, opts]) => `${opts?.method} ${url}`);
-    expect(order.indexOf("PATCH /api/franchise/c1")).toBeLessThan(
-      order.indexOf(`PUT ${ratingPath("franchise")}`),
-    );
+    const body = savedBody(fetchMock, "franchise");
+    expect(body.rating).toEqual({ my_rating: "S", expectation: "Highest" });
+    // The rating is the editor's own, never a column of the franchise.
+    expect(body).not.toHaveProperty("my_rating");
+    expect(body).not.toHaveProperty("franchise_expectation");
+    expect(body).not.toHaveProperty("expectation");
+    expect(callsTo(fetchMock, "PATCH", savePath("franchise"))).toHaveLength(0);
+    expect(ratingRequests(fetchMock)).toHaveLength(0);
   });
 
   it("sends only the key that changed", async () => {
@@ -193,13 +191,12 @@ describe("Modify franchise — rating and expectation are the viewer's own", () 
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() =>
-      expect(callsTo(fetchMock, "PUT", ratingPath("franchise"))).toHaveLength(1),
+      expect(callsTo(fetchMock, "PUT", savePath("franchise"))).toHaveLength(1),
     );
-    const [, init] = callsTo(fetchMock, "PUT", ratingPath("franchise"))[0];
-    expect(JSON.parse(init.body)).toEqual({ expectation: null });
+    expect(savedBody(fetchMock, "franchise").rating).toEqual({ expectation: null });
   });
 
-  it("sends no PUT when neither changed", async () => {
+  it("sends no rating when neither changed, and says the franchise updated", async () => {
     const fetchMock = mockFetch("franchise");
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
@@ -209,16 +206,33 @@ describe("Modify franchise — rating and expectation are the viewer's own", () 
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() =>
-      expect(callsTo(fetchMock, "PATCH", "/api/franchise/c1")).toHaveLength(1),
+      expect(callsTo(fetchMock, "PUT", savePath("franchise"))).toHaveLength(1),
     );
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Update successful."),
+      expect(showToast).toHaveBeenCalledWith("success", "Franchise updated successfully."),
     );
-    expect(callsTo(fetchMock, "PUT", ratingPath("franchise"))).toHaveLength(0);
+    expect(savedBody(fetchMock, "franchise")).not.toHaveProperty("rating");
+    expect(ratingRequests(fetchMock)).toHaveLength(0);
   });
 
-  it("says the franchise saved but the rating did not when the PUT fails", async () => {
-    const fetchMock = mockFetch("franchise", { ratingFails: true });
+  it("sends no rating for a viewer without a list", async () => {
+    viewer.keepsList = false;
+    const fetchMock = mockFetch("franchise");
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    mount("franchise");
+
+    await screen.findByDisplayValue("Avengers");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(callsTo(fetchMock, "PUT", savePath("franchise"))).toHaveLength(1),
+    );
+    expect(savedBody(fetchMock, "franchise")).not.toHaveProperty("rating");
+  });
+
+  it("a refused save says why, and nothing claims it saved", async () => {
+    const fetchMock = mockFetch("franchise", { saveFails: true });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     mount("franchise");
@@ -226,17 +240,14 @@ describe("Modify franchise — rating and expectation are the viewer's own", () 
     await user.selectOptions(await screen.findByLabelText("My Rating"), "S");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "error",
-        "Franchise saved, but your rating did not save.",
-      ),
-    );
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", "boom"));
+    expect(showToast).not.toHaveBeenCalledWith("success", expect.anything());
+    expect(ratingRequests(fetchMock)).toHaveLength(0);
   });
 });
 
 describe.each(["collection", "series"])("Modify %s — the viewer's own rating", (tier) => {
-  it("draws both, loaded from the row, and PUTs what changed", async () => {
+  it("draws both, loaded from the row, and sends what changed in the one PUT", async () => {
     const fetchMock = mockFetch(tier);
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
@@ -250,13 +261,16 @@ describe.each(["collection", "series"])("Modify %s — the viewer's own rating",
     await user.selectOptions(screen.getByLabelText("Expectation"), "Highest");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    await waitFor(() => expect(callsTo(fetchMock, "PUT", ratingPath(tier))).toHaveLength(1));
-    const [, init] = callsTo(fetchMock, "PUT", ratingPath(tier))[0];
-    expect(JSON.parse(init.body)).toEqual({ my_rating: "A+", expectation: "Highest" });
+    await waitFor(() => expect(callsTo(fetchMock, "PUT", savePath(tier))).toHaveLength(1));
+    expect(savedBody(fetchMock, tier).rating).toEqual({ my_rating: "A+", expectation: "Highest" });
+    expect(ratingRequests(fetchMock)).toHaveLength(0);
     // The saved rating survives the form reloading from the saved row (a
     // series save does reload it).
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Update successful."),
+      expect(showToast).toHaveBeenCalledWith(
+        "success",
+        `${TIERS[tier].noun} updated successfully.`,
+      ),
     );
     expect(screen.getByLabelText("My Rating")).toHaveValue("A+");
     expect(screen.getByLabelText("Expectation")).toHaveValue("Highest");

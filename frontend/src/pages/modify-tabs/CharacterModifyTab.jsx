@@ -15,10 +15,8 @@
 // Trait pickers suggest from; a save can create values in either vocabulary,
 // so it calls `refreshSources` to make them selectable straight away.
 import EntityModifyNotes from "../../components/forms/EntityModifyNotes";
-import {
-  applyMyRating,
-  useFormRatingSaver,
-} from "../../api/mutations/useMyRatingMutations";
+import { useViewScope } from "../../hooks/useViewScope";
+import { invalidateRatingReads, ratingSaveExtra } from "../../lib/recordRating";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { editorTitle } from "../../lib/pageTitle";
 import { useEffect, useMemo, useState } from "react";
@@ -68,7 +66,7 @@ function characterToForm(c) {
     photo_focus: c.photo_focus || null,
     mal_link: c.mal_link || "",
     anilist_link: c.anilist_link || "",
-    // The viewer's own, not a column: PUT /api/me/ratings on save.
+    // The viewer's own, not a column: sent under the save's `rating`.
     my_rating: c.my_rating || "",
     ...firstsToForm(c),
     photo_fallback_entry_id: c.photo_fallback_entry_id || null,
@@ -92,12 +90,13 @@ export default function CharacterModifyTab({
   // form's, so the tab does not change while a name is being typed.
   const [savedName, setSavedName] = useState(null);
   usePageTitle(selectedId ? editorTitle(savedName) : null);
-  const saveFormRating = useFormRatingSaver();
+  const { ownData } = useViewScope();
   const [characterForm, setCharacterForm] = useState(null);
   // The loaded character's identities, listed read-only above the form.
   const [identities, setIdentities] = useState([]);
   // The form as last loaded or saved: what "unsaved edits" is measured
-  // against, so Sync from cast never overwrites them unseen.
+  // against, so Sync from cast never overwrites them unseen - and what the
+  // save's rating change is measured against.
   const [loadedForm, setLoadedForm] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -183,6 +182,7 @@ export default function CharacterModifyTab({
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
     try {
+      const rating = ratingSaveExtra("character", characterForm, loadedForm, ownData);
       const updated = await fetchJson(
         endpoints.character.update(selectedId),
         {
@@ -202,18 +202,15 @@ export default function CharacterModifyTab({
             ...firstsPayload(characterForm),
             photo_fallback_entry_id: characterForm.photo_fallback_entry_id || null,
             ...characterTagsPayload(characterForm),
+            // The editor's rating, in the same request and commit.
+            ...rating,
           }),
         },
       );
       await queryClient.invalidateQueries({ queryKey: ["characters-admin"] });
-      // The rating after the character: `updated` carries the stored one,
-      // so only a change is sent.
-      const savedRating = await saveFormRating(
-        "character", selectedId, characterForm, updated, "Character",
-      );
-      const rated = savedRating ? applyMyRating(updated, savedRating) : updated;
+      if (rating.rating) invalidateRatingReads(queryClient, "character");
       const result = replace ? await runEntityAutofill("character", selectedId) : null;
-      showCharacter(result?.entity ?? rated);
+      showCharacter(result?.entity ?? updated);
       // Not awaited: the save already succeeded, and stale suggestions are
       // no reason to report it as failed.
       Promise.resolve(refreshSources?.()).catch(() => {});

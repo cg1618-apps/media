@@ -28,21 +28,24 @@ def _built_ins(db, **owner):
 # ---------------------------------------------------------------- ids
 
 
-def test_a_movie_save_reads_its_imdb_id_from_the_link(owner_client):
+def test_a_movie_save_reads_its_imdb_id_from_the_link(owner_client, franchise_for):
     response = owner_client.post("/api/movies/", json={
         "movie_name_en": "Heat",
         "imdb_link": "https://www.imdb.com/title/tt0113277/",
+        "franchise_id": str(franchise_for("movie").system_id),
     })
     assert response.status_code == 201, response.text
     assert response.json()["imdb_id"] == "tt0113277"
 
 
 def test_a_game_patch_reads_its_steam_appid_and_derives_steamdb(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
     """Ids read from links, then post-processing's SteamDB part, on the
     partial update too."""
-    created = owner_client.post("/api/game/", json={"game_name_en": "Celeste"})
+    created = owner_client.post("/api/game/", json={
+        "game_name_en": "Celeste", "franchise_id": str(franchise_for("game").system_id),
+    })
     assert created.status_code == 201, created.text
     game_id = created.json()["system_id"]
 
@@ -88,9 +91,10 @@ def _show_row(db, owner_user, show_id):
 
 
 @pytest.fixture
-def ten_episode_show(owner_client):
+def ten_episode_show(owner_client, franchise_for):
     created = owner_client.post("/api/tv-shows/", json={
         "tv_name_en": "Show", "ep_total": 10,
+        "franchise_id": str(franchise_for("tv-show").system_id),
     })
     assert created.status_code == 201, created.text
     return created.json()["system_id"]
@@ -171,8 +175,12 @@ def test_a_media_entry_moved_away_rebuilds_the_franchise_it_left(
     assert _built_ins(db_session, franchise_id=elsewhere.system_id) == ["release"]
 
 
-def test_a_tv_show_save_derives_its_franchise_size_group(owner_client, db_session):
-    first = owner_client.post("/api/tv-shows/", json={"tv_name_en": "Long Show"})
+def test_a_tv_show_save_derives_its_franchise_size_group(
+    owner_client, db_session, franchise_for
+):
+    first = owner_client.post("/api/tv-shows/", json={
+        "tv_name_en": "Long Show", "franchise_id": str(franchise_for("tv-show").system_id),
+    })
     assert first.status_code == 201, first.text
     franchise_id = first.json()["franchise_id"]
     franchise = db_session.get(models.Franchise, uuid.UUID(franchise_id))

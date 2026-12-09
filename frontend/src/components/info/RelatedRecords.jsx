@@ -24,8 +24,12 @@
 // pair as `also_related_to` and an unticked existing one as `not_related_to`,
 // which removes both its rows; a pair left as it was is not sent.
 //
-// The same component is the detail page's box and the Modify form's: it saves
-// through its own button either way, never with the form.
+// On a detail page the box saves through its own button (PUT .../related). On
+// a Modify page it is a part of the form (`onChange` given): it opens straight
+// into editing, has no buttons of its own and writes nothing - every change
+// goes up as the save's `related` list (one item per row, relationItem), and
+// the record's Save sends it in its one request. Leaving without saving drops
+// it. The page remounts the box (`key`) after a save to read the stored list.
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -148,7 +152,7 @@ export function pickerItems(candidates, chosen, self) {
             .filter(Boolean)
             .join(" "),
         };
-      }),
+      })
   );
 }
 
@@ -197,12 +201,19 @@ export function relationItem(draft, index) {
   };
 }
 
-export default function RelatedRecords({ type, recordId, isAdmin }) {
+export default function RelatedRecords({ type, recordId, isAdmin, onChange }) {
+  const formMode = typeof onChange === "function";
   const kind = KINDS[type];
   const { showToast } = useToast();
   const [related, setRelated] = useState([]);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState([]);
+  const [draft, setDraftState] = useState([]);
+  // Every edit of the list; on a Modify page it also goes up as the save's
+  // `related` list.
+  const setDraft = (next) => {
+    setDraftState(next);
+    if (formMode) onChange(next.map((_, index) => relationItem(next, index)));
+  };
   const [candidates, setCandidates] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -210,21 +221,28 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
     if (!recordId) return undefined;
     let cancelled = false;
     fetchJson(kind.related(recordId))
-      .then((rows) => !cancelled && setRelated(Array.isArray(rows) ? rows : []))
+      .then((rows) => {
+        if (cancelled) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setRelated(list);
+        if (formMode) start(list);
+      })
       .catch(() => !cancelled && setRelated([]));
     return () => {
       cancelled = true;
     };
-  }, [kind, recordId]);
+    // start reads only its argument and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, recordId, formMode]);
 
-  const start = () => {
-    setDraft(
-      related.map((r) => ({
+  function start(list = related) {
+    setDraftState(
+      list.map((r) => ({
         ...r,
         remark: r.remark ?? "",
         relatedTo: (r.related_to || []).map((t) => keyOf(t.kind, t.id)),
         ticks: {},
-      })),
+      }))
     );
     setEditing(true);
     // Fetched when editing starts, not before: it is every record.
@@ -232,10 +250,10 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
       kind.relatesTo.map((k) =>
         fetchJson(CANDIDATES[k].list())
           .then((rows) => [k, Array.isArray(rows) ? rows : []])
-          .catch(() => [k, []]),
-      ),
+          .catch(() => [k, []])
+      )
     ).then((pairs) => setCandidates(Object.fromEntries(pairs)));
-  };
+  }
 
   const setRemark = (key, remark) =>
     setDraft(draft.map((r) => (keyOf(r.kind, r.system_id) === key ? { ...r, remark } : r)));
@@ -251,7 +269,7 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
         if (key === rowKey) return { ...r, ticks: { ...r.ticks, [otherKey]: ticked } };
         if (key === otherKey) return { ...r, ticks: { ...r.ticks, [rowKey]: ticked } };
         return r;
-      }),
+      })
     );
   };
 
@@ -273,11 +291,11 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
   }, [draft, kind, recordId, showToast]);
 
   if (!recordId) return null;
-  if (related.length === 0 && !isAdmin) return null;
+  if (related.length === 0 && !isAdmin && !formMode) return null;
 
   const actions =
-    isAdmin && !editing ? (
-      <Button size="sm" onClick={start}>
+    isAdmin && !editing && !formMode ? (
+      <Button size="sm" onClick={() => start()}>
         Edit
       </Button>
     ) : null;
@@ -388,14 +406,16 @@ export default function RelatedRecords({ type, recordId, isAdmin }) {
             onClear={() => {}}
             placeholder="Search to add…"
           />
-          <div className="flex gap-2">
-            <Button kind="primary" size="sm" onClick={save} disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-            <Button size="sm" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </div>
+          {!formMode && (
+            <div className="flex gap-2">
+              <Button kind="primary" size="sm" onClick={save} disabled={saving}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+              <Button size="sm" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </Slip>

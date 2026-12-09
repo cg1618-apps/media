@@ -18,6 +18,8 @@ import uuid
 import pytest
 
 from app import models
+from app.registry import MEDIA_REGISTRY
+from app.services.domain.hierarchy import PullLinks, resolve_franchise
 
 # ---------------------------------------------------------------------------
 # Franchise type
@@ -43,12 +45,12 @@ def test_a_franchise_created_with_types_of_the_twelve_is_kept(owner_client, fran
     assert response.json()["franchise_type"] == franchise_type
 
 
-def test_an_anime_movie_creates_an_anime_movie_franchise(owner_client, db_session):
-    created = owner_client.post(
-        "/api/anime-movie/", json={"anime_movie_name_en": "Brand New Film"}
-    )
-    assert created.status_code == 201, created.text
-    franchise = db_session.get(models.Franchise, uuid.UUID(created.json()["franchise_id"]))
+def test_an_anime_movie_creates_an_anime_movie_franchise(db_session):
+    """The Pull's name search: a name matching no franchise creates one,
+    typed for the media type."""
+    resolve = MEDIA_REGISTRY["anime_movie"].resolve_hierarchy
+    franchise_id, _ = resolve(db_session, None, None, {"en": "Brand New Film"})
+    franchise = db_session.get(models.Franchise, uuid.UUID(str(franchise_id)))
     assert franchise.franchise_type == "Anime Movie"
 
 
@@ -90,11 +92,14 @@ def test_a_typed_franchise_name_two_franchises_share_is_refused(
 
 
 def test_a_franchise_found_by_the_media_entry_names_two_share_is_refused(
-    owner_client, twins
+    db_session, twins
 ):
-    response = owner_client.post("/api/game/", json={"game_name_en": "Twin Saga"})
-    assert response.status_code == 422, response.text
-    assert "matches 2 franchises" in response.json()["detail"]
+    """The Pull's name search: the link is left empty and reported."""
+    links = PullLinks("Game")
+    found = resolve_franchise(db_session, None, {"en": "Twin Saga"}, "game", links)
+    assert found is None
+    assert "matches 2 franchises" in links.empty[0]
+    assert db_session.query(models.Franchise).count() == 2
 
 
 def test_a_franchise_name_one_franchise_has_is_used(

@@ -1,10 +1,12 @@
 // Frontend: on every media entry type, Modify's "Save & Replace" - and Enter
 // in a field, which submits the form - saves the entry then runs the
 // single-entry Replace (POST data-control/replace), while "Save" saves the
-// edit alone. Movie, TV show and game save by PUT, whose schema validates
-// their release dates and copies; the rest by PATCH. Neither carries a
-// query parameter: the save itself fetches nothing. A warning from the Replace is a yellow toast with the server's
-// message. A group, which has no Replace, keeps one "Save Changes" button.
+// edit alone. Every type saves by one PUT, with no query parameter: the save
+// itself fetches nothing. Every type answers with the same toast wording,
+// "<Type> updated successfully." or, after Replace, "<Type> updated and
+// enriched successfully.". A warning from the Replace is a yellow toast with
+// the server's message. A group, which has no Replace, keeps one "Save
+// Changes" button.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -31,23 +33,24 @@ vi.mock("../../contexts/AuthContext", () => ({
 const ok = (body) =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 
-// The types whose Modify save is a PUT; every other type PATCHes.
-const PUT_TYPES = ["movie", "tv-show", "game"];
-const saveMethod = (type) => (PUT_TYPES.includes(type) ? "PUT" : "PATCH");
+// Every media entry belongs to a franchise (R1): a save without one is
+// refused before anything is sent, so every fixture carries one.
+const F = { franchise_id: "f-1" };
 
+// [type, list path, names, the label its toasts name it by]
 const TYPES = [
-  ["anime", "/api/anime", { anime_name_en: "A" }],
-  ["anime-movie", "/api/anime-movie", { anime_movie_name_en: "AM" }],
-  ["movie", "/api/movies", { movie_name_en: "M" }],
-  ["tv-show", "/api/tv-shows", { tv_name_en: "T" }],
-  ["cartoon", "/api/cartoon", { cartoon_name_en: "C" }],
-  ["manga", "/api/manga", { manga_name_en: "M" }],
-  ["book", "/api/book", { book_name_en: "B" }],
-  ["comic", "/api/comic", { comic_name_en: "K" }],
-  ["game", "/api/game", { game_name_en: "G" }],
-  ["h-comic", "/api/h-comic", { h_comic_name_en: "HC", region: "JP" }],
-  ["h-game", "/api/h-game", { h_game_name_en: "HG" }],
-  ["hentai", "/api/hentai", { hentai_name_en: "H" }],
+  ["anime", "/api/anime", { anime_name_en: "A", ...F }, "Anime"],
+  ["anime-movie", "/api/anime-movie", { anime_movie_name_en: "AM", ...F }, "Anime Movie"],
+  ["movie", "/api/movies", { movie_name_en: "M", ...F }, "Movie"],
+  ["tv-show", "/api/tv-shows", { tv_name_en: "T", ...F }, "TV Show"],
+  ["cartoon", "/api/cartoon", { cartoon_name_en: "C", ...F }, "Cartoon"],
+  ["manga", "/api/manga", { manga_name_en: "M", ...F }, "Manga"],
+  ["book", "/api/book", { book_name_en: "B", ...F }, "Book"],
+  ["comic", "/api/comic", { comic_name_en: "K", ...F }, "Comic"],
+  ["game", "/api/game", { game_name_en: "G", ...F }, "Game"],
+  ["h-comic", "/api/h-comic", { h_comic_name_en: "HC", region: "JP", ...F }, "H-Comic"],
+  ["h-game", "/api/h-game", { h_game_name_en: "HG", ...F }, "H-Game"],
+  ["hentai", "/api/hentai", { hentai_name_en: "H", ...F }, "Hentai"],
 ];
 
 beforeEach(() => {
@@ -95,17 +98,20 @@ function open(type, listPath, entry, replaceAnswer = { status: "success" }) {
 }
 
 describe("Modify save, with and without Replace", () => {
-  it.each(TYPES)("%s: Save & Replace saves, then runs Replace", async (type, listPath, names) => {
+  it.each(TYPES)("%s: Save & Replace saves, then runs Replace", async (type, listPath, names, label) => {
     const { saves, replaced } = open(type, listPath, { system_id: `${type}-1`, ...names });
     await userEvent.setup().click(
       await screen.findByRole("button", { name: /save & replace/i }),
     );
     await waitFor(() => expect(replaced()).toBe(true));
     expect(saves().map(([url, opts]) => [String(url), opts.method])).toEqual([
-      [`${listPath}/${type}-1`, saveMethod(type)],
+      [`${listPath}/${type}-1`, "PUT"],
     ]);
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Update and enrichment successful."),
+      expect(showToast).toHaveBeenCalledWith(
+        "success",
+        `${label} updated and enriched successfully.`,
+      ),
     );
     vi.unstubAllGlobals();
   });
@@ -115,7 +121,7 @@ describe("Modify save, with and without Replace", () => {
     const { replaced } = open(
       "comic",
       "/api/comic",
-      { system_id: "comic-1", comic_name_en: "K" },
+      { system_id: "comic-1", comic_name_en: "K", ...F },
       { status: "warning", message, warnings: ["Comic Vine: hourly budget spent; try again later"] },
     );
     await userEvent.setup().click(
@@ -127,14 +133,14 @@ describe("Modify save, with and without Replace", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(TYPES)("%s: Save saves the edit without Replace", async (type, listPath, names) => {
+  it.each(TYPES)("%s: Save saves the edit without Replace", async (type, listPath, names, label) => {
     const { saves, replaced } = open(type, listPath, { system_id: `${type}-1`, ...names });
     await userEvent.setup().click(await screen.findByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(saves()).toHaveLength(1));
     expect(String(saves()[0][0])).toBe(`${listPath}/${type}-1`);
-    expect(saves()[0][1].method).toBe(saveMethod(type));
+    expect(saves()[0][1].method).toBe("PUT");
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", expect.any(String)),
+      expect(showToast).toHaveBeenCalledWith("success", `${label} updated successfully.`),
     );
     // The mirror of the test above, on the same entry: the save ran, and
     // Replace did not.
@@ -156,6 +162,7 @@ describe("Modify save, with and without Replace", () => {
     const { saved, replaced } = open("anime", "/api/anime", {
       system_id: "anime-1",
       anime_name_en: "A",
+      ...F,
     });
     const button = await screen.findByRole("button", { name: /save & replace/i });
     // Enter in a field submits the form through its default (submit) button.

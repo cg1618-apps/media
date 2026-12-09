@@ -437,3 +437,33 @@ SERIES_RELATIONS = PeerRelations(
     noun="series",
     plural="series",
 )
+
+
+# The relations a record of each kind keeps: studios and publishers share one
+# pool, a franchise and a series each their own.
+RELATIONS_OF = {
+    "studio": COMPANY_RELATIONS,
+    "publisher": COMPANY_RELATIONS,
+    "franchise": FRANCHISE_RELATIONS,
+    "series": SERIES_RELATIONS,
+}
+
+
+def write_related(db: Session, viewer, kind: str, record_id, items) -> None:
+    """
+    A record's save writing its whole related list (D5: the Related box on
+    a Modify page is saved by the record's Save, in its one request).
+    `items` None leaves the relations alone; a kind with no related records
+    is a 422. Refused like the box's own PUT, and rolled back first, so a
+    refused save leaves no relation behind. Does not commit.
+    """
+    if items is None:
+        return
+    relations = RELATIONS_OF.get(kind)
+    if relations is None:
+        raise HTTPException(status_code=422, detail=f"A {kind} has no related records.")
+    try:
+        relations.replace_from_payload(db, viewer, (kind, record_id), items)
+    except HTTPException:
+        db.rollback()
+        raise

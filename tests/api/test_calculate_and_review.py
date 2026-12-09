@@ -221,11 +221,11 @@ def test_review_needs_manage_pipelines(user_client):
 # ------------------------------------------------- gated rows left out
 
 
-def _h_comic_with_a_missing_cover(owner_client, db_session):
+def _h_comic_with_a_missing_cover(owner_client, db_session, franchise_for):
     """An h-comic whose create stamped its gated label - so a mode without
     it has something to refuse - with a cover recorded and no file."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Gated Cover", "region": "JP"}
+        "/api/h-comic/", json={"h_comic_name_cn": "Gated Cover", "region": "JP", "franchise_id": str(franchise_for("h-comic").system_id)}
     ).json()
     media = db_session.get(models.Media, uuid.UUID(h_comic["system_id"]))
     media.cover_image_file = cover_key("h-comic", h_comic["system_id"])
@@ -234,10 +234,10 @@ def _h_comic_with_a_missing_cover(owner_client, db_session):
 
 
 def test_the_cover_check_leaves_out_a_gated_missing_cover(
-    owner_client, mode_client, db_session, quiet
+    owner_client, mode_client, db_session, quiet, franchise_for
 ):
     """Borderline cannot see H-Comic; Unrestricted is the mirror."""
-    h_comic = _h_comic_with_a_missing_cover(owner_client, db_session)
+    h_comic = _h_comic_with_a_missing_cover(owner_client, db_session, franchise_for)
     quiet.setattr(calculation, "cover_image_exists", lambda owner_type, sid: False)
 
     def missing(client):
@@ -249,9 +249,9 @@ def test_the_cover_check_leaves_out_a_gated_missing_cover(
 
 
 def test_the_cover_count_leaves_out_a_gated_missing_cover(
-    owner_client, mode_client, db_session, quiet
+    owner_client, mode_client, db_session, quiet, franchise_for
 ):
-    _h_comic_with_a_missing_cover(owner_client, db_session)
+    _h_comic_with_a_missing_cover(owner_client, db_session, franchise_for)
     quiet.setattr(calculation, "cover_image_exists", lambda owner_type, sid: False)
 
     def counted(client):
@@ -262,11 +262,11 @@ def test_the_cover_count_leaves_out_a_gated_missing_cover(
 
 
 def test_a_not_linked_gated_cover_is_left_out(
-    owner_client, mode_client, db_session, quiet
+    owner_client, mode_client, db_session, quiet, franchise_for
 ):
     """A stored file a gated media entry owns but has not recorded."""
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Unlinked", "region": "JP"}
+        "/api/h-comic/", json={"h_comic_name_cn": "Unlinked", "region": "JP", "franchise_id": str(franchise_for("h-comic").system_id)}
     ).json()
     key = cover_key("h-comic", h_comic["system_id"])
     quiet.setattr(calculation, "list_all_cover_images", lambda: [key])

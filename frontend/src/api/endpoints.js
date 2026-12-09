@@ -256,6 +256,8 @@ export const endpoints = {
     list: (qs = "") => `/api/person/${qs ? `?${qs}` : ""}`,
     detail: (id) => `/api/person/${id}`,
     create: () => "/api/person/",
+    // POST {names}: the known persons an Add would be refused for.
+    nameMatches: () => "/api/person/name-matches",
     update: (id) => `/api/person/${id}`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/person/${id}`,
@@ -366,6 +368,8 @@ export const endpoints = {
     list: (qs = "") => `/api/publisher/${qs ? `?${qs}` : ""}`,
     detail: (id) => `/api/publisher/${id}`,
     create: () => "/api/publisher/",
+    // POST {names}: the known publishers an Add would be refused for.
+    nameMatches: () => "/api/publisher/name-matches",
     update: (id) => `/api/publisher/${id}`,
     // POST: IGDB's company record, blank columns only - the detail page's
     // Autofill & update, and the Add page's after its save. 422 when the
@@ -385,6 +389,8 @@ export const endpoints = {
     list: () => "/api/studio/",
     detail: (id) => `/api/studio/${id}`,
     create: () => "/api/studio/",
+    // POST {names}: the known studios an Add would be refused for.
+    nameMatches: () => "/api/studio/name-matches",
     update: (id) => `/api/studio/${id}`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/studio/${id}`,

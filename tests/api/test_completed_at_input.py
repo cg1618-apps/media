@@ -15,8 +15,11 @@ from app import models
 
 
 @pytest.fixture
-def anime(owner_client):
-    created = owner_client.post("/api/anime/", json={"anime_name_cn": "完成日"})
+def anime(owner_client, franchise_for):
+    created = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_cn": "完成日", "franchise_id": str(franchise_for("anime").system_id)},
+    )
     assert created.status_code == 201, created.text
     return created.json()
 
@@ -64,9 +67,14 @@ def test_entry_write_refuses_a_unix_completed_date(owner_client, anime, method):
     assert refused.status_code == 422, refused.text
 
 
-def test_entry_create_refuses_a_completed_date_in_another_form(owner_client):
+def test_entry_create_refuses_a_completed_date_in_another_form(owner_client, franchise_for):
     refused = owner_client.post(
-        "/api/manga/", json={"manga_name_cn": "完成日", "completed_at": "02-01-2026"}
+        "/api/manga/",
+        json={
+            "manga_name_cn": "完成日",
+            "franchise_id": str(franchise_for("manga").system_id),
+            "completed_at": "02-01-2026",
+        },
     )
     assert refused.status_code == 422, refused.text
 

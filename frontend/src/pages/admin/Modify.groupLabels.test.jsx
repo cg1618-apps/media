@@ -1,7 +1,8 @@
 // Frontend: Modify labels a collection and a series the way it labels a
 // franchise. The picker reads the group's current set from the tier's own
 // endpoint, a save that ADDS a label asks first and says what the tier's
-// label hides, and the set is PUT to that endpoint after the PATCH.
+// label hides, and the set travels as `content_labels` in the group's one
+// save (PUT /api/<tier>/{id}) - there is no labels PUT of its own.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -68,12 +69,10 @@ function mockFetch(tier, { loaded }) {
     const method = options.method || "GET";
     if (u === "/api/content-labels/" && method === "GET") return ok(VOCABULARY);
     if (u === labelPath && method === "GET") return ok(loaded);
-    if (u === labelPath && method === "PUT")
-      return ok(JSON.parse(options.body).label_keys);
     if (method === "GET" && u.startsWith(`${listPath}/?`)) return ok([entry]);
     if (method === "GET" && u.startsWith("/api/franchise/?"))
       return ok([{ system_id: "f1", franchise_name_en: "Parent" }]);
-    if (method === "PATCH" && u === `${listPath}/${entry.system_id}`)
+    if (method === "PUT" && u === `${listPath}/${entry.system_id}`)
       return ok(entry);
     return ok([]);
   });
@@ -93,6 +92,12 @@ function mount(tier) {
     </QueryClientProvider>,
   );
 }
+
+const groupSaves = (fetchMock, tier) =>
+  fetchMock.mock.calls.filter(
+    ([url, opts]) =>
+      String(url) === `${TIERS[tier].listPath}/c1` && opts?.method === "PUT",
+  );
 
 function labelCalls(fetchMock, method) {
   return fetchMock.mock.calls.filter(
@@ -128,7 +133,7 @@ describe.each(["collection", "franchise", "series"])("Modify %s labels", (tier) 
     expect(screen.getByText(TIERS[tier].note)).toBeInTheDocument();
   });
 
-  it("asks before a save that adds a label, then PUTs the set", async () => {
+  it("asks before a save that adds a label, then sends the set in the one PUT", async () => {
     const fetchMock = mockFetch(tier, { loaded: [] });
     vi.stubGlobal("fetch", fetchMock);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -142,10 +147,10 @@ describe.each(["collection", "franchise", "series"])("Modify %s labels", (tier) 
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0][0]).toContain(`hides ${TIERS[tier].hides}`);
-    await waitFor(() => expect(labelCalls(fetchMock, "PUT")).toHaveLength(1));
-    const [url, init] = labelCalls(fetchMock, "PUT")[0];
-    expect(url).toBe(`/api/content-labels/${tier}/c1`);
-    expect(JSON.parse(init.body)).toEqual({ label_keys: ["erotica", "nsfw"] });
+    await waitFor(() => expect(groupSaves(fetchMock, tier)).toHaveLength(1));
+    const [, init] = groupSaves(fetchMock, tier)[0];
+    expect(JSON.parse(init.body).content_labels).toEqual(["erotica", "nsfw"]);
+    expect(labelCalls(fetchMock, "PUT")).toHaveLength(0);
   });
 
   it("writes nothing when the admin declines the confirm", async () => {
@@ -161,8 +166,6 @@ describe.each(["collection", "franchise", "series"])("Modify %s labels", (tier) 
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(labelCalls(fetchMock, "PUT")).toHaveLength(0);
-    expect(
-      fetchMock.mock.calls.some(([, opts]) => opts?.method === "PATCH"),
-    ).toBe(false);
+    expect(groupSaves(fetchMock, tier)).toHaveLength(0);
   });
 });

@@ -47,12 +47,15 @@ UNIQUE constraint, so a constraint over a nullable column - `uq_person_role`,
 only in a NULL would commit cleanly. Requires PostgreSQL 15+.
 
 **Names are not unique.** Two people, studios or publishers may hold the same
-four names; no database rule refuses them. The writers that take a typed name
-- `POST /api/person`, `/api/studio`, `/api/publisher` and the `resolve_*`
-helpers - find the existing row first (`_find_by_name`) and stop with
+four names; no database rule refuses them. The `resolve_*` helpers - what a
+media entry's credit fields, a cast's new seiyuu, Fill and Pull go through -
+find the existing row first (`_find_by_name`) and stop with
 `AmbiguousNameError` when several match, so they do not mint a second row for
 a known name; on a route it is a 422 naming the typed name and every record it
-matches (the handler in `app/main.py`), and nothing is written; Find Duplicates lists a pair that exists anyway and Merge joins
+matches (the handler in `app/main.py`), and nothing is written. The Add
+routes `POST /api/person`, `/api/studio` and `/api/publisher` are stricter: a
+first name a record of that kind already answers to is refused with a 422
+naming it (`refuse_known_name`, `app/routers/_entity_save.py`); Find Duplicates lists a pair that exists anyway and Merge joins
 it. Pull pairs a sheet person, studio or publisher with one local row of the
 same names (`_match_name_twin`,
 [google-sheets.md](../external-sources/google-sheets.md#pull-restore-from-google-sheets)).
@@ -275,13 +278,13 @@ new person only: a person already stored keeps the column it was given. The
 book type reaches it from every writer that creates an author:
 `replace_credits`, `fill_credits_by_name` and the MAL names not matched
 review's Create (`mal_unmatched.create_from`) read the
-book's stored `type` (`book_type_of` — each runs after the book is saved), and
-`POST /api/person/` takes it as `book_type` from the Book form, which creates a
-typed author before the book itself is saved. It never returns `"alt"` — that slot means "a name
+book's stored `type` (`book_type_of` — each runs after the book is saved,
+a book's own save included, which writes its credits after the book), and
+`POST /api/person/` takes a `book_type` beside one unslotted `name`. It never returns `"alt"` — that slot means "a name
 that is none of these three", which only a human can assert. The rule lives in
 one place because the reshape migration is not its only caller: `resolve_person`
-mints a person whenever Fill/Pull, the Sheets restore or a typed dropdown value
-names somebody unknown, and a name must not land in one column during the
+mints a person whenever Fill/Pull, the Sheets restore or a media entry's
+credit field names somebody unknown, and a name must not land in one column during the
 migration and another the next day. Resolution and display do not depend on the
 choice — `_find_by_name` matches on all four columns and `display_name` falls
 back through all four — so only the label is at stake. `name_alt` is a
@@ -334,14 +337,14 @@ All.
 | Method / path | Auth | Notes |
 |---|---|---|
 | `GET /api/credits/{media_type}/{entry_id}` | public (viewer) | `{"credits": {role: [names]}, "tags": {field: [values]}}`, only keys with rows. Unknown type → 400; missing **or hidden** entry → 404 (`entry_visible`). |
-| `PUT /api/credits/{media_type}/{entry_id}` | admin | Body `{credits: {role: [..]}, tags: {field: [..]}}`. Touches only the named roles/fields; an absent key is left alone, an empty list clears. Role/field not valid for the type → 400. |
+| `PUT /api/credits/{media_type}/{entry_id}` | admin | Body `{credits: {role: [..]}, tags: {field: [..]}}`. Touches only the named roles/fields; an absent key is left alone, an empty list clears. Role/field not valid for the type → 422. A media entry's Add and Modify carry the same two maps under `credits` and `tags` and write them the same way (`write_credits_and_tags`, `app/services/domain/record_save.py`), inside the media entry's commit. |
 | `GET /api/person/?role=&scope=` | `view.person` | Sorted by resolved `display_name`; both filters are exact, and a query without `scope` means "holds this role in any media type". `credit_count`, `display_photo_file`, `media_types` and `restricted` are resolved from only the entries the viewer may see (`filter_visible_pairs`), for the whole list in one pass - see [Photo fallback](#photo-fallback). Each row carries every `(role, scope)` the person holds, so the admin form can load the whole set in one request. |
 | `GET /api/person/role-counts` | `view.person` | `{person_role: distinct people}` incl. zeros; declared before `/{system_id}`. System Options reads the same tally, with the studio, publisher and character counts and each kind's scopes, from `GET /api/options/entity-records` (`manage.options`). |
 | `GET /api/person/role-scopes` | `view.person` | `{role: [legal media types]}`, derived from the same `CreditRole.media_types` that validates writes, so the admin form and the validator cannot drift. Declared before `/{system_id}`. |
 | `GET /api/person/{id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)` with the derived label, filtered through the same `filter_visible_pairs` as `credit_count`. 404 when the person is hidden — every connection hidden, or rated above the viewer's access mode, see [authorization.md](../authorization.md#shared-records); a visible person's credits on label-hidden entries are omitted, group and all. |
 | `GET /api/person/{id}` | `view.person` | 404 if absent or hidden. |
-| `POST /api/person/` | admin | **Find-or-create** on normalized name (matches `resolve_person`), then adds any missing roles; metadata of an existing person is untouched. Find-or-create because `ensureSourceValues.js` POSTs whenever a typed name is absent from a *role-filtered* list. The body carries either the four labelled name columns (the admin form) or one unslotted `name` (every other writer), which the endpoint places through `name_slot_for` — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. The Book form adds `book_type`, the type of the book it is saving, when it creates an author. |
-| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` fetches nothing either; `POST /{id}/autofill` (the detail page's Autofill & update, the Add page after its save, the Modify tab's Save & Replace) fills the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
+| `POST /api/person/` | admin | The Add page's create. A first name (EN, CN, JP, then the first Alt piece) a person already answers to, ignoring case, width and spacing, is a **422** naming that person, and nothing is written - the find-or-create path is a media entry's credit field (`resolve_person`), not this route. The body carries either the four labelled name columns (the admin form) or one unslotted `name`, which the endpoint places through `name_slot_for` (with `book_type`) — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. `rating` and `image_id` (the photo) ride in the same request and commit. |
+| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. The editor's `rating` rides in the same request and commit. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` fetches nothing either; `POST /{id}/autofill` (the detail page's Autofill & update, the Add page after its save, the Modify tab's Save & Replace) fills the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
 | `PATCH /api/person/{id}` | admin | Partial update of the person's own columns (not roles), for the detail page's inline edits; the viewer's rating goes through `PUT /api/me/ratings/person/{id}`. The `PUT` rules - vocabularies, at least one name, the fallback check - are checked first; server columns are a 422. A `mal_link` or `imdb_link` re-derives its id; no MAL or TMDB fetch. |
 | `DELETE /api/person/{id}?credits=N` | admin | Credits and voice rows cascade away — wrong fix for a duplicate; the castings those voices sat on stay (Decision H). `credits` is **required** and is the count the confirmation dialog showed — `media_credit` rows plus `character_casting_voice` rows; a mismatch is a 409, because an admin who agreed to destroy three credits did not agree to destroy the five that exist now. |
 | `POST /api/person/{id}/merge` `{source_id}` | admin | Repoints every credit from source onto target (drops ones that would collide on `(media_type, entry_id, role)`), repoints every voice row (drops one on a casting the target already voices), unions `person_role` rows, moves both ends of every club membership (dropping a duplicate or a self-membership), deletes the source, then fills every column the target leaves blank from the source's (see **Merging fills blanks** below). 400 on self-merge. Returns `credits_moved`, which counts moved voices too. |
@@ -349,19 +352,19 @@ All.
 | `PUT /api/person/{id}/clubs` `{club_ids}` | admin | Whole-list replace. Each id must be a person the writer may see (422 otherwise) holding the `club` role (422), and not the person itself (422). A new membership joins the end of its club's list. Memberships of clubs the writer cannot see are kept. Returns the new list. |
 | `GET /api/person/{id}/members` | `view.person` | A club's members in `position` order, as `MembershipRef`; hidden members are omitted, and a person who is not a club answers `[]`. 404 when the club is hidden. |
 | `PUT /api/person/{id}/members` `{member_ids}` | admin | Whole-list replace, in display order (`position` = index). The person must hold the `club` role (422); each id must be a visible person and not the club (422). Members the writer cannot see keep their rows, after the visible ones. |
-| `GET /api/studio/`, `GET /{id}`, `POST /`, `PUT /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/merge` | reads `view.studio`, writes admin | Same shape minus roles, and `POST /` is find-or-create for the same reason. The list is sorted by resolved `display_name`, and both reads carry it. `credit_count`, `media_types`, `restricted` and `display_logo_file` / `display_logo_focus` (see [Logo fallback](#logo-fallback)) are resolved from only the credited entries the viewer may see, from one `credits.credit_summaries` pass for the whole list. `PATCH` is a partial update under the `PUT` rules (`_entity_patch.prepare_patch`). Renaming a studio changes what every credited entry shows — no propagation step. |
+| `GET /api/studio/`, `GET /{id}`, `POST /`, `PUT /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/merge` | reads `view.studio`, writes admin | Same shape minus roles, and `POST /` refuses a known name the same way, carrying `rating` and `image_id` (the logo). The list is sorted by resolved `display_name`, and both reads carry it. `credit_count`, `media_types`, `restricted` and `display_logo_file` / `display_logo_focus` (see [Logo fallback](#logo-fallback)) are resolved from only the credited entries the viewer may see, from one `credits.credit_summaries` pass for the whole list. `PATCH` is a partial update under the `PUT` rules (`_entity_patch.prepare_patch`). Renaming a studio changes what every credited entry shows — no propagation step. |
 | `GET /api/studio/{id}/entries` | `view.studio` | The reverse of `GET /api/credits/...`: the entries this studio is credited on, grouped by media type, filtered through the same `filter_visible_pairs` as `credit_count` so the two can never disagree. 404 when the studio is hidden — every credit on a label-hidden entry. |
 | `GET /api/publisher/?scope=`, `GET /{id}`, `GET /{id}/entries`, `POST /`, `PUT /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/merge` | reads `view.publisher`, writes admin | `app/routers/publisher.py` mirrors `app/routers/studio.py` endpoint for endpoint, minus the MAL derivation and autofill (there is no MAL record to enrich a publisher from) — and minus the delete guard: `DELETE` takes no `?credits=N`, exactly as studio's does not. One deliberate divergence, below. Studio has no counterpart for the `scopes` list every publisher payload carries: `?scope=<media-type>` narrows the list to publishers offered on one type (omitted, it returns everything, including publishers holding no scope at all — the admin list page must be able to see a publisher in order to give it one); `POST` inserts scopes additively, `PUT` replaces the whole set, and merge unions both sides'. There is no `/api/publisher/role-scopes` counterpart to person's: one role means `legal_scopes("publisher")` is a constant the frontend holds. |
 | `GET/POST/PUT/DELETE /api/options/...` | read public, write admin | The Tier 2 vocabulary `media_tag` points at; see [options.md](../options.md). |
 | `GET /api/character/?name=` | `view.character` | Substring match, case-insensitive, across all four name columns. Sorted by resolved `display_name`. Exists so the cast editor's character combobox never downloads the whole table. |
 | `GET /api/character/{id}`, `GET /{id}/entries` | `view.character` | As person/studio, but `/entries` groups only by media type (a character holds no role) and each entry carries `seiyuu`: everyone who voiced them there, in voice order, each as `{display_name, system_id, public_id, remark}` (empty when nobody did), `credited_name`, the name that casting gives the character there (null for none), and `remark`, the casting's own remark (null for none). |
-| `POST /api/character/` | admin | **Plain create — not find-or-create**, unlike `POST /api/person/` and `POST /api/studio/`. See [Character and character_casting](#character-and-character_casting) for why. |
+| `POST /api/character/` | admin | **Plain create**: no name is refused or matched, unlike `POST /api/person/` and `POST /api/studio/`, which refuse a known name. See [Character and character_casting](#character-and-character_casting) for why. |
 | `PUT /api/character/{id}` | admin | Full metadata update. `photo_fallback_entry_id` must name an entry the character is cast on and the editor can see (422); a null keeps a stored choice the editor cannot see. |
 | `PATCH /api/character/{id}` | admin | Partial update, for the detail page's inline edits (the viewer's rating goes through `PUT /api/me/ratings/character/{id}`); the `PUT` rules are checked first and server columns are a 422. |
 | `DELETE /api/character/{id}?castings=N` | admin | Same count-guard shape as `DELETE /api/person?credits=N`: castings cascade away, and a count that moved underneath the admin is a 409. |
 | `POST /api/character/{id}/merge` `{source_id}` | admin | Repoints every casting from source onto target, deletes the source. Where both are cast on the same entry (which would collide on `uq_character_casting`), the source's casting is dropped, its voices the target's casting lacks are appended to the target's, and the target's casting fills its blank role, credited name, remark and photo from it. Then fills the target's blank columns, as person does. The correct fix for a duplicate, since a delete would cascade the castings away. |
 | `GET /api/casting/{media_type}/{entry_id}` | public (viewer) | The entry's cast, ordered by `position`; each row carries `voices: [{person_id, person_public_id, person_name, remark}]` in voice order, `credited_name` and `remark`. Missing or hidden entry → 404 (`entry_visible`), exactly as `/api/credits` behaves. |
-| `PUT /api/casting/{media_type}/{entry_id}` | admin | Replaces the whole cast in submitted order, each row with its `voices: [{person_id, remark?}]` in order. `media_type` is one of `CASTING_MEDIA_TYPES` (anime, anime-movie, manga, book, h-comic, hentai, game). `role` is optional - null or blank stores no role. `credited_name` is trimmed, and null or blank stores none. Rejects (422) voices on a non-voiced media type - h-comic included - one person twice in a row's voices, or a non-blank role outside `CHARACTER_ROLES`, before a row ever reaches `ck_casting_voice_scope` or `uq_casting_voice`. |
+| `PUT /api/casting/{media_type}/{entry_id}` | admin | Replaces the whole cast in submitted order, each row with its `voices: [{person_id, remark?}]` in order. A row may name a character, identity or seiyuu not created yet - `new_character`, `new_identity`, a voice's `new_person` - and it is created here, in the same commit (`app/services/domain/cast_save.py`). A media entry's Add and Modify carry the same rows under `cast` and write them the same way inside the media entry's commit; the SPA saves a cast only that way. `media_type` is one of `CASTING_MEDIA_TYPES` (anime, anime-movie, manga, book, h-comic, hentai, game). `role` is optional - null or blank stores no role. `credited_name` is trimmed, and null or blank stores none. Rejects (422) voices on a non-voiced media type - h-comic included - one person twice in a row's voices, or a non-blank role outside `CHARACTER_ROLES`, before a row ever reaches `ck_casting_voice_scope` or `uq_casting_voice`. |
 
 **Deleting a studio or a publisher removes its logo.** Both delete paths
 release the record's images (`app/services/domain/image_release.py`): its
@@ -385,7 +388,7 @@ The fix it points at is the merge endpoint, never delete.
 
 | Writer | Path |
 |---|---|
-| Add / Modify forms | `ensureSourceValues.js` first POSTs any typed-but-unknown value (dispatched on `source.kind`: person → `/api/person/` with the field's role **and** scope, studio → `/api/studio/`, publisher → `/api/publisher/` as `{name_en}`, option → `/api/options/`), then the form saves the entry and `PUT /api/credits/...`. A game's developer and publisher are among them (`lib/gameForm.js`), as Anime's studio is. A typed name several records answer to is a 422 naming the clash, from the quick-create or from the credits `PUT`. |
+| Add / Modify forms | The media entry's one request carries the form's `credits` and `tags`; inside its commit, after the media entry, a typed vocabulary value the category lacks is created (scoped to the type, a common option to its category's types, a platform value unscoped) and one scoped to other types only is widened to this one (`add_new_tag_values`), and each typed person, studio or publisher is found or created through `resolve_*` with the field's role and the media type as scope. A game's developer and publisher are among them, as Anime's studio is. A typed name several records answer to is a 422 naming the clash, and nothing in the save is written. |
 | Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist/publisher from Comic Vine, book author from Open Library — only when the role has no credits yet (`credit_names` empty). Comic Vine and Open Library go through `fill_credits_by_name`: a name several rows answer to is skipped with a warning and the others are credited, and a person found who held the role in no scope is given it and named in a warning. Anime studio/director/producer/composer via the Tenrai fill path. A game's and an h-game's developers and publishers from IGDB (`fill_igdb_company_credits`): an empty role is written, each company found by IGDB id, then by name, and created when none matches; a role with credits keeps them, its companies IGDB names only given IGDB's id. A name several companies answer to, or an id another company holds, is skipped with a warning - see [external-sources/igdb.md](../external-sources/igdb.md#companies). |
 | Pull (`app/services/pipelines/pull.py`) | Legacy headers are popped from the parsed row into `pending_credits` / `pending_tags` and applied via `replace_credits` / `replace_tags` after the entry row is upserted. |
 | Alias tagging (`app/services/domain/aliases.py`) | The genres, themes, modes and platforms MAL, TMDB and IGDB return, resolved through `system_option_alias` for the entry's type and added by `add_alias_tags` with the alias recorded in `media_tag.alias_id` - only into a blank field in Fill, beside what is there in Replace; the Alias Review page's Map and New option tag the recorded entries the same way, and Block removes the tags its aliases gave. See [aliases.md](aliases.md). |
@@ -427,10 +430,10 @@ The publisher picker is the same shape (`source.kind` `publisher`) on all six
 types that credit one, and its suggestion list is fetched **per media type**:
 `frontend/src/lib/sources.js` requests `/api/publisher/?scope=<media-type>`
 once per scope rather than one flat list, so a games publisher is never
-suggested as an anime distributor. `ensureSourceValues.js` sends that scope on
-the create it POSTs for a typed-in name — the POST is additive, so it can only
-widen a publisher that already exists, and without it the new publisher would
-be missing from the very picker that created it. The Publisher Add and Modify
+suggested as an anime distributor. A media entry's save resolves a typed-in
+publisher with the entry's type as its scope (`resolve_publisher`) — additive,
+so it can only widen a publisher that already exists, and without it the new
+publisher would be missing from the very picker that named it. The Publisher Add and Modify
 tabs carry `PublisherScopePills`, a single row of media-type pills (the
 `PersonRoleMatrix` shape with no role axis to cross), which is where an admin
 takes a scope away. `publisher_refs` render through `publisherValue` /
@@ -471,8 +474,9 @@ Four tables, and the shape is deliberate on the points recorded below.
   least one name. `gender` is the character vocabulary, `GENDERS` — wider
   than a person's `男` / `女` ([options.md](../options.md)); a write outside it
   is a 422. The viewer's
-  own rating of a character is a `user_rating` row, written through
-  `PUT /api/me/ratings/character/{id}`.
+  own rating of a character is a `user_rating` row, written by the
+  character's Add and Modify save (`rating`) or through
+  `PUT /api/me/ratings/character/{id}` from its detail page.
 - `character_identity` — one of a character's **other** identities (an alter
   ego, a disguise, a civilian name): four optional names (at least one),
   `display_name_field`, `gender`, its own three firsts (never the
@@ -553,9 +557,10 @@ Two further, related design points worth knowing here:
   recur across unrelated works — "Yuki" and "Ichika" — and Decision C leaves
   no owning franchise to scope a constraint to. Duplicates are caught by the cast editor's name-match search
   and fixed by `POST /api/character/{id}/merge`, not by a database
-  constraint. Consequence: `POST /api/character` is a **plain create**, never
-  find-or-create like `POST /api/person` — silently matching by name here
-  would fuse two unrelated characters who happen to share one.
+  constraint. Consequence: `POST /api/character` is a **plain create** that
+  neither matches nor refuses a name, and a cast's new character is always
+  created, never matched — silently matching by name here would fuse two
+  unrelated characters who happen to share one.
 - **Deleting a seiyuu never deletes a casting (Decision H).**
   `character_casting_voice.person_id` is `CASCADE`, as
   `media_credit.person_id` is, because a voice row IS the person's link to
@@ -689,12 +694,13 @@ chose to keep - and the ids and timestamps are never copied.
 character_ids, main_only}`. `mal_link` is the entry's own MAL page: `/anime/<id>` for anime, anime-movie and hentai, read
 through Tenrai's `GET /anime/{id}/characters`; `/manga/<id>` for manga, book
 and h-comic, through `GET /manga/{id}/characters`. A game is a 422: it is
-voiced, but MAL has no game records, and the editor offers no import on it. It returns `{cast, created_characters, created_people, warnings}`, where `cast` rows have
-the shape `GET /api/casting/{media_type}/{entry_id}` returns, in MAL's order.
+voiced, but MAL has no game records, and the editor offers no import on it. **It writes nothing.** It returns `{cast, new_characters, new_people, warnings}`, where `cast` rows have
+the shape `GET /api/casting/{media_type}/{entry_id}` returns, in MAL's order,
+and `new_characters` / `new_people` count the rows and voices marked new.
 `character_ids` (optional, default empty) is every character the editor's
 form holds, saved or not. `main_only` (optional, default false) keeps only
 the characters MAL calls Main, and drops the rest before anything is matched,
-so a side character and their seiyuu are neither returned nor created - the
+so a side character and their seiyuu are not returned - the
 editor's **Import main cast from MAL**.
 
 - **A character is matched by `character.mal_id` first**, and never by name
@@ -708,33 +714,37 @@ editor's **Import main cast from MAL**.
   `normalize_name` (width, case and spacing ignored) against `name_en`,
   `name_cn`, `name_jp` and each comma-separated `name_alt`; the MAL side
   answers to its western-order name, MAL's own "Last, First", and that order
-  without the comma. Exactly one match is reused: it takes the row's
-  `mal_id`, and its `mal_link` when blank, and the row carries its id, so the
-  editor skips it as already held. Two or more matches are not guessed
-  between: the row is dropped and named in `warnings`, and nothing is
-  created for it. A held character with a `mal_id` - another one - is never
+  without the comma. Exactly one match is reused and the row carries its id,
+  so the editor skips it as already held; it is not given the MAL id. Two or
+  more matches are not guessed between: the row is dropped and named in
+  `warnings`. A held character with a `mal_id` - another one - is never
   matched by name, and nor is any character outside `character_ids`.
-- **An unmatched character is created** with `name_en`, `mal_id` and
-  `mal_link`; a duplicate this produces is folded by merge. Only created
-  characters count in `created_characters`.
+- **An unmatched character comes back marked new**: `character_id` null and
+  a `new_character` holding `name_en`, `mal_id`, `mal_link`, MAL's portrait
+  URL and the key `mal:<id>`. The save that writes the cast creates it, after
+  asking Quick create or Fill in details; a duplicate this produces is folded
+  by merge.
 - **Only MAL's Main characters are Main; every other row is Other.** MAL's
   Supporting means "not Main", so it is not carried as Supporting - which
   side characters earn Core, Important Supporting or Supporting is set by hand.
 - **Only Japanese voice actors are taken.** MAL lists every dub; a casting
   records the original cast. Manga, book and h-comic rows carry no voices.
-- **A seiyuu is matched by `person.mal_id`, then by name** through
-  `resolve_person`, the same find-or-create every other person field uses. A
-  name-matched person without a `mal_id` takes MAL's (and its `mal_link` when
-  blank). Every voice's person is given the `seiyuu` role scoped to the media
-  type, so the editor's seiyuu list offers them. A name that matches more than
-  one person (`AmbiguousNameError`) becomes a `warnings` entry and that voice
-  is skipped. One person is kept once per row (`uq_casting_voice`).
-- **The created characters and people are committed; the cast is not.** The
-  editor appends the rows to its form, skipping characters it already holds,
-  and the ordinary cast `PUT` saves them - the same rule as the franchise
-  import ("Import cast from…").
-- **A new character's portrait downloads after the response**
-  (`download_portraits`, a FastAPI background task). The request sets its
+- **A seiyuu is matched by `person.mal_id`, then by name** (`find_person`).
+  A person found who already holds the `seiyuu` role on this media type is
+  returned by id; anyone else - a person not found, or found without the
+  role - comes back as the voice's `new_person` (`{name, mal_id, mal_link}`).
+  The save finds that person by MAL id, then by name, or creates them,
+  gives them the `seiyuu` role scoped to the media type, and a found person
+  without a `mal_id` takes MAL's (and its `mal_link` when blank). A name that
+  matches more than one person (`AmbiguousNameError`) becomes a `warnings`
+  entry and that voice is skipped. One person is kept once per row
+  (`uq_casting_voice`).
+- **Nothing is committed here.** The editor appends the rows to its form,
+  skipping characters it already holds, and the media entry's save writes
+  them - creating what they mark new - the same rule as the franchise import
+  ("Import cast from…").
+- **A new character's portrait downloads after the save's response**
+  (`download_new_portraits`, a FastAPI background task). The save sets its
   `photo_file` to the key the download will write; if the download fails, that
   key names a missing own download, which `cover_needs_download` treats as
   needing one, so the character's next MAL fill repairs it.
@@ -742,10 +752,12 @@ editor's **Import main cast from MAL**.
   Tenrai answers with no cast. The calls share the one Tenrai rate-limit
   budget ([../external-sources/README.md](../external-sources/tenrai.md)).
 
-**Removing what an import left behind.** An import creates a character for
-every name on MAL's cast list. The ones not worth keeping are unlinked in the
-cast editor, and that leaves each of them a character with zero castings. The
-System page's **Remove Uncast Characters** sweeps them up
+**Removing characters nobody is cast as.** An import marks a character new
+for every name on MAL's cast list it does not find, and the save creates
+only those still in the cast, so a row removed before the save creates
+nothing. A character unlinked from a saved cast, or one cast only on a media
+entry since deleted, is left with zero castings. The System page's **Remove
+Uncast Characters** sweeps them up
 (`app/services/domain/uncast_characters.py`):
 
 - `GET /api/data-control/check/uncast-characters` lists every character with
@@ -936,7 +948,6 @@ and as the owner, and counts the list's queries.
 `test_options_router.py`, `test_entry_link_fields.py` (including the
 query-count guard on `credit_refs`), `test_field_gating.py`;
 `tests/unit/test_person_name_slots.py`;
-`frontend/src/lib/ensureSourceValues.test.js`,
 `src/lib/naming.test.js`, `src/components/forms/PersonSubTabBar.test.jsx`,
 `src/pages/library/PersonLibrary.test.jsx`.
 
@@ -979,14 +990,14 @@ that read voices are regression-tested in `test_person_router.py`
 `test_a_seiyuu_cast_only_on_a_hidden_entry_is_404`). The MAL link and the cast
 import: `tests/api/test_character_mal.py` (the id from a link, both mappers,
 Japanese voices only, the Sheet columns, the fill on `POST` and `PUT`, `PATCH`
-deriving without fetching, an import creating what is missing and reusing what
-is not, a second import creating nothing, a main-only import creating nothing
-for the side cast, a manga cast without voices, the
+deriving without fetching, an import writing nothing - marking new what is
+missing and reusing what is not -, a main-only import returning no side
+cast, a manga cast without voices, the
 422 and 502, and a guest refused). Frontend:
 `frontend/src/components/forms/CastEditor.test.jsx` (the seiyuu column absent
 on manga/book, a second seiyuu with its own remark, a blank seiyuu line
 that adds no voice, and Import from MAL: offered only with a MAL link,
-reporting what it created, showing the server's refusal, and the main-cast
+reporting what the save will create, showing the server's refusal, and the main-cast
 button sending `main_only`), `src/components/info/CastSection.test.jsx` (the
 Main / Core / full-cast collapse, and every seiyuu of a row with its remark),
 `src/pages/library/CharacterLibrary.test.jsx`,

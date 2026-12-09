@@ -206,8 +206,13 @@ def test_the_database_refuses_a_second_status_for_one_list(
 # --- seeded on create ---------------------------------------------------------
 
 
-def test_creating_an_anime_seeds_a_row_per_list(owner_client, db_session, owner_user):
-    r = owner_client.post("/api/anime/", json={"anime_name_en": "Frieren"})
+def test_creating_an_anime_seeds_a_row_per_list(
+    owner_client, db_session, owner_user, sample_franchise
+):
+    r = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Frieren", "franchise_id": str(sample_franchise.system_id)},
+    )
     assert r.status_code == 201, r.text
     anime_id = uuid.UUID(r.json()["system_id"])
 
@@ -225,8 +230,11 @@ def test_creating_an_anime_seeds_a_row_per_list(owner_client, db_session, owner_
     assert {n.author_id for n in rows} == {owner_user.id}
 
 
-def test_updating_an_anime_does_not_seed_again(owner_client, db_session):
-    created = owner_client.post("/api/anime/", json={"anime_name_en": "Frieren"}).json()
+def test_updating_an_anime_does_not_seed_again(owner_client, db_session, sample_franchise):
+    created = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Frieren", "franchise_id": str(sample_franchise.system_id)},
+    ).json()
     r = owner_client.put(
         f"/api/anime/{created['system_id']}",
         json={"anime_name_en": "Frieren", "franchise_id": created["franchise_id"]},
@@ -243,8 +251,14 @@ def test_updating_an_anime_does_not_seed_again(owner_client, db_session):
     assert count == len(SONG_SECTIONS)
 
 
-def test_creating_another_type_seeds_nothing(owner_client, db_session):
-    r = owner_client.post("/api/anime-movie/", json={"anime_movie_name_en": "Your Name"})
+def test_creating_another_type_seeds_nothing(owner_client, db_session, franchise_for):
+    r = owner_client.post(
+        "/api/anime-movie/",
+        json={
+            "anime_movie_name_en": "Your Name",
+            "franchise_id": str(franchise_for("anime-movie").system_id),
+        },
+    )
     assert r.status_code == 201, r.text
     assert (
         db_session.query(models.Note)

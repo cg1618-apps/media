@@ -1577,10 +1577,11 @@ refuse legitimate rows.
 Duplicates are instead caught by the name-match search the cast editor's
 character combobox runs (listing existing matches together with the entries
 they already appear in) and fixed afterwards by `POST
-/api/character/{id}/merge`. This is why `POST /api/character` is a **plain
-create, not find-or-create**: unlike `POST /api/person`, which safely
-resolves a normalized-name match because two spellings of one director really
-are one human, resolving a character payload against an existing row by name
+/api/character/{id}/merge`. This is why `POST /api/character`, and the
+new character a cast save creates, are **plain creates** that never match a
+name: unlike a person typed into a credit field, which `resolve_person`
+safely matches by normalized name because two spellings of one director
+really are one human, resolving a character against an existing row by name
 would silently fuse the "Yuki" of one work with the unrelated "Yuki" of
 another - exactly the collision Decision G accepts as normal instead.
 

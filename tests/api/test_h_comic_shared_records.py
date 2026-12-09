@@ -25,9 +25,10 @@ from app.services.domain import credits as credits_service
 from app.services.domain.content_labels import label_keys_for_entry
 
 
-def _h_comic(owner_client, db_session, name="Zvornik Shared H-Comic", region="KR"):
+def _h_comic(owner_client, db_session, franchise, name="Zvornik Shared H-Comic", region="KR"):
     body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": name, "region": region}
+        "/api/h-comic/",
+        json={"h_comic_name_cn": name, "region": region, "franchise_id": str(franchise.system_id)},
     ).json()
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["h-comic", "nsfw"]
@@ -40,8 +41,8 @@ def _ids(response) -> set[str]:
 
 
 @pytest.fixture
-def h_comic_id(owner_client, db_session):
-    return _h_comic(owner_client, db_session)
+def h_comic_id(owner_client, db_session, franchise_for):
+    return _h_comic(owner_client, db_session, franchise_for("h-comic"))
 
 
 # ---------------------------------------------------------------------------

@@ -20,10 +20,11 @@ def test_create_and_list(owner_client, guest_reader):
     ]
 
 
-def test_creating_an_existing_publisher_returns_the_existing_row(owner_client):
+def test_creating_an_existing_publisher_is_refused(owner_client):
     first = owner_client.post("/api/publisher/", json={"name_en": "Kadokawa"}).json()
-    second = owner_client.post("/api/publisher/", json={"name_en": "Kadokawa"}).json()
-    assert first["system_id"] == second["system_id"]
+    second = owner_client.post("/api/publisher/", json={"name_en": "Kadokawa"})
+    assert second.status_code == 422
+    assert f"(#{first['public_id']})" in second.json()["detail"]
 
 
 def test_a_nameless_publisher_is_rejected(owner_client):
@@ -110,14 +111,12 @@ def test_merging_a_publisher_into_itself_is_a_400(owner_client):
     )
 
 
-def test_creating_with_only_an_alt_list_finds_the_publisher_holding_it(owner_client):
+def test_creating_with_only_an_alt_list_a_publisher_holds_is_refused(owner_client):
     first = owner_client.post(
         "/api/publisher/", json={"name_en": "Kadokawa", "name_alt": "KADOKAWA Corp, 角川"}
     ).json()
-    second = owner_client.post(
-        "/api/publisher/", json={"name_alt": "KADOKAWA Corp, 角川"}
-    ).json()
-    assert first["system_id"] == second["system_id"]
+    second = owner_client.post("/api/publisher/", json={"name_alt": "KADOKAWA Corp, 角川"})
+    assert second.status_code == 422
     # Mirror: a list none of whose names it holds is a new publisher.
     third = owner_client.post("/api/publisher/", json={"name_alt": "Shueisha, 集英社"}).json()
     assert third["system_id"] != first["system_id"]
