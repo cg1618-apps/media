@@ -1144,13 +1144,14 @@ Returns a status dict to the Pull All or area Pull that called it; no route call
        first `ensure_labels` rewrites every label row's name, description and
        display order to the code's, then `remove_misplaced_gated_labels`
        deletes every gated label stored on an entry of another type (the
-       `nsfw` beside it stays), then `add_missing_nsfw` attaches `nsfw`
+       `nsfw` beside it stays), then every gated type's label is re-attached
+       to every entry of the type and every franchise of its franchise type
+       (`h-comic` on every h-comic and every `H-Comic` franchise, `h-game` on
+       every h-game and every `H-Game` franchise, `hentai` on every hentai and
+       every `Hentai` franchise), then `add_missing_nsfw` attaches `nsfw`
        beside every label that brings it (`brings_nsfw`) on every entry,
-       collection, franchise and series that lacks it, then every gated type's label is re-attached to every entry of the type and
-       every franchise of its franchise type (`h-comic` on every h-comic and
-       every `H-Comic` franchise, `h-game` on every h-game and every `H-Game`
-       franchise, `hentai` on every hentai and every `Hentai` franchise). A
-       hand-edited sheet that dropped a label cannot make a gated entry public.
+       collection, franchise and series that lacks it. A hand-edited sheet
+       that dropped a label cannot make a gated entry public.
        The set is derived from `REQUIRED_LABEL_FOR_TYPE`, so a new gated type's
        tab joins it by being registered. Last, `reconcile_label_tags`.
      - Otherwise, when the tab is one of `LABEL_TAG_RECONCILE_TABS` - the

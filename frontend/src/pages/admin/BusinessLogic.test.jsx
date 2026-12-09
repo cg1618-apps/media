@@ -47,6 +47,7 @@ describe("BusinessLogic", () => {
       "Calculate All",
       "Calculate & Review",
       "Autofill & Update",
+      "Autofill & Update (entity)",
       "Fill",
       "Replace",
       "Fill All / Replace All",
@@ -89,6 +90,24 @@ describe("BusinessLogic", () => {
       "Post-processing",
       "Seed sequel relations",
       "Sync",
+    ]);
+  });
+
+  it("lists entity Autofill's steps in the /autofill routes' order", () => {
+    const steps = topic("entity-autofill").steps;
+    expect(titles(steps)).toEqual([
+      "Ids read from links",
+      "No source link: 422, nothing fetched",
+      "Fetch, blank fields only",
+      "Display name prefers a filled CN name",
+      "Save",
+      "Result shown; not logged",
+    ]);
+    expect(titles(steps[2].steps)).toEqual([
+      "MAL",
+      "IGDB id looked up from the page link's slug",
+      "IGDB",
+      "TMDB, by the IMDb id",
     ]);
   });
 
