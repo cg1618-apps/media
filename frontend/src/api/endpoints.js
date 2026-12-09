@@ -373,7 +373,7 @@ export const endpoints = {
     autofill: (id) => `/api/publisher/${id}/autofill`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/publisher/${id}`,
-    remove: (id) => `/api/publisher/${id}`,
+    remove: (id, credits) => `/api/publisher/${id}?credits=${credits}`,
     merge: (id) => `/api/publisher/${id}/merge`,
     entries: (id) => `/api/publisher/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with
@@ -392,7 +392,7 @@ export const endpoints = {
     // Autofill & update, and the Add page's after its save. Answers the
     // studio as GET does; 422 when there is nothing to fetch.
     autofill: (id) => `/api/studio/${id}/autofill`,
-    remove: (id) => `/api/studio/${id}`,
+    remove: (id, credits) => `/api/studio/${id}?credits=${credits}`,
     merge: (id) => `/api/studio/${id}/merge`,
     entries: (id) => `/api/studio/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with

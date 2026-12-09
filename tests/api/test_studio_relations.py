@@ -128,7 +128,7 @@ def test_writing_relations_needs_manage_catalog(guest_reader, owner_client, trio
 def test_deleting_a_studio_takes_both_sides_with_it(owner_client, db_session, trio):
     a, b, _ = trio
     _put(owner_client, a, [(b, "x")])
-    assert owner_client.delete(f"/api/studio/{b.system_id}").status_code == 200
+    assert owner_client.delete(f"/api/studio/{b.system_id}", params={"credits": 0}).status_code == 200
     db_session.expire_all()
     assert _related(owner_client, a) == []
     assert (
