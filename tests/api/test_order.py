@@ -11,7 +11,13 @@ import uuid
 import pytest
 
 from app import models
-from app.services.domain.built_in_orders import sync_built_in_orders
+from app.services.domain.built_in_orders import (
+    PER_TYPE_SOURCES,
+    RELEASE_SOURCE,
+    new_built_in_order,
+    qualifying_sources,
+    sync_built_in_orders,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -99,6 +105,20 @@ def orderable_franchise(db_session, sample_franchise, sample_anime):
     )
     db_session.flush()
     return sample_franchise
+
+
+def _built_in(owner_client, db_session, media_type=None, **owner):
+    """
+    A built-in order on one owner, as Built-in orders creates it, read back
+    through the detail endpoint. There is no route that creates one.
+    """
+    source = PER_TYPE_SOURCES[media_type] if media_type else RELEASE_SOURCE
+    row = new_built_in_order(source=source, **owner)
+    db_session.add(row)
+    db_session.flush()
+    response = owner_client.get(f"/api/order/lists/{row.system_id}")
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 # ---------------------------------------------------------------------------
@@ -354,31 +374,28 @@ class TestReleaseOrder:
     their own and nothing may be written against them.
     """
 
-    def _create(self, owner_client, franchise):
-        return owner_client.post(
-            f"/api/order/lists/release?franchise_id={franchise.system_id}"
-        ).json()
+    def _create(self, owner_client, db_session, franchise):
+        return _built_in(owner_client, db_session, franchise_id=franchise.system_id)
 
-    def test_created_list_is_marked_generated(self, owner_client, orderable_franchise):
-        data = self._create(owner_client, orderable_franchise)
+    def test_created_list_is_marked_generated(self, db_session, owner_client, orderable_franchise):
+        data = self._create(owner_client, db_session, orderable_franchise)
         assert data["auto_source"] == "release"
         assert data["list_type"] == "Release"
 
-    def test_creation_is_idempotent(self, owner_client, orderable_franchise):
-        first = self._create(owner_client, orderable_franchise)
-        second = self._create(owner_client, orderable_franchise)
-        assert first["system_id"] == second["system_id"]
-
-    def test_guest_cannot_create(self, client, sample_franchise):
-        response = client.post(
-            f"/api/order/lists/release?franchise_id={sample_franchise.system_id}"
+    def test_there_is_no_route_that_creates_one(
+        self, owner_client, orderable_franchise
+    ):
+        """Built-in orders are created by Built-in orders alone (every save,
+        every type's Sync); the owner's page has no button for it."""
+        response = owner_client.post(
+            f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
         )
-        assert response.status_code == 401
+        assert response.status_code in (404, 405)
 
     def test_steps_are_generated_without_stored_items(
         self, owner_client, db_session, orderable_franchise
     ):
-        created = self._create(owner_client, orderable_franchise)
+        created = self._create(owner_client, db_session, orderable_franchise)
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()
@@ -396,7 +413,7 @@ class TestReleaseOrder:
     def test_a_later_entry_appears_on_its_own(
         self, owner_client, db_session, orderable_franchise
     ):
-        created = self._create(owner_client, orderable_franchise)
+        created = self._create(owner_client, db_session, orderable_franchise)
         before = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()["item_count"]
@@ -437,7 +454,7 @@ class TestReleaseOrder:
             )
         db_session.flush()
 
-        created = self._create(owner_client, sample_franchise)
+        created = self._create(owner_client, db_session, sample_franchise)
         items = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()["items"]
@@ -465,7 +482,7 @@ class TestReleaseOrder:
         )
         db_session.flush()
 
-        created = self._create(owner_client, sample_franchise)
+        created = self._create(owner_client, db_session, sample_franchise)
         names = [
             i["display_name"]
             for i in owner_client.get(
@@ -475,13 +492,13 @@ class TestReleaseOrder:
         assert names.index("Dated") < names.index("No date")
 
     def test_listing_reports_the_generated_step_count(
-        self, owner_client, client, orderable_franchise
+        self, db_session, owner_client, client, orderable_franchise
     ):
         """
         Regression: the listing counted stored items, so a generated list showed
         "0 steps" in the selector while its steps rendered fine below.
         """
-        created = self._create(owner_client, orderable_franchise)
+        created = self._create(owner_client, db_session, orderable_franchise)
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()
@@ -496,16 +513,16 @@ class TestReleaseOrder:
         assert listed["media_types"] == detail["media_types"]
 
     def test_create_response_already_reports_the_count(
-        self, owner_client, orderable_franchise
+        self, db_session, owner_client, orderable_franchise
     ):
-        created = self._create(owner_client, orderable_franchise)
+        created = self._create(owner_client, db_session, orderable_franchise)
         assert created["item_count"] > 0
         assert created["media_types"] == ["anime"]
 
     def test_positions_are_renumbered_from_one(
-        self, owner_client, orderable_franchise
+        self, db_session, owner_client, orderable_franchise
     ):
-        created = self._create(owner_client, orderable_franchise)
+        created = self._create(owner_client, db_session, orderable_franchise)
         items = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()["items"]
@@ -518,10 +535,8 @@ class TestGeneratedListIsReadOnly:
     """Steps are generated, so every item write must be refused."""
 
     @pytest.fixture
-    def release_list(self, owner_client, orderable_franchise):
-        return owner_client.post(
-            f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
-        ).json()
+    def release_list(self, db_session, owner_client, orderable_franchise):
+        return _built_in(owner_client, db_session, franchise_id=orderable_franchise.system_id)
 
     def test_cannot_add_a_step(self, owner_client, release_list, sample_anime):
         response = owner_client.post(
@@ -558,10 +573,8 @@ class TestAutoFilter:
     """Generated lists must not bury hand-built ones in cross-owner views."""
 
     @pytest.fixture
-    def both(self, owner_client, orderable_franchise, sample_list):
-        owner_client.post(
-            f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
-        )
+    def both(self, db_session, owner_client, orderable_franchise, sample_list):
+        _built_in(owner_client, db_session, franchise_id=orderable_franchise.system_id)
         return True
 
     def test_default_returns_both(self, client, both):
@@ -581,35 +594,6 @@ class TestSingleWorkFranchisesGetNoOrder:
     A franchise holding one work - a single movie, TV series or book - has
     nothing to order, so it is refused rather than given an order of one step.
     """
-
-    def test_single_entry_franchise_is_refused(
-        self, owner_client, sample_franchise, sample_anime
-    ):
-        response = owner_client.post(
-            f"/api/order/lists/release?franchise_id={sample_franchise.system_id}"
-        )
-        assert response.status_code == 400
-        assert "at least" in response.json()["detail"]
-
-    def test_empty_franchise_is_refused(self, owner_client, db_session):
-        bare = models.Franchise(
-            system_id=uuid.uuid4(),
-            franchise_type="Movie",
-            franchise_name_en="Standalone Movie",
-        )
-        db_session.add(bare)
-        db_session.flush()
-
-        response = owner_client.post(
-            f"/api/order/lists/release?franchise_id={bare.system_id}"
-        )
-        assert response.status_code == 400
-
-    def test_two_entries_are_enough(self, owner_client, orderable_franchise):
-        response = owner_client.post(
-            f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
-        )
-        assert response.status_code in (200, 201)
 
     def test_sync_skips_them_and_reports_it(
         self, db_session, owner_client, sample_franchise, sample_anime
@@ -662,24 +646,16 @@ class TestPerTypeBuiltIn:
         db_session.flush()
         return sample_franchise
 
-    def test_both_kinds_can_coexist(self, owner_client, mixed_franchise):
-        cross = owner_client.post(
-            f"/api/order/lists/release?franchise_id={mixed_franchise.system_id}"
-        ).json()
-        anime = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
-        ).json()
+    def test_both_kinds_can_coexist(self, db_session, owner_client, mixed_franchise):
+        cross = _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id)
+        anime = _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id, media_type="anime")
 
         assert cross["system_id"] != anime["system_id"]
         assert cross["auto_source"] == "release"
         assert anime["auto_source"] == "release-anime"
 
-    def test_anime_only_excludes_other_types(self, owner_client, mixed_franchise):
-        created = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
-        ).json()
+    def test_anime_only_excludes_other_types(self, db_session, owner_client, mixed_franchise):
+        created = _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id, media_type="anime")
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()
@@ -687,35 +663,25 @@ class TestPerTypeBuiltIn:
         assert detail["media_types"] == ["anime"]
         assert {i["media_type"] for i in detail["items"]} == {"anime"}
 
-    def test_cross_type_keeps_everything(self, owner_client, mixed_franchise):
-        created = owner_client.post(
-            f"/api/order/lists/release?franchise_id={mixed_franchise.system_id}"
-        ).json()
+    def test_cross_type_keeps_everything(self, db_session, owner_client, mixed_franchise):
+        created = _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id)
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()
         assert set(detail["media_types"]) == {"anime", "manga"}
 
     def test_listing_counts_each_kind_separately(
-        self, owner_client, client, mixed_franchise
+        self, db_session, owner_client, client, mixed_franchise
     ):
-        owner_client.post(
-            f"/api/order/lists/release?franchise_id={mixed_franchise.system_id}"
-        )
-        owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
-        )
+        _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id)
+        _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id, media_type="anime")
         rows = client.get("/api/order/lists?auto=only").json()
         by_source = {r["auto_source"]: r for r in rows}
         assert by_source["release"]["item_count"] == 3
         assert by_source["release-anime"]["item_count"] == 2
 
-    def test_named_after_its_type(self, owner_client, mixed_franchise):
-        created = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=anime"
-        ).json()
+    def test_named_after_its_type(self, db_session, owner_client, mixed_franchise):
+        created = _built_in(owner_client, db_session, franchise_id=mixed_franchise.system_id, media_type="anime")
         assert created["list_name"] == "Release Order (Anime)"
 
     def test_every_media_type_has_its_kind(
@@ -733,81 +699,29 @@ class TestPerTypeBuiltIn:
             ]
         )
         db_session.flush()
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=tv-show"
+        created = _built_in(
+            owner_client, db_session,
+            franchise_id=mixed_franchise.system_id, media_type="tv-show",
         )
-        assert response.status_code == 200, response.text
-        created = response.json()
         assert created["auto_source"] == "release-tv-show"
         assert created["list_name"] == "Release Order (TV Show)"
         assert created["media_types"] == ["tv-show"]
         assert created["item_count"] == 2
 
-    def test_single_type_owner_is_refused(self, owner_client, orderable_franchise):
+    def test_single_type_owner_gets_no_per_type_order(self):
         """Two anime and nothing else: Release Order already says it all."""
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={orderable_franchise.system_id}&media_type=anime"
-        )
-        assert response.status_code == 400
-        assert "2 media types" in response.json()["detail"]
-        # The mirror: the same owner still gets Release Order.
-        assert (
-            owner_client.post(
-                f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
-            ).status_code
-            == 200
-        )
+        assert qualifying_sources({"anime": 2}) == {RELEASE_SOURCE}
 
-    def test_unknown_media_type_is_refused(self, owner_client, mixed_franchise):
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={mixed_franchise.system_id}&media_type=podcast"
-        )
-        assert response.status_code == 400
-
-    def test_a_collection_gets_release_order_only(
-        self, owner_client, sample_collection
-    ):
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?collection_id={sample_collection.system_id}&media_type=anime"
-        )
-        assert response.status_code == 400
-        assert "Release Order only" in response.json()["detail"]
-
-    def test_anime_only_refused_without_enough_anime(
-        self, owner_client, db_session, sample_franchise, sample_anime
-    ):
+    def test_a_collection_gets_release_order_only(self):
+        assert qualifying_sources({"anime": 2, "manga": 2}, per_type=False) == {
+            RELEASE_SOURCE
+        }
+    def test_anime_only_refused_without_enough_anime(self):
         """One anime plus two manga is enough cross-type, not anime-only."""
-        db_session.add_all(
-            [
-                models.Manga(
-                    system_id=uuid.uuid4(),
-                    franchise_id=sample_franchise.system_id,
-                    manga_name_en=f"Manga {n}",
-                )
-                for n in (1, 2)
-            ]
-        )
-        db_session.flush()
-
-        assert (
-            owner_client.post(
-                f"/api/order/lists/release?franchise_id={sample_franchise.system_id}"
-            ).status_code
-            in (200, 201)
-        )
-        assert (
-            owner_client.post(
-                "/api/order/lists/release"
-                f"?franchise_id={sample_franchise.system_id}&media_type=anime"
-            ).status_code
-            == 400
-        )
-
-
+        assert qualifying_sources({"anime": 1, "manga": 2}) == {
+            RELEASE_SOURCE,
+            PER_TYPE_SOURCES["manga"],
+        }
 class TestSeriesOwnedBuiltIn:
     """Series are the middle tier and get built-in orders of their own."""
 
@@ -829,10 +743,8 @@ class TestSeriesOwnedBuiltIn:
         db_session.flush()
         return sample_series
 
-    def test_series_can_own_an_order(self, owner_client, stocked_series):
-        created = owner_client.post(
-            f"/api/order/lists/release?series_id={stocked_series.system_id}"
-        ).json()
+    def test_series_can_own_an_order(self, db_session, owner_client, stocked_series):
+        created = _built_in(owner_client, db_session, series_id=stocked_series.system_id)
         assert created["series_id"] == str(stocked_series.system_id)
         assert created["franchise_id"] is None
         assert created["collection_id"] is None
@@ -852,9 +764,7 @@ class TestSeriesOwnedBuiltIn:
         )
         db_session.flush()
 
-        created = owner_client.post(
-            f"/api/order/lists/release?series_id={stocked_series.system_id}"
-        ).json()
+        created = _built_in(owner_client, db_session, series_id=stocked_series.system_id)
         detail = owner_client.get(
             f"/api/order/lists/{created['system_id']}"
         ).json()
@@ -863,24 +773,12 @@ class TestSeriesOwnedBuiltIn:
         assert "Outside The Series" not in names
         assert len(names) == 2
 
-    def test_listing_filters_by_series(self, owner_client, client, stocked_series):
-        owner_client.post(
-            f"/api/order/lists/release?series_id={stocked_series.system_id}"
-        )
+    def test_listing_filters_by_series(self, db_session, owner_client, client, stocked_series):
+        _built_in(owner_client, db_session, series_id=stocked_series.system_id)
         rows = client.get(
             f"/api/order/lists?series_id={stocked_series.system_id}"
         ).json()
         assert len(rows) == 1
-
-    def test_two_owners_still_rejected(
-        self, owner_client, sample_franchise, stocked_series
-    ):
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?franchise_id={sample_franchise.system_id}"
-            f"&series_id={stocked_series.system_id}"
-        )
-        assert response.status_code == 400
 
     def test_series_per_type_variant(
         self, owner_client, db_session, sample_franchise, stocked_series
@@ -894,22 +792,9 @@ class TestSeriesOwnedBuiltIn:
             )
         )
         db_session.flush()
-        created = owner_client.post(
-            "/api/order/lists/release"
-            f"?series_id={stocked_series.system_id}&media_type=anime"
-        ).json()
+        created = _built_in(owner_client, db_session, series_id=stocked_series.system_id, media_type="anime")
         assert created["auto_source"] == "release-anime"
         assert created["item_count"] == 2
-
-    def test_single_type_series_gets_no_per_type_order(
-        self, owner_client, stocked_series
-    ):
-        response = owner_client.post(
-            "/api/order/lists/release"
-            f"?series_id={stocked_series.system_id}&media_type=anime"
-        )
-        assert response.status_code == 400
-
 
 class TestCollectionOptOut:
     """A collection can opt its members out of built-in orders entirely."""
@@ -931,13 +816,6 @@ class TestCollectionOptOut:
         )
         db_session.flush()
         return sample_collected_franchise
-
-    def test_member_franchise_is_refused(self, owner_client, opted_out):
-        response = owner_client.post(
-            f"/api/order/lists/release?franchise_id={opted_out.system_id}"
-        )
-        assert response.status_code == 400
-        assert "opts out" in response.json()["detail"]
 
     def test_sync_skips_and_reports_them(self, db_session, owner_client, opted_out):
         data = sync_built_in_orders(db_session)
@@ -965,22 +843,6 @@ class TestCollectionOptOut:
             entry.series_id = series.system_id
         db_session.flush()
         return series
-
-    def test_series_under_it_is_refused(self, owner_client, opted_out_series):
-        response = owner_client.post(
-            f"/api/order/lists/release?series_id={opted_out_series.system_id}"
-        )
-        assert response.status_code == 400
-        assert "opts out" in response.json()["detail"]
-
-    def test_the_collection_itself_is_refused(
-        self, owner_client, sample_collection, opted_out
-    ):
-        response = owner_client.post(
-            f"/api/order/lists/release?collection_id={sample_collection.system_id}"
-        )
-        assert response.status_code == 400
-        assert "opts out" in response.json()["detail"]
 
     def test_sync_skips_the_series(self, db_session, owner_client, client, opted_out_series):
         data = sync_built_in_orders(db_session)
@@ -2682,10 +2544,8 @@ class TestDuplicateGeneratedList:
     """
 
     @pytest.fixture
-    def release_list(self, owner_client, orderable_franchise):
-        return owner_client.post(
-            f"/api/order/lists/release?franchise_id={orderable_franchise.system_id}"
-        ).json()
+    def release_list(self, db_session, owner_client, orderable_franchise):
+        return _built_in(owner_client, db_session, franchise_id=orderable_franchise.system_id)
 
     @pytest.fixture
     def copy_of_release(self, owner_client, release_list):

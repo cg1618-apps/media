@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -2149,8 +2149,9 @@ The hub tab uses `components/tracker/OrderSection.jsx`: lists for the
 scope, chips for 2–6 lists (select above 6) drawn on two rows, **Custom**
 above **Built-in**, each under its own label and dropped when it would be
 empty, inline guide capped at 10 steps
-with a "see full" link, its status and importance chips in ink, and an admin-only **Add built-in order** button
-(`POST /api/order/lists/release?…`, hidden once a release order exists).
+with a "see full" link, its status and importance chips in ink. It has no
+button that adds a built-in order: those come from the Built-in orders part of
+the Sync and every save.
 Editing happens only on the admin `/orders` page.
 
 ### Pages in two versions: with a list and without

@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
 
@@ -735,7 +735,6 @@ per-entry `watch_order` Float column, which has been dropped.
 | `GET`    | `/lists/{system_id}`          | Public | One order with its items **resolved** to display data. A step naming a media entry hidden from the viewer is left out, on a hand-built and a built-in order alike. 404 when its owning group is hidden from the viewer, as for a missing order. |
 | `GET`    | `/candidates`                 | Public | Every entry an order for this owner may include, flattened across the twelve media tables, in the resolver's shape (`display_name`, `cover_image_file`, `cover_image_focus`, `franchise_id`, `status`, `total_episodes`, `ep_special`). Exactly one of `franchise_id` / `collection_id` / `series_id` required (400 otherwise); a series owner is the entries whose own `series_id` is that series, not widened to its franchise. 404 when the owner is hidden from the viewer; a collection's hidden member franchises are skipped. |
 | `POST`   | `/lists`                      | Admin  | Create an order. Body: `OrderListCreate`. 400 unless exactly one owner is given.                                                               |
-| `POST`   | `/lists/release`              | Admin  | Give one owner a built-in order (`franchise_id`, `collection_id` or `series_id`; `media_type=<type key>` for that type's Release Order (<type>), omitted for Release Order). Idempotent per kind. 400 below 2 media entries in scope; for a collection that opts out, or a franchise or series under one; for an unknown `media_type`, one on a collection, or one on an owner holding media entries of fewer than 2 media types. |
 | `PUT`    | `/lists/{system_id}`          | Admin  | Full update. Body: `OrderListUpdate`. 400 if it names a different owner - an order's owner is fixed at creation.                              |
 | `PATCH`  | `/lists/{system_id}`          | Admin  | Partial update (inline edits). Body: raw JSON dict. 400 if it names a different owner.                                                             |
 | `DELETE` | `/lists/{system_id}`          | Admin  | Delete an order. Items cascade; the media entries are untouched. Not recorded in Data History.                                    |
@@ -750,7 +749,7 @@ per-entry `watch_order` Float column, which has been dropped.
 | `DELETE` | `/lists/{system_id}/follow`   | `self.list` | Unfollow; the follow's skips go with it. 404 when the order is unknown or not followed. |
 | `PUT`    | `/lists/{system_id}/follow/skips/{step_id}` | `self.list` | Mark one step of a followed order to skip. `step_id` is the step's `system_id` from the order detail. Idempotent. Answers the order's `OrderFollowSummary`. 404 when the order is unknown or not followed, or the step is not one of its steps for this viewer. |
 | `DELETE` | `/lists/{system_id}/follow/skips/{step_id}` | `self.list` | Clear a skip mark. Idempotent. Answers the order's `OrderFollowSummary`. 404 when the order is unknown or not followed. |
-| `PUT`    | `/lists/{system_id}/reorder`  | Admin  | Renumber positions to 1..N, and optionally re-file each step into a part. Body: `OrderReorder` (`item_ids`, optional `section_ids`, optional `section_positions`). 400 unless the payload names every item of the list exactly once, if `section_positions` names a part twice or misses one, or if the order would split a part. Replies with the order's detail filtered as the editor's read is: a step on a media entry hidden from them is left out. |
+| `PUT`    | `/lists/{system_id}/reorder`  | Admin  | Renumber positions to 1..N, and optionally re-file each step into a part. Body: `OrderReorder` (`item_ids`, optional `section_ids`, optional `section_positions`). 400 unless the payload names every step the editor can see exactly once (a step on a media entry their mode hides keeps its position, and the steps sent take the remaining positions), if `section_positions` names a part twice or misses one, or if the order would split a part. Replies with the order's detail filtered as the editor's read is: a step on a media entry hidden from them is left out. |
 
 `OrderReorder.section_ids` is optional and runs parallel to `item_ids` —
 one entry per step, `null` for unfiled. Order and part travel in one request
