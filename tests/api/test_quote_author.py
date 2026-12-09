@@ -8,7 +8,6 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app import models
 
@@ -18,8 +17,10 @@ def db(db_session):
     return db_session
 
 
-def test_quote_table_has_a_not_null_author_id(db):
-    assert models.Quote.__table__.c["author_id"].nullable is False
+def test_quote_author_id_is_nullable_and_set_null_on_delete(db):
+    col = models.Quote.__table__.c["author_id"]
+    assert col.nullable is True
+    assert next(iter(col.foreign_keys)).ondelete == "SET NULL"
 
 
 def test_a_quote_created_through_the_api_records_its_author(
@@ -35,13 +36,6 @@ def test_a_quote_created_through_the_api_records_its_author(
     assert quote.author_id == owner_user.id
 
 
-def test_a_quote_without_an_author_is_rejected(db):
-    db.add(models.Quote(system_id=uuid.uuid4(), text="無作者"))
-    with pytest.raises(IntegrityError):
-        db.commit()
-    db.rollback()
-
-
 def test_quotes_carry_no_scope_and_are_never_filtered_by_author(db, client):
     """
     The universality guarantee. A quote's author decides nothing: there is no
@@ -52,21 +46,14 @@ def test_quotes_carry_no_scope_and_are_never_filtered_by_author(db, client):
     assert rows >= 0  # no filtering exists to assert against; the column is inert
 
 
-def test_every_existing_quote_has_an_author(db):
-    orphans = db.execute(
-        text("SELECT COUNT(*) FROM quote WHERE author_id IS NULL")
-    ).scalar_one()
-    assert orphans == 0
-
-
 # --- Restore -------------------------------------------------------------
 #
 # The Quote tab carries author_id as a raw uuid, and the Users tab matches on
 # `username`, not on id: the same person holds a DIFFERENT uuid in each
 # database (NATURAL_KEYS["Users"] in pull.py). So every author uuid arriving
 # from the other machine's sheet names a user this database does not have, and
-# quote.author_id is NOT NULL with a real FK - the insert raises
-# ForeignKeyViolation and rolls back the whole tab, losing every quote.
+# quote.author_id has a real FK - the insert would raise ForeignKeyViolation
+# and roll back the whole tab, losing every quote.
 #
 # Note and Meme carry the identical column and already handle this: an unknown
 # author falls back to _restore_owner_id. Quote follows the same rule - a quote
@@ -123,3 +110,47 @@ def test_a_quote_whose_author_is_known_here_keeps_it(db, sheets, owner_user):
     assert result["status"] == "success"
     quote = db.query(models.Quote).filter_by(text="既知の作者").one()
     assert quote.author_id == owner_user.id
+
+
+# A Backup writes the author as `username`, blank for an unattributed quote -
+# one whose author's account was deleted. A Pull keeps it unattributed rather
+# than filing it under the installation owner.
+
+QUOTE_HEADERS_BY_NAME = [
+    "username" if h == "author_id" else h for h in QUOTE_HEADERS
+]
+
+
+def _quote_row_by_name(username, text_):
+    row = _quote_row("", text_)
+    row[QUOTE_HEADERS.index("author_id")] = username
+    return row
+
+
+def test_a_quote_with_a_blank_username_restores_unattributed(db, sheets, owner_user):
+    from app.services.pipelines import pull
+
+    sheets({"Quote": [QUOTE_HEADERS_BY_NAME, _quote_row_by_name("", "無主")]})
+
+    result = pull.execute_pull_specific(db, "Quote", log_action=False)
+
+    assert result["status"] == "success"
+    assert db.query(models.Quote).filter_by(text="無主").one().author_id is None
+
+
+def test_a_quote_with_a_known_username_restores_to_it(db, sheets, owner_user):
+    """The mirror: the same tab shape, the cell filled."""
+    from app.services.pipelines import pull
+
+    sheets(
+        {
+            "Quote": [
+                QUOTE_HEADERS_BY_NAME,
+                _quote_row_by_name(owner_user.username, "有主"),
+            ]
+        }
+    )
+
+    pull.execute_pull_specific(db, "Quote", log_action=False)
+
+    assert db.query(models.Quote).filter_by(text="有主").one().author_id == owner_user.id

@@ -44,6 +44,7 @@ from app.services.rbac.permissions import PERM_MANAGE_CATALOG
 from app.services.rbac.resolver import (
     GUEST_FALLBACK,
     MODE_OVERRIDE_COOKIE,
+    mode_override,
     resolve_viewer,
 )
 from app.services.security import (
@@ -59,7 +60,9 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 # The owner's limits, per 15 minutes. Login counts FAILED attempts only, keyed
 # both on the username (one account being guessed at) and on the address (one
-# visitor guessing at many); a correct password clears the username's count.
+# visitor guessing at many); a correct password clears the username's count,
+# whatever the account's status. A wrong current password on the own-password
+# change counts against the same username key (routers/account.py).
 # Reset and register count every request from an address, GET and POST alike,
 # because the GET alone answers "is this code real". The counter is in-process - see
 # app/services/rate_limit.py for why that is enough and when it stops being.
@@ -79,6 +82,23 @@ def _client_address(request: Request) -> str:
     """The visitor's address. uvicorn runs with --proxy-headers, so behind the
     tunnel this is the visitor and not cloudflared."""
     return request.client.host if request.client else "unknown"
+
+
+def login_user_key(username: str) -> str:
+    """The rate-limit key a username's failed sign-ins count against."""
+    return f"login:user:{username.lower()}"
+
+
+def count_failed_password(username: str) -> None:
+    """Count one wrong password against `username`, as a failed sign-in."""
+    rate_limit.hit(login_user_key(username), RATE_WINDOW_SECONDS)
+
+
+def check_username_limit(username: str) -> None:
+    """429 while `username` has used up its failed sign-ins."""
+    wait = rate_limit.check(login_user_key(username), LOGIN_FAILURES_PER_USERNAME)
+    if wait:
+        raise _too_many(wait)
 
 
 def _too_many(wait_seconds: int) -> HTTPException:
@@ -112,7 +132,7 @@ def login_for_access_token(
     # lowered rather than matched as typed. Compared through lower() on the
     # column as well, which is what uq_users_username_lower indexes.
     username = form_data.username.lower()
-    user_key = f"login:user:{username}"
+    user_key = login_user_key(username)
     address_key = f"login:ip:{_client_address(request)}"
     waits = [
         rate_limit.check(user_key, LOGIN_FAILURES_PER_USERNAME),
@@ -140,11 +160,13 @@ def login_for_access_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Before the status refusal: whoever knows the password is not guessing
+    # at it, whether or not the account may sign in yet.
+    rate_limit.reset(user_key)
     refusal = STATUS_REFUSALS.get(user.status)
     if refusal:
         logger.info("Refused login for %s account: %s", user.status, user.username)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal)
-    rate_limit.reset(user_key)
 
     # 3. Mint the token and set the cookie - claims and flags live in
     # set_login_cookie, shared with update_user's reissue.
@@ -172,15 +194,13 @@ def _user_for(db: Session, viewer):
     /me resolves a Viewer rather than a User, and held_modes needs the row.
     One lookup on a route the SPA calls once per mount.
     """
-    if not viewer.username:
+    if not viewer.user_id:
         return None
-    return (
-        db.query(models.User).filter(models.User.username == viewer.username).first()
-    )
+    return db.get(models.User, viewer.user_id)
 
 
 @router.get("/me", summary="Get Current Auth Status")
-def get_me(request: Request, db: Session = Depends(get_db)):
+def get_me(request: Request, response: Response, db: Session = Depends(get_db)):
     """
     Returns the current viewer's auth status. Used by React AuthContext on mount.
 
@@ -198,6 +218,13 @@ def get_me(request: Request, db: Session = Depends(get_db)):
         logger.exception("Failed to resolve viewer; falling back to guest")
         viewer = GUEST_FALLBACK
     user = _user_for(db, viewer)
+    # A switch the session no longer honours - its ceiling lowered under it,
+    # or minted for another account - is dropped for good, so raising the
+    # ceiling again does not bring it back.
+    if request.cookies.get(MODE_OVERRIDE_COOKIE) and (
+        user is None or mode_override(request, db, user) is None
+    ):
+        _clear_mode_override(response)
 
     return {
         # Means "may edit the catalogue", not "is an administrator". The SPA's
@@ -348,7 +375,7 @@ def switch_access_mode(
         timed = switch_requires_password(
             resolve_mode(db, user, default_id), target
         )
-        claims = {"sub": user.username, "mode": str(payload.mode_id)}
+        claims = {"sub": str(user.id), "mode": str(payload.mode_id)}
         if timed:
             expires_at = min(
                 datetime.now(timezone.utc)

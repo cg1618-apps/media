@@ -6,8 +6,6 @@ provenance only, matching quote and note.
 import uuid
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app import models
 
@@ -17,8 +15,10 @@ def db(db_session):
     return db_session
 
 
-def test_meme_table_has_a_not_null_author_id(db):
-    assert models.Meme.__table__.c["author_id"].nullable is False
+def test_meme_author_id_is_nullable_and_set_null_on_delete(db):
+    col = models.Meme.__table__.c["author_id"]
+    assert col.nullable is True
+    assert next(iter(col.foreign_keys)).ondelete == "SET NULL"
 
 
 def test_meme_has_no_scope_column(db):
@@ -61,15 +61,3 @@ def test_a_meme_created_through_the_api_ignores_a_claimed_author(
     assert meme.author_id == owner_user.id
 
 
-def test_a_meme_without_an_author_is_rejected(db):
-    db.add(models.Meme(system_id=uuid.uuid4(), text="無作者"))
-    with pytest.raises(IntegrityError):
-        db.commit()
-    db.rollback()
-
-
-def test_every_existing_meme_has_an_author(db):
-    orphans = db.execute(
-        text("SELECT COUNT(*) FROM meme WHERE author_id IS NULL")
-    ).scalar_one()
-    assert orphans == 0

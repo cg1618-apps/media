@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
+from app.routers.auth import check_username_limit, count_failed_password
 from app.services.rbac.permissions import PERM_SELF_PASSWORD
 from app.services.rbac.resolver import Viewer, get_viewer, require_permission
 from app.services.security import (
@@ -42,13 +43,9 @@ def _current_user(db: Session, viewer: Viewer) -> models.User:
         detail="Could not validate credentials or insufficient permissions",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    if not viewer.username:
+    if not viewer.user_id:
         raise unauthenticated
-    user = (
-        db.query(models.User)
-        .filter(models.User.username == viewer.username)
-        .first()
-    )
+    user = db.get(models.User, viewer.user_id)
     if user is None:
         raise unauthenticated
     return user
@@ -82,7 +79,9 @@ def change_password(
     Change your own password, given the current one.
 
     A wrong current password is 400, not 401: the SPA reads 401 as a lost
-    session and would sign the person out for a typo. Does NOT end the
+    session and would sign the person out for a typo. It counts against the
+    username as a failed sign-in does, and shares that limit: once the
+    username is locked, this answers 429 as the login does. Does NOT end the
     account's sessions - the person changing it is the one holding them; a
     reset link or the admin setting it does.
 
@@ -90,7 +89,9 @@ def change_password(
     sets its own password on /users.
     """
     user = _current_user(db, viewer)
+    check_username_limit(user.username)
     if not verify_password(payload.current_password, user.hashed_password):
+        count_failed_password(user.username)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Your current password is not right.",

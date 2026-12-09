@@ -73,22 +73,22 @@ def test_deleting_the_account_cascades_its_denials_away(
     assert held() == 0
 
 
-def test_lowering_a_live_sessions_ceiling_resolves_to_nothing_not_to_the_default(
+def test_lowering_a_live_sessions_ceiling_falls_back_to_the_new_default(
     db_session, owner_user, nsfw_label, hidden_anime, mode_client
 ):
-    """Lower the ceiling below the mode the cookie names: the next request
-    must see NOTHING, not fall back to the account's default or its new
-    ceiling."""
+    """Lower the ceiling below the mode the cookie names: the switch is
+    dropped and the next request is in the account's default, which sits at
+    or below the new ceiling - here `safe`, which hides the nsfw entry."""
     c = mode_client(MODE_BORDERLINE)
     assert c.get(f"/api/anime/{hidden_anime.system_id}").status_code == 200
 
-    owner_user.mode_ceiling = MODE_NORMAL
-    owner_user.mode_default = MODE_NORMAL
+    owner_user.mode_ceiling = MODE_SAFE
+    owner_user.mode_default = MODE_SAFE
     db_session.flush()
     cache.bump()
 
     assert c.get(f"/api/anime/{hidden_anime.system_id}").status_code == 404
-    assert c.get("/api/auth/me").json()["mode"]["key"] is None
+    assert c.get("/api/auth/me").json()["mode"]["key"] == MODE_SAFE
 
 
 def test_a_guest_sees_nothing_labelled_when_the_safe_mode_is_missing(

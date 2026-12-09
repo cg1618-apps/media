@@ -82,7 +82,8 @@ are a large share of the bundle and never needed on first paint.
 (`lib/gatedTypes.js`) for its own type - the question its nav row asks too. A signed-in session
 that cannot see the type is sent to `/`, as for a path that does not exist; a
 signed-out visitor is sent to log in, since an account may bring a mode that
-carries the label.
+carries the label. Every other `ProtectedRoute` refuses the same way: signed
+in → `/`, signed out → `/login`.
 
 ## The guest scope
 

@@ -613,6 +613,24 @@ describe("the fixed roles on /users", () => {
     expect(within(rowOf("alice")).queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
+  it("asks before deleting, names what goes and what stays, then DELETEs", async () => {
+    render(<Users />);
+    await screen.findByText("bob");
+    await userEvent.click(within(rowOf("bob")).getByRole("button", { name: "Delete" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/list rows, ratings, plans/)).toBeTruthy();
+    expect(within(dialog).getByText(/quotes and memes it wrote stay, unattributed/)).toBeTruthy();
+    // Nothing is sent until the confirm.
+    expect(fetchJson.mock.calls.some(([, o]) => o?.method === "DELETE")).toBe(false);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      const del = fetchJson.mock.calls.find(([, o]) => o?.method === "DELETE");
+      expect(del?.[0]).toBe("/api/users/2");
+    });
+  });
+
   it("offers the admin account no mode controls, since it has no mode", async () => {
     // The server answers 409 to a ceiling on the admin account. The user
     // account's dialog on the same page is the mirror: it has them.
