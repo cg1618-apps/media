@@ -23,7 +23,7 @@ from app import models
 from app.dependencies import ALGORITHM, SECRET_KEY, get_db
 from app.models.system import USER_STATUS_ACTIVE
 from app.services.rbac import cache
-from app.services.rbac.modes import default_mode_id, resolve_mode
+from app.services.rbac.modes import default_mode_id, resolve_mode, within_ceiling
 from app.services.rbac.permissions import (
     PERM_ADMIN_AUTHZ,
     PERM_MANAGE_ANNOUNCEMENTS,
@@ -135,14 +135,27 @@ def _decode(request: Request) -> Optional[dict[str, Any]]:
         return None
 
 
-def _mode_override(request: Request, username: str) -> Optional[dict[str, Any]]:
+def _names_account(subject: Any, user: models.User) -> bool:
+    """Whether a token's `sub` names `user`: its id, or - in a token minted
+    before `sub` carried the id - its username."""
+    return subject is not None and str(subject) in (str(user.id), user.username)
+
+
+def mode_override(
+    request: Request, db: Session, user: models.User
+) -> Optional[dict[str, Any]]:
     """
     The live access-mode override for this account, or None.
 
     Expired, badly signed, or minted for another account all read as no
     override, and the session falls back to the account's default. That
-    fallback is the point of the override being temporary; it is not the
-    revoked-mode case, which resolve_mode still answers with the empty set.
+    fallback is the point of the override being temporary.
+
+    So does an override naming a mode the account can no longer use - its
+    ceiling lowered under it, or a mode that is gone: the switch is dropped,
+    and the session lands in the default, which set_mode_ceiling never lets
+    sit above the ceiling. /api/auth/me then clears the cookie, so raising
+    the ceiling again does not bring the switch back.
     """
     token = request.cookies.get(MODE_OVERRIDE_COOKIE)
     if not token:
@@ -151,7 +164,11 @@ def _mode_override(request: Request, username: str) -> Optional[dict[str, Any]]:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
         return None
-    if payload.get("sub") != username or _mode_claim(payload) is None:
+    mode_id = _mode_claim(payload)
+    if not _names_account(payload.get("sub"), user) or mode_id is None:
+        return None
+    mode = db.get(models.AccessMode, mode_id)
+    if mode is None or not within_ceiling(user, mode.key):
         return None
     return payload
 
@@ -205,6 +222,25 @@ def session_is_current(user: models.User, payload: dict[str, Any]) -> bool:
         return False
 
 
+def account_for_subject(db: Session, subject: Any) -> Optional[models.User]:
+    """
+    The account a login token's `sub` names.
+
+    `sub` is the account's id, so a rename keeps its sessions. A token minted
+    before that carries the username instead and is matched by name; those
+    tokens end with their 30-day lifetime.
+    """
+    if not subject:
+        return None
+    try:
+        account_id = UUID(str(subject))
+    except (ValueError, AttributeError, TypeError):
+        return (
+            db.query(models.User).filter(models.User.username == subject).first()
+        )
+    return db.get(models.User, account_id)
+
+
 def resolve_viewer(request: Request, db: Session) -> Viewer:
     """
     A plain function, not a dependency, so /api/auth/me and the capability
@@ -215,11 +251,7 @@ def resolve_viewer(request: Request, db: Session) -> Viewer:
         payload = _decode(request)
         user = None
         if payload and payload.get("sub"):
-            user = (
-                db.query(models.User)
-                .filter(models.User.username == payload["sub"])
-                .first()
-            )
+            user = account_for_subject(db, payload["sub"])
             if user is not None and not session_is_current(user, payload):
                 user = None
 
@@ -233,7 +265,7 @@ def resolve_viewer(request: Request, db: Session) -> Viewer:
         mode_id = None
         mode_expires_at = None
         if user is not None:
-            override = _mode_override(request, user.username)
+            override = mode_override(request, db, user)
             if override is not None:
                 mode_id = _mode_claim(override)
                 # An override with no `timed` claim predates the claim, and

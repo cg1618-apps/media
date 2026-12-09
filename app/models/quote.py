@@ -60,10 +60,12 @@ class Quote(Base):
     # per-user copies - so this is provenance and nothing else: no read
     # consults it. It exists so that "who put this here?" has an answer, and so
     # that quote, meme and note agree on the same column.
+    # SET NULL: deleting an account keeps what it wrote, unattributed. Its
+    # personal notes the delete route removes itself (routers/users.py).
     author_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
 

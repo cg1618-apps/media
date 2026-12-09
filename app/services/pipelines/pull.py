@@ -153,6 +153,17 @@ from app.utils.note_sections import (
 
 logger = logging.getLogger(__name__)
 
+
+def _is_personal_note_row(tab_name: str, row: dict) -> bool:
+    """Whether a pulled Note row is one account's own: a personal row of a
+    mixed section, or any row of a personal section."""
+    if tab_name != "Note":
+        return False
+    if row.get("personal"):
+        return True
+    section = section_by_key(row.get("section") or "")
+    return section is not None and section.scope == SCOPE_PERSONAL
+
 # The find-only half of credits.resolve_*, keyed the way CreditRole.target is.
 # Used to tell "this name matched nothing and is about to be invented" from
 # "this name resolved", which resolve_* alone cannot report.
@@ -1853,50 +1864,68 @@ def execute_pull_specific(
                 rows_skipped += 1
                 continue
 
-        # author_id is NOT NULL on all three of note, meme and quote, and the
-        # tabs carry the author as `username` rather than as the uuid: users.id
-        # is minted per database - the `admin` account above all, which
-        # app/main.py mints on every machine - so the sheet's uuid would name
-        # nobody here. The same resolution Plan Next's username gets above.
+        # The tabs carry the author of a note, meme or quote as `username`
+        # rather than as the uuid: users.id is minted per database - the
+        # `admin` account above all, which app/main.py mints on every machine
+        # - so the sheet's uuid would name nobody here. The same resolution
+        # Plan Next's username gets above.
         #
-        # What differs is a miss. A name nobody here holds, a blank cell, or a
-        # sheet written before the column existed - which carries author_id as
-        # a uuid, tried first - falls back to the installation owner rather
-        # than skipping the row: a line whose author is uncertain is still the
-        # line, and the sheet is its only copy. Without the fallback the FK
-        # raises at the tab's commit and rolls back every row on it, which is
-        # how Pull All once lost the whole Quote tab.
+        # A blank `username` cell is an unattributed row - its author's
+        # account was deleted - and stays unattributed, except a personal
+        # note, which belongs to somebody by definition.
+        #
+        # What differs is a miss. A name nobody here holds, a blank cell on a
+        # personal note, or a sheet written before the column existed - which
+        # carries author_id as a uuid, tried first - falls back to the
+        # installation owner rather than skipping the row: a line whose author
+        # is uncertain is still the line, and the sheet is its only copy.
+        # Without the fallback the FK raises at the tab's commit and rolls
+        # back every row on it, which is how Pull All once lost the whole
+        # Quote tab.
         if tab_name in ("Note", "Meme", "Quote"):
             author_name = parse_from_sheet(raw_header_dict.get("username"), str)
             author = clean_header_dict.get("author_id")
-            if author_name:
-                known = (
-                    db.query(User).filter(User.username == author_name).first()
-                )
-                if known is None:
-                    logger.warning(
-                        "%s: no user named %r; row filed under the "
-                        "installation owner.",
-                        tab_name,
-                        author_name,
-                    )
+            unattributed = (
+                not author_name
+                and author is None
+                and "username" in raw_header_dict
+                and not _is_personal_note_row(tab_name, clean_header_dict)
+            )
+            if unattributed:
+                clean_header_dict["author_id"] = None
             else:
-                known = (
-                    db.query(User).filter(User.id == author).first()
-                    if author is not None
-                    else None
+                if author_name:
+                    known = (
+                        db.query(User)
+                        .filter(User.username == author_name)
+                        .first()
+                    )
+                    if known is None:
+                        logger.warning(
+                            "%s: no user named %r; row filed under the "
+                            "installation owner.",
+                            tab_name,
+                            author_name,
+                        )
+                else:
+                    known = (
+                        db.query(User).filter(User.id == author).first()
+                        if author is not None
+                        else None
+                    )
+                author_id = (
+                    known.id if known is not None else _restore_owner_id(db)
                 )
-            author_id = known.id if known is not None else _restore_owner_id(db)
-            if author_id is None:
-                # author_id is NOT NULL: with no owner to fall back to, the
-                # row is skipped here rather than failing the tab's commit.
-                logger.warning(
-                    "No installation owner; skipping the %s row.", tab_name
-                )
-                owner_missing += 1
-                rows_skipped += 1
-                continue
-            clean_header_dict["author_id"] = author_id
+                if author_id is None:
+                    # With no owner to fall back to, the row is skipped here
+                    # rather than filed under nobody.
+                    logger.warning(
+                        "No installation owner; skipping the %s row.", tab_name
+                    )
+                    owner_missing += 1
+                    rows_skipped += 1
+                    continue
+                clean_header_dict["author_id"] = author_id
 
         # A copy row belongs to whoever bought it. The sheet holds one
         # person's collection, so every row it restores is filed under the
