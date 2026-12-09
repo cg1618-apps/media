@@ -42,9 +42,10 @@ def find_uncast_characters(db: Session) -> dict:
     """
     Every character with no casting at all, sorted by display name.
 
-    Read-only. `identity_count` is how many identities would go with each,
-    and `has_photo` whether it holds a portrait of its own - the two things
-    worth knowing before unticking one to keep.
+    Read-only. `identity_count` is how many identities would go with each
+    and `identities` their names, by display name - what Remove Selected's
+    confirmation names - and `has_photo` whether it holds a portrait of its
+    own: the things worth knowing before unticking one to keep.
     """
     characters = _uncast_query(db).all()
     characters.sort(key=lambda c: c.display_name.casefold())
@@ -54,6 +55,9 @@ def find_uncast_characters(db: Session) -> dict:
             "public_id": c.public_id,
             "name": c.display_name,
             "identity_count": len(c.identities),
+            "identities": sorted(
+                (i.display_name for i in c.identities), key=str.casefold
+            ),
             "has_photo": c.photo_file is not None,
         }
         for c in characters

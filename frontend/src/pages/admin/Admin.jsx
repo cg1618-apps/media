@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useToast } from "../../hooks/useToast";
 import { endpoints } from "../../api/endpoints";
 import { backupToast, pullToast, runBackup, runPull } from "../../api/sheets";
-import { postEventStream } from "../../api/client";
+import { fetchJson, postEventStream } from "../../api/client";
 import FxRatesEditor from "./FxRatesEditor";
 import LogDetailsModal, {
   LogStatus,
@@ -25,6 +25,8 @@ import { formatProgress } from "../../lib/progressStep";
 import DataCompletenessList from "../../components/review/DataCompletenessList";
 import ListCheckModal from "../../components/modals/ListCheckModal";
 import CleanOrphansModal from "./CleanOrphans";
+import MalNamesNotMatchedModal from "./MalNamesNotMatched";
+import ReviewSummaryModal from "./ReviewSummary";
 import {
   SEASON_CODES,
   followingSeason,
@@ -161,6 +163,7 @@ function LogsTable({ logs, total, page, onPage, onRefresh }) {
   const totalPages = Math.ceil(total / LOG_PAGE_SIZE) || 1;
 
   async function handleDeleteLog(logId) {
+    if (!confirm("Delete this log entry and its operations?")) return;
     await fetch(`/api/system/logs/${logId}`, {
       method: "DELETE",
       credentials: "include",
@@ -445,7 +448,7 @@ function CoverImageModal({
                       className="accent-brand shrink-0"
                     />
                     <span className="font-mono bg-surface-3 px-1 rounded shrink-0">
-                      {m.airing_type || "?"}
+                      {m.entry_type}
                     </span>
                     <span className="truncate">{m.name}</span>
                   </label>
@@ -490,6 +493,18 @@ function CoverImageModal({
 // Remove Uncast Characters: every character with no casting, all ticked to
 // start - untick the ones to keep. The server re-checks each ticked one and
 // skips any cast since this list was drawn.
+// What Remove Selected asks before it removes: the count, and the name of
+// every identity that goes with the ticked characters.
+function uncastConfirmText(characters) {
+  const identities = characters.flatMap((c) => c.identities ?? []);
+  const noun = characters.length === 1 ? "character" : "characters";
+  let text = `Remove ${characters.length} uncast ${noun}?`;
+  if (identities.length > 0) {
+    text += ` Their identities are deleted with them: ${identities.join(", ")}.`;
+  }
+  return text;
+}
+
 function UncastCharactersModal({ result, onRemove, onClose, removing }) {
   const allIds = result.characters.map((c) => c.system_id);
   const [selected, setSelected] = useState(() => new Set(allIds));
@@ -604,7 +619,10 @@ function UncastCharactersModal({ result, onRemove, onClose, removing }) {
           </button>
           {result.count > 0 && (
             <button
-              onClick={() => onRemove([...selected])}
+              onClick={() => {
+                const ticked = result.characters.filter((c) => selected.has(c.system_id));
+                if (confirm(uncastConfirmText(ticked))) onRemove([...selected]);
+              }}
               disabled={removing || selected.size === 0}
               className="px-4 py-2 text-sm font-bold text-white bg-danger hover:opacity-90 rounded-lg transition disabled:opacity-40 flex items-center gap-2"
             >
@@ -1516,64 +1534,78 @@ function CalcGroup({ label, children }) {
   );
 }
 
+// The two game price lists, counted apart and opened in one pop-up.
+const GAME_PRICE_LOGICS = ["free_games_with_list_price", "bought_copies_without_list_price"];
+
 // The checks group, in D2's order: each a read-only GET opened in its pop-up.
+// `logic` is the check's name in Calculate & Review's counts.
 const CHECKS = [
   {
     key: "nofranchise",
+    logic: "without_franchise",
     icon: "fa-unlink",
     label: "Media Entries and Series Without a Franchise",
     url: () => endpoints.dataControl.checkWithoutFranchise(),
   },
   {
     key: "untyped",
+    logic: "franchises_without_type",
     icon: "fa-tag",
     label: "Franchises Without a Type",
     url: () => endpoints.dataControl.checkFranchisesWithoutType(),
   },
   {
     key: "emptygroups",
+    logic: "empty_groups",
     icon: "fa-box-open",
     label: "Empty Franchises and Series",
     url: () => endpoints.dataControl.checkEmptyGroups(),
   },
   {
     key: "progressabove",
+    logic: "progress_above_total",
     icon: "fa-arrow-up-right-dots",
     label: "Progress Above Total",
     url: () => endpoints.dataControl.checkProgressAboveTotal(),
   },
   {
     key: "booktotals",
+    logic: "book_totals",
     icon: "fa-book",
     label: "Book Totals and Unit Rows",
     url: () => endpoints.dataControl.checkBookTotals(),
   },
   {
     key: "offlist",
+    logic: "values_not_on_list",
     icon: "fa-list-ul",
     label: "Values Not on Their List",
     url: () => endpoints.dataControl.checkValuesNotOnList(),
   },
   {
     key: "unlinkedcompanies",
+    logic: "companies_without_igdb_link",
     icon: "fa-industry",
     label: "Companies on Games Without an IGDB Link",
     url: () => endpoints.dataControl.checkCompaniesWithoutIgdbLink(),
   },
   {
     key: "pairrules",
+    logic: "relation_pair_rules",
     icon: "fa-diagram-project",
     label: "Relations Breaking the Pair Rules",
     url: () => endpoints.dataControl.checkRelationPairRules(),
   },
   {
     key: "ordersteps",
+    logic: "order_steps_beyond_total",
     icon: "fa-list-ol",
     label: "Order Steps Beyond Their Total",
     url: () => endpoints.dataControl.checkOrderStepsBeyondTotal(),
   },
   {
     key: "sequelsunlinked",
+    logic: "sequels_not_linked",
     icon: "fa-link-slash",
     label: "Sequels Not Linked",
     url: () => endpoints.dataControl.checkSequelsNotLinked(),
@@ -1670,6 +1702,13 @@ export default function Admin() {
   const [orphanSeasonalResult, setOrphanSeasonalResult] = useState(null);
   const [orphanSeasonalRemoving, setOrphanSeasonalRemoving] = useState(false);
   const [completenessOpen, setCompletenessOpen] = useState(false);
+  const [malNamesResult, setMalNamesResult] = useState(null);
+  // Calculate & Review: the summary's counts, the logic opened from it (the
+  // summary hides while its pop-up is up) and the logics being counted again.
+  const [review, setReview] = useState(null);
+  const [reviewing, setReviewing] = useState(null);
+  const [recounting, setRecounting] = useState([]);
+  const sawReviewOpen = useRef(false);
 
   const loadSeason = useCallback(async () => {
     try {
@@ -1747,6 +1786,11 @@ export default function Admin() {
     const setStatus = box === "fill" ? setFillStatus : setReplaceStatus;
     setStatus("Initiating connection...");
     abortRef.current = new AbortController();
+    // Fill All / Replace All stream each type's events and then their own
+    // last one: each type's end sets the status line and reloads the log,
+    // and only the run's last event is toasted, once the stream ends.
+    const allRun = url.endsWith("/all");
+    let last = null;
     // A Fill or Replace of one type ends with Calculate All, on the server:
     // the page says "Calculating..." until it ends. Force Stop or leaving the
     // page then drops only the events; the Calculate runs on.
@@ -1757,6 +1801,7 @@ export default function Admin() {
       await postEventStream(
         url,
         (data) => {
+          if (data.status !== "processing") last = data;
           if (data.status === "processing")
             setStatus(
               `[${data.processed}/${data.total}] Processing: ${data.current_entry}`,
@@ -1764,7 +1809,7 @@ export default function Admin() {
           else if (data.status === "success") {
             finished = `${data.message} (${data.processed}/${data.total})`;
             setStatus(finished);
-            showToast("success", "Pipeline streaming completed.");
+            if (!allRun) showToast("success", "Pipeline streaming completed.");
             loadLogs();
           } else if (data.status === "calculating") {
             calculating = true;
@@ -1780,10 +1825,16 @@ export default function Admin() {
             loadLogs();
           } else if (data.status === "error") {
             setStatus(`Error: ${data.message}`);
+            if (!allRun) showToast("error", `Error: ${data.message}`);
+            loadLogs();
           }
         },
         { signal: abortRef.current.signal },
       );
+      // The run's one toast: its last event, the Backup's failure included.
+      if (allRun && last?.status === "success") showToast("success", last.message);
+      else if (allRun && last?.status === "error")
+        showToast("error", `Error: ${last.message}`);
     } catch (e) {
       if (e.status === 409) {
         // Refused: another Fill, Replace or Calculate, a Pull or a Backup
@@ -1850,8 +1901,10 @@ export default function Admin() {
       if (!res.ok) throw new Error(data.detail || "Check failed.");
       setCoverCheckResult(data);
       setCoverCheckOpen(true);
+      return true;
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
+      return false;
     } finally {
       setCalcLoading((prev) => ({ ...prev, checkcoverimage: false }));
     }
@@ -1881,6 +1934,9 @@ export default function Admin() {
   }
 
   async function handleDeleteOrphanedCovers() {
+    const n = coverCheckResult?.orphaned_count ?? 0;
+    if (!confirm(`Delete ${n} orphaned file${n !== 1 ? "s" : ""}? No record owns them.`))
+      return;
     setCoverDeleting(true);
     try {
       const res = await fetch(
@@ -1937,8 +1993,10 @@ export default function Admin() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Check failed.");
       setUncastResult(data);
+      return true;
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
+      return false;
     } finally {
       setCalcLoading((prev) => ({ ...prev, uncastcharacters: false }));
     }
@@ -1965,7 +2023,7 @@ export default function Admin() {
     }
   }
 
-  // A read-only check that opens its result in a modal.
+  // A read-only check that opens its result in a modal; true once it has.
   async function runCheck(key, url, setResult) {
     setCalcLoading((prev) => ({ ...prev, [key]: true }));
     try {
@@ -1973,8 +2031,10 @@ export default function Admin() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Check failed.");
       setResult(data);
+      return true;
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
+      return false;
     } finally {
       setCalcLoading((prev) => ({ ...prev, [key]: false }));
     }
@@ -1996,8 +2056,10 @@ export default function Admin() {
         }),
       );
       setGamePriceResult({ free, bought });
+      return true;
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
+      return false;
     } finally {
       setCalcLoading((prev) => ({ ...prev, gameprices: false }));
     }
@@ -2063,31 +2125,70 @@ export default function Admin() {
         throw new Error(data.detail || "Failed to check duplicates.");
       setDuplicateResults(data);
       setDuplicateOpen(true);
+      return true;
     } catch (e) {
       showToast("error", `Error: ${e.message}`);
+      return false;
     } finally {
       setCalcLoading((prev) => ({ ...prev, duplicates: false }));
     }
   }
 
-  async function runCalc(key, url) {
-    setCalcLoading((prev) => ({ ...prev, [key]: true }));
+  // Calculate All. A failed step is named with its error, as its log row
+  // reads ("<step>: <error>").
+  async function runCalculateAll() {
+    setCalcLoading((prev) => ({ ...prev, calculateall: true }));
     try {
-      const res = await fetch(url, { method: "POST", credentials: "include" });
-      const data = await res.json();
-      if (res.status === 409) {
-        showToast("warning", data.detail);
-        return;
-      }
-      if (!res.ok) throw new Error(data.detail || "Action failed.");
+      const data = await fetchJson(endpoints.dataControl.calculateAll(), { method: "POST" });
       showToast("success", data.message || "Calculation complete.");
       loadLogs();
     } catch (e) {
-      showToast("error", `Error: ${e.message}`);
+      if (e.status === 409) showToast("warning", e.message);
+      else {
+        showToast("error", `Calculate All failed: ${e.message}`);
+        loadLogs();
+      }
     } finally {
-      setCalcLoading((prev) => ({ ...prev, [key]: false }));
+      setCalcLoading((prev) => ({ ...prev, calculateall: false }));
     }
   }
+
+  // Calculate & Review: Calculate All's work steps, then the Review summary
+  // with every logic's count.
+  async function runCalculateAndReview() {
+    setCalcLoading((prev) => ({ ...prev, calculatereview: true }));
+    try {
+      const data = await fetchJson(endpoints.dataControl.calculateReview(), {
+        method: "POST",
+      });
+      setReview({ counts: data.counts });
+      loadLogs();
+    } catch (e) {
+      if (e.status === 409) showToast("warning", e.message);
+      else {
+        showToast("error", `Calculate & Review failed: ${e.message}`);
+        loadLogs();
+      }
+    } finally {
+      setCalcLoading((prev) => ({ ...prev, calculatereview: false }));
+    }
+  }
+
+  // Counts `logics` again, once a pop-up opened from the summary closes.
+  const recount = useCallback(
+    async (logics) => {
+      setRecounting((prev) => [...prev, ...logics]);
+      try {
+        const counts = await fetchJson(endpoints.dataControl.reviewCounts(logics));
+        setReview((prev) => prev && { counts: { ...prev.counts, ...counts } });
+      } catch (e) {
+        showToast("error", `Error: ${e.message}`);
+      } finally {
+        setRecounting((prev) => prev.filter((logic) => !logics.includes(logic)));
+      }
+    },
+    [showToast],
+  );
 
   // Each check's result setter, keyed as CHECKS keys it.
   const checkSetters = {
@@ -2103,8 +2204,103 @@ export default function Admin() {
     sequelsunlinked: setSequelsUnlinkedResult,
   };
 
+  // Each Calculate & Review logic: how its pop-up opens (true once it has)
+  // and whether it is up. The two game price lists share one pop-up.
+  const openCheck = (check) => () =>
+    runCheck(check.key, check.url(), checkSetters[check.key]);
+  const reviewLogics = {
+    data_completeness: [() => (setCompletenessOpen(true), true), completenessOpen],
+    music_to_track: [
+      () => runCheck("music", endpoints.dataControl.checkMusic(), setMusicResult),
+      !!musicResult,
+    ],
+    uncast_characters: [runCheckUncastCharacters, !!uncastResult],
+    orphan_seasonal_rows: [
+      () =>
+        runCheck(
+          "orphanseasonal",
+          endpoints.dataControl.checkOrphanSeasonalRows(),
+          setOrphanSeasonalResult,
+        ),
+      !!orphanSeasonalResult,
+    ],
+    covers: [runCheckCoverImage, coverCheckOpen && !!coverCheckResult],
+    alone_groups: [
+      () => runCheck("alone", endpoints.dataControl.checkAloneGroups(), setAloneResult),
+      !!aloneResult,
+    ],
+    without_known_total: [
+      () =>
+        runCheck(
+          "unknowntotal",
+          endpoints.dataControl.checkWithoutKnownTotal(),
+          setUnknownTotalResult,
+        ),
+      !!unknownTotalResult,
+    ],
+    mal_names_not_matched: [
+      () =>
+        runCheck(
+          "malnames",
+          endpoints.dataControl.checkMalNamesNotMatched(),
+          setMalNamesResult,
+        ),
+      !!malNamesResult,
+    ],
+    free_games_with_list_price: [runGamePriceChecks, !!gamePriceResult],
+    bought_copies_without_list_price: [runGamePriceChecks, !!gamePriceResult],
+    duplicates: [runFindDuplicates, duplicateOpen && !!duplicateResults],
+    clean_orphans: [() => (setCleanOpen(true), true), cleanOpen],
+    without_franchise: [openCheck(CHECKS[0]), !!noFranchiseResult],
+    franchises_without_type: [openCheck(CHECKS[1]), !!untypedResult],
+    empty_groups: [openCheck(CHECKS[2]), !!emptyGroupsResult],
+    progress_above_total: [openCheck(CHECKS[3]), !!progressAboveResult],
+    book_totals: [openCheck(CHECKS[4]), !!bookTotalsResult],
+    values_not_on_list: [openCheck(CHECKS[5]), !!offListResult],
+    companies_without_igdb_link: [openCheck(CHECKS[6]), !!unlinkedCompaniesResult],
+    relation_pair_rules: [openCheck(CHECKS[7]), !!pairRulesResult],
+    order_steps_beyond_total: [openCheck(CHECKS[8]), !!orderStepsResult],
+    sequels_not_linked: [openCheck(CHECKS[9]), !!sequelsUnlinkedResult],
+  };
+
+  async function openFromReview(logic) {
+    sawReviewOpen.current = false;
+    setReviewing(logic);
+    const opened = await reviewLogics[logic][0]();
+    if (!opened) setReviewing(null);
+  }
+
+  // The pop-up opened from the summary has closed: back to the summary, and
+  // what it may have acted on is counted again.
+  const reviewingOpen = reviewing ? reviewLogics[reviewing][1] : false;
+  useEffect(() => {
+    if (!reviewing) return;
+    if (reviewingOpen) {
+      sawReviewOpen.current = true;
+      return;
+    }
+    if (!sawReviewOpen.current) return;
+    sawReviewOpen.current = false;
+    setReviewing(null);
+    recount(GAME_PRICE_LOGICS.includes(reviewing) ? GAME_PRICE_LOGICS : [reviewing]);
+  }, [reviewing, reviewingOpen, recount]);
+
   return (
     <div className="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+      {review && !reviewing && (
+        <ReviewSummaryModal
+          counts={review.counts}
+          recounting={recounting}
+          onOpen={openFromReview}
+          onClose={() => setReview(null)}
+        />
+      )}
+      {malNamesResult && (
+        <MalNamesNotMatchedModal
+          result={malNamesResult}
+          onClose={() => setMalNamesResult(null)}
+        />
+      )}
       {uncastResult && (
         <UncastCharactersModal
           result={uncastResult}
@@ -2514,9 +2710,14 @@ export default function Admin() {
             icon="fa-calculator"
             label="Calculate All"
             loading={calcLoading.calculateall}
-            onClick={() =>
-              runCalc("calculateall", "/api/data-control/calculate/all")
-            }
+            onClick={runCalculateAll}
+            primary
+          />
+          <CalcButton
+            icon="fa-clipboard-check"
+            label="Calculate & Review"
+            loading={calcLoading.calculatereview}
+            onClick={runCalculateAndReview}
             primary
           />
           <CalcButton
@@ -2575,6 +2776,18 @@ export default function Admin() {
                 "unknowntotal",
                 endpoints.dataControl.checkWithoutKnownTotal(),
                 setUnknownTotalResult,
+              )
+            }
+          />
+          <CalcButton
+            icon="fa-user-tag"
+            label="MAL Names Not Matched"
+            loading={calcLoading.malnames}
+            onClick={() =>
+              runCheck(
+                "malnames",
+                endpoints.dataControl.checkMalNamesNotMatched(),
+                setMalNamesResult,
               )
             }
           />

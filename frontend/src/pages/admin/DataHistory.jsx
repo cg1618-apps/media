@@ -27,6 +27,7 @@ function DeletedTable({ records, onRefresh }) {
   const slice = records.slice((page - 1) * pageSize, page * pageSize);
 
   async function handleDeleteRecord(recordId) {
+    if (!confirm("Delete this record from Recently Deleted Records?")) return;
     await fetch(`/api/system/deleted/${recordId}`, {
       method: "DELETE",
       credentials: "include",

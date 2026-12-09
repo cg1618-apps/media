@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -50,7 +50,15 @@ label reference and the RBAC pages — never the catalogue editors.
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
   `/replace/<type>`, `/fill/all`, `/replace/all` as Server-Sent Event streams
   (`startStream`). The reader parses `data: {...}` events (`processing`,
-  `success`, `error`) into a status line and toasts on completion; **Force
+  `success`, `error`) into a status line. Each type's end (`success`) sets
+  the status line to its message and counts and reloads the log; a run of one
+  type toasts "Pipeline streaming completed." (a Replace with nothing linked
+  too: it ends with 0 rows as a finished run). Fill All and Replace All toast
+  once, at the end, with the run's last message - "Fill All and Backup
+  completed.", with the failed count when entries failed - and none per type;
+  a run whose closing Backup fails is one red toast with that error. A crash
+  (`error`) is a red status line and, for a run of one type, a red toast; the
+  log reloads either way. **Force
   Stop** aborts the fetch via an `AbortController`, and the page aborts any
   running stream on unmount. Only one stream runs at a time on the page, and
   the server's pipeline lock keeps it one at a time everywhere: a run refused
@@ -100,15 +108,17 @@ label reference and the RBAC pages — never the catalogue editors.
   message on an error (a failing tab, an unknown area, a sheet whose last
   Backup did not complete). A Pull ends with Calculate All on the server, so
   its button stays busy through it and the log it reloads holds that run too.
-  Calculate All and the cover-image maintenance endpoints are plain JSON
-  calls with a busy state; Calculate All refused by the pipeline lock (409)
-  is a yellow toast.
+  Calculate All, Calculate & Review and the cover-image maintenance
+  endpoints are plain JSON calls with a busy state; Calculate All or
+  Calculate & Review refused by the pipeline lock (409) is a yellow toast.
 - **Calculate & Fix.** Three groups of buttons (`CalcGroup`, each button a
   `CalcButton`: icon over label, a spinner while it loads), in this order:
-  - **Calculate** — Calculate All, Data Completeness, Music To Track.
+  - **Calculate** — Calculate All, Calculate & Review, Data Completeness,
+    Music To Track.
   - **Runs** — Remove Uncast Characters, Seasonal Rows No Anime Holds, Check
     & Download Covers, Single-Entry Groups, Media Entries Without a Known
-    Total, Game Price Checks, Find Duplicates, Clean Orphans.
+    Total, MAL Names Not Matched, Game Price Checks, Find Duplicates, Clean
+    Orphans.
   - **Checks** — the `CHECKS` array, each a read-only `GET` fetched through
     `runCheck`: Media Entries and Series Without a Franchise, Franchises
     Without a Type, Empty Franchises and Series, Progress Above Total, Book
@@ -116,7 +126,8 @@ label reference and the RBAC pages — never the catalogue editors.
     Without an IGDB Link, Relations Breaking the Pair Rules, Order Steps
     Beyond Their Total, Sequels Not Linked.
 
-  Every button but Calculate All opens its results in a pop-up, and what a
+  Every button but Calculate All and Calculate & Review opens its results
+  in a pop-up, and what a
   run changes is done from its pop-up. Most pop-ups are `ListCheckModal`
   (`components/modals/ListCheckModal.jsx`: a title, a close button, a
   scrolling body, and a footer holding Close plus the run's own action;
@@ -126,8 +137,9 @@ label reference and the RBAC pages — never the catalogue editors.
   `components/review/ReviewBlock.jsx`. A failed fetch is an error toast.
 
   **Calculate All** (`POST /api/data-control/calculate/all`) runs through
-  `runCalc`: a spinner while it runs, the server's `message` as the toast,
-  then the log reloads. The message names the sequel relations seeded, and
+  `runCalculateAll`: a spinner while it runs, the server's `message` as the
+  toast, then the log reloads. A failed step is a red toast "Calculate All
+  failed: <step>: <error>", as its log row reads, and the log reloads. The message names the sequel relations seeded, and
   the books left without a reader's half when there is no installation
   owner. Its four steps are Ids Read from Links, Post-processing, Seed
   Sequel Relations and Sync, each saved whole; the checks are not among
@@ -166,13 +178,33 @@ label reference and the RBAC pages — never the catalogue editors.
   statuses picked; an anime stays while any of its flagged items matches. A
   row opens the anime's detail page, where its music notes are.
 
+  **Calculate & Review** (`POST /api/data-control/calculate/review`,
+  `runCalculateAndReview`) runs Calculate All's work steps and counts every
+  run and check without acting on any, then opens **Review summary**
+  (`ReviewSummaryModal` in `pages/admin/ReviewSummary.jsx`): the three groups
+  above, one row per logic with its numbers (`REVIEW_GROUPS`) - Data
+  Completeness one per tier, Check & Download Covers missing / not linked /
+  orphaned, Single-Entry Groups franchises / series / collections, Media
+  Entries Without a Known Total finished / not finished, MAL Names Not
+  Matched none found / several found, the two game price lists apart, every
+  other logic one number. A number above 0 opens that logic's own pop-up, as
+  its button does, and the summary hides behind it; 0 is greyed and does
+  nothing. Closing the pop-up returns to the summary and counts that logic
+  again (`GET /check/review-counts?logic=…`; both game price lists for their
+  shared pop-up), so what was acted on shows its new count. Clean Orphans
+  with an unreadable sheet reads "Sheet unreadable", a logic that failed
+  "Failed", each with the reason as its tooltip; the rest are counted
+  either way. A failed step is a red toast "Calculate & Review failed:
+  <step>: <error>". The counts leave out what the pop-ups leave out.
+
   The runs:
   - **Remove Uncast Characters** fetches
     `endpoints.dataControl.checkUncastCharacters` and opens a pop-up listing
     every character with no casting. Every row starts ticked and links to
     the character's page in a new tab, with its identity count and a picture
     icon when it has a portrait. Unticking a row keeps that character.
-    Remove Selected posts the ticked ids to
+    Remove Selected asks to confirm - "Remove N uncast characters?", naming
+    every identity that goes with the ticked ones - then posts the ticked ids to
     `endpoints.dataControl.removeUncastCharacters`, toasts the server's
     `message` and reloads the log. With nothing uncast, the pop-up just says
     so.
@@ -187,9 +219,12 @@ label reference and the RBAC pages — never the catalogue editors.
   - **Check & Download Covers** (`GET
     /api/data-control/calculate/check-cover-image`, `CoverImageModal`): the
     count of media entries checked, the missing covers - each ticked or not,
-    with **Download Selected** and **Download All** - the stored images no
-    row records, with **Set All Cover Image Fields**, and the orphaned files,
-    with **Delete All Orphaned Files**. What each does is in
+    badged with the type the check sends (an anime's airing type, else the
+    media entry's type), with **Download Selected** and **Download All** -
+    the stored images no row records, with **Set All Cover Image Fields**,
+    and the orphaned files, with **Delete All Orphaned Files**, which asks
+    to confirm with the count first. The server leaves out a media entry of
+    a gated type the session cannot see, missing covers included. What each does is in
     [../external-sources/cover-images.md](../external-sources/cover-images.md).
   - **Single-Entry Groups** (`checkAloneGroups`, `GET
     /api/data-control/check/alone-groups`, `AloneGroupsModal` holding
@@ -211,6 +246,18 @@ label reference and the RBAC pages — never the catalogue editors.
     the media entry's name linking to its Modify page in a new tab, its type
     label and its release status (`—` when blank). With none, "Every media
     entry with a progress counter has a known total."
+  - **MAL Names Not Matched** (`checkMalNamesNotMatched`, `GET
+    /api/data-control/check/mal-names-not-matched`, `MalNamesNotMatchedModal`
+    in `pages/admin/MalNamesNotMatched.jsx`): two sections, None found and
+    Several found, each with its count. A row is MAL's name (linking to its
+    MAL page) with its MAL id, the media entry (linking to its Modify page)
+    with its type and role. **Create** posts `/{id}/create`; **Link** beside
+    each candidate the fetch found, or beside each studio or person a name
+    search below the row finds, posts `/{id}/link` with that target. Either
+    way the row goes and a toast says the studio or person is credited on
+    the media entry (or was already); a refusal (409) is a yellow toast with
+    the server's reason. With none left, "Every name MAL gave was matched."
+    The server leaves out a row of a gated type the session cannot see.
   - **Game Price Checks** fetches
     `endpoints.dataControl.checkFreeGamesWithListPrice` and
     `checkBoughtCopiesWithoutListPrice` together and opens one
@@ -259,10 +306,12 @@ label reference and the RBAC pages — never the catalogue editors.
     starts ticked. "Select all older than the last Backup" skips rows created
     after it, each marked "Created after the last Backup - probably yours,
     not garbage."; with no Backup ever it selects nothing. **Delete N
-    selected** posts the ticked `{tab, system_id}` pairs to
-    `/clean/apply`, calls `onApplied` with the server's
-    `{deleted, per_tab, skipped}`, and scans again, starting with nothing
-    ticked. A delete refused while a Pull or a Backup runs (409) is a yellow
+    selected** asks to confirm with the count, then posts the ticked `{tab,
+    system_id}` pairs to `/clean/apply`, calls `onApplied` with the
+    server's `{deleted, per_tab, skipped}`, lists each row the re-scan
+    spared by name and tab with the server's reason, and scans again,
+    starting with nothing ticked. The server leaves out a media entry of a
+    gated type the session cannot see. A delete refused while a Pull or a Backup runs (409) is a yellow
     toast with the server's message: nothing is deleted and the list stays
     as it was. With no candidates, "Nothing to clean. Every local row is still
     named in the sheet." There is no page or route of its own.
@@ -348,10 +397,8 @@ label reference and the RBAC pages — never the catalogue editors.
   structure checks is part of Find Duplicates, which compares media entries
   with no franchise with each other but does not list them. The relation
   checks link and delete nothing - the fix is made on `/relations`.
-  Calculate All runs the structure, count, relation and Values Not on Their
-  List checks and Companies on Games Without an IGDB Link as report-only
-  steps, and its toast names the check to open when one found something;
-  Order Steps Beyond Their Total is not one of its steps.
+  None of the checks is a Calculate All step; Calculate & Review counts
+  every one.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -381,6 +428,7 @@ label reference and the RBAC pages — never the catalogue editors.
   currency one base unit buys. A box left blank is saved as no rate, and
   spend recorded in that currency is left out of the converted totals. A rate
   stored for any other currency is not shown, and the next save drops it.
+  A save the server refuses is a red toast with the server's message.
 - **Data Control Log.** The runs from `GET /api/system/logs`, paged on the
   server ten at a time (`limit=10&offset=…`); the footer's **Total Logs**
   is the `X-Total-Count` header, every run. Each row: action, trigger
@@ -389,7 +437,7 @@ label reference and the RBAC pages — never the catalogue editors.
   status, the error as the Failed status's tooltip, the failed count as a
   Partial one's and the reason as a Skipped one's (a Pull tab left out for
   want of `admin.authz`). A batch
-  run (Fill All, Replace All, Pull All, Calculate All) is one row; the operations it ran are not listed beside it. Each row's
+  run (Fill All, Replace All, Pull All, Calculate All, Calculate & Review) is one row; the operations it ran are not listed beside it. Each row's
   **Details** button, which names the run's operation count, opens
   `LogDetailsModal` (`components/modals`), which reads
   `GET /api/system/logs/{id}` and lists each operation's trigger, time, how
@@ -401,7 +449,7 @@ label reference and the RBAC pages — never the catalogue editors.
   ambiguous links, entities created from the sheet, skipped tabs and each
   Calculate All step's notes and counts. A run's own error and details go
   above the list. A row that ran no operations lists itself. Escape or Close
-  dismisses it. A row's × deletes it with its operations and reloads the
+  dismisses it. A row's × asks to confirm, as Clear Old does, then deletes it with its operations and reloads the
   page (the one before it, when that was the page's last row), and **Clear
   Old** keeps the ten newest runs and returns to page 1.
 
@@ -419,8 +467,8 @@ Two lists, each eight to a page:
   rows of `deleted_record`: the groups, media entries and entities (person,
   character, character identity, studio, publisher) deleted by Delete, a
   merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
-  character, a deleted entry its franchise and series. A row's × deletes it
-  (`DELETE /api/system/deleted/{id}`), and **Clear Old** keeps the five
+  character, a deleted entry its franchise and series. A row's × asks to
+  confirm, then deletes it (`DELETE /api/system/deleted/{id}`), and **Clear Old** keeps the five
   newest.
 
 ## /request-inbox (`RequestInbox.jsx`)
