@@ -1,8 +1,10 @@
 // The read-only Business Logic page.
 //
-// Pins that the steps render in the order the data gives them, nested steps
-// numbered under their parent, and that Calculate All's content follows
-// run_calculate_all's call order.
+// Pins that the steps render numbered in the order the data gives them, a
+// step's `on` beside it and its nested steps numbered under it, that no
+// lede sentence sits above the topics, and that the topics and their steps
+// follow the code's order (app/services/calculation.py,
+// app/services/domain/post_processing.py, app/services/pipelines/).
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -18,65 +20,85 @@ function renderPage(props) {
   );
 }
 
+const titles = (steps) => steps.map((s) => (typeof s === "string" ? s : s.title));
+const topic = (key) => BUSINESS_LOGIC_TOPICS.find((t) => t.key === key);
+
 describe("BusinessLogic", () => {
-  it("renders each step of a topic, numbered, with its substeps", () => {
+  it("renders each step numbered, with its `on` and nested steps", () => {
     const topics = [
       {
         key: "demo",
         title: "Demo",
-        intro: ["What the demo does."],
-        steps: [
-          { title: "First", fn: "run_first", summary: "Does one thing." },
-          {
-            title: "Second",
-            substeps: [
-              {
-                title: "Inner",
-                groups: [{ title: "Half", points: ["A rule."] }],
-              },
-            ],
-          },
-        ],
+        steps: ["First", { title: "Second", on: "Anime", steps: ["Inner"] }],
       },
     ];
     renderPage({ topics });
 
-    const topic = screen.getByTestId("topic-demo");
-    expect(within(topic).getByText("What the demo does.")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-1")).getByText("First")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-1")).getByText("run_first")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-2.1")).getByText("Inner")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-2.1")).getByText("A rule.")).toBeInTheDocument();
+    expect(within(screen.getByTestId("topic-demo")).getByText("Demo")).toBeInTheDocument();
+    expect(within(screen.getByTestId("demo-1")).getByText("First")).toBeInTheDocument();
+    expect(within(screen.getByTestId("demo-2")).getByText("Anime")).toBeInTheDocument();
+    expect(within(screen.getByTestId("demo-2.1")).getByText("Inner")).toBeInTheDocument();
   });
 
-  it("documents Calculate All in run_calculate_all's order", () => {
-    const calculate = BUSINESS_LOGIC_TOPICS.find((t) => t.key === "calculate-all");
-    expect(calculate.steps.map((s) => s.fn)).toEqual([
-      "run_read_ids_from_links",
-      "run_post_processing · run_derive_ep_previous",
-      "run_seed_sequel_relations",
-      "run_sync",
-    ]);
-    // run_sync's parts, ending on the cast sync and the CN display names.
-    const sync = calculate.steps.find((s) => s.fn === "run_sync");
-    expect(sync.substeps.map((s) => s.fn)).toEqual([
-      "run_sync_anime",
-      "sync_tag_scopes",
-      "run_sync_book",
-      "run_sync_h_comic",
-      "derive_size_groups",
-      "sync_built_in_orders",
-      "enforce_gated_label_invariants",
-      "run_sync_cast",
-      "run_sync_character_display_names",
+  it("has a topic per pipeline, in order", () => {
+    expect(BUSINESS_LOGIC_TOPICS.map((t) => t.title)).toEqual([
+      "Post-processing",
+      "Sync",
+      "Calculate All",
+      "Calculate & Review",
+      "Autofill & Update",
+      "Fill",
+      "Replace",
+      "Fill All / Replace All",
+      "Pull",
+      "Backup",
+      "Clean Orphans",
+      "Calculate & Fix runs and checks",
     ]);
   });
 
-  it("renders the real content, cast sync included", () => {
-    renderPage();
+  it("lists post-processing's parts in post_processing.py's order", () => {
+    expect(titles(topic("post-processing").steps)).toEqual([
+      "Count cleanup",
+      "Bahamut link marked available",
+      "Season from Japanese release month",
+      "Season part from name",
+      "\"Season 1\" when it is the franchise's only one",
+      "SteamDB link from the Steam appid",
+      "Anime Movie ONA dates",
+      "Status default",
+      "Completion agreement",
+    ]);
+  });
+
+  it("lists Sync's parts in sync_type's order", () => {
+    expect(titles(topic("sync").steps)).toEqual([
+      "Seasonal rows",
+      "Tag scopes",
+      "Book totals and reader's position",
+      "H-Comic region columns",
+      "Size groups",
+      "Built-in orders",
+      "Labels",
+    ]);
+  });
+
+  it("lists Calculate All's steps in calculate_work_steps' order", () => {
+    expect(titles(topic("calculate-all").steps)).toEqual([
+      "Ids read from links",
+      "Post-processing",
+      "Seed sequel relations",
+      "Sync",
+    ]);
+  });
+
+  it("renders the real content with no lede above it", () => {
+    const { container } = renderPage();
     expect(screen.getByRole("heading", { name: "Business Logic" })).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-4.8")).getByText("Sync cast and characters")).toBeInTheDocument();
-    expect(screen.getByText("How the original seiyuu are chosen")).toBeInTheDocument();
-    expect(within(screen.getByTestId("step-1")).getByText("Ids read from links")).toBeInTheDocument();
+    expect(container.querySelector("header p")).toBeNull();
+    expect(within(screen.getByTestId("calculate-all-4")).getByText("Sync")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("calculate-fix-2")).getByText("Runs"),
+    ).toBeInTheDocument();
   });
 });

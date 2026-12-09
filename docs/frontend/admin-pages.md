@@ -34,7 +34,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
 | `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
-| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step: its four steps, and the parts of the Sync | `manage.pipelines` |
+| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only list of the pipelines' steps, in order: post-processing, Sync, Calculate All, Calculate & Review and each Data Control action | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
 | `/content-labels` | `pages/admin/ContentLabels.jsx` | The read-only label reference | `admin.authz` **or** `manage.catalog` |
 
@@ -144,7 +144,7 @@ label reference and the RBAC pages — never the catalogue editors.
   owner. Its four steps are Ids Read from Links, Post-processing, Seed
   Sequel Relations and Sync, each saved whole; the checks are not among
   them. The Sync ends in the cast sync and the CN display names, which have
-  no button of their own; the rules are on
+  no button of their own; the steps are listed on
   `/business-logic`.
 
   **Data Completeness** opens a `ListCheckModal` holding
@@ -2427,24 +2427,24 @@ hold it. Both surfaces ask it: the row carries `requires: "manage.pipelines"` in
 `<ProtectedRoute permission="manage.pipelines">` block beside `/system`.
 
 The content is data. `businessLogicTopics.js` exports `BUSINESS_LOGIC_TOPICS`,
-one topic per slip, each a list of steps (`title`, `fn` - the function behind
-it, shown small - `summary`, `points`, titled `groups`, nested `substeps`);
-`BusinessLogic.jsx` only numbers and lays them out (4, 4.1, 4.2, ...). A new
-topic is a new entry in that array.
+one topic per slip, each a list of steps; a step is a short line, or
+`{ title, on, steps }` - `on` the types or records it runs on, shown small
+beside it, `steps` nested steps numbered under it (2.1, 2.2, ...).
+`BusinessLogic.jsx` only numbers and lays them out, with no lede above the
+page or a topic. A new topic is a new entry in that array.
 
-The one topic is **Calculate All**, in `run_calculate_all`'s call order:
-per-entry checks, episodes before each season, the sequel-relation seed, the
-sync run (anime seasonal rows and counts, the option-scope refreshes, book
-arc position, the h-comic region rule, restricted-type labels, size groups, then the
-cast sync with its three groups - cast rows fill the character or identity,
-the original fills its cast rows, and how the original seiyuu are chosen,
-then the CN display names), the
-cover check whose result is discarded, the Progress Above Total, Values Not
-on Their List, Book Totals and Unit Rows, Companies on Games Without an IGDB
-Link, Sequels Not Linked and Relations Breaking the Pair Rules counts, and the log row. Each step is written
-for an admin - what it changes and why - and the page states the code as it
-is, so it changes in the same commit as `app/services/calculation.py`. The
-prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
+The topics, in order, each its steps in the order the code runs them and
+nothing more: **Post-processing** (its nine parts, each with the types it
+runs on), **Sync** (its seven parts, each with the types it runs on),
+**Calculate All** (its four steps, the Sync's three parts under the last),
+**Calculate & Review**, **Autofill & Update**, **Fill**, **Replace**, **Fill
+All / Replace All**, **Pull**, **Backup**, **Clean Orphans**, and
+**Calculate & Fix runs and checks** (the block's three groups and their
+buttons). The rules behind each step are in
+[../data-actions.md](../data-actions.md). The file's header names the code
+each topic's order comes from, and the page changes in the same commit as
+that code. `BusinessLogic.test.jsx` pins the post-processing, Sync and
+Calculate All orders.
 
 ## /roles, /users, /access-modes, /content-labels
 
