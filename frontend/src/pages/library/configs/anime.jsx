@@ -90,6 +90,14 @@ const ANIME_LIBRARY_CONFIG = {
     airingStatusFilter(),
     watchStatusFilter("anime"),
     // Advanced section (FilterPanel draws it collapsed).
+    {
+      key: "remake",
+      label: "Remake",
+      type: "set",
+      advanced: true,
+      options: ["Not remake", "Remake"],
+      match: (item, active) => active.has(item.is_remake ? "Remake" : "Not remake"),
+    },
     exclusiveSourceFilter(),
     // Runtime in minutes: minutes per episode.
     rangeFilter("runtime", "Runtime", (x) => x.runtime_min, { unit: "min" }),

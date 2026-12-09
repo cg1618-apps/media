@@ -440,15 +440,13 @@ export default function Anime() {
               <InfoCard
                 title="Information"
                 fields={[
-                  // Original / Remake is shown for a remake alone: an
-                  // original is the default and says nothing.
+                  // Remake is shown for a remake alone: not a remake is
+                  // the default and says nothing.
                   [
                     { label: "本傳/外傳", value: anime.is_main },
                     { label: "Airing Type", value: anime.airing_type },
                     { label: "Season Part", value: seasonPartDisplay },
-                    ...(anime.original_or_remake === "Remake"
-                      ? [{ label: "Original / Remake", value: anime.original_or_remake }]
-                      : []),
+                    ...(anime.is_remake ? [{ label: "Remake", value: "Yes" }] : []),
                   ],
                   [
                     { label: "Airing Status", value: anime.airing_status },

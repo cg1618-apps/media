@@ -336,8 +336,8 @@ export function buildAnimePayload(af, { franchiseId, seriesId } = {}) {
     airing_status: af.airing_status || null,
     watching_status: af.watching_status || "Might Watch",
     is_main: af.is_main || null,
-    // Never null: the column is NOT NULL and a blank means the original.
-    original_or_remake: af.original_or_remake || "Original",
+    // Never null: the column is NOT NULL and a blank means not a remake.
+    is_remake: !!af.is_remake,
     // Progress counts are floats: 2.5 episodes is kept, not truncated.
     ep_previous: af.ep_previous !== "" ? parseFloat(af.ep_previous) : null,
     ep_total: af.ep_total !== "" ? parseFloat(af.ep_total) : null,

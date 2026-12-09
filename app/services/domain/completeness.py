@@ -141,7 +141,7 @@ FIELD_TABLES: dict[str, tuple[FieldRule, ...]] = {
         _f("anime_name_jp", "Name JP", "CS"),
         _f(*FRANCHISE, "CSM"),
         _f("is_main", "Main / Spinoff", "CSM"),
-        _f("original_or_remake", "Original / Remake", "CSM"),
+        _f("is_remake", "Remake", "CSM"),
         _f("season_part", "Season / Part", "CSM", NOT_A_MOVIE),
         _f("airing_type", "Airing Type", "CSM"),
         _f("airing_status", "Airing Status", "CSM"),

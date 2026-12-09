@@ -114,9 +114,6 @@ ENTRY_CHOICES: dict[str, dict[str, FixedList]] = {
         "airing_type": FixedList("Airing type", c.ANIME_AIRING_TYPES),
         "airing_status": _AIRING_STATUS,
         "is_main": _IS_MAIN,
-        "original_or_remake": FixedList(
-            "Original / remake", c.ANIME_ORIGINAL_OR_REMAKE, required=True
-        ),
         "broadcast_day": FixedList("Broadcast day", c.WEEKDAYS),
     },
     "anime-movie": {

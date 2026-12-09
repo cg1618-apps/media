@@ -1196,7 +1196,7 @@ author `author_plot`, TV Show's and Cartoon's Official Source
 | Name JP | `anime_name_jp` | C, S |  |
 | Franchise | `franchise_id` | C, S, M |  |
 | Main / Spinoff | `is_main` | C, S, M |  |
-| Original / Remake | `original_or_remake` | C, S, M |  |
+| Remake | `is_remake` | C, S, M |  |
 | Season / Part | `season_part` | C, S, M | not for airing type Movie |
 | Airing Type | `airing_type` | C, S, M |  |
 | Airing Status | `airing_status` | C, S, M |  |
@@ -1760,7 +1760,7 @@ fragment of an `*_alt` list a name of its own - section 10).
 | `series`          | all series                             | `franchise_id`                                                              | shared name                                                                                             |
 | `collection`      | all collections                        | none                                                                        | shared name                                                                                             |
 | `character`       | characters cast in at least one media entry | none                                                                   | shared name **and** a franchise in common: each character's franchises are those of the media entries it is cast in (`character_casting` → `media.franchise_id`) |
-| `anime`           | all anime                              | `(franchise_id, series_id, airing_type, season_part lower-stripped, is_main, original_or_remake, ep_special)` | shared name                                                                                             |
+| `anime`           | all anime                              | `(franchise_id, series_id, airing_type, season_part lower-stripped, is_main, is_remake, ep_special)` | shared name                                                                                             |
 | `anime_movie`     | all                                    | `(franchise_id, release_type)` - an anime movie has no series               | shared name                                                                                             |
 | `movie`           | all                                    | `(franchise_id, series_id, is_main, movie_type)`                            | shared name                                                                                             |
 | `tv_show`         | all                                    | `(franchise_id, series_id, season_part lower-stripped, is_main, airing_type, region)` | shared name                                                                                   |
@@ -2967,8 +2967,8 @@ reads which, are [options.md](options.md#fixed-choice-fields-refused-on-change).
 - A value a save changes to that its list does not offer is **422**, naming
   the field, the value and the list. Nothing is coerced: an off-list order
   importance is refused, not turned into `Normal`.
-- `anime.original_or_remake`, `anime_movies.release_type` and
-  `h_comic.region` are required: a save may not blank them.
+- `anime_movies.release_type` and `h_comic.region` are required: a save may
+  not blank them.
 
 So a value no list offers any more, already stored - restored by a Pull, or
 older data - never blocks a save that leaves it as it is, and the Add / Modify

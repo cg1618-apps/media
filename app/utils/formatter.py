@@ -30,7 +30,6 @@ from app.utils.character_roles import normalize_character_role
 # The vocabularies the game completion axes carry. Imported so the sheet
 # parser and the API cannot disagree about what a valid value is.
 from app.utils.constants import (
-    ANIME_ORIGINAL_OR_REMAKE,
     FILM_MEDIA_TYPES,
     GAME_ACHIEVEMENT_FLAGS,
     GAME_COMPLETION_FLAGS,
@@ -863,15 +862,17 @@ def _renamed(raw: dict, column: str, legacy: str) -> Any:
     return raw.get(column) if column in raw else raw.get(legacy)
 
 
-def _original_or_remake_from_sheet(val: Any) -> str:
+def _is_remake_from_sheet(raw: dict) -> bool:
     """
-    One anime original_or_remake cell. The column is never NULL, so a blank
-    or unknown cell reads as the original rather than aborting the tab. A tab
-    without the header never reaches here: Pull drops the key, and the
-    column's default fills it on insert.
+    One anime is_remake cell, or a sheet older than the column's `original_or_remake`
+    cell, where only `Remake` was a remake (pull.RENAMED_COLUMNS). The column is
+    never NULL, so a blank or unknown cell reads as not a remake rather than
+    aborting the tab. A tab with neither header never reaches the row: Pull
+    drops the key, and the column's default fills it on insert.
     """
-    value = parse_from_sheet(val, str)
-    return value if value in ANIME_ORIGINAL_OR_REMAKE else ANIME_ORIGINAL_OR_REMAKE[0]
+    if "is_remake" in raw:
+        return bool(parse_from_sheet(raw.get("is_remake"), bool))
+    return parse_from_sheet(raw.get("original_or_remake"), str) == "Remake"
 
 
 def parse_anime_from_sheet(raw: dict) -> dict:
@@ -898,7 +899,7 @@ def parse_anime_from_sheet(raw: dict) -> dict:
         "ep_special": normalize_ep_special(parse_from_sheet(raw.get("ep_special"), str)),
         "runtime_min": parse_from_sheet(raw.get("runtime_min"), int),
         "is_main": parse_from_sheet(raw.get("is_main"), str),
-        "original_or_remake": _original_or_remake_from_sheet(raw.get("original_or_remake")),
+        "is_remake": _is_remake_from_sheet(raw),
         "release_season": parse_from_sheet(raw.get("release_season"), str),
         # A tab from before the JP/TW split carries one `release_date`, which
         # stood for both.
