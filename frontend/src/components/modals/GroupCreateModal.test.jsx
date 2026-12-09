@@ -22,7 +22,7 @@ function mount(props = {}) {
       onConfirm={onConfirm}
       onCancel={onCancel}
       {...props}
-    />,
+    />
   );
   return { onConfirm, onCancel };
 }
@@ -77,6 +77,21 @@ describe("GroupCreateModal", () => {
     await user.type(screen.getByLabelText("Series name JP"), "フリーレン");
     await user.click(screen.getByRole("button", { name: "Create and proceed" }));
     expect(onConfirm).toHaveBeenCalledWith({ names: { ...NAMES, cn: "", jp: "フリーレン" } });
+  });
+
+  it("a collection: its names and the text typed for it, no types, handed back edited", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = mount({
+      kind: "collection",
+      group: { names: NAMES, text: "Frieren-verse" },
+    });
+    expect(screen.getByRole("dialog", { name: "Create new collection" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Collection name EN")).toHaveValue("Frieren");
+    expect(screen.getByText("Frieren-verse")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Collection name Roman"), "Sousou");
+    await user.click(screen.getByRole("button", { name: "Create and proceed" }));
+    expect(onConfirm).toHaveBeenCalledWith({ names: { ...NAMES, roman: "Sousou" } });
   });
 
   it("will not confirm a group with every name blank", async () => {

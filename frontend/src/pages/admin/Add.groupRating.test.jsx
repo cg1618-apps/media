@@ -1,12 +1,12 @@
 // Frontend: the viewer's own rating of a grouping tier on the Add page.
 //
 // A rating and an expectation of a tier are the viewer's own, kept per
-// account and written through PUT /api/me/ratings under self.list; the
-// catalogue write carries neither. So the Collection, Franchise and Series
-// tabs draw My Rating and Expectation fields only for
-// a viewer who keeps a list, the create call never carries them, and the PUT
-// goes to the new row once the create has returned its id. The franchise an
-// entry's save quick-creates carries no expectation either.
+// account under self.list. The Collection, Franchise and Series tabs draw My
+// Rating and Expectation fields only for a viewer who keeps a list, and what
+// was chosen rides in the create's one POST as `rating` ({my_rating,
+// expectation}) - left out when nothing was chosen or the viewer keeps no
+// list. Nothing is sent to /api/me/ratings. The franchise an entry's save
+// quick-creates carries no expectation either.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -44,7 +44,7 @@ function json(body, ok = true) {
   });
 }
 
-function mockFetch({ ratingOk = true } = {}) {
+function mockFetch({ createOk = true } = {}) {
   return vi.fn((url, options = {}) => {
     const u = String(url);
     const method = options.method || "GET";
@@ -58,13 +58,14 @@ function mockFetch({ ratingOk = true } = {}) {
           my_rating: body.my_rating ?? null,
           expectation: body.expectation ?? null,
         },
-        ratingOk,
       );
     }
     if (u === "/api/collection/" && method === "POST")
       return json({ system_id: "c-new", collection_name_en: "Marvel" });
     if (u === "/api/franchise/" && method === "POST")
-      return json({ system_id: "f-new", franchise_name_en: "New Franchise" });
+      return createOk
+        ? json({ system_id: "f-new", franchise_name_en: "New Franchise" })
+        : json({ detail: "Not saved: no." }, false);
     if (u === "/api/series/" && method === "POST")
       return json({ system_id: "s-new", series_name_en: "Saga" });
     if (u === "/api/anime/" && method === "POST")
@@ -102,6 +103,8 @@ async function openTab(user, name) {
 const createCall = (path) =>
   fetch.mock.calls.find(([url, opts]) => String(url) === path && opts?.method === "POST");
 
+const createBody = (path) => JSON.parse(createCall(path)[1].body);
+
 const ratingPuts = () =>
   fetch.mock.calls
     .filter(([url, opts]) => String(url).startsWith("/api/me/ratings/") && opts?.method === "PUT")
@@ -117,7 +120,7 @@ beforeEach(() => {
 });
 
 describe("Add page — a viewer who keeps a list rates the group it creates", () => {
-  it("the Franchise tab PUTs rating and expectation to the new franchise, and the POST carries neither", async () => {
+  it("the Franchise tab sends rating and expectation in its one POST", async () => {
     const user = userEvent.setup();
     mount();
     await openTab(user, "Franchise");
@@ -129,18 +132,18 @@ describe("Add page — a viewer who keeps a list rates the group it creates", ()
     await user.selectOptions(screen.getByLabelText("Expectation"), "High");
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(ratingPuts()).toHaveLength(1));
-    expect(ratingPuts()[0]).toEqual({
-      url: "/api/me/ratings/franchise/f-new",
-      body: { my_rating: "A", expectation: "High" },
-    });
-    const body = JSON.parse(createCall("/api/franchise/")[1].body);
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Franchise added successfully."),
+    );
+    const body = createBody("/api/franchise/");
+    expect(body.rating).toEqual({ my_rating: "A", expectation: "High" });
+    expect(ratingPuts()).toHaveLength(0);
     expect(body).not.toHaveProperty("my_rating");
     expect(body).not.toHaveProperty("franchise_expectation");
     expect(body).not.toHaveProperty("expectation");
   });
 
-  it("the Collection tab PUTs a rating and an expectation", async () => {
+  it("the Collection tab sends a rating and an expectation in its one POST", async () => {
     const user = userEvent.setup();
     mount();
     await openTab(user, "Collection");
@@ -149,14 +152,17 @@ describe("Add page — a viewer who keeps a list rates the group it creates", ()
     await user.selectOptions(screen.getByLabelText("Expectation"), "Low");
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(ratingPuts()).toHaveLength(1));
-    expect(ratingPuts()[0]).toEqual({
-      url: "/api/me/ratings/collection/c-new",
-      body: { my_rating: "S", expectation: "Low" },
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Collection added successfully."),
+    );
+    expect(createBody("/api/collection/").rating).toEqual({
+      my_rating: "S",
+      expectation: "Low",
     });
+    expect(ratingPuts()).toHaveLength(0);
   });
 
-  it("the Series tab PUTs a rating and an expectation", async () => {
+  it("the Series tab sends a rating and an expectation in its one POST", async () => {
     const user = userEvent.setup();
     mount();
     await openTab(user, "Series");
@@ -167,14 +173,17 @@ describe("Add page — a viewer who keeps a list rates the group it creates", ()
     await user.selectOptions(screen.getByLabelText("Expectation"), "Medium");
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(ratingPuts()).toHaveLength(1));
-    expect(ratingPuts()[0]).toEqual({
-      url: "/api/me/ratings/series/s-new",
-      body: { my_rating: "B", expectation: "Medium" },
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Series added successfully."),
+    );
+    expect(createBody("/api/series/").rating).toEqual({
+      my_rating: "B",
+      expectation: "Medium",
     });
+    expect(ratingPuts()).toHaveLength(0);
   });
 
-  it("sends no PUT when nothing was chosen", async () => {
+  it("sends no rating when nothing was chosen", async () => {
     const user = userEvent.setup();
     mount();
     await openTab(user, "Franchise");
@@ -187,13 +196,14 @@ describe("Add page — a viewer who keeps a list rates the group it creates", ()
 
     await waitFor(() => expect(createCall("/api/franchise/")).toBeTruthy());
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Franchise appended successfully."),
+      expect(showToast).toHaveBeenCalledWith("success", "Franchise added successfully."),
     );
+    expect(createBody("/api/franchise/")).not.toHaveProperty("rating");
     expect(ratingPuts()).toHaveLength(0);
   });
 
-  it("says the franchise saved but the rating did not when the PUT fails", async () => {
-    vi.stubGlobal("fetch", mockFetch({ ratingOk: false }));
+  it("a refused franchise save says why, and no rating is written apart from it", async () => {
+    vi.stubGlobal("fetch", mockFetch({ createOk: false }));
     const user = userEvent.setup();
     mount();
     await openTab(user, "Franchise");
@@ -205,11 +215,11 @@ describe("Add page — a viewer who keeps a list rates the group it creates", ()
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "error",
-        "Franchise saved, but your rating did not save.",
-      ),
+      expect(showToast).toHaveBeenCalledWith("error", "Not saved: no."),
     );
+    expect(createBody("/api/franchise/").rating).toEqual({ my_rating: "A" });
+    expect(ratingPuts()).toHaveLength(0);
+    expect(showToast).not.toHaveBeenCalledWith("success", expect.anything());
   });
 });
 
@@ -235,8 +245,9 @@ describe("Add page — a viewer without a list sees and sends no rating", () => 
     expect(body.franchise_name_en).toBe("New Franchise");
     expect(body).not.toHaveProperty("my_rating");
     expect(body).not.toHaveProperty("franchise_expectation");
+    expect(body).not.toHaveProperty("rating");
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Franchise appended successfully."),
+      expect(showToast).toHaveBeenCalledWith("success", "Franchise added successfully."),
     );
     expect(ratingPuts()).toHaveLength(0);
   });
@@ -273,8 +284,8 @@ describe("Add page — a viewer without a list sees and sends no rating", () => 
 });
 
 // An entity's rating is the viewer's own too, and an entity has no
-// expectation: the Person and Studio tabs PUT the rating alone once the
-// create has returned the new id.
+// expectation: the Person and Studio tabs send the rating alone, under
+// `rating`, in the create's one POST.
 describe("Add page — a viewer who keeps a list rates the entity it creates", () => {
   async function openEntityTab(user, name) {
     await waitFor(() => expect(screen.queryByText(/loading/i)).not.toBeInTheDocument());
@@ -283,9 +294,9 @@ describe("Add page — a viewer who keeps a list rates the entity it creates", (
   }
 
   it.each([
-    ["Person", "/api/person/", "/api/me/ratings/person/p-new", "Kana Hanazawa"],
-    ["Studio", "/api/studio/", "/api/me/ratings/studio/st-new", "Sunrise"],
-  ])("the %s tab PUTs the rating alone to the new row", async (name, create, url, typed) => {
+    ["Person", "/api/person/", "Kana Hanazawa"],
+    ["Studio", "/api/studio/", "Sunrise"],
+  ])("the %s tab sends the rating alone in its one POST", async (name, create, typed) => {
     const user = userEvent.setup();
     mount();
     await openEntityTab(user, name);
@@ -298,9 +309,11 @@ describe("Add page — a viewer who keeps a list rates the entity it creates", (
     await user.selectOptions(screen.getByLabelText("My Rating"), "A+");
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(ratingPuts()).toHaveLength(1));
-    expect(ratingPuts()[0]).toEqual({ url, body: { my_rating: "A+" } });
-    expect(JSON.parse(createCall(create)[1].body)).not.toHaveProperty("my_rating");
+    await waitFor(() => expect(createCall(create)).toBeDefined());
+    const body = createBody(create);
+    expect(body.rating).toEqual({ my_rating: "A+" });
+    expect(body).not.toHaveProperty("my_rating");
+    expect(ratingPuts()).toHaveLength(0);
   });
 
   it("the Person tab offers no rating to a viewer who keeps no list", async () => {

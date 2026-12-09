@@ -152,6 +152,11 @@ beforeEach(() => {
   pickerProps.length = 0;
 });
 
+// The editor creates nothing: every new character, identity and seiyuu is
+// created by the save. No request it makes writes.
+const writes = () =>
+  fetch.mock.calls.filter(([url, init]) => init?.method && init.method !== "GET" && url !== "/api/casting/mal" && url !== "/api/casting/originals");
+
 it("renders one row per cast member", async () => {
   const rows = [row({ character_name: "A" }), row({ character_name: "B", position: 1 })];
   render(<CastEditor mediaType="anime" value={rows} onChange={vi.fn()} />);
@@ -480,6 +485,44 @@ it("moves a row with its drag handle and renumbers position", async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalled());
 });
 
+// A seiyuu typed and not among the loaded ones is marked new on its voice -
+// the save finds them by name or creates them - and one that is takes the
+// existing person. Neither writes anything.
+it("marks a typed seiyuu new, and reuses one the list already has", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    mockFetch({ people: [{ system_id: "p1", display_name: "Kana Hanazawa" }] }),
+  );
+  const onChange = vi.fn();
+  render(
+    <Controlled
+      mediaType="anime"
+      initialRows={[row({ character_id: "c1", character_name: "A" })]}
+      onChangeSpy={onChange}
+    />,
+  );
+  await waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/person\//), expect.anything()),
+  );
+  await user.type(screen.getByPlaceholderText("Seiyuu name..."), "Romi Park");
+  await user.click(screen.getByLabelText("Remark"));
+  expect(onChange.mock.calls.at(-1)[0][0].voices).toEqual([
+    { person_id: null, person_name: "Romi Park", remark: "", new_person: { name: "Romi Park" } },
+  ]);
+  expect(screen.getByText("new")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "+ Another seiyuu" }));
+  const boxes = screen.getAllByPlaceholderText("Seiyuu name...");
+  await user.type(boxes[boxes.length - 1], "kana hanazawa");
+  await user.click(screen.getByLabelText("Remark"));
+  expect(onChange.mock.calls.at(-1)[0][0].voices[1]).toMatchObject({
+    person_id: "p1",
+    person_name: "Kana Hanazawa",
+  });
+  expect(writes()).toEqual([]);
+});
+
 it("renumbers position after a row is removed", async () => {
   const onChange = vi.fn();
   const rows = [
@@ -579,55 +622,60 @@ it("requires an explicit choice before minting a character with an existing name
   );
 
   // Clicking the explicit "create new" option — not the existing match —
-  // must mint a NEW character, distinct from the existing "c1" match, and
-  // only a deliberate click can produce that outcome.
+  // marks the row with a NEW character, distinct from the existing "c1"
+  // match, for the save to create; nothing is POSTed.
   await user.click(createOption);
 
-  await waitFor(() =>
-    expect(onChange).toHaveBeenCalledWith([
-      expect.objectContaining({ character_id: "c2", character_name: "Yuki" }),
-    ]),
-  );
-  const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
-  expect(lastCall[0].character_id).not.toBe("c1");
-
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/character/",
-    expect.objectContaining({
-      method: "POST",
-      body: JSON.stringify({ name_cn: "Yuki", display_name_field: "cn" }),
-    }),
-  );
+  const lastCall = onChange.mock.calls.at(-1)[0];
+  expect(lastCall[0]).toMatchObject({
+    character_id: null,
+    character_name: "Yuki",
+    new_character: { name_cn: "Yuki", display_name_field: "cn" },
+  });
+  expect(lastCall[0].new_character.key).toEqual(expect.any(String));
+  expect(writes()).toEqual([]);
+  // The box shows the name with a "new" mark, and the row can take an identity.
+  expect(screen.getByText("new")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "+ Identity" })).toBeInTheDocument();
 });
 
-// A minted character's typed name is its CN name, shown as its display name.
-// NEW_CAST_CHARACTER_GENDER: one minted from an h-comic's or a hentai's cast
+it("gives every typed new character its own key", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(
+    <Controlled
+      initialRows={[row(), row({ position: 1 })]}
+      mediaType="anime"
+      onChangeSpy={onChange}
+    />,
+  );
+  const boxes = screen.getAllByPlaceholderText("Character name...");
+  await user.type(boxes[0], "Aoi");
+  await user.click(await screen.findByRole("option", { name: 'Create new character named "Aoi"' }));
+  await user.type(screen.getByPlaceholderText("Character name..."), "Aoi");
+  await user.click(await screen.findByRole("option", { name: 'Create new character named "Aoi"' }));
+  const [first, second] = onChange.mock.calls.at(-1)[0];
+  expect(first.new_character.key).not.toBe(second.new_character.key);
+});
+
+// A new character's typed name is its CN name, shown as its display name.
+// NEW_CAST_CHARACTER_GENDER: one typed into an h-comic's or a hentai's cast
 // starts as 女; every other type leaves gender unset.
 async function mintFrom(mediaType) {
   const user = userEvent.setup();
-  vi.stubGlobal(
-    "fetch",
-    mockFetch({ createdCharacter: { system_id: "c9", display_name: "Aoi" } }),
-  );
-  render(<Controlled initialRows={[row()]} mediaType={mediaType} onChangeSpy={vi.fn()} />);
+  const onChange = vi.fn();
+  render(<Controlled initialRows={[row()]} mediaType={mediaType} onChangeSpy={onChange} />);
   await user.type(screen.getByPlaceholderText("Character name..."), "Aoi");
   await user.click(
     await screen.findByRole("option", { name: 'Create new character named "Aoi"' }),
   );
-  await waitFor(() =>
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/character/",
-      expect.objectContaining({ method: "POST" }),
-    ),
-  );
-  const [, init] = fetch.mock.calls.find(
-    ([url, i]) => url === "/api/character/" && i?.method === "POST",
-  );
-  return JSON.parse(init.body);
+  expect(writes()).toEqual([]);
+  const { key: _key, ...newCharacter } = onChange.mock.calls.at(-1)[0][0].new_character;
+  return newCharacter;
 }
 
 it.each(["h-comic", "hentai"])(
-  "mints a character from a %s cast as 女",
+  "marks a character typed into a %s cast as 女",
   async (mediaType) => {
     expect(await mintFrom(mediaType)).toEqual({
       name_cn: "Aoi",
@@ -637,8 +685,28 @@ it.each(["h-comic", "hentai"])(
   },
 );
 
-it("mints a character from an anime cast with no gender", async () => {
+it("marks a character typed into an anime cast with no gender", async () => {
   expect(await mintFrom("anime")).toEqual({ name_cn: "Aoi", display_name_field: "cn" });
+});
+
+it("clears a new character with the box, and picking an existing one drops the mark", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(
+    <Controlled
+      initialRows={[row({ character_name: "Aoi", new_character: { key: "k1", name_cn: "Aoi" } })]}
+      mediaType="anime"
+      onChangeSpy={onChange}
+    />,
+  );
+  expect(screen.getByText("new")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Clear character" }));
+  expect(onChange.mock.calls.at(-1)[0][0]).toMatchObject({
+    character_id: null,
+    character_name: "",
+    new_character: null,
+  });
+  expect(screen.queryByText("new")).toBeNull();
 });
 
 it("shows which entries an existing character already appears in", async () => {
@@ -773,15 +841,29 @@ it("imports a cast from the entry's MAL link and reports what it created", async
       voices: [],
     },
     {
-      character_id: "c9",
-      character_public_id: 9,
+      character_id: null,
       character_name: "Edward Elric",
+      new_character: {
+        key: "mal:11",
+        name_en: "Edward Elric",
+        mal_id: 11,
+        mal_link: "https://myanimelist.net/character/11",
+        photo_url: null,
+      },
       role: "Main",
       position: 1,
       photo_file: null,
       photo_focus: null,
       remark: null,
-      voices: [{ person_id: "p9", person_public_id: 9, person_name: "Romi Park", remark: null }],
+      voices: [
+        { person_id: "p8", person_public_id: 8, person_name: "Rie Kugimiya", remark: null },
+        {
+          person_id: null,
+          person_name: "Romi Park",
+          new_person: { name: "Romi Park", mal_id: 9, mal_link: "https://myanimelist.net/people/9" },
+          remark: null,
+        },
+      ],
     },
   ];
   const fetchSpy = vi.fn((url, init) => {
@@ -795,7 +877,7 @@ it("imports a cast from the entry's MAL link and reports what it created", async
       return Promise.resolve({
         ok: true,
         json: () =>
-          Promise.resolve({ cast: malCast, created_characters: 1, created_people: 1, warnings: [] }),
+          Promise.resolve({ cast: malCast, new_characters: 1, new_people: 1, warnings: [] }),
       });
     }
     return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
@@ -816,10 +898,34 @@ it("imports a cast from the entry's MAL link and reports what it created", async
   await waitFor(() => expect(onChangeSpy).toHaveBeenCalled());
   const rows = onChangeSpy.mock.calls.at(-1)[0];
   expect(rows.map((r) => r.character_name)).toEqual(["Already Here", "Edward Elric"]);
-  expect(rows[1].voices).toEqual([{ person_id: "p9", person_name: "Romi Park", remark: "" }]);
+  expect(rows[1]).toMatchObject({
+    character_id: null,
+    new_character: { key: "mal:11", name_en: "Edward Elric", mal_id: 11 },
+  });
+  expect(rows[1].voices).toEqual([
+    { person_id: "p8", person_name: "Rie Kugimiya", remark: "" },
+    {
+      person_id: null,
+      person_name: "Romi Park",
+      new_person: { name: "Romi Park", mal_id: 9, mal_link: "https://myanimelist.net/people/9" },
+      remark: "",
+    },
+  ]);
   expect(await importStatus()).toHaveTextContent(
-    "Imported 1 from MyAnimeList (1 already in this cast). Created 1 new characters and 1 new seiyuu.",
+    "Imported 1 from MyAnimeList (1 already in this cast). 1 new characters and 1 new seiyuu will be created when the media entry is saved.",
   );
+  // The new character and the new seiyuu are marked.
+  expect(screen.getAllByText("new")).toHaveLength(2);
+  expect(writes()).toEqual([]);
+
+  // Importing again finds the new character already held, by its key.
+  fireEvent.click(screen.getByText("Import from MAL"));
+  expect(
+    await screen.findByText(/^Imported 0 from MyAnimeList \(2 already in this cast\)/, {
+      selector: '[role="status"]',
+    }),
+  ).toBeInTheDocument();
+  expect(onChangeSpy.mock.calls.at(-1)[0]).toHaveLength(2);
 });
 
 it("imports only MAL's main characters from the second button", async () => {
@@ -843,7 +949,7 @@ it("imports only MAL's main characters from the second button", async () => {
         return Promise.resolve({
           ok: true,
           json: () =>
-            Promise.resolve({ cast: [main], created_characters: 1, created_people: 0, warnings: [] }),
+            Promise.resolve({ cast: [main], new_characters: 1, new_people: 0, warnings: [] }),
         });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
@@ -869,7 +975,7 @@ it("imports only MAL's main characters from the second button", async () => {
     "Edward Elric",
   ]);
   expect(await importStatus()).toHaveTextContent(
-    "Imported 1 main characters from MyAnimeList. Created 1 new characters.",
+    "Imported 1 main characters from MyAnimeList. 1 new characters will be created when the media entry is saved.",
   );
 });
 
@@ -896,7 +1002,7 @@ it("sends the characters the form holds, so a hand-added one is matched, not dup
         return Promise.resolve({
           ok: true,
           json: () =>
-            Promise.resolve({ cast: [reused], created_characters: 0, created_people: 0, warnings: [] }),
+            Promise.resolve({ cast: [reused], new_characters: 0, new_people: 0, warnings: [] }),
         });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
@@ -1123,27 +1229,56 @@ describe("identity rows", () => {
   });
 
   it("creates a new identity under the row's character", async () => {
-    const spy = stubIdentityFetch({ created: { system_id: "i9", display_name: "Kid" } });
+    const spy = stubIdentityFetch();
+    const onChangeSpy = vi.fn();
     render(
       <Controlled
         mediaType="anime"
         initialRows={[row({ character_id: "c1", character_name: "Kaito" })]}
-        onChangeSpy={vi.fn()}
+        onChangeSpy={onChangeSpy}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "+ Identity" }));
     await userEvent.type(identityBox(), "Kid");
     await userEvent.click(await screen.findByText('Create new identity named "Kid"'));
-    const post = spy.mock.calls.find(([, init]) => init?.method === "POST");
-    expect(post[0]).toBe("/api/character-identity/");
-    expect(JSON.parse(post[1].body)).toEqual({
+    expect(spy.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+    expect(onChangeSpy.mock.calls.at(-1)[0][1]).toMatchObject({
       character_id: "c1",
-      name_cn: "Kid",
-      display_name_field: "cn",
+      identity_id: null,
+      identity_name: "Kid",
+      identity_row: true,
+      new_identity: { name_cn: "Kid", display_name_field: "cn" },
     });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Clear identity" })).toBeInTheDocument(),
+    expect(screen.getByRole("button", { name: "Clear identity" })).toBeInTheDocument();
+    expect(within(castRows()[1]).getByText("new")).toBeInTheDocument();
+    expect(screen.queryByText("Pick or create an identity")).toBeNull();
+    expect(castIdentityProblem(onChangeSpy.mock.calls.at(-1)[0])).toBeNull();
+  });
+
+  it("+ Identity on a new character's row carries its new character, same key", async () => {
+    stubIdentityFetch();
+    const onChangeSpy = vi.fn();
+    const aoi = { key: "typed:1", name_cn: "Aoi", display_name_field: "cn" };
+    render(
+      <Controlled
+        mediaType="anime"
+        initialRows={[row({ character_name: "Aoi", new_character: aoi })]}
+        onChangeSpy={onChangeSpy}
+      />,
     );
+    await userEvent.click(screen.getByRole("button", { name: "+ Identity" }));
+    const rows = onChangeSpy.mock.calls.at(-1)[0];
+    expect(rows[1]).toMatchObject({
+      character_id: null,
+      character_name: "Aoi",
+      identity_row: true,
+      new_character: aoi,
+    });
+    // A new character has no identities to fetch and no original to sync.
+    expect(
+      fetch.mock.calls.filter(([url]) => String(url).startsWith("/api/character-identity/")),
+    ).toEqual([]);
+    expect(screen.queryByText("Sync from original")).toBeNull();
   });
 
   it("renders a loaded row with an identity as an identity row", async () => {
@@ -1410,42 +1545,13 @@ describe("cast order", () => {
 // persona). The Identity box offers that in one pick, with every name the
 // character has - not just the one the row shows.
 describe("create an identity with the character's name", () => {
-  const SHINICHI_DETAIL = {
-    system_id: "c1",
-    name_en: "Kudo Shinichi",
-    name_cn: "工藤新一",
-    name_jp: "工藤 新一",
-    name_alt: null,
-    display_name_field: "en",
-    display_name: "Kudo Shinichi",
-    gender: "男",
-  };
   const SAME_NAME = 'Create identity named "Kudo Shinichi" (same as character)';
 
-  function stub({ identities = [], detailOk = true } = {}) {
+  function stub({ identities = [] } = {}) {
     const base = mockFetch();
     const spy = vi.fn((url, init) => {
       if (url.startsWith("/api/character-identity/")) {
-        if (init?.method === "POST") {
-          const body = JSON.parse(init.body);
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                system_id: "i9",
-                display_name: body.name_en || body.name_cn,
-                character_id: "c1",
-              }),
-          });
-        }
         return Promise.resolve({ ok: true, json: () => Promise.resolve(identities) });
-      }
-      if (url === "/api/character/c1") {
-        return Promise.resolve({
-          ok: detailOk,
-          status: detailOk ? 200 : 500,
-          json: () => Promise.resolve(SHINICHI_DETAIL),
-        });
       }
       return base(url, init);
     });
@@ -1455,11 +1561,10 @@ describe("create an identity with the character's name", () => {
 
   const SHINICHI_ROW = row({ character_id: "c1", character_name: "Kudo Shinichi", role: "Main" });
   const identityBox = () => screen.getByRole("combobox", { name: /identity/i });
-  const posted = (spy) =>
-    JSON.parse(spy.mock.calls.find(([, init]) => init?.method === "POST")[1].body);
 
   async function openNewIdentityRow(spy) {
-    render(<Controlled mediaType="anime" initialRows={[SHINICHI_ROW]} onChangeSpy={vi.fn()} />);
+    const onChangeSpy = vi.fn();
+    render(<Controlled mediaType="anime" initialRows={[SHINICHI_ROW]} onChangeSpy={onChangeSpy} />);
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith(
         "/api/character-identity/?character_id=c1",
@@ -1468,6 +1573,7 @@ describe("create an identity with the character's name", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "+ Identity" }));
     await userEvent.click(identityBox());
+    return onChangeSpy;
   }
 
   it("is offered on an empty identity row, before anything is typed", async () => {
@@ -1493,37 +1599,21 @@ describe("create an identity with the character's name", () => {
     expect(screen.queryByText(SAME_NAME)).toBeNull();
   });
 
-  it("creates it with all four of the character's names and its display name, never its gender", async () => {
+  it("marks it new as the character's names, for the save to copy, and fetches nothing", async () => {
     const spy = stub();
-    await openNewIdentityRow(spy);
+    const onChangeSpy = await openNewIdentityRow(spy);
     await userEvent.click(await screen.findByText(SAME_NAME));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Clear identity" })).toBeInTheDocument(),
-    );
-    expect(spy).toHaveBeenCalledWith("/api/character/c1", expect.anything());
-    expect(posted(spy)).toEqual({
+    expect(onChangeSpy.mock.calls.at(-1)[0][1]).toMatchObject({
       character_id: "c1",
-      name_en: "Kudo Shinichi",
-      name_cn: "工藤新一",
-      name_jp: "工藤 新一",
-      name_alt: null,
-      display_name_field: "en",
+      identity_id: null,
+      identity_name: "Kudo Shinichi",
+      new_identity: { same_as_character: true },
     });
+    expect(screen.getByRole("button", { name: "Clear identity" })).toBeInTheDocument();
+    expect(spy.mock.calls.filter(([url]) => url === "/api/character/c1")).toEqual([]);
+    expect(spy.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
     expect(screen.queryByText("Pick or create an identity")).toBeNull();
-  });
-
-  it("falls back to the row's character name when the character cannot be fetched", async () => {
-    const spy = stub({ detailOk: false });
-    await openNewIdentityRow(spy);
-    await userEvent.click(await screen.findByText(SAME_NAME));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Clear identity" })).toBeInTheDocument(),
-    );
-    expect(posted(spy)).toEqual({
-      character_id: "c1",
-      name_cn: "Kudo Shinichi",
-      display_name_field: "cn",
-    });
+    expect(screen.getByText("new")).toBeInTheDocument();
   });
 });
 

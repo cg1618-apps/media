@@ -90,7 +90,11 @@ describe("Add page — the marks section", () => {
   });
 
   it("sends the flags ticked there with the create", async () => {
-    vi.mocked(autofill.buildAutofillPatch).mockReturnValue({ movie_name_en: "New Movie" });
+    vi.mocked(autofill.buildAutofillPatch).mockReturnValue({
+      movie_name_en: "New Movie",
+      franchise_id: "f1",
+      franchise_text: "Test Franchise",
+    });
     const user = userEvent.setup();
     await mountOn("Movie", user);
     await user.type(screen.getByPlaceholderText(/^Auto-fill from existing entry/), "Source Movie");
@@ -113,6 +117,8 @@ describe("Add page — the marks section", () => {
     expect(body.watch_next).toBe(true);
     expect(body.to_rewatch).toBe(true);
     expect(body.is_pinged).toBe(false);
+    // The mark was left unticked, so the create carries none.
+    expect(body).not.toHaveProperty("needs_work");
   });
 
   it("holds only the mark and the labels on a grouping tier", async () => {

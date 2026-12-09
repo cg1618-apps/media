@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { orderLoadedCast, sortCast } from "./castOrder";
+import { castIdentityProblem, orderLoadedCast, sortCast } from "./castOrder";
 
 const cast = [
   { name: "Other", role: "Other", position: 0 },
@@ -33,5 +33,33 @@ describe("orderLoadedCast", () => {
 
   it("takes a missing cast as empty", () => {
     expect(orderLoadedCast(undefined)).toEqual([]);
+  });
+});
+
+describe("castIdentityProblem", () => {
+  it("takes an identity marked new as picked", () => {
+    expect(
+      castIdentityProblem([
+        { character_id: "c1", identity_row: true, identity_id: null, new_identity: { name_cn: "Kid" } },
+      ]),
+    ).toBeNull();
+  });
+
+  it("names an identity row of a new character with no identity", () => {
+    expect(
+      castIdentityProblem([
+        { character_id: null, new_character: { key: "k", name_cn: "Aoi" }, identity_row: true },
+      ]),
+    ).toMatch(/Pick or create an identity/);
+    expect(
+      castIdentityProblem([
+        {
+          character_id: null,
+          new_character: { key: "k", name_cn: "Aoi" },
+          identity_row: true,
+          new_identity: { same_as_character: true },
+        },
+      ]),
+    ).toBeNull();
   });
 });

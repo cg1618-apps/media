@@ -12,10 +12,8 @@
 import EntityModifyNotes from "../../components/forms/EntityModifyNotes";
 import RelatedRecords from "../../components/info/RelatedRecords";
 import { CONTENT_RATING_NORMAL } from "../../config/fieldOptions";
-import {
-  applyMyRating,
-  useFormRatingSaver,
-} from "../../api/mutations/useMyRatingMutations";
+import { useViewScope } from "../../hooks/useViewScope";
+import { invalidateRatingReads, ratingSaveExtra } from "../../lib/recordRating";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { editorTitle } from "../../lib/pageTitle";
 import { useEffect, useMemo, useState } from "react";
@@ -26,6 +24,8 @@ import { inAnyScope, scopeChoices, toggleIn } from "../../lib/entityScopes";
 import { endpoints } from "../../api/endpoints";
 import { fetchJson, jsonBody } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
+import SaveAndReplaceButtons from "../../components/forms/SaveAndReplaceButtons";
+import { runEntityAutofill, showEntitySaveToast } from "../../lib/enrich";
 import { STUDIO_NAME_FIELDS, displayStudioName } from "../../lib/naming";
 import { countriesPayload, countriesToForm } from "../../lib/countries";
 
@@ -57,7 +57,7 @@ function studioToForm(s) {
     anilist_link: s.anilist_link || "",
     igdb_link: s.igdb_link || "",
     content_rating: s.content_rating || CONTENT_RATING_NORMAL,
-    // The viewer's own, not a column: PUT /api/me/ratings on save.
+    // The viewer's own, not a column: sent under the save's `rating`.
     my_rating: s.my_rating || "",
   };
 }
@@ -74,8 +74,11 @@ export default function StudioModifyTab({ initialId = null } = {}) {
   // form's, so the tab does not change while a name is being typed.
   const [savedName, setSavedName] = useState(null);
   usePageTitle(selectedId ? editorTitle(savedName) : null);
-  const saveFormRating = useFormRatingSaver();
+  const { ownData } = useViewScope();
   const [studioForm, setStudioForm] = useState(null);
+  // The studio as last loaded or saved: what the form's rating change is
+  // measured against.
+  const [loaded, setLoaded] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const { data: studios = [], isLoading } = useQuery({
@@ -111,6 +114,7 @@ export default function StudioModifyTab({ initialId = null } = {}) {
     return fetchJson(endpoints.studio.detail(systemId))
       .then((fresh) => {
         setSelectedId(fresh.system_id);
+        setLoaded(fresh);
         setStudioForm(studioToForm(fresh));
         setSavedName(studioLabel(fresh));
       })
@@ -130,17 +134,22 @@ export default function StudioModifyTab({ initialId = null } = {}) {
   function closeEditor() {
     setSelectedId(null);
     setStudioForm(null);
+    setLoaded(null);
   }
 
   const hasAnyName = studioForm
     ? STUDIO_NAME_FIELDS.some(({ field }) => studioForm[field]?.trim())
     : false;
 
-  async function handleSave(e) {
+  // "Save" (`replace` false) saves the edit and fetches nothing; "Save &
+  // Replace" then runs POST /api/studio/{id}/autofill - blank columns
+  // only - and the form takes what it wrote.
+  async function handleSave(e, { replace = true } = {}) {
     e.preventDefault();
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
     try {
+      const rating = ratingSaveExtra("studio", studioForm, loaded, ownData);
       const updated = await fetchJson(endpoints.studio.update(selectedId), {
         method: "PUT",
         ...jsonBody({
@@ -162,21 +171,21 @@ export default function StudioModifyTab({ initialId = null } = {}) {
           // link is unchanged, and derives it from an API link.
           igdb_link: studioForm.igdb_link?.trim() || null,
           content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
+          // The editor's rating, in the same request and commit.
+          ...rating,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ["studios-admin"] });
-      // The rating after the studio: `updated` carries the stored one, so
-      // only a change is sent.
-      const savedRating = await saveFormRating(
-        "studio", selectedId, studioForm, updated, "Studio",
-      );
-      const rated = savedRating ? applyMyRating(updated, savedRating) : updated;
-      setStudioForm(studioToForm(rated));
-      setSavedName(studioLabel(rated));
+      if (rating.rating) invalidateRatingReads(queryClient, "studio");
+      const result = replace ? await runEntityAutofill("studio", selectedId) : null;
+      const shown = result?.entity ?? updated;
+      setLoaded(shown);
+      setStudioForm(studioToForm(shown));
+      setSavedName(studioLabel(shown));
       // Back to the top: the toast renders at the top of the page and
       // the form is long enough to have scrolled it out of sight.
       window.scrollTo(0, 0);
-      showToast("success", "Studio updated.");
+      showEntitySaveToast(showToast, "Studio", result);
     } catch (err) {
       showToast("error", err.message || "Update failed.");
     } finally {
@@ -256,25 +265,16 @@ export default function StudioModifyTab({ initialId = null } = {}) {
             />
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !hasAnyName}
-              className="flex items-center gap-2 px-6 py-3 bg-brand text-on-brand rounded-xl font-black text-sm hover:bg-brand-hover transition disabled:opacity-60"
-            >
-              {submitting ? (
-                <i className="fas fa-spinner fa-spin"></i>
-              ) : (
-                <i className="fas fa-save"></i>
-              )}
-              {submitting ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
+          <SaveAndReplaceButtons
+            submitting={submitting}
+            disabled={!hasAnyName}
+            onSave={handleSave}
+          />
         </form>
       )}
 
       {/* The detail page's Related box. Outside the form: it saves through
-          its own button, never with Save Changes. */}
+          its own button, never with the form's Save. */}
       {selectedId && studioForm && (
         <RelatedRecords type="studio" recordId={selectedId} isAdmin />
       )}

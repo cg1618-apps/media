@@ -4,11 +4,11 @@
 // it is not listed here.
 //
 // One list for the form component (components/forms/GenreLabelFields.jsx)
-// and for the Add and Modify save paths, so a field cannot be rendered on a
-// tab and left out of the quick-create, or the reverse. Every source carries
-// the media type as its scope: an unscoped descriptor would offer a value
-// scoped to manga on the movie form, and create a typed value unscoped -
-// offered on every type at once.
+// and the field metadata (config/formFields/fieldMeta.js), so a field cannot
+// be rendered on one and missing from the other. Every source carries the
+// media type as its scope: an unscoped descriptor would offer a value scoped
+// to manga on the movie form. A typed value not yet in the vocabulary is
+// created by the server inside the save, scoped to the media type.
 //
 // GENRE_LABEL_TYPES names the types whose forms render GenreLabelFields. It
 // says nothing about the detail pages: which of them draw the Genres card is
@@ -37,12 +37,4 @@ export const GENRE_LABEL_KEYS = GENRE_LABEL_FIELDS.map(({ key }) => key);
 /** The option source descriptor for one of the three fields on `mediaType`. */
 export function genreLabelSource(mediaType, category) {
   return { kind: "option", category, scope: mediaType };
-}
-
-/** `[{source, values}]` for ensureSourceValues; `split` turns "a, b" into names. */
-export function genreLabelSourceFields(mediaType, form, split) {
-  return GENRE_LABEL_FIELDS.map(({ key, category }) => ({
-    source: genreLabelSource(mediaType, category),
-    values: split(form[key]),
-  }));
 }

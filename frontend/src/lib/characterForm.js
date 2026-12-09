@@ -5,8 +5,7 @@
 // One place for both directions, so the Add page's POST and the Modify tab's
 // load and PUT cannot disagree about either list. Each list draws on its own
 // system_option category, the same one for every character. A value not yet
-// in the vocabulary is created by the character write itself, so neither
-// page runs ensureSourceValues for these.
+// in the vocabulary is created by the server inside the character's save.
 export const CHARACTER_TAG_FIELDS = [
   { field: "appearance", label: "Appearance", category: "Character Appearance" },
   { field: "trait", label: "Trait", category: "Character Trait" },

@@ -12,7 +12,6 @@ import {
   cleanString,
   buildAnimePayload,
   buildAnimeMoviePayload,
-  buildCreditsPayload,
   cartoonFieldsPayload,
   comicFieldsPayload,
   creditsResponseToForm,
@@ -28,20 +27,12 @@ import {
 import { entryHasName, entryNameRefusal } from "../../lib/naming";
 import { parseSeasonPart } from "../../lib/payloads";
 import { clearedForRegion } from "../../lib/hComicRegion";
-import { hComicSourceFields } from "../../lib/hComicForm";
-import { hGameSourceFields } from "../../lib/hGameForm";
-import { gameSourceFields } from "../../lib/gameForm";
-import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 import { fetchAllSources } from "../../lib/sources";
 import { withMediaType } from "../../lib/suggestionOrder";
-import {
-  ensureSourceValues as ensureSourceValuesLib,
-} from "../../lib/ensureSourceValues";
-import { genreLabelSourceFields } from "../../lib/genreLabelFields";
 import OptionCategorySelect from "../../components/forms/OptionCategorySelect";
 import OptionValueGroups from "../../components/forms/OptionValueGroups";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
@@ -75,7 +66,6 @@ import MovieModifyTab from "../modify-tabs/MovieModifyTab";
 import AnimeMovieModifyTab from "../modify-tabs/AnimeMovieModifyTab";
 import AnimeModifyTab from "../modify-tabs/AnimeModifyTab";
 import Fav3x3ModifyTab from "../modify-tabs/Fav3x3ModifyTab";
-import NeedsWorkControl from "../../components/needs-work/NeedsWorkControl";
 import { NEEDS_WORK_OWNER_TYPES } from "../../lib/needsWork";
 import EntryFlags from "../../components/forms/EntryFlags";
 import FormMarksSection from "../../components/forms/FormMarksSection";
@@ -119,23 +109,30 @@ import ContentLabelPicker, {
   LABELLABLE_GROUPS,
   LABELLABLE_TABS,
   entryHiddenFromSession,
+  entryLabelKeys,
+  groupLabelKeys,
   labelsAdded,
-  saveEntryLabels,
-  saveCollectionLabels,
-  saveFranchiseLabels,
-  saveSeriesLabels,
 } from "../../components/forms/ContentLabelPicker";
 import { useAuth } from "../../contexts/AuthContext";
-import { useCasting, useReplaceCasting } from "../../hooks/useCasting";
+import { useCasting } from "../../hooks/useCasting";
+import { useCastCreate } from "../../hooks/useCastCreate";
+import {
+  entrySaveBody,
+  franchiseMissing,
+  groupSaveBody,
+  saveToast,
+} from "../../lib/entrySave";
+import { ratingSaveExtra } from "../../lib/recordRating";
+import NeedsWorkAddField, {
+  EMPTY_NEEDS_WORK,
+} from "../../components/needs-work/NeedsWorkAddField";
+import { useNeedsWorkMark } from "../../api/mutations/useNeedsWork";
 import { castIdentityProblem, orderLoadedCast } from "../../lib/castOrder";
 import { exclusiveSourceProblem } from "../../lib/exclusiveSource";
 import useLabelTagSync from "../../hooks/useLabelTagSync";
 import { hasLabelField } from "../../lib/labelTags";
 import { SuggestItem, SuggestList } from "../../components/forms/SuggestList";
-import {
-  applyMyRating,
-  useFormRatingSaver,
-} from "../../api/mutations/useMyRatingMutations";
+import { useViewScope } from "../../hooks/useViewScope";
 
 // The media types whose editor carries a cast (CASTING_MEDIA_TYPES on the
 // backend holds these and more), in their hyphenated key form.
@@ -388,26 +385,23 @@ export default function Modify() {
   // Content labels are the same eight keys for every media type, so they
   // live on the page rather than in each per-type form object.
   const [contentLabels, setContentLabels] = useState([]);
-  // The set the picker loaded for the open entry, so a save can tell which
-  // labels it is adding (handleSave's confirm).
-  const loadedLabels = useRef([]);
-  // The entry whose labels are still to be written. saveCredits records it
-  // once the entry itself has saved, and handleSave writes the labels LAST:
-  // a label can hide the entry from this session's own mode, and every
-  // request after that - cast, enrichment, the reload - would answer 404.
+  // The set the picker loaded for the open record, so a save can tell which
+  // labels it is adding (handleSave's confirm). Null until the picker has
+  // loaded: a save before then leaves the labels as they are.
+  const loadedLabels = useRef(null);
+  // The media entry whose save carried its labels, for the check after it
+  // that they did not hide it from this session's own mode.
   const pendingLabels = useRef(null);
+  // The cast handleSave confirmed (useCastCreate: new characters' details
+  // asked once), sent by the save of a type with a cast.
+  const confirmedCast = useRef(undefined);
+  // The 待補充 mark as the form holds it and as it was loaded: Save sends it
+  // in its one request when it changed.
+  const [needsWork, setNeedsWork] = useState(EMPTY_NEEDS_WORK);
+  const [loadedNeedsWork, setLoadedNeedsWork] = useState(null);
   const auth = useAuth();
-  const saveFormRating = useFormRatingSaver();
+  const { ownData } = useViewScope();
 
-  // The viewer's own rating and expectation of a group, which
-  // the group's PATCH does not carry: PUT to /api/me/ratings once the group
-  // has saved, and only what changed from `loaded`. Answers `row` with the
-  // saved values folded in, or `row` as it was when nothing was sent or the
-  // PUT failed - in which case the group still saved, and the toast says so.
-  async function saveGroupRating(ownerType, row, form, loaded, noun) {
-    const saved = await saveFormRating(ownerType, row.system_id, form, loaded, noun);
-    return saved ? applyMyRating(row, saved) : row;
-  }
   // An entity deep link (?type=character|person|studio|publisher) opens on its tab from the
   // first paint; the tab itself loads the id (entityDeepLink below).
   const [activeTab, setActiveTab] = useState(() => {
@@ -426,7 +420,33 @@ export default function Modify() {
   const [editingItem, setEditingItem] = useState(null);
   const [editingType, setEditingType] = useState("anime");
 
-  const replaceCasting = useReplaceCasting();
+  const { confirmNewCast, castCreateModal } = useCastCreate();
+
+  // The open record's stored 待補充 mark seeds the form's; Save sends the
+  // form's in its one request when it differs. Read only for an editor who
+  // may set it (manage.requests).
+  const canMarkNeedsWork = Boolean(auth?.has?.("manage.requests"));
+  const markOwnerId =
+    NEEDS_WORK_OWNER_TYPES.has(editingType) ? editingItem?.system_id : null;
+  const { data: storedMark } = useNeedsWorkMark(editingType, markOwnerId, {
+    enabled: canMarkNeedsWork,
+  });
+  // Seeded once per opened record, while rendering (the stored mark is
+  // derived state until the editor changes it).
+  const markKey = `${editingType}:${markOwnerId}`;
+  const [markSeededFor, setMarkSeededFor] = useState(null);
+  const markSeeded = markSeededFor === markKey;
+  if (storedMark && !markSeeded) {
+    const seeded = { flagged: storedMark.flagged === true, note: storedMark.note || "" };
+    setMarkSeededFor(markKey);
+    setLoadedNeedsWork(seeded);
+    setNeedsWork(seeded);
+  }
+  // A save that sent the mark makes the form's the stored one.
+  function markSaved() {
+    if (markSeeded) setLoadedNeedsWork(needsWork);
+    queryClient.invalidateQueries({ queryKey: ["needs-work"] });
+  }
   // The entry's cast, fetched only while a cast-supporting entry is open -
   // see the effect below that merges it into the right form once it arrives.
   const castMediaType = CAST_MEDIA_TYPES.has(editingType) ? editingType : null;
@@ -517,71 +537,42 @@ export default function Modify() {
       queryClient.getQueryData(formDefaultsQueryKey()) ?? NO_FORM_DEFAULTS,
     );
 
-  // Splits a tags field's comma-joined string into trimmed, non-empty names.
-  const splitTags = (raw) =>
-    (raw || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
 
-  // Creates whatever named values the user typed that aren't in `sources`
-  // yet (see lib/ensureSourceValues.js — shared with Add.jsx), then
-  // refreshes `sources` so the just-created value is selectable immediately.
-  async function ensureSourceValues(fields) {
-    await ensureSourceValuesLib(fields, sources);
-    setSources(await fetchAllSources());
-  }
-
-  // Saves a form's credits/tags via PUT /api/credits/{media_type}/{entry_id},
-  // once the entry has been created or updated and its system_id is known.
-  // Surfaces a failure the same way an entry save failure is surfaced - the
-  // entry itself is already saved at this point, so a credits failure must
-  // not be silent.
-  async function saveCredits(mediaType, entryId, form) {
-    const res = await fetch(endpoints.credits.update(mediaType, entryId), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildCreditsPayload(mediaType, form)),
-      credentials: "include",
+  // A media entry's Modify body (lib/entrySave.js): the form's columns, its
+  // credits and tags, the confirmed cast on a type with one, the 待補充 mark
+  // when it changed, and the content labels once the picker has loaded them.
+  // Everything is written by the PUT, in one commit, the labels last.
+  function entryBody(mediaType, payload, form) {
+    const labelled = LABELLABLE_TABS.includes(mediaType) && loadedLabels.current !== null;
+    pendingLabels.current = labelled ? { mediaType, entryId: editingItem.system_id } : null;
+    return entrySaveBody(mediaType, payload, form, {
+      cast: CAST_MEDIA_TYPES.has(mediaType) ? confirmedCast.current : undefined,
+      contentLabels: labelled ? contentLabels : undefined,
+      needsWork: needsWorkToSave(),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(
-        "error",
-        err.detail
-          ? JSON.stringify(err.detail)
-          : "Entry saved, but credits/tags failed to save.",
-      );
-    }
-    // Written by handleSave once every other step has run - see pendingLabels.
-    pendingLabels.current = { mediaType, entryId };
   }
 
-  // The deferred half of saveCredits: write the open entry's labels, then say
-  // so if they hid the entry from the mode this session is in. Returns the
-  // entry written, or null when nothing was or the editor closed.
-  async function savePendingLabels() {
+  // The 待補充 mark when the form changed it, else undefined (left alone).
+  function needsWorkToSave() {
+    const loaded = loadedNeedsWork;
+    if (!markSeeded || !loaded) return undefined;
+    const same =
+      loaded.flagged === needsWork.flagged &&
+      (loaded.note || "").trim() === (needsWork.note || "").trim();
+    return same ? undefined : needsWork;
+  }
+
+  // After a save that carried the labels: the form takes them as loaded, and
+  // the editor closes when they hide the media entry from the mode this
+  // session is in. Returns the media entry written, or null when no labels
+  // were sent or the editor closed.
+  async function afterLabelledSave() {
     const pending = pendingLabels.current;
     pendingLabels.current = null;
     if (!pending) return null;
     const { mediaType, entryId } = pending;
-    let stored;
-    try {
-      stored = await saveEntryLabels(mediaType, entryId, contentLabels);
-    } catch {
-      // The entry saved; only its visibility did not. Say so rather than
-      // letting the admin believe an entry is restricted when it is not.
-      showToast(
-        "error",
-        "Entry saved, but its content labels failed to save.",
-      );
-      return null;
-    }
-    // The form shows what the server stored: the labels the PUT answers
-    // with here, and the tags handleSave reads again after this returns.
-    const labels = Array.isArray(stored) ? stored : contentLabels;
-    setContentLabels(labels);
-    loadedLabels.current = labels;
+    loadedLabels.current = entryLabelKeys(mediaType, contentLabels);
+    setContentLabels(loadedLabels.current);
     if (await entryHiddenFromSession(mediaType, entryId)) {
       const mode = auth.modes.find((m) => m.is_active);
       showToast(
@@ -592,26 +583,6 @@ export default function Modify() {
       return null;
     }
     return pending;
-  }
-
-  // Saves a form's cast via PUT /api/casting/{media_type}/{entry_id}. Cast is
-  // never part of the entry payload (see docs/superpowers/specs/
-  // 2026-09-05-seiyuu-character-design.md, Decision A) - it rides its own
-  // request once the entry has been updated. Surfaces a failure rather than
-  // swallowing it: the entry itself is already saved at this point.
-  async function saveCast(mediaType, entryId, form) {
-    try {
-      await replaceCasting.mutateAsync({
-        mediaType,
-        entryId,
-        cast: form.cast || [],
-      });
-    } catch (err) {
-      showToast(
-        "error",
-        err.message || "Entry saved, but cast failed to save.",
-      );
-    }
   }
 
   // Fetches an entry's current credits/tags and merges them into its open
@@ -649,8 +620,11 @@ export default function Modify() {
   async function finishEntrySave(
     mediaType,
     updated,
-    { replace, setForm, toForm, successMessage = "Update successful." },
+    { replace, setForm, toForm },
   ) {
+    markSaved();
+    // New vocabulary values and people the save created join the pickers.
+    fetchAllSources().then(setSources).catch(() => {});
     // The form's Does not exist marks, once the media entry and everything
     // saved with it are in: a field that now holds a value loses its mark.
     let marksFailed = false;
@@ -670,9 +644,9 @@ export default function Modify() {
     if (marksFailed) {
       showToast("warning", "Saved, but its Does not exist marks failed to save.");
     } else if (result) {
-      showEnrichToast(showToast, result, "Update and enrichment successful.");
+      showEnrichToast(showToast, result, saveToast(mediaType, "enriched"));
     } else {
-      showToast("success", successMessage);
+      showToast("success", saveToast(mediaType, "updated"));
     }
   }
 
@@ -715,6 +689,10 @@ export default function Modify() {
   // stale response for a previously open entry must not land on the entry
   // opened after it.
   const castLoadedForRef = useRef(null);
+  // Another record open: its labels are unknown until its picker loads them.
+  useEffect(() => {
+    loadedLabels.current = null;
+  }, [editingType, editingItem?.system_id]);
   // Every time a different editor opens (or closes) the guard above must be
   // allowed to fire again - otherwise reopening the entry that was last
   // loaded (closeEditor discards af.cast along with the rest of the form)
@@ -1396,6 +1374,12 @@ export default function Modify() {
       showToast("warning", entryNameRefusal(editingType));
       return;
     }
+    // Every media entry belongs to a franchise (R1); the server refuses a
+    // save that leaves it blank, with the same words.
+    if (nameForm && franchiseMissing(nameForm)) {
+      showToast("warning", "Franchise is required.");
+      return;
+    }
     // Checked before the entry is saved: an identity row with no identity
     // would otherwise save as a second main row of its character, and the
     // cast is only sent once the entry has been updated.
@@ -1432,15 +1416,19 @@ export default function Modify() {
     }
     // Every name of the media entry against those of the other media entries
     // of its type: Cancel stops the save, Proceed Anyway carries on.
+    // The same for a collection, franchise or series against the others of
+    // its tier (P1).
+    const duplicateForm =
+      nameForm ?? { collection: colf, franchise: ff, series: sf }[editingType];
     if (
-      nameForm &&
-      !(await confirmNotDuplicate(editingType, nameForm, editingItem.system_id))
+      duplicateForm &&
+      !(await confirmNotDuplicate(editingType, duplicateForm, editingItem.system_id))
     ) {
       return;
     }
     // The browser is not told which labels a mode carries, so this cannot say
     // whether the admin's OWN mode will lose the entry - only that a new label
-    // hides it from every mode without it. savePendingLabels reports the
+    // hides it from every mode without it. afterLabelledSave reports the
     // outcome once the save has run.
     const added = LABELLABLE_TABS.includes(editingType)
       ? labelsAdded(loadedLabels.current, contentLabels)
@@ -1454,6 +1442,14 @@ export default function Modify() {
       return;
     }
     pendingLabels.current = null;
+    // New characters on the cast: Quick create or Fill in details, asked
+    // once; Cancel stops the save, and nothing has been created.
+    confirmedCast.current = undefined;
+    if (castForm) {
+      const cast = await confirmNewCast(castForm.cast || []);
+      if (!cast) return;
+      confirmedCast.current = cast;
+    }
     setSubmitting(true);
     try {
       if (editingType === "anime") await saveAnime({ replace });
@@ -1472,7 +1468,7 @@ export default function Modify() {
       else if (editingType === "h-game") await saveHGame({ replace });
       else if (editingType === "hentai") await saveHentai({ replace });
       else if (editingType === "options") await saveOption();
-      const labelled = await savePendingLabels();
+      const labelled = await afterLabelledSave();
       // A label write rewrites the Label tags, so the tags the save's
       // own reload read before it are read again (hooks/useLabelTagSync.js).
       if (labelled && hasLabelField(labelled.mediaType)) {
@@ -1506,14 +1502,12 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
     const res = await fetch(`/api/anime/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        buildAnimePayload(af, {
+      body: JSON.stringify(entryBody("anime", buildAnimePayload(af, {
           franchiseId,
           seriesId,
-        }),
-      ),
+        }), af)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1525,9 +1519,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("anime", af, splitTags));
-    await saveCredits("anime", updated.system_id, af);
-    await saveCast("anime", updated.system_id, af);
     setAllAnime((prev) =>
       prev.map((a) => (a.system_id === updated.system_id ? updated : a)),
     );
@@ -1538,120 +1529,114 @@ export default function Modify() {
     });
   }
 
-  async function saveCollection() {
-    const res = await fetch(`/api/collection/${editingItem.system_id}`, {
-      method: "PATCH",
+  // A collection's, franchise's or series' Modify save: one PUT carrying the
+  // group, the editor's rating and expectation, the 待補充 mark and the
+  // content labels (last) - lib/entrySave.js. Answers the saved row, or null
+  // when the save was refused (a toast says why).
+  async function putGroup(kind, payload, form, franchiseType) {
+    const res = await fetch(endpoints.resource(kind).update(editingItem.system_id), {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(
+        groupSaveBody(kind, payload, {
+          ...ratingSaveExtra(kind, form, editingItem, ownData),
+          needsWork: needsWorkToSave(),
+          contentLabels: loadedLabels.current !== null ? contentLabels : undefined,
+          franchiseType,
+        }),
+      ),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast("error", errorMessage(err, "Update failed"));
+      return null;
+    }
+    const updated = await res.json();
+    markSaved();
+    if (loadedLabels.current !== null) {
+      loadedLabels.current = groupLabelKeys(kind, contentLabels, franchiseType);
+      setContentLabels(loadedLabels.current);
+    }
+    setEditingItem(updated);
+    window.scrollTo(0, 0);
+    showToast("success", saveToast(kind, "updated"));
+    return updated;
+  }
+
+  async function saveCollection() {
+    const updated = await putGroup(
+      "collection",
+      {
         collection_name_en: colf.collection_name_en || null,
         collection_name_cn: colf.collection_name_cn || null,
         collection_name_roman: colf.collection_name_roman || null,
         collection_name_jp: colf.collection_name_jp || null,
         collection_name_alt: colf.collection_name_alt || null,
         cover_franchise_id: colf.cover_franchise_id || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      // The rating goes before the labels: a label can hide the collection
-      // from this session's mode, and the PUT would then be refused.
-      const updated = await saveGroupRating(
-        "collection",
-        await res.json(),
-        colf,
-        editingItem,
-        "Collection",
-      );
-      setAllCollections((prev) =>
-        prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
-      );
-      setEditingItem(updated);
-      try {
-        await saveCollectionLabels(updated.system_id, contentLabels);
-      } catch {
-        // The collection saved; only its visibility did not. Say so rather
-        // than letting the admin believe a collection - and everything under
-        // it - is restricted when it is not.
-        showToast(
-          "error",
-          "Collection saved, but its content labels failed to save.",
-        );
-      }
-      window.scrollTo(0, 0);
-      showToast("success", "Update successful.");
-    } else showToast("error", "Update failed");
+      },
+      colf,
+    );
+    if (!updated) return;
+    setAllCollections((prev) =>
+      prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
+    );
   }
 
   async function saveFranchise() {
-    const res = await fetch(`/api/franchise/${editingItem.system_id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    // A collection typed, not picked, is a new one: asked about first (its
+    // dialog prefilled from the franchise's names), and Cancel stops the save.
+    const groups = await createMissingGroups({
+      update: uf,
+      collection:
+        !ff.collection_id && (ff.collection_text || "").trim()
+          ? { names: entryGroupNames(ff, "franchise"), text: ff.collection_text }
+          : null,
+    });
+    if (!groups) return;
+    const updated = await putGroup(
+      "franchise",
+      {
         franchise_name_en: ff.franchise_name_en || null,
         franchise_name_cn: ff.franchise_name_cn || null,
         franchise_name_roman: ff.franchise_name_roman || null,
         franchise_name_jp: ff.franchise_name_jp || null,
         franchise_name_alt: ff.franchise_name_alt || null,
         franchise_type: ff.franchise_type || null,
-        collection_id: ff.collection_id || null,
+        collection_id: groups.collectionId || ff.collection_id || null,
         cover_entry_id: ff.cover_entry_id || null,
         type_covers: ff.type_covers || null,
         size_group_manual: ff.size_group_manual || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      // The rating goes before the labels, as in saveCollection.
-      const updated = await saveGroupRating(
-        "franchise",
-        await res.json(),
-        ff,
-        editingItem,
-        "Franchise",
-      );
-      setAllFranchises((prev) =>
-        prev.map((f) => (f.system_id === updated.system_id ? updated : f)),
-      );
-      setEditingItem(updated);
-      try {
-        await saveFranchiseLabels(
-          updated.system_id,
-          contentLabels,
-          updated.franchise_type,
-        );
-      } catch {
-        // The franchise saved; only its visibility did not. Say so rather
-        // than letting the admin believe a franchise - and everything under
-        // it - is restricted when it is not.
-        showToast(
-          "error",
-          "Franchise saved, but its content labels failed to save.",
-        );
-      }
-      window.scrollTo(0, 0);
-      showToast("success", "Update successful.");
-    } else showToast("error", "Update failed");
+      },
+      ff,
+      ff.franchise_type,
+    );
+    if (!updated) return;
+    setAllFranchises((prev) =>
+      prev.map((f) => (f.system_id === updated.system_id ? updated : f)),
+    );
   }
 
   async function saveSeries() {
-    if (!sf.franchise_id && !sf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
+    // The parent franchise: picked, or typed = a new one (its dialog
+    // prefilled from the series' names); blank is refused.
+    if (!sf.franchise_id && !(sf.franchise_text || "").trim()) {
+      showToast("warning", "Franchise is required.");
       return;
     }
     let franchiseId = sf.franchise_id;
     const groups = await createMissingGroups({
       franchiseId,
       update: us,
-      franchise: !franchiseId && sf.franchise_text.trim()
-        ? { names: { ...entryGroupNames(null, "franchise"), en: sf.franchise_text.trim() }, types: [] }
+      franchise: !franchiseId
+        ? { names: entryGroupNames(sf, "series"), types: [] }
         : null,
     });
     if (!groups) return;
     franchiseId = groups.franchiseId;
-    const res = await fetch(`/api/series/${editingItem.system_id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const updated = await putGroup(
+      "series",
+      {
         franchise_id: franchiseId,
         series_name_en: sf.series_name_en || null,
         series_name_cn: sf.series_name_cn || null,
@@ -1660,39 +1645,16 @@ export default function Modify() {
         series_name_alt: sf.series_name_alt || null,
         cover_entry_id: sf.cover_entry_id || null,
         size_group_manual: sf.size_group_manual || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      // The rating goes before the labels, as in saveCollection, and is
-      // folded into the row before the form reloads from it below.
-      const updated = await saveGroupRating(
-        "series",
-        await res.json(),
-        sf,
-        editingItem,
-        "Series",
-      );
-      setAllSeries((prev) =>
-        prev.map((s) => (s.system_id === updated.system_id ? updated : s)),
-      );
-      setEditingItem(updated);
-      setSf(seriesToForm(updated, allFranchises));
-      try {
-        await saveSeriesLabels(updated.system_id, contentLabels);
-      } catch {
-        // The series saved; only its visibility did not. Say so rather than
-        // letting the admin believe a series - and its entries - is
-        // restricted when it is not.
-        showToast(
-          "error",
-          "Series saved, but its content labels failed to save.",
-        );
-      }
-      window.scrollTo(0, 0);
-      showToast("success", "Update successful.");
-    } else showToast("error", "Update failed");
+      },
+      sf,
+    );
+    if (!updated) return;
+    setAllSeries((prev) =>
+      prev.map((s) => (s.system_id === updated.system_id ? updated : s)),
+    );
+    setSf(seriesToForm(updated, allFranchises));
   }
+
 
   async function saveOption() {
     const res = await fetch(endpoints.options.update(editingItem.system_id), {
@@ -1742,13 +1704,11 @@ export default function Modify() {
     if (!groups) return;
     franchiseId = groups.franchiseId;
     const res = await fetch(`/api/anime-movie/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        buildAnimeMoviePayload(amf, {
+      body: JSON.stringify(entryBody("anime-movie", buildAnimeMoviePayload(amf, {
           franchiseId,
-        }),
-      ),
+        }), amf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1760,9 +1720,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("anime-movie", amf, splitTags));
-    await saveCredits("anime-movie", updated.system_id, amf);
-    await saveCast("anime-movie", updated.system_id, amf);
     setAllAnimeMovies((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
@@ -1796,11 +1753,10 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    // PUT, not PATCH: the update schema validates the release dates.
     const res = await fetch(`/api/movies/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("movie", payload, mmf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1812,8 +1768,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("movie", mmf, splitTags));
-    await saveCredits("movie", updated.system_id, mmf);
     setAllMovies((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
@@ -1821,7 +1775,6 @@ export default function Modify() {
       replace,
       setForm: setMmf,
       toForm: (item) => liveMovieToForm(item, allFranchises, allSeries),
-      successMessage: "Movie updated successfully.",
     });
   }
 
@@ -1848,11 +1801,10 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    // PUT, not PATCH: the update schema validates the release dates.
     const res = await fetch(`/api/tv-shows/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("tv-show", payload, tvmf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1864,8 +1816,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("tv-show", tvmf, splitTags));
-    await saveCredits("tv-show", updated.system_id, tvmf);
     setAllTvShows((prev) =>
       prev.map((t) => (t.system_id === updated.system_id ? updated : t)),
     );
@@ -1873,7 +1823,6 @@ export default function Modify() {
       replace,
       setForm: setTvmf,
       toForm: (item) => tvShowToForm(item, allFranchises, allSeries),
-      successMessage: "TV show updated successfully.",
     });
   }
 
@@ -1901,9 +1850,9 @@ export default function Modify() {
       series_id: seriesId || null,
     };
     const res = await fetch(`/api/cartoon/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("cartoon", payload, cmf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1915,8 +1864,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("cartoon", cmf, splitTags));
-    await saveCredits("cartoon", updated.system_id, cmf);
     setAllCartoons((prev) =>
       prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
     );
@@ -1951,9 +1898,9 @@ export default function Modify() {
       series_id: seriesId || null,
     };
     const res = await fetch(`/api/manga/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("manga", payload, cmgf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1965,9 +1912,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await ensureSourceValues(genreLabelSourceFields("manga", cmgf, splitTags));
-    await saveCredits("manga", updated.system_id, cmgf);
-    await saveCast("manga", updated.system_id, cmgf);
     setAllMangas((prev) =>
       prev.map((m) => (m.system_id === updated.system_id ? updated : m)),
     );
@@ -1994,27 +1938,6 @@ export default function Modify() {
     });
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
-    // Auto-create missing entities for author, illustrator and the publisher
-    await ensureSourceValues([
-      {
-        source: {
-          kind: "person",
-          role: "author",
-          scope: "book",
-          bookType: cnvf.type || null,
-        },
-        values: splitTags(cnvf.author),
-      },
-      {
-        source: { kind: "person", role: "illustrator", scope: "book" },
-        values: splitTags(cnvf.illustrator),
-      },
-      {
-        source: { kind: "publisher", scope: "book" },
-        values: splitTags(cnvf.publisher_tw),
-      },
-      ...genreLabelSourceFields("book", cnvf, splitTags),
-    ]);
 
     const payload = {
       ...bookFieldsPayload(cnvf, {
@@ -2024,9 +1947,9 @@ export default function Modify() {
       series_id: seriesId || null,
     };
     const res = await fetch(`/api/book/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("book", payload, cnvf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2038,8 +1961,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("book", updated.system_id, cnvf);
-    await saveCast("book", updated.system_id, cnvf);
     setAllBooks((prev) =>
       prev.map((n) => (n.system_id === updated.system_id ? updated : n)),
     );
@@ -2067,39 +1988,6 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Auto-create missing entities for every comic credit/tag field.
-    await ensureSourceValues([
-      {
-        source: { kind: "person", role: "author", scope: "comic" },
-        values: splitTags(ccmf.writer),
-      },
-      {
-        source: { kind: "person", role: "illustrator", scope: "comic" },
-        values: splitTags(ccmf.artist),
-      },
-      {
-        source: { kind: "publisher", scope: "comic" },
-        values: splitTags(ccmf.publisher),
-      },
-      {
-        source: { kind: "option", category: "Comic Imprint", scope: "comic" },
-        values: splitTags(ccmf.imprint),
-      },
-      {
-        source: { kind: "option", category: "Comic Continuity", scope: "comic" },
-        values: splitTags(ccmf.continuity),
-      },
-      {
-        source: { kind: "option", category: "Comic Era", scope: "comic" },
-        values: splitTags(ccmf.era),
-      },
-      {
-        source: { kind: "option", category: "Comic Event", scope: "comic" },
-        values: Array.isArray(ccmf.events) ? ccmf.events.filter(Boolean) : [],
-      },
-      ...genreLabelSourceFields("comic", ccmf, splitTags),
-    ]);
-
     const payload = {
       ...comicFieldsPayload(ccmf, {
         defaultStatus: md("comic").reading_status,
@@ -2108,9 +1996,9 @@ export default function Modify() {
       series_id: seriesId || null,
     };
     const res = await fetch(`/api/comic/${editingItem.system_id}`, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("comic", payload, ccmf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2122,7 +2010,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("comic", updated.system_id, ccmf);
     setAllComics((prev) =>
       prev.map((c) => (c.system_id === updated.system_id ? updated : c)),
     );
@@ -2150,21 +2037,16 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every game credit/tag field is quick-created when new, the developer
-    // and publisher included (lib/gameForm.js).
-    await ensureSourceValues(gameSourceFields(cgmf, splitTags));
-
     const payload = {
       ...gameFieldsPayload(cgmf),
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
       playing_status: cgmf.playing_status || md("game").playing_status,
     };
-    // PUT, not PATCH: the update schema validates the release dates and the copies.
     const res = await fetch(`/api/game/${editingItem.system_id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("game", payload, cgmf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2176,8 +2058,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("game", updated.system_id, cgmf);
-    await saveCast("game", updated.system_id, cgmf);
     setAllGames((prev) =>
       prev.map((g) => (g.system_id === updated.system_id ? updated : g)),
     );
@@ -2212,17 +2092,16 @@ export default function Modify() {
     // Blank what the region does not use (lib/hComicRegion.js) - including
     // the KR-only author and official source, which only this form clears.
     const form = clearedForRegion(chcf);
-    await ensureSourceValues(hComicSourceFields(form, splitTags));
 
     const payload = {
       ...hComicFieldsPayload(form),
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    const res = await fetch(endpoints.resource("h-comic").patch(editingItem.system_id), {
-      method: "PATCH",
+    const res = await fetch(endpoints.resource("h-comic").update(editingItem.system_id), {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("h-comic", payload, form)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2234,8 +2113,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("h-comic", updated.system_id, form);
-    await saveCast("h-comic", updated.system_id, chcf);
     setAllHComics((prev) =>
       prev.map((h) => (h.system_id === updated.system_id ? updated : h)),
     );
@@ -2266,18 +2143,16 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    await ensureSourceValues(hGameSourceFields(chgf, splitTags));
-
     const payload = {
       ...hGameFieldsPayload(chgf),
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
       playing_status: chgf.playing_status || md("h-game").playing_status,
     };
-    const res = await fetch(endpoints.resource("h-game").patch(editingItem.system_id), {
-      method: "PATCH",
+    const res = await fetch(endpoints.resource("h-game").update(editingItem.system_id), {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("h-game", payload, chgf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2289,7 +2164,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("h-game", updated.system_id, chgf);
     setAllHGames((prev) =>
       prev.map((g) => (g.system_id === updated.system_id ? updated : g)),
     );
@@ -2317,17 +2191,15 @@ export default function Modify() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    await ensureSourceValues(hentaiSourceFields(chtf, splitTags));
-
     const payload = {
       ...hentaiFieldsPayload(chtf),
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
     };
-    const res = await fetch(endpoints.resource("hentai").patch(editingItem.system_id), {
-      method: "PATCH",
+    const res = await fetch(endpoints.resource("hentai").update(editingItem.system_id), {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("hentai", payload, chtf)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2339,8 +2211,6 @@ export default function Modify() {
       return;
     }
     const updated = await res.json();
-    await saveCredits("hentai", updated.system_id, chtf);
-    await saveCast("hentai", updated.system_id, chtf);
     setAllHentai((prev) =>
       prev.map((h) => (h.system_id === updated.system_id ? updated : h)),
     );
@@ -3029,18 +2899,15 @@ export default function Modify() {
 
           {/* The marks section, above the franchise ribbon: the entry's
               flags (fields of the form, saved with it), its 待補充 mark
-              (its own row, saved on its own - every owner type the editor
-              opens on but the options tab's) and its content labels (read
+              (saved by Save, in the one request - every owner type the
+              editor opens on but the options tab's) and its content labels (read
               for whatever is being edited - an entry, or a collection,
               franchise or series - and written on Save; only a franchise
               has required labels). */}
           <FormMarksSection>
             {flagForm && <EntryFlags type={editingType} f={flagForm[0]} u={flagForm[1]} />}
-            {NEEDS_WORK_OWNER_TYPES.has(editingType) && (
-              <NeedsWorkControl
-                ownerType={editingType}
-                ownerId={editingItem.system_id}
-              />
+            {NEEDS_WORK_OWNER_TYPES.has(editingType) && markSeeded && (
+              <NeedsWorkAddField value={needsWork} onChange={setNeedsWork} />
             )}
             {completenessForm && (
               <CompletenessTier answer={completeness.answer} />
@@ -3351,6 +3218,7 @@ export default function Modify() {
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}
+      {castCreateModal}
       {duplicateModal}
     </div>
     </RestrictedPrefillProvider>

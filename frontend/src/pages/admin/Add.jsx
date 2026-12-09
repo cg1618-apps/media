@@ -1,6 +1,7 @@
 // Frontend: page component file for Add.
 import { formCountProblem } from "../../lib/progressLimit";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../hooks/useToast";
@@ -8,7 +9,6 @@ import {
   getDisplayName,
   buildAnimePayload,
   buildAnimeMoviePayload,
-  buildCreditsPayload,
   cartoonFieldsPayload,
   comicFieldsPayload,
   gameFieldsPayload,
@@ -23,18 +23,26 @@ import {
 import { clearedForRegion } from "../../lib/hComicRegion";
 import { mergeHComicAutofill } from "../../lib/restrictedSources";
 import { RestrictedPrefillProvider } from "../../contexts/RestrictedPrefillContext";
-import { hComicSourceFields } from "../../lib/hComicForm";
-import { hGameSourceFields } from "../../lib/hGameForm";
-import { gameSourceFields } from "../../lib/gameForm";
-import { hentaiSourceFields } from "../../lib/hentaiForm";
 import {
   requiredLabelsForFranchiseType,
   requiredLabelsForType,
 } from "../../lib/gatedTypes";
 import { seriesPickerItems } from "../../lib/seriesPickerItems";
-import { useDuplicateWarning } from "../../hooks/useDuplicateWarning";
+import { formNames, useDuplicateWarning } from "../../hooks/useDuplicateWarning";
+import { useCastCreate } from "../../hooks/useCastCreate";
+import { useViewScope } from "../../hooks/useViewScope";
+import {
+  entitySaveBody,
+  entrySaveBody,
+  franchiseMissing,
+  groupSaveBody,
+  saveToast,
+} from "../../lib/entrySave";
+import { invalidateRatingReads, ratingSaveExtra } from "../../lib/recordRating";
+import { entityPath } from "../../lib/entityPath";
+import { entryHasName, entryNameRefusal } from "../../lib/naming";
 import { useGroupQuickCreate } from "../../hooks/useGroupQuickCreate";
-import { entryGroupNames } from "../../lib/groupQuickCreate";
+import { entryGroupNames, hasAnyName } from "../../lib/groupQuickCreate";
 import CollectionAddTab, {
   defaultCollection,
 } from "../add-tabs/CollectionAddTab";
@@ -65,19 +73,11 @@ import { endpoints } from "../../api/endpoints";
 import { useEntryLists, GROUP_LIST_TYPES } from "../../hooks/useEntryLists";
 import { ADD_TAB_LISTS, listsForTab } from "../../config/adminEntryLists";
 import ContentLabelPicker, {
+  GROUP_HIDES,
   GROUP_SCOPE_NOTES,
   LABELLABLE_TABS,
-  saveCollectionLabels,
-  saveEntryLabels,
-  saveFranchiseLabels,
-  saveSeriesLabels,
 } from "../../components/forms/ContentLabelPicker";
 import { errorMessage, fetchJson, jsonBody } from "../../api/client";
-import {
-  ensureSourceValues as ensureSourceValuesLib,
-} from "../../lib/ensureSourceValues";
-import { genreLabelSourceFields } from "../../lib/genreLabelFields";
-import { useReplaceCasting } from "../../hooks/useCasting";
 import { castIdentityProblem } from "../../lib/castOrder";
 import { exclusiveSourceProblem } from "../../lib/exclusiveSource";
 import MangaAddTab, { defaultManga } from "../add-tabs/MangaAddTab";
@@ -124,7 +124,6 @@ import {
   toStringId,
 } from "../../lib/externalPick";
 import { ADMIN_TABS } from "../../config/adminTabs";
-import { useFormRatingSaver } from "../../api/mutations/useMyRatingMutations";
 import { PERSON_NAME_FIELDS, STUDIO_NAME_FIELDS } from "../../lib/naming";
 import { CHARACTER_NAME_FIELDS } from "../add-tabs/CharacterAddTab";
 import { CONTENT_RATING_NORMAL, OPTION_CATEGORIES } from "../../config/fieldOptions";
@@ -142,41 +141,45 @@ import useLabelTagSync from "../../hooks/useLabelTagSync";
 import NeedsWorkAddField, {
   EMPTY_NEEDS_WORK,
 } from "../../components/needs-work/NeedsWorkAddField";
-import { useSetNeedsWork } from "../../api/mutations/useNeedsWork";
 import { NEEDS_WORK_OWNER_TYPES } from "../../lib/needsWork";
 import EntryFlags from "../../components/forms/EntryFlags";
 import FormMarksSection from "../../components/forms/FormMarksSection";
 import { countriesPayload } from "../../lib/countries";
 
+// The media types whose form carries a cast.
+const CAST_TABS = new Set([
+  "anime",
+  "anime-movie",
+  "manga",
+  "book",
+  "h-comic",
+  "hentai",
+  "game",
+]);
+
 export default function Add() {
   const { showToast } = useToast();
+  const { ownData } = useViewScope();
+  const { confirmNewCast, castCreateModal } = useCastCreate();
+  // The cast confirmNewCast answered for this save (new characters filled
+  // in), read by entryBody.
+  const confirmedCast = useRef(undefined);
 
-  // The new record's 待補充 mark, when the field asked for one. A failure is
-  // reported rather than thrown: the record itself is saved, and the mark can
-  // be set from its page. The field resets either way, so the next record
-  // does not inherit it.
-  async function saveNeedsWork(ownerType, ownerId) {
-    if (!needsWork.flagged) return;
-    setNeedsWork(EMPTY_NEEDS_WORK);
-    try {
-      await setNeedsWorkMark.mutateAsync({ ownerType, ownerId, note: needsWork.note });
-    } catch {
-      showToast(
-        "error",
-        "Saved, but its 待補充 mark failed to save - mark it from its page.",
-      );
-    }
+  // A media entry's Add body: its columns plus credits, tags, the cast, the
+  // cover picked before it existed, the 待補充 mark and the content labels
+  // (last), all written by the one POST (lib/entrySave.js).
+  function entryBody(mediaType, payload, form, coverImageId) {
+    return entrySaveBody(
+      mediaType,
+      payload,
+      { ...form, pending_image_id: coverImageId },
+      {
+        cast: CAST_TABS.has(mediaType) ? confirmedCast.current ?? [] : undefined,
+        contentLabels,
+        needsWork: needsWork.flagged ? needsWork : undefined,
+      },
+    );
   }
-
-  // The viewer's own rating (and a group's expectation) of a record just
-  // created, which the create call does not carry: PUT to /api/me/ratings
-  // with the new id, and only the values the form chose. A failure leaves
-  // the record created, and the toast says so.
-  const saveFormRating = useFormRatingSaver();
-  async function saveMyRating(ownerType, ownerId, form, noun) {
-    await saveFormRating(ownerType, ownerId, form, null, noun);
-  }
-  const replaceCasting = useReplaceCasting();
 
   // Entry lists are fetched per tab, not all twelve up front - see
   // hooks/useEntryLists.js. The aliases below keep every reader in this file
@@ -235,10 +238,8 @@ export default function Add() {
   // live on the page rather than in each per-type form object.
   const [contentLabels, setContentLabels] = useState([]);
   // The 待補充 mark, page-level for the same reason: one field for the twelve
-  // media tabs and the three group tabs. Saved by saveNeedsWork once the
-  // create has answered with the new record's id.
+  // media tabs and the three group tabs, sent in the create's one request.
   const [needsWork, setNeedsWork] = useState(EMPTY_NEEDS_WORK);
-  const setNeedsWorkMark = useSetNeedsWork();
   const [activeTab, setActiveTab] = useState("anime");
   const [submitting, setSubmitting] = useState(false);
   const [lastAdded, setLastAddedName] = useState(null);
@@ -247,6 +248,9 @@ export default function Add() {
   // a media create handler sets it again, right after - so a collection or a
   // person added since never leaves a stale entry's notes on screen.
   const [lastCreated, setLastCreated] = useState(null);
+  // The known records a refused studio, publisher or person Add named, as
+  // { kind, matches }, linked above the form until dismissed or the next save.
+  const [knownRecord, setKnownRecord] = useState(null);
   const setLastAdded = (name) => {
     setLastAddedName(name);
     setLastCreated(null);
@@ -371,104 +375,16 @@ export default function Add() {
   // A blank form for `type` with the admin's configured defaults applied.
   const freshForm = (type) => resolveDefaults(type, formDefaults);
 
-  // Splits a tags field's comma-joined string into trimmed, non-empty names.
-  const splitTags = (raw) =>
-    (raw || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-  // Creates whatever named values the user typed that aren't in `sources` yet
-  // (see lib/ensureSourceValues.js — shared with Modify.jsx), then refreshes
-  // `sources` so the just-created value is selectable immediately.
-  async function ensureSourceValues(fields) {
-    await ensureSourceValuesLib(fields, sources);
-    setSources(await fetchAllSources());
-  }
-
-  // Attaches an image that was picked before its owner row existed - an Add
-  // tab's ImagePicker has no ownerId yet (see ImagePicker.jsx's module
-  // comment), so it hands the image id up as `pending_image_id` instead of
-  // attaching at pick time. Called once the row is saved and has an id, the
-  // same way QuoteForm/MemeForm's post-save attach works in submitQuote()/
-  // submitMeme() above. A no-op when nothing was picked. Failure is surfaced,
-  // not swallowed: the row itself already saved, so silently dropping the
-  // image would leave it attached to nothing and later show as Unused on
-  // /images, where the unused-only Delete would remove a file this row
-  // still names.
-  async function attachPendingImage(imageId, ownerType, ownerId, role, label) {
-    if (!imageId) return;
-    try {
-      await attachUploadedImage(imageId, ownerType, ownerId, role);
-    } catch (err) {
-      showToast(
-        "error",
-        err.message || `${label} saved, but attaching the image failed.`,
-      );
-    }
-  }
-
-  // Saves a form's credits/tags via PUT /api/credits/{media_type}/{entry_id},
-  // once the entry exists and its system_id is known. Surfaces a failure the
-  // same way an entry save failure is surfaced - the entry itself is already
-  // saved at this point, so a credits failure must not be silent.
-  async function saveCredits(mediaType, entryId, form) {
-    const res = await fetch(endpoints.credits.update(mediaType, entryId), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildCreditsPayload(mediaType, form)),
-      credentials: "include",
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(
-        "error",
-        err.detail
-          ? JSON.stringify(err.detail)
-          : "Entry saved, but credits/tags failed to save.",
-      );
-    }
-    try {
-      await saveEntryLabels(mediaType, entryId, contentLabels);
-    } catch {
-      // The entry saved; only its visibility did not. Say so rather than
-      // letting the admin believe an entry is restricted when it is not.
-      showToast(
-        "error",
-        "Entry saved, but its content labels failed to save.",
-      );
-    }
-  }
-
-  // Saves a form's cast via PUT /api/casting/{media_type}/{entry_id}. Cast is
-  // never part of the entry payload (see docs/superpowers/specs/
-  // 2026-09-05-seiyuu-character-design.md, Decision A) - it can only be sent
-  // once the entry exists and its system_id is known, same as saveCredits.
-  // Surfaces a failure rather than swallowing it: the entry itself is
-  // already saved at this point.
-  async function saveCast(mediaType, entryId, form) {
-    try {
-      await replaceCasting.mutateAsync({
-        mediaType,
-        entryId,
-        cast: form.cast || [],
-      });
-    } catch (err) {
-      showToast(
-        "error",
-        err.message || "Entry saved, but cast failed to save.",
-      );
-    }
-  }
-
-  // Runs the single-entry Replace on an entry just created - once its cover,
-  // credits, labels and cast are saved, so the sources see the whole entry -
-  // and says how it went. The save stands whatever the Replace answers.
+  // Runs the single-entry Replace on a media entry just created - after the
+  // one save that wrote its cover, credits, labels and cast, so the sources
+  // see the whole media entry - and says how it went. The save stands whatever the Replace answers.
   // Answers the re-read row, or the created one when there is none.
-  async function enrichCreated(mediaType, created, successMessage) {
+  async function enrichCreated(mediaType, created) {
     const result = await enrichEntry(mediaType, created.system_id);
     window.scrollTo(0, 0);
-    showEnrichToast(showToast, result, successMessage);
+    showEnrichToast(showToast, result, saveToast(mediaType, "added"));
+    // New vocabulary values and people the save created join the pickers.
+    fetchAllSources().then(setSources).catch(() => {});
     return result.entry ?? created;
   }
 
@@ -676,9 +592,37 @@ export default function Add() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (submitting) return;
+    setKnownRecord(null);
+    // At least one name and a franchise, every media type - the server
+    // refuses the save without either, with the same words.
+    const entryForm = {
+      anime: af,
+      "anime-movie": amf,
+      movie: mf,
+      "tv-show": tvf,
+      cartoon: cf,
+      manga: mgf,
+      book: nvf,
+      comic: cmf,
+      game: gmf,
+      "h-comic": hcf,
+      "h-game": hgf,
+      hentai: htf,
+    }[activeTab];
+    if (activeTab === "h-comic" && !hcf.region) {
+      showToast("warning", "Choose a region first: JP or KR.");
+      return;
+    }
+    if (entryForm && !entryHasName(entryForm, activeTab)) {
+      showToast("warning", entryNameRefusal(activeTab));
+      return;
+    }
+    if (entryForm && franchiseMissing(entryForm)) {
+      showToast("warning", "Franchise is required.");
+      return;
+    }
     // Checked before the entry is saved: an identity row with no identity
-    // would otherwise save as a second main row of its character, and the
-    // cast is only sent once the entry exists.
+    // would otherwise save as a second main row of its character.
     const castForm = {
       anime: af,
       "anime-movie": amf,
@@ -704,24 +648,29 @@ export default function Add() {
     }
     // A count below 0, or progress above the total it displays - refused
     // by the server with the same words (lib/progressLimit.js).
-    const countForm = {
-      anime: af,
-      "anime-movie": amf,
-      movie: mf,
-      "tv-show": tvf,
-      cartoon: cf,
-      manga: mgf,
-      book: nvf,
-      comic: cmf,
-      game: gmf,
-      "h-comic": hcf,
-      "h-game": hgf,
-      hentai: htf,
-    }[activeTab];
-    const countProblem = formCountProblem(activeTab, countForm);
+    const countProblem = formCountProblem(activeTab, entryForm);
     if (countProblem) {
       showToast("warning", countProblem);
       return;
+    }
+    // A content label hides the new record from every access mode without
+    // it - asked as Modify asks it.
+    if (
+      LABELLABLE_TABS.includes(activeTab) &&
+      contentLabels.length > 0 &&
+      !window.confirm(
+        `Adding the content label ${contentLabels.join(", ")} hides ${GROUP_HIDES[activeTab] || "this entry"} from every access mode that does not carry it - possibly the one you are in now. Save anyway?`,
+      )
+    ) {
+      return;
+    }
+    // New characters on the cast: Quick create or Fill in details, asked
+    // once; Cancel stops the save, and nothing has been created.
+    confirmedCast.current = undefined;
+    if (castForm) {
+      const cast = await confirmNewCast(castForm.cast || []);
+      if (!cast) return;
+      confirmedCast.current = cast;
     }
     setSubmitting(true);
     try {
@@ -755,14 +704,6 @@ export default function Add() {
   }
 
   async function submitAnime() {
-    if (!af.anime_name_en && !af.anime_name_cn && !af.anime_name_roman) {
-      showToast("warning", "At least one Anime Name must be provided.");
-      return;
-    }
-    if (!af.franchise_id && !af.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("anime", af))) return;
 
@@ -788,7 +729,7 @@ export default function Add() {
     const res = await fetch("/api/anime/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("anime", payload, af, af.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -800,197 +741,141 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      af.pending_image_id,
-      "anime",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("anime", af, splitTags));
-    await saveCredits("anime", created.system_id, af);
-    await saveCast("anime", created.system_id, af);
 
-    const entry = await enrichCreated(
-      "anime",
-      created,
-      "Entry appended and enriched successfully.",
-    );
+    const entry = await enrichCreated("anime", created);
     setLastAdded(getDisplayName(created, "anime") || "New Entry");
     setAf(freshForm("anime"));
     setLastCreated({ ownerType: "anime", entry });
-    await saveNeedsWork("anime", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllAnime((prev) => [...prev, entry]);
   }
 
+  // A collection's, franchise's or series' Add: one POST carrying the group,
+  // the editor's rating and expectation, the 待補充 mark and the content
+  // labels (last) - lib/entrySave.js. Answers the created row, or null when
+  // the save was refused (a toast says why).
+  async function postGroup(kind, payload, form, franchiseType) {
+    const res = await fetch(endpoints.resource(kind).create(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        groupSaveBody(kind, payload, {
+          ...ratingSaveExtra(kind, form, null, ownData),
+          needsWork: needsWork.flagged ? needsWork : undefined,
+          contentLabels,
+          franchiseType,
+        }),
+      ),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast("error", errorMessage(err, `Failed to create ${kind}`));
+      return null;
+    }
+    const created = await res.json();
+    window.scrollTo(0, 0);
+    showToast("success", saveToast(kind, "added"));
+    setLastAdded(getDisplayName(created, kind));
+    setNeedsWork(EMPTY_NEEDS_WORK);
+    setContentLabels([]);
+    invalidateRatingReads(queryClient, kind);
+    return created;
+  }
+
   async function submitCollection() {
-    if (
-      !colf.collection_name_en &&
-      !colf.collection_name_cn &&
-      !colf.collection_name_roman &&
-      !colf.collection_name_jp &&
-      !colf.collection_name_alt
-    ) {
+    if (!hasAnyName(entryGroupNames(colf, "collection"))) {
       showToast("warning", "At least one Collection Name must be provided.");
       return;
     }
-    const res = await fetch("/api/collection/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    if (!(await confirmNotDuplicate("collection", colf))) return;
+    const created = await postGroup(
+      "collection",
+      {
         collection_name_en: colf.collection_name_en || null,
         collection_name_cn: colf.collection_name_cn || null,
         collection_name_roman: colf.collection_name_roman || null,
         collection_name_jp: colf.collection_name_jp || null,
         collection_name_alt: colf.collection_name_alt || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      const created = await res.json();
-      window.scrollTo(0, 0);
-      showToast("success", "Collection appended successfully.");
-      setLastAdded(
-        getDisplayName(created, "collection", "New Collection"),
-      );
-      // The rating goes before the labels: a label can hide the new
-      // collection from this session's mode, and the PUT would be refused.
-      await saveMyRating("collection", created.system_id, colf, "Collection");
-      await saveNeedsWork("collection", created.system_id);
-      try {
-        await saveCollectionLabels(created.system_id, contentLabels);
-      } catch {
-        // The collection saved; only its visibility did not. Say so rather
-        // than letting the admin believe a collection is restricted when it
-        // and everything under it is not.
-        showToast(
-          "error",
-          "Collection saved, but its content labels failed to save.",
-        );
-      }
-      setColf(freshForm("collection"));
-      setContentLabels([]);
-      setAllCollections((prev) => [...prev, created]);
-    } else {
-      showToast("error", "Failed to create collection");
-    }
+      },
+      colf,
+    );
+    if (!created) return;
+    setColf(freshForm("collection"));
+    setAllCollections((prev) => [...prev, created]);
   }
 
   async function submitFranchise() {
-    if (
-      !ff.franchise_name_en &&
-      !ff.franchise_name_cn &&
-      !ff.franchise_name_roman &&
-      !ff.franchise_name_jp &&
-      !ff.franchise_name_alt
-    ) {
+    if (!hasAnyName(entryGroupNames(ff, "franchise"))) {
       showToast("warning", "At least one Franchise Name must be provided.");
       return;
     }
-    const res = await fetch("/api/franchise/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    if (!(await confirmNotDuplicate("franchise", ff))) return;
+    // A collection typed, not picked, is a new one: asked about first (its
+    // dialog prefilled from the franchise's names), and Cancel stops the save.
+    const groups = await createMissingGroups({
+      update: uf,
+      collection:
+        !ff.collection_id && (ff.collection_text || "").trim()
+          ? { names: entryGroupNames(ff, "franchise"), text: ff.collection_text }
+          : null,
+    });
+    if (!groups) return;
+    const created = await postGroup(
+      "franchise",
+      {
         franchise_name_en: ff.franchise_name_en || null,
         franchise_name_cn: ff.franchise_name_cn || null,
         franchise_name_roman: ff.franchise_name_roman || null,
         franchise_name_jp: ff.franchise_name_jp || null,
         franchise_name_alt: ff.franchise_name_alt || null,
         franchise_type: ff.franchise_type || null,
-        collection_id: ff.collection_id || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      const created = await res.json();
-      window.scrollTo(0, 0);
-      showToast("success", "Franchise appended successfully.");
-      setLastAdded(
-        getDisplayName(created, "franchise", "New Franchise"),
-      );
-      // Before the labels, as in submitCollection.
-      await saveMyRating("franchise", created.system_id, ff, "Franchise");
-      await saveNeedsWork("franchise", created.system_id);
-      try {
-        await saveFranchiseLabels(
-          created.system_id,
-          contentLabels,
-          ff.franchise_type,
-        );
-      } catch {
-        // The franchise saved; only its visibility did not. Say so rather
-        // than letting the admin believe a franchise is restricted when it
-        // and everything under it is not.
-        showToast(
-          "error",
-          "Franchise saved, but its content labels failed to save.",
-        );
-      }
-      setFf(freshForm("franchise"));
-      setContentLabels([]);
-      setAllFranchises((prev) => [...prev, created]);
-    } else {
-      showToast("error", "Failed to create franchise");
-    }
+        collection_id: groups.collectionId || ff.collection_id || null,
+      },
+      ff,
+      ff.franchise_type,
+    );
+    if (!created) return;
+    setFf(freshForm("franchise"));
+    setAllFranchises((prev) => [...prev, created]);
   }
 
   async function submitSeries() {
-    if (
-      !sf.series_name_en &&
-      !sf.series_name_cn &&
-      !sf.series_name_alt &&
-      !sf.series_name_roman &&
-      !sf.series_name_jp
-    ) {
+    if (!hasAnyName(entryGroupNames(sf, "series"))) {
       showToast("warning", "At least one Series Name must be provided.");
       return;
     }
-    if (!sf.franchise_id) {
-      showToast("warning", "An existing Franchise must be selected.");
+    // The parent franchise: picked, or typed = a new one (its dialog
+    // prefilled from the series' names); blank is refused.
+    if (!sf.franchise_id && !(sf.franchise_text || "").trim()) {
+      showToast("warning", "Franchise is required.");
       return;
     }
-
-    const res = await fetch("/api/series/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        franchise_id: sf.franchise_id,
+    if (!(await confirmNotDuplicate("series", sf))) return;
+    const groups = await createMissingGroups({
+      franchiseId: sf.franchise_id,
+      update: us,
+      franchise: !sf.franchise_id
+        ? { names: entryGroupNames(sf, "series"), types: [], text: sf.franchise_text }
+        : null,
+    });
+    if (!groups) return;
+    const created = await postGroup(
+      "series",
+      {
+        franchise_id: groups.franchiseId,
         series_name_en: sf.series_name_en || null,
         series_name_cn: sf.series_name_cn || null,
         series_name_roman: sf.series_name_roman || null,
         series_name_jp: sf.series_name_jp || null,
         series_name_alt: sf.series_name_alt || null,
-      }),
-      credentials: "include",
-    });
-    if (res.ok) {
-      const created = await res.json();
-      window.scrollTo(0, 0);
-      showToast("success", "Series appended successfully.");
-      setLastAdded(
-        getDisplayName(created, "series", "New Series"),
-      );
-      // Before the labels, as in submitCollection.
-      await saveMyRating("series", created.system_id, sf, "Series");
-      await saveNeedsWork("series", created.system_id);
-      try {
-        await saveSeriesLabels(created.system_id, contentLabels);
-      } catch {
-        // The series saved; only its visibility did not. Say so rather than
-        // letting the admin believe a series is restricted when it and its
-        // entries are not.
-        showToast(
-          "error",
-          "Series saved, but its content labels failed to save.",
-        );
-      }
-      setSf(freshForm("series"));
-      setContentLabels([]);
-      setAllSeries((prev) => [...prev, created]);
-    } else {
-      showToast("error", "Failed to create series");
-    }
+      },
+      sf,
+    );
+    if (!created) return;
+    setSf(freshForm("series"));
+    setAllSeries((prev) => [...prev, created]);
   }
 
   async function submitQuote() {
@@ -1148,6 +1033,24 @@ export default function Add() {
     }
   }
 
+  // A studio, publisher or person Add naming a record already known is
+  // refused (422); the page then links to that record, found through its
+  // name-matches, beside the server's words.
+  async function refusedKnownName(kind, form, res) {
+    const err = await res.json().catch(() => ({}));
+    showToast("error", errorMessage(err, `Failed to create ${kind}`));
+    if (res.status !== 422) return;
+    try {
+      const matches = await fetchJson(endpoints[kind].nameMatches(), {
+        method: "POST",
+        ...jsonBody({ names: formNames(kind, form), exclude_id: null }),
+      });
+      if (matches?.length) setKnownRecord({ kind, matches });
+    } catch {
+      // The toast already said why; the link is a convenience.
+    }
+  }
+
   async function submitPerson() {
     const hasName = PERSON_NAME_FIELDS.some(
       ({ field }) => personForm[field]?.trim(),
@@ -1159,7 +1062,8 @@ export default function Add() {
     const res = await fetch(endpoints.person.create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(
+        entitySaveBody({
         name_en: personForm.name_en.trim() || null,
         name_cn: personForm.name_cn.trim() || null,
         name_jp: personForm.name_jp.trim() || null,
@@ -1177,20 +1081,15 @@ export default function Add() {
         content_rating: personForm.content_rating || CONTENT_RATING_NORMAL,
         roles: personForm.roles,
         studio_ids: (personForm.affiliations || []).map((s) => s.system_id),
-      }),
+        }, {
+          ...ratingSaveExtra("person", personForm, null, ownData),
+          imageId: personForm.pending_image_id,
+        }),
+      ),
       credentials: "include",
     });
     if (res.ok) {
       const created = await res.json();
-      // Before anything that could hide the new row from this session.
-      await saveMyRating("person", created.system_id, personForm, "Person");
-      await attachPendingImage(
-        personForm.pending_image_id,
-        "staff",
-        created.system_id,
-        "cover",
-        "Person",
-      );
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("person", created);
@@ -1199,13 +1098,13 @@ export default function Add() {
       setPersonForm(freshForm("person"));
       setSources(await fetchAllSources());
     } else {
-      showToast("error", "Failed to create person");
+      await refusedKnownName("person", personForm, res);
     }
   }
 
-  // POST /api/character always creates a new row, unlike POST /api/person's
-  // find-or-create: character names legitimately recur across unrelated
-  // works, so there is no dedupe/reuse step here to silently collapse into.
+  // POST /api/character always creates a new row, unlike POST /api/person,
+  // which refuses a known name: character names legitimately recur across
+  // unrelated works.
   async function submitCharacter() {
     const hasName = CHARACTER_NAME_FIELDS.some(
       ({ field }) => characterForm[field]?.trim(),
@@ -1217,7 +1116,8 @@ export default function Add() {
     const res = await fetch(endpoints.character.create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(
+        entitySaveBody({
         name_en: characterForm.name_en.trim() || null,
         name_cn: characterForm.name_cn.trim() || null,
         name_jp: characterForm.name_jp.trim() || null,
@@ -1230,23 +1130,18 @@ export default function Add() {
         mal_link: characterForm.mal_link?.trim() || null,
         anilist_link: characterForm.anilist_link?.trim() || null,
         ...firstsPayload(characterForm),
-        // Unknown values are created by the character write itself, so no
-        // ensureSourceValues here; the refetch below makes them selectable.
+        // The server creates an unknown value inside this save; the refetch
+        // below makes it selectable.
         ...characterTagsPayload(characterForm),
-      }),
+        }, {
+          ...ratingSaveExtra("character", characterForm, null, ownData),
+          imageId: characterForm.pending_image_id,
+        }),
+      ),
       credentials: "include",
     });
     if (res.ok) {
       const created = await res.json();
-      // Before anything that could hide the new row from this session.
-      await saveMyRating("character", created.system_id, characterForm, "Character");
-      await attachPendingImage(
-        characterForm.pending_image_id,
-        "character",
-        created.system_id,
-        "cover",
-        "Character",
-      );
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("character", created);
@@ -1255,7 +1150,8 @@ export default function Add() {
       setCharacterForm(freshForm("character"));
       setSources(await fetchAllSources());
     } else {
-      showToast("error", "Failed to create character");
+      const err = await res.json().catch(() => ({}));
+      showToast("error", errorMessage(err, "Failed to create character"));
     }
   }
 
@@ -1270,7 +1166,8 @@ export default function Add() {
     const res = await fetch(endpoints.studio.create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(
+        entitySaveBody({
         name_en: studioForm.name_en.trim() || null,
         name_cn: studioForm.name_cn.trim() || null,
         name_jp: studioForm.name_jp.trim() || null,
@@ -1287,20 +1184,15 @@ export default function Add() {
         anilist_link: studioForm.anilist_link?.trim() || null,
         igdb_link: studioForm.igdb_link?.trim() || null,
         content_rating: studioForm.content_rating || CONTENT_RATING_NORMAL,
-      }),
+        }, {
+          ...ratingSaveExtra("studio", studioForm, null, ownData),
+          imageId: studioForm.pending_image_id,
+        }),
+      ),
       credentials: "include",
     });
     if (res.ok) {
       const created = await res.json();
-      // Before anything that could hide the new row from this session.
-      await saveMyRating("studio", created.system_id, studioForm, "Studio");
-      await attachPendingImage(
-        studioForm.pending_image_id,
-        "studio",
-        created.system_id,
-        "cover",
-        "Studio",
-      );
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("studio", created);
@@ -1309,7 +1201,7 @@ export default function Add() {
       setStudioForm(freshForm("studio"));
       setSources(await fetchAllSources());
     } else {
-      showToast("error", "Failed to create studio");
+      await refusedKnownName("studio", studioForm, res);
     }
   }
 
@@ -1326,7 +1218,8 @@ export default function Add() {
     const res = await fetch(endpoints.publisher.create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify(
+        entitySaveBody({
         name_en: publisherForm.name_en.trim() || null,
         name_cn: publisherForm.name_cn.trim() || null,
         name_jp: publisherForm.name_jp.trim() || null,
@@ -1339,24 +1232,18 @@ export default function Add() {
         founded_date: publisherForm.founded_date || null,
         defunct_date: publisherForm.defunct_date || null,
         igdb_link: publisherForm.igdb_link?.trim() || null,
-        // Which media types offer this publisher. POST is additive, so this
-        // can only widen a publisher that already exists under this name.
+        // Which media types offer this publisher.
         scopes: publisherForm.scopes || [],
         content_rating: publisherForm.content_rating || CONTENT_RATING_NORMAL,
-      }),
+        }, {
+          ...ratingSaveExtra("publisher", publisherForm, null, ownData),
+          imageId: publisherForm.pending_image_id,
+        }),
+      ),
       credentials: "include",
     });
     if (res.ok) {
       const created = await res.json();
-      // Before anything that could hide the new row from this session.
-      await saveMyRating("publisher", created.system_id, publisherForm, "Publisher");
-      await attachPendingImage(
-        publisherForm.pending_image_id,
-        "publisher",
-        created.system_id,
-        "cover",
-        "Publisher",
-      );
       // As for a studio: Autofill after the save, when there is an IGDB link.
       const filled = await autofillAfterAdd("publisher", created);
       showEntityAddToast(showToast, "Publisher", filled);
@@ -1364,23 +1251,11 @@ export default function Add() {
       setPublisherForm(freshForm("publisher"));
       setSources(await fetchAllSources());
     } else {
-      showToast("error", "Failed to create publisher");
+      await refusedKnownName("publisher", publisherForm, res);
     }
   }
 
   async function submitAnimeMovie() {
-    if (
-      !amf.anime_movie_name_en &&
-      !amf.anime_movie_name_cn &&
-      !amf.anime_movie_name_roman
-    ) {
-      showToast("warning", "At least one Anime Movie Name must be provided.");
-      return;
-    }
-    if (!amf.franchise_id && !amf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("anime-movie", amf))) return;
 
@@ -1398,7 +1273,7 @@ export default function Add() {
     const res = await fetch("/api/anime-movie/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildAnimeMoviePayload(amf, { franchiseId })),
+      body: JSON.stringify(entryBody("anime-movie", buildAnimeMoviePayload(amf, { franchiseId }), amf, amf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1410,37 +1285,19 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      amf.pending_image_id,
-      "anime-movie",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("anime-movie", amf, splitTags));
-    await saveCredits("anime-movie", created.system_id, amf);
-    await saveCast("anime-movie", created.system_id, amf);
 
-    const entry = await enrichCreated(
-      "anime-movie",
-      created,
-      "Anime movie appended and enriched successfully.",
-    );
+    const entry = await enrichCreated("anime-movie", created);
     setLastAdded(
       getDisplayName(created, "anime-movie") || "New Anime Movie",
     );
     setAmf(freshForm("anime-movie"));
     setLastCreated({ ownerType: "anime-movie", entry });
-    await saveNeedsWork("anime-movie", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllAnimeMovies((prev) => [...prev, entry]);
   }
 
   async function submitMovie() {
-    if (!mf.movie_name_en && !mf.movie_name_cn && !mf.movie_name_alt) {
-      showToast("warning", "At least one Movie Name must be provided.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("movie", mf))) return;
 
@@ -1471,7 +1328,7 @@ export default function Add() {
     const res = await fetch("/api/movies/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("movie", payload, mf, mf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1483,29 +1340,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      mf.pending_image_id,
-      "movie",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("movie", mf, splitTags));
-    await saveCredits("movie", created.system_id, mf);
-    const entry = await enrichCreated("movie", created, "Movie appended successfully.");
+    const entry = await enrichCreated("movie", created);
     setLastAdded(getDisplayName(created, "movie") || "New Movie");
     setMf(freshForm("movie"));
     setLastCreated({ ownerType: "movie", entry });
-    await saveNeedsWork("movie", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllMovies((prev) => [...prev, entry]);
   }
 
   async function submitTvShow() {
-    if (!tvf.tv_name_en && !tvf.tv_name_cn && !tvf.tv_name_alt) {
-      showToast("warning", "At least one TV Show Name must be provided.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("tv-show", tvf))) return;
 
@@ -1536,7 +1380,7 @@ export default function Add() {
     const res = await fetch("/api/tv-shows/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("tv-show", payload, tvf, tvf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1548,33 +1392,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      tvf.pending_image_id,
-      "tv-show",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("tv-show", tvf, splitTags));
-    await saveCredits("tv-show", created.system_id, tvf);
-    const entry = await enrichCreated("tv-show", created, "TV Show appended successfully.");
+    const entry = await enrichCreated("tv-show", created);
     setLastAdded(getDisplayName(created, "tv-show") || "New TV Show");
     setTvf(freshForm("tv-show"));
     setLastCreated({ ownerType: "tv-show", entry });
-    await saveNeedsWork("tv-show", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllTvShows((prev) => [...prev, entry]);
   }
 
   async function submitCartoon() {
-    if (!cf.cartoon_name_cn && !cf.cartoon_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!cf.franchise_id && !cf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("cartoon", cf))) return;
 
@@ -1605,7 +1432,7 @@ export default function Add() {
     const res = await fetch("/api/cartoon/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("cartoon", payload, cf, cf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1617,35 +1444,18 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      cf.pending_image_id,
-      "cartoon",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("cartoon", cf, splitTags));
-    await saveCredits("cartoon", created.system_id, cf);
-    const entry = await enrichCreated("cartoon", created, "Cartoon appended successfully.");
+    const entry = await enrichCreated("cartoon", created);
     setLastAdded(
       getDisplayName(created, "cartoon") || "New Cartoon",
     );
     setCf(freshForm("cartoon"));
     setLastCreated({ ownerType: "cartoon", entry });
-    await saveNeedsWork("cartoon", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllCartoons((prev) => [...prev, entry]);
   }
 
   async function submitManga() {
-    if (!mgf.manga_name_cn && !mgf.manga_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!mgf.franchise_id && !mgf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("manga", mgf))) return;
 
@@ -1676,7 +1486,7 @@ export default function Add() {
     const res = await fetch("/api/manga/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("manga", payload, mgf, mgf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1688,34 +1498,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      mgf.pending_image_id,
-      "manga",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await ensureSourceValues(genreLabelSourceFields("manga", mgf, splitTags));
-    await saveCredits("manga", created.system_id, mgf);
-    await saveCast("manga", created.system_id, mgf);
-    const entry = await enrichCreated("manga", created, "Manga appended successfully.");
+    const entry = await enrichCreated("manga", created);
     setLastAdded(getDisplayName(created, "manga") || "New Manga");
     setMgf(freshForm("manga"));
     setLastCreated({ ownerType: "manga", entry });
-    await saveNeedsWork("manga", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllMangas((prev) => [...prev, entry]);
   }
 
   async function submitBook() {
-    if (!nvf.book_name_cn && !nvf.book_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!nvf.franchise_id && !nvf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("book", nvf))) return;
 
@@ -1735,28 +1527,6 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Auto-create missing entities for author, illustrator and the publisher
-    await ensureSourceValues([
-      {
-        source: {
-          kind: "person",
-          role: "author",
-          scope: "book",
-          bookType: nvf.type || null,
-        },
-        values: splitTags(nvf.author),
-      },
-      {
-        source: { kind: "person", role: "illustrator", scope: "book" },
-        values: splitTags(nvf.illustrator),
-      },
-      {
-        source: { kind: "publisher", scope: "book" },
-        values: splitTags(nvf.publisher_tw),
-      },
-      ...genreLabelSourceFields("book", nvf, splitTags),
-    ]);
-
     const payload = {
       ...bookFieldsPayload(nvf, {
         defaultStatus: freshForm("book").reading_status,
@@ -1768,7 +1538,7 @@ export default function Add() {
     const res = await fetch("/api/book/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("book", payload, nvf, nvf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1780,33 +1550,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      nvf.pending_image_id,
-      "book",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("book", created.system_id, nvf);
-    await saveCast("book", created.system_id, nvf);
-    const entry = await enrichCreated("book", created, "Book appended successfully.");
+    const entry = await enrichCreated("book", created);
     setLastAdded(getDisplayName(created, "book") || "New Book");
     setNvf(freshForm("book"));
     setLastCreated({ ownerType: "book", entry });
-    await saveNeedsWork("book", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllBooks((prev) => [...prev, entry]);
   }
 
   async function submitComic() {
-    if (!cmf.comic_name_en && !cmf.comic_name_cn) {
-      showToast("error", "Please provide at least an EN or CN title.");
-      return;
-    }
-    if (!cmf.franchise_id && !cmf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("comic", cmf))) return;
 
@@ -1826,39 +1579,6 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Auto-create missing entities for every comic credit/tag field.
-    await ensureSourceValues([
-      {
-        source: { kind: "person", role: "author", scope: "comic" },
-        values: splitTags(cmf.writer),
-      },
-      {
-        source: { kind: "person", role: "illustrator", scope: "comic" },
-        values: splitTags(cmf.artist),
-      },
-      {
-        source: { kind: "publisher", scope: "comic" },
-        values: splitTags(cmf.publisher),
-      },
-      {
-        source: { kind: "option", category: "Comic Imprint", scope: "comic" },
-        values: splitTags(cmf.imprint),
-      },
-      {
-        source: { kind: "option", category: "Comic Continuity", scope: "comic" },
-        values: splitTags(cmf.continuity),
-      },
-      {
-        source: { kind: "option", category: "Comic Era", scope: "comic" },
-        values: splitTags(cmf.era),
-      },
-      {
-        source: { kind: "option", category: "Comic Event", scope: "comic" },
-        values: Array.isArray(cmf.events) ? cmf.events.filter(Boolean) : [],
-      },
-      ...genreLabelSourceFields("comic", cmf, splitTags),
-    ]);
-
     const payload = {
       ...comicFieldsPayload(cmf, {
         defaultStatus: freshForm("comic").reading_status,
@@ -1870,7 +1590,7 @@ export default function Add() {
     const res = await fetch("/api/comic/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("comic", payload, cmf, cmf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1882,32 +1602,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      cmf.pending_image_id,
-      "comic",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("comic", created.system_id, cmf);
-    const entry = await enrichCreated("comic", created, "Comic appended successfully.");
+    const entry = await enrichCreated("comic", created);
     setLastAdded(getDisplayName(created, "comic") || "New Comic");
     setCmf(freshForm("comic"));
     setLastCreated({ ownerType: "comic", entry });
-    await saveNeedsWork("comic", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllComics((prev) => [...prev, entry]);
   }
 
   async function submitGame() {
-    if (!gmf.game_name_cn && !gmf.game_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!gmf.franchise_id && !gmf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     if (!(await confirmNotDuplicate("game", gmf))) return;
 
@@ -1927,10 +1631,6 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    // Every game credit/tag field is quick-created when new, the developer
-    // and publisher included (lib/gameForm.js).
-    await ensureSourceValues(gameSourceFields(gmf, splitTags));
-
     const payload = {
       ...gameFieldsPayload(gmf),
       franchise_id: franchiseId || null,
@@ -1941,7 +1641,7 @@ export default function Add() {
     const res = await fetch("/api/game/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("game", payload, gmf, gmf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -1953,37 +1653,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      gmf.pending_image_id,
-      "game",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("game", created.system_id, gmf);
-    await saveCast("game", created.system_id, gmf);
-    const entry = await enrichCreated("game", created, "Game appended successfully.");
+    const entry = await enrichCreated("game", created);
     setLastAdded(getDisplayName(created, "game") || "New Game");
     setGmf(freshForm("game"));
     setLastCreated({ ownerType: "game", entry });
-    await saveNeedsWork("game", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllGames((prev) => [...prev, entry]);
   }
 
   async function submitHComic() {
-    if (!hcf.region) {
-      showToast("warning", "Choose a region first: JP or KR.");
-      return;
-    }
-    if (!hcf.h_comic_name_cn && !hcf.h_comic_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!hcf.franchise_id && !hcf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     // An h-comic sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Comic
@@ -2010,7 +1689,6 @@ export default function Add() {
     // server clears those columns anyway, and the KR-only author and official
     // source are this form's to clear (lib/hComicRegion.js).
     const form = clearedForRegion(hcf);
-    await ensureSourceValues(hComicSourceFields(form, splitTags));
 
     const payload = {
       ...hComicFieldsPayload(form),
@@ -2021,7 +1699,7 @@ export default function Add() {
     const res = await fetch(endpoints.resource("h-comic").create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("h-comic", payload, form, hcf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2033,33 +1711,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      hcf.pending_image_id,
-      "h-comic",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("h-comic", created.system_id, form);
-    await saveCast("h-comic", created.system_id, hcf);
-    const entry = await enrichCreated("h-comic", created, "H-Comic appended successfully.");
+    const entry = await enrichCreated("h-comic", created);
     setLastAdded(getDisplayName(created, "h-comic"));
     setHcf(freshForm("h-comic"));
     setLastCreated({ ownerType: "h-comic", entry });
-    await saveNeedsWork("h-comic", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllHComics((prev) => [...prev, entry]);
   }
 
   async function submitHGame() {
-    if (!hgf.h_game_name_cn && !hgf.h_game_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!hgf.franchise_id && !hgf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     // An h-game sits only in a franchise of the restricted family (the
     // server refuses any other), so a new one is created with the H-Game
@@ -2082,8 +1743,6 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    await ensureSourceValues(hGameSourceFields(hgf, splitTags));
-
     const payload = {
       ...hGameFieldsPayload(hgf),
       franchise_id: franchiseId || null,
@@ -2093,7 +1752,7 @@ export default function Add() {
     const res = await fetch(endpoints.resource("h-game").create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("h-game", payload, hgf, hgf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2105,32 +1764,16 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      hgf.pending_image_id,
-      "h-game",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("h-game", created.system_id, hgf);
-    const entry = await enrichCreated("h-game", created, "H-Game appended successfully.");
+    const entry = await enrichCreated("h-game", created);
     setLastAdded(getDisplayName(created, "h-game"));
     setHgf(freshForm("h-game"));
     setLastCreated({ ownerType: "h-game", entry });
-    await saveNeedsWork("h-game", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllHGames((prev) => [...prev, entry]);
   }
 
   async function submitHentai() {
-    if (!htf.hentai_name_cn && !htf.hentai_name_en) {
-      showToast("error", "Please provide at least a CN or EN title.");
-      return;
-    }
-    if (!htf.franchise_id && !htf.franchise_text.trim()) {
-      showToast("warning", "A Franchise must be selected or created.");
-      return;
-    }
 
     // A hentai sits only in a franchise of the restricted family (the server
     // refuses any other), so a new one is created with the Hentai type - and
@@ -2153,8 +1796,6 @@ export default function Add() {
     if (!groups) return;
     ({ franchiseId, seriesId } = groups);
 
-    await ensureSourceValues(hentaiSourceFields(htf, splitTags));
-
     const payload = {
       ...hentaiFieldsPayload(htf),
       franchise_id: franchiseId || null,
@@ -2164,7 +1805,7 @@ export default function Add() {
     const res = await fetch(endpoints.resource("hentai").create(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(entryBody("hentai", payload, htf, htf.pending_image_id)),
       credentials: "include",
     });
     if (!res.ok) {
@@ -2176,20 +1817,11 @@ export default function Add() {
       return;
     }
     const created = await res.json();
-    await attachPendingImage(
-      htf.pending_image_id,
-      "hentai",
-      created.system_id,
-      "cover",
-      "Entry",
-    );
-    await saveCredits("hentai", created.system_id, htf);
-    await saveCast("hentai", created.system_id, htf);
-    const entry = await enrichCreated("hentai", created, "Hentai appended successfully.");
+    const entry = await enrichCreated("hentai", created);
     setLastAdded(getDisplayName(created, "hentai"));
     setHtf(freshForm("hentai"));
     setLastCreated({ ownerType: "hentai", entry });
-    await saveNeedsWork("hentai", created.system_id);
+    setNeedsWork(EMPTY_NEEDS_WORK);
     setContentLabels([]);
     setAllHentai((prev) => [...prev, entry]);
   }
@@ -2292,6 +1924,34 @@ export default function Add() {
           Add new entries to the anime database.
         </p>
       </div>
+
+      {knownRecord && (
+        <div className="mb-4 bg-warning/15 border border-warning/40 rounded-xl px-4 py-3 flex items-center gap-3">
+          <i className="fas fa-exclamation-triangle text-warning"></i>
+          <span className="text-sm font-bold text-warning">
+            Already known:{" "}
+            {knownRecord.matches.map((match, i) => (
+              <span key={match.system_id}>
+                {i > 0 && ", "}
+                <Link
+                  to={entityPath(knownRecord.kind, match)}
+                  className="underline"
+                >
+                  {match.name}
+                </Link>
+              </span>
+            ))}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => setKnownRecord(null)}
+            className="ml-auto text-warning/70 hover:text-warning"
+          >
+            <i className="fas fa-times text-xs"></i>
+          </button>
+        </div>
+      )}
 
       {/* Last added notification */}
       {lastAdded && (
@@ -2686,6 +2346,7 @@ export default function Add() {
 
       {/* ── FRANCHISE / SERIES CREATE CONFIRMATION ── */}
       {groupCreateModal}
+      {castCreateModal}
     </div>
     </RestrictedPrefillProvider>
   );

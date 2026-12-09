@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
 `frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
@@ -491,15 +491,16 @@ no catalogue object, reads every name too
 ([../authorization.md](../authorization.md#accepted-residuals)). A row's link
 still answers 404 for a session that may not see the owner.
 
-A mark is set in three places: on `/add`, while the record is created
-(below); from its editor on `/modify` (below); and from the **badge** on its
-own page. This page changes its note and clears it. The badge
+A mark is set in three places: on `/add`, as a field of the form saved by
+the create (below); on `/modify`, as the same field of the editor's form,
+saved by **Save** (below); and from the **badge** on its own page. This page
+changes its note and clears it. The badge
 (`components/needs-work/NeedsWorkBadge.jsx`) sits on the fifteen owner
 pages - the twelve media detail pages and the collection, franchise and
 series hubs - beside **Report a problem**: a danger `Chip` reading 待補充 and
 the note while the owner is marked, a dashed **+ 待補充** `Chip` while it is
-not. Either opens a popover holding the same `NeedsWorkControl` the editor
-draws, and a link here; a click outside it or Escape closes it. It is drawn
+not. Either opens a popover holding `NeedsWorkControl`, which writes the
+mark the moment it is toggled, and a link here; a click outside it or Escape closes it. It is drawn
 only for a `manage.requests` holder, once the mark has been read; it asks
 `GET /api/needs-work/{owner_type}/{owner_id}` for nobody else.
 
@@ -590,13 +591,12 @@ manga is not offered on a movie; game keeps its own Genre, Theme and Label,
 the Label scoped to `game`. The
 three are tags on the credits endpoint (`CREDITS_FIELD_MAP` in
 `lib/payloads.js`), so Modify prefills them from `GET /api/credits` and the
-save writes them with the other tags. A typed value that does not exist yet
-is created before that write, scoped to the type
-(`genreLabelSourceFields` in `lib/genreLabelFields.js`, handed to
-`ensureSourceValues`). A typed value that exists but is scoped to other types
-only — 奇幻 typed on a movie while it is a manga genre — is widened instead:
-`ensureSourceValues` PUTs the option back with the type added to its scopes.
-Widening is additive and never touches an unscoped value, which is already
+save writes them with the other tags, in the media entry's one request. A
+typed value that does not exist yet is created by that save, scoped to the
+type (`add_new_tag_values` in `app/services/domain/record_save.py`). A typed
+value that exists but is scoped to other types only — 奇幻 typed on a movie
+while it is a manga genre — is widened instead: the save adds the type to its
+scopes. Widening is additive and never touches an unscoped value, which is already
 offered everywhere and would be narrowed by gaining a scope. Auto-fill from an existing entry copies Genre Main and
 Genre Sub, as anime's does, and not the label.
 
@@ -625,36 +625,22 @@ suggestion sources — all started together, in one wave.
 The server refuses any write that would leave an entry with no name at all
 (422, "<A/An> <Label> entry needs at least one name.";
 [business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)).
-The forms check before sending, but the Add page and Modify do not ask the
-same thing.
+The forms check the same rule before sending, Add and Modify alike: Save
+(and Modify's Save & Replace) refuse a form whose name fields are all blank,
+before anything is sent - before a franchise or series is quick-created for
+it, too - with the yellow toast "<A/An> <Label> entry needs at least one
+name." ("A Movie entry ...", "An H-Comic entry ..."), the server's wording
+(`entryNameRefusal`, `lib/naming.js`). Any one name counts, in any of the
+type's name fields: `entryHasName` checks every column `NAMING_CONFIGS` lists
+for the type - EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN,
+JP, Romaji and Alt on the other AniManga and game types; and JP and KR both
+on h-comic, whichever its region shows - and a value of only spaces is blank.
 
-**Add** keeps each tab's own required name, which is stricter than the
-server's rule for most types, checked first and shown as a toast before
-anything is written:
-
-| Tab | Submit needs | Toast |
-|---|---|---|
-| Anime | EN, CN or Romaji | yellow "At least one Anime Name must be provided." |
-| Anime Movie | EN, CN or Romaji | yellow "At least one Anime Movie Name must be provided." |
-| Movie | EN, CN or Alt | yellow "At least one Movie Name must be provided." |
-| TV Show | EN, CN or Alt | yellow "At least one TV Show Name must be provided." |
-| Cartoon, Manga, Book, Game, H-Comic, H-Game, Hentai | CN or EN | red "Please provide at least a CN or EN title." |
-| Comic | EN or CN | red "Please provide at least an EN or CN title." |
-
-So an anime known only by its JP or Alt name, or a KR h-comic known only by
-its KR name, cannot be added from the form, though the server would accept
-it. Every tab has a check of its own, so none falls back to the generic one.
-
-**Modify** checks the server's rule itself: Save and Save & Replace refuse a
-form whose name fields are all blank, before anything is sent - before a
-franchise or series is quick-created for it, too - with the yellow toast
-"<A/An> <Label> entry needs at least one name." ("A Movie entry ...", "An
-H-Comic entry ..."), the server's wording (`entryNameRefusal`,
-`lib/naming.js`). Any one name counts, in any of the type's name fields:
-`entryHasName` checks every column `NAMING_CONFIGS` lists for the type -
-EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, JP, Romaji and
-Alt on the other AniManga and game types; and JP and KR both on h-comic,
-whichever its region shows - and a value of only spaces is blank.
+**A franchise is required** the same way, on every media type: a form whose
+franchise is neither picked nor typed is refused with the yellow toast
+"Franchise is required." (`franchiseMissing`, `lib/entrySave.js`), and the
+server refuses an Add or Modify that would leave the media entry with no
+franchise with the same words (422).
 
 On either page, a 422 that comes back anyway is shown as the server's
 message as text (`errorMessage`, `api/client.js`), not the raw JSON detail.
@@ -986,77 +972,131 @@ entry.
 
 **The duplicate warning.** Every media type's Add save and Modify save asks
 `useDuplicateWarning` (`hooks/useDuplicateWarning.jsx`) once the form's own
-checks pass and before any franchise or series is created. It posts the
+checks pass and before any franchise or series is created; so do the
+Collection, Franchise and Series tabs' Add and Modify saves. It posts the
 form's name columns (`config/namingConfigs.js`) to `POST
-/api/<type>/name-matches`, which answers the other media entries of the type
-sharing any name with them - each Alt piece a name of its own, case, width,
-spaces and punctuation ignored, nothing else compared; Modify sends the
-media entry's own `system_id` so it never matches itself. No match saves
-straight on. A match shows `DuplicateWarningModal` ("Potential Duplicate"):
-each matching media entry with its franchise and season, and **Proceed
-Anyway** or **Cancel**. Cancel stops the save with nothing written; Proceed
-Anyway carries on as though nothing had matched. A check that fails lets the
-save go on: the warning only asks. The rule is
+/api/<type>/name-matches` (a group's to `POST /api/<tier>/name-matches`),
+which answers the other records of the type or tier sharing any name with
+them - each Alt piece a name of its own, case, width, spaces and punctuation
+ignored, nothing else compared; Modify sends the record's own `system_id` so
+it never matches itself. No match saves straight on. A match shows
+`DuplicateWarningModal` ("Potential Duplicate"): each match with its
+franchise and season (a series with its franchise), and **Proceed Anyway**
+or **Cancel**. Cancel stops the save with nothing written; Proceed Anyway
+carries on as though nothing had matched. A check that fails lets the save
+go on: the warning only asks. The rule is
 [business-rules.md](../business-rules.md), section 9.
 
 **Creating the missing franchise and series.** Every media type's Add save
-and Modify save (and Modify's Series save, for its franchise) goes through
-`useGroupQuickCreate` (`hooks/useGroupQuickCreate.jsx`). When the form names
-a franchise or a series that does not exist, each new group gets its own
-`GroupCreateModal` ("Create new franchise", "Create new series") before it is
-written. When both are new, the franchise's comes first and the series' only
-after the franchise is created. A new franchise with an existing series is
-refused before either is asked ("That series belongs to another franchise"):
+and Modify save, the Series tab's Add and Modify saves (for their franchise)
+and the Franchise tab's (for its collection) go through `useGroupQuickCreate`
+(`hooks/useGroupQuickCreate.jsx`). For each collection, franchise or series
+the form names by typing rather than picking, in that order:
 
+1. **The match check.** The new group's names are posted to `POST
+   /api/<tier>/name-matches`. A franchise match counts only when it is of
+   the new franchise's family (`franchiseMatchesOfFamily`; a franchise with
+   no implied type - the Series tab's - keeps every match); a series match
+   only when it sits under the franchise the series goes under
+   (`seriesMatchesUnder`), so a series under a franchise this save just
+   created has none. A check that fails counts as no match.
+2. **On a match**, `GroupMatchModal` ("Existing franchise", …) lists each
+   match - a franchise with its type, a series with its franchise - and
+   asks: **Use existing** (one button per match) points the form at that
+   group and creates nothing; **Create new** goes on to step 3; **Cancel**
+   stops the save.
+3. **The create dialog**, `GroupCreateModal` ("Create new franchise",
+   "Create new series", "Create new collection"), confirms the group and
+   creates it.
 
-- **The names that will be used, editable.** Each confirmation shows its
-  group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
+When both a franchise and a series are new, the franchise's questions come
+first and the series' only after the franchise is settled. A new franchise
+with an existing series is refused before anything is asked ("That series
+belongs to another franchise"). The create dialog:
+
+- **The names that will be used, editable.** Each dialog shows its group's
+  five name fields (EN, CN, Roman, JP, Alt), filled from the record's names
   (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise and a series
-  each from all five of the entry's names. A name the entry's
-  type does not carry starts blank. Confirm stays disabled while the group
-  has no name at all; names are trimmed and a blank one is sent as `null`.
-  The series confirmation also quotes the text typed in the series box.
+  from all five of the media entry's names, the Series tab's franchise from
+  the series' names, the Franchise tab's collection from the franchise's.
+  A name the type does not carry starts blank. Confirm stays disabled while
+  the group has no name at all; names are trimmed and a blank one is sent as
+  `null`. The dialog also quotes the text typed in the picker.
 - **The franchise's types.** The type the media type implies (Anime for anime,
   Anime Movie for anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
   H-Game, Hentai) is ticked and cannot be unticked; any other franchise type
   of the same family may be ticked as well (`offeredFranchiseTypes`), since
   the server refuses a `franchise_type` spanning two families. Gated types
   the session cannot see are not offered. The ticked types are sent
-  comma-joined in vocabulary order (`"Anime, Manga"`). Modify's Series save
-  has no implied type: it starts on Anime, with the typed franchise text as
-  the EN name, and every mainstream type may be changed.
-- **Confirm** on the franchise POSTs it (`/api/franchise/`); confirm on the
-  series POSTs it (`/api/series/`) under the franchise, the new one when the
-  franchise was just created. The entry is then saved into both.
-- **Cancel** on the franchise creates nothing, asks nothing more, and the
-  entry is not saved. **Cancel** on the series, after the franchise was
-  created, keeps that franchise and does not save the entry. A failed create
-  says which group failed and stops the save the same way.
-- **The form is pointed at each group created**: its `franchise_id` /
-  `franchise_text` (and `series_id` / `series_text`) are set to the new row,
-  so a save that stopped after the franchise was created - the series
-  cancelled or failed, or the entry's own write failed - leaves the picker
-  on that franchise, and saving again asks only about the series rather than
-  creating the franchise twice.
+  comma-joined in vocabulary order (`"Anime, Manga"`). The Series tab has no
+  implied type: none is ticked, and at least one must be.
+- **Confirm** POSTs the group (`/api/collection/`, `/api/franchise/`,
+  `/api/series/` - a series under the franchise, the new one when the
+  franchise was just created), each its own request ahead of the record's
+  save. The record is then saved into them.
+- **Cancel** creates nothing, asks nothing more, and the record is not
+  saved. **Cancel** on the series, after the franchise was created, keeps
+  that franchise and does not save the media entry. A failed create says
+  which group failed and stops the save the same way.
+- **The form is pointed at each group used or created**: its `franchise_id`
+  / `franchise_text` (and `series_id` / `series_text`, `collection_id` /
+  `collection_text`) are set to it, so a save that stopped after the
+  franchise was created - the series cancelled or failed, or the record's
+  own save refused - leaves the picker on that franchise, and saving again
+  asks only about the series rather than creating the franchise twice.
 
-**Submit.** Validation (the tab's required name, below) → `POST` the entry
-(`api/endpoints.js resource(type).create()`), which fetches nothing → the
-cover → `PUT /api/credits/<type>/<id>`
-with the credit/tag fields (`saveCredits`) → `PUT /api/content-labels/entry/…`
-if labels were picked (and `PUT /api/content-labels/franchise/…` on the
-Franchise tab, whose labels hide the franchise and every entry in it) → the
-cast → for **every media entry type**, enrichment via
+**New characters in the cast.** The cast editor creates nothing (see
+`CastEditor` in [components.md](components.md)): a character typed or
+imported from MAL that the database lacks is only marked new on its row. Once
+the form's checks pass, a save whose cast holds one asks `useCastCreate`
+(`hooks/useCastCreate.jsx`), which shows `CastCreateModal`:
+
+- **Quick create** takes each new character as its row holds it - a typed
+  name as its CN name, MAL's names and id - with the cast row's remark
+  carried over as the character's remark.
+- **Fill in details** shows one form per new character - gender, remark and
+  the EN, CN, JP and Alt names, starting from what Quick create would send -
+  "n of N", **Back** and **Next** (**Create and proceed** on the last), and
+  **Quick create the rest**, which finishes from any step with the rest as
+  they stand.
+- **Cancel** stops the save. Nothing has been created.
+
+Rows naming the same new character (its identity rows) share one answer and
+one created character. New identities and seiyuu are never asked about. The
+answer rides in the save's `cast`, and the server creates every new
+character, identity and seiyuu inside the save; a refused save creates none
+of them.
+
+**Submit.** Checks first, each a warning toast with nothing written: an
+h-comic's region ("Choose a region first: JP or KR."), at least one name
+(`entryHasName` / `entryNameRefusal`, `lib/naming.js`), a franchise picked or
+typed ("Franchise is required.", `franchiseMissing` in `lib/entrySave.js`),
+the cast's identity rows, and the counts (`lib/progressLimit.js`). The
+server refuses the same three with the same words. Then the content-label
+confirm, as Modify asks it: with labels picked, "Adding the content label …
+hides this entry from every access mode that does not carry it - possibly
+the one you are in now. Save anyway?"; then the new-character question
+above, the duplicate warning and the franchise and series creation. Then
+**one** `POST` (`api/endpoints.js resource(type).create()`) whose body
+`entrySaveBody` (`lib/entrySave.js`) builds: the media entry's columns, its
+`credits` and `tags`, its `cast` (on the types with one), `cover_image_id`
+(the image the `ImagePicker` picked before the media entry existed),
+`needs_work` and `content_labels`. The server writes all of it in one commit
+- new vocabulary values and typed people and companies created inside it,
+the labels last - and fetches nothing; any refusal is one error toast and
+nothing is saved. Then, for **every media entry type**, enrichment via
 `lib/enrich.js` (`enrichEntry`: `POST /api/data-control/replace/<type>/<id>`,
-the detail page's Autofill route, then re-read the entry). The sources run
-after the form's credits are saved, so a blank credit field cannot erase what
-a source writes. The entry stays saved whatever the enrichment answers: a
-success shows the tab's green toast; a warning shows the server's "<name>
-saved, but: <reasons>" in yellow; an error shows "Saved, but autofill failed:
+the detail page's Autofill route, then re-read the media entry), a separate
+step after the save, so the sources see the saved credits and a blank credit
+field cannot erase what a source writes. The media entry stays saved
+whatever the enrichment answers: a success shows "<Type> added
+successfully." (`saveToast`); a warning shows the server's "<name> saved,
+but: <reasons>" in yellow; an error shows "Saved, but autofill failed:
 <message> - run Autofill later." in yellow (`showEnrichToast`). The re-read
-row, when there is one, is what the page keeps as the last-added entry.
-Content labels reset only after a successful submit; a validation
-early-return or a failed POST keeps the selection. Network failures surface
-as an error toast.
+row, when there is one, is what the page keeps as the last-added media
+entry, and the pickers' values are fetched again so anything the save
+created is offered. Content labels and the 待補充 field reset only after a
+successful submit; a refused save keeps the form as it was.
 
 **The viewer's own rating.** The Collection, Franchise and Series tabs draw a
 **My Rating** select (`MY_RATINGS`) and an **Expectation** select
@@ -1068,25 +1108,49 @@ a character (`GenderField`'s `beside`), beside **Logo** on a studio and beside
 **Offered On** on a publisher, on Add and Modify alike. Both come
 from `MyRatingFields`, and only for a viewer who keeps a list
 (`useViewScope().ownData`, `self.list`). They are the viewer's own, not
-columns of the record, so the create call never carries them: once it has
-returned the new id, the values chosen are sent as
-`PUT /api/me/ratings/<owner_type>/<id>` (`useFormRatingSaver`), before
-anything that could hide the new row from the saving session (a group's
-content labels), and nothing is sent when none was chosen. If that PUT fails
-the record is still created, and an error toast says "<Type> saved, but your
-rating did not save."
+columns of the record. A collection, franchise, series, studio, publisher,
+person or character Add carries them under `rating` in its one request
+(`ratingSaveExtra`, `lib/recordRating.js`), only the values chosen, and the
+server writes them in the record's commit; nothing is sent when none was
+chosen. The Identity tab sends its rating once the create has returned the
+new id, as `PUT /api/me/ratings/identity/<id>` (`useFormRatingSaver`); if
+that PUT fails the identity is still created, and an error toast says
+"Identity saved, but your rating did not save."
+
+**Collection, Franchise and Series tabs.** Each needs one of its five names
+("At least one <Tier> Name must be provided."). The save is one `POST`
+(`groupSaveBody`, `lib/entrySave.js`) carrying the group, `rating`,
+`needs_work` and `content_labels`; the server refuses with a 422 and a plain
+message, and answers any other failure with a plain 500, never the
+database's own error. Before it: the duplicate warning, and on the Franchise
+tab a typed collection goes through the match check and the create dialog
+above; on the Series tab the parent franchise is picked, or typed - a new
+franchise, its dialog prefilled from the series' names - and a blank one is
+refused ("Franchise is required."). A success toasts "<Tier> added
+successfully."
 
 **待補充 Needs Work.** The twelve media tabs and the three tier tabs
 (`NEEDS_WORK_OWNER_TYPES`) draw `NeedsWorkAddField` in the marks section,
 between the flags and the content labels, for a `manage.requests` holder
 only: a checkbox labelled just **待補充** and, once ticked, the note field (`NeedsWorkNoteInput`, common notes as chips).
 Like the content labels it is held on the page (`needsWork`, `{flagged,
-note}`), not in a tab's form. Nothing is written while editing: once the
-create has returned the new id, `saveNeedsWork` sends `PUT
-/api/needs-work/<owner_type>/<id>` with the note, and nothing when the box
-is unticked. The field resets either way, so the next record does not
-inherit it. If the PUT fails the record is still created, and an error toast
-says the mark failed and can be set from the record's page.
+note}`), not in a tab's form. Nothing is written while editing: the create's
+one request carries it as `needs_work`, and nothing when the box is
+unticked. The field resets after a successful save, so the next record does
+not inherit it.
+
+**Studio, Publisher and Person tabs: a known name is refused.** The create
+refuses a first name (EN, CN, JP, then the first Alt piece) that a studio,
+publisher or person of that kind already answers to, ignoring case, width and
+spaces: a 422 naming the record, and nothing written. The page shows the
+server's words as an error toast and, from `POST /api/<kind>/name-matches`,
+an **Already known:** line above the form linking to each record the name
+belongs to, until dismissed or the next save. Typing a name into a media
+entry's credit field is different: there the save finds the record or
+creates it. A character is never refused for its name - character names
+recur across unrelated works. Each entity Add carries `rating` and
+`image_id` (the logo or photo picked before the record existed) in its one
+request.
 
 **Game tab.** `GameAddTab.jsx`. Two boxes, like every media tab:
 `EntryAutofillSearch` over the loaded games (`applyEntryAutofill(setGmf,
@@ -1141,15 +1205,11 @@ director and composer are people scoped to `game`); the three **Prices** (the MS
 with `mediaType="game"`, seiyuu included - and no `franchiseId` or `malLink`,
 so neither **Import cast from…** nor the MAL import is offered; **Sync from
 original** is); the IGDB and Steam
-ids and links with the sources; cover. Submit needs a CN or EN name, and is
-refused before anything is written - a new franchise included - while the
-Developer or Publisher names a value that is not an existing row
-(`pickOnlyRefusal` over `gamePickOnlyFields`, `lib/gameForm.js`; the toast
-names each value and the tab to add it on); it then quick-creates the other
-credit and tag values (`gameSourceFields`), `POST /api/game/` then
-`saveCredits` and the cast (`PUT /api/casting/game/<id>`), then the
-enrichment every Add tab runs (IGDB, Steam, HowLongToBeat) - see **Submit**
-above.
+ids and links with the sources; cover. Submit is the one `POST /api/game/`
+every media tab sends, the credits, tags and cast inside it (the save
+creates the credit and tag values the form typed that do not exist yet, the
+Developer and Publisher included), then the enrichment every Add tab runs
+(IGDB, Steam, HowLongToBeat) - see **Submit** above.
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
@@ -1167,11 +1227,11 @@ the restricted family's franchises - **H-Comic, Hentai and H-Game**, so an
 h-comic can join the franchise of the hentai that adapts it, or a doujin
 franchise holding all three - and a new franchise typed there is created as
 `H-Comic`; the server refuses an h-comic in any other family. Submit
-needs a region and a CN or EN name, blanks what the region does not use
-(`clearedForRegion` - names are kept), quick-creates the typed people and genre
-values through `hComicSourceFields`, then `POST /api/h-comic/`, the credits,
-the cast and the labels; the enrichment then fills from Tenrai when a MAL
-link was given. The restricted
+needs a region, blanks what the region does not use (`clearedForRegion` -
+names are kept), then sends the one `POST /api/h-comic/` carrying the
+credits, tags, cast and labels (the typed people and genre values are created
+inside it); the enrichment then fills from Tenrai when a MAL link was
+given. The restricted
 sources h-comic prefills are picked per region, and the form starts with what
 both regions prefill - built-in, `禁漫天堂` on JP, and that plus the six KR
 names (`污汙漫畫`, `漫小肆ikanhm`, `ToonGod`, `Anime Planet`, `MANGA18`,
@@ -1219,9 +1279,9 @@ three H Genre fields; **Presentation** - art style, H 演出 art style, H
 appid and link, the two **DLsite** links and the sources; cover.
 No hours played,
 Metacritic, All Achievements or All Collected - `h_game` has none of them.
-Submit needs a CN or EN name, quick-creates the developer and tag values
-through `hGameSourceFields`, then `POST /api/h-game/`, the credits and the
-labels, then the enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
+Submit sends the one `POST /api/h-game/` carrying the credits, tags and
+labels (the developer and tag values typed are created inside it), then the
+enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
 picker.
 
 **Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
@@ -1231,8 +1291,7 @@ progress (**Total Episodes** and **Episodes Finished**, no previous or special
 count). The form starts with the restricted source `Hanime1` (the
 built-in pick), which the Sources editor also offers as a suggestion (and Modify through **Prefill
 suggested**) - `lib/restrictedSources.js`. Its **Cast** section is `CastEditor` with the seiyuu column, as
-on anime, saved through `PUT /api/casting/hentai/{id}` after the entry by both
-the Add and the Modify page. The franchise picker is `FamilyLineageFields` over the
+on anime, saved inside the media entry's own Add or Modify request. The franchise picker is `FamilyLineageFields` over the
 restricted family (**Hentai, H-Comic and H-Game** franchises), so a hentai can
 join the franchise of the h-comic it adapts; a new franchise typed there is created as
 `Hentai` (`HENTAI_FRANCHISE_TYPE`). The body has the five names;
@@ -1243,10 +1302,9 @@ finished episodes and **Paused at**; the **MAL link** -
 there is no MAL id input, since the single-entry Replace, Fill and Replace
 derive `mal_id` from the link and `hentaiFieldsPayload` sends an id only
 beside one; sources, Watch Next /
-To Rewatch and cover. Submit needs a CN or EN name and a franchise,
-quick-creates the studio, director, author and genre values through `hentaiSourceFields`, then
-`POST /api/hentai/`, the credits, the labels and the cast, then the
-enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
+To Rewatch and cover. Submit sends the one `POST /api/hentai/` carrying the
+credits, tags, cast and labels (the studio, director, author and genre values
+typed are created inside it), then the enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
 it); the `hentai` label is checked and locked in
 the picker.
 
@@ -1317,18 +1375,20 @@ session that cannot see h-comic, whose checkbox would otherwise have nothing
 to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
 scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
-`ck_person_has_a_name`. `POST /api/person/` is find-or-create, like studio.
+`ck_person_has_a_name`. `POST /api/person/` refuses a name a person already
+holds, as studio's does (**Studio, Publisher and Person tabs: a known name is
+refused**, above), and carries the rating and the photo in the same request.
 The save fetches nothing. Once it answers, the page runs the person's
 Autofill (`POST /api/person/{id}/autofill`, `autofillAfterAdd` in
-`lib/enrich.js`) on the record it answered with - one that already existed
-included - when that record has a MAL or IMDb id; a record with neither is
+`lib/enrich.js`) on the record it answered with, when that record has a MAL
+or IMDb id; a record with neither is
 not fetched. The toast (`showEntityAddToast`) is green "Person appended
 successfully.", yellow "Person appended, but: <reasons>" when a source failed,
 and yellow "Saved, but autofill failed: <message> - run Autofill later." when
 the call did - the media entry wording.
 `PersonFields` is exported so the Modify tab renders the same inputs.
 
-**Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, as for characters, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
+**Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, by its own request, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
 
 **Character tab (Entity).** `CharacterAddTab.jsx`. Its only search box is the
 MAL `ExternalSearchBox`, over the form. `CharacterFields` is the
@@ -1341,8 +1401,8 @@ none — the same Gender field, over a character's five `GENDERS` rather than a 
 Trait` option categories — one vocabulary each, for every character, no
 scope; `lib/characterForm.js` turns the comma-joined form strings into the
 arrays the `POST` sends, `[]` for an empty list, and a typed value the
-vocabulary lacks is created by the character write itself, so the tab runs no
-`ensureSourceValues`; the sources are refetched after the save), then a
+vocabulary lacks is created by the character write itself; the sources are
+refetched after the save), then a
 **Links & Photos** section: a **MAL Link** (`mal_link`, the character's `myanimelist.net/character/<id>`
 page; the server reads the MAL id from it on save, and the Autofill the page
 runs after the save, as on the person tab, fills the blank names and the
@@ -1355,7 +1415,7 @@ nothing filled from it) side by side, the photo and, on Modify, the photo fallba
 `第1卷 第13章, 1-13, S1 ep 8`), a blank one sent as null. The Role is the character's own. Left blank, it
 is filled from the highest-ranked role the character's castings give it on
 the next cast save or Calculate All; once set it is never overwritten. It starts
-with gender unset; only a character minted from an entry's cast editor starts
+with gender unset; only a character created by a media entry's cast save starts
 with one (女 on an h-comic or a hentai — `NEW_CAST_CHARACTER_GENDER`, see
 `CastEditor` in [components.md](components.md)). `CharacterFields` is exported
 so the Modify tab renders the same inputs.
@@ -1502,10 +1562,11 @@ nothing filled from it) and **IGDB Link** (`igdb_link`, placeholder
 API link, and Autofill looks it up by a page link's slug), a **Content rating** select (`ContentRatingField`,
 as on the person tab, sent as `content_rating`), with **My Rating** for a list
 keeper (see "The viewer's own rating" above). Submit is blocked client-side until at least one name is filled,
-matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/` is
-find-or-create: posting a name that already exists returns the existing
-studio rather than splitting its credits, and leaves its metadata untouched.
-The save fetches nothing; the page then runs the studio's Autofill on the
+matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/`
+carries the rating and the logo picked before the studio existed in the same
+request, and refuses a name a studio already holds with a 422 naming it,
+writing nothing - the page then links to that studio (**Studio, Publisher and
+Person tabs: a known name is refused**, above). The save fetches nothing; the page then runs the studio's Autofill on the
 record it answered with, as on the person tab, when that record has a MAL id
 or an IGDB id or link.
 `StudioFields` is exported from this file so the Modify tab renders the exact
@@ -1530,8 +1591,9 @@ media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing th
 `scopes` list the request body carries, which decides where this publisher is
 offered in the entry forms' pickers. A publisher with no pill lit is offered
 **nowhere**, which is the deliberate rule, not an oversight; the studio tab has
-no counterpart, because studios carry no scope. `POST /api/publisher/` is
-find-or-create exactly as studio's is. The save fetches nothing; the page
+no counterpart, because studios carry no scope. `POST /api/publisher/`
+refuses a known name and carries the rating and logo exactly as studio's
+does. The save fetches nothing; the page
 then runs the publisher's Autofill on the record it answered with, when that
 record has an IGDB id or link, with the studio tab's toast.
 
@@ -1635,12 +1697,14 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **待補充 Needs Work.** In the marks section, for the twelve
   media types and the three tiers (`NEEDS_WORK_OWNER_TYPES` in
   `lib/needsWork.js`) and a `manage.requests` holder only:
-  `components/needs-work/NeedsWorkControl.jsx`, a checkbox labelled just
-  **待補充** and, once
-  ticked, the note field (`NeedsWorkNoteInput`: the common notes as chips
-  and as its only suggestions) with **Save note**. It saves on its own - ticking PUTs, unticking DELETEs - and never
-  through the editor's Save: the mark is its own row, not a column of the
-  entry. See [/needs-work](#needs-work-needsworkjsx).
+  `NeedsWorkAddField`, the field Add draws - a checkbox labelled just
+  **待補充** and, once ticked, the note field (`NeedsWorkNoteInput`: the
+  common notes as chips and as its only suggestions). It is a field of the
+  form: seeded from the stored mark when the record opens
+  (`GET /api/needs-work/<owner_type>/<id>`, drawn once that has answered),
+  written by **Save** in the save's one request as `needs_work` - set with
+  its note, or cleared - and only when the form changed it. Ticking or
+  typing writes nothing. See [/needs-work](#needs-work-needsworkjsx).
 - **Data completeness.** In the marks section, for the twelve media types
   (`CompletenessTier.jsx`): the eyebrow **Data completeness**, the tier the
   media entry would reach on Save as a chip followed by "on Save", and a line
@@ -1666,8 +1730,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   keeps its input and says "Day does not exist" beneath it. Anime's Season / Part
   is one field, marked from Season. The marks are the form's until **Save**:
   `finishEntrySave` PUTs them (`PUT /api/completeness/<type>/<id>/marks`)
-  after the media entry and its credits have saved and before the
-  enrichment, and re-reads the tier after a Save & Replace. A failed marks
+  after the media entry's save and before the enrichment, and re-reads the tier after a Save & Replace. A failed marks
   write leaves the media entry saved and says so in a warning toast. Add has
   no provider, so no button and no tier.
 - **Other entries in this franchise.** Between the marks section and the
@@ -1679,39 +1742,55 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   chip badge per type, from the open form, so re-picking the franchise
   updates the ribbon at once. A movie in a catch-all franchise
   (`isCatchAllMovieFranchise`) gets none: its "siblings" are unrelated films.
-- **Save.** A form whose name fields are all blank is refused first, with
-  the server's wording and nothing sent ([Every entry needs a
-  name](#every-entry-needs-a-name)). Then `PATCH` the entry (`PUT` for movie, TV show and game; the save
-  itself fetches nothing) → `saveCredits` → cast, for the types that have one
-  → with **Save & Replace**, enrichment via `lib/enrich.js` (`enrichEntry`,
-  the single-entry Replace, then a re-read), after which the page shows the
-  *enriched* row (not the pre-enrichment one) → **content labels, last**
-  (`finishEntrySave`).
+- **Save.** The checks Add runs come first, each a warning toast with
+  nothing sent: a name ([Every entry needs a
+  name](#every-entry-needs-a-name)), a franchise picked or typed
+  ("Franchise is required."), the cast's identity rows, the exclusive
+  source, the counts. Then the duplicate warning, the content-label confirm
+  (below) and the new-character question (`useCastCreate`, as on Add), then
+  the franchise and series creation. Then **one** `PUT` - every media entry
+  type, through `entrySaveBody` (`lib/entrySave.js`): the form's columns,
+  its `credits` and `tags`, its `cast` on the types with one, `needs_work`
+  when the form changed it, and `content_labels` once the picker has loaded
+  them. The server writes all of it in one commit, the labels last, and
+  fetches nothing; any refusal is one error toast and nothing is saved.
+  `PATCH` is not used here: it stays for the tracker, the detail pages'
+  inline edits and the Seasonal page's bulk edits. Then `finishEntrySave`:
+  the Does not exist marks, the pickers' values fetched again (so a value
+  or person the save created is offered), and with **Save & Replace**
+  enrichment via `lib/enrich.js` (`enrichEntry`, the single-entry Replace,
+  then a re-read), after which the page shows the *enriched* row (not the
+  pre-enrichment one).
 - **Save, or Save & Replace.** Every media entry type (`REPLACE_ON_SAVE`, all
   twelve) shows two buttons. **Save & Replace** is the form's submit button,
   so it is also what Enter in a field does: the save above, Replace included.
-  Its toast is green "Update and enrichment successful." on success, the
-  server's "<name> saved, but: <reasons>" in yellow on a warning, and
-  "Saved, but autofill failed: <message> - run Autofill later." in yellow on
-  an error; the edit is saved in every case. **Save** runs the same save
-  without Replace - no `lib/enrich.js` call - so nothing external touches the
-  edit, and the toast says "Update successful." (or the type's own success
-  line). A plain Save therefore derives no id from a link and runs no
-  post-processing or system-option sync; Save & Replace, Fill and Replace do.
-  Collections, franchises, series, studios and publishers have one **Save
-  Changes** button; the person and character tabs have **Save** and **Save &
-  Replace** (below). A collection, franchise or
-  series saves its own label set after its update, through
-  `saveCollectionLabels`, `saveFranchiseLabels` or `saveSeriesLabels`; a save
-  that adds a label confirms first, naming what that tier hides ("this
-  collection and every franchise, series and entry in it"). On Add the group's
-  set is `PUT` after the create call, and a failure there is its own toast.
-- **Labels go last because a label can hide the entry from the session that
-  saves it.** An admin is narrowed by their active access mode like anyone
-  else, and a hidden entry answers 404, so a label written mid-save would
-  fail every later step — the cast, the enrichment, the reload. `saveCredits`
-  only records the entry (`pendingLabels`), and `handleSave` writes the set
-  once the type's own save has run.
+  Its toast is green "<Type> updated and enriched successfully." on
+  success, the server's "<name> saved, but: <reasons>" in yellow on a
+  warning, and "Saved, but autofill failed: <message> - run Autofill later."
+  in yellow on an error; the edit is saved in every case. **Save** runs the
+  same save without Replace - no `lib/enrich.js` call - so nothing external
+  touches the edit, and the toast says "<Type> updated successfully."
+  (`saveToast`). A plain Save therefore derives no id from a link and runs
+  no post-processing or system-option sync; Save & Replace, Fill and Replace
+  do. Collections, franchises and series have one **Save Changes** button;
+  the studio, publisher, person and character tabs have **Save** and **Save
+  & Replace** (below).
+- **Collection, franchise and series.** Modify runs Add's checks - one of the
+  tier's names, and on a series a franchise picked or typed - then the
+  duplicate warning against the tier's others, the content-label confirm,
+  and the franchise editor's typed collection (or the series' typed
+  franchise, its dialog prefilled from the series' names) through the match
+  check and the create dialog. Then one `PUT` (`groupSaveBody`) carrying the
+  group, the editor's `rating` and expectation (only what changed), the
+  `needs_work` mark when it changed and `content_labels`; a refusal is a 422
+  with a plain message, anything else a plain 500. A series' save stamps its
+  last-modified time. The toast is "<Tier> updated successfully."
+- **Labels go last because a label can hide the record from the session
+  that saves it.** An admin is narrowed by their active access mode like
+  anyone else, and a hidden record answers 404. The server writes the labels
+  last inside the save's commit, so nothing in the save is refused for it;
+  after the save, `afterLabelledSave` reads the media entry once more
+  (below).
 - **The label picker and the Label field move together**, on the nine
   types with that field, because the server keeps a label and its tag in step
   (NSFW `nsfw`, 輕微色情 `ecchi`, 擦邊肉番 `erotica`). Ticking a label adds its
@@ -1722,17 +1801,17 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   place. `hooks/useLabelTagSync.js` does it for both pages: `editLabels` takes
   a tick, `syncUpdater` wraps the tab's field updater, so TagReplace's edits
   sync too. On Add, switching tabs or the reset after a create sets the
-  picker from the open tab's tags. On Modify, the form takes its labels from
-  the label PUT's answer and re-reads the credits after it, because that
-  write can rewrite the tags; a tick leaves the field alone if the credits
+  picker from the open tab's tags. On Modify, the form takes the labels it
+  sent as the loaded set and re-reads the credits after the save, because
+  the label write can rewrite the tags; a tick leaves the field alone if the credits
   never loaded, so a save cannot wipe tags it did not read.
 - **Adding a label asks first.** When the ticked set holds a label the entry
   (or franchise) did not carry when it was opened — `labelsAdded` against the
   set the picker reported through `onLoaded` — Save asks for confirmation
   before anything is written. It cannot say whether the admin's *own* mode
   will lose the entry: `/api/auth/me` deliberately does not publish which
-  labels a mode carries. So after the labels are written, the page reads the
-  entry once more (`entryHiddenFromSession`); a 404 there means the save hid
+  labels a mode carries. So after the save, the page reads the
+  media entry once more (`entryHiddenFromSession`); a 404 there means the save hid
   it, and the page says so, naming the active mode, and closes the editor.
   Any other failure of that read is not taken as hidden.
 - **Game tab.** `GameModifyTab.jsx` renders `GameAddTab`'s exported
@@ -1744,8 +1823,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **H-Comic tab.** `HComicModifyTab.jsx` renders `HComicAddTab`'s exported
   `HComicRegionField`, `HComicLineageFields` and `HComicFormBody`, the game
   pattern. It loads the cast like the other cast-carrying tabs, and saves with
-  `PATCH /api/h-comic/{id}`, then credits and cast, the enrichment on Save &
-  Replace, and labels.
+  the one `PUT /api/h-comic/{id}` - credits, cast and labels inside it - then
+  the enrichment on Save & Replace.
   `hComicToForm` carries the row's `animation_status_source`: while it is
   `"derived"` (a hentai adapts the entry) the form shows the animation status
   as a disabled, read-only input with the hint "Derived from a linked hentai
@@ -1756,13 +1835,13 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   `HGameLineageFields` and `HGameFormBody`, the game pattern, with the row
   being edited left out of its own Base Game picker. `hGameToForm` keeps an
   unrecorded list `null` rather than `[]`. No IGDB box, as on Game; it saves
-  with `PATCH /api/h-game/{id}`, then credits, the enrichment on Save &
-  Replace, and labels.
+  with the one `PUT /api/h-game/{id}` - credits and labels inside it - then
+  the enrichment on Save & Replace.
 - **Hentai tab.** `HentaiModifyTab.jsx` renders `HentaiAddTab`'s exported
   `HentaiLineageFields` and `HentaiFormBody`, the game pattern. `hentaiToForm` seeds the columns and the credit and genre fields
   arrive through `loadCreditsIntoForm`; a new franchise typed there is created
-  as `Hentai`. It saves with `PATCH /api/hentai/{id}`, then credits and cast,
-  the enrichment on Save & Replace, and labels.
+  as `Hentai`. It saves with the one `PUT /api/hentai/{id}` - credits, cast
+  and labels inside it - then the enrichment on Save & Replace.
 - **Structured Notes.** Every media type's tab ends with the entry's notes
   page (`<Type>Notes`) under a **Structured Notes** header, below the form
   body, with the whole open row as the owner, so the KR-only 亮點 Highlights
@@ -1780,17 +1859,16 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   tabs draw **My Rating** alone. `collectionToForm`, `franchiseToForm` and
   `seriesToForm` seed them from the row's `my_rating` and its tier's
   `*_expectation`, and the four entity tabs' `*ToForm` from the record's
-  `my_rating`. The save writes the record
-  without them, then sends `PUT /api/me/ratings/<owner_type>/<id>` with only the
-  keys that differ from the stored row (`myRatingChanges` in
-  `useFormRatingSaver`; a cleared value is `null`; an entity diffs against
-  its PUT's answer, which carries the stored rating) - none, no PUT - and a
-  group's before the label set, which can hide the group from the saving
-  session. The answer is folded into the saved
-  row (`applyMyRating`), so the series form, which reloads from that row,
-  keeps the new rating; an entity tab folds it into the form it reloads the
-  same way. A failed PUT leaves the record saved and toasts "<Type> saved,
-  but your rating did not save."
+  `my_rating`. The record's own save carries them, under `rating`, with only
+  the keys that differ from the stored row (`ratingSaveExtra` in
+  `lib/recordRating.js` over `myRatingChanges`; a cleared value is `null`;
+  an entity diffs against the record as last loaded or saved) - none, no
+  key - and the server writes them in the record's commit and answers the
+  record with the stored rating, which the form reloads from. Nothing goes
+  to `/api/me/ratings`. The Identity tab is the exception: its rating is a
+  `PUT /api/me/ratings/identity/<id>` after the identity's own save
+  (`useFormRatingSaver`), and a failed one leaves the identity saved and
+  toasts "Identity saved, but your rating did not save."
 - **An entity's notes.** Every entity editor - studio, publisher, person,
   character, identity - ends with the entity's **Structured Notes**
   (`EntityModifyNotes`): the same `NotesTemplate` block its detail page
@@ -1802,7 +1880,12 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **Studio tab (Entity).** `StudioModifyTab.jsx` bypasses the search / open /
   save machinery above, which is shaped around media entries and the grouping
   tiers: it owns its own `useQuery` over `/api/studio/`, its own picker and
-  its own `PUT /api/studio/{id}`, rendering `StudioFields` from the Add tab.
+  its own `PUT /api/studio/{id}` (the rating inside it), rendering
+  `StudioFields` from the Add tab. It ends in **Save** and **Save & Replace**
+  (`SaveAndReplaceButtons`), as the person tab does: Save fetches nothing;
+  Save & Replace, the form's submit, then runs the studio's Autofill
+  (`POST /api/studio/{id}/autofill`, blank columns only) and the form takes
+  what it wrote.
   The picker **lists every studio up front** in a grid of display names, the
   way the System Option tab lists a category's values — an admin does not have
   to already know a name to reach the record. The search box filters that grid
@@ -1826,8 +1909,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   its own `PUT /api/publisher/{id}` rendering `PublisherFields` from the Add
   tab, `PublisherScopePills` included — and this is the **only** path that
   narrows a publisher's scopes, since `PUT` replaces the set wholesale while
-  every other writer (the create POST, and crediting a publisher on an entry)
-  is additive. Two `activeTab !== "publisher"` guards on the page suppress the generic
+  the other writer, crediting a publisher on a media entry, is additive. It
+  ends in **Save** and **Save & Replace** as the studio tab does, Save &
+  Replace running `POST /api/publisher/{id}/autofill`. Two `activeTab !== "publisher"` guards on the page suppress the generic
   entry search bar and save footer, as the studio and person tabs do. Like
   the studio tab it seeds no default country, and it carries the same
   **Related companies** box under the form.
@@ -1858,7 +1942,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   caption and its own **Content rating** select, PATCHed on change - see
   [components.md](components.md#entity-components-person-studio-and-character).
   The form ends in **Save** and **Save & Replace** (`SaveAndReplaceButtons`):
-  **Save** is the `PUT`, the rating and the labels, and fetches nothing -
+  **Save** is the one `PUT`, the rating inside it, and fetches nothing -
   green "Person updated."; **Save & Replace**, the form's submit, then calls
   `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
   `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
@@ -2133,7 +2217,7 @@ fallbacks from the defaults.
 **My Rating** takes a default on every tab whose Add form draws one - each
 media type, the three grouping tiers and the four Entity tabs - so a new
 record can start rated. On a tier or an entity it is the viewer's own rating,
-saved through `/api/me/ratings` once the record exists (`MyRatingFields`), and
+saved by the record's own create request (`MyRatingFields`), and
 it is never auto-filled: another record's rating is not the new one's.
 
 **Types & Scopes (person).** The person tab's `roles` field is the person

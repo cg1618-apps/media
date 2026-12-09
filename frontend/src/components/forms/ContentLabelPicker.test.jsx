@@ -10,10 +10,8 @@ import ContentLabelPicker, {
   entryHiddenFromSession,
   GROUP_SCOPE_NOTES,
   labelsAdded,
-  saveCollectionLabels,
-  saveFranchiseLabels,
-  saveEntryLabels,
-  saveSeriesLabels,
+  entryLabelKeys,
+  groupLabelKeys,
   withNsfw,
 } from "./ContentLabelPicker";
 
@@ -200,49 +198,20 @@ it("a group owner with no id yet reads nothing", async () => {
   ]);
 });
 
-function lastPut(fetchMock) {
-  const [url, init] = fetchMock.mock.calls.at(-1);
-  return { url, method: init.method, body: JSON.parse(init.body) };
-}
-
-it("saveCollectionLabels PUTs the set, with nsfw, to the collection", async () => {
-  const fetchMock = stubFetch(() => [200, ["erotica", "nsfw"]]);
-  await saveCollectionLabels("c1", ["erotica"]);
-  expect(lastPut(fetchMock)).toEqual({
-    url: "/api/content-labels/collection/c1",
-    method: "PUT",
-    body: { label_keys: ["erotica", "nsfw"] },
-  });
+it("groupLabelKeys adds nsfw to a collection's or series' set", () => {
+  expect(groupLabelKeys("collection", ["erotica"])).toEqual(["erotica", "nsfw"]);
+  expect(groupLabelKeys("series", ["erotica"])).toEqual(["erotica", "nsfw"]);
 });
 
-it("saveSeriesLabels PUTs the set, with nsfw, to the series", async () => {
-  const fetchMock = stubFetch(() => [200, ["erotica", "nsfw"]]);
-  await saveSeriesLabels("s1", ["erotica"]);
-  expect(lastPut(fetchMock)).toEqual({
-    url: "/api/content-labels/series/s1",
-    method: "PUT",
-    body: { label_keys: ["erotica", "nsfw"] },
-  });
+it("an empty collection or series set stays empty - nothing is required", () => {
+  expect(groupLabelKeys("collection", [])).toEqual([]);
+  expect(groupLabelKeys("series", [])).toEqual([]);
 });
 
-it("an empty collection or series set is sent empty - nothing is required", async () => {
-  const fetchMock = stubFetch(() => [200, []]);
-  await saveCollectionLabels("c1", []);
-  expect(lastPut(fetchMock).body).toEqual({ label_keys: [] });
-  await saveSeriesLabels("s1", []);
-  expect(lastPut(fetchMock).body).toEqual({ label_keys: [] });
-});
-
-it("saveFranchiseLabels still adds a gated franchise type's label", async () => {
+it("groupLabelKeys still adds a gated franchise type's label", () => {
   // The mirror of the case above: a franchise IS required to carry one, so
-  // the empty-set result there is the tier's rule and not the saver's.
-  const fetchMock = stubFetch(() => [200, []]);
-  await saveFranchiseLabels("f1", [], "Hentai");
-  expect(lastPut(fetchMock)).toEqual({
-    url: "/api/content-labels/franchise/f1",
-    method: "PUT",
-    body: { label_keys: ["hentai", "nsfw"] },
-  });
+  // the empty-set result there is the tier's rule and not the helper's.
+  expect(groupLabelKeys("franchise", [], "Hentai")).toEqual(["hentai", "nsfw"]);
 });
 
 it("reports an admin's tick through onEdit and a load through onChange", async () => {
@@ -348,12 +317,7 @@ it.each(["collection", "franchise", "series"])(
   },
 );
 
-it("saveEntryLabels leaves out a gated label the type may not carry", async () => {
-  const fetchMock = stubFetch(() => [200, []]);
-  await saveEntryLabels("anime", "e1", ["erotica", "hentai", "nsfw"]);
-  await saveEntryLabels("hentai", "e2", ["h-game", "nsfw"]);
-
-  const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).label_keys);
-  expect(bodies[0]).toEqual(["erotica", "nsfw"]);
-  expect(bodies[1]).toEqual(["hentai", "nsfw"]);
+it("entryLabelKeys leaves out a gated label the type may not carry", () => {
+  expect(entryLabelKeys("anime", ["erotica", "hentai", "nsfw"])).toEqual(["erotica", "nsfw"]);
+  expect(entryLabelKeys("hentai", ["h-game", "nsfw"])).toEqual(["hentai", "nsfw"]);
 });

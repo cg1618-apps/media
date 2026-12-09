@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 
 import { TYPE_FIELD_META } from "./fieldMeta";
 import { defaultGame, defaultHGame } from "../formFactories";
-import { hGameSourceFields } from "../../lib/hGameForm";
 import { LIBRARY_CONFIGS } from "../../pages/library/configs";
 import { applyFilterDefs, initialFilters } from "../../lib/libraryFilters";
 
@@ -38,17 +37,6 @@ describe("h-game genre and theme", () => {
     expect(form).toHaveProperty("h_game_theme", "");
     expect(form).not.toHaveProperty("game_genre");
     expect(defaultGame()).toHaveProperty("game_genre", "");
-  });
-
-  it("quick-creates a typed value in the gated vocabulary", () => {
-    const fields = hGameSourceFields(
-      { h_game_genre: "ADV", h_game_theme: "Fantasy", game_genre: "Wrong" },
-      (v) => (v ? v.split(", ") : []),
-    );
-    const bySource = Object.fromEntries(fields.map((f) => [f.source.category, f.values]));
-    expect(bySource["H Game Genre"]).toEqual(["ADV"]);
-    expect(bySource["H Game Theme"]).toEqual(["Fantasy"]);
-    expect(bySource["Game Genre"]).toBeUndefined();
   });
 
   it("filters the h-game library on h_game_genre and h_game_theme", () => {

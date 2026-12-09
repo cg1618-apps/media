@@ -1,16 +1,16 @@
-// Frontend: confirms one franchise or series an entry's save will create.
+// Frontend: confirms one collection, franchise or series a save will create.
 //
-// An Add or Modify form that names a franchise or series which does not exist
-// asks here before the entry is saved, so neither is minted without a yes.
-// Each new group gets its own confirmation (hooks/useGroupQuickCreate.jsx
-// asks for the franchise first, then the series). The dialog shows what will
-// be written, as editable fields: the group's five names, filled from the
-// entry's (lib/groupQuickCreate.js), and for a franchise its types - the one
-// the entry's media type implies is ticked and cannot be unticked, and any
-// other type of its family may be added; a franchise asked for by the Series
-// tab starts with none ticked. A franchise needs at least one type, as the
-// server requires. Confirm hands back the edited names (and types); nothing is
-// created until then.
+// A form that names a collection, franchise or series which does not exist
+// asks here before it saves, so none is minted without a yes. Each new group
+// gets its own confirmation (hooks/useGroupQuickCreate.jsx asks for the
+// collection first, then the franchise, then the series). The dialog shows
+// what will be written, as editable fields: the group's five names, filled
+// from the record's (lib/groupQuickCreate.js), and for a franchise its types -
+// the one the media entry's type implies is ticked and cannot be unticked, and
+// any other type of its family may be added; a franchise asked for by the
+// Series tab starts with none ticked. A franchise needs at least one type, as
+// the server requires. Confirm hands back the edited names (and types);
+// nothing is created until then.
 //
 // It asks nothing else: an expectation is the viewer's own, set on the
 // group's page, and a 備註 Remark is added in its Notes card once it exists.
@@ -45,9 +45,7 @@ function NameFields({ kind, names, onChange }) {
 function TypeChoices({ offered, types, locked, onChange }) {
   return (
     <fieldset>
-      <legend className="block text-[10px] font-bold text-text-faint mb-1">
-        Franchise Type
-      </legend>
+      <legend className="block text-[10px] font-bold text-text-faint mb-1">Franchise Type</legend>
       <div className="flex flex-wrap gap-x-3 gap-y-1.5">
         {offered.map((t) => {
           const checked = types.includes(t);
@@ -65,10 +63,7 @@ function TypeChoices({ offered, types, locked, onChange }) {
                 disabled={isLocked}
                 onChange={() =>
                   onChange(
-                    orderTypes(
-                      checked ? types.filter((x) => x !== t) : [...types, t],
-                      offered,
-                    ),
+                    orderTypes(checked ? types.filter((x) => x !== t) : [...types, t], offered)
                   )
                 }
                 className="rounded accent-brand"
@@ -82,12 +77,14 @@ function TypeChoices({ offered, types, locked, onChange }) {
   );
 }
 
+const KIND_LABELS = { collection: "Collection", franchise: "Franchise", series: "Series" };
+
 /**
- * `kind` - "franchise" or "series".
+ * `kind` - "collection", "franchise" or "series".
  * `group` - `{ names, text }`, plus `{ types, lockedTypes }` for a franchise;
- *   `text` is what was typed in the picker, quoted for a series.
+ *   `text` is what was typed in the picker, quoted for a collection or series.
  * `franchiseTypes` - the types a franchise may be given.
- * `onConfirm({ names })` for a series, `onConfirm({ names, types })` for a franchise.
+ * `onConfirm({ names })` for a collection or series, `onConfirm({ names, types })` for a franchise.
  */
 export default function GroupCreateModal({
   kind,
@@ -97,12 +94,12 @@ export default function GroupCreateModal({
   onCancel,
 }) {
   const isFranchise = kind === "franchise";
-  const label = isFranchise ? "Franchise" : "Series";
+  const label = KIND_LABELS[kind];
   const [names, setNames] = useState(group.names);
   const [types, setTypes] = useState(() =>
     isFranchise
       ? orderTypes([...(group.types ?? []), ...(group.lockedTypes ?? [])], franchiseTypes)
-      : [],
+      : []
   );
   const named = hasAnyName(names);
   const typed = !isFranchise || types.length > 0;
@@ -124,8 +121,8 @@ export default function GroupCreateModal({
             <Eyebrow as="h4">{label}</Eyebrow>
             {!isFranchise && group.text && (
               <p className="text-sm text-text-muted">
-                &quot;<span className="font-semibold text-text">{group.text}</span>&quot;
-                does not match any existing series.
+                &quot;<span className="font-semibold text-text">{group.text}</span>&quot; does not
+                match any existing {kind}.
               </p>
             )}
             <NameFields kind={label} names={names} onChange={setNames} />
@@ -138,12 +135,8 @@ export default function GroupCreateModal({
               />
             )}
           </section>
-          {!named && (
-            <p className="text-sm text-danger">Give the new {kind} at least one name.</p>
-          )}
-          {!typed && (
-            <p className="text-sm text-danger">Tick at least one franchise type.</p>
-          )}
+          {!named && <p className="text-sm text-danger">Give the new {kind} at least one name.</p>}
+          {!typed && <p className="text-sm text-danger">Tick at least one franchise type.</p>}
         </div>
         <div className="px-6 py-3 border-t border-border flex gap-2 justify-end">
           <Button onClick={onCancel}>Cancel</Button>

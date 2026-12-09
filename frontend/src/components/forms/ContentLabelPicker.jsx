@@ -6,13 +6,13 @@
 //
 // The control is OWNER-AGNOSTIC. A media entry and each grouping tier - a
 // collection, a franchise, a series - are the same checkbox list against the
-// same vocabulary, differing only in which URL the set is read from and
-// written to, so one `owner` prop carries all four rather than a second
-// near-identical component drifting away from this one.
+// same vocabulary, differing only in which URL the set is read from, so one
+// `owner` prop carries all four rather than a second near-identical
+// component drifting away from this one.
 //
-// On Add the thing has no id until the create call returns, so the parent
-// holds the selection in state and PUTs it afterwards - the same
-// create-then-PUT order the credits control already uses.
+// The picker writes nothing. The parent holds the selection in state and the
+// save sends it as the request's `content_labels` (lib/entrySave.js), on Add
+// and Modify alike.
 import { useCallback, useEffect, useState } from "react";
 
 import { fetchJson } from "../../api/client";
@@ -41,7 +41,7 @@ const GROUP_LABEL_URL = {
 
 // { kind: "entry", mediaType, id } | { kind: "collection" | "franchise" |
 // "series", id } -> URL. Returns null when the owner has no id yet (the Add
-// page), which is the signal not to read or write anything.
+// page), which is the signal not to read anything.
 function ownerUrl(owner) {
   if (!owner?.id) return null;
   if (GROUP_LABEL_URL[owner.kind]) return GROUP_LABEL_URL[owner.kind](owner.id);
@@ -225,49 +225,30 @@ export const GROUP_HIDES = Object.freeze({
   series: "this series and every entry in it",
 });
 
-// Save an entry's labels. Call after a create returns its system_id, or after
-// a modify submit. Failure is reported to the caller rather than swallowed:
-// the entry saved, but its visibility did not.
+// The label set a media entry's save sends as the `content_labels` of its
+// Add / Modify request: the chosen keys the type may carry, its required
+// label and the nsfw rule applied.
 //
-// A gated type's required label is always in the set sent: the endpoint
-// refuses (422) one that drops it, and the admin cannot uncheck it anyway.
+// A gated type's required label is always in the set: the save refuses (422)
+// one that drops it, and the admin cannot uncheck it anyway.
 //
 // A gated label the type may not carry is left out: the picker never drew
-// it, so it can only be one stored before the rule, and the endpoint refuses
+// it, so it can only be one stored before the rule, and the save refuses
 // (422) a set that names it.
-export async function saveEntryLabels(mediaType, entryId, labelKeys) {
+export function entryLabelKeys(mediaType, labelKeys) {
   const keys = (labelKeys || []).filter((key) => labelAllowedOn(mediaType, key));
-  return saveLabels(
-    endpoints.contentLabels.forEntry(mediaType, entryId),
-    withRequired(keys, requiredLabelsForType(mediaType)),
-  );
+  return withRequired(keys, requiredLabelsForType(mediaType));
 }
 
-// The same for a franchise. `franchiseType` is the franchise_type the save
-// just wrote: an H-Comic franchise carries the h-comic label, a Hentai one
-// the hentai label.
-export async function saveFranchiseLabels(franchiseId, labelKeys, franchiseType) {
-  return saveLabels(
-    endpoints.contentLabels.forFranchise(franchiseId),
-    withRequired(labelKeys, requiredLabelsForFranchiseType(franchiseType)),
-  );
-}
-
-// The same for a collection. No gated type stamps a collection, so nothing
-// is required beyond the nsfw rule.
-export async function saveCollectionLabels(collectionId, labelKeys) {
-  return saveLabels(
-    endpoints.contentLabels.forCollection(collectionId),
-    withNsfw(labelKeys),
-  );
-}
-
-// The same for a series, which likewise has no required label.
-export async function saveSeriesLabels(seriesId, labelKeys) {
-  return saveLabels(
-    endpoints.contentLabels.forSeries(seriesId),
-    withNsfw(labelKeys),
-  );
+// The same for a collection, franchise or series' save. `franchiseType` is
+// the franchise_type the franchise's save writes: an H-Comic franchise
+// carries the h-comic label, a Hentai one the hentai label. No gated type
+// stamps a collection or a series, so nothing is required of them beyond
+// the nsfw rule.
+export function groupLabelKeys(kind, labelKeys, franchiseType) {
+  return kind === "franchise"
+    ? withRequired(labelKeys, requiredLabelsForFranchiseType(franchiseType))
+    : withNsfw(labelKeys);
 }
 
 // The keys `chosen` holds that `loaded` did not: the labels a save would add.
@@ -295,12 +276,4 @@ export async function entryHiddenFromSession(mediaType, entryId) {
 
 function withRequired(labelKeys, required) {
   return withNsfw([...(labelKeys || []), ...required]);
-}
-
-function saveLabels(url, labelKeys) {
-  return fetchJson(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ label_keys: labelKeys }),
-  });
 }

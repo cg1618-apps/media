@@ -14,10 +14,8 @@
 import EntityModifyNotes from "../../components/forms/EntityModifyNotes";
 import RelatedRecords from "../../components/info/RelatedRecords";
 import { CONTENT_RATING_NORMAL } from "../../config/fieldOptions";
-import {
-  applyMyRating,
-  useFormRatingSaver,
-} from "../../api/mutations/useMyRatingMutations";
+import { useViewScope } from "../../hooks/useViewScope";
+import { invalidateRatingReads, ratingSaveExtra } from "../../lib/recordRating";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { editorTitle } from "../../lib/pageTitle";
 import { useEffect, useMemo, useState } from "react";
@@ -28,6 +26,8 @@ import { inAnyScope, scopeChoices, toggleIn } from "../../lib/entityScopes";
 import { endpoints } from "../../api/endpoints";
 import { fetchJson, jsonBody } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
+import SaveAndReplaceButtons from "../../components/forms/SaveAndReplaceButtons";
+import { runEntityAutofill, showEntitySaveToast } from "../../lib/enrich";
 import { STUDIO_NAME_FIELDS, displayStudioName } from "../../lib/naming";
 
 function cleanString(str) {
@@ -53,7 +53,7 @@ function publisherToForm(p) {
     defunct_date: p.defunct_date || "",
     igdb_link: p.igdb_link || "",
     content_rating: p.content_rating || CONTENT_RATING_NORMAL,
-    // The viewer's own, not a column: PUT /api/me/ratings on save.
+    // The viewer's own, not a column: sent under the save's `rating`.
     my_rating: p.my_rating || "",
     // PUT replaces the scope set wholesale, so the form has to hold the
     // current one - omitting it on save would clear every media type the
@@ -74,8 +74,11 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
   // form's, so the tab does not change while a name is being typed.
   const [savedName, setSavedName] = useState(null);
   usePageTitle(selectedId ? editorTitle(savedName) : null);
-  const saveFormRating = useFormRatingSaver();
+  const { ownData } = useViewScope();
   const [publisherForm, setPublisherForm] = useState(null);
+  // The publisher as last loaded or saved: what the form's rating change is
+  // measured against.
+  const [loaded, setLoaded] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const { data: publishers = [], isLoading } = useQuery({
@@ -110,6 +113,7 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
     return fetchJson(endpoints.publisher.detail(systemId))
       .then((fresh) => {
         setSelectedId(fresh.system_id);
+        setLoaded(fresh);
         setPublisherForm(publisherToForm(fresh));
         setSavedName(publisherLabel(fresh));
       })
@@ -129,17 +133,22 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
   function closeEditor() {
     setSelectedId(null);
     setPublisherForm(null);
+    setLoaded(null);
   }
 
   const hasAnyName = publisherForm
     ? STUDIO_NAME_FIELDS.some(({ field }) => publisherForm[field]?.trim())
     : false;
 
-  async function handleSave(e) {
+  // "Save" (`replace` false) saves the edit and fetches nothing; "Save &
+  // Replace" then runs POST /api/publisher/{id}/autofill - blank columns
+  // only - and the form takes what it wrote.
+  async function handleSave(e, { replace = true } = {}) {
     e.preventDefault();
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
     try {
+      const rating = ratingSaveExtra("publisher", publisherForm, loaded, ownData);
       const updated = await fetchJson(endpoints.publisher.update(selectedId), {
         method: "PUT",
         ...jsonBody({
@@ -159,21 +168,21 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
           igdb_link: publisherForm.igdb_link?.trim() || null,
           scopes: publisherForm.scopes || [],
           content_rating: publisherForm.content_rating || CONTENT_RATING_NORMAL,
+          // The editor's rating, in the same request and commit.
+          ...rating,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ["publishers-admin"] });
-      // The rating after the publisher: `updated` carries the stored one, so
-      // only a change is sent.
-      const savedRating = await saveFormRating(
-        "publisher", selectedId, publisherForm, updated, "Publisher",
-      );
-      const rated = savedRating ? applyMyRating(updated, savedRating) : updated;
-      setPublisherForm(publisherToForm(rated));
-      setSavedName(publisherLabel(rated));
+      if (rating.rating) invalidateRatingReads(queryClient, "publisher");
+      const result = replace ? await runEntityAutofill("publisher", selectedId) : null;
+      const shown = result?.entity ?? updated;
+      setLoaded(shown);
+      setPublisherForm(publisherToForm(shown));
+      setSavedName(publisherLabel(shown));
       // Back to the top: the toast renders at the top of the page and the
       // form is long enough to have scrolled it out of sight.
       window.scrollTo(0, 0);
-      showToast("success", "Publisher updated.");
+      showEntitySaveToast(showToast, "Publisher", result);
     } catch (err) {
       showToast("error", err.message || "Update failed.");
     } finally {
@@ -253,25 +262,16 @@ export default function PublisherModifyTab({ initialId = null } = {}) {
             />
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !hasAnyName}
-              className="flex items-center gap-2 px-6 py-3 bg-brand text-on-brand rounded-xl font-black text-sm hover:bg-brand-hover transition disabled:opacity-60"
-            >
-              {submitting ? (
-                <i className="fas fa-spinner fa-spin"></i>
-              ) : (
-                <i className="fas fa-save"></i>
-              )}
-              {submitting ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
+          <SaveAndReplaceButtons
+            submitting={submitting}
+            disabled={!hasAnyName}
+            onSave={handleSave}
+          />
         </form>
       )}
 
       {/* The detail page's Related box. Outside the form: it saves through
-          its own button, never with Save Changes. */}
+          its own button, never with the form's Save. */}
       {selectedId && publisherForm && (
         <RelatedRecords type="publisher" recordId={selectedId} isAdmin />
       )}

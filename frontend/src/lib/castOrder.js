@@ -33,9 +33,15 @@ export const MISSING_IDENTITY_MESSAGE = "Pick or create an identity";
 
 // Why a cast cannot be saved as it stands, or null: an identity row with no
 // identity picked would otherwise save as a second main row of its character.
+// An identity marked to be created by the save (new_identity) is picked, and
+// a character marked new is a character like any other.
 export function castIdentityProblem(cast) {
   const missing = (cast || []).some(
-    (row) => row?.character_id && isIdentityRow(row) && !row.identity_id,
+    (row) =>
+      (row?.character_id || row?.new_character) &&
+      isIdentityRow(row) &&
+      !row.identity_id &&
+      !row.new_identity,
   );
   return missing
     ? `${MISSING_IDENTITY_MESSAGE} on every identity row in the cast, or remove the row.`
