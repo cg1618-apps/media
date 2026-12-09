@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-12-03
+Last verified: 2026-12-09
 
 ## What this is for
 

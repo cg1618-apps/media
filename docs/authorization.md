@@ -55,6 +55,8 @@ Related: [authentication.md](authentication.md) (login, cookie),
 
 ## What each role and mode holds
 
+Rules: [access](business-logic/access.md#roles-and-permissions).
+
 The role matrix below is the seed — what `ensure_rbac_seed` creates on a
 fresh database. It is editable afterwards (`/roles`), and the seeder **tops up
 only a role holding nothing at all**, so a grant an admin removed is never
@@ -264,7 +266,7 @@ content labels and field groups and nothing else, so there is nowhere
   gated auto-label attaches `nsfw` beside the type's label when that label
   brings it; and the invariant pass after a
   Pull and in Calculate (`enforce_gated_label_invariants`) adds it wherever a
-  row arrived without it. Revision `n1s2fwrule34` ran the same backfill once.
+  row arrived without it.
   It never hides anything new: `nsfw` is shown from `normal`, and every label
   that brings it is hidden at or below it. The reference says so per label
   (`also_carries`).
@@ -282,8 +284,7 @@ content labels and field groups and nothing else, so there is nowhere
   Label-field entry tab or `Media Content Label`, and in the invariant pass,
   `reconcile_label_tags` brings the tags back in step **with the label
   winning**, since the label decides visibility and a sheet's tag column is
-  a copy. Revision `t1a2gsync345` brought existing rows into step once, as
-  the union of the two sides.
+  a copy.
 - **An account has a ceiling.** It may use every mode ranked at or below
   `users.mode_ceiling`, and what it reaches in the active one is that mode's
   sets minus the account's `user_access_mode_denial` rows. A denial hangs off
@@ -343,8 +344,8 @@ The matrix above is the grants; this is what holding one means.
   or regrants an access mode.** Both are code; see
   [Access modes](#access-modes--which-objects-those-operations-reach).
 - **`super` is the row to read down.** Everything catalogue-shaped is yes and
-  everything authorization-shaped is `—`; that gap is why the bare `admin`
-  permission became three named ones. None of it is editable —
+  everything authorization-shaped is `—`; that gap is why authorization,
+  catalogue and pipelines are three named permissions. None of it is editable —
   [Locked grants](#locked-grants).
 - **`admin` is its mirror.** Everything authorization-shaped, the pipelines,
   the inbox and its own pages are **always**; every catalogue read and write
@@ -911,7 +912,7 @@ Fallbacks that go to the **empty set**, each for a reason worth keeping:
 ### Cache (`cache.py`)
 
 Permissions are resolved from the DB on every request rather than carried in
-the JWT so that revoking one takes effect immediately. **Three caches now,
+the JWT so that revoking one takes effect immediately. **Three caches,
 and one `bump()` that clears all of them:**
 
 | Cache | Key | Holds |
@@ -1455,7 +1456,7 @@ whole save unwritten. The SPA writes labels only that way.
   image and every attachment, a gallery picture of any rating included, as
   it lists covers of entries the editor's mode hides.
 
-  **Covers are no longer in that bargain, because their keys are
+  **Covers are not in that bargain, because their keys are
   constructible.** `<owner_type>/<system_id>.jpg` is derivable by anyone who
   learns an entry id from any source, and the cover is exactly the thing a
   content label hides — so `static/covers/` is not mounted at all. Only
@@ -1517,7 +1518,7 @@ request".
   `app/routers/note.py` - see [Note scope](#note-scope).
 - **`remark` is not gated here at all.** It is a catalogue-scope note
   section, read through the notes API by everyone who can see the owner. See
-  [business-rules.md](business-rules.md).
+  [R17](business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass).
 
 ## Ratings and expectations (`user_rating`)
 
@@ -2056,7 +2057,7 @@ mode, and writes the same complete sheet either way.
 **One route gives something up, and it is `/clean/scan`.** Its report names
 every orphan row, including entries a narrow mode conceals, and `/clean/apply`
 deletes by `system_id`; `/replace/{type}/{id}` likewise distinguishes a hidden
-entry from a missing one. Both are now reachable from a narrowed session. The
+entry from a missing one. Both are reachable from a narrowed session. The
 caller holds `manage.pipelines` — `admin` or `super`. For `super` a mode is
 a view ceiling it chose for itself rather than a boundary against it. The
 admin, which reads no catalogue through any other route, sees the entry
@@ -2212,7 +2213,7 @@ another:
 
 | Gate | Question | Answer when it fails |
 |---|---|---|
-| `require_admin_authz` / `require_manage_catalog` / `require_manage_pipelines`, the four admin-page gates (`require_manage_announcements`, `_options`, `_images`, `_resources`), and the six `require_view_*` | do you hold this one capability? | 401 |
+| `require_admin_authz` / `require_manage_catalog` / `require_manage_pipelines`, the four admin-page gates (`require_manage_announcements`, `_options`, `_images`, `_resources`), and the seven `require_view_*` (`_studio`, `_publisher`, `_person`, `_character`, `_search`, `_random_picker`, `_statistics`) | do you hold this one capability? | 401 |
 | `require_permission(name)` | do you hold this one grant? | 401 |
 | `get_current_user_id` | is there an **account** at all? | 401 |
 | `require_feature(name)` (`features.py`) | does your **account** have this feature switched on? | 401 |
@@ -2249,7 +2250,9 @@ of a session.
   capability failure, which is what `require_permission` answers and the one
   shape the SPA redirects on. **404 means this object is not yours to see** —
   the object axis, answered in the same words a genuinely absent row gets.
-  **There is no 403 anywhere in the app**, and adding one "for clarity" is the
+  **The one 403 in the app is `POST /api/auth/login`'s**, for a pending or
+  disabled account that gave the right password (`app/routers/auth.py`); no
+  gate answers 403, and adding one "for clarity" is the
   failure this rule exists to prevent: a 403 confirms the row exists exactly
   as surely as a 200 does. `app/routers/note.py` carries the comment saying so
   at the site that most invites one.
