@@ -178,6 +178,7 @@ from app.schemas.note import (
     NoteReorder,
     NoteResponse,
     NoteSectionOut,
+    NoteTagValue,
     NoteUpdate,
 )
 from app.schemas.order import (
@@ -546,6 +547,7 @@ __all__ = [
     "NgResetResult",
     "NoteGroupRename",
     "NoteGroupRenameResult",
+    "NoteTagValue",
     "NoteKindUpdate",
     "NoteMarkWrite",
     "NoteReorder",

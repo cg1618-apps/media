@@ -380,8 +380,8 @@ out. What the three gated types keep is in
 | `highlight_episodes` | episode_text | 神回/神片段 (manga: 神回) | tv-show, cartoon, manga | | kinds `HIGHLIGHT_KINDS` for tv-show and cartoon only |
 | `highlight_passages` | text | 神片段 | book | | |
 | `highlight_moments` | episode_text | 神場景 Highlights | game | | locator required, placeholder "Chapter / Boss" |
-| `h_comic_highlights` | structured | 亮點 Highlights | h-comic | | KR entries only (`owner_where`); grouped by the `female_characters` names field; usefulness select `H_COMIC_USEFULNESS` |
-| `h_game_highlights` | structured | 亮點 Highlights | h-game | | female/male characters, route / scene (`locator`), dialogue audio, H 演出形式 and art style (selects over the `h_game` columns' options), label, usefulness, description; every h-game; grouped by `female_characters` |
+| `h_comic_highlights` | structured | 亮點 Highlights | h-comic | | KR entries only (`owner_where`); grouped by the `female_characters` names field; label: tags of `H-Comic Highlight Label`, several per row; usefulness select `H_COMIC_USEFULNESS` |
+| `h_game_highlights` | structured | 亮點 Highlights | h-game | | female/male characters, route / scene (`locator`), dialogue audio, H 演出形式 and art style (selects over the `h_game` columns' options), label (free text), usefulness, description; every h-game; grouped by `female_characters` |
 | `analysis` | text_links | 解析/解惑/討論 Analysis/Discussion | All but h-comic, hentai | analysis_group; **reviews** for game and h-game | Last in the 評論 card for a game - see `groups_by_owner` |
 | `cinematography` | text_links | 分鏡/演出/巧思/細節 | anime, anime-movie, tv-show, cartoon, manga, series | analysis_group | |
 | `craft` | text_links | 巧思 | book | analysis_group | |
@@ -744,7 +744,7 @@ legacy sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
 `Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Game Genre`,
 `H Game Theme`, `H Genre Plot`, `H Genre Appearance`, `H Genre Relation`,
-`Character Appearance` and `Character Trait` — the subset of the categories below that the admin Add /
+`Character Appearance`, `Character Trait` and `H-Comic Highlight Label` — the subset of the categories below that the admin Add /
 Modify / Delete pages offer under their **Tags** sub-tab instead of
 **Options**. The split is navigation only: every sub-tab is the same form
 over the same `system_option` rows, and nothing in the data or the API marks
@@ -924,6 +924,7 @@ ones in `OPTION_CATEGORIES`:
 | `H Genre Relation` | h-comic, h-game, hentai | tag field `h_genre_relation`; admin-managed, ships empty |
 | `Character Appearance` | unscoped (every character) | character tag field `appearance`; admin-managed, ships empty, and a value typed into the character form creates itself |
 | `Character Trait` | unscoped (every character) | character tag field `trait`; admin-managed, ships empty, and a value typed into the character form creates itself |
+| `H-Comic Highlight Label` | unscoped; gated with h-comic as a category (`NOTE_TAG_CATEGORIES`) | the tags of an `h_comic_highlights` row's Label (`fields.label`, several per row); a label typed that it does not hold is created by the note's save; the picker reads it most-used first (`GET /api/notes/tag-values`). `h1l2labeltag3` filled it with every label the rows held as free text |
 | `Song Type` | anime (`COMMON_OPTION_SCOPES`) | suggestions for the Song Type (`note.kind`) of an `op` or `ed` row; `normal`, `different version`, `all inclusive version` seeded by `m1s2ongstat3`. Suggestions only - a value not in the list is stored as typed |
 | `Easter Egg Group` | the 彩蛋 owners (`COMMON_OPTION_SCOPES`) | suggestions for a 彩蛋 Easter Eggs row's Group (`easter_eggs`, `note.kind`); ships empty. Suggestions only - a group not in the list is stored as typed |
 | `Song Source` | anime (`COMMON_OPTION_SCOPES`) | suggestions for a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`); `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` seeded by `m1s2ongstat3`. Suggestions only, like `Song Type` |

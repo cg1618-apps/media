@@ -821,3 +821,49 @@ it("reads My Remark with its line breaks for a viewer who may not mark", () => {
   // Drawn once: not again as a catalogue body beside the description.
   expect(screen.getAllByText(/Parry\./)).toHaveLength(1);
 });
+
+// --- Tag fields --------------------------------------------------------------
+
+// A `names` field naming a `tag_category`: the H-Comic highlight Label.
+const HIGHLIGHTS = {
+  ...CHARACTERS,
+  key: "h_comic_highlights",
+  label: "亮點 Highlights",
+  fields: [
+    { key: "who", label: "Who", type: "names", column: null, options: [], required: true },
+    {
+      key: "label",
+      label: "Label",
+      type: "names",
+      column: null,
+      options: [],
+      tag_category: "H-Comic Highlight Label",
+    },
+  ],
+};
+
+it("offers a tag field its category's values in the order served, and saves several", async () => {
+  const onCreate = vi.fn();
+  renderSection({
+    section: HIGHLIGHTS,
+    onCreate,
+    // Served most-used first; the picker keeps that order.
+    optionValues: { "H-Comic Highlight Label": ["Pool", "Attic", "Office"] },
+  });
+  await userEvent.click(screen.getByRole("button", { name: /^add$/i }));
+  const inputs = screen.getAllByRole("combobox");
+  const label = inputs[1];
+  await userEvent.click(label);
+  const offered = screen.getAllByRole("option").map((o) => o.textContent);
+  expect(offered).toEqual(["Pool", "Attic", "Office"]);
+  await userEvent.click(screen.getByText("Pool"));
+  // A label the category does not hold is taken as typed; the save creates it.
+  await userEvent.type(label, "Rooftop{Enter}");
+  await userEvent.type(inputs[0], "Ana{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onCreate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      fields: expect.objectContaining({ label: ["Pool", "Rooftop"], who: ["Ana"] }),
+    }),
+  );
+});

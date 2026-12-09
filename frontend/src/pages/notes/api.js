@@ -32,6 +32,13 @@ export const fetchOptionValues = async (category, ownerType) => {
   return (rows || []).map((row) => row.value);
 };
 
+// A tag field's picker: its category's values, most-used first (every
+// account's rows counted) - GET /api/notes/tag-values.
+export const fetchTagValues = async (section, field) => {
+  const rows = await fetchJson(buildUrl(`${BASE}/tag-values`, { section, field }));
+  return (rows || []).map((row) => row.value);
+};
+
 export const fetchNotes = (ownerType, ownerId) =>
   fetchJson(buildUrl(BASE, { owner_type: ownerType, owner_id: ownerId }));
 
