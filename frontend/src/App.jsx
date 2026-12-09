@@ -399,7 +399,7 @@ export default function App() {
 
                 {/* The Note pages - the vocabulary, its translations and which
                     columns each external API writes. manage.options, the key
-                    /api/options/record-counts and /api/constants/external-apis
+                    /api/options/entity-records and /api/constants/external-apis
                     ask: the admin's and super's. Read-only for both - an
                     option is written on the forms, under manage.catalog. */}
                 <Route element={<ProtectedRoute permission="manage.options" />}>

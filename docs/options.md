@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -1285,11 +1285,12 @@ the full system and [data-model.md](data-model.md#people-studios-and-links)
 for the `person`, `person_role`, `studio`, `publisher`, `publisher_scope` and
 `media_credit` tables.
 
-Keyed by the LIVE role, with the old categories that folded into it - the same
-shape as `ENTITY_ROWS` in `frontend/src/pages/admin/SystemOptions.jsx`, whose
-comment asks that the two be kept in step. The page lists these under its
-Internal Keys tier, with `club`, `seiyuu` and `character`, which replaced no
-category; the rows below are the ones that did.
+Keyed by the LIVE role, with the old categories that folded into it. System
+Options lists the entity records under its Internal Keys tier as the server
+serves them (`GET /api/options/entity-records`, built from `CREDIT_ROLES` in
+`app/utils/credit_roles.py`): studio, publisher, every person role - `club`
+and `seiyuu` included, which replaced no category - and `character`, each with
+its scopes and count. The rows below are the ones that replaced a category.
 
 | Old option categories | New home | Notes |
 |---|---|---|

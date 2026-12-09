@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-08
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -443,7 +443,7 @@ handed the catalogue, or vice versa:
 | `manage.pipelines` | may **run a pipeline** — Backup, Pull, Fill, Replace, Calculate | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.requests` | may **handle requests** — the request inbox: read every account's requests, set their status, delete them — and **the 待補充 Needs Work marks**: mark an entry or a group as not complete yet, change or clear the mark, and read the Needs Work page (every route on `/api/needs-work`) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.announcements` | may **write, edit and remove the announcements** (`/api/announcements` writes; the list is public) | `MANAGE_PERMISSION_KEYS` in the same module |
-| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/record-counts` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
+| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/entity-records` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.images` | may use **the image library** — every route on `/api/images` — and **edit a person's gallery of works**: upload, caption, reorder and remove on `/api/person/{id}/work-images` (reading it is `view.person`'s) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.resources` | may **read and edit the site-wide Resources page** — every route on `/api/resources`, reads included | `MANAGE_PERMISSION_KEYS` in the same module |
 

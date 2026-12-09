@@ -196,13 +196,15 @@ class SystemOptionCreate(SystemOptionBase):
         return unique
 
 
-class OptionRecordCounts(BaseModel):
-    """The entity records System Options lists under Internal Keys."""
+class OptionEntityRecord(BaseModel):
+    """One entity record kind System Options lists under Internal Keys."""
 
-    person_roles: dict[str, int]
-    studios: int
-    publishers: int
-    characters: int
+    record: str
+    table: str
+    # The person role the row counts; None for a table of its own.
+    role: Optional[str] = None
+    scopes: list[str]
+    count: int
 
 
 class SystemOptionResponse(SystemOptionBase):

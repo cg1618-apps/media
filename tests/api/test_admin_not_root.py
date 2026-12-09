@@ -71,7 +71,7 @@ def test_the_admin_writes_no_catalogue_entry(admin_client, owner_client, sample_
         "/api/images",
         "/api/resources",
         "/api/constants/external-apis",
-        "/api/options/record-counts",
+        "/api/options/entity-records",
         "/api/data-control/check/duplicates",
     ],
 )
@@ -110,28 +110,42 @@ def credited_records(owner_client, db_session):
     db_session.flush()
 
 
+def _rows(response):
+    return {(row["table"], row["role"]): row for row in response.json()}
+
+
 def test_the_admin_sees_the_real_tier_3_counts(admin_client, credited_records):
-    r = admin_client.get("/api/options/record-counts")
+    r = admin_client.get("/api/options/entity-records")
     assert r.status_code == 200, r.text
-    counts = r.json()
-    assert counts["person_roles"]["director"] == 2
-    assert counts["person_roles"]["composer"] == 1
-    assert counts["person_roles"]["producer"] == 0
-    assert counts["studios"] == 1
-    assert counts["publishers"] == 2
-    assert counts["characters"] == 1
+    rows = _rows(r)
+    assert rows[("person", "director")]["count"] == 2
+    assert rows[("person", "composer")]["count"] == 1
+    assert rows[("person", "producer")]["count"] == 0
+    assert rows[("studio", None)]["count"] == 1
+    assert rows[("publisher", None)]["count"] == 2
+    assert rows[("character", None)]["count"] == 1
     # The view reads the page used to make are still not the admin's: the
     # counts reach it through manage.options alone.
     assert admin_client.get("/api/person/role-counts").status_code == 401
     assert admin_client.get("/api/studio/").status_code == 401
 
 
+def test_the_entity_rows_carry_their_labels_and_scopes(owner_client):
+    rows = _rows(owner_client.get("/api/options/entity-records"))
+    assert rows[("studio", None)]["record"] == "Studio"
+    assert "game" in rows[("studio", None)]["scopes"]
+    assert rows[("person", "composer")]["record"] == "Music / Composer"
+    assert rows[("person", "composer")]["scopes"][:2] == ["anime", "game"]
+    assert "manga" in rows[("character", None)]["scopes"]
+
+
 def test_the_tier_3_counts_are_refused_without_manage_options(
     user_client, owner_client, credited_records
 ):
-    assert user_client.get("/api/options/record-counts").status_code == 401
+    assert user_client.get("/api/options/entity-records").status_code == 401
     # The mirror: the same records, counted for an account holding the key.
-    assert owner_client.get("/api/options/record-counts").json()["studios"] == 1
+    rows = _rows(owner_client.get("/api/options/entity-records"))
+    assert rows[("studio", None)]["count"] == 1
 
 
 @pytest.fixture

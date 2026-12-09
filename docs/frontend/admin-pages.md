@@ -2203,15 +2203,15 @@ its own arrangement; [../options.md](../options.md) defines the three
 architectural ones (code, `system_option`, entity tables) that the first
 tier and the other three map onto.
 
-**Entities** has one row per record kind: Studio, Publisher, each person role
-(Director, Producer, Music / Composer, Author, Illustrator, Club, Seiyuu) and
-Character, with its table, the option categories it replaced and its count.
-The counts read `/api/options/record-counts`, which returns numbers only,
-because the route - like `/aliases` and `/external-apis` - asks
-`manage.options` and the admin holds none of the entity view keys. A person
-role the server does not count (Club, for a session that cannot see the type
-it belongs to) is not drawn; until the counts arrive, the served
-`person_role` list decides.
+**Entities** draws the rows `/api/options/entity-records` serves, one per
+record kind - Studio, Publisher, each person role (Director, Producer,
+Music / Composer, Author, Illustrator, Club, Seiyuu) and Character - with its
+label, table and role, scopes and count; the page holds no row, label or note
+of its own. The route - like `/aliases` and `/external-apis` - asks
+`manage.options`, because the admin holds none of the entity view keys, and
+returns no record's name. A role that exists only for a gated type the
+session cannot see (Club) is not served, so it is not drawn, and a hidden
+type is no row's scope.
 
 No tier is one alphabetical wall: `lib/optionsPageGroups.js` sorts each into
 named groups, with everything unclaimed under a final **Other**. Tier 1
