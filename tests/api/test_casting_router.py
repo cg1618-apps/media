@@ -271,11 +271,14 @@ def test_an_unknown_person_id_is_a_422(owner_client, anime, character):
     assert str(unknown_id) in r.json()["detail"]
 
 
-def test_a_hentai_is_cast_with_its_seiyuu(owner_client, character, person):
+def test_a_hentai_is_cast_with_its_seiyuu(owner_client, character, person, franchise_for):
     """Hentai is animated, so it is cast the way anime is. The mirror is
     test_a_seiyuu_on_a_manga_casting_is_rejected: the same payload on a
     type with no voice acting is a 422."""
-    created = owner_client.post("/api/hentai/", json={"hentai_name_cn": "Cast Hentai"})
+    created = owner_client.post("/api/hentai/", json={
+        "hentai_name_cn": "Cast Hentai",
+        "franchise_id": str(franchise_for("hentai").system_id),
+    })
     assert created.status_code == 201, created.text
     entry_id = created.json()["system_id"]
 
@@ -293,10 +296,13 @@ def test_a_hentai_is_cast_with_its_seiyuu(owner_client, character, person):
     assert [v["person_name"] for v in rows[0]["voices"]] == [person.display_name]
 
 
-def test_a_game_is_cast_with_its_seiyuu(owner_client, character, person):
+def test_a_game_is_cast_with_its_seiyuu(owner_client, character, person, franchise_for):
     """Games are voiced, so they are cast the way anime is. The mirror is
     test_a_seiyuu_on_a_manga_casting_is_rejected."""
-    created = owner_client.post("/api/game/", json={"game_name_cn": "Cast Game"})
+    created = owner_client.post("/api/game/", json={
+        "game_name_cn": "Cast Game",
+        "franchise_id": str(franchise_for("game").system_id),
+    })
     assert created.status_code in (200, 201), created.text
     entry_id = created.json()["system_id"]
 
@@ -314,9 +320,12 @@ def test_a_game_is_cast_with_its_seiyuu(owner_client, character, person):
     assert [v["person_name"] for v in rows[0]["voices"]] == [person.display_name]
 
 
-def test_an_h_game_is_still_not_cast(owner_client, character):
+def test_an_h_game_is_still_not_cast(owner_client, character, franchise_for):
     """Only game gained a cast; h-game did not."""
-    created = owner_client.post("/api/h-game/", json={"h_game_name_cn": "Uncast H-Game"})
+    created = owner_client.post("/api/h-game/", json={
+        "h_game_name_cn": "Uncast H-Game",
+        "franchise_id": str(franchise_for("h-game").system_id),
+    })
     assert created.status_code in (200, 201), created.text
     body = {"cast": [{"character_id": str(character.system_id)}]}
     r = owner_client.put(f"/api/casting/h-game/{created.json()['system_id']}", json=body)

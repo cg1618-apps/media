@@ -27,7 +27,8 @@ vi.mock("../../contexts/AuthContext", () => ({
 const ok = (body) =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 
-const entry = { system_id: "movie-1", movie_name_en: "A Movie" };
+// A media entry save needs a franchise (R1).
+const entry = { system_id: "movie-1", movie_name_en: "A Movie", franchise_id: "f1" };
 
 function answer(marks = []) {
   return {
@@ -55,8 +56,7 @@ function mockFetch() {
     const u = String(url);
     const method = options.method || "GET";
     if (method === "GET" && u.startsWith("/api/movies/?")) return ok([entry]);
-    if ((method === "PATCH" || method === "PUT") && u === "/api/movies/movie-1")
-      return ok(entry);
+    if (method === "PUT" && u === "/api/movies/movie-1") return ok(entry);
     if (u === "/api/completeness/movie/movie-1") return ok(answer());
     if (u === "/api/completeness/movie/movie-1/preview") {
       const { marks } = JSON.parse(options.body);

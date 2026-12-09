@@ -1,9 +1,17 @@
 // Frontend: form component for an entry's cast (character + seiyuu list +
 // role + position + photo + credited name + remark). Controlled, like
 // BookUnitsEditor: the parent owns `value` and receives every change
-// through `onChange`. CastEditor never calls the API to save a cast list —
-// only to search/create the characters and people its two comboboxes
-// reference, and to read what "Sync from original" writes into the form.
+// through `onChange`. CastEditor never writes anything: it reads to search
+// the characters, identities and seiyuu its comboboxes offer, to import a
+// cast, and to read what "Sync from original" writes into the form.
+//
+// Nothing in the cast is created before the save. A character typed ("Create
+// new character named X") or imported from MAL that the database lacks only
+// marks its row: `character_id: null` and `new_character` (with a `key` its
+// identity rows share). A new identity marks `new_identity`, a new seiyuu its
+// voice's `new_person`. Each shows a "new" chip. The save carries the marks
+// (lib/castSave.js) and asks about the new characters first
+// (hooks/useCastCreate.jsx); Cancel or a failed save creates nothing.
 //
 // Two kinds of row. A main row is the character as itself: a Character box.
 // An identity row is the character cast as one of its other identities
@@ -11,7 +19,8 @@
 // fixed and read as "identity of <character>", and an Identity box to pick or
 // create the identity. "+ Identity" on a row adds one right after it. A row
 // is an identity row when it holds an identity_id or carries identity_row,
-// the form-only marker "+ Identity" sets (useReplaceCasting never sends it).
+// the form-only marker "+ Identity" sets (the save's cast payload,
+// castSavePayload in lib/castSave.js, never sends it).
 //
 // Rows are shown in the order given. Modify hands over a loaded cast in the
 // detail page's order (lib/castOrder.js); nothing here re-sorts while editing.
@@ -23,11 +32,11 @@ import ImagePicker from "./ImagePicker";
 import { DragHandle, SortableItem, SortableList, arrayMove } from "../ui/Sortable";
 import { useConstants } from "../../config/useConstants";
 import { endpoints } from "../../api/endpoints";
-import { buildCreateRequest } from "../../lib/ensureSourceValues";
 import { byRatingThenAppearances } from "../../lib/peopleOrder";
 import { CHARACTER_ROLES, NEW_CAST_CHARACTER_GENDER } from "../../config/fieldOptions";
 import { mediaTypeLabel } from "../../config/mediaRegistry";
 import { MISSING_IDENTITY_MESSAGE, isIdentityRow } from "../../lib/castOrder";
+import { Chip } from "../ui/primitives";
 
 // A synthetic ComboBox item id, distinguishable from every real
 // character's UUID, that stands for "mint a brand new character with this
@@ -40,10 +49,44 @@ const CREATE_CHARACTER_PREFIX = "__create_character__:";
 const CREATE_IDENTITY_PREFIX = "__create_identity__:";
 
 // "Mint an identity of this row's character under the character's own
-// names" - all four and its display choice, fetched from the character when
-// picked. An identity often goes by its character's name (a disguise, a
-// stage persona), and typing it would carry only the one name the row shows.
+// names" - all four and its display choice, which the save copies from the
+// character (new_identity.same_as_character). An identity often goes by its
+// character's name (a disguise, a stage persona), and typing it would carry
+// only the one name the row shows.
 const CREATE_SAME_NAME_IDENTITY = "__create_identity_same_name__";
+
+// The ComboBox ids a box holding a new character, identity or seiyuu shows
+// as selected: it has no system_id until the save creates it.
+const NEW_CHARACTER_SELECTED = "__new_character__";
+const NEW_IDENTITY_SELECTED = "__new_identity__";
+const NEW_PERSON_SELECTED = "__new_person__";
+
+// A fresh key for a typed new character. MAL's are "mal:<id>"; these never
+// collide with one, nor with each other.
+let newCharacterCount = 0;
+function freshCharacterKey() {
+  newCharacterCount += 1;
+  return `typed:${Date.now().toString(36)}:${newCharacterCount}`;
+}
+
+// What a row's character is, saved or new: its id, or its new character's
+// key. Rows with one character key are one character.
+function characterKeyOf(row) {
+  return row?.character_id || row?.new_character?.key || null;
+}
+
+function hasCharacter(row) {
+  return !!(row?.character_id || row?.new_character);
+}
+
+// The small mark beside a character, identity or seiyuu the save creates.
+function NewMark() {
+  return (
+    <Chip tone="brand" className="shrink-0 self-center" title="Created when the media entry is saved">
+      new
+    </Chip>
+  );
+}
 
 // Debounced the same way useGlobalMediaSearch debounces: one request per
 // keystroke is one too many, and GET /api/character/?name= is the whole
@@ -72,7 +115,7 @@ const cellCls =
 // its own at full width and the cells that sat beside it wrap under it.
 const NAME_CELL = "w-full sm:w-64 min-w-0";
 
-// The POST body for a character minted from this editor: the typed name as
+// The new_character of a character typed into this editor: the typed name as
 // its CN name and display name, plus the gender NEW_CAST_CHARACTER_GENDER
 // gives this media type, if any. A MAL import mints with MAL's name_en
 // instead - that one is MAL's romanisation, this one is what the admin typed.
@@ -103,14 +146,18 @@ function voiceLines(row) {
 export function importedRow(source, position, voiced) {
   return {
     system_id: undefined,
-    character_id: source.character_id,
+    character_id: source.character_id || null,
     character_name: source.character_name || "",
+    ...(source.new_character && !source.character_id
+      ? { new_character: source.new_character }
+      : {}),
     identity_id: source.identity_id || null,
     identity_name: source.identity_name || "",
     voices: voiced
       ? (source.voices || []).map((voice) => ({
-          person_id: voice.person_id,
+          person_id: voice.person_id || null,
           person_name: voice.person_name || "",
+          ...(voice.new_person && !voice.person_id ? { new_person: voice.new_person } : {}),
           remark: voice.remark || "",
         }))
       : [],
@@ -151,7 +198,8 @@ export function syncedRow(row, original, voiced) {
 }
 
 // Whether a row has an original to sync from: a character, and on an
-// identity row the identity too - an unpicked identity has no original yet.
+// identity row the identity too - an unpicked identity has no original yet,
+// and neither has a character or identity the save is still to create.
 function hasOriginal(row) {
   return !!row.character_id && (!isIdentityRow(row) || !!row.identity_id);
 }
@@ -159,11 +207,13 @@ function hasOriginal(row) {
 // The identity row "+ Identity" adds after `source`: the same character and
 // role, so it sits in the same role group, and nothing else - the identity is
 // still to be picked, and photo, credited name, remark and voices are the
-// identity's own.
+// identity's own. A new character comes along as its new_character, so both
+// rows name the one character the save creates.
 function identityRowOf(source, position) {
   return {
     ...emptyRow(position),
-    character_id: source.character_id,
+    character_id: source.character_id || null,
+    ...(source.character_id ? {} : { new_character: source.new_character }),
     character_name: source.character_name || "",
     role: source.role || "",
     identity_row: true,
@@ -301,7 +351,9 @@ export default function CastEditor({
       if (j !== i) return r;
       const moved =
         ("character_id" in patch && patch.character_id !== r.character_id) ||
-        ("identity_id" in patch && (patch.identity_id || null) !== (r.identity_id || null));
+        ("new_character" in patch && (patch.new_character || null) !== (r.new_character || null)) ||
+        ("identity_id" in patch && (patch.identity_id || null) !== (r.identity_id || null)) ||
+        ("new_identity" in patch && (patch.new_identity || null) !== (r.new_identity || null));
       return moved
         ? { ...r, ...patch, fallback_photo_file: null, fallback_photo_focus: null }
         : { ...r, ...patch };
@@ -383,9 +435,10 @@ export default function CastEditor({
   function appendCast(cast, from, note = "", kind = "") {
     const current = latestRows.current;
     // The appearance is (character, identity): the same character may be
-    // cast twice under different identities (uq_character_casting).
-    const appearance = (r) => `${r.character_id}:${r.identity_id || ""}`;
-    const held = new Set(current.filter((r) => r.character_id).map(appearance));
+    // cast twice under different identities (uq_character_casting). A new
+    // character is its key, so a MAL character imported twice is held once.
+    const appearance = (r) => `${characterKeyOf(r)}:${r.identity_id || ""}`;
+    const held = new Set(current.filter(hasCharacter).map(appearance));
     const incoming = (cast || []).filter((r) => !held.has(appearance(r)));
     const next = [
       ...current,
@@ -415,13 +468,15 @@ export default function CastEditor({
   }
 
   // The server matches MAL's characters and seiyuu to existing rows by MAL
-  // id (a seiyuu by name too), creating the missing ones, and answers with
-  // cast rows; Japanese voices only. It can take a while on a long cast.
+  // id (a seiyuu by name too) and answers with cast rows; Japanese voices
+  // only. It writes nothing: a character or seiyuu it lacks comes back marked
+  // new, created when the media entry is saved. It can take a while on a
+  // long cast.
   // The characters this form holds go with the request: one with no MAL id
   // whose name matches is reused rather than minted again, and comes back
   // under its own id, so appendCast skips it like any held character.
   // `mainOnly` ("Import main cast from MAL") takes only MAL's Main
-  // characters; the server creates nothing for the rest.
+  // characters.
   // `malImporting` is the running import: null, "all" or "main".
   const [malImporting, setMalImporting] = useState(null);
   async function importFromMal(mainOnly = false) {
@@ -446,14 +501,16 @@ export default function CastEditor({
         return;
       }
       const created = [
-        payload.created_characters ? `${payload.created_characters} new characters` : "",
-        payload.created_people ? `${payload.created_people} new seiyuu` : "",
+        payload.new_characters ? `${payload.new_characters} new characters` : "",
+        payload.new_people ? `${payload.new_people} new seiyuu` : "",
       ].filter(Boolean);
       const warnings = payload.warnings?.length ? ` ${payload.warnings.join(" ")}` : "";
       appendCast(
         payload.cast,
         "MyAnimeList",
-        (created.length ? ` Created ${created.join(" and ")}.` : "") + warnings,
+        (created.length
+          ? ` ${created.join(" and ")} will be created when the media entry is saved.`
+          : "") + warnings,
         mainOnly ? "main characters" : "",
       );
     } catch {
@@ -603,6 +660,14 @@ export default function CastEditor({
   function characterItems(row, i) {
     const typed = (row.character_name || "").trim();
     const items = [];
+    // A new character shows its typed (or MAL) name.
+    if (!row.character_id && row.new_character) {
+      items.push({
+        id: NEW_CHARACTER_SELECTED,
+        label: row.character_name || "",
+        searchText: row.character_name || "",
+      });
+    }
     // The already-selected character, if any, shown with its PLAIN name —
     // the entries annotation is a search aid, not a persistent label (Fix
     // round 1, finding 2). This needs no fetch: the row already carries
@@ -633,7 +698,7 @@ export default function CastEditor({
     // Decision G, the heart of this component: a name match is OFFERED,
     // never assumed. "Create new character named X" stays a separate,
     // deliberate option alongside any matches — even an exact one — because
-    // POST /api/character is a plain create, not find-or-create: silently
+    // the save creates a new character as asked, never find-or-create: silently
     // reusing a match would fuse two unrelated casts, silently minting
     // would split one.
     if (typed) {
@@ -647,33 +712,24 @@ export default function CastEditor({
     return items;
   }
 
-  async function handleCharacterSelect(i, id) {
+  // "Create new character named X" marks the row; the save creates it.
+  function handleCharacterSelect(i, id) {
     if (id.startsWith(CREATE_CHARACTER_PREFIX)) {
       const name = id.slice(CREATE_CHARACTER_PREFIX.length);
-      try {
-        const res = await fetch(endpoints.character.create(), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(newCharacterBody(name, mediaType)),
-          credentials: "include",
-        });
-        if (!res.ok) return;
-        const created = await res.json();
-        updateRow(i, {
-          character_id: created.system_id,
-          character_name: created.display_name || name,
-          identity_id: null,
-          identity_name: "",
-        });
-      } catch {
-        /* leave the row untouched — the admin can retry */
-      }
+      updateRow(i, {
+        character_id: null,
+        character_name: name,
+        new_character: { key: freshCharacterKey(), ...newCharacterBody(name, mediaType) },
+        identity_id: null,
+        identity_name: "",
+      });
       return;
     }
     const found = (characterResults[i] || []).find((c) => c.system_id === id);
     updateRow(i, {
       character_id: id,
       character_name: found?.display_name || "",
+      new_character: null,
       identity_id: null,
       identity_name: "",
     });
@@ -693,6 +749,15 @@ export default function CastEditor({
         label: row.identity_name || "",
         searchText: row.identity_name || "",
       });
+    }
+    // A new identity shows its name until the save creates it.
+    if (!row.identity_id && row.new_identity) {
+      items.push({
+        id: NEW_IDENTITY_SELECTED,
+        label: row.identity_name || "",
+        searchText: row.identity_name || "",
+      });
+      return items;
     }
     const characterName = (row.character_name || "").trim();
     // The typed create, unless what is typed is the character's own name:
@@ -728,33 +793,10 @@ export default function CastEditor({
     return items;
   }
 
-  // The POST body for an identity under the character's own names. The row
-  // carries only the displayed name, so the character is read for the rest;
-  // if that fails, the displayed name goes in as the CN name, the shape the
-  // typed create uses. Never the gender: unset means "the character's".
-  async function sameNameIdentityBody(row) {
-    try {
-      const res = await fetch(endpoints.character.detail(row.character_id), {
-        credentials: "include",
-      });
-      if (res.ok) {
-        const character = await res.json();
-        return {
-          character_id: row.character_id,
-          name_en: character.name_en ?? null,
-          name_cn: character.name_cn ?? null,
-          name_jp: character.name_jp ?? null,
-          name_alt: character.name_alt ?? null,
-          display_name_field: character.display_name_field ?? null,
-        };
-      }
-    } catch {
-      /* fall through to the displayed name */
-    }
-    return { character_id: row.character_id, name_cn: row.character_name, display_name_field: "cn" };
-  }
-
-  async function handleIdentitySelect(i, id) {
+  // Picks one of the character's identities, or marks a new one for the
+  // save to create: the typed name as its CN name, or the character's own
+  // names (same_as_character), copied by the save.
+  function handleIdentitySelect(i, id) {
     const row = latestRows.current[i];
     if (id !== CREATE_SAME_NAME_IDENTITY && !id.startsWith(CREATE_IDENTITY_PREFIX)) {
       const found = (identitiesByCharacter[row.character_id] || []).find((x) => x.system_id === id);
@@ -762,35 +804,20 @@ export default function CastEditor({
         identity_id: id,
         identity_name: found?.display_name || "",
         identity_row: true,
+        new_identity: null,
       });
       return;
     }
     const sameName = id === CREATE_SAME_NAME_IDENTITY;
     const name = sameName ? row.character_name : id.slice(CREATE_IDENTITY_PREFIX.length);
-    try {
-      const body = sameName
-        ? await sameNameIdentityBody(row)
-        : { character_id: row.character_id, name_cn: name, display_name_field: "cn" };
-      const res = await fetch(endpoints.characterIdentity.create(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const created = await res.json();
-      setIdentitiesByCharacter((prev) => ({
-        ...prev,
-        [row.character_id]: [...(prev[row.character_id] || []), created],
-      }));
-      updateRow(i, {
-        identity_id: created.system_id,
-        identity_name: created.display_name || name,
-        identity_row: true,
-      });
-    } catch {
-      /* leave the row untouched - the admin can retry */
-    }
+    updateRow(i, {
+      identity_id: null,
+      identity_name: name,
+      identity_row: true,
+      new_identity: sameName
+        ? { same_as_character: true }
+        : { name_cn: name, display_name_field: "cn" },
+    });
   }
 
   // Leaving the identity box with text that was typed and never picked: an
@@ -803,7 +830,7 @@ export default function CastEditor({
     if (e.currentTarget.contains(e.relatedTarget)) return;
     const row = latestRows.current[i];
     const typed = (row?.identity_name || "").trim();
-    if (!row || row.identity_id || !typed) return;
+    if (!row || row.identity_id || row.new_identity || !typed) return;
     const match = (identitiesByCharacter[row.character_id] || []).find(
       (identity) => (identity.display_name || "").toLowerCase() === typed.toLowerCase(),
     );
@@ -816,16 +843,15 @@ export default function CastEditor({
   }
 
   // Seiyuu find-or-create: leaving the field with typed, unresolved text
-  // reuses a matching existing seiyuu, or mints one via the same
-  // create-request shape ensureSourceValues.js uses for every other typed
-  // person field. Splitting one voice actor across two rows would split
-  // their whole body of work, so — unlike the character box — this never
-  // asks; it just does the right thing.
-  async function resolveSeiyuu(i, v, e) {
+  // reuses a matching existing seiyuu, or marks the voice new (new_person),
+  // which the save finds by name or creates. Splitting one voice actor
+  // across two rows would split their whole body of work, so — unlike the
+  // character box — this never asks; it just does the right thing.
+  function resolveSeiyuu(i, v, e) {
     if (e.currentTarget.contains(e.relatedTarget)) return;
     const row = rows[i];
     const voice = row ? voiceLines(row)[v] : null;
-    if (!voice || voice.person_id) return;
+    if (!voice || voice.person_id || voice.new_person) return;
     const name = (voice.person_name || "").trim();
     if (!name) return;
     const existing = seiyuuList.find(
@@ -838,22 +864,7 @@ export default function CastEditor({
       });
       return;
     }
-    try {
-      const [url, init] = buildCreateRequest(
-        { kind: "person", role: "seiyuu", scope: mediaType },
-        name,
-      );
-      const res = await fetch(url, init);
-      if (!res.ok) return;
-      const created = await res.json();
-      setSeiyuuList((prev) => [...prev, created]);
-      updateVoice(i, v, {
-        person_id: created.system_id,
-        person_name: created.display_name || name,
-      });
-    } catch {
-      /* leave the row untouched — the admin can retry */
-    }
+    updateVoice(i, v, { person_id: null, person_name: name, new_person: { name } });
   }
 
   return (
@@ -967,6 +978,12 @@ export default function CastEditor({
                       <span className="text-text font-medium">
                         {row.character_name || "Unknown"}
                       </span>
+                      {row.new_character && !row.character_id && (
+                        <>
+                          {" "}
+                          <NewMark />
+                        </>
+                      )}
                     </span>
                     {/* Always one of THIS character's identities, and
                         "Create new identity" makes it under it. */}
@@ -978,32 +995,48 @@ export default function CastEditor({
                     >
                       <ComboBox
                         items={identityItems(row)}
-                        selectedId={row.identity_id || null}
+                        selectedId={
+                          row.identity_id || (row.new_identity ? NEW_IDENTITY_SELECTED : null)
+                        }
                         inputText={row.identity_name || ""}
                         onSelect={(id) => handleIdentitySelect(i, id)}
                         onType={(text) =>
-                          updateRow(i, { identity_name: text, identity_id: null, identity_row: true })
+                          updateRow(i, {
+                            identity_name: text,
+                            identity_id: null,
+                            identity_row: true,
+                            new_identity: null,
+                          })
                         }
                         onClear={() =>
-                          updateRow(i, { identity_id: null, identity_name: "", identity_row: true })
+                          updateRow(i, {
+                            identity_id: null,
+                            identity_name: "",
+                            identity_row: true,
+                            new_identity: null,
+                          })
                         }
                         placeholder="Identity name..."
                         clearLabel="Clear identity"
                         ariaLabel="Identity"
                       />
-                      {!row.identity_id && (
+                      {!row.identity_id && !row.new_identity && (
                         <span className="text-[11px] text-danger">
                           {MISSING_IDENTITY_MESSAGE}
                         </span>
                       )}
                     </div>
+                    {row.new_identity && <NewMark />}
                   </>
                 ) : (
                   <>
                     <div className={NAME_CELL} aria-label="Character" data-character-cell={i}>
                       <ComboBox
                         items={characterItems(row, i)}
-                        selectedId={row.character_id || null}
+                        selectedId={
+                          row.character_id ||
+                          (row.new_character ? NEW_CHARACTER_SELECTED : null)
+                        }
                         inputText={row.character_name || ""}
                         onSelect={(id) => handleCharacterSelect(i, id)}
                         onType={(text) => {
@@ -1014,6 +1047,7 @@ export default function CastEditor({
                           updateRow(i, {
                             character_id: null,
                             character_name: "",
+                            new_character: null,
                             identity_id: null,
                             identity_name: "",
                           });
@@ -1023,9 +1057,10 @@ export default function CastEditor({
                         clearLabel="Clear character"
                       />
                     </div>
+                    {row.new_character && !row.character_id && <NewMark />}
                     {/* A main row is the character as itself; another
                         identity of it is a row of its own, added here. */}
-                    {row.character_id && (
+                    {hasCharacter(row) && (
                       <button
                         type="button"
                         className="shrink-0 text-[11px] text-brand hover:underline"
@@ -1099,21 +1134,35 @@ export default function CastEditor({
                       >
                         <div className={NAME_CELL}>
                           <ComboBox
-                            items={seiyuuItems}
+                            items={
+                              voice.new_person && !voice.person_id
+                                ? [
+                                    {
+                                      id: NEW_PERSON_SELECTED,
+                                      label: voice.person_name || voice.new_person.name,
+                                    },
+                                  ]
+                                : seiyuuItems
+                            }
                             rankMatches
-                            selectedId={voice.person_id || null}
+                            selectedId={
+                              voice.person_id || (voice.new_person ? NEW_PERSON_SELECTED : null)
+                            }
                             inputText={voice.person_name || ""}
                             onSelect={(id, label) =>
-                              updateVoice(i, v, { person_id: id, person_name: label })
+                              updateVoice(i, v, { person_id: id, person_name: label, new_person: null })
                             }
-                            onType={(text) => updateVoice(i, v, { person_name: text })}
+                            onType={(text) =>
+                              updateVoice(i, v, { person_name: text, new_person: null })
+                            }
                             onClear={() =>
-                              updateVoice(i, v, { person_id: null, person_name: "" })
+                              updateVoice(i, v, { person_id: null, person_name: "", new_person: null })
                             }
                             placeholder="Seiyuu name..."
                             allowNew
                           />
                         </div>
+                        {voice.new_person && !voice.person_id && <NewMark />}
                         <input
                           className={cellCls + " shrink-0 w-24 sm:w-28"}
                           placeholder="e.g. child"

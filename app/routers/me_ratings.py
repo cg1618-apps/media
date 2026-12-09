@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.dependencies import get_db
+from app.schemas.record_save import RatingWrite
 from app.services.domain.book_unit_writer import write_unit_rating
 from app.services.domain.user_rating import (
     EXPECTATION_FIELDS,
@@ -50,7 +51,6 @@ from app.services.rbac.shared_visibility import (
     identity_visible,
     shared_record_visible,
 )
-from app.utils.constants import FRANCHISE_EXPECTATIONS
 from app.utils.entity_ref import find_entity
 from app.utils.entity_vocab import check_my_rating
 
@@ -86,31 +86,6 @@ def _blank_to_none(value: Optional[str]) -> Optional[str]:
         return None
     value = str(value).strip()
     return value or None
-
-
-class RatingWrite(BaseModel):
-    """{my_rating?, expectation?}. A key not sent is left as it is."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    my_rating: Optional[str] = None
-    expectation: Optional[str] = None
-
-    @field_validator("my_rating")
-    @classmethod
-    def _known_rating(cls, v):
-        return check_my_rating(v)
-
-    @field_validator("expectation")
-    @classmethod
-    def _known_expectation(cls, v):
-        v = _blank_to_none(v)
-        if v is not None and v not in FRANCHISE_EXPECTATIONS:
-            raise ValueError(
-                f"'{v}' is not an expectation. Expected one of: "
-                + ", ".join(FRANCHISE_EXPECTATIONS)
-            )
-        return v
 
 
 class RatingRead(BaseModel):

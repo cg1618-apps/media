@@ -1,8 +1,7 @@
 // Frontend: the potential-duplicates review - one tab per kind of row, each a
 // list of clusters (find_all_duplicates in app/services/domain/duplicates.py).
 //
-// Drawn by the Duplicates block of /review-queue and by the Control Center's
-// Duplicates modal, so the two cannot drift apart.
+// Drawn by the Control Center's Find Duplicates pop-up.
 //
 // Three cluster shapes come back. A franchise, series, collection, character
 // or media-type cluster is a list of rows carrying system_id, the columns its
@@ -45,7 +44,7 @@ export const DUPLICATE_TABS = [
     names: [["EN", "name_en"], ["CN", "name_cn"], ["JP", "name_jp"], ["Alt", "name_alt"]] },
   { key: "anime", type: "anime", label: "Anime",
     shared: [FRANCHISE, SERIES, AIRING_TYPE, SEASON, MAIN,
-      { label: "Original / Remake", field: "original_or_remake" },
+      { label: "Remake", field: "is_remake" },
       { label: "Special", field: "ep_special" }],
     names: [["CN", "anime_name_cn"], ["EN", "anime_name_en"]] },
   { key: "anime_movie", type: "anime-movie", label: "Anime Movie",

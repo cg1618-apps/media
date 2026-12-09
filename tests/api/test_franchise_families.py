@@ -17,6 +17,7 @@ import pytest
 
 from app import models
 from app.services.domain.content_labels import label_keys_for_franchise
+from app.services.domain.hierarchy import resolve_franchise
 
 ROUTE = "/api/franchise"
 
@@ -168,11 +169,14 @@ def test_a_mainstream_franchise_can_clear_its_labels(owner_client, db_session, n
 
 # ---------------------------------------------------------------------------
 # Entries resolve within their family
+#
+# A save names its franchise by id; finding one by the media entry's names
+# is the Pull's (resolve_franchise, called as pull.py calls it).
 # ---------------------------------------------------------------------------
 
 
 def test_an_h_comic_sits_in_a_hentai_franchise(owner_client, db_session):
-    """The same family, named by id and by name."""
+    """The same family, named by id on a save and by name on a Pull."""
     hentai_franchise = models.Franchise(
         system_id=uuid.uuid4(), franchise_type="Hentai", franchise_name_en="Zvornik HF"
     )
@@ -186,23 +190,17 @@ def test_an_h_comic_sits_in_a_hentai_franchise(owner_client, db_session):
     assert by_id.status_code == 201, by_id.text
     assert by_id.json()["franchise_id"] == str(hentai_franchise.system_id)
 
-    by_name = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_en": "Zvornik HF", "region": "JP"}
-    )
-    assert by_name.json()["franchise_id"] == str(hentai_franchise.system_id)
+    by_name = resolve_franchise(db_session, None, {"en": "Zvornik HF"}, "h-comic")
+    assert str(by_name) == str(hentai_franchise.system_id)
 
 
-def test_an_h_comic_and_its_hentai_resolve_to_one_franchise(owner_client):
-    h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_en": "Zvornik Shared", "region": "JP"}
-    ).json()
-    hentai = owner_client.post("/api/hentai/", json={"hentai_name_en": "Zvornik Shared"}).json()
-    assert hentai["franchise_id"] == h_comic["franchise_id"]
+def test_an_h_comic_and_its_hentai_resolve_to_one_franchise(db_session):
+    h_comic = resolve_franchise(db_session, None, {"en": "Zvornik Shared"}, "h-comic")
+    hentai = resolve_franchise(db_session, None, {"en": "Zvornik Shared"}, "hentai")
+    assert str(hentai) == str(h_comic)
 
 
-def test_a_mainstream_entry_does_not_match_a_franchise_of_any_restricted_type(
-    owner_client, db_session
-):
+def test_a_mainstream_entry_does_not_match_a_franchise_of_any_restricted_type(db_session):
     for franchise_type in ("H-Comic", "Hentai", "H-Game", "H-Comic, Hentai, H-Game"):
         db_session.add(
             models.Franchise(
@@ -212,6 +210,6 @@ def test_a_mainstream_entry_does_not_match_a_franchise_of_any_restricted_type(
             )
         )
     db_session.flush()
-    body = owner_client.post("/api/manga/", json={"manga_name_en": "Zvornik Gated Only"}).json()
-    created = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+    found = resolve_franchise(db_session, None, {"en": "Zvornik Gated Only"}, "manga")
+    created = db_session.get(models.Franchise, uuid.UUID(str(found)))
     assert created.franchise_type == "Manga"

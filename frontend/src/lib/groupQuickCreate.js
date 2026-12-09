@@ -1,14 +1,18 @@
-// Frontend: the franchise and series an entry form's save creates for it.
+// Frontend: the collection, franchise and series a form's save creates for it.
 //
-// When an Add or Modify form names a franchise or a series that does not
-// exist, the save offers to create it (useGroupQuickCreate). The names it
-// offers are the entry's own: a franchise and a series each take every name
-// the entry has - EN, CN, Roman, JP and Alt. The owner may edit them in the
+// When an Add or Modify form names a collection, franchise or series that does
+// not exist, the save offers to create it (useGroupQuickCreate). The names it
+// offers are the record's own: a franchise and a series each take every name
+// the media entry has - EN, CN, Roman, JP and Alt. Before offering, it asks
+// the server which existing groups share one of those names
+// (groupMatchBody), keeping only the franchises of the new one's family
+// (franchiseMatchesOfFamily) and the series under its franchise
+// (seriesMatchesUnder). The owner may edit the names in the
 // confirmation before anything is written, and may give the franchise more
 // franchise types than the one the entry's media type implies - only types
 // of the same family, since the server refuses a franchise_type that spans
 // two (FRANCHISE_FAMILY_FOR_TYPE).
-import { FRANCHISE_FAMILY_FOR_TYPE } from "./gatedTypes";
+import { FRANCHISE_FAMILY_FOR_TYPE, RESTRICTED_FAMILY, inFranchiseFamily } from "./gatedTypes";
 
 // Every name a franchise and a series carry, in the order the forms show them.
 export const GROUP_NAME_KEYS = ["en", "cn", "roman", "jp", "alt"];
@@ -23,7 +27,7 @@ export function entryGroupNames(form, prefix, keys = GROUP_NAME_KEYS) {
     GROUP_NAME_KEYS.map((key) => [
       key,
       keys.includes(key) ? form?.[`${prefix}_name_${key}`] || "" : "",
-    ]),
+    ])
   );
 }
 
@@ -35,7 +39,7 @@ export function hasAnyName(names) {
 // Each name as the create body carries it: trimmed, and null when blank.
 function namesBody(kind, names) {
   return Object.fromEntries(
-    GROUP_NAME_KEYS.map((key) => [`${kind}_name_${key}`, (names?.[key] || "").trim() || null]),
+    GROUP_NAME_KEYS.map((key) => [`${kind}_name_${key}`, (names?.[key] || "").trim() || null])
   );
 }
 
@@ -45,6 +49,47 @@ export function franchiseCreateBody(names, types) {
     ...namesBody("franchise", names),
     franchise_type: types.length ? types.join(", ") : null,
   };
+}
+
+/** The POST /api/collection/ body for `names`. */
+export function collectionCreateBody(names) {
+  return namesBody("collection", names);
+}
+
+/**
+ * The POST /api/<kind>/name-matches body for `names`: each non-blank name
+ * under its `<kind>_name_<key>` column.
+ */
+export function groupMatchBody(kind, names) {
+  return {
+    names: Object.fromEntries(
+      GROUP_NAME_KEYS.map((key) => [`${kind}_name_${key}`, (names?.[key] || "").trim()]).filter(
+        ([, value]) => value
+      )
+    ),
+  };
+}
+
+/**
+ * The franchise matches a new franchise implying `type` may be swapped for:
+ * those of its family. With no implied type (the Series tab's franchise),
+ * every match.
+ */
+export function franchiseMatchesOfFamily(matches, type) {
+  if (!type) return matches;
+  const family = FRANCHISE_FAMILY_FOR_TYPE[type] ?? null;
+  return matches.filter(
+    (m) =>
+      (inFranchiseFamily(m.franchise_type, RESTRICTED_FAMILY) ? RESTRICTED_FAMILY : null) === family
+  );
+}
+
+/** The series matches under the franchise `franchiseId`; none without one. */
+export function seriesMatchesUnder(matches, franchiseId) {
+  if (!franchiseId) return [];
+  return matches.filter(
+    (m) => m.franchise_id != null && String(m.franchise_id) === String(franchiseId)
+  );
 }
 
 /** The POST /api/series/ body for `names`, under `franchiseId`. */

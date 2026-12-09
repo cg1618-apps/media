@@ -291,6 +291,22 @@ describe("SeriesPage own rating and expectation", () => {
     expect(await screen.findByText(/Expectation · Low/)).toBeInTheDocument();
   });
 
+  it("offers a holder of self.list its own redo mark", async () => {
+    stubAs(MEMBER);
+    renderPage();
+    expect(await screen.findByText(/Expectation · High/)).toBeInTheDocument();
+    expect(await screen.findByText("To Replay")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /game/i })).toBeInTheDocument();
+  });
+
+  it("offers no redo mark without self.list", async () => {
+    stubAs(READER);
+    renderPage();
+    expect(await screen.findByRole("button", { name: /^Characters/ })).toBeInTheDocument();
+    expect(screen.queryByText("To Replay")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /game/i })).toBeNull();
+  });
+
   it("offers no editor, and draws no expectation, without self.list", async () => {
     stubAs(READER);
     renderPage();

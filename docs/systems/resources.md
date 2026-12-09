@@ -1,6 +1,8 @@
 # Resources
 
-Last verified: 2026-12-02
+Last verified: 2026-12-09
+
+The page: [P4](../business-logic/P4-reading-pages.md#resources-page).
 
 ## What this is for
 

@@ -37,16 +37,19 @@ from app.utils import constants as c
 from tests.api.conftest import role_id_for
 
 
-def _hentai(owner_client, db_session, name="Zvornik Shared Hentai"):
-    body = owner_client.post("/api/hentai/", json={"hentai_name_cn": name}).json()
+def _hentai(owner_client, db_session, franchise, name="Zvornik Shared Hentai"):
+    body = owner_client.post(
+        "/api/hentai/",
+        json={"hentai_name_cn": name, "franchise_id": str(franchise.system_id)},
+    ).json()
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["hentai", "nsfw"]
     return entry_id
 
 
 @pytest.fixture
-def hentai_id(owner_client, db_session):
-    return _hentai(owner_client, db_session)
+def hentai_id(owner_client, db_session, franchise_for):
+    return _hentai(owner_client, db_session, franchise_for("hentai"))
 
 
 @pytest.fixture
@@ -146,13 +149,18 @@ def test_an_author_credited_only_on_hentai_is_hidden(
 
 
 def test_the_h_comic_author_credited_on_its_hentai_lists_both(
-    owner_client, h_comic_only, db_session, hentai_id
+    owner_client, h_comic_only, db_session, franchise_for, hentai_id
 ):
     """One person, the h-comic's author and the hentai's. A session seeing
     both types sees both credits on the person's page; one seeing h-comic
     alone sees the person through the h-comic, and the hentai not at all."""
     body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik Source H-Comic", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik Source H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     h_comic_id = uuid.UUID(body["system_id"])
     for media_type, entry_id in (("h-comic", h_comic_id), ("hentai", hentai_id)):

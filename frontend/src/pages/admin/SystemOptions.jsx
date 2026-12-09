@@ -28,89 +28,6 @@ import { useConstants } from "../../config/useConstants";
 import { Button, sectionTitleCls } from "../../components/ui/primitives";
 import { groupOptionTiers, groupTier1Keys } from "../../lib/optionsPageGroups";
 
-// The entity records under Internal Keys: what each stores, and which
-// system_option categories it replaced. The notes name no gated type: the club
-// row is drawn only when the server counts it, which it does only for a
-// session that may see the type it belongs to. Mirrors the Entities table in
-// docs/options.md - keep the two in step.
-//
-// A row is one LIVE role, not one old category: Manga Author, Novel Author and
-// Comic Writer all became `author`, and /api/options/record-counts tallies per
-// role, so a row per old category would print one author total three times.
-export const ENTITY_ROWS = [
-  {
-    record: "Studio",
-    home: "studio",
-    countKey: "studios",
-    replaced: ["Studio"],
-    detail: "credited via media_credit role studio; a game's developer is its studio",
-  },
-  {
-    record: "Publisher",
-    home: "publisher",
-    countKey: "publishers",
-    replaced: ["Publisher / Distributor TW", "Comic Publisher"],
-    detail:
-      "offered per media type through publisher_scope. Reads 台灣代理商 on anime, 台灣出版社 on manga and book, 出版商 on comic, 發行商 on game",
-  },
-  {
-    record: "Director",
-    home: "person",
-    roleKey: "director",
-    replaced: ["Director"],
-    detail: "scoped by media type on person_role",
-  },
-  {
-    record: "Producer",
-    home: "person",
-    roleKey: "producer",
-    replaced: ["Producer"],
-    detail: "scoped by media type on person_role",
-  },
-  {
-    record: "Music / Composer",
-    home: "person",
-    roleKey: "composer",
-    replaced: ["Music / Composer"],
-    detail: "scoped by media type on person_role",
-  },
-  {
-    record: "Author",
-    home: "person",
-    roleKey: "author",
-    replaced: ["Manga Author", "Novel Author", "Comic Writer"],
-    detail: "原作 on manga, Author on a book, Writer on a comic",
-  },
-  {
-    record: "Illustrator",
-    home: "person",
-    roleKey: "illustrator",
-    replaced: ["Manga Author", "Novel Illustrator", "Comic Artist"],
-    detail: "作畫 on manga, Illustrator on a book, Artist on a comic",
-  },
-  {
-    record: "Club",
-    home: "person",
-    roleKey: "club",
-    replaced: [],
-    detail: "a circle; artists belong to it through person_membership",
-  },
-  {
-    record: "Seiyuu",
-    home: "person",
-    roleKey: "seiyuu",
-    replaced: [],
-    detail: "reaches an entry through the character voiced (character_casting), not media_credit",
-  },
-  {
-    record: "Character",
-    home: "character",
-    countKey: "characters",
-    replaced: [],
-    detail: "cast on entries through character_casting; an identity is a character_identity row",
-  },
-];
-
 // Two enums knowingly disagree with their Enum class in Python. The page
 // serves what /api/constants serves, so it flags the split rather than letting
 // it look like a bug. See "Known discrepancies" in docs/options.md.
@@ -294,42 +211,46 @@ function EnumCard({ enumKey, values }) {
 
 const countLabel = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function EntitiesTable({ counts, loading, personRoles }) {
-  // A role the server does not count exists only for a gated type this
-  // session cannot see (club), so it is not drawn at all. Until the counts
-  // arrive, the served person_role list - viewer-scoped the same way - decides.
-  const known = loading ? new Set(personRoles) : new Set(Object.keys(counts.person_roles));
-  const rows = ENTITY_ROWS.filter((row) => !row.roleKey || known.has(row.roleKey));
-  const recordCount = (row) =>
-    row.roleKey ? (counts.person_roles[row.roleKey] ?? 0) : (counts[row.countKey] ?? 0);
+// The entity records under Internal Keys, as /api/options/entity-records
+// serves them: the server decides the rows, their scopes and counts, and
+// leaves out a role that exists only for a gated type this session cannot
+// see.
+function EntitiesTable({ rows, loading }) {
   return (
-    <div className="overflow-x-auto border border-border rounded-xl">
+    <div
+      className="overflow-x-auto border border-border rounded-xl"
+      data-testid="entity-records"
+    >
       <table className="w-full text-sm">
         <thead className="bg-surface-2 text-[10px] text-text-faint">
           <tr>
             <th className="text-left font-black px-3 py-2">Record</th>
             <th className="text-left font-black px-3 py-2">Table</th>
-            <th className="text-left font-black px-3 py-2">Replaced categories</th>
-            <th className="text-left font-black px-3 py-2">Notes</th>
+            <th className="text-left font-black px-3 py-2">Scopes</th>
             <th className="text-right font-black px-3 py-2 w-24">Records</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((row) => (
-            <tr key={row.roleKey ?? row.home}>
+            <tr key={row.role ?? row.table}>
               <td className="px-3 py-2 font-semibold text-text">{row.record}</td>
               <td className="px-3 py-2">
                 <code className="text-xs font-mono text-text-muted">
-                  {row.home}
-                  {row.roleKey ? ` · ${row.roleKey}` : ""}
+                  {row.table}
+                  {row.role ? ` · ${row.role}` : ""}
                 </code>
               </td>
-              <td className="px-3 py-2 text-xs text-text-muted">
-                {row.replaced.length ? row.replaced.join(" · ") : "—"}
+              <td className="px-3 py-2">
+                <span className="flex flex-wrap gap-1">
+                  {row.scopes.map((scope) => (
+                    <span key={scope} className={scopeChip(scope)}>
+                      {scope}
+                    </span>
+                  ))}
+                </span>
               </td>
-              <td className="px-3 py-2 text-xs text-text-faint">{row.detail}</td>
               <td className="px-3 py-2 text-right font-black text-text">
-                {loading ? "…" : recordCount(row)}
+                {loading ? "…" : row.count}
               </td>
             </tr>
           ))}
@@ -339,7 +260,7 @@ function EntitiesTable({ counts, loading, personRoles }) {
   );
 }
 
-function InternalKeys({ tier, constants, counts, countsLoading }) {
+function InternalKeys({ tier, constants, entityRows, entitiesLoading }) {
   return (
     <TierSection
       tier={tier}
@@ -367,7 +288,7 @@ function InternalKeys({ tier, constants, counts, countsLoading }) {
               count={
                 !group.entities
                   ? countLabel(group.keys.length, "list", "lists")
-                  : countLabel(ENTITY_ROWS.length, "kind", "kinds")
+                  : countLabel(entityRows.length, "kind", "kinds")
               }
             />
             {!group.entities ? (
@@ -377,11 +298,7 @@ function InternalKeys({ tier, constants, counts, countsLoading }) {
                 ))}
               </div>
             ) : (
-              <EntitiesTable
-                counts={counts}
-                loading={countsLoading}
-                personRoles={constants.person_role || []}
-              />
+              <EntitiesTable rows={entityRows} loading={entitiesLoading} />
             )}
           </div>
         ))}
@@ -573,8 +490,6 @@ function OptionTier({ tier, subTabLabel, note, byCategory, loading }) {
   );
 }
 
-const NO_COUNTS = { person_roles: {}, studios: 0, publishers: 0, characters: 0 };
-
 export default function SystemOptions() {
   // The enums arrive through the hook the whole app uses, so this page can
   // never show a different list than the dropdowns do. It also fills
@@ -582,9 +497,9 @@ export default function SystemOptions() {
   const constants = useConstants();
 
   const [options, setOptions] = useState([]);
-  const [counts, setCounts] = useState(NO_COUNTS);
+  const [entityRows, setEntityRows] = useState([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
-  const [countsLoading, setCountsLoading] = useState(true);
+  const [entitiesLoading, setEntitiesLoading] = useState(true);
 
   useEffect(() => {
     // limit=5000 is the endpoint's ceiling. The default 1000 would silently
@@ -599,11 +514,11 @@ export default function SystemOptions() {
 
     // The page's own manage.options read: the admin reaches this page holding
     // none of the entity view keys.
-    fetch(endpoints.options.recordCounts(), { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : NO_COUNTS))
-      .catch(() => NO_COUNTS)
-      .then((c) => setCounts({ ...NO_COUNTS, ...c }))
-      .finally(() => setCountsLoading(false));
+    fetch(endpoints.options.entityRecords(), { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => [])
+      .then(setEntityRows)
+      .finally(() => setEntitiesLoading(false));
   }, []);
 
   // The endpoint sorts by category, then sort_order, then value, so bucketing
@@ -712,8 +627,8 @@ export default function SystemOptions() {
           <InternalKeys
             tier={internal}
             constants={constants}
-            counts={counts}
-            countsLoading={countsLoading}
+            entityRows={entityRows}
+            entitiesLoading={entitiesLoading}
           />
           <OptionTier
             tier={systemOptions}

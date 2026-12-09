@@ -95,10 +95,6 @@ export const GAME_IS_MAIN = ["Main", "Remake", "Remaster"];
 // app/utils/game_vocabulary.py), in picker order - the main-platform order.
 export const GAME_EXCLUSIVE_PLATFORMS = ["PC", "PlayStation", "Xbox", "Nintendo", "Mobile"];
 
-// Anime's original_or_remake (ANIME_ORIGINAL_OR_REMAKE in app/utils/constants.py).
-// A column beside anime's is_main, never empty: a new anime is the original.
-export const ANIME_ORIGINAL_OR_REMAKE = ["Original", "Remake"];
-
 export const COMPLETION_LEVELS = [
   "Main Story",
   "Main + Extras",
@@ -514,6 +510,9 @@ export const OPTION_CATEGORIES = [
   // A character's two tag lists (CHARACTER_OPTION_CATEGORIES there).
   "Character Appearance",
   "Character Trait",
+  // The H-Comic highlight Label's tags (NOTE_TAG_CATEGORIES there). Gated:
+  // withheld by /api/constants from a session that cannot see h-comic.
+  "H-Comic Highlight Label",
   // From here on, the common options (COMMON_OPTION_CATEGORIES below).
   // What 彩蛋 Easter Eggs' optional Group suggests.
   "Easter Egg Group",
@@ -553,6 +552,8 @@ export const TAG_CATEGORIES = [
   "H Genre Relation",
   "Character Appearance",
   "Character Trait",
+  // Gated: withheld by /api/constants from a session that cannot see h-comic.
+  "H-Comic Highlight Label",
 ];
 
 // The subset of OPTION_CATEGORIES the admin pages group under their "Common
@@ -635,7 +636,6 @@ export const CONSTANTS_FALLBACK = {
   character_role: CHARACTER_ROLES,
   is_main: IS_MAIN,
   game_is_main: GAME_IS_MAIN,
-  anime_original_or_remake: ANIME_ORIGINAL_OR_REMAKE,
   movie_type: MOVIE_TYPES,
   tv_region: TV_REGIONS,
   manga_region: MANGA_REGIONS,

@@ -3,7 +3,7 @@
 A media entry, collection, franchise and series show one name and sort by
 one: the first filled in the display order (CN, EN, Romaji, Alt, JP, KR; a
 Comic in the sort order) or the sort order (EN, Romaji, CN, Alt, JP, KR). The
-rules are [business-rules.md](../../business-rules.md#which-name-is-shown-and-which-sorted-by).
+rules are [R05](../../business-logic/R05-names-shown.md).
 
 The two orders are defined once, in `app/utils/name_order.py`, and the
 browser holds a literal copy in `frontend/src/config/nameOrder.js`, which

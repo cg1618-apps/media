@@ -225,9 +225,9 @@ it("opens the editor for initialId without a search", async () => {
   ).not.toBeInTheDocument();
 });
 
-// My rating is the viewer's own, written through /api/me/ratings: a viewer
-// who keeps no list - this file's - is not offered it (EntityRating.test.jsx
-// has a list keeper's).
+// My rating is the viewer's own, sent under the save's `rating`: a viewer
+// who keeps no list - this file's - is not offered it and sends none
+// (EntityRating.test.jsx has a list keeper's).
 it("saves gender and the photo fallback from their selects, and no rating", async () => {
   vi.stubGlobal("scrollTo", vi.fn());
   const user = userEvent.setup();
@@ -253,6 +253,7 @@ it("saves gender and the photo fallback from their selects, and no rating", asyn
     photo_fallback_entry_id: "a1",
   });
   expect(JSON.parse(init.body)).not.toHaveProperty("my_rating");
+  expect(JSON.parse(init.body)).not.toHaveProperty("rating");
 });
 
 // An unsaved character has no entries, so the Add form has no fallback picker.

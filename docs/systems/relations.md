@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -10,7 +10,7 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; where an older doc (`../frontend/pages.md`, `docs/api.md`, `../business-rules.md`, `../data-model.md`) disagrees with this one, the code and this file are current.
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; what a relation may be and what a write refuses are [R15](../business-logic/R15-relations.md).
 
 Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
@@ -95,7 +95,7 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 
 - Rows are fetched from **both** endpoints (`_touching`) and ordered by `created_at`.
 - Each item's `label` describes the **far** entry (`other`), so it inverts the stored kind when the viewed entry is the row's `from` side: A is the Sequel of B ⇒ on A's page B is labelled "Prequel". `direction` is `forward` (viewed entry is `from`) or `reverse`.
-- **Transitive peers** (`_transitive_peers`): one query loads every row of a transitive kind, builds an undirected adjacency, and walks a widest-path BFS from the viewed entry, widening the allowed kinds one at a time in `TRANSITIVE_KEYS` order. An entry first reached on the pass for kind K has K as its bottleneck, so a chain A-alternative-B-corresponding-C reports A and C as **Corresponding** (weakest link), never Alternative. Cycles are stopped by the visited set. Pairs already covered by a stored row are skipped; the rest are appended after the stored rows with `derived: true`, `system_id: null`, `remark: null`, and `via` = display name of the neighbour the chain came through.
+- **Transitive peers** (`_transitive_peers`): one query loads every row of a transitive kind, builds an undirected adjacency, and walks a widest-path BFS from the viewed entry, widening the allowed kinds one at a time in `TRANSITIVE_KEYS` order. An entry first reached on the pass for kind K has K as its bottleneck, so a chain A-alternative-B-corresponding-C reports A and C as **Corresponding** (weakest link), never Alternative. Cycles are stopped by the visited set. Pairs already covered by a stored row are skipped; the rest are appended after the stored rows with `derived: true`, `system_id: null`, `remark: null`, and `via` = display name of the neighbour the chain came through. For a viewer the walk passes only through entries that viewer may see (`filter_visible_pairs` over the adjacency): a hidden entry is never reached nor passed through, so a far end whose only chain runs through a hidden entry is not listed, and `via` never names a hidden entry. Stored rows whose far end is hidden are dropped as well.
 - Unknown `relation_type` (a sheet restored from a newer version) shows its raw key rather than blanking the row; family defaults to `derivation` for stored rows.
 - **No dangling target**: the foreign keys mean a stored relation's far end always exists. `resolve_entries` / `entry_ref_for` (`app/utils/media_resolver.py`) are shared with orders and still return `missing=True` for an id with no row, so the `missing` field stays in the response, but a relation never carries it.
 - **Viewer filtering**: for every viewer, the admin included, `filter_visible_pairs` (`app/services/rbac/enforcement.py`) drops any item whose far end is hidden — removed entirely, not blanked as missing, so nothing confirms the hidden entry exists.
@@ -122,13 +122,13 @@ It returns `relations_created`, `franchises_seeded` and `groups_skipped_tied`, w
 
 ### Check: Sequels Not Linked — `find_sequels_not_linked` in `app/services/domain/relation_checks.py`
 
-`GET /api/data-control/check/sequels-not-linked`, a Control Center button, and Calculate All's step 11 (report only, its count in the toast). In the franchises the seed skips because a relation names one of their media entries (`curated_franchise_ids`), every neighbouring pair `neighbouring_sequel_pairs` finds with no stored relation of any kind between the two, in either direction (`related_pairs`). A tied group gives no pairs, as it gives the seed none. A pair naming a media entry the session cannot see is left out (`filter_visible_pairs`). Read-only, logs nothing; nothing is linked automatically - a row the owner deleted is not put back.
+`GET /api/data-control/check/sequels-not-linked` and a Control Center button; not a Calculate All step. In the franchises the seed skips because a relation names one of their media entries (`curated_franchise_ids`), every neighbouring pair `neighbouring_sequel_pairs` finds with no stored relation of any kind between the two, in either direction (`related_pairs`). A tied group gives no pairs, as it gives the seed none. A pair naming a media entry the session cannot see is left out (`filter_visible_pairs`). Read-only, logs nothing; nothing is linked automatically - a row the owner deleted is not put back.
 
 Response `{count, rows: [{franchise: {system_id, public_id, name}, media_type, earlier, later}]}`, `earlier` / `later` each `{media_type, system_id, public_id, name}`, by franchise name, media type and season.
 
 ### Check: Relations Breaking the Pair Rules — `find_relations_breaking_pair_rules` in `app/services/domain/relation_checks.py`
 
-`GET /api/data-control/check/relation-pair-rules`, a Control Center button, and Calculate All's step 12 (report only). Every stored relation a create would now refuse: each pair of media entries joined by more than one row (any kinds, either direction), with all its rows, and every `dlc` row with a media entry that is not a Game or an H-Game at either end. A row naming a media entry the session cannot see is left out, and a pair with it. Read-only, logs nothing; nothing is changed.
+`GET /api/data-control/check/relation-pair-rules` and a Control Center button; not a Calculate All step. Every stored relation a create would now refuse: each pair of media entries joined by more than one row (any kinds, either direction), with all its rows, and every `dlc` row with a media entry that is not a Game or an H-Game at either end. A row naming a media entry the session cannot see is left out, and a pair with it. Read-only, logs nothing; nothing is changed.
 
 Response `{count, pairs: [{a, b, relations}], dlc: [relation]}`; a relation is `{system_id, relation_type, label, from, to}` and every media entry `{media_type, system_id, public_id, name}`. `count` is the distinct relations listed - a DLC in a pair related twice is in both lists and counted once.
 
@@ -153,14 +153,14 @@ Router: `app/routers/media_relation.py`, prefix `/api/media-relation`. Reads are
 | `GET /graph` | public, viewer-filtered | exactly one of `franchise_id`, `collection_id`, `series_id` | `RelationGraphResponse` `{nodes, edges}`. Node: `key, media_type, entry_id, in_scope, missing, display_name, search_names, cover_image_file, cover_image_focus, franchise_id, nav_path, type_label`. Edge: `system_id, from, to, relation_type, label, inverse_label, family, remark` (`from`/`to` are node keys). A collection's hidden member franchises are skipped | `400` if not exactly one scope; `404` when the scope's group is hidden from the viewer (`visible_scope`), worded as for a missing one |
 | `POST /` | admin | `MediaRelationCreate`: `from_type, from_id, kind, to_type, to_id, remark?` | `201` `MediaRelationResponse` (normalized row) | `400` bad kind / type / missing entry; `409` self, duplicate, or a pair already related; `422` a DLC off games, or a malformed body |
 | `PATCH /{system_id}` | admin | `MediaRelationUpdate`: `kind?, swap=false, remark?` | `MediaRelationResponse` | `404`; `400` bad kind; `409` self/duplicate after normalization; `422` a DLC off games |
-| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for that scope (including ghost links with one end outside), one commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
+| `DELETE /scope` | admin | exactly one of `franchise_id`, `collection_id`, `series_id` | `{status, deleted, message}` — deletes every row `/graph` would draw for the editor in that scope (including ghost links with one end outside); a row touching a media entry hidden from the editor is kept and not counted. One commit, not recorded in Data History. Not undoable on the page | `400` if not exactly one scope |
 | `DELETE /{system_id}` | admin | — | `{status, message}` | `404` |
 
 `DELETE /scope` is declared before `DELETE /{system_id}` on purpose: otherwise a reset would be routed as a delete of the relation with id `"scope"`.
 
 ## UI
 
-Dependencies: `@xyflow/react` (React Flow 12) is the only graph library in `frontend/package.json`. **Dagre is no longer used** — `relationLayout.js` states that centring a column on its rank was exactly what bent the spine, so layout is hand-rolled.
+Dependencies: `@xyflow/react` (React Flow 12) is the only graph library in `frontend/package.json`. **Dagre is not used** — centring a column on its rank bends the spine (`relationLayout.js` says so), so layout is hand-rolled.
 
 ### Where it appears
 
@@ -200,7 +200,7 @@ Four handles in two groups: left/right = `timeline` (sequel/prequel only), top/b
 | Missing node | Endpoint whose row is gone: red border/background with a `fa-link-slash` icon (`components/relations/RelationNode.jsx`). Defensive only — the foreign keys keep a stored relation from naming a deleted entry |
 | Undo | `undoLast` replays the inverse request recorded for the last write (see below); a failure drops the entry |
 | Tidy | Clears `positionsRef` and refetches, so `layoutGraph` recomputes everything from scratch |
-| Reset | Confirm dialog, then `DELETE /scope`; empties the undo stack because the rows it remembers are gone; there is no recovery |
+| Reset | Confirm dialog, then `DELETE /scope` (the relations the editor can see; those touching a hidden media entry stay); empties the undo stack because the rows it remembers are gone; there is no recovery |
 | Fullscreen | Class swap on the wrapper |
 | Dark mode | `colorMode={theme}` on `<ReactFlow>` from `useThemeOrLight()` (`contexts/ThemeContext`) |
 
@@ -235,4 +235,5 @@ Unknown families fall back to the derivation style. Stroke width is 2 throughout
 - Cross-table resolver and `MEDIA_TABLES`: `app/utils/media_resolver.py`.
 - RBAC visibility used by every read: `app/services/rbac/enforcement.py` (`entry_visible`, `filter_visible_pairs`), `app/services/rbac/resolver.py` (`get_viewer`).
 - Orders share `list_candidate_entries`: `app/services/domain/order.py`.
-- Older prose (partly stale): `../frontend/pages.md` relation-graph section, `docs/api.md`, `../business-rules.md`, `../data-model.md`.
+- Rules: [R15](../business-logic/R15-relations.md); the canvas: [P2](../business-logic/P2-editors.md#editing-relations-on-the-canvas-relations).
+- `../frontend/pages.md` relation-graph section, `../api.md`, `../data-model.md`.

@@ -56,7 +56,7 @@ def test_no_other_type_carries_it(owner_client, db_session):
         f"/api/credits/anime/{anime.system_id}",
         json={"credits": {}, "tags": {"exclusive_platform": ["PC"]}},
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 # The revision freezes its own copy of the values (a revision may not import

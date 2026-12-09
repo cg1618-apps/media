@@ -10,10 +10,8 @@
 // `initialId` is a deep link's id (/modify?id=<system_id>&type=person, the
 // detail page's Edit button): that person's editor opens on mount.
 import EntityModifyNotes from "../../components/forms/EntityModifyNotes";
-import {
-  applyMyRating,
-  useFormRatingSaver,
-} from "../../api/mutations/useMyRatingMutations";
+import { useViewScope } from "../../hooks/useViewScope";
+import { invalidateRatingReads, ratingSaveExtra } from "../../lib/recordRating";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { CONTENT_RATING_NORMAL } from "../../config/fieldOptions";
 import { editorTitle } from "../../lib/pageTitle";
@@ -53,7 +51,7 @@ function personToForm(p) {
     pixiv_link: p.pixiv_link || "",
     affiliations: p.affiliations || [],
     content_rating: p.content_rating || CONTENT_RATING_NORMAL,
-    // The viewer's own, not a column: PUT /api/me/ratings on save.
+    // The viewer's own, not a column: sent under the save's `rating`.
     my_rating: p.my_rating || "",
     photo_fallback_entry_id: p.photo_fallback_entry_id || null,
   };
@@ -76,8 +74,11 @@ export default function PersonModifyTab({ initialId = null } = {}) {
   // form's, so the tab does not change while a name is being typed.
   const [savedName, setSavedName] = useState(null);
   usePageTitle(selectedId ? editorTitle(savedName) : null);
-  const saveFormRating = useFormRatingSaver();
+  const { ownData } = useViewScope();
   const [personForm, setPersonForm] = useState(null);
+  // The person as last loaded or saved: what the form's rating change is
+  // measured against.
+  const [loaded, setLoaded] = useState(null);
   const [roles, setRoles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -136,6 +137,7 @@ export default function PersonModifyTab({ initialId = null } = {}) {
     return fetchJson(endpoints.person.detail(systemId))
       .then((fresh) => {
         setSelectedId(fresh.system_id);
+        setLoaded(fresh);
         setPersonForm(personToForm(fresh));
         setSavedName(fresh.display_name);
         // Every (role, scope) they hold, from the same response - the form
@@ -158,6 +160,7 @@ export default function PersonModifyTab({ initialId = null } = {}) {
   function closeEditor() {
     setSelectedId(null);
     setPersonForm(null);
+    setLoaded(null);
     setRoles([]);
   }
 
@@ -173,6 +176,7 @@ export default function PersonModifyTab({ initialId = null } = {}) {
     if (submitting || !selectedId || !hasAnyName) return;
     setSubmitting(true);
     try {
+      const rating = ratingSaveExtra("person", personForm, loaded, ownData);
       const updated = await fetchJson(endpoints.person.update(selectedId), {
         method: "PUT",
         ...jsonBody({
@@ -197,17 +201,15 @@ export default function PersonModifyTab({ initialId = null } = {}) {
           roles,
           // Replaced whole too; the studios this editor cannot see are kept.
           studio_ids: (personForm.affiliations || []).map((s) => s.system_id),
+          // The editor's rating, in the same request and commit.
+          ...rating,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ["people-admin"] });
-      // The rating after the person: `updated` carries the stored one, so
-      // only a change is sent.
-      const savedRating = await saveFormRating(
-        "person", selectedId, personForm, updated, "Person",
-      );
-      const rated = savedRating ? applyMyRating(updated, savedRating) : updated;
+      if (rating.rating) invalidateRatingReads(queryClient, "person");
       const result = replace ? await runEntityAutofill("person", selectedId) : null;
-      const shown = result?.entity ?? rated;
+      const shown = result?.entity ?? updated;
+      setLoaded(shown);
       setPersonForm(personToForm(shown));
       setSavedName(shown.display_name);
       // Back to the top: the toast renders at the top of the page and

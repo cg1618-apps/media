@@ -20,6 +20,7 @@ def make_anime(**kwargs):
         airing_status="Finished Airing",
         release_season="WIN",
         release_date_jp="2023-01-07",
+        release_date_tw="2023-01-07",
         runtime_min=24,
         mal_rating=8.5,
         mal_rank="42",

@@ -9,7 +9,16 @@ this one router shape; what differs per type is declared in app/registry.py
 import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+)
+from pydantic import create_model
 from sqlalchemy import Boolean, false, or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,8 +30,11 @@ from app.routers._patching import apply_column_patch, coerce_patch_dates
 from app.schemas import MergeRequest
 from app.schemas.duplicates import NameMatch, NameMatchRequest
 from app.schemas.image_focus import coerce_image_focus
+from app.schemas.record_save import EntrySaveExtras, take_extras
 from app.schemas.release_date_field import release_date_fields
+from app.services.domain.cast_save import download_new_portraits, save_cast
 from app.services.domain.completeness import clear_filled_marks
+from app.services.domain.content_label_writes import write_entry_labels
 from app.services.domain.content_labels import attach_content_labels
 from app.services.domain.count_limits import CountRefused, below_zero_problem
 from app.services.domain.credits import attach_link_fields
@@ -37,16 +49,22 @@ from app.services.domain.fixed_choices import (
     stored_on,
 )
 from app.services.domain.game_copies import attach_own_copies
+from app.services.domain.group_delete import delete_media_entry
 from app.services.domain.h_comic import attach_animation_status
 from app.services.domain.hierarchy import HierarchyError, check_entry_franchise_family
 from app.services.domain.highlight_group_order import attach_group_orders
-from app.services.domain.image_release import release_media_entry_images
 from app.services.domain.plan_next import (
     attach_plan_flag,
     pop_plan_flag,
     set_entry_flag,
 )
 from app.services.domain.record_merge import merge_media_entries
+from app.services.domain.record_save import (
+    attach_saved_image,
+    write_credits_and_tags,
+    write_needs_work_mark,
+)
+from app.services.domain.save_derivations import run_save_derivations
 from app.services.domain.seasonal import recount_user_seasonal
 from app.services.domain.sources import attach_sources
 from app.services.domain.user_list import (
@@ -66,7 +84,6 @@ from app.services.domain.user_list import (
 from app.services.rbac.enforcement import apply_entry_visibility, entry_visible
 from app.services.rbac.field_gate import gate
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog, viewer_user_id
-from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import media_entity_ref_filter
 
 
@@ -76,8 +93,8 @@ def _patch_cover_focus(entry, payload: dict) -> None:
 
     The focus lives on the `media` supertable and reaches an entry through an
     association proxy, so apply_column_patch - which writes only the detail
-    table's own columns - would drop it. The Modify page saves entries by
-    PATCH, so without this a focal point set there would never be stored.
+    table's own columns - would drop it, and a focal point a PATCH sets
+    would never be stored.
     A key that is absent leaves the focus alone; "" or null clears it.
     """
     if "cover_image_focus" not in payload:
@@ -89,6 +106,16 @@ def _patch_cover_focus(entry, payload: dict) -> None:
 
 # Filter fields that live on `media`, not on the entry's own table.
 MEDIA_OWNED_FIELDS = frozenset({"franchise_id", "series_id"})
+
+FRANCHISE_REQUIRED = "Franchise is required."
+
+
+def _save_body(schema, suffix: str):
+    """The Add or Modify request: the type's write schema, plus what the save
+    writes beside the entry's columns (EntrySaveExtras)."""
+    return create_model(
+        f"{schema.__name__}{suffix}", __base__=(schema, EntrySaveExtras)
+    )
 
 
 def make_media_router(spec) -> APIRouter:
@@ -131,6 +158,62 @@ def make_media_router(spec) -> APIRouter:
             check_entry_franchise_family(db, franchise_id, spec.owner_type)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+
+    create_body = _save_body(spec.create_schema, "Save")
+    update_body = _save_body(spec.update_schema, "Save")
+
+    def _check_franchise(payload: dict, entry=None) -> None:
+        """
+        Every media entry belongs to a franchise (R1): an Add or Modify save
+        that would leave it with none is a 422. Judged on the result - the
+        payload's franchise where it names one, the stored one where it
+        does not. Pull, which finds a franchise by the entry's names, does
+        not come through here.
+        """
+        franchise = (
+            payload["franchise_id"]
+            if "franchise_id" in payload
+            else getattr(entry, "franchise_id", None)
+        )
+        if franchise is None or franchise == "":
+            raise HTTPException(status_code=422, detail=FRANCHISE_REQUIRED)
+
+    def _write_extras(db: Session, entry, extras, viewer) -> list:
+        """
+        What the save carries beside the entry's columns (D5), in order: the
+        cover picked before the entry existed, the credits and tags (new
+        vocabulary values and typed people and companies created first), the
+        cast (new characters, identities and seiyuu created first), the
+        待補充 mark - and the content labels LAST, since a label can hide
+        the entry from the editor's own mode. Nothing is committed; answers
+        the MAL portraits to fetch once the save has.
+        """
+        attach_saved_image(
+            db, viewer, extras.cover_image_id, spec.owner_type, entry.system_id
+        )
+        write_credits_and_tags(
+            db, viewer, spec.owner_type, entry.system_id, extras.credits, extras.tags
+        )
+        portraits = save_cast(db, viewer, spec.owner_type, entry.system_id, extras.cast)
+        write_needs_work_mark(
+            db, viewer, spec.owner_type, entry.system_id, extras.needs_work
+        )
+        if extras.content_labels is not None:
+            write_entry_labels(
+                db, spec.owner_type, entry.system_id, extras.content_labels
+            )
+        return portraits
+
+    def _set_plan_flags(db: Session, entry, plan_flags, viewer) -> None:
+        for kind, planned in plan_flags:
+            set_entry_flag(
+                db,
+                spec.owner_type,
+                entry.system_id,
+                bool(planned),
+                kind=kind,
+                user_id=viewer_user_id(viewer),
+            )
 
     def _check_names(payload: dict, entry=None) -> None:
         """
@@ -177,6 +260,11 @@ def make_media_router(spec) -> APIRouter:
                 choices, personal, stored_list_values(row, spec.owner_type)
             )
 
+    def _parents(entry) -> tuple:
+        """The (franchise_id, series_id) an entry holds before a write, so
+        the save's derivations rebuild the groups it leaves as well."""
+        return (entry.franchise_id, getattr(entry, "series_id", None))
+
     def _names(entry) -> dict:
         return {k: getattr(entry, col) for k, col in spec.hierarchy_names.items()}
 
@@ -187,11 +275,10 @@ def make_media_router(spec) -> APIRouter:
 
         Both live on `media` and reach the entry through association proxies,
         so apply_column_patch would drop them - as it would cover_image_focus
-        (_patch_cover_focus) - and a series picked on the Modify page, which
-        saves by PATCH, would never be stored. A type without series leaves
+        (_patch_cover_focus) - and a series a PATCH names would never be
+        stored. A type without series leaves
         `series_id` in the body for apply_column_patch to ignore. Resolved as
-        PUT resolves them, and only when the body names one, so a PATCH that
-        does not touch the links never creates a franchise.
+        PUT resolves them, and only when the body names one.
 
         A PATCH body is not validated, so an id arrives as a string; the
         resolver reads a string as a name, so a UUID string is parsed first.
@@ -255,7 +342,7 @@ def make_media_router(spec) -> APIRouter:
         viewer,
         complete_on_total: bool = False,
         catalog_keys=(),
-    ) -> None:
+    ) -> list:
         """Apply the personal half of a payload to the acting user's row.
 
         Called for every write, including one with an
@@ -276,10 +363,14 @@ def make_media_router(spec) -> APIRouter:
         write lowers below the acting user's own progress is refused (422),
         as progress sent above a total is. Rolled back before raising, as
         _check_write is.
+
+        Returns the ids of the rows whose status the payload sent - the row
+        written, when the personal half carries the status - for
+        run_save_derivations: a status sent wins over the count.
         """
         user_id = acting_user_id(db, viewer)
         if user_id is None:
-            return
+            return []
         before = list_row(db, user_id, entry.system_id)
         status_before = before.status if before is not None else None
         row = ensure_list_row(db, user_id, entry.system_id, spec.owner_type)
@@ -300,6 +391,7 @@ def make_media_router(spec) -> APIRouter:
             spec.mark_completed(entry)
         if row.status != status_before:
             _recount_seasonal(db, user_id)
+        return [row.system_id] if STATUS_FIELD[spec.owner_type] in personal else []
 
     def _recount_seasonal(db: Session, user_id) -> None:
         """An anime list row's status changed: recount that person's
@@ -488,16 +580,27 @@ def make_media_router(spec) -> APIRouter:
     # ------------------------------------------------------------------
     @router.post("/", response_model=spec.response_schema, status_code=201, summary=f"Create {spec.label}")
     async def create(
-        data: spec.create_schema,
+        data: create_body,
+        background_tasks: BackgroundTasks,
         db: Session = Depends(get_db),
         admin: Viewer = Depends(require_manage_catalog),
         viewer: Viewer = Depends(get_viewer),
     ):
-        payload, plan_flags = pop_plan_flag(spec.owner_type, data.model_dump())
+        """
+        Add: the whole form in one request and one commit (D5) - the media
+        entry, its nested lists, credits and tags, cover, cast, entry flags,
+        the editor's list row and the content labels, last. Any refusal
+        leaves nothing saved. Nothing is fetched: Autofill is the page's
+        next step.
+        """
+        columns, extras = take_extras(data, EntrySaveExtras)
+        payload, plan_flags = pop_plan_flag(spec.owner_type, columns)
         _check_choices(db, payload, viewer)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_counts(payload, nested)
         _check_names(payload)
+        _check_franchise(payload)
         _check_family(db, payload.get("franchise_id"))
         entry = spec.model(**payload)
         entry.system_id = uuid.uuid4()
@@ -508,73 +611,64 @@ def make_media_router(spec) -> APIRouter:
         _write_nested(db, entry, nested, viewer)
         _derive(db, entry)
         _check_write(db, entry, nested)
-        if spec.pre_commit_hook:
-            spec.pre_commit_hook(db, entry)
-        # After the pre-commit hook: the list row's FK points at `media`, and
-        # that row is written by Step 0's write path as part of the flush.
+        # The list row's FK points at `media`, and that row is written by
+        # the entry's write path as part of the flush.
         db.flush()
         if spec.create_hook:
             spec.create_hook(db, entry, viewer)
-        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        sent = _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        run_save_derivations(db, spec.owner_type, entry, status_sent=sent)
+        _set_plan_flags(db, entry, plan_flags, viewer)
+        portraits = _write_extras(db, entry, extras, viewer)
         db.commit()
         db.refresh(entry)
-
-        if plan_flags:
-            for kind, planned in plan_flags:
-                set_entry_flag(
-                    db,
-                    spec.owner_type,
-                    entry.system_id,
-                    bool(planned),
-                    kind=kind,
-                    user_id=viewer_user_id(viewer),
-                )
-            db.commit()
-            db.refresh(entry)
-
+        background_tasks.add_task(download_new_portraits, portraits)
         return _finish(db, entry, viewer)
 
     @router.put("/{entry_id}", response_model=spec.response_schema, summary=f"Update {spec.label}")
     async def update(
         entry_id: str,
-        data: spec.update_schema,
+        data: update_body,
+        background_tasks: BackgroundTasks,
         db: Session = Depends(get_db),
         admin: Viewer = Depends(require_manage_catalog),
         viewer: Viewer = Depends(get_viewer),
     ):
+        """
+        Modify's Save: the whole record in one request and one commit (D5),
+        with the same checks as a partial update - counts, dates, names,
+        fixed choices - and the franchise every media entry needs. Credits,
+        tags, cast, the 待補充 mark and the content labels (last) ride in
+        the same request; any refusal leaves nothing saved.
+        """
         entry = _get_or_404(db, entry_id, viewer)
-        payload, plan_flags = pop_plan_flag(
-            spec.owner_type, data.model_dump(exclude_unset=True)
-        )
+        parents_before = _parents(entry)
+        columns, extras = take_extras(data, EntrySaveExtras, exclude_unset=True)
+        payload, plan_flags = pop_plan_flag(spec.owner_type, columns)
         _check_choices(db, payload, viewer, entry)
         nested = _pop_nested(payload)
         payload, personal = split_list_payload(spec.owner_type, payload)
+        _check_counts(payload, nested)
         _check_names(payload, entry)
+        _check_franchise(payload, entry)
         _check_family(db, payload.get("franchise_id"))
         for key, value in payload.items():
             setattr(entry, key, value)
         _write_nested(db, entry, nested, viewer)
         _derive(db, entry)
         _check_write(db, entry, nested)
-        for kind, planned in plan_flags:
-            set_entry_flag(
-                db,
-                spec.owner_type,
-                entry.system_id,
-                bool(planned),
-                kind=kind,
-                user_id=viewer_user_id(viewer),
-            )
+        _set_plan_flags(db, entry, plan_flags, viewer)
 
-        _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
+        sent = _write_list(db, entry, personal, viewer, catalog_keys=[*payload, *nested])
         _resolve_parents(db, entry)
-        if spec.pre_commit_hook:
-            spec.pre_commit_hook(db, entry)
+        run_save_derivations(db, spec.owner_type, entry, [parents_before], sent)
         # A value typed into a field marked Does not exist clears the mark.
         clear_filled_marks(db, spec.owner_type, entry)
+        portraits = _write_extras(db, entry, extras, viewer)
         entry.updated_at = get_taipei_now()
         db.commit()
         db.refresh(entry)
+        background_tasks.add_task(download_new_portraits, portraits)
         return _finish(db, entry, viewer)
 
     @router.patch("/{entry_id}", response_model=spec.response_schema, summary=f"Patch {spec.label}")
@@ -586,6 +680,7 @@ def make_media_router(spec) -> APIRouter:
         viewer: Viewer = Depends(get_viewer),
     ):
         entry = _get_or_404(db, entry_id, viewer)
+        parents_before = _parents(entry)
         payload, plan_flags = pop_plan_flag(spec.owner_type, payload)
         # The tracker's save: each field it carries is checked as Modify
         # checks it - its dates as the write schema would, its fixed choices
@@ -597,23 +692,19 @@ def make_media_router(spec) -> APIRouter:
         _check_counts(payload, nested)
         _check_names(payload, entry)
         _check_family(db, payload.get("franchise_id"))
+        # A PATCH that names the franchise may not clear it; one that does
+        # not leaves the stored one alone.
+        if "franchise_id" in payload:
+            _check_franchise(payload, entry)
         _patch_cover_focus(entry, payload)
         _patch_parent_links(db, entry, payload)
         apply_column_patch(entry, payload)
         _write_nested(db, entry, nested, viewer)
         _derive(db, entry)
         _check_write(db, entry, nested)
-        for kind, planned in plan_flags:
-            set_entry_flag(
-                db,
-                spec.owner_type,
-                entry.system_id,
-                bool(planned),
-                kind=kind,
-                user_id=viewer_user_id(viewer),
-            )
+        _set_plan_flags(db, entry, plan_flags, viewer)
 
-        _write_list(
+        sent = _write_list(
             db,
             entry,
             personal,
@@ -621,6 +712,7 @@ def make_media_router(spec) -> APIRouter:
             complete_on_total=True,
             catalog_keys=[*payload, *nested],
         )
+        run_save_derivations(db, spec.owner_type, entry, [parents_before], sent)
         clear_filled_marks(db, spec.owner_type, entry)
         entry.updated_at = get_taipei_now()
         db.commit()
@@ -701,19 +793,12 @@ def make_media_router(spec) -> APIRouter:
         admin: Viewer = Depends(require_manage_catalog),
     ):
         entry = _get_or_404(db, entry_id, admin)
-        # The resolved row's own UUID, never entry_id: that is the raw URL
-        # segment and may be a public_id, which would build a storage key no
-        # file matches and orphan the cover silently. Its attachments go, the
-        # images and files only while nothing else uses them.
-        released = release_media_entry_images(
-            db, spec.owner_type, entry.system_id, entry.cover_image_file
-        )
-        log_deleted_record(db, entry, spec.label)
-        # plan_next, media_relation, character_casting (and its voices),
-        # media_credit, media_tag and media_source need no cleanup call: each
-        # has a foreign key that cascades from the media row, which the
-        # entry's own AFTER DELETE trigger removes.
-        db.delete(entry)
+        # Its attachments go, the images and files only while nothing else
+        # uses them. plan_next, media_relation, character_casting (and its
+        # voices), media_credit, media_tag and media_source need no cleanup
+        # call: each has a foreign key that cascades from the media row, which
+        # the entry's own AFTER DELETE trigger removes.
+        released = delete_media_entry(db, spec.owner_type, entry, spec.label)
         db.commit()
         released.delete()
         return {"status": "success", "message": f"{spec.label} entry deleted successfully."}

@@ -19,7 +19,7 @@ import pytest
 from app import models
 from app.database import get_taipei_now
 from app.services import calculation
-from app.services.pipelines import backup, pull
+from app.services.pipelines import auto_calculate, backup, pull
 from app.services.pipelines.runner import PipelineSpec, run_all
 from app.utils.data_control_utils import log_data_control
 
@@ -63,11 +63,19 @@ def rows(db):
     return db.query(models.DataControlLog).order_by(models.DataControlLog.id).all()
 
 
+@pytest.fixture(autouse=True)
+def no_auto_calculate(monkeypatch):
+    """The Calculate All that Fill All / Replace All run before their Backup,
+    minus walking every table. It is a run of its own, not one of their
+    operations; test_auto_calculate.py tests it."""
+    monkeypatch.setattr(auto_calculate, "run_auto_calculate", lambda db: {})
+
+
 @pytest.fixture
 def no_sheet_backup(monkeypatch):
     """The Backup at the end of a run, minus Google: it still logs its row."""
 
-    def fake_backup(db, action_type="Manual", log_ids=None):
+    def fake_backup(db, action_type="Manual", log_ids=None, part_of_run=False):
         log_id = log_data_control(db, "Backup", "Backup", action_type, "Success")
         if log_ids is not None:
             log_ids.append(log_id)
@@ -223,38 +231,27 @@ async def test_every_row_records_when_it_started(db_session, no_sheet_backup):
 
 @pytest.fixture
 def quiet_calculate(monkeypatch):
-    """Every Calculate All step, minus walking every table and the covers."""
+    """Every Calculate All step, minus walking every table."""
+    monkeypatch.setattr(
+        calculation, "run_read_ids_from_links", lambda db: {"counts": {"anime": 0}}
+    )
     monkeypatch.setattr(calculation, "run_post_processing", lambda db: None)
     monkeypatch.setattr(calculation, "run_derive_ep_previous", lambda db: None)
     monkeypatch.setattr(
         calculation, "run_seed_sequel_relations",
         lambda db: {"relations_created": 0, "franchises_seeded": 0, "groups_skipped_tied": 0},
     )
-    monkeypatch.setattr(calculation, "run_sync_types", lambda db: {"owner_missing": 0})
-    monkeypatch.setattr(calculation, "run_sync_cast", lambda db: {"counts": {"cast_role": 2}})
-    monkeypatch.setattr(
-        calculation, "run_sync_character_display_names", lambda db: {"counts": {}}
-    )
-    monkeypatch.setattr(
-        calculation, "bulk_check_cover_image",
-        lambda db: {"missing_count": 3, "should_use_count": 0},
-    )
+    monkeypatch.setattr(calculation, "run_sync", lambda db: {
+        "owner_missing": 0, "cast": {"cast_role": 2}, "display_names": {},
+    })
     return monkeypatch
 
 
 CALCULATE_STEPS = [
+    "Ids Read from Links",
     "Post-processing",
     "Seed Sequel Relations",
     "Sync",
-    "Sync Cast",
-    "Sync Display Names",
-    "Check Cover Images",
-    "Progress Above Total",
-    "Values Not on Their List",
-    "Book Totals and Unit Rows",
-    "Companies on Games Without an IGDB Link",
-    "Sequels Not Linked",
-    "Relations Breaking the Pair Rules",
 ]
 
 
@@ -267,17 +264,15 @@ def test_calculate_all_logs_each_step_under_the_run(db_session, quiet_calculate)
     children = [r for r in logged if r.parent_id == run.id]
     assert [c.action_specific for c in children] == CALCULATE_STEPS
     assert {c.status for c in children} == {"Success"}
-    covers = children[CALCULATE_STEPS.index("Check Cover Images")]
-    assert json.loads(covers.details_json)["missing_covers"] == 3
-    off_list = children[CALCULATE_STEPS.index("Values Not on Their List")]
-    assert json.loads(off_list.details_json) == {"values_not_on_list": 0}
+    sync = children[CALCULATE_STEPS.index("Sync")]
+    assert json.loads(sync.details_json)["cast"] == {"cast_role": 2}
 
 
 def test_a_failed_step_names_itself_and_stops_the_run(db_session, quiet_calculate):
     def crash(db):
         raise RuntimeError("cast table locked")
 
-    quiet_calculate.setattr(calculation, "run_sync_cast", crash)
+    quiet_calculate.setattr(calculation, "run_seed_sequel_relations", crash)
 
     with pytest.raises(RuntimeError):
         calculation.run_calculate_all(db_session)
@@ -285,10 +280,10 @@ def test_a_failed_step_names_itself_and_stops_the_run(db_session, quiet_calculat
     logged = rows(db_session)
     (run,) = [r for r in logged if r.parent_id is None]
     assert run.status == "Failed"
-    assert run.error_message == "Sync Cast: cast table locked"
+    assert run.error_message == "Seed Sequel Relations: cast table locked"
     children = [r for r in logged if r.parent_id == run.id]
-    assert [c.action_specific for c in children] == CALCULATE_STEPS[:4]
-    assert [c.status for c in children] == ["Success", "Success", "Success", "Failed"]
+    assert [c.action_specific for c in children] == CALCULATE_STEPS[:3]
+    assert [c.status for c in children] == ["Success", "Success", "Failed"]
 
 
 # ------------------------------------------------------------------ Pull All
@@ -329,6 +324,28 @@ def test_the_log_list_leaves_out_the_operations_of_a_run(owner_client, db_sessio
     body = {r["id"]: r for r in owner_client.get("/api/system/logs").json()}
     assert body[run_id]["child_count"] == 2
     assert body[single]["child_count"] == 0
+
+
+def test_the_log_pages_from_the_server_and_counts_every_run(owner_client, db_session):
+    """Ten runs a page, newest first; X-Total-Count counts every run - not
+    the operations under them, and not only the page."""
+    total = db_session.query(models.DataControlLog).filter(
+        models.DataControlLog.parent_id.is_(None)
+    ).count()
+    ids = [
+        log_data_control(db_session, "Calculate", f"Run {i}", "Manual", "Success")
+        for i in range(12)
+    ]
+    _run_with_children(db_session)
+
+    first = owner_client.get("/api/system/logs?limit=10&offset=0")
+    second = owner_client.get("/api/system/logs?limit=10&offset=10")
+
+    assert first.headers["X-Total-Count"] == str(total + 13)
+    assert len(first.json()) == 10
+    assert first.json()[0]["action_specific"] == "Fill All"
+    assert [r["id"] for r in first.json()[1:]] == ids[::-1][:9]
+    assert [r["id"] for r in second.json()][:3] == ids[::-1][9:]
 
 
 def test_a_log_reads_back_with_its_operations(owner_client, db_session):

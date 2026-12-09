@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -54,6 +54,8 @@ Related: [authentication.md](authentication.md) (login, cookie),
 [notes/decisions/](notes/decisions/README.md) for the rest.
 
 ## What each role and mode holds
+
+Rules: [access](business-logic/access.md#roles-and-permissions).
 
 The role matrix below is the seed — what `ensure_rbac_seed` creates on a
 fresh database. It is editable afterwards (`/roles`), and the seeder **tops up
@@ -264,7 +266,7 @@ content labels and field groups and nothing else, so there is nowhere
   gated auto-label attaches `nsfw` beside the type's label when that label
   brings it; and the invariant pass after a
   Pull and in Calculate (`enforce_gated_label_invariants`) adds it wherever a
-  row arrived without it. Revision `n1s2fwrule34` ran the same backfill once.
+  row arrived without it.
   It never hides anything new: `nsfw` is shown from `normal`, and every label
   that brings it is hidden at or below it. The reference says so per label
   (`also_carries`).
@@ -282,8 +284,7 @@ content labels and field groups and nothing else, so there is nowhere
   Label-field entry tab or `Media Content Label`, and in the invariant pass,
   `reconcile_label_tags` brings the tags back in step **with the label
   winning**, since the label decides visibility and a sheet's tag column is
-  a copy. Revision `t1a2gsync345` brought existing rows into step once, as
-  the union of the two sides.
+  a copy.
 - **An account has a ceiling.** It may use every mode ranked at or below
   `users.mode_ceiling`, and what it reaches in the active one is that mode's
   sets minus the account's `user_access_mode_denial` rows. A denial hangs off
@@ -319,14 +320,14 @@ The matrix above is the grants; this is what holding one means.
 | keep a plan queue | — | **never** | yes | yes | **never** |
 | write their own highlights and other personal notes, their own highlight group order on an h-comic or h-game, and their own values on catalogue note rows - collected, beaten, completion, my value, the NG reset (`self.personal_notes`) | — | **never** | yes | yes | **never** |
 | rate a season | — | **never** | yes | yes | **never** |
-| keep their own game copies, on a game's or h-game's My tracker card (`self.list`) | — | **never** | yes | yes | **never** |
+| keep their own game copies, in a game's or h-game's Copies section (`self.list`) | — | **never** | yes | yes | **never** |
 | rate a collection, franchise, series, character, person, studio or publisher, set a tier's expectation, rate and remark on a book unit (`self.list`) | — | **never** | yes | yes | **never** |
 | read their own account settings — username and role | — (no account) | through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn | yes | yes | yes, through the API; the SPA's `/settings` route asks `self.list`, so it is not drawn for `admin` |
 | change their own password (`self.password`) — the admin sets its own, and a shared account's, on `/users` | — | **never** | **always** | **always** | **never** |
 | write a personal note — a review or a 個人筆記 Personal Notes row | — | **never** | yes | yes | **never** |
 | file a request or report, and read and edit their own (`self.requests`) | — | **always** | **always** | **always** | **never** |
 | handle requests — the inbox: mark done or declined, reopen, delete (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
-| mark an entry or a group 待補充 Needs Work, and read the Needs Work page, names included (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
+| mark an entry or a group 待補充 Needs Work, and read the Needs Work page, marks the session may see (`manage.requests`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | write the catalogue — entries, groups, people, credits, relations, orders, a game's choice graph, quotes, memes, catalogue notes - the 備註 remark among them - form and picker defaults (`manage.catalog`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **never** |
 | write, edit and remove announcements (`manage.announcements`) | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
 | read the Note pages' inventories — System Options, Alias Conversion, External APIs — and review the pending source values on Alias Review (`manage.options`); an option itself is written on the forms under `manage.catalog` | **409 if granted** | **409 if granted** | **409 if granted** | **always** | **always** |
@@ -343,8 +344,8 @@ The matrix above is the grants; this is what holding one means.
   or regrants an access mode.** Both are code; see
   [Access modes](#access-modes--which-objects-those-operations-reach).
 - **`super` is the row to read down.** Everything catalogue-shaped is yes and
-  everything authorization-shaped is `—`; that gap is why the bare `admin`
-  permission became three named ones. None of it is editable —
+  everything authorization-shaped is `—`; that gap is why authorization,
+  catalogue and pipelines are three named permissions. None of it is editable —
   [Locked grants](#locked-grants).
 - **`admin` is its mirror.** Everything authorization-shaped, the pipelines,
   the inbox and its own pages are **always**; every catalogue read and write
@@ -443,7 +444,7 @@ handed the catalogue, or vice versa:
 | `manage.pipelines` | may **run a pipeline** — Backup, Pull, Fill, Replace, Calculate | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.requests` | may **handle requests** — the request inbox: read every account's requests, set their status, delete them — and **the 待補充 Needs Work marks**: mark an entry or a group as not complete yet, change or clear the mark, and read the Needs Work page (every route on `/api/needs-work`) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.announcements` | may **write, edit and remove the announcements** (`/api/announcements` writes; the list is public) | `MANAGE_PERMISSION_KEYS` in the same module |
-| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/record-counts` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
+| `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/entity-records` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.images` | may use **the image library** — every route on `/api/images` — and **edit a person's gallery of works**: upload, caption, reorder and remove on `/api/person/{id}/work-images` (reading it is `view.person`'s) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.resources` | may **read and edit the site-wide Resources page** — every route on `/api/resources`, reads included | `MANAGE_PERMISSION_KEYS` in the same module |
 
@@ -631,7 +632,7 @@ by default.
 |---|---|---|
 | `quotes_memes` | `feature_quotes_memes` | every read on `/api/quote` and `/api/meme` (`require_feature_quotes_memes`). In the SPA: `/quote`, `/meme`, their nav rows, and the Quotes and Memes sections of a detail page |
 | `favourites` | `feature_favourites` | the account's own favourite quotes and memes: without it `is_favorite` reads false on every quote and meme, the `is_favorite` filter finds nothing, and `PUT /api/me/favorites/{kind}/{id}` is **401**. In the SPA: the star on a quote or meme row and the Favorites filter |
-| `music_status` | `feature_music_status` | the music statuses on note rows - each song's and each song list's status, and the review queue's waiting music - absent without it (see "Granted features" under the notes rules) |
+| `music_status` | `feature_music_status` | the music statuses on note rows - each song's and each song list's status, and the Control Center's Music To Track - absent without it (see "Granted features" under the notes rules) |
 | `mod_status` | `feature_mod_status` | a mod's status on note rows, absent without it, the same way |
 
 - **Only a `user` or `super` account holds one** (`FEATURE_ROLE_NAMES`).
@@ -824,8 +825,9 @@ see [What a guest sees](#what-a-guest-sees).
 - **Which mode**: the `access_mode` cookie's mode if that cookie holds a live
   override minted for this account, otherwise the mode keyed by the account's
   `mode_default`, read from the database. The login token's `mode` claim is not read. An
-  override that is expired, badly signed or minted for another account counts
-  as no override. See [Switching mid-session](#switching-mid-session-post-apiauthaccess-mode).
+  override that is expired, badly signed, minted for another account, or names
+  a mode above the account's ceiling counts as no override
+  (`resolver.mode_override`), and `/api/auth/me` clears its cookie. See [Switching mid-session](#switching-mid-session-post-apiauthaccess-mode).
 
 **Mode resolution, fail-closed** (`app/services/rbac/modes.py::resolve_mode`):
 
@@ -839,18 +841,20 @@ no token    ->  the `safe` mode by key, or EMPTY SET if it is missing
 An override **names a choice, not a grant**: whether the account may still use
 that mode is re-resolved from the database on every request, exactly as the
 role already is, so lowering a ceiling or ticking a denial takes effect on the
-viewer's next request even with a live cookie. It carries the mode's **uuid**
+viewer's next request even with a live cookie. A ceiling lowered under a
+switched-to mode drops the switch: the session falls back to the account's
+default, which `set_mode_ceiling` never lets sit above the new ceiling, and
+`/api/auth/me` clears the `access_mode` cookie so raising the ceiling again
+does not bring the switch back. It carries the mode's **uuid**
 rather than its key, so renaming a mode does not invalidate live sessions.
 
-Three fallbacks that all go to the **empty set**, and each for a reason worth
-keeping:
+Fallbacks that go to the **empty set**, each for a reason worth keeping:
 
-- A mode above the ceiling does **not** fall back to the account's default or
-  to the new ceiling: an override naming it resolves to nothing until it
-  expires or is switched away from. A session sitting in a mode the account
-  can no longer use has no claim to anything, and the empty set is the one
-  answer that cannot widen it. A key outside `MODE_ORDER` has no rank and is
-  never within a ceiling, so it resolves the same way.
+- `resolve_mode` asked for a mode above the ceiling answers the empty set. The
+  resolver never asks it for one - an override above the ceiling is dropped
+  first, as above - so this is the floor under that check, not the path a
+  session takes. A key outside `MODE_ORDER` has no rank and is never within a
+  ceiling, so it resolves the same way.
 - A signed-in account with no override and no mode (ceiling and default NULL)
   does **not** inherit the guest default. That mode is the anonymous policy, not this
   account's. The admin account is always this case.
@@ -908,7 +912,7 @@ keeping:
 ### Cache (`cache.py`)
 
 Permissions are resolved from the DB on every request rather than carried in
-the JWT so that revoking one takes effect immediately. **Three caches now,
+the JWT so that revoking one takes effect immediately. **Three caches,
 and one `bump()` that clears all of them:**
 
 | Cache | Key | Holds |
@@ -1243,8 +1247,9 @@ label means a public entry. The mechanics are shared by every gated type
 - **Stamped on every entry of the type on every write path**: the registry's
   `progress_hook` on create, update and the tracker PATCH; and
   `enforce_gated_label_invariants` after Pull restores the type's own tab
-  (H-Comic, H-Game, Hentai), Franchise or any label tab, and in Calculate
-  (`run_sync_gated_labels`).
+  (H-Comic, H-Game, Hentai), Franchise or any label tab, and in the Labels
+  part, last in every type's Sync (`enforce_gated_label_invariants(db,
+  [type])`).
 - **Stamped on every franchise whose type list names the type's franchise
   type** (`H-Comic` -> `h-comic`, `H-Game` -> `h-game`, `Hentai` -> `hentai`;
   a franchise holding `H-Comic` and `Hentai` carries both): when the resolver
@@ -1312,8 +1317,8 @@ type's nav row, routes, tabs and pickers out rather than render them empty.
 | collections (list, detail, writes) | `routers/collection.py` (`apply_collection_visibility`, `collection_visible`) — hidden by its own labels; 404 "Collection not found." on detail, `PUT` and `PATCH`, "Collection not found" on `DELETE` |
 | series (list, detail, writes) | `routers/series.py` (`apply_series_visibility`, `series_visible`) — hidden by its own labels or a hidden franchise above it; rating and expectation are the viewer's own, as on franchises and collections - see [Ratings and expectations](#ratings-and-expectations-user_rating) |
 | notes for an owner | `routers/note.py` → 404 for a hidden entry, collection, franchise or series owner (`tier_visible`, `require_visible_owner`), and for an entity owner (studio, publisher, person, character, identity) that is missing, is claimed as the wrong entity type, lacks the viewer's view permission (`view.studio`, `view.publisher`, `view.person`, `view.character` - an identity answers to `view.character`) or fails `shared_record_visible` (`_entity_visible`; for an identity, its character's, through `identity_visible`), on reads and writes alike; personal sections - the six highlight sections among them - return only the viewer's own rows (none for a logged-out viewer) |
-| quotes (list, grouped, by id) | `routers/quote.py` — every read behind the `quotes_memes` feature (`require_feature_quotes_memes`), then `drop_hidden_rows` |
-| memes (list, grouped, by id) | `routers/meme.py` — every read behind the `quotes_memes` feature; a meme on a hidden entry, collection, franchise or series is dropped; writes use `require_visible_owner` |
+| quotes (list, grouped, by id) | `routers/quote.py` — every read behind the `quotes_memes` feature (`require_feature_quotes_memes`); the lists filter in SQL before paging (`apply_media_ref_visibility`), the by-id read asks `entry_visible` |
+| memes (list, grouped, by id) | `routers/meme.py` — every read behind the `quotes_memes` feature; a meme on a hidden entry, collection, franchise or series is dropped, and a linked quote whose media entry is hidden is left out of a visible meme (speaker, translation, `quote_id`); writes use `require_visible_owner` |
 | plan-next rows | `routers/plan_next.py` |
 | the Resources page | `routers/resources.py` — every read and write is behind `manage.resources`; past that there is nothing to filter: a node names no entry, franchise or label, so every viewer holding the key reads the whole tree |
 | random picker defaults (`/api/random-picker-defaults/{mode}`) | `routers/random_picker_defaults.py` — the read is behind `view.random_picker`, writes `require_manage_catalog` |
@@ -1332,7 +1337,7 @@ type's nav row, routes, tabs and pickers out rather than render them empty.
 | own favourites (`PUT /api/me/favorites/{kind}/{id}`) | `routers/me_favorites.py`, behind the `favourites` **and** `quotes_memes` features on the router **and** the item's own read check (`entry_visible` on a quote's entry, `drop_hidden_rows` on a meme's owner): 404 "Quote not found." / "Meme not found." for a hidden or missing one. Read back as each quote's and meme's `is_favorite` (`user_favorite.attach_favorites`) |
 | account settings (`/api/account/settings`) | `routers/account.py` - a read of the caller's own username and role; no path takes a user id, and there is no write |
 | requests and reports (`/api/requests`) | `routers/requests.py` — filing and the caller's own behind `self.requests`, the inbox behind `manage.requests`. Filing checks the target is visible to the filer (404 as missing, `requests._target_visible`); the inbox serves every target unfiltered - see [Accepted residuals](#accepted-residuals) |
-| 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. **No object check**, as on the inbox: an owner must exist, not be visible, and the page names every marked owner - see [Accepted residuals](#accepted-residuals) |
+| 待補充 Needs Work marks (`/api/needs-work`) | `routers/needs_work.py` — every route behind `manage.requests` on the router. The page (`GET /api/needs-work`) leaves out every mark on an owner the session may not see (`needs_work.grouped`, `filter_visible_pairs`); the one-owner routes ask only that the owner exists - see [Accepted residuals](#accepted-residuals) |
 | `data_control` / `system` GETs | behind `require_manage_pipelines` |
 | Pull's six authorization tabs (`Users`, `Content Label`, `Media Content Label`, `Franchise Content Label`, `Collection Content Label`, `Series Content Label`) | `routers/data_control.py` passes `may_restore_authz=viewer.has(PERM_ADMIN_AUTHZ)` into `pull.py`. Without it each returns `status: "skipped"` and is named in `unresolved_refs`, so the rest of the restore still lands and the gap is visible. Stops a `manage.pipelines` holder promoting themselves by typing `admin` into the sheet's Users tab. **Backup is not gated** - it writes local -> sheet and cannot change this database |
 
@@ -1397,6 +1402,13 @@ franchise of its franchise type (`h-comic` / `H-Comic`, `h-game` / `H-Game`, `he
 is a **422**, checked before anything is deleted - see
 [Gated types](#gated-types).
 
+A media entry's, collection's, franchise's or series' Add and Modify carry
+the label set too, as `content_labels`, and write it by the same rules
+(`app/services/domain/content_label_writes.py`, shared with these routes),
+last in the save's one commit: a label can hide the record from the editor's
+own mode, so nothing in the save may come after it, and a refusal leaves the
+whole save unwritten. The SPA writes labels only that way.
+
 **Accepted residuals, deliberately not closed here:**
 
 - `franchise.py` stores `cover_entry_id` unvalidated. The consequence of a
@@ -1410,8 +1422,8 @@ is a **422**, checked before anything is deleted - see
   purpose: gating it while `Replace All` in the same router stays ungated
   would enforce the object axis incoherently inside one subsystem, and what
   the object axis means for a pipeline is the parked policy question (a
-  `manage.pipelines` holder can already rewrite labels and role assignments
-  through Pull All).
+  `manage.pipelines` holder already rewrites every catalogue row through
+  Pull All; without `admin.authz` it skips the account and label tabs).
 - `note.py`'s owner guard waves through an `owner_id` naming neither a
   `media` row nor a hidden collection, franchise or series, because a visible
   group is a legitimate owner. A *nonexistent* id therefore reaches the
@@ -1444,7 +1456,7 @@ is a **422**, checked before anything is deleted - see
   image and every attachment, a gallery picture of any rating included, as
   it lists covers of entries the editor's mode hides.
 
-  **Covers are no longer in that bargain, because their keys are
+  **Covers are not in that bargain, because their keys are
   constructible.** `<owner_type>/<system_id>.jpg` is derivable by anyone who
   learns an entry id from any source, and the cover is exactly the thing a
   content label hides — so `static/covers/` is not mounted at all. Only
@@ -1458,13 +1470,10 @@ is a **422**, checked before anything is deleted - see
   sitting in a narrow mode sees the name of a hidden entry somebody reported
   from a wider one. The handler already holds the inbox, and the link still
   404s for a session that may not see it.
-- **The Needs Work page names every marked owner whatever the reader's
-  mode**, for the same reason and to the same two readers. Its readers are
-  `manage.requests` holders - `super` and the admin - and the admin account
-  reaches no catalogue object at all, so a page narrowed by mode would be
-  empty for one of the two roles it exists for. A mark is set or cleared on
-  an owner that exists, visible or not; the link still 404s for a session
-  that may not see it.
+- **A Needs Work mark is set or cleared on an owner that exists, visible or
+  not**, and the one-owner read answers it. The page itself lists only the
+  marks the session may see (`filter_visible_pairs`), so the admin account,
+  which resolves no mode, is listed no mark on a media entry.
 - A `content_label` row the code does not name reaches **`unrestricted` and
   no other mode**, so it hides its entries from every narrower session. Only a
   hand edit could leave one: the migration refuses to keep a cited one and
@@ -1509,7 +1518,7 @@ request".
   `app/routers/note.py` - see [Note scope](#note-scope).
 - **`remark` is not gated here at all.** It is a catalogue-scope note
   section, read through the notes API by everyone who can see the owner. See
-  [business-rules.md](business-rules.md).
+  [R17](business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass).
 
 ## Ratings and expectations (`user_rating`)
 
@@ -1529,10 +1538,13 @@ another.
   is always present, so every viewer gets one shape.
 - **Written under `self.list`**, through
   `PUT /api/me/ratings/{owner_type}/{owner_id}` and
-  `PUT /api/me/book-units/{unit_id}` (`routers/me_ratings.py`). The
-  catalogue create and update schemas for the tiers and entities do not
-  carry these fields, so a `manage.catalog` write cannot make one account's
-  opinion everybody's. A book's `units` payload (`POST` / `PUT` / `PATCH
+  `PUT /api/me/book-units/{unit_id}` (`routers/me_ratings.py`), or under
+  `rating` in a collection's, franchise's, series', studio's, publisher's,
+  person's or character's own Add or Modify request - written as the
+  caller's own `user_rating` row, inside the record's commit, and refused
+  with a 401 (the whole save with it) for a caller without `self.list`. The
+  catalogue columns of the tiers and entities carry no rating, so a
+  `manage.catalog` write cannot make one account's opinion everybody's. A book's `units` payload (`POST` / `PUT` / `PATCH
   /api/book`, `manage.catalog`) carries no personal values either:
   `BookUnitWrite` has no `my_rating` or `remark`, an item naming one has it
   ignored, and `write_book_units` writes only the unit's own columns - so a
@@ -1812,7 +1824,8 @@ any check of the values:
 **Granted features.** The music statuses (`music_status`) and the mod status
 (`mod_status`) are behind a per-account feature: an account without it does
 not see them at all - not on the rows, not in `/api/notes/sections`, not in
-the review queue's music block, which lists only the caller's own statuses.
+the Control Center's Music To Track pop-up, which lists only the caller's own
+statuses.
 Every check goes through `has_feature(db, viewer, name)` in
 `app/services/rbac/features.py`, over `FEATURE_NAMES` (`quotes_memes`,
 `favourites`, `music_status`, `mod_status`); an unknown name raises
@@ -2044,7 +2057,7 @@ mode, and writes the same complete sheet either way.
 **One route gives something up, and it is `/clean/scan`.** Its report names
 every orphan row, including entries a narrow mode conceals, and `/clean/apply`
 deletes by `system_id`; `/replace/{type}/{id}` likewise distinguishes a hidden
-entry from a missing one. Both are now reachable from a narrowed session. The
+entry from a missing one. Both are reachable from a narrowed session. The
 caller holds `manage.pipelines` — `admin` or `super`. For `super` a mode is
 a view ceiling it chose for itself rather than a boundary against it. The
 admin, which reads no catalogue through any other route, sees the entry
@@ -2200,7 +2213,7 @@ another:
 
 | Gate | Question | Answer when it fails |
 |---|---|---|
-| `require_admin_authz` / `require_manage_catalog` / `require_manage_pipelines`, the four admin-page gates (`require_manage_announcements`, `_options`, `_images`, `_resources`), and the six `require_view_*` | do you hold this one capability? | 401 |
+| `require_admin_authz` / `require_manage_catalog` / `require_manage_pipelines`, the four admin-page gates (`require_manage_announcements`, `_options`, `_images`, `_resources`), and the seven `require_view_*` (`_studio`, `_publisher`, `_person`, `_character`, `_search`, `_random_picker`, `_statistics`) | do you hold this one capability? | 401 |
 | `require_permission(name)` | do you hold this one grant? | 401 |
 | `get_current_user_id` | is there an **account** at all? | 401 |
 | `require_feature(name)` (`features.py`) | does your **account** have this feature switched on? | 401 |
@@ -2237,7 +2250,9 @@ of a session.
   capability failure, which is what `require_permission` answers and the one
   shape the SPA redirects on. **404 means this object is not yours to see** —
   the object axis, answered in the same words a genuinely absent row gets.
-  **There is no 403 anywhere in the app**, and adding one "for clarity" is the
+  **The one 403 in the app is `POST /api/auth/login`'s**, for a pending or
+  disabled account that gave the right password (`app/routers/auth.py`); no
+  gate answers 403, and adding one "for clarity" is the
   failure this rule exists to prevent: a 403 confirms the row exists exactly
   as surely as a 200 does. `app/routers/note.py` carries the comment saying so
   at the site that most invites one.

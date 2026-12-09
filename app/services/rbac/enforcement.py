@@ -383,6 +383,37 @@ def apply_media_visibility(query: Query, db: Session, viewer: Optional[Viewer]):
     return query.filter(~_hidden_by_label(models.Media.system_id, hidden))
 
 
+def apply_media_ref_visibility(
+    query: Query, db: Session, viewer: Optional[Viewer], media_id_column
+):
+    """
+    Keep the rows whose optional media reference the viewer may see, in SQL.
+
+    For a table that points at one media entry through a nullable
+    `media_id_column` (a quote): a row with no reference is kept, a row whose
+    entry is of a type the role lacks or carries a hidden label - its own or a
+    group's above it - is dropped. Applied before .limit()/.offset(), so a page
+    is never shortened by a hidden row the way a Python filter after paging
+    would shorten it.
+    """
+    if viewer is None:
+        return query
+    allowed = [
+        media_type
+        for media_type in MEDIA_TABLES
+        if viewer.has(media_type_perm(media_type))
+    ]
+    media = aliased(models.Media)
+    type_ok = sa.exists().where(
+        sa.and_(media.system_id == media_id_column, media.media_type.in_(allowed))
+    ) if allowed else sa.false()
+    condition = type_ok
+    hidden = hidden_label_ids(db, viewer)
+    if hidden:
+        condition = sa.and_(type_ok, ~_hidden_by_label(media_id_column, hidden))
+    return query.filter(sa.or_(media_id_column.is_(None), condition))
+
+
 def entry_visible(
     db: Session, viewer: Optional[Viewer], media_type: str, entry_id
 ) -> bool:

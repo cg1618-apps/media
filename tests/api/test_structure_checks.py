@@ -50,14 +50,26 @@ def _ids(rows) -> set:
 
 
 @pytest.fixture
-def orphaned(owner_client, db_session):
+def orphaned(owner_client, db_session, franchise_for):
     """One anime and one h-comic without a franchise, and one anime with;
     one series without a franchise, and one with."""
-    anime = owner_client.post("/api/anime/", json={"anime_name_en": "Orphan Anime"}).json()
-    h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Orphan H-Comic", "region": "KR"}
+    anime_franchise = str(franchise_for("anime").system_id)
+    anime = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Orphan Anime", "franchise_id": anime_franchise},
     ).json()
-    kept = owner_client.post("/api/anime/", json={"anime_name_en": "Kept Anime"}).json()
+    h_comic = owner_client.post(
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Orphan H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
+    ).json()
+    kept = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Kept Anime", "franchise_id": anime_franchise},
+    ).json()
     for entry in (anime, h_comic):
         _without_franchise(db_session, entry["system_id"])
     # The media entry that keeps its franchise is the mirror inside every
@@ -169,11 +181,14 @@ def test_hides_a_labelled_franchise_without_a_type_from_a_mode_that_cannot_see_i
 
 
 @pytest.fixture
-def groups(owner_client, db_session):
+def groups(owner_client, db_session, franchise_for):
     """A franchise holding a media entry, one holding none, an empty H-Comic
     franchise (labelled on its create), and two series of the first
     franchise, one holding the media entry and one empty."""
-    anime = owner_client.post("/api/anime/", json={"anime_name_en": "Held"}).json()
+    anime = owner_client.post(
+        "/api/anime/",
+        json={"anime_name_en": "Held", "franchise_id": str(franchise_for("anime").system_id)},
+    ).json()
     held = db_session.get(models.Media, uuid.UUID(anime["system_id"])).franchise_id
     empty = owner_client.post(
         "/api/franchise/", json={"franchise_name_en": "Empty", "franchise_type": "Anime"}
@@ -249,33 +264,3 @@ def test_needs_manage_pipelines(user_client, owner_client, route):
     assert owner_client.get(route).status_code == 200
 
 
-def test_calculate_all_reports_the_counts(owner_client, orphaned, untyped):
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["entries_without_franchise"] == 2
-    assert body["series_without_franchise"] == 1
-    assert body["franchises_without_type"] == 2
-    # The untyped franchises hold nothing, and neither do the two series;
-    # the franchises the orphaned media entries left are empty too.
-    assert body["empty_franchises"] >= 2
-    assert body["empty_series"] == 2
-    assert "2 media entries and 1 series without a franchise" in body["message"]
-    assert "2 franchises without a type" in body["message"]
-    assert "with no media entry" in body["message"]
-
-
-def test_calculate_all_reports_none_when_the_structure_is_whole(owner_client):
-    """The mirror: one media entry in its own franchise - nothing to report,
-    and the message says nothing about it."""
-    owner_client.post("/api/anime/", json={"anime_name_en": "Kept Anime"})
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    for key in (
-        "entries_without_franchise",
-        "series_without_franchise",
-        "franchises_without_type",
-        "empty_franchises",
-        "empty_series",
-    ):
-        assert body[key] == 0, key
-    assert "without a franchise" not in body["message"]
-    assert "without a type" not in body["message"]
-    assert "with no media entry" not in body["message"]

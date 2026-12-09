@@ -231,10 +231,10 @@ describe("Anime detail page — release", () => {
 
   // The airing type sits beside 本傳/外傳, the episode count and runtime
   // beside the airing status, and the season leads the row of dates it is
-  // derived from. Original / Remake is shown for a remake alone. The genres
+  // derived from. Remake is shown for a remake alone. The genres
   // are in a Genres card of their own (GenresBlock.test.jsx).
   it("lays the Information card out in these rows", async () => {
-    mockFetch({ ...BASE_ANIME, original_or_remake: "Original" }, []);
+    mockFetch({ ...BASE_ANIME, is_remake: false }, []);
     mount();
 
     expect(await infoLabels()).toEqual([
@@ -244,18 +244,14 @@ describe("Anime detail page — release", () => {
     ]);
   });
 
-  it("puts Original / Remake right of the season part for a remake", async () => {
-    mockFetch({ ...BASE_ANIME, original_or_remake: "Remake" }, []);
+  it("puts Remake right of the season part for a remake", async () => {
+    mockFetch({ ...BASE_ANIME, is_remake: true }, []);
     mount();
 
     const rows = await infoLabels();
-    expect(rows[0]).toEqual([
-      "本傳/外傳",
-      "Airing Type",
-      "Season Part",
-      "Original / Remake",
-    ]);
-    expect(infoValue("Original / Remake")).toBe("Remake");
+    expect(rows[0]).toEqual(["本傳/外傳", "Airing Type", "Season Part", "Remake"]);
+    expect(infoValue("Remake")).toBe("Yes");
+    expect(screen.queryByText("Original")).toBeNull();
   });
 });
 

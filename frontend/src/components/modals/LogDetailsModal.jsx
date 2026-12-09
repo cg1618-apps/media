@@ -22,14 +22,18 @@ const STATUS = {
   Success: { cls: "text-success", icon: "fa-check-circle" },
   Partial: { cls: "text-warning", icon: "fa-exclamation-circle" },
   Aborted: { cls: "text-warning", icon: "fa-exclamation-triangle" },
+  Skipped: { cls: "text-text-muted", icon: "fa-forward" },
 };
 const FAILED = { cls: "text-danger", icon: "fa-times-circle" };
 
 // A log row's outcome. Partial means some entries failed and some did not;
-// its tooltip counts them. Anything that is not Success, Partial or Aborted
-// reads as Failed, with the error as its tooltip.
+// its tooltip counts them. Skipped (a Pull's label or account tab, for a
+// session without admin.authz) carries why as its tooltip. Anything that is
+// not Success, Partial, Aborted or Skipped reads as Failed, with the error as
+// its tooltip.
 function statusTitle(log, known) {
   if (log.status === "Partial") return `${log.rows_failed} entries failed`;
+  if (log.status === "Skipped") return log.error_message || undefined;
   return known ? undefined : log.error_message || "Unknown error";
 }
 
@@ -44,8 +48,9 @@ export function LogStatus({ log }) {
   );
 }
 
-// Who started the row: Manual (a button) or Auto (the nightly job, or the
-// Backup a Fill All ends in).
+// Who started the row: Manual (a button) or Auto (the nightly job, the
+// Backup a Fill All ends in, or the Calculate All after a Fill, Replace or
+// Pull).
 export function LogTrigger({ log }) {
   const cls =
     log.type === "Auto" ? "bg-surface-2 text-text-muted" : "bg-brand-soft text-brand";

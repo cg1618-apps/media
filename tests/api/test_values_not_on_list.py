@@ -31,15 +31,31 @@ def _found(body, field):
 
 
 @pytest.fixture
-def planted(owner_client, owner_user, db_session):
+def planted(owner_client, owner_user, db_session, franchise_for):
+    anime_franchise = str(franchise_for("anime").system_id)
     odd = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Odd Anime", "airing_status": "Airing"}
+        "/api/anime/",
+        json={
+            "anime_name_en": "Odd Anime",
+            "airing_status": "Airing",
+            "franchise_id": anime_franchise,
+        },
     ).json()
     fine = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Fine Anime", "airing_status": "Airing"}
+        "/api/anime/",
+        json={
+            "anime_name_en": "Fine Anime",
+            "airing_status": "Airing",
+            "franchise_id": anime_franchise,
+        },
     ).json()
     h_comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_en": "Odd H-Comic", "region": "JP"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_en": "Odd H-Comic",
+            "region": "JP",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     db_session.get(models.Anime, uuid.UUID(odd["system_id"])).airing_status = "Airng"
     db_session.get(models.HComic, uuid.UUID(h_comic["system_id"])).originality = "翻譯"
@@ -105,15 +121,3 @@ def test_needs_manage_pipelines(user_client, owner_client):
     assert owner_client.get(CHECK).status_code == 200
 
 
-def test_calculate_all_reports_the_count(owner_client, planted):
-    expected = _ok(owner_client.get(CHECK))["count"]
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["values_not_on_list"] == expected > 0
-    assert f"{expected} values not on their list" in body["message"]
-
-
-def test_calculate_all_says_nothing_when_every_value_is_on_its_list(owner_client):
-    owner_client.post("/api/anime/", json={"anime_name_en": "Fine", "airing_status": "Airing"})
-    body = owner_client.post("/api/data-control/calculate/all").json()
-    assert body["values_not_on_list"] == 0
-    assert "not on" not in body["message"]

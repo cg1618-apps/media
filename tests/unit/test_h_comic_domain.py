@@ -129,8 +129,10 @@ def test_the_section_is_registered_with_its_grouping():
     assert section.group_by == "female_characters"
     assert section.owner_where == {"region": ("KR",)}
     names = [f for f in section.fields if f.type == ns.FIELD_NAMES]
-    assert {f.key for f in names} == {"female_characters", "male_characters"}
+    assert {f.key for f in names} == {"female_characters", "male_characters", "label"}
     assert all(f.column is None for f in names)
+    tags = [f for f in names if f.tag_category]
+    assert [(f.key, f.tag_category) for f in tags] == [("label", "H-Comic Highlight Label")]
 
 
 def test_names_are_accepted_as_a_list_of_strings():
@@ -163,3 +165,27 @@ def test_group_by_must_name_a_names_field():
         ns._check_group_by(bad)
     good = ns.section_by_key("h_comic_highlights")
     ns._check_group_by(good)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        ns.NoteField(key="label", label="Label", tag_category="X"),
+        ns.NoteField(
+            key="label", label="Label", type=ns.FIELD_NAMES, column="kind", tag_category="X"
+        ),
+    ],
+)
+def test_a_tag_category_sits_only_on_a_names_field_of_its_own(field):
+    bad = ns.NoteSection(
+        key="bad",
+        shape=ns.SHAPE_STRUCTURED,
+        label="Bad",
+        owners=("h-comic",),
+        scope=ns.SCOPE_CATALOG,
+        fields=(field,),
+    )
+    with pytest.raises(ValueError, match="tag_category"):
+        ns._check_tag_category(bad)
+    # The mirror: the shipped highlight Label passes.
+    ns._check_tag_category(ns.section_by_key("h_comic_highlights"))

@@ -135,6 +135,21 @@ const DATA = vi.hoisted(() => ({
       ],
     },
   ],
+  movie: [
+    { system_id: "mv1", display_name: "未定電影", release_status: "Not Released" },
+    { system_id: "mv2", display_name: "無狀態將映", release_date_tw: "2027-03-01" },
+    { system_id: "mv3", display_name: "無狀態已映", release_date_tw: "2026-01-01" },
+    // TW is the main date: this one sits in 2027 though its USA date is 2026.
+    {
+      system_id: "mv4",
+      display_name: "台灣後美國先",
+      release_status: "Not Released",
+      release_date_tw: "2027-01-15",
+      release_date_usa: "2026-05-01",
+    },
+    { system_id: "mv5", display_name: "已上映", release_status: "Released", release_date_tw: "2027-06" },
+    { system_id: "mv6", display_name: "無狀態無日期" },
+  ],
   manga: [
     { system_id: "m1", display_name: "下卷將至", next_vol_release_date_jp: "2027-01-05" },
     {
@@ -177,6 +192,12 @@ describe("FutureReleases", () => {
   describe("with a list", () => {
     beforeEach(() => {
       auth.held = new Set(["self.list"]);
+    });
+
+    it("orders the movies by date all the same", () => {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+      expect(cardNames()).toEqual(["台灣後美國先", "無狀態將映", "未定電影"]);
     });
 
     it("orders a group by the viewer's status, not by date", () => {
@@ -340,6 +361,17 @@ describe("an entry with no release status", () => {
   it("is a cartoon listed while its date is ahead", () => {
     openTab("Cartoons");
     expect(cardNames()).toEqual(["未定卡通"]);
+  });
+
+  it("is a movie listed while its main date (TW, else USA) is after today", () => {
+    openTab("Movies");
+    expect(cardNames()).toEqual(["台灣後美國先", "無狀態將映", "未定電影"]);
+  });
+
+  it("groups an undated Not Released movie under TBD, after the dated years", () => {
+    openTab("Movies");
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.filter((h) => /^(\d{4}|TBD)$/.test(h))).toEqual(["2027", "TBD"]);
   });
 
   it("is a game listed while its date is ahead; Early Access is out", () => {

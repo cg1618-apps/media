@@ -5,11 +5,11 @@ A mark is one `needs_work` row (app/models/needs_work.py) on any OWNER_TABLES
 owner - the twelve media types and the three grouping tiers - with an
 optional note. The row is the flag: clearing deletes it.
 
-The page lists every mark grouped by note, and is not narrowed by the
-viewer's access mode. Its readers are the ones who handle requests
-(manage.requests: super and the admin), and the admin account reaches no
-catalogue object at all, so narrowing would leave it an empty page. The
-request inbox names its targets the same way.
+The page lists every mark the session may see, grouped by note: a mark on a
+media entry or group hidden from the viewer (a type the role lacks, a label
+the mode lacks, its own or a group's above it) is left out, as hidden reads as
+missing everywhere. The admin account resolves no mode and so reaches no media
+entry; a mark on one is not listed for it.
 """
 
 from typing import Optional
@@ -65,36 +65,58 @@ def get_mark(
 
 
 def set_mark(
-    db: Session, owner_type: str, owner_id: UUID, note: Optional[str]
+    db: Session,
+    owner_type: str,
+    owner_id: UUID,
+    note: Optional[str],
+    commit: bool = True,
 ) -> models.NeedsWork:
-    """Mark the owner, or change the note of its mark. One row per owner."""
+    """Mark the owner, or change the note of its mark. One row per owner.
+    `commit=False` leaves the transaction to the caller: a record's save
+    writes its mark inside its own one commit."""
     require_owner(db, owner_type, owner_id)
     row = get_mark(db, owner_type, owner_id)
     if row is None:
         row = models.NeedsWork(**{owner_column(owner_type): owner_id})
         db.add(row)
     row.note = note
-    db.commit()
-    db.refresh(row)
+    if commit:
+        db.commit()
+        db.refresh(row)
+    else:
+        db.flush()
     return row
 
 
-def clear_mark(db: Session, owner_type: str, owner_id: UUID) -> None:
+def clear_mark(
+    db: Session, owner_type: str, owner_id: UUID, commit: bool = True
+) -> None:
     """Delete the owner's mark. Clearing what is not marked changes nothing."""
     require_owner(db, owner_type, owner_id)
     row = get_mark(db, owner_type, owner_id)
     if row is not None:
         db.delete(row)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
 
 
-def grouped(db: Session) -> list[dict]:
+def grouped(db: Session, viewer=None) -> list[dict]:
     """
-    Every mark, grouped by note: the noted groups by note, then the group of
-    marks with no note. Inside a group, by owner type in OWNER_TABLES order,
-    then by name.
+    Every mark the viewer may see, grouped by note: the noted groups by note,
+    then the group of marks with no note. Inside a group, by owner type in
+    OWNER_TABLES order, then by name. `viewer=None` (an internal caller) sees
+    every mark.
     """
     rows = db.query(models.NeedsWork).all()
+    if viewer is not None:
+        from app.services.rbac.enforcement import filter_visible_pairs
+
+        visible = filter_visible_pairs(
+            db, viewer, [(row.owner_type, row.owner_id) for row in rows]
+        )
+        rows = [row for row in rows if (row.owner_type, row.owner_id) in visible]
     resolved = resolve_entries(
         db, [(row.owner_type, row.owner_id) for row in rows], OWNER_TABLES
     )

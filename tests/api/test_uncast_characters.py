@@ -77,6 +77,7 @@ def test_scan_lists_only_characters_with_no_casting(
             "public_id": second_character.public_id,
             "name": "Yuki",
             "identity_count": 1,
+            "identities": ["Disguise"],
             "has_photo": False,
         }
     ]

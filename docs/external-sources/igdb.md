@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -129,7 +129,7 @@ stays one request.
 |---|---|---|---|
 | `name` | `name` | nothing | Mapped but **never written**: `game_name_en` is the entry's identity and often a deliberate shorthand. |
 | `summary` | `summary` | nothing | Mapped but **not stored** — `games` has no summary column by design; a synopsis belongs in the entry's notes, written by hand. |
-| `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only, and a stored date short of a day is completed when it agrees ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)) |
+| `first_release_date` | `release_date` | `games.release_date` | Unix seconds read as **UTC** (a local-time read would shift a midnight release by a day), then `app.utils.release_date.normalize`; fill-only, and a stored date short of a day is completed when it agrees ([the date rule](../business-logic/D4-autofill-fill-and-replace.md#fill-per-type)) |
 | `url` | `igdb_link` | `games.igdb_link` | fill-only |
 | `cover.url` | `cover_image_url` | cover download | `t_thumb` swapped for `t_cover_big_2x` in the path, protocol-relative `//` prefixed with `https:`; fill-only, and done **last** so a download failure cannot cost the cheap columns |
 | `involved_companies` where `developer` | `developers`, each `{igdb_id, name, url}` (`company.id`, `company.name`, `company.url`) | `media_credit` role `studio` | a game's developer **is** its studio. Written only while the media entry has no studio credit; a studio is found by IGDB id, then by name, and created when new - see [Companies](#companies) |
@@ -175,8 +175,7 @@ one row its id names.
 
 A company that is credited with no IGDB id is what the Control Center check
 **Companies on Games Without an IGDB Link** lists (`company_checks.py`,
-`GET /api/data-control/check/companies-without-igdb-link`, and Calculate All's
-step 10): every studio and publisher credited on a Game or H-Game that has an
+`GET /api/data-control/check/companies-without-igdb-link`): every studio and publisher credited on a Game or H-Game that has an
 `igdb_id`, where the company has none - typically a company IGDB spells
 differently, or a clash above. Fill Game and Fill H-Game also pick a media
 entry with an `igdb_id` that credits such a company

@@ -87,6 +87,7 @@ describe("named endpoint groups", () => {
     expect(endpoints.system.logs()).toBe("/api/system/logs");
     expect(endpoints.system.log(3)).toBe("/api/system/logs/3");
     expect(endpoints.system.deleted()).toBe("/api/system/deleted");
+    expect(endpoints.system.history()).toBe("/api/system/history");
     expect(endpoints.system.deletedRecord(3)).toBe("/api/system/deleted/3");
   });
 
@@ -174,11 +175,42 @@ describe("named endpoint groups", () => {
     expect(endpoints.dataControl.pullArea("anime")).toBe("/api/data-control/pull/areas/anime");
     expect(endpoints.dataControl.pullAll()).toBe("/api/data-control/pull");
     expect(endpoints.dataControl.backup()).toBe("/api/data-control/backup");
+    expect(endpoints.dataControl.calculateReview()).toBe("/api/data-control/calculate/review");
+    expect(endpoints.dataControl.reviewCounts()).toBe("/api/data-control/check/review-counts");
+    expect(endpoints.dataControl.reviewCounts(["covers", "duplicates"])).toBe(
+      "/api/data-control/check/review-counts?logic=covers&logic=duplicates",
+    );
+    expect(endpoints.dataControl.checkMalNamesNotMatched()).toBe(
+      "/api/data-control/check/mal-names-not-matched",
+    );
+    expect(endpoints.dataControl.linkMalName("X")).toBe(
+      "/api/data-control/mal-names-not-matched/X/link",
+    );
+    expect(endpoints.dataControl.createFromMalName("X")).toBe(
+      "/api/data-control/mal-names-not-matched/X/create",
+    );
     expect(endpoints.dataControl.calculateAll()).toBe("/api/data-control/calculate/all");
     expect(endpoints.dataControl.checkDuplicates()).toBe("/api/data-control/check/duplicates");
-    expect(endpoints.dataControl.checkRemarks()).toBe("/api/data-control/check/remarks");
-    expect(endpoints.dataControl.checkShortOfTier("Temporarily complete")).toBe(
-      "/api/data-control/check/short-of-tier?tier=Temporarily%20complete",
+    expect(endpoints.dataControl.checkOrderStepsBeyondTotal()).toBe(
+      "/api/data-control/check/order-steps-beyond-total",
+    );
+    expect(endpoints.dataControl.checkWithoutKnownTotal()).toBe(
+      "/api/data-control/check/without-known-total",
+    );
+    expect(endpoints.dataControl.checkCompleteness()).toBe(
+      "/api/data-control/check/completeness",
+    );
+    expect(
+      endpoints.dataControl.checkCompleteness({
+        mediaType: "manga",
+        tier: "Temporarily complete",
+        page: 2,
+      }),
+    ).toBe(
+      "/api/data-control/check/completeness?media_type=manga&tier=Temporarily+complete&page=2",
+    );
+    expect(endpoints.dataControl.checkCompletenessEntry("anime", "abc")).toBe(
+      "/api/data-control/check/completeness/anime/abc",
     );
     expect(endpoints.completeness.preview("tv-show", "abc")).toBe(
       "/api/completeness/tv-show/abc/preview",

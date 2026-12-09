@@ -6,6 +6,7 @@ import {
   arcCursorFromView,
   arcProgressView,
   arcStep,
+  arcCountShown,
   countsChapters,
   countsVolumes,
   progressDisplayOptions,
@@ -423,5 +424,26 @@ describe("arcCursorForChapters", () => {
   it("stops folding at an arc of unknown length", () => {
     const open = [{ unit_kind: "arc", position: 1, ch_count: null }, arcs[1]];
     expect(arcCursorForChapters(open, 120)).toEqual({ arc_fin: 0, ch_fin_in_arc: 120 });
+  });
+});
+
+describe("arcCountShown", () => {
+  const units = [
+    { unit_kind: "arc", position: 1 },
+    { unit_kind: "arc", position: 2 },
+    { unit_kind: "volume", position: 1 },
+  ];
+
+  it("is the arc total when it is known", () => {
+    expect(arcCountShown({ arc_total: 7, units })).toBe(7);
+  });
+
+  it("is the number of arc rows when the total is blank", () => {
+    expect(arcCountShown({ arc_total: null, units })).toBe(2);
+    expect(arcCountShown({ units })).toBe(2);
+  });
+
+  it("is 0 for a book with neither", () => {
+    expect(arcCountShown({ units: [] })).toBe(0);
   });
 });

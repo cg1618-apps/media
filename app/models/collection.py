@@ -88,6 +88,12 @@ class Collection(Base, NameFallbackMixin):
     # Umbrellas like 迪士尼 group unrelated standalone works, where a
     # built-in release order across the members would be meaningless.
     no_built_in_orders = Column(Boolean, default=False, nullable=True)
+    # Single-Entry Groups: when this collection holds exactly one franchise,
+    # the id of the one that was reviewed and kept. The collection is listed
+    # again as soon as its lone franchise is any other id. A plain
+    # franchise.system_id with no FK, like franchise.alone_reviewed_media_id:
+    # a stale id simply matches nothing.
+    alone_reviewed_franchise_id = Column(UUID(as_uuid=True), nullable=True)
 
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)

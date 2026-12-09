@@ -64,3 +64,67 @@ def test_admin_still_sees_the_hidden_node_and_edge(
     )
     assert HIDDEN_NAME in response.text
     assert len(response.json()["edges"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# /for-entry: a chained (derived) relation walks through visible entries only
+# ---------------------------------------------------------------------------
+
+
+def _corresponding(db_session, left, right):
+    db_session.add(
+        models.MediaRelation(
+            system_id=uuid.uuid4(),
+            from_type="anime",
+            from_id=left.system_id,
+            relation_type="corresponding",
+            to_type="anime",
+            to_id=right.system_id,
+        )
+    )
+    db_session.flush()
+
+
+@pytest.fixture
+def chain_through_hidden(db_session, sample_franchise, sample_anime, hidden_anime):
+    """sample_anime - hidden_anime - far end, all Corresponding. The far end is
+    visible to everyone; it is reached only through the hidden entry."""
+    far = models.Anime(
+        system_id=uuid.uuid4(),
+        franchise_id=sample_franchise.system_id,
+        anime_name_en="Visible Far End",
+    )
+    db_session.add(far)
+    db_session.flush()
+    _corresponding(db_session, sample_anime, hidden_anime)
+    _corresponding(db_session, hidden_anime, far)
+    return far
+
+
+def _for_entry(c, entry):
+    response = c.get(
+        "/api/media-relation/for-entry",
+        params={"media_type": "anime", "entry_id": str(entry.system_id)},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_a_chain_is_not_walked_through_a_hidden_entry(
+    client, sample_anime, hidden_anime, chain_through_hidden
+):
+    body = _for_entry(client, sample_anime)
+    assert HIDDEN_NAME not in str(body)
+    # The far end is visible on its own, but the only chain to it runs through
+    # the hidden entry, so it is not a relation this viewer can be shown.
+    assert str(chain_through_hidden.system_id) not in str(body)
+    assert body == []
+
+
+def test_the_same_chain_is_walked_for_a_viewer_who_sees_the_middle(
+    owner_client, sample_anime, hidden_anime, chain_through_hidden
+):
+    rows = {r["other"]["display_name"]: r for r in _for_entry(owner_client, sample_anime)}
+    assert set(rows) == {HIDDEN_NAME, "Visible Far End"}
+    assert rows["Visible Far End"]["derived"] is True
+    assert rows["Visible Far End"]["via"] == HIDDEN_NAME

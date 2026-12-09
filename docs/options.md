@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 ## What this is for
 
@@ -14,7 +14,7 @@ person or a studio with a name, a rating and a photo, it is an entity table
 (Tier 3). A final section lists fixed numbers and field lists that are not
 vocabularies but are equally hard-coded. Column types and nullability are in
 [data-model.md](data-model.md); the rules that consume these values are in
-[business-rules.md](business-rules.md). Values below are quoted verbatim from
+[business-logic/](business-logic/README.md). Values below are quoted verbatim from
 code.
 
 ## Table of contents
@@ -86,22 +86,18 @@ book, `MANGA_SERIALIZATION_STATUSES` on comic and
 `H_COMIC_SERIALIZATION_STATUSES` on h-comic; `is_main` reads
 `GAME_IS_MAIN` on game and h-game and `IS_MAIN` elsewhere.
 
-The server checks **only what a save changes**:
+Which saves check which fields:
+[R08](business-logic/R08-fixed-choices-and-options.md#fixed-choice-fields-checked-against-their-list).
+Add checks every fixed-choice field it sends; Modify (`PUT`), the catalogue
+`PATCH` and the tracker's `PUT /api/me/list/{media_id}` compare the value sent
+with the entry's column, or for a personal value the caller's own list row. A
+list field or `franchise_type` checks each value it adds and none it keeps.
+A value off its list that the save changes to is a **422 naming the field,
+the value and the list**: `Airing status 'Airng' is not on its list (Not Yet
+Aired, Airing, Finished Airing, Canceled).` Two fields are required and may
+not be blanked: `anime_movies.release_type` and `h_comic.region`.
 
-- **Add** checks every fixed-choice field it sends.
-- **Modify** (`PUT`), the catalogue `PATCH` and the tracker's
-  `PUT /api/me/list/{media_id}` check a field only when the value sent
-  differs from the stored one - the entry's column, or for a personal value
-  the caller's own list row. A list field or `franchise_type` checks each
-  value it adds and none it keeps.
-- A value off its list that the save changes to is a **422 naming the field,
-  the value and the list**: `Airing status 'Airng' is not on its list (Not
-  Yet Aired, Airing, Finished Airing, Canceled).`
-- Three fields are required and may not be blanked: `anime.original_or_remake`,
-  `anime_movies.release_type` and `h_comic.region`.
-
-So a value already stored and left as it is - restored by a Pull, or older
-data - never blocks a save. Each Add / Modify select offers its list and,
+Each Add / Modify select offers its list and,
 for a stored value the list lacks, one extra option marked
 `<value> (not on its list)` (`OffListOption`,
 `frontend/src/components/ui/OffListOption.jsx`). The Control Center check
@@ -129,7 +125,7 @@ follows, Plan rows (`kind`, and a `scope` its kind and media type do not
 take), notes (a kind or status of a section with a fixed list) and note
 marks (a personal value with options). Tags are left out. A record tied to a
 media entry the session cannot see, or a franchise its mode hides, is left
-out. Calculate All runs it as step 8 and reports the count.
+out. It is not a Calculate All step.
 
 ### `app/utils/constants.py`
 
@@ -166,9 +162,9 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `ANIME_MOVIE_RELEASE_TYPES` | `Cinema`, `ONA`, `Other` | `anime_movies.release_type`, required and checked on change. `Cinema` (`ANIME_MOVIE_RELEASE_TYPE_DEFAULT`) on a new entry; an `ONA` has one release date, held in both `release_date_jp` and `release_date_tw`; `Other` is a film MAL types as neither Movie nor ONA | `anime_movie_release_type` |
 | `AnimeAiringType` (Enum) | `TV`, `ONA`, `OVA`, `OAD`, `Special`, `Movie` | backend-internal only | not served |
 | `ANIME_AIRING_TYPES` | `TV`, `Movie`, `ONA`, `OVA`, `OAD`, `Special`, `Other` | `anime.airing_type` dropdown | `anime_airing_type` |
-| `CARTOON_AIRING_TYPES` | `TV`, `Movie`, `Special` | `cartoons.airing_type` dropdown (Fill only handles `TV` and `Movie`, see business-rules.md section 17) | `cartoon_airing_type` |
+| `CARTOON_AIRING_TYPES` | `TV`, `Movie`, `Special` | `cartoons.airing_type` dropdown. Fill and Replace take every airing type: `TV` and `Movie` by their own path, a `Special` routed by TMDB's Find | `cartoon_airing_type` |
 | `TV_SHOW_AIRING_TYPES` | `TV`, `Special` | `tv_shows.airing_type` dropdown; `TV` is the column's default | `tv_show_airing_type` |
-| `FranchiseType` (Enum) | `Movie`, `TV`, `Cartoon`, `Comic`, `Anime`, `Manga`, `Book`, `Game`, `H-Comic`, `H-Game`, `Hentai` | backend-internal only | not served |
+| `FranchiseType` (Enum) | `Movie`, `TV`, `Cartoon`, `Comic`, `Anime`, `Anime Movie`, `Manga`, `Book`, `Game`, `H-Comic`, `Hentai`, `H-Game` | backend-internal only | not served |
 | `FRANCHISE_TYPES` | `Anime`, `Manga`, `Anime Movie`, `TV`, `Movie`, `Cartoon`, `Comic`, `Book`, `Game`, `H-Comic`, `H-Game`, `Hentai` | `franchise.franchise_type` dropdown. `H-Comic`, `H-Game` and `Hentai` are the types code branches on: a franchise carrying one carries that gated type's label and only entries of its family resolve into it ([entry-types.md](entry-types.md#franchise_type-values)) | `franchise_type` |
 | `FRANCHISE_FAMILY_FOR_TYPE` | `H-Comic`, `Hentai` and `H-Game` -> `restricted` (`RESTRICTED_FAMILY`); any other type is `mainstream` (`MAINSTREAM_FAMILY`) | which franchise types may share a franchise, and which franchises an entry may sit in. A franchise type list spanning two families is refused (422) | not served |
 | `FRANCHISE_EXPECTATIONS` | `Highest`, `High`, `Medium`, `Low` | `user_rating.expectation`, the viewer's own expectation of a collection, franchise or series (served as `collection_expectation` / `franchise_expectation` / `series_expectation`). **Enforced** by `PUT /api/me/ratings`: anything else is a 422 | `franchise_expectation` |
@@ -184,7 +180,6 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `COMIC_TYPES` | `Ongoing`, `Limited`, `One-Shot`, `Annual` | `comic.comic_type` | `comic_type` |
 | `GAME_TYPES` | `Base Game`, `DLC`, `Expansion`, `Bundle` | `games.game_type`, `h_game.game_type`; `Base Game` is the value `ck_games_base_no_parent` / `ck_h_game_base_no_parent` name | `game_type` |
 | `GAME_IS_MAIN` | `Main`, `Remake`, `Remaster` | `games.is_main`, `h_game.is_main` - the game types' own `is_main` vocabulary in place of `IS_MAIN`. A plain label with no tie to the `remake` / `remaster` relation kinds. Checked on change on both types, and the Sheets parser drops an unknown cell to NULL. The Add form starts a new entry on `Main` | `game_is_main` |
-| `ANIME_ORIGINAL_OR_REMAKE` | `Original`, `Remake` | `anime.original_or_remake` - anime only, a column beside `is_main` rather than a vocabulary for it. A plain label with no tie to the `remake` relation kind. Never empty: `Original` is the column's default and the Add form's starting value. Required and checked on change: a save changing it to anything else, `null` or `""` included, is a 422; the Sheets parser reads a blank or unknown cell as `Original` | `anime_original_or_remake` |
 | `COMPLETION_LEVELS` | `Main Story`, `Main + Extras`, `Post-game`, `Completionist` | `games.completion_level`, `h_game.completion_level`. A ladder of **content depth only** - every ending seen and achievements earned are separate columns, because they move independently of this | `completion_level` |
 | `GAME_RELEASE_STATUSES` | `Unreleased`, `Early Access`, `Released`, `Ongoing`, `Discontinued`, `Cancelled` | `games.release_status`, `h_game.release_status`. Pull reads a retired `Rumored` as `Unreleased` (`_game_release_status_from_sheet`) | `game_release_status` |
 | `GAME_COMPLETION_FLAGS` | `Yes`, `No`, `Inapplicable` | `games.all_endings`, `games.all_collected`, `h_game.all_endings`, `h_game.all_cg`. `NULL` is outside the vocabulary and means "not recorded yet"; `Inapplicable` means the game has none of that thing to find. `games.steam_progress_sync` is **not** one of these - it is a boolean lock on Steam writes | `game_completion_flag` |
@@ -274,13 +269,11 @@ type change checks every unit, so a book is retyped only once its units fit
 the new type; `BookUnitsEditor` shows a stored kind the type does not take
 as a disabled option marked `<kind> (not on its list)`.
 
-Only `arc` rows are authoritative for progress derivation (Decision B in the
-design doc): a `volume`, `story` or `chapter` row is display-only enrichment.
-See [business-rules.md](business-rules.md) for the rollover and derivation
-rules this feeds.
+Only `arc` rows feed progress derivation: a `volume`, `story` or `chapter`
+row is display-only enrichment. Rules:
+[R12](business-logic/R12-personal-tracking.md#book-progress-through-arcs-and-chapters).
 
-Decision F only relabelled a column, it did not rename it: `book.vol_total_original`
-keeps its column name, but its form label (`fieldMeta.js`,
+`book.vol_total_original` keeps its column name, but its form label (`fieldMeta.js`,
 `BookAddTab.jsx`/`BookModifyTab.jsx`) reads "Total Volumes (JP/KR)" to make
 the JP/KR-vs-TW pairing with `vol_total_tw` ("Total Volumes (TW)") explicit.
 
@@ -290,7 +283,7 @@ The vocabulary of `media_relation.relation_type`, served at
 `GET /api/media-relation/kinds`. Fourteen stored kinds; `prequel` is accepted on
 write (`INPUT_ONLY_KINDS = {"prequel": "sequel"}`) and stored as a `sequel`
 row with the endpoints swapped. How chains and inverses are read is in
-[business-rules.md section 13](business-rules.md#13-media-relations-media_relationpy-apputilsrelation_kindspy)
+[R15](business-logic/R15-relations.md)
 and [systems/relations.md](systems/relations.md).
 
 `RELATION_FAMILIES`: `timeline`, `equivalence`, `branch`, `derivation`.
@@ -380,8 +373,8 @@ out. What the three gated types keep is in
 | `highlight_episodes` | episode_text | 神回/神片段 (manga: 神回) | tv-show, cartoon, manga | | kinds `HIGHLIGHT_KINDS` for tv-show and cartoon only |
 | `highlight_passages` | text | 神片段 | book | | |
 | `highlight_moments` | episode_text | 神場景 Highlights | game | | locator required, placeholder "Chapter / Boss" |
-| `h_comic_highlights` | structured | 亮點 Highlights | h-comic | | KR entries only (`owner_where`); grouped by the `female_characters` names field; usefulness select `H_COMIC_USEFULNESS` |
-| `h_game_highlights` | structured | 亮點 Highlights | h-game | | female/male characters, route / scene (`locator`), dialogue audio, H 演出形式 and art style (selects over the `h_game` columns' options), label, usefulness, description; every h-game; grouped by `female_characters` |
+| `h_comic_highlights` | structured | 亮點 Highlights | h-comic | | KR entries only (`owner_where`); grouped by the `female_characters` names field; label: tags of `H-Comic Highlight Label`, several per row; usefulness select `H_COMIC_USEFULNESS` |
+| `h_game_highlights` | structured | 亮點 Highlights | h-game | | female/male characters, route / scene (`locator`), dialogue audio, H 演出形式 and art style (selects over the `h_game` columns' options), label (free text), usefulness, description; every h-game; grouped by `female_characters` |
 | `analysis` | text_links | 解析/解惑/討論 Analysis/Discussion | All but h-comic, hentai | analysis_group; **reviews** for game and h-game | Last in the 評論 card for a game - see `groups_by_owner` |
 | `cinematography` | text_links | 分鏡/演出/巧思/細節 | anime, anime-movie, tv-show, cartoon, manga, series | analysis_group | |
 | `craft` | text_links | 巧思 | book | analysis_group | |
@@ -486,7 +479,8 @@ stored in `franchise.size_group_*` / `series.size_group_*`. Served at
 `GET /api/plan-next/kinds` (which the frontend does not call, see
 [Frontend copies](#frontend-copies-of-backend-vocabulary)). Thresholds and
 derivation are in
-[business-rules.md section 7](business-rules.md#7-size-groups-size_grouppy-plan_nextpy-plan_next_kindspy);
+[R12](business-logic/R12-personal-tracking.md#size-groups-how-big-a-franchise-series-or-media-entry-is)
+(`app/services/domain/size_group.py`);
 the page is in [systems/plan-next.md](systems/plan-next.md).
 
 `KINDS`: `next`, `rewatch`. `SCOPES`: `entry`, `series`, `franchise`.
@@ -744,7 +738,7 @@ legacy sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
 `Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Game Genre`,
 `H Game Theme`, `H Genre Plot`, `H Genre Appearance`, `H Genre Relation`,
-`Character Appearance` and `Character Trait` — the subset of the categories below that the admin Add /
+`Character Appearance`, `Character Trait` and `H-Comic Highlight Label` — the subset of the categories below that the admin Add /
 Modify / Delete pages offer under their **Tags** sub-tab instead of
 **Options**. The split is navigation only: every sub-tab is the same form
 over the same `system_option` rows, and nothing in the data or the API marks
@@ -924,6 +918,7 @@ ones in `OPTION_CATEGORIES`:
 | `H Genre Relation` | h-comic, h-game, hentai | tag field `h_genre_relation`; admin-managed, ships empty |
 | `Character Appearance` | unscoped (every character) | character tag field `appearance`; admin-managed, ships empty, and a value typed into the character form creates itself |
 | `Character Trait` | unscoped (every character) | character tag field `trait`; admin-managed, ships empty, and a value typed into the character form creates itself |
+| `H-Comic Highlight Label` | unscoped; gated with h-comic as a category (`NOTE_TAG_CATEGORIES`) | the tags of an `h_comic_highlights` row's Label (`fields.label`, several per row); a label typed that it does not hold is created by the note's save; the picker reads it most-used first (`GET /api/notes/tag-values`). `h1l2labeltag3` filled it with every label the rows held as free text |
 | `Song Type` | anime (`COMMON_OPTION_SCOPES`) | suggestions for the Song Type (`note.kind`) of an `op` or `ed` row; `normal`, `different version`, `all inclusive version` seeded by `m1s2ongstat3`. Suggestions only - a value not in the list is stored as typed |
 | `Easter Egg Group` | the 彩蛋 owners (`COMMON_OPTION_SCOPES`) | suggestions for a 彩蛋 Easter Eggs row's Group (`easter_eggs`, `note.kind`); ships empty. Suggestions only - a group not in the list is stored as typed |
 | `Song Source` | anime (`COMMON_OPTION_SCOPES`) | suggestions for a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`); `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` seeded by `m1s2ongstat3`. Suggestions only, like `Song Type` |
@@ -1285,11 +1280,12 @@ the full system and [data-model.md](data-model.md#people-studios-and-links)
 for the `person`, `person_role`, `studio`, `publisher`, `publisher_scope` and
 `media_credit` tables.
 
-Keyed by the LIVE role, with the old categories that folded into it - the same
-shape as `ENTITY_ROWS` in `frontend/src/pages/admin/SystemOptions.jsx`, whose
-comment asks that the two be kept in step. The page lists these under its
-Internal Keys tier, with `club`, `seiyuu` and `character`, which replaced no
-category; the rows below are the ones that did.
+Keyed by the LIVE role, with the old categories that folded into it. System
+Options lists the entity records under its Internal Keys tier as the server
+serves them (`GET /api/options/entity-records`, built from `CREDIT_ROLES` in
+`app/utils/credit_roles.py`): studio, publisher, every person role - `club`
+and `seiyuu` included, which replaced no category - and `character`, each with
+its scopes and count. The rows below are the ones that replaced a category.
 
 | Old option categories | New home | Notes |
 |---|---|---|
@@ -1319,8 +1315,8 @@ old design in three deliberate ways detailed there.
 Numbers and field lists that are hard-coded but are not dropdown vocabularies.
 
 **Fields Fill considers "missing"** (`app/utils/utils.py`; used by the
-`has_missing_values_<type>` checks in
-[business-rules.md section 5](business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)).
+`has_missing_values_<type>` checks in `app/services/domain/checking.py`; what Fill
+picks: [D4](business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type)).
 Column fields and link fields are listed separately because credits and tags
 are no longer columns.
 
@@ -1340,7 +1336,7 @@ are no longer columns.
 | `COMIC_LINK_FIELDS_TO_FILL` | `("credit", "author")`, `("credit", "illustrator")`, `("credit", "publisher")` |
 
 `MONTH_MAP` (`JAN` -> `01` ... `DEC` -> `12`) is also in `utils.py` but is
-unused (business-rules.md section 17).
+unused.
 
 **Release-date column priority** (`RELEASE_PRIORITY`, `app/utils/release_date.py`;
 first column with a value represents the entry):
@@ -1357,7 +1353,7 @@ upper bound inclusive, `None` = everything above):
 
 | Media type | Measure | Bands |
 |---|---|---|
-| `anime` | `sum_ep_total` | 12 -> `12ep`, 24 -> `24ep`, None -> `30ep_plus` |
+| `anime` | `sum_ep_total` | 12 -> `12ep`, just below 30 (`_BELOW_30`) -> `24ep`, None -> `30ep_plus` |
 | `tv-show`, `cartoon` | `count` | 1 -> `1season`, 2 -> `2season`, None -> `3season_plus` |
 | `movie` | `count` | 1 -> `standalone`, 3 -> `2_3movies`, None -> `4movies_plus` |
 | `comic` | `sum_issue_total` | 3 -> `1_3`, 10 -> `4_10`, None -> `11_plus` |
@@ -1412,20 +1408,18 @@ Relation kinds and note sections are **not** copied: the frontend fetches
 
 Carried over on purpose; do not "fix" one side without reconciling both.
 
-- **Franchise type.** `FRANCHISE_TYPES` (served, shown in the dropdown) has
-  `Anime Movie`, which the `FranchiseType` Enum does not. Every Enum value is
-  in `FRANCHISE_TYPES`, so a franchise auto-creation stamps is always one the
-  dropdown offers. Anime franchises are `Anime` and manga franchises
+- **Franchise type.** `FRANCHISE_TYPES` (served, shown in the dropdown) and
+  the `FranchiseType` Enum hold the same twelve values in different orders, so
+  a franchise auto-creation stamps is always one the dropdown offers. Anime franchises are `Anime` and manga franchises
   `Manga`; there is no `ACG` franchise type, and Pull splits one restored from
   an old sheet into `Anime` and/or `Manga` by what the franchise holds
-  (business-rules.md, "Franchise"). The AniManga group - `Anime` and
+  (`acg_replacement`, `app/services/domain/hierarchy.py`;
+  [D6](business-logic/D6-google-sheet.md#pull-all-google-sheet--database-every-tab)). The AniManga group - `Anime` and
   `Manga` counted as one by the statistics and the favourite AniManga
   franchises grid - is frontend-only: `ANIMANGA_FRANCHISE_TYPES` in
   `frontend/src/config/fieldOptions.js`, not served.
 - **Anime airing type.** `AnimeAiringType` Enum lacks the trailing `Other`
   that `ANIME_AIRING_TYPES` (served) carries.
-- **Cartoon airing type.** The dropdown offers `TV`, `Movie`, `Special`,
-  but Fill only fetches `TV` and `Movie` (business-rules.md section 17).
 - **`MUSIC_STATUSES` and `MUSIC_TYPE_STATUSES`** are defined once in
   `constants.py` (the registry imports them) and once more each in
   `frontend/src/config/fieldOptions.js`, as the pre-fetch fallback

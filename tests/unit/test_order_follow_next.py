@@ -238,3 +238,32 @@ class TestNextReleased:
         summary = summarize(steps, "Normal")
         assert summary["up_next"]["display_name"] == "A"
         assert summary["up_next_released"]["display_name"] == "B"
+
+
+class TestDoneOverTotal:
+    """done / total counts only the steps the follow admits: at or above its
+    importance and not skipped."""
+
+    def test_a_step_below_the_follow_counts_in_neither(self):
+        steps = [
+            _step("A", "Essential", state=DONE),
+            _step("B", "Optional", state=DONE),
+            _step("C", "Recommended"),
+        ]
+        summary = summarize(steps, "Recommended")
+        assert (summary["done"], summary["total"]) == (1, 2)
+
+    def test_a_skipped_step_counts_in_neither(self):
+        steps = [
+            _step("A", state=DONE),
+            _step("B", state=DONE, skipped=True),
+            _step("C", skipped=True),
+            _step("D"),
+        ]
+        summary = summarize(steps, "Normal")
+        assert (summary["done"], summary["total"]) == (1, 2)
+
+    def test_every_step_counts_when_the_follow_admits_all(self):
+        steps = [_step("A", "Optional", state=DONE), _step("B", "Essential")]
+        summary = summarize(steps, "Optional")
+        assert (summary["done"], summary["total"]) == (1, 2)

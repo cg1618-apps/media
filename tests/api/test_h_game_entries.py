@@ -21,6 +21,8 @@ from app.services.domain.content_labels import (
     label_keys_for_entry,
     label_keys_for_franchise,
 )
+from app.services.domain.gated_labels import ensure_franchise_labels
+from app.services.domain.hierarchy import resolve_franchise
 from app.services.rbac import cache as rbac_cache
 from app.services.rbac.seed_modes import ensure_access_mode_seed
 from app.services.security import get_password_hash
@@ -30,9 +32,21 @@ ROUTE = "/api/h-game"
 LABEL = "h-game"
 TITLE = "Zvornik Hidden H-Game"
 
+# Every Add and Modify names its franchise; `h_game_franchise` fills this in.
+FRANCHISE = {}
+
+
+@pytest.fixture(autouse=True)
+def h_game_franchise(db_session, franchise_for):
+    """An H-Game franchise carrying its labels, as one made on /franchise does."""
+    franchise = franchise_for("h-game")
+    ensure_franchise_labels(db_session, franchise)
+    FRANCHISE["franchise_id"] = str(franchise.system_id)
+    return franchise
+
 
 def _create(owner_client, **fields):
-    payload = {"h_game_name_cn": TITLE, **fields}
+    payload = {"h_game_name_cn": TITLE, **FRANCHISE, **fields}
     response = owner_client.post(f"{ROUTE}/", json=payload)
     assert response.status_code == 201, response.text
     return response.json()
@@ -113,7 +127,7 @@ def test_an_entry_round_trips(owner_client):
 
 
 def test_display_name_falls_back_as_game_does(owner_client):
-    body = owner_client.post(f"{ROUTE}/", json={"h_game_name_roman": "Romaji"}).json()
+    body = _create(owner_client, h_game_name_cn=None, h_game_name_roman="Romaji")
     assert body["display_name"] == "Romaji"
 
 
@@ -140,7 +154,9 @@ def test_a_list_is_deduplicated_and_empty_is_an_answer(owner_client):
     ],
 )
 def test_the_vocabularies_are_checked_on_create(owner_client, field, value):
-    response = owner_client.post(f"{ROUTE}/", json={"h_game_name_cn": TITLE, field: value})
+    response = owner_client.post(
+        f"{ROUTE}/", json={"h_game_name_cn": TITLE, **FRANCHISE, field: value}
+    )
     assert response.status_code == 422
 
 
@@ -285,10 +301,15 @@ def test_the_ownership_filter_works_on_h_game(super_client):
     assert [e["system_id"] for e in listed] == [owned["system_id"]]
 
 
-def test_copies_still_work_on_a_game(super_client):
+def test_copies_still_work_on_a_game(super_client, franchise_for):
     """The mirror: moving the FK to `media` keeps Game's copies intact."""
     response = super_client.post(
-        "/api/game/", json={"game_name_en": "Zvornik Game", "copies": [COPY]}
+        "/api/game/",
+        json={
+            "game_name_en": "Zvornik Game",
+            "franchise_id": str(franchise_for("game").system_id),
+            "copies": [COPY],
+        },
     )
     assert response.status_code == 201, response.text
     body = response.json()
@@ -456,9 +477,10 @@ def _franchise(db_session, franchise_type, name="Fate"):
     return franchise
 
 
-def test_an_auto_created_franchise_is_typed_and_labelled(owner_client, db_session):
-    body = _create(owner_client)
-    franchise = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+def test_an_auto_created_franchise_is_typed_and_labelled(db_session):
+    """The Pull's name search, which is the only place one is created."""
+    franchise_id = resolve_franchise(db_session, None, {"cn": TITLE}, "h-game")
+    franchise = db_session.get(models.Franchise, franchise_id)
     assert franchise.franchise_type == "H-Game"
     assert label_keys_for_franchise(db_session, franchise.system_id) == [LABEL, "nsfw"]
 
@@ -468,41 +490,36 @@ def test_an_auto_created_franchise_is_typed_and_labelled(owner_client, db_sessio
 # Every refusal below names a franchise that exists and is of the mainstream
 # family (`Game`, `Anime`), so there is something to refuse; each is paired with
 # the same write into a franchise of the restricted family, which succeeds.
+# Matching by name is the Pull's (resolve_franchise); a write route names its
+# franchise by id.
 MAINSTREAM_TYPES = ["Game", "Anime"]
 RESTRICTED_TYPES = ["H-Game", "H-Comic", "Hentai", "H-Comic, Hentai, H-Game"]
 
 
 @pytest.mark.parametrize("other_type", MAINSTREAM_TYPES)
-def test_an_h_game_never_attaches_by_name_to_a_mainstream_franchise(
-    owner_client, db_session, other_type
-):
+def test_an_h_game_never_attaches_by_name_to_a_mainstream_franchise(db_session, other_type):
     other = _franchise(db_session, other_type)
-    body = _create(owner_client, h_game_name_cn=None, h_game_name_en="Fate")
-    assert body["franchise_id"] != str(other.system_id)
-    created = db_session.get(models.Franchise, uuid.UUID(body["franchise_id"]))
+    franchise_id = resolve_franchise(db_session, None, {"en": "Fate"}, "h-game")
+    assert str(franchise_id) != str(other.system_id)
+    created = db_session.get(models.Franchise, franchise_id)
     assert created.franchise_type == "H-Game"
 
 
 @pytest.mark.parametrize("own_type", RESTRICTED_TYPES)
-def test_an_h_game_attaches_by_name_to_a_restricted_franchise(owner_client, db_session, own_type):
+def test_an_h_game_attaches_by_name_to_a_restricted_franchise(db_session, own_type):
     """The mirror: the resolver does match, anywhere in its own family."""
     own = _franchise(db_session, own_type)
-    body = _create(owner_client, h_game_name_cn=None, h_game_name_en="Fate")
-    assert body["franchise_id"] == str(own.system_id)
+    assert resolve_franchise(db_session, None, {"en": "Fate"}, "h-game") == own.system_id
 
 
-def test_an_h_comic_attaches_by_name_to_an_h_game_franchise(owner_client, db_session):
+def test_an_h_comic_attaches_by_name_to_an_h_game_franchise(db_session):
     own = _franchise(db_session, "H-Game")
-    body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_en": "Fate", "region": "JP"}
-    ).json()
-    assert body["franchise_id"] == str(own.system_id)
+    assert resolve_franchise(db_session, None, {"en": "Fate"}, "h-comic") == own.system_id
 
 
-def test_a_game_never_attaches_by_name_to_an_h_game_franchise(owner_client, db_session):
+def test_a_game_never_attaches_by_name_to_an_h_game_franchise(db_session):
     own = _franchise(db_session, "H-Game")
-    body = owner_client.post("/api/game/", json={"game_name_en": "Fate"}).json()
-    assert body["franchise_id"] != str(own.system_id)
+    assert resolve_franchise(db_session, None, {"en": "Fate"}, "game") != own.system_id
 
 
 @pytest.mark.parametrize("other_type", MAINSTREAM_TYPES)
@@ -605,8 +622,16 @@ def test_a_franchise_holding_an_h_game_can_be_retyped_within_its_family(
 
 
 @pytest.mark.parametrize("method", ["put", "patch"])
-def test_a_franchise_holding_a_game_cannot_be_retyped_into_h_game(owner_client, method):
-    game = owner_client.post("/api/game/", json={"game_name_en": "Zvornik Retype"}).json()
+def test_a_franchise_holding_a_game_cannot_be_retyped_into_h_game(
+    owner_client, franchise_for, method
+):
+    game = owner_client.post(
+        "/api/game/",
+        json={
+            "game_name_en": "Zvornik Retype",
+            "franchise_id": str(franchise_for("game").system_id),
+        },
+    ).json()
     response = getattr(owner_client, method)(
         f"/api/franchise/{game['franchise_id']}", json={"franchise_type": "H-Game"}
     )

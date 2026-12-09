@@ -4,7 +4,12 @@
 // The override dropdown's blank option means "use whatever Calculate derived",
 // and the derived value shows as the placeholder so the effective bucket is
 // always visible without having to guess which map won.
+//
+// The plan tick is the viewer's own mark, offered to every list holder; the
+// size override is a catalogue edit, drawn only when `onOverride` is given
+// (an editor). Without it the effective group shows as plain text.
 import { SIZE_GROUPS } from "../../config/planNextGroups";
+import { effectiveBucket } from "../../utils/planNext";
 
 import { sectionTitleCls } from "../ui/primitives";
 export default function SizeGroupControls({
@@ -38,7 +43,14 @@ export default function SizeGroupControls({
               </span>
             </label>
 
-            {groups.length > 0 && (
+            {groups.length > 0 && !onOverride && (
+              <span className="text-sm text-text-muted">
+                {groups.find(
+                  (g) => g.key === effectiveBucket(derived, manual, mediaType),
+                )?.label ?? "No size group"}
+              </span>
+            )}
+            {groups.length > 0 && onOverride && (
               <select
                 className="bg-surface border border-border-strong px-2 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
                 value={manual?.[mediaType] ?? ""}

@@ -159,10 +159,13 @@ def sync_tags_to_labels(
         replace_tags(db, media_id, LABEL_FIELD, wanted)
 
 
-def reconcile_label_tags(db: Session) -> dict[str, int]:
+def reconcile_label_tags(
+    db: Session, media_types: Optional[Iterable[str]] = None
+) -> dict[str, int]:
     """
     Make every Label-field entry's label tags match its labels, the label
-    winning. Run after a Pull restores either side, where no write hook ran.
+    winning - only the entries of `media_types` when it is given (a type's
+    Sync). Run after a Pull restores either side, where no write hook ran.
     Idempotent; returns {"added": n, "removed": n}. Flushes, never commits.
     """
     from app.services.domain.credits import resolve_option
@@ -176,7 +179,9 @@ def reconcile_label_tags(db: Session) -> dict[str, int]:
     entries = {
         media_id
         for (media_id,) in db.query(models.Media.system_id).filter(
-            models.Media.media_type.in_(LABEL_FIELD_TYPES)
+            models.Media.media_type.in_(
+                [t for t in LABEL_FIELD_TYPES if media_types is None or t in set(media_types)]
+            )
         )
     }
     labelled: dict[UUID, set[str]] = {}
@@ -210,6 +215,7 @@ def reconcile_label_tags(db: Session) -> dict[str, int]:
             removed += 1
 
     added = 0
+    written: dict[UUID, list] = {}
     for media_id, keys in labelled.items():
         for key in TAG_FOR_LABEL:
             if key in keys and key not in tagged.get(media_id, set()):
@@ -223,5 +229,10 @@ def reconcile_label_tags(db: Session) -> dict[str, int]:
                     )
                 )
                 added += 1
+                written.setdefault(media_id, []).append(option_for_label[key])
     db.flush()
+    from app.services.domain.options_extraction import add_tag_scopes
+
+    for media_id, option_ids in written.items():
+        add_tag_scopes(db, media_id, option_ids)
     return {"added": added, "removed": removed}

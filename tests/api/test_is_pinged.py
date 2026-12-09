@@ -35,6 +35,12 @@ PINNABLE = [
 ]
 
 
+def _franchise_id(franchise_for, route):
+    """Every Add and Modify names its franchise; the plural routes map to their type."""
+    media_type = {"movies": "movie", "tv-shows": "tv-show"}.get(route, route)
+    return str(franchise_for(media_type).system_id)
+
+
 def _row_for(db, media_id, user_id):
     row = (
         db.query(models.UserMediaList)
@@ -50,10 +56,15 @@ def _row_for(db, media_id, user_id):
 
 @pytest.mark.parametrize("route, name_col", PINNABLE)
 def test_create_pins_and_get_reads_it_back(
-    owner_client, db, owner_user, route, name_col
+    owner_client, db, owner_user, franchise_for, route, name_col
 ):
     response = owner_client.post(
-        f"/api/{route}/", json={name_col: f"{route} pinned", "is_pinged": True}
+        f"/api/{route}/",
+        json={
+            name_col: f"{route} pinned",
+            "is_pinged": True,
+            "franchise_id": _franchise_id(franchise_for, route),
+        },
     )
     assert response.status_code == 201, response.text
     body = response.json()
@@ -64,31 +75,38 @@ def test_create_pins_and_get_reads_it_back(
 
 
 @pytest.mark.parametrize("route, name_col", PINNABLE)
-def test_an_untouched_entry_reads_unpinned(owner_client, route, name_col):
-    created = owner_client.post(f"/api/{route}/", json={name_col: f"{route} plain"})
+def test_an_untouched_entry_reads_unpinned(owner_client, franchise_for, route, name_col):
+    created = owner_client.post(
+        f"/api/{route}/",
+        json={name_col: f"{route} plain", "franchise_id": _franchise_id(franchise_for, route)},
+    )
     assert created.status_code == 201, created.text
     assert created.json()["is_pinged"] is False
 
 
-def test_put_without_the_key_leaves_the_pin(owner_client, db, owner_user):
+def test_put_without_the_key_leaves_the_pin(owner_client, db, owner_user, franchise_for):
+    franchise_id = _franchise_id(franchise_for, "anime")
     created = owner_client.post(
-        "/api/anime/", json={"anime_name_en": "Kept Pin", "is_pinged": True}
+        "/api/anime/",
+        json={"anime_name_en": "Kept Pin", "is_pinged": True, "franchise_id": franchise_id},
     ).json()
     response = owner_client.put(
         f"/api/anime/{created['system_id']}",
-        json={"anime_name_en": "Kept Pin renamed"},
+        json={"anime_name_en": "Kept Pin renamed", "franchise_id": franchise_id},
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinged"] is True
 
 
-def test_put_unpins(owner_client, db, owner_user):
+def test_put_unpins(owner_client, db, owner_user, franchise_for):
+    franchise_id = _franchise_id(franchise_for, "manga")
     created = owner_client.post(
-        "/api/manga/", json={"manga_name_en": "Unpin Me", "is_pinged": True}
+        "/api/manga/",
+        json={"manga_name_en": "Unpin Me", "is_pinged": True, "franchise_id": franchise_id},
     ).json()
     response = owner_client.put(
         f"/api/manga/{created['system_id']}",
-        json={"manga_name_en": "Unpin Me", "is_pinged": False},
+        json={"manga_name_en": "Unpin Me", "is_pinged": False, "franchise_id": franchise_id},
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinged"] is False

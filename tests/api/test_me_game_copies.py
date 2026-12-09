@@ -31,16 +31,26 @@ def put(client, media_id, copies):
 
 
 @pytest.fixture
-def a_game(owner_client):
-    response = owner_client.post("/api/game/", json={"game_name_en": "Copies Route Game"})
+def a_game(owner_client, franchise_for):
+    response = owner_client.post(
+        "/api/game/",
+        json={
+            "game_name_en": "Copies Route Game",
+            "franchise_id": str(franchise_for("game").system_id),
+        },
+    )
     assert response.status_code == 201, response.text
     return uuid.UUID(response.json()["system_id"])
 
 
 @pytest.fixture
-def an_h_game(owner_client):
+def an_h_game(owner_client, franchise_for):
     response = owner_client.post(
-        "/api/h-game/", json={"h_game_name_cn": "Copies Route H-Game"}
+        "/api/h-game/",
+        json={
+            "h_game_name_cn": "Copies Route H-Game",
+            "franchise_id": str(franchise_for("h-game").system_id),
+        },
     )
     assert response.status_code == 201, response.text
     return uuid.UUID(response.json()["system_id"])

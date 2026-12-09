@@ -35,6 +35,7 @@ from app.models import (
 )
 from app.services.domain.aliases import needs_source_values, record_source_values
 from app.services.domain.anime_movie import sync_ona_release_date
+from app.services.domain.completeness import marked_fields
 from app.services.domain.credits import (
     credit_names,
     fill_credits_by_name,
@@ -44,6 +45,7 @@ from app.services.domain.credits import (
 )
 from app.services.fetch_report import fetch_failed, fetch_warning
 from app.services.integrations.anilist import AniListUnavailable, anilist_record
+from app.services.integrations.comicvine import LimitUsedUp as ComicVineLimitUsedUp
 from app.services.integrations.comicvine import RecordNotFound as ComicVineNotFound
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import RecordNotFound as DLsiteNotFound
@@ -69,6 +71,7 @@ from app.services.integrations.imdb import (
 )
 from app.services.integrations.openlibrary import RecordNotFound as OpenLibraryNotFound
 from app.services.integrations.openlibrary import fetch_openlibrary_work
+from app.services.integrations.steam import LimitUsedUp as SteamLimitUsedUp
 from app.services.integrations.steam import RecordNotFound as SteamNotFound
 from app.services.integrations.steam import (
     fetch_owned_games,
@@ -139,6 +142,10 @@ from app.utils.tmdb_utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+# The warnings a used-up rate limit leaves on a media entry (D4).
+COMICVINE_USED_UP = "hourly request limit used up; skipped"
+STEAM_USED_UP = "storefront limit used up; skipped"
 
 
 def _fetch_mal(fetch, mal_id):
@@ -784,7 +791,12 @@ def _download_cover(record, owner_type: str, url: Optional[str]) -> Optional[str
     uses that file, when it is a fresh name (image_manager.download_stem): a
     download never changes the picture another record shows. Every autofill
     downloads through here.
+
+    None, and nothing downloaded, when the cover is marked Does not exist:
+    a marked field is never written (R3).
     """
+    if "cover_image_file" in marked_fields(getattr(record, "field_marks", None)):
+        return None
     try:
         db = object_session(record)
     except UnmappedInstanceError:
@@ -1194,6 +1206,10 @@ def autofill_comic_from_comicvine(comic: Comic, db: Session) -> None:
             if key:
                 comic.cover_image_file = key
 
+    except ComicVineLimitUsedUp:
+        # Never waited out: the hour's requests are spent, so the volume is
+        # skipped and the media entry left as it was.
+        fetch_warning("Comic Vine", COMICVINE_USED_UP)
     except ComicVineNotFound:
         logger.warning(
             "Comic Vine has no volume %s for Comic ID %s", comicvine_id, comic.system_id
@@ -1828,9 +1844,10 @@ def autofill_cover_from_steam_header(game) -> None:
 
     try:
         _fill_game_cover(game, steam_header_image_url(fetch_steam_appdetails(appid, cc="us")))
-    except (SteamNotFound, RetryError):
+    except (SteamNotFound, RetryError, SteamLimitUsedUp):
         # autofill_game_from_steam asked the storefront for the same app
-        # first and has already reported what it answered.
+        # first and has already reported what it answered - a used-up
+        # window included.
         return
     except Exception as e:
         logger.error("Steam header cover fill failed for app %s: %s", appid, e)
@@ -2035,6 +2052,10 @@ def autofill_game_from_steam(game, db: Session, *, overwrite: bool = True) -> No
         if earned:
             _steam_write(game, "achievements_earned", earned, overwrite)
 
+    except SteamLimitUsedUp:
+        # Never waited out: the storefront window is spent, so Steam is
+        # skipped for this media entry and what it holds is kept.
+        fetch_warning("Steam", STEAM_USED_UP)
     except RetryError as e:
         logger.error("Steam autofill failed for app %s: %s", appid, e)
         fetch_failed("Steam", "unavailable")

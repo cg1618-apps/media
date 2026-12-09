@@ -42,13 +42,20 @@ VOLUME_FIELD_LIST = "id,name,start_year,count_of_issues,publisher,person_credits
 SEARCH_FIELD_LIST = "id,name,start_year,count_of_issues,publisher,image,site_detail_url"
 
 
+class LimitUsedUp(Exception):
+    """The hourly request limit is used up: no request was made. Never
+    waited out - a Fill stops at its `budget`, an Autofill skips Comic Vine
+    with a warning."""
+
+
 class ComicVineRateLimiter:
     """
     Sliding window rate limiter for the Comic Vine API (200 requests per hour).
 
     Far tighter than TMDB's 40/10s: a large backfill will not finish in one run,
-    so callers should surface how many entries were left rather than block for
-    the remainder of the hour.
+    so a request that would go past the hourly cap is refused (LimitUsedUp)
+    rather than slept on for the rest of the hour; the caller says how many
+    media entries were left.
     """
 
     def __init__(self, max_requests: int = 200, time_window: int = 3600):
@@ -57,7 +64,7 @@ class ComicVineRateLimiter:
         self.request_timestamps = []
 
     def has_capacity(self) -> bool:
-        """Returns False when the next request would block on the hourly cap."""
+        """Returns False when the next request would go past the hourly cap."""
         now = time.time()
         self.request_timestamps = [
             t for t in self.request_timestamps if now - t < self.time_window
@@ -65,21 +72,13 @@ class ComicVineRateLimiter:
         return len(self.request_timestamps) < self.max_requests
 
     def wait_if_needed(self):
-        now = time.time()
-        self.request_timestamps = [
-            t for t in self.request_timestamps if now - t < self.time_window
-        ]
-
-        if len(self.request_timestamps) >= self.max_requests:
-            sleep_time = self.time_window - (now - self.request_timestamps[0])
-            if sleep_time > 0:
-                logger.warning(
-                    "Comic Vine Rate Limiter: Hourly limit (%s) reached. Pausing for %.2f seconds.",
-                    self.max_requests,
-                    sleep_time,
-                )
-                time.sleep(sleep_time)
-
+        """Count one request, or raise LimitUsedUp when the hour is spent."""
+        if not self.has_capacity():
+            logger.warning(
+                "Comic Vine Rate Limiter: hourly limit (%s) used up; request refused.",
+                self.max_requests,
+            )
+            raise LimitUsedUp("Comic Vine")
         self.request_timestamps.append(time.time())
 
 
@@ -212,8 +211,8 @@ def _search_request(params: Dict[str, Any]) -> List[Dict[str, Any]]:
     ``SEARCH_TIMEOUT``, raising ``ExternalSearchError`` on any failure.
 
     Fill's ``_request`` retries through tenacity and degrades to None; a search
-    box can do neither. Nor can it wait out the hourly cap the way a backfill
-    does, so an exhausted limiter is reported rather than slept on.
+    box can do neither, so an exhausted limiter is reported as a search error
+    rather than refused mid-request.
     """
     if not comicvine_rate_limiter.has_capacity():
         raise ExternalSearchError("Comic Vine's hourly request limit is used up; try again later.")

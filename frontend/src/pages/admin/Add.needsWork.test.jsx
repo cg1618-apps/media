@@ -1,7 +1,8 @@
 // Frontend: marking a record 待補充 Needs Work while adding it.
 //
-// The record has no id until the create answers, so the Add page holds the
-// mark and PUTs it to the new id afterwards. Drawn only for a holder of
+// The mark rides in the create's one POST as `needs_work` ({flagged: true,
+// note}) and is left out when the box is unticked; nothing is sent to
+// /api/needs-work. Drawn only for a holder of
 // manage.requests: the refusal viewer holds every other key, and the mirror
 // case is the same viewer with it added.
 import { render, screen, waitFor } from "@testing-library/react";
@@ -71,6 +72,13 @@ function inputUnder(labelText) {
   return screen.getByText(labelText).parentElement.querySelector("input");
 }
 
+const createBody = () =>
+  JSON.parse(
+    fetch.mock.calls.find(
+      ([url, opts]) => String(url) === "/api/collection/" && opts?.method === "POST",
+    )[1].body,
+  );
+
 const markPuts = () =>
   fetch.mock.calls
     .filter(([url, opts]) => String(url).startsWith("/api/needs-work/") && opts?.method === "PUT")
@@ -86,7 +94,7 @@ beforeEach(() => {
 });
 
 describe("Add page — 待補充 Needs Work", () => {
-  it("marks the new collection with a common note once it is created", async () => {
+  it("sends the mark with a common note in the collection's one POST", async () => {
     const user = userEvent.setup();
     mount();
     await openCollectionTab(user);
@@ -96,11 +104,11 @@ describe("Add page — 待補充 Needs Work", () => {
     await user.click(await screen.findByRole("button", { name: "續集未補" }));
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
-    await waitFor(() => expect(markPuts()).toHaveLength(1));
-    expect(markPuts()[0]).toEqual({
-      url: "/api/needs-work/collection/c-new",
-      body: { note: "續集未補" },
-    });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Collection added successfully."),
+    );
+    expect(createBody().needs_work).toEqual({ flagged: true, note: "續集未補" });
+    expect(markPuts()).toHaveLength(0);
     // The field resets, so the next record does not inherit the mark.
     expect(screen.getByRole("checkbox", { name: "待補充" })).not.toBeChecked();
   });
@@ -113,8 +121,9 @@ describe("Add page — 待補充 Needs Work", () => {
     await user.click(screen.getByRole("button", { name: /append entry/i }));
 
     await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith("success", "Collection appended successfully."),
+      expect(showToast).toHaveBeenCalledWith("success", "Collection added successfully."),
     );
+    expect(createBody()).not.toHaveProperty("needs_work");
     expect(markPuts()).toHaveLength(0);
   });
 

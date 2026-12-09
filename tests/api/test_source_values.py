@@ -282,6 +282,7 @@ def test_fill_selects_an_entry_whose_values_were_never_recorded(
     again once its values are recorded."""
     monkeypatch.setattr(specs_module, "has_missing_values_anime", lambda e: False)
     monkeypatch.setattr(specs_module, "has_missing_values_anilist", lambda db, e: False)
+    monkeypatch.setattr(specs_module, "has_missing_credits", lambda db, t, e: False)
     eligible = specs_module.PIPELINES["anime"].fill_eligible
     assert eligible(db_session, anime)
     _record(db_session, anime, "anime", {"genre": ["Fantasy"]})

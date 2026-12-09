@@ -7,19 +7,16 @@ from app.services.domain import (
     mark_game_list,
     write_game_copies,
 )
+from app.services.domain.hierarchy import resolve_game_parent_hierarchy
 from app.services.rbac.permissions import PERM_SELF_LIST
 
 
-def test_an_auto_created_franchise_is_stamped_game(owner_client, db_session):
-    owner_client.post(
-        "/api/game/",
-        json={"game_name_en": "Hollow Knight", "franchise_text": "Hollow Knight"},
-    )
-    franchise = (
-        db_session.query(models.Franchise)
-        .filter(models.Franchise.franchise_name_en == "Hollow Knight")
-        .first()
-    )
+def test_an_auto_created_franchise_is_stamped_game(db_session):
+    """The Pull's name search: a game whose name matches no franchise creates one."""
+    franchise_id = resolve_game_parent_hierarchy(
+        db_session, None, None, {"en": "Hollow Knight"}
+    )[0]
+    franchise = db_session.get(models.Franchise, franchise_id)
     assert franchise is not None
     assert franchise.franchise_type == "Game"
 
@@ -176,10 +173,11 @@ def test_ownership_is_none_without_copies(db_session):
 # by an account that holds no self.* grant. An administrative account edits
 # the game without acquiring a copy of it, so posting copies as the admin
 # would derive ownership from an empty set and assert nothing.
-def test_the_list_endpoint_filters_on_derived_ownership(super_client):
+def test_the_list_endpoint_filters_on_derived_ownership(super_client, franchise_for):
     owned = super_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Owned Game",
             "copies": [{"storefront": "Steam", "ownership": "Owned"}],
         },
@@ -187,6 +185,7 @@ def test_the_list_endpoint_filters_on_derived_ownership(super_client):
     super_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Wanted Game",
             "copies": [{"storefront": "Steam", "ownership": "Wishlist"}],
         },
@@ -198,20 +197,20 @@ def test_the_list_endpoint_filters_on_derived_ownership(super_client):
     assert len(ids) == 1
 
 
-def test_a_listed_game_carries_its_plan_flags(owner_client):
+def test_a_listed_game_carries_its_plan_flags(owner_client, franchise_for):
     """
     PLAN_FLAG_FIELDS["game"] names play_next/to_replay and the router factory
     setattrs both onto every listed entry - but a response schema that does not
     declare them drops them silently, which is exactly the sort of blanking the
     link-field tripwire exists for.
     """
-    owner_client.post("/api/game/", json={"game_name_en": "Flagged"})
+    owner_client.post("/api/game/", json={"franchise_id": str(franchise_for("game").system_id), "game_name_en": "Flagged"})
     entry = owner_client.get("/api/game/").json()[0]
     assert entry["play_next"] is False
     assert entry["to_replay"] is False
 
 
-def test_reads_carry_the_derived_ownership(super_client):
+def test_reads_carry_the_derived_ownership(super_client, franchise_for):
     """
     ownership is declared on GameResponse but derived from the copy rows, so a
     read that never derives it returns null - which reads as "not owned"
@@ -220,6 +219,7 @@ def test_reads_carry_the_derived_ownership(super_client):
     created = super_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Owned On Read",
             "copies": [
                 {"storefront": "Nintendo eShop", "ownership": "Wishlist"},
@@ -236,8 +236,8 @@ def test_reads_carry_the_derived_ownership(super_client):
     assert listed[created["system_id"]]["ownership"] == "Owned"
 
 
-def test_a_game_without_copies_reads_null_ownership(owner_client):
-    created = owner_client.post("/api/game/", json={"game_name_en": "No Copies"}).json()
+def test_a_game_without_copies_reads_null_ownership(owner_client, franchise_for):
+    created = owner_client.post("/api/game/", json={"franchise_id": str(franchise_for("game").system_id), "game_name_en": "No Copies"}).json()
     assert created["ownership"] is None
     detail = owner_client.get(f"/api/game/{created['system_id']}").json()
     assert detail["ownership"] is None
@@ -251,7 +251,7 @@ def test_the_duplicate_report_covers_games(db_session):
     assert "game" in find_all_duplicates(db_session)
 
 
-def test_the_three_completion_flags_round_trip(owner_client):
+def test_the_three_completion_flags_round_trip(owner_client, franchise_for):
     """All Endings / All Achievements / All Collected are independent axes.
 
     Nothing derives them from each other or from the achievement counts.
@@ -259,6 +259,7 @@ def test_the_three_completion_flags_round_trip(owner_client):
     created = owner_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Nier Automata",
             "all_endings": "Yes",
             "all_achievements": "No",
@@ -279,7 +280,7 @@ def test_the_three_completion_flags_round_trip(owner_client):
     assert patched["all_achievements"] == "No"
 
 
-def test_an_axis_the_game_does_not_have_is_inapplicable(owner_client):
+def test_an_axis_the_game_does_not_have_is_inapplicable(owner_client, franchise_for):
     """The fourth state, and the reason these are not booleans.
 
     A racing game has no endings to see. "No" would claim they were missed and
@@ -290,6 +291,7 @@ def test_an_axis_the_game_does_not_have_is_inapplicable(owner_client):
     created = owner_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Forza Horizon 5",
             "all_endings": "Inapplicable",
             "all_achievements": "No",
@@ -301,17 +303,17 @@ def test_an_axis_the_game_does_not_have_is_inapplicable(owner_client):
     assert created["all_collected"] is None
 
 
-def test_steam_progress_sync_is_not_a_completion_axis(owner_client):
+def test_steam_progress_sync_is_not_a_completion_axis(owner_client, franchise_for):
     """It kept its boolean when the three axes became a vocabulary: it says
     whether Steam may write, not what happened in the game."""
     created = owner_client.post(
         "/api/game/",
-        json={"game_name_en": "Hades", "steam_progress_sync": False},
+        json={"franchise_id": str(franchise_for("game").system_id), "game_name_en": "Hades", "steam_progress_sync": False},
     ).json()
     assert created["steam_progress_sync"] is False
 
 
-def test_the_metacritic_scores_round_trip_and_are_independent(owner_client):
+def test_the_metacritic_scores_round_trip_and_are_independent(owner_client, franchise_for):
     """
     Two separate figures on two separate scales - critics out of 100, users
     out of 10. Neither is derived from the other or from my_rating.
@@ -319,6 +321,7 @@ def test_the_metacritic_scores_round_trip_and_are_independent(owner_client):
     created = owner_client.post(
         "/api/game/",
         json={
+            "franchise_id": str(franchise_for("game").system_id),
             "game_name_en": "Disco Elysium",
             "metacritic_score": 91,
             "metacritic_user_score": 8.6,

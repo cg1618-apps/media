@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ToastProvider } from "../../hooks/useToast";
+import { ToastProvider, useToast } from "../../hooks/useToast";
 import PublisherModifyTab from "./PublisherModifyTab";
 
 const PUBLISHERS = [
@@ -152,7 +152,7 @@ it("disables save once every name is cleared", async () => {
   await waitFor(() =>
     expect(screen.getByDisplayValue("Bandai Namco")).toBeInTheDocument(),
   );
-  const saveButton = screen.getByRole("button", { name: /save changes/i });
+  const saveButton = screen.getByRole("button", { name: "Save" });
   expect(saveButton).not.toBeDisabled();
 
   await user.clear(screen.getByDisplayValue("Bandai Namco"));
@@ -180,7 +180,7 @@ it("PUTs the edited record to the publisher endpoint", async () => {
   const enField = screen.getByDisplayValue("Bandai Namco");
   await user.clear(enField);
   await user.type(enField, "Bandai Namco Entertainment");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() => expect(lastPut).not.toBeNull());
   expect(lastPut.url).toBe("/api/publisher/p1");
@@ -188,8 +188,10 @@ it("PUTs the edited record to the publisher endpoint", async () => {
   expect(lastPut.body.name_jp).toBe("バンダイナムコ");
   // A publisher has no MAL record; the form must not invent those columns.
   expect(lastPut.body).not.toHaveProperty("mal_id");
-  // My rating is the viewer's own, written through /api/me/ratings.
+  // My rating is the viewer's own, sent under `rating` by a list keeper
+  // only (EntityRating.test.jsx).
   expect(lastPut.body).not.toHaveProperty("my_rating");
+  expect(lastPut.body).not.toHaveProperty("rating");
   expect(lastPut.body).not.toHaveProperty("mal_link");
 });
 
@@ -211,7 +213,7 @@ it("round-trips the scope pills through the PUT body", async () => {
   );
 
   await user.click(screen.getByRole("button", { name: "Manga" }));
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() => expect(lastPut).not.toBeNull());
   expect(lastPut.body.scopes).toEqual(["manga", "game"]);
@@ -264,7 +266,7 @@ it("suggests the Country common options and saves what is typed", async () => {
 
   await user.clear(country);
   await user.type(country, "Korea");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(lastPut).not.toBeNull());
   expect(lastPut.body.country).toBe("Korea");
 });
@@ -279,7 +281,88 @@ it("loads the content rating and sends the edited one on save", async () => {
   expect(select).toHaveValue("normal");
 
   await user.selectOptions(select, "unrestricted");
-  await user.click(screen.getByRole("button", { name: /save changes/i }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(lastPut).not.toBeNull());
   expect(lastPut.body.content_rating).toBe("unrestricted");
+});
+
+// "Save" saves and fetches nothing; "Save & Replace" - the form's submit -
+// then runs the publisher's autofill and shows what it wrote.
+describe("Save and Save & Replace", () => {
+  // ToastProvider renders nothing; this lists what it holds, by type.
+  function Toasts() {
+    const { toasts } = useToast();
+    return toasts.map((t) => <p key={t.id}>{`${t.type}: ${t.message}`}</p>);
+  }
+  function mountWithToasts() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <PublisherModifyTab initialId="p1" />
+          <Toasts />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+  }
+  function withAutofill(body) {
+    const base = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, options = {}) =>
+        String(url).endsWith("/autofill") && options.method === "POST"
+          ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+          : base(url, options),
+      ),
+    );
+  }
+  const puts = () => fetch.mock.calls.filter(([, o]) => o?.method === "PUT");
+  const autofills = () =>
+    fetch.mock.calls.filter(([u, o]) => String(u).endsWith("/autofill") && o?.method === "POST");
+
+  it("Save PUTs and asks for no autofill", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({});
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Bandai Namco");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByText("success: Publisher updated.")).toBeInTheDocument());
+    expect(puts()).toHaveLength(1);
+    expect(autofills()).toHaveLength(0);
+  });
+
+  it("Save & Replace is the form's submit and autofills after the save", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({ ...PUBLISHERS[0], website_url: "https://example.org", autofill_warnings: [] });
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Bandai Namco");
+    const replace = screen.getByRole("button", { name: "Save & Replace" });
+    expect(replace).toHaveAttribute("type", "submit");
+    await user.click(replace);
+
+    await waitFor(() => expect(autofills()).toHaveLength(1));
+    expect(autofills()[0][0]).toBe("/api/publisher/p1/autofill");
+    // The save came first.
+    const order = fetch.mock.calls.map(([, o]) => o?.method);
+    expect(order.indexOf("PUT")).toBeLessThan(order.lastIndexOf("POST"));
+    expect(await screen.findByText("success: Publisher updated and autofilled.")).toBeInTheDocument();
+    // The form takes what the autofill wrote.
+    expect(screen.getByDisplayValue("https://example.org")).toBeInTheDocument();
+  });
+
+  it("Save & Replace names a failed source", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    withAutofill({ ...PUBLISHERS[0], autofill_warnings: ["IGDB: fetch failed (timeout)"] });
+    const user = userEvent.setup();
+    mountWithToasts();
+    await screen.findByDisplayValue("Bandai Namco");
+    await user.click(screen.getByRole("button", { name: "Save & Replace" }));
+
+    expect(
+      await screen.findByText("warning: Publisher saved, but: IGDB: fetch failed (timeout)"),
+    ).toBeInTheDocument();
+  });
 });

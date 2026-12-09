@@ -3,9 +3,10 @@
 import uuid
 
 
-def _book_payload(**overrides):
+def _book_payload(franchise_for, **overrides):
     payload = {
         "book_name_cn": "測試小說",
+        "franchise_id": str(franchise_for("book").system_id),
         "type": "網路小說",
         "units": [
             {"unit_kind": "arc", "position": 1, "unit_key": "arc 1", "ch_count": 100},
@@ -16,9 +17,9 @@ def _book_payload(**overrides):
     return payload
 
 
-def test_create_persists_units_and_leaves_the_totals_as_typed(owner_client):
+def test_create_persists_units_and_leaves_the_totals_as_typed(owner_client, franchise_for):
     resp = owner_client.post(
-        "/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=101, arc_total=5)
+        "/api/book/", json=_book_payload(franchise_for, arc_fin=1, ch_fin_in_arc=101, arc_total=5)
     )
     assert resp.status_code == 201
     body = resp.json()
@@ -31,8 +32,8 @@ def test_create_persists_units_and_leaves_the_totals_as_typed(owner_client):
     assert body["units"][0]["display_key"] == "arc 1"
 
 
-def test_update_inserts_updates_and_deletes_in_one_request(owner_client):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+def test_update_inserts_updates_and_deletes_in_one_request(owner_client, franchise_for):
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     keep, drop = created["units"][0], created["units"][1]
 
     resp = owner_client.put(
@@ -40,6 +41,7 @@ def test_update_inserts_updates_and_deletes_in_one_request(owner_client):
         json={
             "book_name_cn": "測試小說",
             "type": "網路小說",
+            "franchise_id": created["franchise_id"],
             "units": [
                 # updated in place
                 {
@@ -65,9 +67,9 @@ def test_update_inserts_updates_and_deletes_in_one_request(owner_client):
     assert body["ch_total"] is None   # never derived from the rows
 
 
-def test_patching_the_cursor_rolls_over(owner_client):
+def test_patching_the_cursor_rolls_over(owner_client, franchise_for):
     created = owner_client.post(
-        "/api/book/", json=_book_payload(arc_fin=1, ch_fin_in_arc=0)
+        "/api/book/", json=_book_payload(franchise_for, arc_fin=1, ch_fin_in_arc=0)
     ).json()
 
     resp = owner_client.patch(
@@ -81,13 +83,13 @@ def test_patching_the_cursor_rolls_over(owner_client):
     assert body["ch_fin"] == 212
 
 
-def test_patch_saves_units_not_just_the_cursor(owner_client):
+def test_patch_saves_units_not_just_the_cursor(owner_client, franchise_for):
     """PATCH /api/book/{id} carrying `units` must actually write the rows and
     re-derive progress from them, not silently discard the key.
 
     Regression coverage for the detail-page Units editor, which patches the
     whole book (including `units`) rather than PUTting it."""
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     keep, drop = created["units"][0], created["units"][1]
 
     resp = owner_client.patch(
@@ -118,10 +120,10 @@ def test_patch_saves_units_not_just_the_cursor(owner_client):
     assert body["ch_total"] is None
 
 
-def test_deleting_a_book_removes_its_units(owner_client, db_session):
+def test_deleting_a_book_removes_its_units(owner_client, db_session, franchise_for):
     from app import models
 
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     book_id = uuid.UUID(created["system_id"])
 
     assert owner_client.delete(f"/api/book/{book_id}").status_code == 200
@@ -134,11 +136,12 @@ def test_deleting_a_book_removes_its_units(owner_client, db_session):
     assert remaining == 0
 
 
-def test_volume_units_do_not_touch_volume_counters(owner_client):
+def test_volume_units_do_not_touch_volume_counters(owner_client, franchise_for):
     resp = owner_client.post(
         "/api/book/",
         json={
             "book_name_cn": "輕小說",
+            "franchise_id": str(franchise_for("book").system_id),
             "type": "輕小說",
             "vol_fin": 9,
             "vol_total_original": 12,
@@ -155,11 +158,11 @@ def test_volume_units_do_not_touch_volume_counters(owner_client):
     assert len(body["units"]) == 2
 
 
-def test_listing_books_does_not_n_plus_one(owner_client, test_engine):
+def test_listing_books_does_not_n_plus_one(owner_client, test_engine, franchise_for):
     from sqlalchemy import event
 
     for _ in range(3):
-        owner_client.post("/api/book/", json=_book_payload())
+        owner_client.post("/api/book/", json=_book_payload(franchise_for))
 
     units, ratings = [], []
 
@@ -192,10 +195,11 @@ def test_listing_books_does_not_n_plus_one(owner_client, test_engine):
 # tests/api/test_book_unit_rating_is_personal.py holds the rest.
 
 
-def test_a_units_save_ignores_a_unit_rating(owner_client):
+def test_a_units_save_ignores_a_unit_rating(owner_client, franchise_for):
     resp = owner_client.post(
         "/api/book/",
         json=_book_payload(
+            franchise_for,
             units=[
                 {"unit_kind": "arc", "position": 1, "unit_key": "arc 1", "ch_count": 100, "my_rating": "S"},
                 {"unit_kind": "arc", "position": 2, "unit_key": "arc 2", "ch_count": 112},
@@ -208,9 +212,9 @@ def test_a_units_save_ignores_a_unit_rating(owner_client):
 
 
 def test_a_readers_unit_rating_does_not_touch_the_books_own_rating(
-    owner_client, user_client
+    owner_client, user_client, franchise_for
 ):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     unit_id = created["units"][0]["system_id"]
     r = user_client.put(f"/api/me/book-units/{unit_id}", json={"my_rating": "S"})
     assert r.status_code == 200, r.text
@@ -220,10 +224,11 @@ def test_a_readers_unit_rating_does_not_touch_the_books_own_rating(
     assert body["my_rating"] is None
 
 
-def test_a_volume_row_can_be_rated_too(owner_client, user_client):
+def test_a_volume_row_can_be_rated_too(owner_client, user_client, franchise_for):
     created = owner_client.post(
         "/api/book/",
         json=_book_payload(
+            franchise_for,
             type="輕小說",
             units=[{"unit_kind": "volume", "position": 1, "name_cn": "第一卷"}],
         ),
@@ -241,30 +246,31 @@ def test_a_volume_row_can_be_rated_too(owner_client, user_client):
 # 其他 volume, story and chapter. Only what a save changes is checked.
 
 
-def test_a_unit_kind_the_type_does_not_take_is_refused(owner_client):
+def test_a_unit_kind_the_type_does_not_take_is_refused(owner_client, franchise_for):
     refused = owner_client.post(
         "/api/book/",
         json=_book_payload(
+            franchise_for,
             type="輕小說", units=[{"unit_kind": "arc", "position": 1, "ch_count": 3}]
         ),
     )
     assert refused.status_code == 422
     assert "holds volume units, not arc" in refused.json()["detail"]
     # The mirror: the same unit under a type that takes arcs is accepted.
-    assert owner_client.post("/api/book/", json=_book_payload()).status_code == 201
+    assert owner_client.post("/api/book/", json=_book_payload(franchise_for)).status_code == 201
 
 
-def test_a_unit_kind_off_its_list_is_refused(owner_client):
+def test_a_unit_kind_off_its_list_is_refused(owner_client, franchise_for):
     refused = owner_client.post(
         "/api/book/",
-        json=_book_payload(units=[{"unit_kind": "tankobon", "position": 1}]),
+        json=_book_payload(franchise_for, units=[{"unit_kind": "tankobon", "position": 1}]),
     )
     assert refused.status_code == 422
     assert "Unit kind 'tankobon' is not on its list" in refused.json()["detail"]
 
 
-def test_a_type_change_that_would_leave_disallowed_units_is_refused(owner_client):
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+def test_a_type_change_that_would_leave_disallowed_units_is_refused(owner_client, franchise_for):
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     refused = owner_client.patch(
         f"/api/book/{created['system_id']}", json={"type": "小說"}
     )
@@ -279,11 +285,11 @@ def test_a_type_change_that_would_leave_disallowed_units_is_refused(owner_client
 
 
 def test_an_unchanged_unit_under_an_unchanged_type_is_not_blocked(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
     from app import models
 
-    created = owner_client.post("/api/book/", json=_book_payload()).json()
+    created = owner_client.post("/api/book/", json=_book_payload(franchise_for)).json()
     unit_id = created["units"][0]["system_id"]
     # A stored unit the type does not take (a Pull restored it).
     unit = db_session.get(models.BookUnit, uuid.UUID(unit_id))
@@ -297,7 +303,12 @@ def test_an_unchanged_unit_under_an_unchanged_type_is_not_blocked(
     ]
     saved = owner_client.put(
         f"/api/book/{created['system_id']}",
-        json={"book_name_cn": "測試小說", "type": "網路小說", "units": units},
+        json={
+            "book_name_cn": "測試小說",
+            "type": "網路小說",
+            "franchise_id": created["franchise_id"],
+            "units": units,
+        },
     )
     assert saved.status_code == 200, saved.text
     # A save not carrying units at all passes too.
@@ -309,6 +320,11 @@ def test_an_unchanged_unit_under_an_unchanged_type_is_not_blocked(
     units[1]["unit_kind"] = "story"
     refused = owner_client.put(
         f"/api/book/{created['system_id']}",
-        json={"book_name_cn": "測試小說", "type": "網路小說", "units": units},
+        json={
+            "book_name_cn": "測試小說",
+            "type": "網路小說",
+            "franchise_id": created["franchise_id"],
+            "units": units,
+        },
     )
     assert refused.status_code == 422

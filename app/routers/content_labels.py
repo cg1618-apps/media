@@ -36,21 +36,15 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
+from app.services.domain.content_label_writes import (
+    write_entry_labels,
+    write_group_labels,
+)
 from app.services.domain.content_labels import (
     GROUP_LABEL_TABLES,
     label_keys_for_entry,
     label_keys_for_group,
 )
-from app.services.domain.gated_labels import (
-    refuse_label_removal_on_entry,
-    refuse_label_removal_on_franchise,
-    refuse_misplaced_gated_labels,
-)
-from app.services.domain.label_rules import (
-    refuse_nsfw_removal,
-    with_required_labels,
-)
-from app.services.domain.label_tags import sync_tags_to_labels
 from app.services.rbac.enforcement import (
     collection_visible,
     entry_visible,
@@ -159,61 +153,6 @@ def _resolve_entry(db: Session, media_type: str, entry_id: UUID, viewer):
     return entry
 
 
-def _replace_labels(
-    db: Session,
-    join_model,
-    owner_column,
-    owner_kwargs: dict,
-    owner_id: UUID,
-    payload: schemas.EntryLabels,
-    after_write=None,
-) -> List[str]:
-    """
-    Replace one owner's whole label set, whichever join table holds it.
-
-    Whole-set replace rather than add/remove, because that is how the forms
-    submit - the same shape as credits.py::replace_credits. An unknown key,
-    and a write dropping `nsfw` while a label that brings it stays, are each
-    a 422 BEFORE anything is deleted, so a bad request cannot clear a set and
-    then fail to refill it.
-    """
-    current = {
-        key
-        for (key,) in db.query(models.ContentLabel.key)
-        .join(join_model, join_model.label_id == models.ContentLabel.system_id)
-        .filter(owner_column == owner_id)
-    }
-    # A label that brings nsfw is stored with it: dropping nsfw while one
-    # stays is refused, and a first one brings it. See
-    # services/domain/label_rules.
-    refuse_nsfw_removal(current, payload.label_keys)
-    wanted = sorted(with_required_labels(payload.label_keys))
-    rows = (
-        db.query(models.ContentLabel)
-        .filter(models.ContentLabel.key.in_(wanted))
-        .all()
-        if wanted
-        else []
-    )
-    found = {row.key: row.system_id for row in rows}
-    unknown = [key for key in wanted if key not in found]
-    if unknown:
-        raise HTTPException(
-            status_code=422, detail=f"Unknown label(s): {', '.join(unknown)}"
-        )
-
-    db.query(join_model).filter(owner_column == owner_id).delete(
-        synchronize_session=False
-    )
-    for position, key in enumerate(wanted):
-        db.add(join_model(label_id=found[key], position=position, **owner_kwargs))
-    # In the same transaction: an entry's Label tags follow its labels.
-    if after_write is not None:
-        after_write(wanted)
-    db.commit()
-    return wanted
-
-
 # ==========================================
 # VOCABULARY
 # ==========================================
@@ -274,21 +213,9 @@ def replace_entry_labels(
     actor: Viewer = Depends(require_manage_catalog),
 ):
     _resolve_entry(db, media_type, entry_id, actor)
-    # Before anything is deleted: a gated entry keeps its required label, and
-    # no entry takes a gated label of another type.
-    refuse_label_removal_on_entry(db, media_type, entry_id, payload.label_keys)
-    refuse_misplaced_gated_labels(media_type, payload.label_keys)
-    return _replace_labels(
-        db,
-        models.MediaContentLabel,
-        models.MediaContentLabel.media_id,
-        {"media_id": entry_id},
-        entry_id,
-        payload,
-        # The Label tags of nsfw, ecchi and erotica follow the set
-        # (services/domain/label_tags.py), on the types with that field.
-        after_write=lambda keys: sync_tags_to_labels(db, media_type, entry_id, keys),
-    )
+    stored = write_entry_labels(db, media_type, entry_id, payload.label_keys)
+    db.commit()
+    return stored
 
 
 # ==========================================
@@ -316,15 +243,9 @@ def _resolve_group(db: Session, tier: str, group_id: UUID, viewer):
 def _replace_group_labels(
     db: Session, tier: str, group_id: UUID, payload: schemas.EntryLabels
 ) -> List[str]:
-    join_model, owner_column = GROUP_LABEL_TABLES[tier]
-    return _replace_labels(
-        db,
-        join_model,
-        owner_column,
-        {owner_column.key: group_id},
-        group_id,
-        payload,
-    )
+    stored = write_group_labels(db, tier, group_id, payload.label_keys)
+    db.commit()
+    return stored
 
 
 @router.get(
@@ -396,9 +317,6 @@ def replace_franchise_labels(
     the set here reveals everything it covered.
     """
     _resolve_group(db, "franchise", franchise_id, actor)
-    # A franchise of a gated type keeps that type's label, for the same
-    # reason (H-Comic keeps h-comic, Hentai keeps hentai).
-    refuse_label_removal_on_franchise(db, franchise_id, payload.label_keys)
     return _replace_group_labels(db, "franchise", franchise_id, payload)
 
 

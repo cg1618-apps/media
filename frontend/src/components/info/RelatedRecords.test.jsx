@@ -398,3 +398,40 @@ describe("pickerItems", () => {
     expect(item.searchText).toContain("Attack on Titan");
   });
 });
+
+describe("RelatedRecords as a part of a Modify form", () => {
+  function mountForm(onChange) {
+    return render(
+      <MemoryRouter>
+        <RelatedRecords type="studio" recordId="a" isAdmin onChange={onChange} />
+      </MemoryRouter>,
+    );
+  }
+
+  it("opens editing with no buttons of its own and writes nothing", async () => {
+    const onChange = vi.fn();
+    mountForm(onChange);
+    const remark = await screen.findByLabelText("Remark for Studio Bee");
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    // Nothing goes up until the box changes.
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(remark, { target: { value: "sister studio" } });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { kind: "studio", id: "b", remark: "sister studio" },
+      { kind: "publisher", id: "p", remark: null },
+    ]);
+    // No PUT: the record's Save sends the list.
+    expect(putBodies).toEqual([]);
+  });
+
+  it("hands up the whole list, without the row removed", async () => {
+    const onChange = vi.fn();
+    mountForm(onChange);
+    fireEvent.click(await screen.findByLabelText("Remove Studio Bee"));
+    expect(onChange).toHaveBeenLastCalledWith([{ kind: "publisher", id: "p", remark: null }]);
+    expect(putBodies).toEqual([]);
+  });
+});

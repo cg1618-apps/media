@@ -30,7 +30,6 @@ import { broadcastTimeOptions } from "../../config/broadcastTimes";
 import {
   AIRING_STATUSES,
   ANIME_AIRING_TYPES,
-  ANIME_ORIGINAL_OR_REMAKE,
   IS_MAIN,
   MY_RATINGS,
   PART_NUMS,
@@ -153,25 +152,16 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
       <SectionHeader icon="fa-info-circle" title="Information" />
       <div className={ROW4}>
         {select("is_main", "Main / Spinoff", IS_MAIN)}
-        {/* ANIME_ORIGINAL_OR_REMAKE has no blank: the column is never
-            empty, and an anime that says nothing is the original. */}
-        <Field markKey="original_or_remake" label="Original / Remake">
-          <select
-            className={selectCls}
-            aria-label="Original / Remake"
-            value={f.original_or_remake || "Original"}
-            onChange={(e) => u("original_or_remake", e.target.value)}
-          >
-            <OffListOption
-              options={ANIME_ORIGINAL_OR_REMAKE}
-              value={f.original_or_remake}
+        <Field markKey="is_remake" label="Remake">
+          <label className="flex items-center gap-2 h-[38px] cursor-pointer">
+            <input
+              type="checkbox"
+              aria-label="Remake"
+              checked={!!f.is_remake}
+              onChange={(e) => u("is_remake", e.target.checked)}
+              className="w-4 h-4 rounded accent-brand"
             />
-            {ANIME_ORIGINAL_OR_REMAKE.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+          </label>
         </Field>
         {select("season_num", "Season", SEASON_NUMS, (n) => `Season ${n}`)}
         {select("part_num", "Part", PART_NUMS, (n) => `Part ${n}`)}

@@ -17,7 +17,10 @@ import uuid
 import pytest
 
 from app import models
-from app.services.domain.duplicates import find_duplicate_characters
+from app.services.domain.duplicates import (
+    find_duplicate_characters,
+    find_duplicate_franchises,
+)
 
 FIND = "/api/data-control/check/duplicates"
 
@@ -105,17 +108,61 @@ def test_find_duplicates_reports_collections_and_characters(owner_client, db_ses
 
 
 # ---------------------------------------------------------------------------
+# Franchises
+# ---------------------------------------------------------------------------
+
+
+def _typed_franchise(db, name, franchise_type):
+    f = models.Franchise(
+        system_id=uuid.uuid4(), franchise_type=franchise_type, franchise_name_en=name
+    )
+    db.add(f)
+    db.flush()
+    return f
+
+
+def _franchise_clusters(db) -> list[set]:
+    return [{row["system_id"] for row in c} for c in find_duplicate_franchises(db)]
+
+
+def test_an_untyped_franchise_is_compared_by_name_against_every_franchise(db_session):
+    untyped = _typed_franchise(db_session, "Fate", None)
+    anime = _typed_franchise(db_session, "FATE", "Anime")
+    game = _typed_franchise(db_session, "fate", "Game")
+
+    # The untyped franchise joins both typed ones, so all three are one group.
+    assert _franchise_clusters(db_session) == [
+        {str(untyped.system_id), str(anime.system_id), str(game.system_id)}
+    ]
+
+
+def test_typed_franchises_of_different_types_are_still_not_duplicates(db_session):
+    # Mirror: without the untyped franchise the two typed ones never meet.
+    _typed_franchise(db_session, "Fate", "Anime")
+    _typed_franchise(db_session, "Fate", "Game")
+    assert _franchise_clusters(db_session) == []
+
+
+def test_an_untyped_franchise_sharing_no_name_is_not_a_duplicate(db_session):
+    _typed_franchise(db_session, "Fate", None)
+    _typed_franchise(db_session, "Tsukihime", "Anime")
+    assert _franchise_clusters(db_session) == []
+
+
+# ---------------------------------------------------------------------------
 # Gated types
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture
-def h_comic_pair(owner_client):
+def h_comic_pair(owner_client, franchise_for):
     """Two h-comics that are duplicates: their create stamps the type's
     required label, so the set the gate computes over is not empty."""
+    franchise_id = str(franchise_for("h-comic").system_id)
     for _ in range(2):
         r = owner_client.post(
-            "/api/h-comic/", json={"h_comic_name_cn": "同名", "region": "JP"}
+            "/api/h-comic/",
+            json={"h_comic_name_cn": "同名", "region": "JP", "franchise_id": franchise_id},
         )
         assert r.status_code == 201, r.text
 
@@ -139,8 +186,10 @@ def test_find_duplicates_shows_the_gated_type_to_a_mode_that_can(mode_client, h_
 # ---------------------------------------------------------------------------
 
 
-def _post(client, route, payload):
-    r = client.post(f"/api/{route}/", json=payload)
+def _post(client, route, franchise, payload):
+    r = client.post(
+        f"/api/{route}/", json={**payload, "franchise_id": str(franchise.system_id)}
+    )
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -154,13 +203,16 @@ def _matches(client, route, names, exclude_id=None):
     return r.json()
 
 
-def test_any_name_matches_any_name_ignoring_case_spaces_and_punctuation(owner_client):
-    stored = _post(owner_client, "tv-shows", {
+def test_any_name_matches_any_name_ignoring_case_spaces_and_punctuation(
+    owner_client, franchise_for
+):
+    tv = franchise_for("tv-show")
+    stored = _post(owner_client, "tv-shows", tv, {
         "tv_name_en": "Breaking Bad",
         "tv_name_alt": "Bad Breaking, 絕命毒師!",
         "season_part": "S2",
     })
-    _post(owner_client, "tv-shows", {"tv_name_en": "Better Call Saul"})
+    _post(owner_client, "tv-shows", tv, {"tv_name_en": "Better Call Saul"})
 
     # The typed CN name meets one piece of the stored Alt list.
     [match] = _matches(owner_client, "tv-shows", {"tv_name_cn": "絕命 毒師", "tv_name_en": "New"})
@@ -175,32 +227,38 @@ def test_any_name_matches_any_name_ignoring_case_spaces_and_punctuation(owner_cl
     assert match["system_id"] == stored["system_id"]
 
 
-def test_no_shared_name_is_no_match(owner_client):
+def test_no_shared_name_is_no_match(owner_client, franchise_for):
     """The mirror: names that only overlap, never equal once folded."""
-    _post(owner_client, "tv-shows", {"tv_name_en": "Breaking Bad", "tv_name_alt": "Bad Breaking"})
+    _post(
+        owner_client,
+        "tv-shows",
+        franchise_for("tv-show"),
+        {"tv_name_en": "Breaking Bad", "tv_name_alt": "Bad Breaking"},
+    )
     assert _matches(owner_client, "tv-shows", {"tv_name_en": "Breaking Bad 2", "tv_name_alt": "Bad"}) == []
 
 
-def test_modify_leaves_the_media_entry_itself_out(owner_client):
-    one = _post(owner_client, "manga", {"manga_name_en": "Berserk"})
+def test_modify_leaves_the_media_entry_itself_out(owner_client, franchise_for):
+    manga = franchise_for("manga")
+    one = _post(owner_client, "manga", manga, {"manga_name_en": "Berserk"})
     names = {"manga_name_en": "Berserk"}
     assert [m["system_id"] for m in _matches(owner_client, "manga", names)] == [one["system_id"]]
     assert _matches(owner_client, "manga", names, exclude_id=one["system_id"]) == []
 
-    two = _post(owner_client, "manga", {"manga_name_en": "berserk"})
+    two = _post(owner_client, "manga", manga, {"manga_name_en": "berserk"})
     assert [m["system_id"] for m in _matches(owner_client, "manga", names, exclude_id=one["system_id"])] == [
         two["system_id"]
     ]
 
 
-def test_only_the_same_type_is_compared(owner_client):
-    _post(owner_client, "movies", {"movie_name_en": "Dune"})
+def test_only_the_same_type_is_compared(owner_client, franchise_for):
+    _post(owner_client, "movies", franchise_for("movie"), {"movie_name_en": "Dune"})
     assert _matches(owner_client, "book", {"book_name_en": "Dune"}) == []
     assert len(_matches(owner_client, "movies", {"movie_name_en": "Dune"})) == 1
 
 
-def test_a_blank_form_matches_nothing(owner_client):
-    _post(owner_client, "movies", {"movie_name_en": "!!!"})
+def test_a_blank_form_matches_nothing(owner_client, franchise_for):
+    _post(owner_client, "movies", franchise_for("movie"), {"movie_name_en": "!!!"})
     assert _matches(owner_client, "movies", {"movie_name_en": "???", "movie_name_cn": ""}) == []
 
 

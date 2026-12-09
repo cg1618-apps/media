@@ -193,12 +193,15 @@ def test_fill_eligibility_follows_the_four_fields(db_session):
     assert not eligible(db_session, unlinked)
 
 
-def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, tenrai):
+def test_a_save_keeps_the_label_and_fetches_nothing(
+    owner_client, db_session, tenrai, franchise_for
+):
     """The label is the progress hook's, so a create keeps it with no
     fetch and no sync behind it."""
     response = owner_client.post(
         "/api/hentai/",
         json={
+            "franchise_id": str(franchise_for("hentai").system_id),
             "hentai_name_cn": "Zvornik Saved",
             "mal_link": "https://myanimelist.net/anime/188/Some_Title",
         },
@@ -210,13 +213,14 @@ def test_a_save_keeps_the_label_and_fetches_nothing(owner_client, db_session, te
 
 
 def test_the_autofill_route_fetches_from_the_link_and_keeps_the_label(
-    owner_client, db_session, tenrai
+    owner_client, db_session, tenrai, franchise_for
 ):
     """Create with only a MAL link, then Autofill: the id is extracted, the
     four fields are filled, and the sync keeps the label on."""
     created = owner_client.post(
         "/api/hentai/",
         json={
+            "franchise_id": str(franchise_for("hentai").system_id),
             "hentai_name_cn": "Zvornik Hooked",
             "mal_link": "https://myanimelist.net/anime/188/Some_Title",
         },
@@ -257,7 +261,9 @@ def outbound(monkeypatch):
     return urls
 
 
-def test_fill_and_replace_ask_nothing_of_anidb(owner_client, db_session, monkeypatch, outbound):
+def test_fill_and_replace_ask_nothing_of_anidb(
+    owner_client, db_session, monkeypatch, outbound, franchise_for
+):
     """An entry with both links whose cover download fails, so the cover is
     still blank after Tenrai - the state a second source would be asked to
     fill. Fill and Replace still make no request beyond Tenrai's (stubbed)."""
@@ -272,6 +278,7 @@ def test_fill_and_replace_ask_nothing_of_anidb(owner_client, db_session, monkeyp
     created = owner_client.post(
         "/api/hentai/",
         json={
+            "franchise_id": str(franchise_for("hentai").system_id),
             "hentai_name_cn": "Zvornik Both Links",
             "mal_link": "https://myanimelist.net/anime/188/Some_Title",
             "anidb_link": "https://anidb.net/anime/4521",

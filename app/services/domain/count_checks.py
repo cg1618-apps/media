@@ -7,8 +7,10 @@ from them (steps 7 and 9):
   rule), but a Pull restores a row as it was backed up, and a total can be
   lowered after another account read past it - so a row can still get there.
 * Book totals and unit rows: every book with more arc rows than its arc
-  total, or whose arc rows' chapter counts add up to more than its chapter
-  total. The totals are typed or filled and never derived from the rows
+  total, whose arc rows' chapter counts add up to more than its chapter
+  total, or holding unit rows of a kind its book type does not take
+  (BOOK_UNIT_KINDS_BY_TYPE: 輕小說 / 小說 volumes only, 網路小說 arcs) - a
+  Pull, or a type changed after the rows were entered, can leave them. The totals are typed or filled and never derived from the rows
   (book_units.derive_book_catalog), so the two can disagree; fewer rows than
   the total is a book whose units are not all entered, which is normal and
   not listed.
@@ -25,6 +27,7 @@ from typing import Optional
 from sqlalchemy.orm import Session, selectinload
 
 from app import models
+from app.services.domain.book_unit_writer import unit_kinds_for_type
 from app.services.domain.book_units import arc_rows
 from app.services.domain.count_limits import progress_overruns
 from app.services.domain.display_name import media_sort_names, title_sort_key
@@ -108,18 +111,20 @@ def find_progress_above_total(db: Session, viewer: Optional[object]) -> dict:
 
 def find_book_totals_over(db: Session, viewer: Optional[object]) -> dict:
     """
-    Every book whose arc rows pass its totals: more arc rows than
+    Every book whose arc rows pass its totals - more arc rows than
     `arc_total`, or arc `ch_count`s adding up to more than `ch_total`, each
-    only when that total is set. `{count, books: [{system_id, public_id,
-    name, arc_rows, arc_total, arcs_over, ch_sum, ch_total,
-    chapters_over}]}`, sorted by name. Book is not a gated type, so
+    only when that total is set - or that holds unit rows of a kind its type
+    does not take. `{count, books: [{system_id, public_id, name, arc_rows,
+    arc_total, arcs_over, ch_sum, ch_total, chapters_over, book_type,
+    wrong_kinds}]}`, sorted by name; `wrong_kinds` the kinds held that the
+    type does not take, sorted, empty when none. Book is not a gated type, so
     `viewer` hides nothing here; it is taken so every check reads alike.
     """
     del viewer
     books = (
         db.query(models.Book)
         .options(selectinload(models.Book.units))
-        .filter(models.Book.units.any(models.BookUnit.unit_kind == "arc"))
+        .filter(models.Book.units.any())
         .all()
     )
     found = []
@@ -128,8 +133,10 @@ def find_book_totals_over(db: Session, viewer: Optional[object]) -> dict:
         ch_sum = sum(float(u.ch_count or 0) for u in arcs)
         arcs_over = book.arc_total is not None and len(arcs) > float(book.arc_total)
         chapters_over = book.ch_total is not None and ch_sum > float(book.ch_total)
-        if arcs_over or chapters_over:
-            found.append((book, len(arcs), ch_sum, arcs_over, chapters_over))
+        taken = set(unit_kinds_for_type(book.type))
+        wrong_kinds = sorted({u.unit_kind for u in book.units} - taken)
+        if arcs_over or chapters_over or wrong_kinds:
+            found.append((book, len(arcs), ch_sum, arcs_over, chapters_over, wrong_kinds))
 
     media = {
         m.system_id: m
@@ -150,7 +157,9 @@ def find_book_totals_over(db: Session, viewer: Optional[object]) -> dict:
             "ch_sum": _number(ch_sum),
             "ch_total": _number(book.ch_total) if book.ch_total is not None else None,
             "chapters_over": chapters_over,
+            "book_type": book.type,
+            "wrong_kinds": wrong_kinds,
         }
-        for book, count, ch_sum, arcs_over, chapters_over in found
+        for book, count, ch_sum, arcs_over, chapters_over, wrong_kinds in found
     ]
     return {"count": len(rows), "books": rows}

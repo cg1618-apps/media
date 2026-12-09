@@ -7,6 +7,7 @@ import {
 } from "../../utils/media";
 import { Button, Chip, ProgressRule, RatingStamp, eyebrowCls } from "../ui/primitives";
 import {
+  arcCountShown,
   arcCursorForChapters,
   arcCursorFromView,
   arcProgressView,
@@ -237,7 +238,7 @@ export default function BookDashboardCard({
     }
 
     if (pd === "arc_ch") {
-      const arcTotal = book.arc_total ?? arcs.length ?? "?";
+      const arcTotal = arcCountShown(book);
       const chInArcTotal = arcView.arc?.ch_count ?? "?";
 
       if (canTrack) {

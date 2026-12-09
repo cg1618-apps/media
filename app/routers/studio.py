@@ -12,19 +12,27 @@ import logging
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch
+from app.routers._entity_save import (
+    entity_save_body,
+    name_matches,
+    refuse_known_name,
+    write_entity_extras,
+)
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import EntityNameMatch, NameMatchRequest
+from app.schemas.record_save import EntitySaveExtras, take_extras
 from app.schemas.release_date_field import coerce_release_date
 from app.services.domain.affiliation import merge_affiliations, people_of
 from app.services.domain.autofill import autofill_studio_from_sources
 from app.services.domain.checking import has_igdb_source
 from app.services.domain.credit_cards import company_credit_groups
-from app.services.domain.credits import CreditSummary, credit_summaries, find_studio
+from app.services.domain.credits import CreditSummary, credit_summaries
 from app.services.domain.derivation import (
     apply_extract_mal_id_studio,
     apply_extract_studio_ids,
@@ -48,7 +56,6 @@ from app.services.rbac.shared_visibility import (
 from app.utils.content_rating import check_content_rating, without_unset_rating
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
-from app.utils.name_normalize import names_of
 
 logger = logging.getLogger(__name__)
 
@@ -288,37 +295,50 @@ def get_studio_entries(
 # ==========================================
 
 
+StudioSave = entity_save_body(schemas.StudioCreate)
+StudioUpdateSave = entity_save_body(schemas.StudioUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[EntityNameMatch],
+    summary="Studios Already Holding a Name",
+)
+def studio_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add page's check: the studios the form's first name already
+    belongs to (ignoring case and spacing), which POST would refuse."""
+    return name_matches(db, models.Studio, payload.names, admin)
+
+
 @router.post("/", response_model=schemas.StudioResponse, summary="Create Studio")
 def create_studio(
-    payload: schemas.StudioCreate,
+    payload: StudioSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Creates a studio, or returns the existing one under that name.
+    Add: the studio, the editor's rating and the logo picked before it
+    existed, in one request and one commit (D5). A first name already known
+    (ignoring case and spacing) is refused with a 422 naming the studio it
+    belongs to; a name typed into a media entry's credit field is the one
+    find-or-create (resolve_studio).
 
-    Find-or-create for the same reason as POST /api/person: the Add and Modify
-    forms POST here through ensureSourceValues.js whenever a typed name is not
-    in the suggestion list, so a "create" for a studio that already exists is
-    routine, and a second row would split its credits. Matching is on the
-    normalized name, the key resolve_studio uses.
-
-    Metadata on an existing studio is left untouched - use PUT to edit it.
     A new studio's mal_id is derived from its link; nothing is fetched - the
     Add page runs POST /{system_id}/autofill after the save.
     """
-    # name_alt is a comma-separated list, so its first name is looked up,
-    # never the whole value.
-    first_name = next(
-        iter(names_of(payload, ("name_en", "name_cn", "name_jp", "name_alt"))), ""
-    )
-    studio = find_studio(db, first_name)
-    if studio is None:
-        studio = models.Studio(**without_unset_rating(payload.model_dump()))
-        apply_extract_studio_ids(studio)
-        db.add(studio)
-        db.commit()
-        db.refresh(studio)
+    data, extras = take_extras(payload, EntitySaveExtras)
+    refuse_known_name(db, models.Studio, data, "studio")
+    studio = models.Studio(**without_unset_rating(data))
+    apply_extract_studio_ids(studio)
+    db.add(studio)
+    db.flush()
+    write_entity_extras(db, admin, "studio", studio.system_id, extras)
+    db.commit()
+    db.refresh(studio)
     return _to_response(db, studio, admin)
 
 
@@ -327,7 +347,7 @@ def create_studio(
 )
 def update_studio(
     system_id: UUID,
-    payload: schemas.StudioUpdate,
+    payload: StudioUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -344,13 +364,15 @@ def update_studio(
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
 
     old_link, old_id = studio.igdb_link, studio.igdb_id
-    for key, value in without_unset_rating(payload.model_dump()).items():
+    data, extras = take_extras(payload, EntitySaveExtras)
+    for key, value in without_unset_rating(data).items():
         setattr(studio, key, value)
 
     apply_extract_mal_id_studio(studio)
     keep_igdb_id_across_write(
         studio, old_link, old_id, "igdb_id" in payload.model_fields_set
     )
+    write_entity_extras(db, admin, "studio", studio.system_id, extras)
 
     db.commit()
     db.refresh(studio)
@@ -449,6 +471,7 @@ def autofill_studio(
 @router.delete("/{system_id}", summary="Delete Studio")
 def delete_studio(
     system_id: UUID,
+    credits: int = Query(..., description="Credit count the admin confirmed"),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -464,6 +487,21 @@ def delete_studio(
     if studio is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Studio, system_id, NOT_FOUND)
+
+    # The count the confirmation showed - the card's credit_count, worked
+    # out the same way - rides along, as a person's delete does: a count that
+    # moved while the dialog was open is not what the admin agreed to.
+    actual = credit_summaries(
+        db, admin, [system_id], models.MediaCredit.studio_id
+    )[system_id].count
+    if actual != credits:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This studio now has {actual} credits, not {credits}. "
+                "Reload and confirm again."
+            ),
+        )
 
     released = release_owner_images(
         db, [("studio", studio.system_id, studio.logo_file)], keep_uploads=True

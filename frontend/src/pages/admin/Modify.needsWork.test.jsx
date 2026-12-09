@@ -1,9 +1,11 @@
 // Frontend: Modify's editor carries the 待補充 Needs Work control.
 //
-// The mark is its own row (PUT /api/needs-work/...), so ticking it saves at
-// once and sends no PATCH of the entry; the editor's Save is not involved.
-// It is drawn only for a manage.requests holder: the refusal viewer holds
-// every other key, so the control's absence is that key's doing.
+// The field is seeded from the owner's stored mark (GET /api/needs-work/...)
+// and drawn once that read has answered. Ticking it writes nothing: Save
+// sends the mark as `needs_work` in the record's one PUT, and only when it
+// differs from the stored one. It is drawn only for a manage.requests
+// holder: the refusal viewer holds every other key, so the field's absence
+// is that key's doing.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -33,21 +35,32 @@ const ok = (body) =>
 
 const FRANCHISE = { system_id: "c1", franchise_name_en: "Avengers", franchise_type: "Anime" };
 const MARK_URL = "/api/needs-work/franchise/c1";
+const SAVE_URL = "/api/franchise/c1";
 
-function mockFetch() {
-  let flagged = false;
+// `stored` is the mark the owner holds when the editor opens.
+function mockFetch({ stored = { flagged: false, note: null } } = {}) {
   return vi.fn((url, options = {}) => {
     const u = String(url);
     const method = options.method || "GET";
-    if (u === MARK_URL && method === "PUT") {
-      flagged = true;
-      return ok({ owner_type: "franchise", owner_id: "c1", flagged, note: null });
-    }
-    if (u === MARK_URL) return ok({ owner_type: "franchise", owner_id: "c1", flagged, note: null });
+    if (u === MARK_URL && method === "GET")
+      return ok({ owner_type: "franchise", owner_id: "c1", ...stored });
     if (method === "GET" && u.startsWith("/api/franchise/?")) return ok([FRANCHISE]);
+    if (method === "PUT" && u === SAVE_URL) return ok(FRANCHISE);
     return ok([]);
   });
 }
+
+const writes = (fetchMock) =>
+  fetchMock.mock.calls
+    .filter(([, opts]) => opts?.method && opts.method !== "GET")
+    .map(([url, opts]) => `${opts.method} ${url}`);
+const markWrites = (fetchMock) =>
+  writes(fetchMock).filter((w) => w.includes("/api/needs-work"));
+const savedBody = (fetchMock) =>
+  JSON.parse(
+    fetchMock.mock.calls.find(([url, opts]) => url === SAVE_URL && opts?.method === "PUT")[1]
+      .body,
+  );
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -79,14 +92,14 @@ describe("Modify - the Needs Work mark", () => {
     mount();
 
     expect(await screen.findByDisplayValue("Avengers")).toBeInTheDocument();
-    expect(screen.queryByTestId("needs-work-control")).toBeNull();
+    expect(screen.queryByTestId("needs-work-add-field")).toBeNull();
   });
 
   it("sits in the marks section above the editor card, with no flags on a tier", async () => {
     vi.stubGlobal("fetch", mockFetch());
     mount();
 
-    const control = await screen.findByTestId("needs-work-control");
+    const control = await screen.findByTestId("needs-work-add-field");
     const marks = screen.getByTestId("form-marks-section");
     expect(marks.contains(control)).toBe(true);
     expect(within(marks).queryByTestId("entry-flags")).toBeNull();
@@ -96,19 +109,63 @@ describe("Modify - the Needs Work mark", () => {
     expect(marks.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("marks the owner on its own, with no PATCH of the entry", async () => {
+  it("is seeded from the stored mark", async () => {
+    vi.stubGlobal("fetch", mockFetch({ stored: { flagged: true, note: "cover" } }));
+    mount();
+
+    expect(await screen.findByRole("checkbox", { name: "待補充" })).toBeChecked();
+    expect(screen.getByDisplayValue("cover")).toBeInTheDocument();
+  });
+
+  it("writes nothing on toggle, and Save sends the changed mark in the one PUT", async () => {
     const fetchMock = mockFetch();
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     mount();
 
     const box = await screen.findByRole("checkbox", { name: "待補充" });
-    await waitFor(() => expect(box).toBeEnabled());
     await user.click(box);
+    expect(box).toBeChecked();
+    expect(writes(fetchMock)).toEqual([]);
 
+    await user.type(screen.getByLabelText("Needs Work note"), " art ");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(writes(fetchMock)).toContain(`PUT ${SAVE_URL}`));
+    expect(savedBody(fetchMock).needs_work).toEqual({ flagged: true, note: "art" });
+    expect(markWrites(fetchMock)).toEqual([]);
+    expect(writes(fetchMock).some((w) => w.startsWith("PATCH"))).toBe(false);
+  });
+
+  it("sends an unmarked owner as unflagged when the stored mark is ticked off", async () => {
+    const fetchMock = mockFetch({ stored: { flagged: true, note: "cover" } });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    mount();
+
+    const box = await screen.findByRole("checkbox", { name: "待補充" });
     await waitFor(() => expect(box).toBeChecked());
-    const methods = fetchMock.mock.calls.map(([url, opts]) => `${opts?.method || "GET"} ${url}`);
-    expect(methods).toContain(`PUT ${MARK_URL}`);
-    expect(methods.some((m) => m.startsWith("PATCH"))).toBe(false);
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(writes(fetchMock)).toContain(`PUT ${SAVE_URL}`));
+    expect(savedBody(fetchMock).needs_work).toEqual({ flagged: false });
+    expect(markWrites(fetchMock)).toEqual([]);
+  });
+
+  // The mirror: the same save with the mark as stored leaves it out.
+  it("sends no needs_work when the mark is unchanged", async () => {
+    const fetchMock = mockFetch({ stored: { flagged: true, note: "cover" } });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    mount();
+
+    const box = await screen.findByRole("checkbox", { name: "待補充" });
+    await waitFor(() => expect(box).toBeChecked());
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(writes(fetchMock)).toContain(`PUT ${SAVE_URL}`));
+    expect(savedBody(fetchMock)).not.toHaveProperty("needs_work");
+    expect(markWrites(fetchMock)).toEqual([]);
   });
 });

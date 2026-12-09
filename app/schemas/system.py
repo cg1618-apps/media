@@ -196,13 +196,15 @@ class SystemOptionCreate(SystemOptionBase):
         return unique
 
 
-class OptionRecordCounts(BaseModel):
-    """The entity records System Options lists under Internal Keys."""
+class OptionEntityRecord(BaseModel):
+    """One entity record kind System Options lists under Internal Keys."""
 
-    person_roles: dict[str, int]
-    studios: int
-    publishers: int
-    characters: int
+    record: str
+    table: str
+    # The person role the row counts; None for a table of its own.
+    role: Optional[str] = None
+    scopes: list[str]
+    count: int
 
 
 class SystemOptionResponse(SystemOptionBase):
@@ -592,6 +594,18 @@ class DeletedRecordResponse(BaseModel):
     timestamp: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RecentChangeResponse(BaseModel):
+    """One add or edit on Data History: a media entry, group or entity."""
+
+    change: str  # "Added" or "Edited"
+    type: str  # "Anime", "Franchise", "Person", ...
+    route: str  # the detail page's URL segment: "tv-show", "person", ...
+    public_id: Optional[int] = None
+    name_cn: Optional[str] = None
+    name_en: Optional[str] = None
+    timestamp: datetime
 
 
 class SeasonCount(BaseModel):

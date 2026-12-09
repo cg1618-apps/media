@@ -45,6 +45,12 @@ WATCHING = [
 ]
 
 
+def _franchise_id(franchise_for, route):
+    """The route's media type, for its franchise: two routes are plural."""
+    media_type = {"movies": "movie", "tv-shows": "tv-show"}.get(route, route)
+    return str(franchise_for(media_type).system_id)
+
+
 @pytest.fixture
 def episodic(db, sample_franchise, list_row):
     """An anime part-way through episode 4 of 10, paused at 14:35."""
@@ -82,10 +88,15 @@ def paused_movie(db, sample_franchise, list_row):
 
 @pytest.mark.parametrize("route, model, name_col", WATCHING)
 def test_create_writes_time_fin_to_the_list_row_stripped(
-    owner_client, db, owner_user, route, model, name_col
+    owner_client, db, owner_user, franchise_for, route, model, name_col
 ):
     response = owner_client.post(
-        f"/api/{route}/", json={name_col: f"{route} time", "time_fin": "  14:35 "}
+        f"/api/{route}/",
+        json={
+            name_col: f"{route} time",
+            "time_fin": "  14:35 ",
+            "franchise_id": _franchise_id(franchise_for, route),
+        },
     )
     assert response.status_code == 201, response.text
     body = response.json()
@@ -96,10 +107,11 @@ def test_create_writes_time_fin_to_the_list_row_stripped(
 
 @pytest.mark.parametrize("route, model, name_col", WATCHING)
 def test_patch_writes_time_fin_and_get_reads_it_back(
-    owner_client, db, route, model, name_col
+    owner_client, db, franchise_for, route, model, name_col
 ):
     created = owner_client.post(
-        f"/api/{route}/", json={name_col: f"{route} patched"}
+        f"/api/{route}/",
+        json={name_col: f"{route} patched", "franchise_id": _franchise_id(franchise_for, route)},
     ).json()
     response = owner_client.patch(
         f"/api/{route}/{created['system_id']}", json={"time_fin": "1:10:00"}

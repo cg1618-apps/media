@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -48,9 +48,11 @@ Backup writes with `value_input_option="USER_ENTERED"`, under which Sheets parse
 
 ## Backup
 
+Steps: [D6](../business-logic/D6-google-sheet.md#backup-database--google-sheet).
+
 `execute_backup(db, action_type)` in `backup.py`. Called automatically at the end of Fill All / Replace All (`action_type="Auto"`) and by the nightly `deploy/backup/sheets.sh`. `POST /api/data-control/backup` (`action_type="Manual"`) goes through `start_backup` instead, which runs the same steps on a worker thread (below).
 
-**One Backup at a time, and never during a Pull.** Every Backup first takes a PostgreSQL session-level advisory lock (`BACKUP_LOCK_KEY`, declared in `worker.py`) on a connection of its own, so the web app and the separate `sheets.sh` process exclude each other. A second Backup — or any Backup while a Pull holds `PULL_LOCK_KEY`, since it would write a half-restored database over the sheet the Pull is reading — raises `BackupAlreadyRunning` before it reads or writes anything and logs no row; the route answers it with **409**, and a Fill All / Replace All that reaches its Auto Backup while another runs ends `Failed` with that message. Two writers on one sheet would each trim what the other wrote and share one per-minute Sheets quota. PostgreSQL drops the lock with its connection, so a process that dies cannot leave it held.
+**One Backup at a time, and never during a Pull, a Fill, a Replace or a Calculate.** Every Backup first takes a PostgreSQL session-level advisory lock (`BACKUP_LOCK_KEY`, declared in `worker.py`) on a connection of its own, so the web app and the separate `sheets.sh` process exclude each other. A second Backup — or any Backup while a Pull holds `PULL_LOCK_KEY`, since it would write a half-restored database over the sheet the Pull is reading, or while a Fill, Replace or Calculate holds `PIPELINE_LOCK_KEY`, since it would write half-filled or half-derived values — raises `BackupAlreadyRunning` before it reads or writes anything and logs no row; the route answers it with **409** ("A fill, replace or calculation is running. Back up once it has finished." for the last), and the nightly job's run fails with the same message. The Backup ending Fill All / Replace All is part of that run and passes `part_of_run=True`, so the pipeline lock its own run holds does not refuse it; a Fill All / Replace All that reaches its Auto Backup while another Backup or a Pull runs ends `Failed` with that message. Two writers on one sheet would each trim what the other wrote and share one per-minute Sheets quota. PostgreSQL drops the lock with its connection, so a process that dies cannot leave it held.
 
 **The wrong-database guard comes first.** A database whose `Media` table is
 empty is never this installation's catalogue - it is an empty worktree
@@ -85,7 +87,7 @@ in every entry tab's parser: the object's `"does_not_exist"` pairs are restored
 as they are, and a blank cell, or one a hand edit left holding anything other
 than an object, restores as no marks rather than refusing the row. Pull writes
 them verbatim - it does not drop a mark whose field the row also fills
-([business-rules.md](../business-rules.md#the-does-not-exist-mark)).
+([R3](../business-logic/R03-data-completeness.md#does-not-exist-mark)).
 
 After the last tab, `delete_unlisted_tabs` deletes every tab of the backup
 sheet (`GOOGLE_SHEET_ID`, never the pull sheet) that is neither in
@@ -102,7 +104,7 @@ Outcome:
 | a tab skipped (`WouldBlankTab`) | `Partial`, `error_message` naming the skipped tabs | `{"status": "warning", "message": "Backup completed with warnings: N tab(s) skipped ...", "skipped_tabs": [...], "deleted_tabs": [...]}`; the admin page shows it as a yellow toast |
 | the `Media` table is empty | `Failed` | `EmptyDatabase`; nothing written, not even the marker |
 | any other exception | `Backup` / `Backup` / `Failed` with `error_message` | `execute_backup` re-raises; the route streams a final `error` event with the message. The marker is left saying the run started and did not complete |
-| another Backup, or a Pull, running | none | `BackupAlreadyRunning`; the route answers **409** |
+| another Backup, a Pull, or a Fill, Replace or Calculate running | none | `BackupAlreadyRunning`; the route answers **409** |
 
 ---
 
@@ -327,7 +329,8 @@ values empty.
 A tab backed up before a column was renamed still restores. `RENAMED_COLUMNS`
 in `pull.py` names the old header and the columns its parser reads it into -
 the Anime tab's single `release_date` into both `release_date_jp` and
-`release_date_tw`, the Cartoons tab's `length_ep_min` into `runtime_min`, the
+`release_date_tw` and its `original_or_remake` into the boolean `is_remake`
+(`Remake` is `true`, anything else `false`), the Cartoons tab's `length_ep_min` into `runtime_min`, the
 Book tab's `novel_name_*` into `book_name_*` and its single `release_date`
 into `release_date_jp` only (it was always the original's date, so
 `release_date_tw` starts empty), and the Book Unit tab's `novel_id` into
@@ -450,7 +453,7 @@ treatment release dates get), because under `USER_ENTERED` Sheets would read
 `14:35` or `1:10:00` as a time of day and hand back its own rendering on the
 next Pull. Pull drops one leading apostrophe if a cell still carries it
 (`_text_cell_from_sheet`), and restores the value verbatim - neither clearing
-rule in [business-rules.md](../business-rules.md#a-paused-position-is-cleared-by-progress)
+rule in [R12](../business-logic/R12-personal-tracking.md#completed-date-and-paused-at)
 runs on a restore.
 
 `is_pinged` travels as `TRUE` / `FALSE`. The column is NOT NULL, so a blank
@@ -490,6 +493,14 @@ writing one would roll back every relation in the tab at its commit.
 `(media_type, entry_id)` names no media entry here are skipped and named in
 `unresolved_refs` the same way (`_missing_cast_entry`): a cast row's pair is
 `fk_casting_media` onto `media`, and a voice's is a key onto its cast row.
+
+**An H-Comic highlight's labels travel in `fields`** (`fields.label`, a
+list). A sheet backed up while the Label was free text holds it in `kind`;
+Pull files that text as the row's one label and clears `kind`, as revision
+`h1l2labeltag3` moved the local rows. Pull does not add it to the
+`H-Comic Highlight Label` category - the System Option tab restores the
+category - so a label the sheet's category lacks joins it on the row's next
+save.
 
 **The Note tab's owner columns** are every owner column of `note`, the five
 entity columns (`studio_id`, `publisher_id`, `person_id`, `character_id`,
@@ -781,10 +792,12 @@ clearing it (`formatter._anilist_link_from_sheet`).
 `Studio` and `Publisher` carry `igdb_id` and `igdb_link` the same way: a
 sheet with neither column leaves the local values as they are
 (`formatter._igdb_company_from_sheet`).
-`Franchise` and `Series` carry `alone_reviewed_media_id` the same way (the
-review queue's single-entry check); a sheet with no such column - a backup
-from before it existed - leaves the local value as it is rather than
-clearing it.
+`Franchise` and `Series` carry `alone_reviewed_media_id`, and `Collection`
+`alone_reviewed_franchise_id`, the same way (the Control Center's
+Single-Entry Groups): Backup writes the column, and a sheet with no such
+column - a backup from before it existed - leaves the local value as it is
+rather than clearing it; a cell that is not a uuid restores as blank
+(`formatter._alone_reviewed_from_sheet`).
 `Character` also carries `role` (`CHARACTER_ROLES`); a value outside the list
 restores as blank. It carries `mal_id`, `mal_link` and `anilist_link` too,
 restored as they are, as on `Person`, and the three free-text firsts, `first_mention`,
@@ -940,6 +953,8 @@ narrowed by hand is per-machine), `data_control_logs` and
 
 ## Pull (restore from Google Sheets)
 
+Steps: [D6](../business-logic/D6-google-sheet.md#pull-all-google-sheet--database-every-tab); there is no Pull of a single tab, only Pull All and an area Pull.
+
 **Pull is an upsert.** Each sheet row updates the local row it matches (by
 id, or by the natural keys below) or is inserted; a local row the sheet does
 not carry is left as it is. Nothing a Pull does deletes a row, so a database
@@ -967,15 +982,29 @@ without being able to overwrite it, and it is refused outside
 unreadable (`sheet_unavailable`) rather than empty. Procedure:
 [switching-environments.md](../switching-environments.md#refreshing-a-development-database-from-production).
 
-**One Pull at a time, and never during a Backup.** `start_pull` takes
-`PULL_LOCK_KEY`, then refuses if `BACKUP_LOCK_KEY` is held — a Backup rewrites
-the sheet tab by tab, so a Pull reading it then would restore from a sheet half
-old and half new. Either refusal raises `PullAlreadyRunning` before any tab is
+**One Pull at a time, and never during a Backup, a Fill, a Replace or a
+Calculate.** `start_pull` takes `PULL_LOCK_KEY`, then refuses if
+`BACKUP_LOCK_KEY` is held — a Backup rewrites the sheet tab by tab, so a Pull
+reading it then would restore from a sheet half old and half new — or if
+`PIPELINE_LOCK_KEY` is held, since a Fill, Replace or Calculate would write over
+the rows the Pull restores ("A fill, replace or calculation is running. Pull
+once it has finished."). Each refusal raises `PullAlreadyRunning` before any tab is
 read, and the route answers **409**. The held lock is read from `pg_locks`
 rather than by taking it, so checking never refuses the lock's owner. Of a
 Pull and a Backup that start in the same instant, each takes its own lock
 first and then sees the other's, so both refuse; neither can run beside the
-other.
+other. A running Pull also refuses every Fill, Replace and Calculate, and
+Clean Orphans' delete ([data-actions.md](../data-actions.md#which-runs-refuse-which)).
+
+**Calculate All follows a Pull.** A Pull derives nothing, so a Pull - all or
+an area - that returned, neither crashed nor left a tab unread, is followed by
+Calculate All, trigger `Auto`, on the same thread and still under the Pull's
+lock: it is part of the Pull and never refused by it. Rows not restored,
+ambiguous names and every other warning still trigger it; a crash or an unread
+tab does not, and derived values wait for the next Calculate All. The stream
+sends one more `processing` event, `current_entry` `Calculate All`, before the
+result; a Calculate that fails turns the result into a `warning` whose message
+ends `Calculate All failed: {error}`, and its own rows say which step.
 
 **The routes stream, and the Pull outlives them.** A Pull All reads every tab
 of the sheet, longer than the tunnel's ~100-second idle window, so `/pull` and
@@ -991,7 +1020,7 @@ anyway.
 
 ### One tab — `execute_pull_specific`
 
-Returns a status dict; the route streams it as the last event, `"status": "error"` included.
+Returns a status dict to the Pull All or area Pull that called it; no route calls it directly.
 
 1. **Unknown tab** → `{"status": "error", "message": "Unknown tab: ..."}` (nothing logged). Only Pull All and an area Pull call this, each with tabs from the registry.
 2. **Read** `get_all_raw_rows(tab_name)`. A `SheetsUnavailableError` (any read failure) logs `Pull {tab}` / `Failed` and returns `{"status": "error", "reason": "sheet_unavailable"}`. An outage is never mistaken for an empty tab.
@@ -1003,10 +1032,10 @@ Returns a status dict; the route streams it as the last event, `"status": "error
    - **Header filter**: keep only keys that were in the sheet's header row. Parsers emit their full key set, so without this a sheet predating a migration would null the new column on every Pull. A blank cell under a present header is kept and still means "clear this value".
    - **Image focal points** travel with their images: `cover_image_focus` on the `Media` tab (the entry parsers name it too, beside `cover_image_file`), `photo_focus` on `Person`, `Character` and `Character Casting`, `logo_focus` on `Studio` and `Publisher`. Backup writes them with no code of its own — they are table columns. Pull checks each cell against the API's rule (`coerce_image_focus`: `"X% Y%"` with whole numbers 0-100, optionally followed by a zoom or `fit`) and restores a blank or malformed cell as NULL — centred — rather than refusing the row, the way `gender` and `my_rating` fold an unknown value. See [data-model.md](../data-model.md#image-focal-points).
    - **Link columns read from the row**: for entry tabs, each credit role and tag field header (`sheet_column_for(media_type, key)`) the sheet carries is read straight from the raw row into `pending_credits` / `pending_tags`, whatever the tab's parser emits, and dropped from the payload - they are not columns on the model. A cell whose trimmed text starts with `[` and parses as a JSON list is read as one (`named_items_from_cell`): a credit's `{"name", "remark"}` objects give its names and remarks, and `replace_credits(..., remarks=...)` stores each remark on its credit. Any other cell is an older sheet's comma-joined names, split by `split_names`, and its credits are written without remarks. A header the sheet lacks leaves those links as they are; a present but empty cell (or `[]`) clears them.
-   - **An entry row needs a name.** On the twelve entry tabs, a row that would leave the entry with no name - every name cell blank after trimming, in the type's `_name_fields`, EN, CN and Alt on movie, TV show, cartoon and comic, those plus Romaji and JP on the other AniManga and game types, and KR in place of Romaji on h-comic - is skipped and reported, never stored (`_row_is_nameless`). Every entry needs at least one name ([business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)), and Pull is not lenient about it: the row is neither inserted, which the flush would refuse and so roll back the whole tab, nor allowed to blank the names of the entry already stored under its `system_id` - that entry keeps the names it has. The row is judged the way the write routes judge a write (`names_after_write`): its own cell for each name column the sheet carries, and the stored entry's value for one it does not. Backup writes every name column, so on a tab it wrote the cells decide alone; a narrow tab that carries no name column only updates the entry stored under the row's `system_id`, whose names stay, and is skipped only when no entry is stored under that id - it would be a new entry with no name. It runs before parent resolution below, so no franchise is created for a row that is not stored. The line reads `<tab>: row <n> (<system_id>) has no name; row skipped`, counts in `rows_skipped`, logs the tab `Partial`, and makes Pull All answer `warning`. The Collection, Franchise and Series tabs follow the same rule over their five name columns (EN, CN, Romaji, JP, Alt): a row that would leave its group with no name is skipped and reported with the same line ([business-rules.md](../business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name)).
+   - **An entry row needs a name.** On the twelve entry tabs, a row that would leave the entry with no name - every name cell blank after trimming, in the type's `_name_fields`, EN, CN and Alt on movie, TV show, cartoon and comic, those plus Romaji and JP on the other AniManga and game types, and KR in place of Romaji on h-comic - is skipped and reported, never stored (`_row_is_nameless`). Every entry needs at least one name ([R5](../business-logic/R05-names-shown.md#names-required)), and Pull is not lenient about it: the row is neither inserted, which the flush would refuse and so roll back the whole tab, nor allowed to blank the names of the entry already stored under its `system_id` - that entry keeps the names it has. The row is judged the way the write routes judge a write (`names_after_write`): its own cell for each name column the sheet carries, and the stored entry's value for one it does not. Backup writes every name column, so on a tab it wrote the cells decide alone; a narrow tab that carries no name column only updates the entry stored under the row's `system_id`, whose names stay, and is skipped only when no entry is stored under that id - it would be a new entry with no name. It runs before parent resolution below, so no franchise is created for a row that is not stored. The line reads `<tab>: row <n> (<system_id>) has no name; row skipped`, counts in `rows_skipped`, logs the tab `Partial`, and makes Pull All answer `warning`. The Collection, Franchise and Series tabs follow the same rule over their five name columns (EN, CN, Romaji, JP, Alt): a row that would leave its group with no name is skipped and reported with the same line ([R5](../business-logic/R05-names-shown.md#names-required)).
    - **Parent resolution** (names in the sheet → UUIDs). One rule for
      every group cell, the write routes' own
-     ([business-rules.md](../business-rules.md#12-hierarchy-resolution-hierarchypy)),
+     ([R1](../business-logic/R01-catalogue-structure.md#pull-franchise-series-and-collection-found-by-name)),
      and nothing done silently: a group created because a name matched none
      is reported in `created_entities`, and a link left empty is reported
      in `empty_links`.
@@ -1037,7 +1066,7 @@ Returns a status dict; the route streams it as the last event, `"status": "error
      | `Order List` | `list_name` + `franchise_id` + `collection_id` |
      | `Meme` | whichever owner column is set + `text` |
      | `Note` | whichever owner column is set + `section` + `content` (content may be `None`) |
-     | `Quote` | `media_type` + `entry_id` + `text` |
+     | `Quote` | `media_id` + `text` |
      | `Series` | `series_name_en` or `series_name_cn` |
      | `Anime`, `Anime Movie`, `Movies`, `TV Shows`, `Cartoons`, `Manga` | the type's `*_name_en` or `*_name_cn` |
      | everything else (incl. `Book`, `Comic`, `Order Item`) | no natural key — an id-less row always inserts |
@@ -1065,11 +1094,14 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        `Seasonal` and `Order Follow` drop `user_id`: `users.id` is minted
        per database — `admin` above all, which `app/main.py`'s lifespan mints
        on every machine — so the uuid would name nobody on the other one. Pull
-       resolves the name back to the local account. A name nobody here holds,
-       a blank cell, or a sheet written before the column existed (which
-       carries `author_id` and no `username` header, and is tried by uuid)
-       files the row under the **installation owner** rather than skipping it:
-       the column is `NOT NULL`, a line whose author is uncertain is still the
+       resolves the name back to the local account. A blank cell is an
+       unattributed row - Backup writes one for a row whose author's account
+       was deleted - and restores unattributed (`author_id` null), except a
+       personal note, which belongs to somebody by definition. A name nobody
+       here holds, a blank cell on a personal note, or a sheet written before
+       the column existed (which carries `author_id` and no `username` header,
+       and is tried by uuid) files the row under the **installation owner**
+       rather than skipping it: a line whose author is uncertain is still the
        line, and without the fallback the tab's commit fails with a
        `ForeignKeyViolation` that rolls back every row in it. With no owner
        either, the row is skipped and counted as
@@ -1134,7 +1166,7 @@ Returns a status dict; the route streams it as the last event, `"status": "error
        (`app/services/domain/hierarchy.py`): a franchise an older sheet still
        types `ACG` is retyped `Anime`, `Manga` or `Anime, Manga` by the entries
        this database holds for it, and a `type_covers` choice under `ACG`
-       moves to the chosen entry's type (business-rules.md, "Franchise").
+       moves to the chosen entry's type ([R1](../business-logic/R01-catalogue-structure.md#franchise-type-field)).
 
 ### Pull All — `execute_pull_all`
 
@@ -1158,6 +1190,8 @@ restoring them needs admin.authz."`
   (`unknown_content_ratings`);
 - a link was ambiguous and skipped (`credit_conflicts`);
 - a tab was skipped because the caller lacks `admin.authz` (`skipped_tabs`).
+  That tab logs its own row, `Pull <tab>` / `Skipped`, its reason in
+  `error_message`, among the run's operations.
 
 A name a credit cell created because it matched nothing, and a franchise or
 series a group cell created the same way (`created_entities`), is reported in

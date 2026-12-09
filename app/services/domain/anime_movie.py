@@ -32,3 +32,19 @@ def sync_ona_release_date(db, entry) -> None:
         entry.release_date_tw = entry.release_date_jp
     else:
         entry.release_date_jp = entry.release_date_tw
+
+
+def align_ona_dates(entry) -> None:
+    """
+    Post-processing's ONA part, for dates a source or a sheet wrote: an ONA
+    whose JP and TW release dates differ takes TW's into JP, and one with no
+    TW date takes JP's into TW. A Cinema release keeps the two apart. A save
+    has already made them one by sync_ona_release_date, so this changes
+    nothing there.
+    """
+    if entry.release_type != ANIME_MOVIE_ONA:
+        return
+    if entry.release_date_tw is None:
+        entry.release_date_tw = entry.release_date_jp
+    elif entry.release_date_jp != entry.release_date_tw:
+        entry.release_date_jp = entry.release_date_tw

@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -29,6 +29,14 @@ that — which columns, defaults, layout and wording each viewer gets — and
 the designs for it, which come from the owner. The same holds for every
 customised page: its general version is settled in that discussion, and its
 detail waits for this.
+
+## Business-logic pages in full prose
+
+**Whether `docs/business-logic/` is rewritten from bullets into full
+sentences is undecided.** It lands in the review's short bullet style, which
+is complete but compact; the owner may have it rewritten into the detailed
+prose the other `docs/` pages use once everything the review decided is built
+and released to `main`.
 
 ## Automatic book release data
 
@@ -237,7 +245,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/external-sources/google-sheets.md`, Pull All; `app/routers/character.py` merge |
 | A Pull fails with `duplicate key value violates unique constraint "uq_character_casting"` when the sheet's casting for an entry was rebuilt under new row ids while this database still holds the old rows: Pull writes the sheet's rows before removing local ones, so the same character-in-entry exists twice for a moment. Seen pulling production onto the company machine, on a book whose casting production had re-saved. Until Pull removes the local rows of a re-cast entry first, delete that entry's local casting rows (or rebuild the database from the sheet) before pulling | `app/services/pipelines/pull.py`, the Character Casting tab |
 | A person, character or other public entity created on **both** machines fails Pull at commit with `duplicate key value violates unique constraint "uq_<table>_public_id"`. Each machine mints the row under its own uuid and `public_id`; Pull matches it to the local copy only by uuid or, for a person, by all four names exactly, so a copy whose names differ (one filled in from MAL, one not) restores as a second row carrying the sheet's `public_id`, which a row that exists only here may already hold. Nothing renumbers a local-only row. Until it does, delete or merge the local duplicate before pulling. A copy that does not collide still arrives as a duplicate, which the credit pass then reports as ambiguous | `app/services/pipelines/pull.py`, `_match_by_natural_key`, `resync_public_id_sequence` |
-| Undecided: should a franchise auto-created from an Anime Movie be typed `Anime Movie`? The Anime Movie form's franchise picker offers only `Anime Movie` and untyped franchises, but `FRANCHISE_TYPE_FOR["anime-movie"]` creates the franchise as `Anime`, so the next anime movie is not offered it. The recommendation is to create it as `Anime Movie`; existing franchises would not be retyped. The picker rule is enforced in the frontend only; the server checks the family alone | `app/services/domain/hierarchy.py`, `FRANCHISE_TYPE_FOR`; `docs/business-rules.md` |
 
 ## External sources
 
@@ -246,7 +253,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time (HowLongToBeat often has no completionist time, and a 0 is never written), a game whose stored HowLongToBeat id no longer appears in the search results while a time is empty, a game whose IGDB link names a slug IGDB does not know | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
 | For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
 | For the Calculate All discussion: a Comic Vine link typed by hand is not read into `comicvine_id` until a Fill Comic run | `apply_extract_comicvine_id`; the comic save path |
-| For the Control Center discussion, Check & Download Covers: one entry's error fails the whole download; the download writes no log row; the missing list's type badge always reads "?"; gated entries are listed whatever the viewer's mode; Set All does not set entity images; Delete All Orphaned Files has no confirm | `app/services/calculation.py`, the cover tools; `frontend/src/pages/admin/` Control Center |
 
 ## Tooling
 
@@ -291,6 +297,14 @@ are:
 It is left until a run on CI goes red on one of them.
 
 ## Frontend
+
+**Whether the Does not exist mark buttons on the edit forms are hidden
+behind a toggle is undecided.** Every field in a type's completeness table
+has its mark button beside it, always shown. If that makes the forms too
+busy, the buttons go behind a toggle that shows them all, or another layout;
+the owner decides once the forms have been used
+([R03](business-logic/R03-data-completeness.md)).
+
 
 **The controls for each account's own data are plain placeholders, waiting
 for the owner's designs.** They are built from existing controls and the

@@ -1,6 +1,8 @@
 # Quotes and memes
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
+
+Rules: [R17](../business-logic/R17-notes-quotes-memes.md#quotes-and-memes).
 
 ## What this is for
 
@@ -26,7 +28,7 @@ declaration order is also the Google Sheets column order
 |---|---|---|
 | `system_id` | UUID PK | |
 | `media_id` | UUID, indexed | FK → `media.system_id`, **`ON DELETE SET NULL`**. The entry this line is said in; null on a general quote or on one whose entry was deleted |
-| `author_id` | UUID, indexed, **NOT NULL** | FK → `users.id`, `ON DELETE CASCADE`. Who added the line. Quotes are universal — shared, unfiltered, no per-user copies — so this is provenance and nothing else; no read consults it |
+| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`: a deleted account's quotes stay, unattributed. Who added the line. Quotes are universal — shared, unfiltered, no per-user copies — so this is provenance and nothing else; no read consults it |
 | `text` | text | the line itself |
 | `translation` | text | |
 | `language` | text | free text (`JP / CN / EN` placeholder) |
@@ -49,7 +51,7 @@ declaration order is also the Google Sheets column order
 | `system_id` | UUID PK | |
 | `media_id` | UUID, indexed | FK → `media.system_id`, `ON DELETE CASCADE`. Set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID, indexed | FK to the matching tier table, `ON DELETE CASCADE`. Set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
-| `author_id` | UUID, indexed, **NOT NULL** | FK → `users.id`, `ON DELETE CASCADE`. Provenance only, as on `quote` |
+| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`. Provenance only, as on `quote` |
 | `text` | text | one text and/or one image — never a list |
 | `image_file` | text | file name under `static/quotes/` (shared folder) |
 | `quote_id` | UUID FK → `quote.system_id`, `ON DELETE SET NULL`, **unique** | set when the meme's text *is* a quote |
@@ -70,19 +72,18 @@ after a delete, and the two tables do it differently on purpose:
   is its own flag.
 - **`meme`'s four owner columns are `CASCADE`**, so a deleted owner takes its
   memes with it and `missing: true` never appears on one.
-- A **dangling** reference can no longer exist on either table: an id that
+- A **dangling** reference cannot exist on either table: an id that
   points at nothing is not representable. What a deleted entry leaves behind is
   an *unattached* quote — `media_id` NULL — which `entry_ref_for` reports as
   `missing: true` exactly as it reports a general quote, since neither names an
-  entry. So the flag survives, but it now means "no entry", not "broken
+  entry. So the flag means "no entry", not "broken
   pointer".
 
-The API still speaks the old pair, and nothing in the SPA or the sheet changed:
+The API speaks an `entry_id` / `media_type` pair over the one column:
 `quote.entry_id` is a **synonym** for `media_id` (readable, writable,
 filterable) and `quote.media_type` is a read-only `column_property` off the
-`media` row (`app/models/__init__.py`), so the two can no longer disagree — the
-old pair could store `media_type="manga"` beside an anime's `entry_id` and
-nothing would object. `meme.owner_type` / `owner_id` are the same idea as
+`media` row (`app/models/__init__.py`), so the two cannot disagree - an anime's
+`entry_id` can never sit beside `media_type="manga"`. `meme.owner_type` / `owner_id` are the same idea as
 read-only properties over its four columns, exactly as `note`'s are.
 
 `quote_id` was always a real FK because it points at exactly one table; its
@@ -148,7 +149,8 @@ is no second copy to keep in sync.
 | DELETE | `/api/meme/{meme_id}` | admin; the linked quote is **not** deleted; image left on disk |
 
 `MemeResolved` folds in `quote_speaker` and `quote_translation` from the
-linked quote plus `owner_display_name`, `owner_label` (`"Anime"`,
+linked quote - only when the viewer may see that quote's media entry; a linked
+quote on a hidden media entry is left out whole, `quote_id` included - plus `owner_display_name`, `owner_label` (`"Anime"`,
 `"Franchise"`, …), `owner_is_tier`, `cover_image_file`, `cover_image_focus`, `franchise_id`,
 `owner_nav_path`, `missing`.
 
@@ -174,8 +176,17 @@ Deleting the quote, the meme or the account deletes the favourite with it.
 ## Visibility
 
 Quotes and memes carry their own text, so hiding the referenced entry is not
-enough — the row itself is the leak. Every list, grouped and detail read calls
-`drop_hidden_rows(db, viewer, rows, type_attr, id_attr)` from
+enough — the row itself is the leak.
+
+Quote lists (`/api/quote/`, `/api/quote/grouped`) filter in the query, before
+`limit` / `offset`, with `apply_media_ref_visibility(query, db, viewer,
+Quote.media_id)`: a quote with no media entry is kept, one whose media entry is
+of a type the role lacks or carries a hidden label (its own or a group's above
+it) is dropped. So a hidden quote never takes a place on a page, and every page
+is full. The same filter decides which linked quotes a meme read may show
+(`_hydrate_quotes`).
+
+Meme reads call `drop_hidden_rows(db, viewer, rows, type_attr, id_attr)` from
 `app/services/rbac/enforcement.py`:
 
 - A `None` viewer — an internal caller, not a request — gets everything. No
@@ -281,8 +292,9 @@ duplicates. The **tab headers are unchanged**: the sheet still carries the
 an environment switch, and the parser translates it onto the columns (a Meme
 row's pair is renamed to `_legacy_*` on the way in). The author travels as
 `username` in place of `author_id`, whose uuid is minted per database, and Pull
-resolves it back to the local account. `author_id` is NOT NULL, so a row whose
-author is unknown here, blank, or absent falls back to the installation owner
+resolves it back to the local account. A blank `username` is an unattributed
+row and restores with `author_id` null; a row whose author is unknown here, or
+a sheet with no `username` column, falls back to the installation owner
 rather than failing — and with no owner either is skipped and reported as
 `no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner));
 a sheet written before the column existed is resolved by

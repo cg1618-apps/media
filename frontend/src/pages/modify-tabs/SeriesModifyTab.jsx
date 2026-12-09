@@ -42,6 +42,8 @@ export default function SeriesModifyTab({
   allBooks,
   allComics,
   editingItem,
+  onRelatedChange,
+  relatedKey = 0,
 }) {
   const seriesId = editingItem?.system_id;
 
@@ -277,9 +279,18 @@ export default function SeriesModifyTab({
           />
         </Field>
       )}
-      {/* The detail page's box, here too. It saves through its own button,
-          not with this form - like the Plan Next toggles above. */}
-      {seriesId && <RelatedRecords type="series" recordId={seriesId} isAdmin />}
+      {/* The detail page's box, as a part of this form: its changes are
+          sent by the form's Save (onRelatedChange), unlike the Plan Next
+          toggles above. */}
+      {seriesId && (
+        <RelatedRecords
+          key={`${seriesId}:${relatedKey}`}
+          type="series"
+          recordId={seriesId}
+          isAdmin
+          onChange={onRelatedChange}
+        />
+      )}
     </>
   );
 }

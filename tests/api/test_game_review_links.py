@@ -379,14 +379,20 @@ class TestTheSavePath:
     key on and the HowLongToBeat search is the only fetch Autofill makes.
     """
 
-    def test_a_save_asks_nothing_and_autofill_retries_a_miss(self, owner_client, hltb):
+    def test_a_save_asks_nothing_and_autofill_retries_a_miss(
+        self, owner_client, hltb, franchise_for
+    ):
         hltb["answer"] = None
 
-        created = owner_client.post("/api/game/", json={"game_name_en": "Miss Sentinel"})
+        franchise_id = str(franchise_for("game").system_id)
+        created = owner_client.post(
+            "/api/game/", json={"game_name_en": "Miss Sentinel", "franchise_id": franchise_id}
+        )
         assert created.status_code == 201, created.text
         game_id = created.json()["system_id"]
         updated = owner_client.put(
-            f"/api/game/{game_id}", json={"game_name_en": "Miss Sentinel"}
+            f"/api/game/{game_id}",
+            json={"game_name_en": "Miss Sentinel", "franchise_id": franchise_id},
         )
         assert updated.status_code == 200, updated.text
         assert hltb["calls"] == []
@@ -396,9 +402,12 @@ class TestTheSavePath:
             assert autofill.status_code == 200, autofill.text
             assert len(hltb["calls"]) == expected
 
-    def test_a_miss_is_saved_with_the_entry(self, owner_client, db_session, hltb):
+    def test_a_miss_is_saved_with_the_entry(self, owner_client, db_session, hltb, franchise_for):
         hltb["answer"] = None
-        created = owner_client.post("/api/game/", json={"game_name_en": "Miss Stamp"})
+        created = owner_client.post(
+            "/api/game/",
+            json={"game_name_en": "Miss Stamp", "franchise_id": str(franchise_for("game").system_id)},
+        )
         game_id = created.json()["system_id"]
 
         owner_client.post(f"/api/data-control/replace/game/{game_id}")

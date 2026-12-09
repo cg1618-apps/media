@@ -1,6 +1,6 @@
 # Steam
 
-Last verified: 2026-12-02
+Last verified: 2026-12-09
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
@@ -169,8 +169,12 @@ minutes, so **Steam, not IGDB, sets the pace of Fill Game and Replace Game.**
 `STEAM_PAUSE = 0.5` seconds in `specs.py` is polite spacing on top of the
 limiter, not the guard itself; the guard is the `budget` hook
 (`steam_store_rate_limiter.has_capacity`), which stops a run cleanly and
-reports the remainder once the window is spent — the same bargain Comic Vine
-makes with its hourly quota.
+names the remainder once the window is spent — the same bargain Comic Vine
+makes with its hourly quota — and the log row is `Partial`. The limiter never
+sleeps on a spent window: `wait_if_needed` raises `LimitUsedUp` for a request
+that does not fit, and `autofill_game_from_steam` records it as the warning
+`Steam: storefront limit used up; skipped` (the header-image lookup stays
+silent, as Steam's autofill already reported it).
 
 `has_capacity(requests=1)` answers whether that many more storefront requests
 fit in every window without waiting. The bulk run calls it with the default
@@ -195,7 +199,7 @@ Replace it runs **before** the fetch below, so a storefront that is down or
 out of budget does not cost the entry its link; in Fill it runs as
 post-processing, over every entry rather than only the queued ones. It is
 fill-only: a hand-entered SteamDB row is left alone. See
-[business-rules.md](../business-rules.md#steamdb-derived-from-the-appid).
+[D1](../business-logic/D1-logic-that-does-work.md#steamdb-link-from-the-steam-appid).
 
 ## The Metacritic link rides on the same answer
 
@@ -211,7 +215,7 @@ Metacritic path of any other shape keeps its path; another host is no link.
 game and an h-game alike — an h-game has no score column, but the page is still
 the game's. Fill-only, through `upsert_main_source`: a hand-entered Metacritic
 row is left alone. A game Steam has no Metacritic block for gets no row. See
-[business-rules.md](../business-rules.md#metacritic-and-howlongtobeat-links).
+[D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 ## Mapping — `map_steam_to_game_data`
 

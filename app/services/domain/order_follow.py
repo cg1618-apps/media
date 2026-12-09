@@ -254,11 +254,23 @@ def _first_released(
 
 
 def summarize(states: List[Dict[str, Any]], importance: Any) -> Dict[str, Any]:
-    """done / total, every active step, and the next step from the start."""
+    """
+    done / total, every active step, and the next step from the start.
+
+    done / total count only the steps the follow admits: at or above its
+    importance and not skipped. A finished step below the follow's importance,
+    or a skipped one, counts in neither.
+    """
     following = next_steps(states, importance)
+    follow_rank = importance_rank(importance)
+    admitted = [
+        s
+        for s in states
+        if not s.get("skipped") and importance_rank(s.get("importance")) >= follow_rank
+    ]
     return {
-        "done": sum(1 for s in states if s["state"] == DONE),
-        "total": len(states),
+        "done": sum(1 for s in admitted if s["state"] == DONE),
+        "total": len(admitted),
         "now": [s for s in states if s["state"] == ACTIVE],
         "up_next": following["next"],
         "up_next_released": following["next_released"],

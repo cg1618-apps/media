@@ -33,10 +33,15 @@ COPY = {
 
 
 @pytest.fixture
-def game_with_a_sold_copy(owner_client):
+def game_with_a_sold_copy(owner_client, franchise_for):
     response = owner_client.post(
         "/api/game/",
-        json={"game_name_en": "Resold Sentinel", "hours_played": 3, "copies": [COPY]},
+        json={
+            "game_name_en": "Resold Sentinel",
+            "hours_played": 3,
+            "copies": [COPY],
+            "franchise_id": str(franchise_for("game").system_id),
+        },
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -55,7 +60,10 @@ class TestTheApi:
         (copy,) = game_with_a_sold_copy["copies"]
         edited = {**COPY, "system_id": copy["system_id"], "hours_played": 40.25,
                   "sell_price": None, "sell_currency": None}
-        response = owner_client.put(f"/api/game/{game_id}", json={"copies": [edited]})
+        response = owner_client.put(
+            f"/api/game/{game_id}",
+            json={"copies": [edited], "franchise_id": game_with_a_sold_copy["franchise_id"]},
+        )
         assert response.status_code == 200, response.text
         (copy,) = owner_client.get(f"/api/game/{game_id}").json()["copies"]
         assert copy["hours_played"] == 40.25

@@ -111,9 +111,12 @@ export function entryBucket(mediaType, selfValue, series, franchise) {
 
 // A series- or franchise-scope row's bucket: the group's own size. An anime
 // group that has none is filed under "other" with the unsized airing types;
-// any other type's lands in the trailing ungrouped pile.
+// any other type's lands in the trailing ungrouped pile. A comic series row
+// reads its series' size group, not an issue total of its own: only a comic
+// media entry is banded by its own total.
 export function groupRowBucket(mediaType, series, franchise) {
   if (mediaType === "anime") return inheritedBucket("anime", series, franchise) ?? "other";
+  if (mediaType === "comic") return inheritedBucket("comic", series, franchise);
   return entryBucket(mediaType, null, series, franchise);
 }
 

@@ -5,8 +5,8 @@ Replace routes on those ids the way Fill does, so the derivation must not skip
 openlibrary_id: a book whose Open Library link was pasted just before a Replace
 must be fetched from Open Library on that same Replace.
 
-apply_single_replace_book touches only the entry (its `db` argument is unused),
-so these are SimpleNamespace fakes in the no-database tier. The MAL autofill is
+apply_single_replace_book's derivation and routing touch only the entry, so
+these are SimpleNamespace fakes in the no-database tier. The MAL autofill is
 patched out, and so is the Open Library one — this is about derivation and
 routing, not the network.
 """
@@ -41,6 +41,11 @@ def no_network(monkeypatch):
     )
     monkeypatch.setattr(
         post_processing, "autofill_book_from_openlibrary", lambda *a, **k: None
+    )
+    # A Replace ends in book's post-processing, which reads list rows from
+    # the database; this tier has none, and it is not what is tested here.
+    monkeypatch.setattr(
+        post_processing, "book_post_processing", lambda *a, **k: None
     )
 
 

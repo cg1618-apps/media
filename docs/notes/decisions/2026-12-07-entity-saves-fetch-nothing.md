@@ -18,19 +18,12 @@ slow one held the save open. Fetching after the save, through the same
 route Autofill & update uses, makes the failure visible and the save fast,
 and gives one place where an entity is filled.
 
-The Add page autofills the record the POST answered with, including one
-that already existed under the typed name: that record may be the one the
-editor meant to complete, and Autofill fills blank fields only.
-
-The inline quick-create from a media entry form (`ensureSourceValues`) runs
-no Autofill: it is a by-product of saving the media entry, and the Fill
-pipelines complete those records later.
+A person, studio or publisher a media entry's save creates from a typed
+credit name runs no Autofill: it is a by-product of saving the media entry,
+and the Fill pipelines complete those records later.
 
 ## Rejected
 
 - **Fetching inside the create only (the person and character rule before).**
   The failure is still swallowed, and the rule differs from the media entry
   routes for no reason a reader can see.
-- **Autofilling only a record the POST created.** The editor cannot tell from
-  the toast which it was, and a record that already existed is exactly the
-  one most likely to have blanks worth filling.

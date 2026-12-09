@@ -277,6 +277,25 @@ def _no_real_google_sheets(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _workers_use_the_test_session(request, monkeypatch):
+    """
+    A worker a route starts - the Calculate All after a Fill or Replace of
+    one type, a Backup, a Pull - opens its own session from
+    data_control.SessionLocal. In a test that has a db_session it gets that
+    one instead, which it must not close: a session of its own would commit
+    outside the test's transaction, and its rows would outlive the test and
+    land in every later test's log.
+    """
+    if "db_session" not in request.fixturenames:
+        return
+    from app.routers import data_control
+
+    db_session = request.getfixturevalue("db_session")
+    monkeypatch.setattr(db_session, "close", lambda: None)
+    monkeypatch.setattr(data_control, "SessionLocal", lambda: db_session)
+
+
 @pytest.fixture
 def backup_ready(db_session):
     """
@@ -974,6 +993,40 @@ def sample_franchise(db_session):
     db_session.add(f)
     db_session.flush()
     return f
+
+
+@pytest.fixture
+def franchise_for(db_session):
+    """
+    `franchise_for(media_type)` - a franchise of that media type's own
+    franchise type, made once per test and type. Every media entry's Add
+    and Modify names its franchise (R1), and a franchise named by id must be
+    of the media entry's family, so an H-Comic cannot borrow the anime
+    sample_franchise. A gated type's franchise carries that type's label.
+    """
+    from app.services.domain.gated_labels import ensure_franchise_labels
+    from app.services.domain.hierarchy import FRANCHISE_TYPE_FOR
+
+    made = {}
+
+    def _make(media_type: str):
+        key = media_type.replace("_", "-")
+        if key not in made:
+            franchise = models.Franchise(
+                system_id=uuid.uuid4(),
+                franchise_type=FRANCHISE_TYPE_FOR[key],
+                franchise_name_en=f"{key} franchise",
+            )
+            db_session.add(franchise)
+            db_session.flush()
+            # A gated type's franchise carries its label, as one made
+            # through POST /api/franchise/ does.
+            ensure_franchise_labels(db_session, franchise)
+            db_session.flush()
+            made[key] = franchise
+        return made[key]
+
+    return _make
 
 
 @pytest.fixture

@@ -3,8 +3,8 @@
 A media entry's date holding only a year (`2020`) or a year and month
 (`2020-05`) counts as not filled, for the completeness tier and for Fill's
 selection alike. The owner decided it: a date is complete only to the day.
-The behaviour is in [business-rules.md](../../business-rules.md), sections 5
-and 5a. This file keeps the reasoning behind the shape it took.
+The behaviour is in [R03](../../business-logic/R03-data-completeness.md)
+and [D4](../../business-logic/D4-autofill-fill-and-replace.md). This file keeps the reasoning behind the shape it took.
 
 ## One test, keyed by field name
 

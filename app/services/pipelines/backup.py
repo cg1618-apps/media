@@ -24,6 +24,7 @@ from app.services.pipelines.marker import marker_matrix
 from app.services.pipelines.tabs import SHEET_TABS, TAB_NAMES
 from app.services.pipelines.worker import (
     BACKUP_LOCK_KEY,
+    PIPELINE_LOCK_KEY,
     PULL_LOCK_KEY,
     AlreadyRunning,
     Claim,
@@ -44,26 +45,37 @@ logger = logging.getLogger(__name__)
 # process of its own. Two writers on one sheet each trim what the other wrote
 # and share one per-minute Sheets quota, so a second run only makes the first
 # slower. Nor while a Pull runs: the database is half restored, and writing it
-# over the sheet the Pull is reading from would lose the rest. See worker.py.
+# over the sheet the Pull is reading from would lose the rest. Nor while a
+# Fill, Replace or Calculate runs: the sheet would get half-filled or
+# half-derived values - except the Backup ending Fill All / Replace All, which
+# is part of that run (part_of_run). See worker.py.
 
 
 class BackupAlreadyRunning(AlreadyRunning):
-    """Another Backup, or a Pull, holds the sheet; this one was refused before writing."""
+    """Another Backup, a Pull, or a Fill, Replace or Calculate is running; this
+    one was refused before writing."""
 
 
 class EmptyDatabase(RuntimeError):
     """The Media table is empty: this is not the database the sheet backs up."""
 
 
-def claim_backup() -> Claim:
+def claim_backup(part_of_run: bool = False) -> Claim:
+    """
+    `part_of_run`: this Backup ends a Fill All or Replace All, which holds the
+    pipeline lock through it, so that lock does not refuse it.
+    """
+    excludes = [(PULL_LOCK_KEY, "A pull is running. Back up once it has finished.")]
+    if not part_of_run:
+        excludes.append((
+            PIPELINE_LOCK_KEY,
+            "A fill, replace or calculation is running. Back up once it has finished.",
+        ))
     return claim(
         BACKUP_LOCK_KEY,
         BackupAlreadyRunning,
         "A backup is already running. Its result will appear in the Data Control log.",
-        excludes=[(
-            PULL_LOCK_KEY,
-            "A pull is running. Back up once it has finished.",
-        )],
+        excludes=excludes,
     )
 
 
@@ -72,6 +84,7 @@ def execute_backup(
     action_type: str = "Manual",
     on_progress: Optional[Progress] = None,
     log_ids: Optional[list] = None,
+    part_of_run: bool = False,
 ) -> dict:
     """
     Writes every table to its tab of the backup sheet, deletes every tab that
@@ -87,9 +100,11 @@ def execute_backup(
     batch run that ends in a Backup (Fill All, Replace All) can link it.
 
     Raises BackupAlreadyRunning, and writes and logs nothing, while another
-    Backup or a Pull is in flight.
+    Backup, a Pull, or a Fill, Replace or Calculate is in flight - the last
+    not when `part_of_run`: the Backup ending Fill All / Replace All, which
+    hold the pipeline lock through it.
     """
-    held = claim_backup()
+    held = claim_backup(part_of_run)
     try:
         return _write_backup(db, action_type, on_progress, log_ids)
     finally:

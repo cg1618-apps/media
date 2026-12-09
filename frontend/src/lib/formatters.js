@@ -1,6 +1,6 @@
 // Misc display/data helpers: length, release, progress, ratings, options, type parsing.
 import { animeSeasonYear, formatReleaseDate } from "./releaseDate";
-import { arcProgressView, effectiveProgressDisplay } from "./bookUnits";
+import { arcCountShown, arcProgressView, effectiveProgressDisplay } from "./bookUnits";
 import { byAppearances, usageCounts } from "./suggestionOrder";
 
 // The Bahamut row lives in `sources` (kind "access", bucket "main") rather
@@ -61,10 +61,9 @@ export function getRatingWeight(rating) {
  *   publisher -> sources.publishers[scope] — already server-filtered, because
  *                a publisher IS scoped to the media types it is offered on
  *
- * Every value is returned, whatever its scope: ensureSourceValues reads this
- * list to decide what already exists, and a value left out would be created a
- * second time. Where lib/suggestionOrder.js has counts for the field, the list
- * is most-used first (ties by name); otherwise it keeps the endpoint's order.
+ * Every value is returned, whatever its scope. Where lib/suggestionOrder.js
+ * has counts for the field, the list is most-used first (ties by name);
+ * otherwise it keeps the endpoint's order.
  */
 export function getSourceValues(sources, source) {
   return orderedSourceItems(sources, source).map((item) => item.name);
@@ -95,10 +94,9 @@ function orderedSourceItems(sources, source) {
 }
 
 // { id, name } for every value of one descriptor, in the endpoint's order.
-// Empty names are dropped: they would collide with a typed value in the
-// Set-based "already exists" check in ensureSourceValues.js. display_name is
-// computed server-side for people, studios and publishers - do not re-derive
-// it here, that would be a second source of truth.
+// Empty names are dropped: a picker has nothing to show for them.
+// display_name is computed server-side for people, studios and publishers -
+// do not re-derive it here, that would be a second source of truth.
 function sourceItems(sources, source) {
   if (!source || !sources) return [];
   let rows = [];
@@ -178,8 +176,7 @@ export function getBookProgress(book) {
     case "arc": {
       // Finished arcs over the arc count — the same "how far through" reading
       // the volume displays give, one level up from arc_ch's chapter cursor.
-      const arcs = (book.units || []).filter((u) => u.unit_kind === "arc");
-      return `${book.arc_fin ?? 0} / ${arcs.length} ARC`;
+      return `${book.arc_fin ?? 0} / ${arcCountShown(book)} ARC`;
     }
     case "arc_ch": {
       const arcs = (book.units || [])
@@ -189,7 +186,7 @@ export function getBookProgress(book) {
         return `${book.ch_fin ?? 0} / ${book.ch_total ?? "?"} CH`;
       }
       const view = arcProgressView(arcs, book.arc_fin, book.ch_fin_in_arc);
-      return `arc ${view.arcNumber} · ${view.chInArc}/${view.arc?.ch_count ?? "?"} CH`;
+      return `arc ${view.arcNumber}/${arcCountShown(book)} · ${view.chInArc}/${view.arc?.ch_count ?? "?"} CH`;
     }
     default:
       return `${book.ch_fin ?? 0} / ${book.ch_total ?? "?"} CH`;

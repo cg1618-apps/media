@@ -1,10 +1,10 @@
 # Entry types and grouping tiers
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 ## What this is for
 
-Everything in the tracker is either a **media entry** (one anime season, one movie, one comic run...) or a **grouping tier** that holds entries together. This page explains what each tier is for, what each of the twelve media types is for, and then lays out — in one matrix — what each media type does and does not support (status vocabulary, progress unit, external source, plan/rewatch scopes, size buckets, notes, pipelines, duplicate rule). Column-by-column table schemas live in [data-model.md](data-model.md); derivation and checking rules live in [business-rules.md](business-rules.md). This page links to them rather than repeating them.
+Everything in the tracker is either a **media entry** (one anime season, one movie, one comic run...) or a **grouping tier** that holds entries together. This page explains what each tier is for, what each of the twelve media types is for, and then lays out — in one matrix — what each media type does and does not support (status vocabulary, progress unit, external source, plan/rewatch scopes, size buckets, notes, pipelines, duplicate rule). Column-by-column table schemas live in [data-model.md](data-model.md); derivation and checking rules live in [business-logic/](business-logic/README.md). This page links to them rather than repeating them.
 
 ## The grouping tiers
 
@@ -14,7 +14,7 @@ The hierarchy is `Collection → Franchise → Series → entry`. Only Franchise
 |---|---|---|---|---|---|
 | Collection | `collection` | Optional umbrella over several *distinct* franchises that share an IP or creator (the model docstring's examples: "Marvel" over MCU / X-Men / Spider-Man, "Type-Moon" over Fate/stay night / Tsukihime / Kara no Kyoukai). No derivation and no stats; Find Duplicates flags two collections sharing a name. Entries never point at a collection directly — only through `Franchise.collection_id`. | no | — | `/collection/:system_id` |
 | Franchise | `franchise` | "Top-level media franchise entity. Groups related series and individual entries." Every entry resolves to a franchise; if a form or sheet row names one that does not exist, it is **auto-created** (see below). | `franchise_type` | `collection_id` (nullable, `ON DELETE SET NULL`) | `/franchise/:system_id` |
-| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**. It always names its franchise, by id, and shares no name with another series of that franchise; a series name typed for a media entry is matched within the media entry's franchise and created there when none matches ([business-rules.md](business-rules.md#every-series-belongs-to-a-franchise-under-a-name-of-its-own)). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
+| Series | `series` | "Intermediate grouping layer. Links individual entries to a parent Franchise." A series has **no type** and **no `collection_id`**. It always names its franchise, by id ([R01](business-logic/R01-catalogue-structure.md#which-series-an-entry-is-saved-into)). `anime_movies` has no `series_id` column at all. | no | `franchise_id` | `/series/:system_id` (no library page) |
 
 Library pages exist for collection (`/library/collection`) and franchise (`/library/franchise`); series has none.
 
@@ -24,17 +24,18 @@ Two lists exist on purpose (see the comment above `FRANCHISE_TYPES` in `app/util
 
 | Where | Values |
 |---|---|
-| `FranchiseType` enum (backend logic, auto-creation) | `"Movie"`, `"TV"`, `"Cartoon"`, `"Comic"`, `"Anime"`, `"Manga"`, `"Book"`, `"Game"`, `"H-Comic"`, `"H-Game"`, `"Hentai"` |
+| `FranchiseType` enum (backend logic, auto-creation) | `"Movie"`, `"TV"`, `"Cartoon"`, `"Comic"`, `"Anime"`, `"Anime Movie"`, `"Manga"`, `"Book"`, `"Game"`, `"H-Comic"`, `"Hentai"`, `"H-Game"` |
 | `FRANCHISE_TYPES` tuple (what `/api/constants` serves to the dropdown) | `"Anime"`, `"Manga"`, `"Anime Movie"`, `"TV"`, `"Movie"`, `"Cartoon"`, `"Comic"`, `"Book"`, `"Game"`, `"H-Comic"`, `"H-Game"`, `"Hentai"` |
 
-A franchise may carry a comma-separated list of types; duplicate detection buckets it under each one. Anime franchises are `"Anime"` and manga franchises `"Manga"`, matching the media types; a franchise holding both carries both. The two together are the **AniManga** group (`ANIMANGA_FRANCHISE_TYPES` in `frontend/src/config/fieldOptions.js`), which the statistics and the favourite AniManga franchises grid count as one; it is not a franchise type. `"ACG"` is not a franchise type either: Pull splits one restored from an older sheet into `"Anime"` and/or `"Manga"` by what the franchise holds ([business-rules.md](business-rules.md)).
+A franchise may carry a comma-separated list of types; duplicate detection buckets it under each one. Anime franchises are `"Anime"` and manga franchises `"Manga"`, matching the media types; a franchise holding both carries both. The two together are the **AniManga** group (`ANIMANGA_FRANCHISE_TYPES` in `frontend/src/config/fieldOptions.js`), which the statistics and the favourite AniManga franchises grid count as one; it is not a franchise type. `"ACG"` is not a franchise type either: Pull splits one restored from an older sheet into `"Anime"` and/or `"Manga"` by what the franchise holds (`acg_replacement`, `app/services/domain/hierarchy.py`; [D6](business-logic/D6-google-sheet.md#pull-all-google-sheet--database-every-tab)).
 
 #### Franchise families (`FRANCHISE_FAMILY_FOR_TYPE`, `app/utils/constants.py`)
 
 Franchise types fall into **families**: `H-Comic`, `Hentai` and `H-Game` are
 the `restricted` family (`RESTRICTED_FAMILY`), and every type the map does not
-list is `mainstream`. An untyped franchise is mainstream. Families are kept
-apart in both directions:
+list is `mainstream`. An untyped franchise is mainstream. Rules:
+[R01](business-logic/R01-catalogue-structure.md#franchise-type-field). Families
+are kept apart in both directions:
 
 - **A franchise spans one family.** A `franchise_type` mixing two
   (`"Anime, H-Comic"`, `"Manga, Hentai"`, `"Anime, H-Game"`, `"Game, H-Game"`) is
@@ -72,8 +73,7 @@ apart in both directions:
 | Media / owner key | Stamped `franchise_type` |
 |---|---|
 | `"anime"` | `FranchiseType.ANIME` (`"Anime"`) |
-| `"anime-movie"` | `FranchiseType.ANIME` (`"Anime"`) |
-| `"series"` | `FranchiseType.ANIME` (`"Anime"`) |
+| `"anime-movie"` | `FranchiseType.ANIME_MOVIE` (`"Anime Movie"`) |
 | `"movie"` | `FranchiseType.MOVIE` (`"Movie"`) |
 | `"tv-show"` | `FranchiseType.TV` (`"TV"`) |
 | `"cartoon"` | `FranchiseType.CARTOON` (`"Cartoon"`) |
@@ -87,7 +87,7 @@ apart in both directions:
 
 Resolution rule (module docstring): a UUID passes through; a non-empty string is looked up case-insensitively across all five franchise name columns, a fragment of the comma-separated `franchise_name_alt` matching on its own; a blank cell falls back to the entry's own titles; nothing found creates a franchise with the type above and whatever names were available.
 
-**Every entry belongs to a franchise.** Every create and `PUT` through the router factory, and every entry-tab row Pull restores, runs this resolution, and since every entry has a name (below) there is always a name to create a franchise from. An entry ends up without one only when its franchise is deleted with Cascade Delete unticked on the Delete page: `media.franchise_id` is `ON DELETE SET NULL`, so the entry is kept with no franchise. The Control Center's **Media Entries and Series Without a Franchise** check lists every such media entry across the twelve types, and every series left the same way, each linked to its Modify page, and Calculate All's report counts them ([business-rules.md](business-rules.md#every-entry-belongs-to-a-franchise)).
+**Every media entry belongs to a franchise** ([R01](business-logic/R01-catalogue-structure.md#which-franchise-an-entry-is-saved-into)). A media entry's Add (`POST`) and Modify (`PUT`) name it by id and answer 422 ("Franchise is required.") when none is sent, on every type. The name search above serves Pull, which runs it for every entry-tab row, and a `PATCH` whose body names `franchise_id`. `media.franchise_id` is `ON DELETE SET NULL`, so an entry whose franchise is deleted without cascading is kept with no franchise; the Media Entries and Series Without a Franchise check (`GET /api/data-control/check/without-franchise`, [D2](business-logic/D2-will-create-reviewable-results.md#entries-and-series-without-a-franchise)) lists them.
 
 ## The twelve media types
 
@@ -95,7 +95,7 @@ Media-type keys are the hyphenated values in `MEDIA_TABLES` (`app/utils/media_re
 
 | Key | Table | Model docstring / purpose |
 |---|---|---|
-| `anime` | `anime` | One Japanese animation entry per season/cour or per OVA/special/movie-format release. `airing_type` is one of `"TV"`, `"ONA"`, `"OVA"`, `"OAD"`, `"Special"`, `"Movie"` (enum) — the dropdown adds `"Other"`. `original_or_remake` is `"Original"` (the default) or `"Remake"` (`ANIME_ORIGINAL_OR_REMAKE`), a column beside `is_main` and never empty. |
+| `anime` | `anime` | One Japanese animation entry per season/cour or per OVA/special/movie-format release. `airing_type` is one of `"TV"`, `"ONA"`, `"OVA"`, `"OAD"`, `"Special"`, `"Movie"` (enum) — the dropdown adds `"Other"`. `is_remake` is a boolean, `false` by default, a column beside `is_main` and never empty. |
 | `anime-movie` | `anime_movies` | A theatrical anime film tracked in its **own table**, with MAL metadata and no series link. |
 | `movie` | `movies` | "Live-action and animated movie entries." `movie_type` is `"Reality"` or `"Animation"`. |
 | `tv-show` | `tv_shows` | "Live-action and scripted TV show entries." One entry per season (`season_part`). `airing_type` is `"TV"` (the default) or `"Special"`. |
@@ -120,9 +120,11 @@ Every entry of every type has **at least one name**: a non-blank value in any on
 | `anime`, `anime-movie`, `manga`, `book`, `game`, `hentai`, `h-game` | `_name_en`, `_name_cn`, `_name_roman`, `_name_jp`, `_name_alt` |
 | `h-comic` | `_name_en`, `_name_cn`, `_name_alt`, `_name_jp`, `_name_kr` - both region names, whichever the region shows |
 
-The columns stay nullable and the database has no CHECK; the rule is enforced in code. `POST`, `PUT` and `PATCH` on every type refuse a write whose result has no name with **422** ("A Movie entry needs at least one name.", "An H-Comic entry ..."), checked once for all twelve by the router factory (`_check_names`); Pull skips and reports an entry-tab row with no name; and the `media` sync's flush hook raises for a nameless entry written any other way. Modify checks the same columns before sending; the Add page keeps each tab's own, stricter required name (CN or EN on most types). A database holding a nameless entry is refused by migration `n1a2meless3` until each is named. Since no entry is nameless, nothing shows a placeholder for one: `media.display_name` is always a real name. The whole rule is in [business-rules.md](business-rules.md#every-entry-needs-at-least-one-name).
+Rules: [R05](business-logic/R05-names-shown.md#names-required). The columns stay nullable and the database has no CHECK; the rule is enforced in code. `POST`, `PUT` and `PATCH` on every type answer **422** ("A Movie entry needs at least one name.", "An H-Comic entry ...") for a write whose result has no name, checked once for all twelve by the router factory (`_check_names`); Pull skips and reports an entry-tab row with no name; and the `media` sync's flush hook raises for a nameless entry written any other way. Modify checks the same columns before sending; the Add page keeps each tab's own, stricter required name (CN or EN on most types). Migration `n1a2meless3` refuses a database holding a nameless entry until each is named. `media.display_name` is therefore always a real name, with no placeholder.
 
 ### H-Comic regions (`REGION_CLEARS`, `app/services/domain/h_comic.py`)
+
+Rules: [R09](business-logic/R09-labels-and-gated-types.md#h-comic-region-jp--kr-and-the-fields-it-clears).
 
 | Column | JP | KR |
 |---|:-:|:-:|
@@ -136,6 +138,8 @@ The columns stay nullable and the database has no CHECK; the rule is enforced in
 The clears run in the registry's `progress_hook` / `progress_hook_list`, which the router factory calls on create, update and the tracker PATCH; Pull and Calculate run `enforce_h_comic_invariants` over the whole table instead (and `enforce_gated_label_invariants` for the label) ([data-actions.md](data-actions.md)). An entry with no region clears nothing. Only a KR entry takes the `h_comic_highlights` notes section.
 
 ### H-Comic animation status (`attach_animation_status`, `app/services/domain/h_comic.py`)
+
+Rules: [R09](business-logic/R09-labels-and-gated-types.md#how-an-h-comics-animation-status-is-set).
 
 A JP h-comic's `animation_status` is **derived at read time** when the entry
 has one or more `adaptation` relations from a hentai - the row
@@ -185,11 +189,9 @@ The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`
 | `platform` | JSONB list | `H_GAME_PLATFORMS`: `Steam`, `DLsite`, `Nintendo`, `Other` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
 | `all_cg` | string | `GAME_COMPLETION_FLAGS`, as Game's `all_endings` |
 
-Each is a fixed choice, checked only where a save changes it
-([options.md](options.md#fixed-choice-fields-refused-on-change)): on Add every
-value sent, on Modify, the catalogue PATCH and the tracker each value the
-save adds, and a value off its list is a 422 naming the field, the value and
-the list. A list is de-duplicated and kept in vocabulary order, with any
+Each is a fixed choice
+([R08](business-logic/R08-fixed-choices-and-options.md#fixed-choice-fields-checked-against-their-list);
+[options.md](options.md#fixed-choice-fields-refused-on-change)). A list is de-duplicated and kept in vocabulary order, with any
 stored value off the list after the listed ones; `[]` is kept as an answer ("none
 of these") and differs from null. The Sheets parser keeps only known values
 and logs the rest rather than failing the tab. Game columns h_game does not
@@ -214,13 +216,13 @@ A book is not one flat progress counter — it optionally holds `book_unit`
 child rows (volume / arc / story / chapter), and `book.type` decides which
 kinds it holds - the kinds the editor (`BookUnitsEditor`) offers, and the
 kinds the server accepts on a unit a save changes, or on every unit when the
-type changes ([business-rules.md](business-rules.md#a-books-units-fit-its-type)):
+type changes ([R12](business-logic/R12-personal-tracking.md#book-units-volumes-arcs-stories-chapters)):
 
 | `book.type` | Kinds offered | Structure |
 |---|---|---|
-| `輕小說` | `volume` | Volumes only, for display (subtitles, per-volume remarks). Progress is tracked flat via `vol_fin` / `vol_total_original` / `vol_total_tw` — volume rows never feed those columns (Decision B). Counts **nothing else**: see "Volume-only types" below. |
+| `輕小說` | `volume` | Volumes only, for display (subtitles, per-volume remarks). Progress is tracked flat via `vol_fin` / `vol_total_original` / `vol_total_tw` — volume rows never feed those columns. Counts **nothing else**: see "Volume-only types" below. |
 | `小說` | `volume` | Same as 輕小說. |
-| `網路小說` | `arc` | Two-stage progress: `arc_fin` (arcs fully finished) and `ch_fin_in_arc` (chapters into the current arc). The reader's `ch_fin` is derived from the arc rows' `ch_count` on every write; `arc_total` and `ch_total` are typed or filled, never derived — see `app/services/domain/book_units.py` and [business-rules.md](business-rules.md). |
+| `網路小說` | `arc` | Two-stage progress: `arc_fin` (arcs fully finished) and `ch_fin_in_arc` (chapters into the current arc). The reader's `ch_fin` is derived from the arc rows' `ch_count` on every write; `arc_total` and `ch_total` are typed or filled, never derived — see `app/services/domain/book_units.py` and [R12](business-logic/R12-personal-tracking.md#book-progress-through-arcs-and-chapters). |
 | `短篇集`, `指南/設定集`, `其他` | `volume`, `story`, `chapter` | Free-form structure for entries that fit neither pattern; `story` and `chapter` rows are display-only, the same as `volume`. The three types share one rule set. |
 
 ### Which counter a book shows
@@ -347,15 +349,12 @@ style label). Vocabulary source and drift guard: [options.md](options.md#book-un
 | Origin/exclusivity tag field | `exclusive_source` (single) | `exclusive_source` (single) | `original_source` (multi) | `original_source` (multi) | `original_source` (multi) | `serialization_platform` (multi) | `serialization_platform` (multi) | — | — | `original_source` (multi) - the KR official source | — | — |
 
 Every progress column in the matrix above except `vol_fin_page` is a float on
-every type - a viewer can be 2.5 episodes or 17.5 chapters in - and every
-tracker's + and − go to the next whole number in that direction, stopping at
-the total ([business-rules.md](business-rules.md#progress-numbers-are-floats)).
+every type ([R07](business-logic/R07-counts-and-totals.md#fractional-counts)).
 
 `time_fin` - **Paused at** - is the six watching types' playback position,
 free text such as `1:10:00` or `14:35`, on the viewer's list row beside
-`ep_fin`. It is not a counter: nothing derives from it, and it is cleared when
-`ep_fin` goes up or down or the entry becomes Completed
-([business-rules.md](business-rules.md#a-paused-position-is-cleared-by-progress)).
+`ep_fin`. It is not a counter: nothing derives from it. When it is cleared:
+[R12](business-logic/R12-personal-tracking.md#completed-date-and-paused-at).
 
 Six of the twelve credit a **publisher** - one `publisher` credit role, one
 `publisher` entity table, six reader-facing labels. Movies, TV shows and
@@ -370,8 +369,7 @@ never suggested as an anime distributor. Anime Movie carries a
 Every type also gets `other` and `restricted` free-form access/reference
 buckets on `media_source`. Every viewer gets `other`; `restricted` is gated
 by the `sources_restricted` field group. Table and column detail: [data-model.md](data-model.md#media_source);
-authorization: [authorization.md](authorization.md); the rule that decides
-column vs. `media_source` row: [business-rules.md](business-rules.md).
+authorization: [authorization.md](authorization.md).
 
 Status values themselves are listed in [options.md](options.md). The frontend `MEDIA_CONFIG` (`frontend/src/config/mediaRegistry.js`) mirrors the status column as `statusField` and `statusType: "watch" | "read" | "play"` — the third case arrived with games.
 
@@ -394,13 +392,13 @@ Status values themselves are listed in [options.md](options.md). The frontend `M
 | `ALLOWED_SCOPES["next"]` | `entry`, `series`, `franchise` | `entry` | `entry`, `series`, `franchise` | `entry`, `series`, `franchise` | `entry`, `series`, `franchise` | `entry` | `entry` | `entry`, `series` | `entry`, `series`, `franchise` | `entry` | `entry`, `series`, `franchise` | `entry` |
 | `ALLOWED_SCOPES["rewatch"]` | `entry`, `franchise` | `entry` | `entry`, `series`, `franchise` | `entry`, `series`, `franchise` | `entry`, `franchise` | `entry` | `entry`, `series`, `franchise` | `entry`, `series` | `entry`, `series`, `franchise` | `entry` | `entry`, `series`, `franchise` | `entry` |
 | Virtual plan flags (`PLAN_FLAG_FIELDS`) | `watch_next`, `to_rewatch` | `watch_next`, `to_rewatch` | `watch_next`, `to_rewatch` | `watch_next`, `to_rewatch` | `watch_next`, `to_rewatch` | `read_next`, `to_reread` | `read_next`, `to_reread` | `read_next`, `to_reread` | `play_next`, `to_replay` | `read_next`, `to_reread` | `play_next`, `to_replay` | `watch_next`, `to_rewatch` |
-| Size buckets (`SIZE_THRESHOLDS`) | `12ep` (≤12), `24ep` (≤24), `30ep_plus` | none | `standalone` (1), `2_3movies` (≤3), `4movies_plus` | `1season`, `2season`, `3season_plus` | `1season`, `2season`, `3season_plus` | none | none | `1_3` (≤3), `4_10` (≤10), `11_plus` | none (deferred: hours, not counts, is the honest measure) | none | none | none |
+| Size buckets (`SIZE_THRESHOLDS`) | `12ep` (≤12), `24ep` (<30), `30ep_plus` | none | `standalone` (1), `2_3movies` (≤3), `4movies_plus` | `1season`, `2season`, `3season_plus` | `1season`, `2season`, `3season_plus` | none | none | `1_3` (≤3), `4_10` (≤10), `11_plus` | none (deferred: hours, not counts, is the honest measure) | none | none | none |
 | Measured against (`SIZE_MEASURE`) | `sum_ep_total` | — | `count` | `count` | `count` | — | — | `sum_issue_total` | — | — | — | — |
 | Where the bucket lives | series/franchise maps | — | series/franchise maps | series/franchise maps | series/franchise maps | — | — | **the entry's own `issue_total`** | — | — | — | — |
 
 Why the two scope maps differ (module comment): "anime and cartoon are queued by series too but rewatched one media entry or a whole franchise at a time, and books are reread at every tier though they are only ever queued one book at a time." A type has an entry-level rewatch flag if and only if `"entry"` is in its rewatch scopes (asserted at import).
 
-Buckets are stored on franchise and series as two JSONB maps keyed by media type (`size_group_derived`, written by Calculate; `size_group_manual`, written by the admin and never touched by Calculate); manual wins. An entry's bucket is resolved at display time from its series, then its franchise — except comic, which buckets on its own `issue_total` (`app/services/domain/size_group.py`). Details and the Plan page: [systems/plan-next.md](systems/plan-next.md).
+Buckets are stored on franchise and series as two JSONB maps keyed by media type (`size_group_derived`, written by Calculate; `size_group_manual`, written by the admin); `effective_bucket` in `app/services/domain/size_group.py` reads them. A media entry's bucket is never stored: the Plan page works it out when it draws the row (`entryBucket`, `frontend/src/utils/planNext.js`). Rules: [R12](business-logic/R12-personal-tracking.md#size-groups-how-big-a-franchise-series-or-media-entry-is); the Plan page: [systems/plan-next.md](systems/plan-next.md).
 
 ### Order range unit (`frontend/src/components/tracker/OrderGuide.jsx`)
 
@@ -419,7 +417,7 @@ Buckets are stored on franchise and series as two JSONB maps keyed by media type
 | Fill eligible when | `mal_id` set and missing values | `mal_id` set and missing values | `imdb_id` set and missing values | `imdb_id` set and missing values (a Special on `release_date`, `imdb_rating`, cover) | `imdb_id` set and missing values - every airing type; a Special (or any type other than TV and Movie) on `release_date`, `imdb_rating`, cover | `mal_id` set and missing values | `mal_link` set and missing MAL values, **or** `mal_link` unset and `openlibrary_id` set and missing Open Library values | `comicvine_id` set and missing values | `igdb_id` set and missing IGDB values, **or** a public IGDB link and no `igdb_id` (`needs_igdb_id_lookup`), **or** `steam_appid` set and Steam has written nothing yet, **or** the HowLongToBeat row or a time empty, a Latin name and no stored miss (`has_missing_values_hltb`) | `mal_id` set and `serialization_status`, `release_date`, `end_date` or the cover missing, or `ch_total` on a `完結` KR entry | as game | `mal_id` set and `airing_status`, `release_date`, `ep_total` or the cover missing |
 | Fill function | `autofill_anime_from_mal` | `autofill_anime_movie_from_mal` | `autofill_movie_from_imdb` (TMDB only while a TMDB column is empty, OMDb only while the rating is; rating fill-only) | `autofill_tv_show_from_imdb`, as movie; TV the TV path, a Special routed by TMDB's Find to the movie, TV or episode path | `autofill_cartoon_from_imdb`, as movie; TV the TV path, Movie the movie path, anything else routed by TMDB's Find | `autofill_manga_from_mal` | `autofill_book_from_mal` / `autofill_book_from_openlibrary` (routed on `mal_link`) | `autofill_comic_from_comicvine` | `autofill_igdb_id_from_link`, `autofill_game_from_igdb`, `autofill_game_from_steam` (score and progress only where empty), `autofill_hltb_source` (link and times, the times only where empty), then Steam's library capsule as the cover when IGDB supplied none, else Steam's header image | `autofill_h_comic_from_mal` (Tenrai's manga record, no AniList or ratings), all fill-only | DLsite first, then game's, generalised over the table: IGDB writes only `studio` and h_game's columns - no tag, the genre and theme being hand-entered; Steam only prices and achievements; HowLongToBeat the link and the three times | `autofill_hentai_from_mal` |
 | Pause between calls | `MAL_PAUSE` (1 s) | 1 s | none | none | none | 1 s | 1 s | `COMICVINE_PAUSE` (1 s) + hourly budget | `STEAM_PAUSE` (0.5 s) + Steam storefront budget | `MAL_PAUSE` (1 s) | as game | `MAL_PAUSE` (1 s) |
-| After Fill | derive `ep_previous`, `run_sync_anime` | `run_sync_anime_movie` | — | `run_sync_tv_show` | `run_sync_cartoon` | `run_sync_manga` | `run_sync_book` | `run_sync_comic` | `run_sync_game` | `run_sync_h_comic`, `run_sync_gated_labels` | `run_sync_game`, `run_sync_gated_labels` | `run_sync_hentai`, `run_sync_gated_labels` |
+| After Fill and Replace (the type's Sync) | derive `ep_previous`, `run_sync_anime` | `run_sync_anime_movie` | `run_sync_movie` | `run_sync_tv_show` | `run_sync_cartoon` | `run_sync_manga` | `run_sync_book` | `run_sync_comic` | `run_sync_game` | `run_sync_h_comic` | `run_sync_h_game` | `run_sync_hentai` |
 | Bulk Replace selects | rows with `mal_id` or `mal_link` | rows with `mal_id` or `mal_link` | rows with `imdb_id` or `imdb_link`, stalest `ratings_refreshed_at` first (never refreshed first); TMDB every time, OMDb within its daily quota | as movie | as movie, every airing type | rows with `mal_id` or `mal_link` | rows with `mal_id`, `mal_link`, `openlibrary_id` or `openlibrary_link` (no `mal_link` routes to Open Library, fill-only) | **no bulk Replace** (`replace_select=None`) | rows with `steam_appid`, `steam_link`, `igdb_id` or `igdb_link` (IGDB fill-only, then Steam) | rows with `mal_id` or `mal_link` | as game | rows with `mal_id` or `mal_link` |
 | In Fill All / Replace All | yes / yes | yes / yes | yes / yes | yes / yes | yes / yes | yes / yes | yes / yes | **no / no** (`in_fill_all=False`, `in_replace_all=False`) | yes / yes | yes / yes | yes / yes | yes / yes |
 
@@ -435,7 +433,7 @@ End-to-end pipeline behaviour: [data-actions.md](data-actions.md); the external 
 
 ### Duplicate rule key (`app/services/domain/duplicates.py`)
 
-Every finder is the same rule: rows that agree exactly on the key **and** share at least one name (case-insensitive, via `get_all_names`, each fragment of an `*_alt` list a name of its own) are duplicates, transitively. A blank franchise or series counts as a value, so two media entries with no franchise are compared with each other.
+Rules: [R02](business-logic/R02-duplicates-and-uniqueness.md#what-counts-as-a-duplicate). Every finder groups rows that agree exactly on the key **and** share at least one name from `get_all_names`, transitively; a blank franchise or series counts as a value.
 
 | Finder | Key | Extra match |
 |---|---|---|
@@ -443,7 +441,7 @@ Every finder is the same rule: rows that agree exactly on the key **and** share 
 | series | `franchise_id` | — |
 | collection | none | — |
 | character | none | a franchise in common through the media entries each is cast in |
-| `anime` | `franchise_id`, `series_id`, `airing_type`, `season_part` (lower-cased), `is_main`, `original_or_remake`, `ep_special` | — |
+| `anime` | `franchise_id`, `series_id`, `airing_type`, `season_part` (lower-cased), `is_main`, `is_remake`, `ep_special` | — |
 | `anime-movie` | `franchise_id`, `release_type` | — |
 | `movie` | `franchise_id`, `series_id`, `is_main`, `movie_type` | — |
 | `tv-show` | `franchise_id`, `series_id`, `season_part` (lower-cased), `is_main`, `airing_type`, `region` | — |
@@ -456,7 +454,7 @@ Every finder is the same rule: rows that agree exactly on the key **and** share 
 | `h-game` | `franchise_id`, `series_id`, `game_type`, `is_main`, `series_number` | — |
 | `hentai` | `franchise_id`, `series_id`, `series_number` | — |
 
-The separate Media Entries and Series Without a Franchise check (`GET /api/data-control/check/without-franchise`) lists every media entry and series with no franchise. Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. The rule text is in [business-rules.md](business-rules.md).
+The separate Media Entries and Series Without a Franchise check (`GET /api/data-control/check/without-franchise`) lists every media entry and series with no franchise. Report keys in `find_all_duplicates` use underscores (`anime_movie`, `tv_show`, `h_comic`, `h_game`); hentai's is `hentai`. Check rules: [D2](business-logic/D2-will-create-reviewable-results.md#entries-and-series-without-a-franchise).
 
 ### Notes sections (`app/utils/note_sections.py`)
 

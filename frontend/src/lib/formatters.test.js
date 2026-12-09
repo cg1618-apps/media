@@ -299,7 +299,7 @@ describe("getBookProgress", () => {
         { unit_kind: "arc", position: 2, ch_count: 112 },
       ],
     };
-    expect(getBookProgress(book)).toBe("arc 2 · 101/112 CH");
+    expect(getBookProgress(book)).toBe("arc 2/2 · 101/112 CH");
   });
 
   it("shows every arc finished as the last arc, complete", () => {
@@ -312,7 +312,7 @@ describe("getBookProgress", () => {
         { unit_kind: "arc", position: 2, ch_count: 112 },
       ],
     };
-    expect(getBookProgress(book)).toBe("arc 2 · 112/112 CH");
+    expect(getBookProgress(book)).toBe("arc 2/2 · 112/112 CH");
   });
 
   it("shows reading past the last recorded arc as the next arc, of unknown length", () => {
@@ -325,7 +325,7 @@ describe("getBookProgress", () => {
         { unit_kind: "arc", position: 2, ch_count: 112 },
       ],
     };
-    expect(getBookProgress(book)).toBe("arc 3 · 6/? CH");
+    expect(getBookProgress(book)).toBe("arc 3/2 · 6/? CH");
   });
 
   it("falls back to the flat chapter pair when there are no arcs", () => {
@@ -358,6 +358,16 @@ describe("getBookProgress", () => {
     expect(getBookProgress(book)).toBe("1 / 3 ARC");
   });
 
+  it("counts arcs by the arc total when it is known, on both arc displays", () => {
+    const units = [
+      { unit_kind: "arc", position: 1, ch_count: 100 },
+      { unit_kind: "arc", position: 2, ch_count: 112 },
+    ];
+    const book = { type: "網路小說", arc_total: 5, arc_fin: 1, ch_fin_in_arc: 3, units };
+    expect(getBookProgress({ ...book, progress_display: "arc" })).toBe("1 / 5 ARC");
+    expect(getBookProgress({ ...book, progress_display: "arc_ch" })).toBe("arc 2/5 · 3/112 CH");
+  });
+
   it("ignores an arc display on a book with no arc rows", () => {
     const book = { type: "網路小說", progress_display: "arc", ch_fin: 12, ch_total: 40, units: [] };
     expect(getBookProgress(book)).toBe("12 / 40 CH");
@@ -380,7 +390,7 @@ describe("getBookProgress", () => {
         { unit_kind: "arc", position: 2, ch_count: 112 },
       ],
     };
-    expect(getBookProgress(book)).toBe("arc 2 · 101/112 CH");
+    expect(getBookProgress(book)).toBe("arc 2/2 · 101/112 CH");
   });
 });
 

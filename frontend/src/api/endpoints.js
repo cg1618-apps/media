@@ -56,7 +56,7 @@ export const endpoints = {
   options: {
     list: () => "/api/options/",
     byCategory: (category) => `/api/options/${category}`,
-    recordCounts: () => "/api/options/record-counts",
+    entityRecords: () => "/api/options/entity-records",
     create: () => "/api/options/",
     update: (id) => `/api/options/${id}`,
     remove: (id) => `/api/options/${id}`,
@@ -200,8 +200,6 @@ export const endpoints = {
     patchSection: (sectionId) => `/api/order/sections/${sectionId}`,
     removeSection: (sectionId) => `/api/order/sections/${sectionId}`,
     candidates: () => "/api/order/candidates",
-    createRelease: () => "/api/order/lists/release",
-    backfillRelease: () => "/api/order/lists/release/backfill",
     // The caller's own follows; PUT follows (replacing the group's previous
     // one) or sets the follow's importance, DELETE unfollows.
     follows: () => "/api/order/follows",
@@ -258,6 +256,8 @@ export const endpoints = {
     list: (qs = "") => `/api/person/${qs ? `?${qs}` : ""}`,
     detail: (id) => `/api/person/${id}`,
     create: () => "/api/person/",
+    // POST {names}: the known persons an Add would be refused for.
+    nameMatches: () => "/api/person/name-matches",
     update: (id) => `/api/person/${id}`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/person/${id}`,
@@ -368,6 +368,8 @@ export const endpoints = {
     list: (qs = "") => `/api/publisher/${qs ? `?${qs}` : ""}`,
     detail: (id) => `/api/publisher/${id}`,
     create: () => "/api/publisher/",
+    // POST {names}: the known publishers an Add would be refused for.
+    nameMatches: () => "/api/publisher/name-matches",
     update: (id) => `/api/publisher/${id}`,
     // POST: IGDB's company record, blank columns only - the detail page's
     // Autofill & update, and the Add page's after its save. 422 when the
@@ -375,7 +377,7 @@ export const endpoints = {
     autofill: (id) => `/api/publisher/${id}/autofill`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/publisher/${id}`,
-    remove: (id) => `/api/publisher/${id}`,
+    remove: (id, credits) => `/api/publisher/${id}?credits=${credits}`,
     merge: (id) => `/api/publisher/${id}/merge`,
     entries: (id) => `/api/publisher/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with
@@ -387,6 +389,8 @@ export const endpoints = {
     list: () => "/api/studio/",
     detail: (id) => `/api/studio/${id}`,
     create: () => "/api/studio/",
+    // POST {names}: the known studios an Add would be refused for.
+    nameMatches: () => "/api/studio/name-matches",
     update: (id) => `/api/studio/${id}`,
     // PATCH: a partial body - the detail page's rating and remark.
     patch: (id) => `/api/studio/${id}`,
@@ -394,7 +398,7 @@ export const endpoints = {
     // Autofill & update, and the Add page's after its save. Answers the
     // studio as GET does; 422 when there is nothing to fetch.
     autofill: (id) => `/api/studio/${id}/autofill`,
-    remove: (id) => `/api/studio/${id}`,
+    remove: (id, credits) => `/api/studio/${id}?credits=${credits}`,
     merge: (id) => `/api/studio/${id}/merge`,
     entries: (id) => `/api/studio/${id}/entries`,
     // GET / PUT: the related companies - studios and publishers - each with
@@ -446,6 +450,8 @@ export const endpoints = {
     logs: () => "/api/system/logs",
     log: (id) => `/api/system/logs/${id}`,
     deleted: () => "/api/system/deleted",
+    // Recent adds and edits across every media type, group and entity.
+    history: () => "/api/system/history",
     deletedRecord: (id) => `/api/system/deleted/${id}`,
   },
 
@@ -589,14 +595,31 @@ export const endpoints = {
     pullAll: () => "/api/data-control/pull",
     backup: () => "/api/data-control/backup",
     calculateAll: () => "/api/data-control/calculate/all",
-    syncCast: () => "/api/data-control/calculate/sync-cast",
-    syncDisplayNames: () => "/api/data-control/calculate/sync-display-names",
+    // Calculate & Review: Calculate All's work steps, then every run and
+    // check's count. `reviewCounts` counts again without the steps, every
+    // logic or each one named.
+    calculateReview: () => "/api/data-control/calculate/review",
+    reviewCounts: (logics = []) => {
+      const params = new URLSearchParams();
+      logics.forEach((logic) => params.append("logic", logic));
+      const query = params.toString();
+      return `/api/data-control/check/review-counts${query ? `?${query}` : ""}`;
+    },
     cleanScan: () => "/api/data-control/clean/scan",
     cleanApply: () => "/api/data-control/clean/apply",
     checkDuplicates: () => "/api/data-control/check/duplicates",
-    checkRemarks: () => "/api/data-control/check/remarks",
-    checkShortOfTier: (tier) =>
-      `/api/data-control/check/short-of-tier?tier=${encodeURIComponent(tier)}`,
+    // Every media entry by its data completeness tier; `mediaType` and `tier`
+    // left out ask for every type and every tier's section.
+    checkCompleteness: ({ mediaType, tier, page } = {}) => {
+      const params = new URLSearchParams();
+      if (mediaType) params.set("media_type", mediaType);
+      if (tier) params.set("tier", tier);
+      if (page) params.set("page", String(page));
+      const query = params.toString();
+      return `/api/data-control/check/completeness${query ? `?${query}` : ""}`;
+    },
+    checkCompletenessEntry: (mediaType, entryId) =>
+      `/api/data-control/check/completeness/${mediaType}/${entryId}`,
     checkWithoutFranchise: () => "/api/data-control/check/without-franchise",
     checkFranchisesWithoutType: () =>
       "/api/data-control/check/franchises-without-type",
@@ -608,6 +631,9 @@ export const endpoints = {
       "/api/data-control/check/companies-without-igdb-link",
     checkSequelsNotLinked: () => "/api/data-control/check/sequels-not-linked",
     checkRelationPairRules: () => "/api/data-control/check/relation-pair-rules",
+    checkOrderStepsBeyondTotal: () =>
+      "/api/data-control/check/order-steps-beyond-total",
+    checkWithoutKnownTotal: () => "/api/data-control/check/without-known-total",
     checkMusic: () => "/api/data-control/check/music",
     checkAloneGroups: () => "/api/data-control/check/alone-groups",
     markAloneGroupReviewed: (kind, id) =>
@@ -628,5 +654,8 @@ export const endpoints = {
       "/api/data-control/calculate/zero-free-games-list-price",
     checkBoughtCopiesWithoutListPrice: () =>
       "/api/data-control/check/bought-copies-without-list-price",
+    checkMalNamesNotMatched: () => "/api/data-control/check/mal-names-not-matched",
+    linkMalName: (id) => `/api/data-control/mal-names-not-matched/${id}/link`,
+    createFromMalName: (id) => `/api/data-control/mal-names-not-matched/${id}/create`,
   },
 };

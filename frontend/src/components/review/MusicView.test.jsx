@@ -32,9 +32,9 @@ function Where() {
 
 function mount() {
   return render(
-    <MemoryRouter initialEntries={["/review-queue"]}>
+    <MemoryRouter initialEntries={["/system"]}>
       <Routes>
-        <Route path="/review-queue" element={<MusicView results={results} />} />
+        <Route path="/system" element={<MusicView results={results} />} />
         <Route path="*" element={<Where />} />
       </Routes>
     </MemoryRouter>,

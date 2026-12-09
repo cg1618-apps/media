@@ -85,6 +85,18 @@ describe("the anime library filters", () => {
     ]);
   });
 
+  it("offers Not remake and Remake, never Original", () => {
+    expect(byKey("remake").options).toEqual(["Not remake", "Remake"]);
+    const rows = [
+      { system_id: "r", is_remake: true },
+      { system_id: "n", is_remake: false },
+    ];
+    const ids = (values) =>
+      applyFilterDefs(rows, defs, active(defs, "remake", values)).map((r) => r.system_id);
+    expect(ids(["Remake"])).toEqual(["r"]);
+    expect(ids(["Not remake"])).toEqual(["n"]);
+  });
+
   const items = [
     { system_id: "a", genre_main: "奇幻, 冒險", genre_sub: "異世界", label: "會跳OP", exclusive_source: "Netflix" },
     { system_id: "b", genre_main: "日常", genre_sub: "", label: null, exclusive_source: null },
@@ -109,12 +121,13 @@ describe("the anime library filters", () => {
   });
 });
 
-// Every media-type library has an advanced section: exclusive source (or a
-// TV show's original source) first where the type has one, then My Rating,
+// Every media-type library has an advanced section: an anime's remake flag
+// and a game's main / remake first, then exclusive source (or a TV show's
+// original source) where the type has one, then My Rating,
 // then the type's own genre and label vocabularies, which always close the
 // section.
 const ADVANCED_KEYS = {
-  anime: ["exclusiveSource", "runtime", "myRating", "genreMain", "genreSub", "label"],
+  anime: ["remake", "exclusiveSource", "runtime", "myRating", "genreMain", "genreSub", "label"],
   "anime-movie": ["exclusiveSource", "runtime", "myRating", "genreMain", "genreSub", "label"],
   movie: ["exclusiveSource", "myRating", "genreMain", "genreSub", "label"],
   "tv-show": ["originalSource", "myRating", "genreMain", "genreSub", "label"],

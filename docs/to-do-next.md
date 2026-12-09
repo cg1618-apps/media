@@ -1,6 +1,6 @@
 # To do next
 
-Last verified: 2026-12-01
+Last verified: 2026-12-09
 
 **Decided work that is not built yet, in the order it is to be built.** An
 item here has been settled with the owner — what to build is known — but
@@ -17,72 +17,12 @@ document exists — under `superpowers/specs/` while it is being built — the
 item points at it instead, and the present-tense pages take over once it
 ships.
 
-## Business-rule review
+## Clean up the Markdown docs
 
-The owner is reviewing every existing business rule: each rule is
-documented, checked for suggestions, and changed, fixed or built where the
-review decides. External sources were reviewed first, on their own, in the
-"Media external sources" document; what that review decided is being built
-now. The rest of the review is split into three parts, by one test: a
-statement that would still be true if the page or button it is seen on did
-not exist is a **rule**; one that is about the page itself is a **page**
-point; who may see or do what is **access**.
-
-1. **Rules**, one section per subject, each covering non-gated types first
-   and gated types last:
-   1. R1. Catalogue structure
-   2. R2. Duplicates and uniqueness
-   3. R3. Deleting
-   4. R4. Names shown
-   5. R5. Dates and seasons
-   6. R6. Counts and totals
-   7. R7. Fixed choices and options
-   8. R8. Labels and gated types
-   9. R9. Images
-   10. R10. People, characters, credits
-   11. R11. Personal tracking
-   12. R12. Ratings
-   13. R13. Game copies and prices
-   14. R14. Relations
-   15. R15. Orders and plan next
-   16. R16. Notes, quotes, requests, Needs Work
-   17. R17. Automatic fill-ins
-2. **Pages**, each page's own behaviour on top of the rules it uses:
-   1. P0. Common to every page
-   2. P1. Add, Modify, Delete
-   3. P2. Editors
-   4. P3. Control Center
-   5. P4. Reading pages
-3. **Access**: sign-in, registration, roles, modes, who sees what.
-
-Sections may still be regrouped as the review goes. Where docs and code
-disagree, the disagreement is listed and settled inside the section its
-subject belongs to.
-
-Two artifacts on claude.ai carry the review. Both are private to the owner.
-Read them through the Artifact tool and the Claude Docs connector, never by
-fetching the URL:
-
-- **The inventory**, https://claude.ai/artifact/LKXnhUAHabEMaQXtuiyWJx. It is
-  the technical list of everything found in the code, regrouped into the
-  review's rules, pages and access sections, with numbered steps, [GAP] / [FB] / [CC] tags and one checkbox per point.
-  The checkboxes are the review's progress: a point is ticked once it has
-  been reviewed. Its ticks live in the artifact's database (collection
-  `ticks`), readable with the ArtifactData tool.
-- **The reviewed rules**, the Claude Docs document "Media business logic",
-  https://claude.ai/artifact/FPFtGCCWfQCuZLGa9Wof27: a Contents tab, a
-  "Changes to make" tab (the code and doc work the review decides), a
-  Rules, a Pages and an Access tab, with one sub-tab per section. **It is the
-  source of truth while the review runs**, above
-  `docs/business-rules.md` and the other pages. A section's tab is written as
-  that section is reviewed; sections may still be regrouped as the review
-  goes.
-
-As each section is settled, the matching pages under `docs/` are updated or
-created from the reviewed document, and any fix the review decides lands
-with its doc change, as usual. The inventory was built from the code on
-2026-11-27. Re-check a point against the code before acting on it, since a
-later merge may have moved it.
+Every page under `docs/`, the
+media `CLAUDE.md`, and the `CLAUDE.local.md` of both machines (each machine
+cleans its own; the file never travels): cut what is stale, duplicated or
+history, so each page says what is true now, once.
 
 ## Page and entry-type walkthrough
 

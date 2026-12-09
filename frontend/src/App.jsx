@@ -80,10 +80,8 @@ const Delete = lazy(() => import("./pages/admin/Delete"));
 const FormDefaults = lazy(() => import("./pages/admin/FormDefaults"));
 const PickerDefaults = lazy(() => import("./pages/admin/PickerDefaults"));
 const DataHistory = lazy(() => import("./pages/admin/DataHistory"));
-const ReviewQueue = lazy(() => import("./pages/admin/ReviewQueue"));
 const RequestInbox = lazy(() => import("./pages/admin/RequestInbox"));
 const NeedsWork = lazy(() => import("./pages/admin/NeedsWork"));
-const CleanOrphans = lazy(() => import("./pages/admin/CleanOrphans"));
 const Orders = lazy(() => import("./pages/admin/Orders"));
 const Relations = lazy(() => import("./pages/admin/Relations"));
 const SystemOptions = lazy(() => import("./pages/admin/SystemOptions"));
@@ -401,7 +399,7 @@ export default function App() {
 
                 {/* The Note pages - the vocabulary, its translations and which
                     columns each external API writes. manage.options, the key
-                    /api/options/record-counts and /api/constants/external-apis
+                    /api/options/entity-records and /api/constants/external-apis
                     ask: the admin's and super's. Read-only for both - an
                     option is written on the forms, under manage.catalog. */}
                 <Route element={<ProtectedRoute permission="manage.options" />}>
@@ -427,8 +425,6 @@ export default function App() {
                 <Route element={<ProtectedRoute permission="manage.pipelines" />}>
                   <Route path="/system" element={<Admin />} />
                   <Route path="/data-history" element={<DataHistory />} />
-                  <Route path="/review-queue" element={<ReviewQueue />} />
-                  <Route path="/clean-orphans" element={<CleanOrphans />} />
                   {/* Listed under Note, but it explains the pipelines, so it
                       takes their gate: super and admin, nobody else. */}
                   <Route path="/business-logic" element={<BusinessLogic />} />

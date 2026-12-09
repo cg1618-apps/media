@@ -1,5 +1,5 @@
 // Frontend: a Modify save sends back what the entry already holds. The entry
-// endpoints keep an explicit null (PATCH writes it, PUT replaces), so a field
+// endpoint keeps an explicit null (PUT replaces), so a field
 // the editor never loaded into its form state goes out as null and wipes the
 // stored value - silently, on every save, for a field the admin never touched.
 // These open an entry by deep link (?type=&id=), press Save, and read the
@@ -43,8 +43,7 @@ function mockFetch(listPath, entryPath, entry, credits) {
     if (method === "GET" && u.startsWith(`${listPath}/?`)) return ok([entry]);
     if (method === "GET" && credits && u.startsWith("/api/credits/"))
       return ok(credits);
-    if ((method === "PATCH" || method === "PUT") && u === entryPath)
-      return ok(entry);
+    if (method === "PUT" && u === entryPath) return ok(entry);
     // Credits, cast, sources, form defaults, enrichment, the other lists:
     // irrelevant to what the save sends.
     return ok([]);
@@ -57,7 +56,12 @@ beforeEach(() => {
   vi.mocked(notesApi.fetchNotes).mockResolvedValue([]);
 });
 
-async function saveAndReadBody({ type, listPath, entry, credits }) {
+// Every media entry belongs to a franchise (R1): a save without one is
+// refused before anything is sent, so the fixtures carry one.
+const FRANCHISE = { franchise_id: "f-1" };
+
+async function saveAndReadBody({ type, listPath, entry: row, credits, settled }) {
+  const entry = { ...FRANCHISE, ...row };
   const entryPath = `${listPath}/${entry.system_id}`;
   const fetchMock = mockFetch(listPath, entryPath, entry, credits);
   vi.stubGlobal("fetch", fetchMock);
@@ -83,13 +87,12 @@ async function saveAndReadBody({ type, listPath, entry, credits }) {
         ),
       ).toBe(true),
     );
+  if (settled) await settled();
   await user.click(save);
   let call;
   await waitFor(() => {
     call = fetchMock.mock.calls.find(
-      ([url, opts]) =>
-        String(url) === entryPath &&
-        (opts?.method === "PATCH" || opts?.method === "PUT"),
+      ([url, opts]) => String(url) === entryPath && opts?.method === "PUT",
     );
     expect(call).toBeTruthy();
   });
@@ -199,35 +202,79 @@ describe("Modify save keeps what the entry holds", () => {
     vi.unstubAllGlobals();
   });
 
-  // Every other genre-carrying type quick-creates a typed genre or label the
-  // vocabulary does not hold yet; anime has to as well, scoped to anime.
-  it("anime creates a genre it does not know yet", async () => {
-    const { fetchMock } = await saveAndReadBody({
+  // A typed genre the vocabulary does not hold yet travels in the save's own
+  // tags, and the server creates it inside the save (scoped to anime) - the
+  // page sends no option request of its own.
+  it("anime sends a genre it does not know yet in the save's tags", async () => {
+    const { body, fetchMock } = await saveAndReadBody({
       type: "anime",
       listPath: "/api/anime",
       entry: { system_id: "anime-1", anime_name_en: "A" },
       credits: { credits: {}, tags: { genre_main: ["Brand New Genre"] } },
+      settled: () => screen.findAllByText("Brand New Genre"),
     });
-    await waitFor(() => {
-      const created = fetchMock.mock.calls
-        .filter(
-          ([url, opts]) =>
-            String(url) === "/api/options/" && opts?.method === "POST",
-        )
-        .map(([, opts]) => JSON.parse(opts.body));
-      expect(created).toContainEqual(
-        expect.objectContaining({
-          category: "Genre Main",
-          value: "Brand New Genre",
-          scopes: ["anime"],
-        }),
-      );
+    expect(body.tags.genre_main).toEqual(["Brand New Genre"]);
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, opts]) => String(url).startsWith("/api/options") && opts?.method === "POST",
+      ),
+    ).toBe(false);
+  });
+
+  // One request: the credits and tags ride in the PUT, never a PUT of their own.
+  it("anime sends its credits and tags in the one PUT", async () => {
+    const { body, fetchMock } = await saveAndReadBody({
+      type: "anime",
+      listPath: "/api/anime",
+      entry: { system_id: "anime-1", anime_name_en: "A" },
     });
+    expect(body).toHaveProperty("credits");
+    expect(body).toHaveProperty("tags");
+    const writes = fetchMock.mock.calls
+      .filter(([, opts]) => opts?.method && opts.method !== "GET")
+      .map(([url, opts]) => `${opts.method} ${String(url)}`);
+    expect(writes.filter((w) => w.startsWith("PUT /api/anime/"))).toEqual([
+      "PUT /api/anime/anime-1",
+    ]);
+    for (const separate of ["/api/credits", "/api/casting", "/api/content-labels", "/api/options", "/api/needs-work"]) {
+      expect(writes.some((w) => w.includes(separate))).toBe(false);
+    }
+  });
+
+  // Every media entry needs a franchise (R1): blank is refused with the
+  // server's words and nothing is sent. The saves above carry one - the mirror.
+  it("refuses a save with no franchise, and sends nothing", async () => {
+    const entry = { system_id: "anime-nf", anime_name_en: "A" };
+    const entryPath = `/api/anime/${entry.system_id}`;
+    const fetchMock = mockFetch("/api/anime", entryPath, entry);
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/modify?type=anime&id=${entry.system_id}`]}>
+          <Modify />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /save changes|save & replace/i }),
+    );
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("warning", "Franchise is required."),
+    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([, opts]) => opts?.method && opts.method !== "GET",
+      ),
+    ).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 
 describe("Modify refuses a count the server would refuse", () => {
-  async function pressSave(entry) {
+  async function pressSave(row) {
+    const entry = { ...FRANCHISE, ...row };
     const entryPath = `/api/anime/${entry.system_id}`;
     const fetchMock = mockFetch("/api/anime", entryPath, entry);
     vi.stubGlobal("fetch", fetchMock);
@@ -245,7 +292,7 @@ describe("Modify refuses a count the server would refuse", () => {
     );
     const saved = () =>
       fetchMock.mock.calls.some(
-        ([url, opts]) => String(url) === entryPath && ["PATCH", "PUT"].includes(opts?.method),
+        ([url, opts]) => String(url) === entryPath && opts?.method === "PUT",
       );
     return { saved, fetchMock };
   }

@@ -62,30 +62,53 @@ describe("ProtectedRoute requireAuth", () => {
     expect(screen.getByText("the plan page")).toBeInTheDocument();
   });
 
-  it("gates on the permission prop when requireAuth is absent, both directions", () => {
-    function renderPipelines(has) {
-      mockAuth.mockReturnValue({ username: "kana", has, loading: false });
-      return render(
-        <MemoryRouter initialEntries={["/system"]}>
-          <Routes>
-            <Route element={<ProtectedRoute permission="manage.pipelines" />}>
-              <Route path="/system" element={<div>the pipelines page</div>} />
-            </Route>
-            <Route path="/login" element={<div>the login page</div>} />
-          </Routes>
-        </MemoryRouter>,
-      );
-    }
+  function renderPipelines(has, { username = "kana", path = "/system" } = {}) {
+    mockAuth.mockReturnValue({ username, has, loading: false });
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<ProtectedRoute permission="manage.pipelines" />}>
+            <Route path="/system" element={<div>the pipelines page</div>} />
+            <Route path="/data-history" element={<div>the data history page</div>} />
+          </Route>
+          <Route path="/" element={<div>the home page</div>} />
+          <Route path="/login" element={<div>the login page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
 
-    // Denied: a viewer who does not hold manage.pipelines is bounced to login,
-    // even though they hold some other, unrelated permission.
+  it("gates on the permission prop when requireAuth is absent, both directions", () => {
+    // Denied: a signed-in viewer who does not hold manage.pipelines is sent
+    // home, even though they hold some other, unrelated permission.
     const { unmount } = renderPipelines((p) => p === "manage.catalog");
-    expect(screen.getByText("the login page")).toBeInTheDocument();
+    expect(screen.getByText("the home page")).toBeInTheDocument();
+    expect(screen.queryByText("the pipelines page")).not.toBeInTheDocument();
     unmount();
 
     // Allowed: a viewer who holds manage.pipelines reaches the route.
     renderPipelines((p) => p === "manage.pipelines");
     expect(screen.getByText("the pipelines page")).toBeInTheDocument();
+  });
+
+  it("sends a signed-out visitor to login from /system and /data-history", () => {
+    for (const path of ["/system", "/data-history"]) {
+      const { unmount } = renderPipelines(() => false, { username: null, path });
+      expect(screen.getByText("the login page")).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("sends a signed-in viewer without the permission home from /data-history", () => {
+    // The viewer holds another permission, so the refusal comes from the
+    // missing one and not from a `has` that refuses everything.
+    const { unmount } = renderPipelines((p) => p === "self.list", {
+      path: "/data-history",
+    });
+    expect(screen.getByText("the home page")).toBeInTheDocument();
+    unmount();
+    renderPipelines((p) => p === "manage.pipelines", { path: "/data-history" });
+    expect(screen.getByText("the data history page")).toBeInTheDocument();
   });
 });
 
@@ -102,6 +125,7 @@ describe("ProtectedRoute anyPermission", () => {
           >
             <Route path="/content-labels" element={<div>the label reference</div>} />
           </Route>
+          <Route path="/" element={<div>the home page</div>} />
           <Route path="/login" element={<div>the login page</div>} />
         </Routes>
       </MemoryRouter>,
@@ -118,11 +142,11 @@ describe("ProtectedRoute anyPermission", () => {
     expect(screen.getByText("the label reference")).toBeInTheDocument();
   });
 
-  it("sends a viewer holding neither to login", () => {
+  it("sends a signed-in viewer holding neither home", () => {
     // The viewer holds an unrelated permission, so the refusal comes from the
     // list and not from a `has` that refuses everything.
     renderLabels((p) => p === "manage.pipelines");
-    expect(screen.getByText("the login page")).toBeInTheDocument();
+    expect(screen.getByText("the home page")).toBeInTheDocument();
     expect(screen.queryByText("the label reference")).not.toBeInTheDocument();
   });
 });

@@ -483,12 +483,37 @@ export function NotesProvider({
           .catch(() => [category, []]),
       ),
     ).then((entries) => {
-      if (!cancelled) setOptionValues(Object.fromEntries(entries));
+      if (!cancelled) setOptionValues((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
     });
     return () => {
       cancelled = true;
     };
   }, [allSections, ownerType]);
+
+  // Every tag field's picker (`tag_category`, the H-Comic highlight Label):
+  // its category's values, most-used first. Re-read whenever the rows are,
+  // since a save may have created a value or changed how often one is used.
+  useEffect(() => {
+    const tagFields = allSections.flatMap((s) =>
+      (s.fields || [])
+        .filter((f) => f.tag_category)
+        .map((f) => ({ section: s.key, field: f.key, category: f.tag_category })),
+    );
+    if (!tagFields.length) return;
+    let cancelled = false;
+    Promise.all(
+      tagFields.map(({ section, field, category }) =>
+        Promise.resolve(api.fetchTagValues(section, field))
+          .then((values) => [category, Array.isArray(values) ? values : []])
+          .catch(() => [category, []]),
+      ),
+    ).then((entries) => {
+      if (!cancelled) setOptionValues((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allSections, notes]);
 
   const reportCount = useCallback((key, n) => {
     setExternalCounts((prev) => (prev[key] === n ? prev : { ...prev, [key]: n }));

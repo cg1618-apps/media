@@ -21,7 +21,15 @@ from sqlalchemy.orm import Session, selectinload
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch
+from app.routers._entity_save import (
+    entity_save_body,
+    name_matches,
+    refuse_known_name,
+    write_entity_extras,
+)
 from app.routers._patching import apply_column_patch
+from app.schemas.duplicates import EntityNameMatch, NameMatchRequest
+from app.schemas.record_save import EntitySaveExtras, take_extras
 from app.schemas.release_date_field import coerce_release_date
 from app.services.domain.autofill import autofill_publisher_from_igdb
 from app.services.domain.checking import has_igdb_source
@@ -29,7 +37,6 @@ from app.services.domain.credit_cards import company_credit_groups
 from app.services.domain.credits import (
     CreditSummary,
     credit_summaries,
-    find_publisher,
 )
 from app.services.domain.derivation import (
     apply_extract_igdb_id_company,
@@ -55,7 +62,6 @@ from app.services.rbac.shared_visibility import (
 from app.utils.content_rating import check_content_rating, without_unset_rating
 from app.utils.data_control_utils import log_deleted_record
 from app.utils.entity_ref import find_entity
-from app.utils.name_normalize import names_of
 
 logger = logging.getLogger(__name__)
 
@@ -311,51 +317,52 @@ def get_publisher_entries(
 # ==========================================
 
 
+PublisherSave = entity_save_body(schemas.PublisherCreate)
+PublisherUpdateSave = entity_save_body(schemas.PublisherUpdate)
+
+
+@router.post(
+    "/name-matches",
+    response_model=List[EntityNameMatch],
+    summary="Publishers Already Holding a Name",
+)
+def publisher_name_matches(
+    payload: NameMatchRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """The Add page's check: the publishers the form's first name already
+    belongs to (ignoring case and spacing), which POST would refuse."""
+    return name_matches(db, models.Publisher, payload.names, admin)
+
+
 @router.post("/", response_model=schemas.PublisherResponse, summary="Create Publisher")
 def create_publisher(
-    payload: schemas.PublisherCreate,
+    payload: PublisherSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Creates a publisher, or returns the existing one under that name.
+    Add: the publisher with its scopes, the editor's rating and the logo
+    picked before it existed, in one request and one commit (D5). A first
+    name already known (ignoring case and spacing) is refused with a 422
+    naming the publisher it belongs to; a name typed into a media entry's
+    credit field is the one find-or-create (resolve_publisher).
 
-    Find-or-create for the same reason as POST /api/studio: the Add and Modify
-    forms POST here through ensureSourceValues.js whenever a typed name is not
-    in the suggestion list, so a "create" for a publisher that already exists
-    is routine, and a second row would split its credits. Matching is on the
-    normalized name, the key resolve_publisher uses.
-
-    Metadata on an existing publisher is left untouched - use PUT to edit it.
     A new publisher's igdb_id is derived from its link; nothing is fetched -
     the Add page runs POST /{system_id}/autofill after the save.
     """
-    # name_alt is a comma-separated list, so its first name is looked up,
-    # never the whole value.
-    first_name = next(
-        iter(names_of(payload, ("name_en", "name_cn", "name_jp", "name_alt"))), ""
-    )
-    data = without_unset_rating(payload.model_dump())
+    data, extras = take_extras(payload, EntitySaveExtras)
+    refuse_known_name(db, models.Publisher, data, "publisher")
+    data = without_unset_rating(data)
     wanted = data.pop("scopes", [])
-    publisher = find_publisher(db, first_name)
-    if publisher is None:
-        publisher = models.Publisher(**data)
-        apply_extract_igdb_id_company(publisher)
-        db.add(publisher)
-        db.flush()
-
-    # Additive, like POST /api/person: a create for a publisher that already
-    # exists is routine (ensureSourceValues posts every typed name), and it
-    # must not narrow the scopes the existing row holds.
-    held = {s.scope for s in publisher.scopes}
-    for scope in wanted:
-        if scope not in held:
-            held.add(scope)
-            db.add(
-                models.PublisherScope(
-                    publisher_id=publisher.system_id, scope=scope
-                )
-            )
+    publisher = models.Publisher(**data)
+    apply_extract_igdb_id_company(publisher)
+    db.add(publisher)
+    db.flush()
+    for scope in dict.fromkeys(wanted):
+        db.add(models.PublisherScope(publisher_id=publisher.system_id, scope=scope))
+    write_entity_extras(db, admin, "publisher", publisher.system_id, extras)
     db.commit()
     db.refresh(publisher)
     return _to_response(db, publisher, admin)
@@ -368,7 +375,7 @@ def create_publisher(
 )
 def update_publisher(
     system_id: UUID,
-    payload: schemas.PublisherUpdate,
+    payload: PublisherUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -387,7 +394,8 @@ def update_publisher(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
 
-    data = without_unset_rating(payload.model_dump())
+    data, extras = take_extras(payload, EntitySaveExtras)
+    data = without_unset_rating(data)
     wanted = list(dict.fromkeys(data.pop("scopes", [])))
     old_link, old_id = publisher.igdb_link, publisher.igdb_id
     for key, value in data.items():
@@ -405,6 +413,7 @@ def update_publisher(
         if scope in hidden:
             continue
         db.add(models.PublisherScope(publisher_id=system_id, scope=scope))
+    write_entity_extras(db, admin, "publisher", system_id, extras)
 
     db.commit()
     db.refresh(publisher)
@@ -503,6 +512,7 @@ def autofill_publisher(
 @router.delete("/{system_id}", summary="Delete Publisher")
 def delete_publisher(
     system_id: UUID,
+    credits: int = Query(..., description="Credit count the admin confirmed"),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -518,6 +528,21 @@ def delete_publisher(
     if publisher is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Publisher, system_id, NOT_FOUND)
+
+    # The count the confirmation showed - the card's credit_count, worked
+    # out the same way - rides along, as a person's delete does: a count that
+    # moved while the dialog was open is not what the admin agreed to.
+    actual = credit_summaries(
+        db, admin, [system_id], models.MediaCredit.publisher_id
+    )[system_id].count
+    if actual != credits:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This publisher now has {actual} credits, not {credits}. "
+                "Reload and confirm again."
+            ),
+        )
 
     released = release_owner_images(
         db,

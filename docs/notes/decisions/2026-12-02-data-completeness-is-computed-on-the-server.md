@@ -1,7 +1,7 @@
 # Data completeness is computed on the server, apart from Fill, and the marks sit on each type's table
 
 A media entry's data completeness tier and its Does not exist marks are
-described in [business-rules.md](../../business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy).
+described in [R03](../../business-logic/R03-data-completeness.md).
 This file holds why the tier is computed and where the marks are stored.
 
 ## Why the tier is computed, never stored

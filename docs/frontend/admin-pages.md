@@ -1,11 +1,11 @@
 # Admin Pages
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 **What this is for.** Every administrative route behind `ProtectedRoute` in
-`frontend/src/App.jsx`: what each page loads, what it lets an admin do, and
-the rules that are easy to get wrong (cascade deletes, enrichment, form
-defaults). Public pages are in [pages.md](pages.md); the shared data layer,
+`frontend/src/App.jsx`: which file draws it, what it loads and which
+endpoints it calls. What each page shows and does is in
+[../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
 theming and component catalog are in [components.md](components.md); the
 server side of every action is in [../api.md](../api.md) and
 [../data-actions.md](../data-actions.md).
@@ -19,8 +19,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | Route | File | Purpose | Key |
 |---|---|---|---|
 | `/system` | `pages/admin/Admin.jsx` | Control Center: pipelines, announcements, review modals | `manage.pipelines` |
-| `/data-history` | `pages/admin/DataHistory.jsx` | Data-control logs and deleted-record audit | `manage.pipelines` |
-| `/review-queue` | `pages/admin/ReviewQueue.jsx` | Checks that list something to look at: remarks, duplicates, music, single-entry groups | `manage.pipelines` |
+| `/data-history` | `pages/admin/DataHistory.jsx` | Recent adds and edits, and deleted-record audit | `manage.pipelines` |
 | `/request-inbox` | `pages/admin/RequestInbox.jsx` | Every account's requests and reports: mark done or declined, reopen, delete | `manage.requests` |
 | `/needs-work` | `pages/admin/NeedsWork.jsx` | 待補充 Needs Work: every entry and group marked as not complete yet, a section per common note and one Other section for the rest; change a note, clear a mark | `manage.requests` |
 | `/add` | `pages/admin/Add.jsx` + `pages/add-tabs/*` | Create entries, groups, options, quotes, memes | `manage.catalog` |
@@ -35,7 +34,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
 | `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
-| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only account of what Calculate All changes, step by step | `manage.pipelines` |
+| `/business-logic` | `pages/admin/BusinessLogic.jsx` + `pages/admin/businessLogicTopics.js` | Read-only list of the pipelines' steps, in order: post-processing, Sync, Calculate All, Calculate & Review and each Data Control action | `manage.pipelines` |
 | `/roles`, `/users`, `/access-modes` | `pages/admin/{Roles,Users,AccessModes}.jsx` | RBAC administration | `admin.authz` |
 | `/content-labels` | `pages/admin/ContentLabels.jsx` | The read-only label reference | `admin.authz` **or** `manage.catalog` |
 
@@ -43,123 +42,253 @@ label reference and the RBAC pages — never the catalogue editors.
 
 ## /system — Control Center (`Admin.jsx`)
 
-- **Layout.** Titled **Control Center**, with three links on top: **Data
-  History**, **Review Queue** and **Clean Orphans**. The nav's System group
-  leaves the last two to this page; the Entry and Note pages, Needs Work and
-  the Inbox are reached from the nav. Then, in order: pending registrations, Current
+- **Layout.** Titled **Control Center**, with one link on top: **Data
+  History**. The Entry and Note pages, Needs Work and the Inbox are
+  reached from the nav. Then, in order: pending registrations, Current
   Season beside Data Control Actions, Calculate & Fix, Announcement & Notes,
   Exchange Rates and the Data Control Log.
+Behaviour: [P3](../business-logic/P3-control-center.md); what each run
+fetches is [D4](../business-logic/D4-autofill-fill-and-replace.md), Pull and
+Backup are [D6](../business-logic/D6-google-sheet.md), running and the log are
+[D7](../business-logic/D7-running-and-logging.md).
+
 - **Pipelines.** Buttons start `POST /api/data-control/fill/<type>`,
   `/replace/<type>`, `/fill/all`, `/replace/all` as Server-Sent Event streams
   (`startStream`). The reader parses `data: {...}` events (`processing`,
-  `success`, `error`) into a status line and toasts on completion; **Stop**
-  aborts the fetch via an `AbortController`, and the page aborts any running
-  stream on unmount. Only one stream runs at a time. The Fill box's
-  **H-Comic** buttons (`/fill/h-comic`, `/replace/h-comic`) are drawn only for
-  a session that can see the type; both fetch Tenrai's manga record over the
-  h-comic table, fill-only, and end in the region clears and the label. The
-  **H-Game** buttons (`/fill/h-game` in the Fill box, `/replace/h-game` in the
-  Replace box) are gated the same way; they run DLsite and then Game's IGDB,
-  Steam and HowLongToBeat fill and Game's Replace (IGDB fill-only, then Steam
-  and HowLongToBeat) over the h-game table. The
-  **Hentai** buttons (`/fill/hentai`, `/replace/hentai`) are gated the same
-  way too; both fetch Tenrai's airing status, release date and cover over the
-  hentai table, and both are fill-only - Replace completes what is blank and
-  overwrites nothing. The Fill box ends on the five entity buttons, which have
-  no Replace twin: **Studio** (`/fill/studio`, a studio's logo and founding
-  facts from MAL's producer record, then what is still blank from IGDB's
-  company record), **Publisher** (`/fill/publisher`, a publisher's logo,
-  country, founding date and website from IGDB's company record), **Person (MAL)** (`/fill/person-mal`,
-  every person with a MAL link, whatever their role, from MAL's people
-  record), **Person (TMDB)** (`/fill/person-tmdb`, every person with an IMDb
-  link, from TMDB's person record, filling only what MAL left blank) and
-  **Character** (`/fill/character`, characters with a MAL link, from MAL's
-  character record). Fill All runs all five, Publisher right after Studio and Person (MAL)
-  before Person (TMDB).
+  `success`, `error`) into a status line; each type's `success` reloads the
+  log, and an `error` reloads it too. A Fill or Replace of one type goes on to
+  Calculate All on the server, reported by `calculating`, `calculated` and
+  `calculate_error` events. **Force Stop** aborts the fetch via an
+  `AbortController`, and the page aborts any running stream on unmount; a
+  Calculate All already started on the server is not stopped by either. Only one stream runs at a time
+  on the page, and the server's pipeline lock keeps it one at a time
+  everywhere: a refusal is a 409 carrying the server's message. The gated
+  types' buttons (`/fill/h-comic`, `/replace/h-comic`, `/fill/h-game`,
+  `/replace/h-game`, `/fill/hentai`, `/replace/hentai`) are drawn only for a
+  session that can see the type. The Fill box ends on the five entity
+  buttons, which have no Replace twin: `/fill/studio`, `/fill/publisher`,
+  `/fill/person-mal`, `/fill/person-tmdb` and `/fill/character`.
 - **Sync actions.** **Pull All**, Pull `<area>` and **Push All Data**
   (Backup) run `runPull` / `runBackup` from `api/sheets.js`, which read the
-  endpoint's event stream: the busy button counts tabs (`12/60`). The area
-  dropdown is the server's list (`GET /api/data-control/pull/areas`): the
-  twelve entry types - a gated one only for a session that may see it -
-  then Groups, Order lists, Options, System Configs and Seasonal. The toast
-  is green on success; a yellow **warning** - never a failure - carrying the
-  server's message when the run completed with warnings ("Pull completed
-  with warnings: …": rows or tabs skipped, no Backup Info marker; "Backup
-  completed with warnings: …": a tab skipped), when the other run or a
-  second one already holds the sheet (409), or when the stream drops before
-  the run ends, since the run keeps going on the server and its result lands
-  in the log table, which reloads either way; and red naming the server's
-  message on an error (a failing tab, an unknown area, a sheet whose last
-  Backup did not complete). Calculate All and the cover-image maintenance
-  endpoints are plain JSON calls with a busy state.
-- **Calculate & Fix.** Calculate All (`POST /api/data-control/calculate/all`),
-  Sync Cast, CN Display Names, Find Duplicates, With Remarks, Media Entries
-  and Series Without a Franchise, Franchises Without a Type, Empty Franchises
-  and Series, Values Not on Their List, Progress Above Total, Book Totals
-  and Unit Rows, Companies on Games Without an IGDB Link, Sequels Not
-  Linked, Relations Breaking the Pair Rules, Seasonal Rows No Anime Holds, Data Completeness, Check &
-  Download Covers, Remove Uncast Characters, Free Games With a List Price and
-  Bought Copies Without a List Price. Calculate All's toast is the server's
-  `message`, which ends with a line per count check ("3 list rows above their
-  total - see Progress Above Total.", "2 books whose unit rows pass their
-  totals - see Book Totals and Unit Rows.") and per structure check that
-  found something, naming the check to open ("2 media entries and
-  1 series without a franchise - see Media Entries and Series Without a
-  Franchise."), a line for step 8's count when it is not 0 ("3 values
-  not on their list - see Values Not on Their List."), a line for step 10's
-  count when it is not 0 ("2 companies on IGDB-linked games without an IGDB
-  link - see Companies on Games Without an IGDB Link."), and one per relation
-  check that found something ("2 neighbouring season pairs with no relation
-  - see Sequels Not Linked.", "3 relations breaking the pair rules - see
-  Relations Breaking the Pair Rules."). **Sync
-  Cast** (`POST /api/data-control/calculate/sync-cast`,
-  `endpoints.dataControl.syncCast`) runs Calculate All's cast step on its own -
-  the fill-only sync between cast rows and the characters and identities
-  they cast, both ways except a remark, which only goes up to the
-  original - as the first row of an empty Remark list - and a credited name, which belongs to its entry and goes
-  nowhere - through the same `runCalc` as Calculate All: a
-  spinner while it runs, the server's `message` as the toast, then the log
-  reloads. Its tile carries the one-line description "Fill empty cast and
-  character fields from each other — never overwrites." The rules are on
-  `/business-logic`. **CN Display Names**
-  (`POST /api/data-control/calculate/sync-display-names`,
-  `endpoints.dataControl.syncDisplayNames`) runs Calculate All's display-name
-  step on its own, through the same `runCalc`: characters and identities on
-  the default display name are switched to CN where `name_cn` is filled. Its
-  tile reads "Characters and identities on the default display name show
-  their CN name when they have one." **Remove Uncast Characters** fetches
-  `endpoints.dataControl.checkUncastCharacters` and opens a modal listing
-  every character with no casting. Every row starts ticked and links to the
-  character's page in a new tab, with its identity count and a picture icon
-  when it has a portrait. Unticking a row keeps that character. Remove
-  Selected posts the ticked ids to
-  `endpoints.dataControl.removeUncastCharacters`, toasts the server's
-  `message` and reloads the log. With nothing uncast, the modal just says so.
-  **Free Games With a List Price** fetches
-  `endpoints.dataControl.checkFreeGamesWithListPrice` and opens a modal
-  listing every game and h-game the signed-in account holds a Free copy of
-  whose list price is not 0 in all three regions. Each row starts ticked,
-  links to the entry in a new tab and shows the Free copies' storefronts and
-  the US / JP / TW list price (`—` for a blank region). Set Selected to 0
-  posts the ticked ids to `endpoints.dataControl.zeroFreeGamesListPrice`,
-  toasts the server's `message` and reloads the log. **Bought Copies Without
-  a List Price** fetches
-  `endpoints.dataControl.checkBoughtCopiesWithoutListPrice` and opens a
-  list-only modal: one row per bought copy whose game has no list price in
-  any region, linked to the entry, with its storefront, format and price
-  paid. Every copy the game spend block on `/statistics` counts under Should
-  spend as having no list price is on it, so filling those list prices in is
-  what clears that note; it also lists h-game copies and bought copies with
-  no price paid, which that block does not count.
-  Both modals share `ListCheckModal`, run their fetch through `runCheck`,
-  and leave out an h-game row for a session that may not see the type
-  (`visibleByType`), so a hidden row is never ticked or posted.
-  Three structure checks sit beside With Remarks, each fetched through the
-  same `runCheck` and shown in a list-only `ListCheckModal` whose rows
+  endpoint's event stream; the busy button counts tabs out of every sheet
+  tab. The area dropdown is the server's list (`GET
+  /api/data-control/pull/areas`, `endpoints.dataControl.pullAreas`, query key
+  `["pull-areas"]`), already
+  narrowed to the types the session may see. A stream that drops before the
+  run ends leaves the run going on the server; the log table reloads either
+  way. A Pull ends with Calculate All on the server, so its button stays busy
+  through it. Calculate All, Calculate & Review and the cover-image
+  maintenance endpoints are plain JSON calls with a busy state.
+- **Calculate & Fix.** Three groups of buttons (`CalcGroup`, each button a
+  `CalcButton`: icon over label, a spinner while it loads), in this order:
+  - **Calculate** — Calculate All, Calculate & Review, Data Completeness,
+    Music To Track.
+  - **Runs** — Remove Uncast Characters, Seasonal Rows No Anime Holds, Check
+    & Download Covers, Single-Entry Groups, Media Entries Without a Known
+    Total, MAL Names Not Matched, Game Price Checks, Find Duplicates, Clean
+    Orphans.
+  - **Checks** — the `CHECKS` array, each a read-only `GET` fetched through
+    `runCheck`: Media Entries and Series Without a Franchise, Franchises
+    Without a Type, Empty Franchises and Series, Progress Above Total, Book
+    Totals and Unit Rows, Values Not on Their List, Companies on Games
+    Without an IGDB Link, Relations Breaking the Pair Rules, Order Steps
+    Beyond Their Total, Sequels Not Linked.
+
+  Every button but Calculate All and Calculate & Review opens its results
+  in a pop-up, and what a
+  run changes is done from its pop-up. Most pop-ups are `ListCheckModal`
+  (`components/modals/ListCheckModal.jsx`: a title, a close button, a
+  scrolling body, and a footer holding Close plus the run's own action;
+  `wide` for Clean Orphans). The three tabbed runs - Find Duplicates, Music
+  To Track, Single-Entry Groups - open in the wider `ReviewModal`, whose
+  header counts what was found, and share the tab bar and empty tab of
+  `components/review/ReviewBlock.jsx`. A failed fetch is an error toast.
+
+  **Calculate All** (`POST /api/data-control/calculate/all`) runs through
+  `runCalculateAll`: a spinner while it runs, the server's `message` as the
+  toast, then the log reloads. A failed step is a red toast "Calculate All
+  failed: <step>: <error>", as its log row reads, and the log reloads. The message names the sequel relations seeded, and
+  the books left without a reader's half when there is no installation
+  owner. Its four steps are Ids Read from Links, Post-processing, Seed
+  Sequel Relations and Sync, each saved whole; the checks are not among
+  them. The Sync ends in the cast sync and the CN display names, which have
+  no button of their own; the steps are listed on
+  `/business-logic`.
+
+  **Data Completeness** opens a `ListCheckModal` holding
+  `DataCompletenessList` (`components/review/DataCompletenessList.jsx`): a
+  **Type** dropdown (All types, then every media type the session can see),
+  then one collapsible section per tier - Complete, Sufficient, Temporarily
+  complete, Minimum, Incomplete - its header the tier and its count.
+  Complete starts collapsed, the rest open. The list is
+  `endpoints.dataControl.checkCompleteness({ mediaType })`
+  (`GET /api/data-control/check/completeness`), refetched on every change of
+  the dropdown; a section holds 50 rows a page, and its **Previous** /
+  **Next** (drawn only past one page) fetch that tier's page alone. One row
+  per media entry: its name linking to its Modify page in a new tab, its
+  type label and its own tier beside it, and below them one line per tier
+  above its own, naming the tier and one chip per field it still needs for
+  it, each with a **Does not exist** button - **No day** on a date short of
+  a day, which is named with "(no day)". A Complete row has no line. The
+  button PUTs the media entry's marks plus that field
+  (`endpoints.completeness.marks`), then refetches that one row
+  (`endpoints.dataControl.checkCompletenessEntry`, `GET
+  /api/data-control/check/completeness/{media_type}/{entry_id}`) and moves
+  it to the section of the tier it now shows, both counts adjusted, without
+  reloading the list. A failed mark is a toast. An empty section says "No
+  media entry." A gated type's rows are left out twice over, by the server
+  and by `visibleByType`.
+
+  **Music To Track** (`GET /api/data-control/check/music`, `MusicModal`
+  holding `MusicView`): every anime whose music is waiting, with only its
+  flagged song lists and songs (name, episode, status). Three chips - Need,
+  Pending, No Full Version, all on at first - narrow the rows to the
+  statuses picked; an anime stays while any of its flagged items matches. A
+  row opens the anime's detail page, where its music notes are.
+
+  **Calculate & Review** (`POST /api/data-control/calculate/review`,
+  `runCalculateAndReview`) runs Calculate All's work steps and counts every
+  run and check without acting on any, then opens **Review summary**
+  (`ReviewSummaryModal` in `pages/admin/ReviewSummary.jsx`): the three groups
+  above, one row per logic with its numbers (`REVIEW_GROUPS`) - Data
+  Completeness one per tier, Check & Download Covers missing / not linked /
+  orphaned, Single-Entry Groups franchises / series / collections, Media
+  Entries Without a Known Total finished / not finished, MAL Names Not
+  Matched none found / several found, the two game price lists apart, every
+  other logic one number. A number above 0 opens that logic's own pop-up, as
+  its button does, and the summary hides behind it; 0 is greyed and does
+  nothing. Closing the pop-up returns to the summary and counts that logic
+  again (`GET /check/review-counts?logic=…`; both game price lists for their
+  shared pop-up), so what was acted on shows its new count. Clean Orphans
+  with an unreadable sheet reads "Sheet unreadable", a logic that failed
+  "Failed", each with the reason as its tooltip; the rest are counted
+  either way. A failed step is a red toast "Calculate & Review failed:
+  <step>: <error>". The counts leave out what the pop-ups leave out.
+
+  The runs:
+  - **Remove Uncast Characters** fetches
+    `endpoints.dataControl.checkUncastCharacters` and opens a pop-up listing
+    every character with no casting. Every row starts ticked and links to
+    the character's page in a new tab, with its identity count and a picture
+    icon when it has a portrait. Unticking a row keeps that character.
+    Remove Selected asks to confirm - "Remove N uncast characters?", naming
+    every identity that goes with the ticked ones - then posts the ticked ids to
+    `endpoints.dataControl.removeUncastCharacters`, toasts the server's
+    `message` and reloads the log. With nothing uncast, the pop-up just says
+    so.
+  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
+    /api/data-control/check/orphan-seasonal-rows`,
+    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
+    anime holds, with all four counts zero and no rating, as the season and
+    the username. Every row starts ticked; unticking one keeps it. Remove
+    Selected posts the ticked `{user_id, seasonal}` pairs to
+    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads
+    the log. With none, the pop-up says so. Not a Calculate All step.
+  - **Check & Download Covers** (`GET
+    /api/data-control/calculate/check-cover-image`, `CoverImageModal`): the
+    count of media entries checked, the missing covers - each ticked or not,
+    badged with the type the check sends (an anime's airing type, else the
+    media entry's type), with **Download Selected** and **Download All** -
+    the stored images no row records, with **Set All Cover Image Fields**,
+    and the orphaned files, with **Delete All Orphaned Files**, which asks
+    to confirm with the count first. The server leaves out a media entry of
+    a gated type the session cannot see, missing covers included. What each does is in
+    [../external-sources/cover-images.md](../external-sources/cover-images.md).
+  - **Single-Entry Groups** (`checkAloneGroups`, `GET
+    /api/data-control/check/alone-groups`, `AloneGroupsModal` holding
+    `RelationView`): three tabs, Franchise, Series and Collection, each with
+    its count. A franchise or series row is the group (linked), its one
+    media entry's type and that media entry (linked); a collection row is
+    the collection, "Franchise" and its one franchise. Franchise lists only
+    a franchise whose lone media entry is a Movie or Anime Movie (see
+    [D2](../business-logic/D2-will-create-reviewable-results.md#single-entry-groups)).
+    **Reviewed – keep** POSTs
+    `/check/alone-groups/{kind}/{system_id}/reviewed` and drops the row; the
+    group comes back by itself once its lone member is replaced. A 409 (the
+    group changed since the list loaded) is shown above the table. The
+    server leaves out a group the session cannot see; a row whose lone media
+    entry is of a gated type the session cannot see is not drawn either.
+  - **Media Entries Without a Known Total** (`checkWithoutKnownTotal`, `GET
+    /api/data-control/check/without-known-total`, `WithoutKnownTotalModal`):
+    two sections, Finished and Not finished, each with its count, each row
+    the media entry's name linking to its Modify page in a new tab, its type
+    label and its release status (`—` when blank). With none, "Every media
+    entry with a progress counter has a known total."
+  - **MAL Names Not Matched** (`checkMalNamesNotMatched`, `GET
+    /api/data-control/check/mal-names-not-matched`, `MalNamesNotMatchedModal`
+    in `pages/admin/MalNamesNotMatched.jsx`): two sections, None found and
+    Several found, each with its count. A row is MAL's name (linking to its
+    MAL page) with its MAL id, the media entry (linking to its Modify page)
+    with its type and role. **Create** posts `/{id}/create`; **Link** beside
+    each candidate the fetch found, or beside each studio or person a name
+    search below the row finds, posts `/{id}/link` with that target. Either
+    way the row goes and a toast says the studio or person is credited on
+    the media entry (or was already); a refusal (409) is a yellow toast with
+    the server's reason. With none left, "Every name MAL gave was matched."
+    The server leaves out a row of a gated type the session cannot see.
+  - **Game Price Checks** fetches
+    `endpoints.dataControl.checkFreeGamesWithListPrice` and
+    `checkBoughtCopiesWithoutListPrice` together and opens one
+    `GamePriceChecksModal` holding both lists, over the installation
+    owner's copies, whoever pressed it. **Free Games With a List Price**:
+    every game and h-game the owner holds a Free copy of whose list price is
+    not 0 in all three regions. Each row starts ticked, links to the media
+    entry in a new tab and shows the Free copies' storefronts and the US /
+    JP / TW list price (`—` for a blank region). **Bought Copies Without a
+    List Price**: one row per bought copy whose game has no list price in
+    any region, linked to the media entry, with its storefront, format and
+    price paid. Every copy the game spend block on `/statistics` counts
+    under Should spend as having no list price is on it, so filling those
+    list prices in is what clears that note; it also lists h-game copies and
+    bought copies with no price paid, which that block does not count.
+    **Set Selected to 0**, in the footer while the first list has rows,
+    posts the ticked ids to `endpoints.dataControl.zeroFreeGamesListPrice`,
+    toasts the server's `message`, closes the pop-up and reloads the log.
+    With no installation owner, the pop-up says only "No installation
+    owner, so there are no copies to check." An h-game row is left out for a
+    session that may not see the type, by the server and by
+    `visibleByType`, so a hidden row is never ticked or posted.
+  - **Find Duplicates** (`GET /api/data-control/check/duplicates`,
+    `DuplicatesModal` holding `DuplicatesView`, titled "Duplicate Check
+    Results"): clusters per tab (`find_all_duplicates`; the key is
+    [R2](../business-logic/R02-duplicates-and-uniqueness.md#what-counts-as-a-duplicate)) — franchise, series,
+    collection, character, every media type, system options (`[id]
+    option_value` per member) and people & companies (the `entities`
+    clusters: `kind` and each member's name). Above each cluster, the key
+    columns its members share; a blank franchise or series shows as `—`,
+    since media entries and series with no franchise are compared with each
+    other. A gated type the session cannot see has no tab, and the server
+    leaves it out of the answer too. Read only; a cluster is resolved on
+    `/modify`, `/delete` or a merge (people, studios, publishers,
+    characters).
+  - **Clean Orphans** (`pages/admin/CleanOrphans.jsx`, default export
+    `CleanOrphansModal({ onClose, onApplied })`, in the wide
+    `ListCheckModal`): scans (`GET /api/data-control/clean/scan`, through
+    `useApiQuery`, never cached) each time it opens. An aborted scan shows
+    the server's message and lists nothing. Otherwise the report
+    (`CleanOrphansReport`): the last successful Backup's time, any anomalies,
+    then one section per tab with candidates, each row with its name, type,
+    `public_id` and every count its deletion takes ("2 relations, 3 order
+    steps, 1 cover file") and what it unlinks ("detaches 2 quotes (they
+    survive)"); a tier row shows how many children survive it. Nothing
+    starts ticked. "Select all older than the last Backup" skips rows created
+    after it, each marked "Created after the last Backup - probably yours,
+    not garbage."; with no Backup ever it selects nothing. **Delete N
+    selected** asks to confirm with the count, then posts the ticked `{tab,
+    system_id}` pairs to `/clean/apply`, calls `onApplied` with the
+    server's `{deleted, per_tab, skipped}`, lists each row the re-scan
+    spared by name and tab with the server's reason, and scans again,
+    starting with nothing ticked. The server leaves out a media entry of a
+    gated type the session cannot see. A delete refused while a Pull or a Backup runs (409) is a yellow
+    toast with the server's message: nothing is deleted and the list stays
+    as it was. With no candidates, "Nothing to clean. Every local row is still
+    named in the sheet." There is no page or route of its own.
+
+  The checks. Nothing in them writes, none writes a log row of its own, and
+  each says so when it finds nothing. The structure checks' rows
   (`StructureRows`) link to the record's Modify page in a new tab
   (`/modify?id=<system_id>&type=<type>`, the deep link Modify opens straight
-  into the editor). Nothing in them writes, and the checks write no log of
-  their own.
+  into the editor):
   - **Media Entries and Series Without a Franchise**
     (`endpoints.dataControl.checkWithoutFranchise`, `GET
     /api/data-control/check/without-franchise`, `WithoutFranchiseModal`): a
@@ -177,6 +306,19 @@ label reference and the RBAC pages — never the catalogue editors.
     /api/data-control/check/empty-groups`, `EmptyGroupsModal`): franchises,
     then series, holding no media entry. With none, "Every franchise and
     series holds a media entry."
+  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
+    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
+    a count line ("2 list rows above their total") and one row per value
+    above its total, linked to the media entry's detail page, with the
+    account, the type and "Episodes watched 15 / 12". With none, "No list
+    row is above its total."
+  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
+    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
+    book whose unit rows do not fit its totals or its type, linked to its
+    detail page, with "3 arc rows / arc total 2", "30 chapters in arcs /
+    chapter total 25" and/or "arc rows on a 輕小說" (the kinds held that the
+    book type does not take). With none, "No book has more arc rows or
+    chapters than its totals, or unit rows its type does not take."
   - **Values Not on Their List** (`checkValuesNotOnList`, `GET
     /api/data-control/check/values-not-on-list`, `ValuesNotOnListModal`): a
     count line ("2 values not on their list") and one row per stored
@@ -185,36 +327,7 @@ label reference and the RBAC pages — never the catalogue editors.
     entry", "List row (owner)", "Game copy", ...), the field, the value and
     the list. Changing the value to one on its list there fixes it; leaving
     it as it is saves too ([options.md](../options.md#fixed-choice-fields-refused-on-change)).
-    Report only. With none, "Every value is on its list."
-  - **Seasonal Rows No Anime Holds** (`checkOrphanSeasonalRows`, `GET
-    /api/data-control/check/orphan-seasonal-rows`,
-    `OrphanSeasonalRowsModal`): every person's seasonal row whose season no
-    anime holds, with all four counts zero and no rating, as the season and
-    the username. Every row starts ticked; unticking one keeps it. Remove
-    Selected posts the ticked `{user_id, seasonal}` pairs to
-    `removeOrphanSeasonalRows`, toasts the server's `message` and reloads the
-    log. With none, the modal says so. Its own button, not a Calculate All
-    step.
-
-  A gated type's media entries are left out for a session that cannot see
-  the type twice over: the server does not list them, and the modal filters
-  with `visibleByType` like the two game checks. A franchise or series
-  carrying a label the session's mode hides is left out by the server. None
-  of the three structure checks is part of Find Duplicates, which compares media entries with
-  no franchise with each other but does not list them.
-  **The count checks**, after Empty Franchises and Series, read-only:
-  - **Progress Above Total** (`checkProgressAboveTotal`, `GET
-    /api/data-control/check/progress-above-total`, `ProgressAboveTotalModal`):
-    a count line ("2 list rows above their total") and one row per value
-    above its total, linked to the media entry's detail page, with the
-    account, the type and "Episodes watched 15 / 12". A gated type's rows are
-    left out by the server and filtered with `visibleByType` here. With
-    none, "No list row is above its total."
-  - **Book Totals and Unit Rows** (`checkBookTotals`, `GET
-    /api/data-control/check/book-totals`, `BookTotalsModal`): one row per
-    book whose arc rows pass its totals, linked to its detail page, with "3
-    arc rows / arc total 2" and/or "30 chapters in arcs / chapter total 25".
-    With none, "No book has more arc rows or chapters than its totals."
+    With none, "Every value is on its list."
   - **Companies on Games Without an IGDB Link**
     (`checkCompaniesWithoutIgdbLink`, `GET
     /api/data-control/check/companies-without-igdb-link`,
@@ -224,45 +337,36 @@ label reference and the RBAC pages — never the catalogue editors.
     linked to its detail page, with the media entries it is credited on
     linked beneath. With none, "Every studio and publisher on an IGDB-linked
     game has an IGDB link."
-
-  None fixes anything; Calculate All runs each as a report-only step and
-  its toast names the check to open when one found something.
-
-  **The relation checks**, after Companies on Games Without an IGDB Link,
-  read-only:
-  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
-    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
-    count line ("2 neighbouring season pairs with no relation") and one row
-    per pair - the franchise, linked to its page, with the media type, then
-    the earlier and the later media entry, each linked to its detail page.
-    With none, "Every neighbouring season pair is related."
   - **Relations Breaking the Pair Rules** (`checkRelationPairRules`, `GET
     /api/data-control/check/relation-pair-rules`, `RelationPairRulesModal`):
     "N pairs related more than once", each pair's relations as sentences
     ("A is the Sequel of B", both media entries linked), and "N DLCs with a
     media entry that is not a game", one sentence each. With neither, "Every
     pair holds one relation, and every DLC joins two games."
+  - **Order Steps Beyond Their Total** (`checkOrderStepsBeyondTotal`, `GET
+    /api/data-control/check/order-steps-beyond-total`,
+    `OrderStepsBeyondTotalModal`): a count line ("2 order steps") and one
+    row per step, "order name · media entry name" linking to the order in a
+    new tab, where the step's range is edited, above "episode 3–14 / total 12"
+    (the unit, the range, `—` for an open end, and the media entry's
+    total). With none, "Every order step's range is within its media
+    entry's total."
+  - **Sequels Not Linked** (`checkSequelsNotLinked`, `GET
+    /api/data-control/check/sequels-not-linked`, `SequelsNotLinkedModal`): a
+    count line ("2 neighbouring season pairs with no relation") and one row
+    per pair - the franchise, linked to its page, with the media type, then
+    the earlier and the later media entry, each linked to its detail page.
+    With none, "Every neighbouring season pair is related."
 
-  The server leaves out a row naming a media entry the session cannot see;
-  the modals filter by type too. Neither links nor deletes anything - the
-  fix is made on `/relations`; Calculate All runs both as its steps 11 and 12.
-
-  **Data Completeness**, after Seasonal Rows No Anime Holds, opens a
-  `ListCheckModal` holding `ShortOfTierList`
-  (`components/review/ShortOfTierList.jsx`): a **Short of** dropdown of
-  Complete, Temporarily complete, Sufficient and Minimum (Complete first),
-  and the media entries `endpoints.dataControl.checkShortOfTier(tier)`
-  (`GET /api/data-control/check/short-of-tier?tier=`) lists for it,
-  refetched on every change of the dropdown. A count line ("3 media entries
-  short of Complete"), then one row per media entry: its name linking to its
-  Modify page in a new tab, its type label and its own tier beside it, and
-  below them one chip per field it still needs for the chosen tier, each with
-  a **Does not exist** button; a date short of a day is named with "(no
-  day)". The button PUTs the media entry's marks plus
-  that field (`endpoints.completeness.marks`); the chip leaves the row, and a
-  row left needing nothing leaves the list. A failed mark is a toast. With
-  none short, the modal says "No media entry is short of <tier>." A gated
-  type's rows are left out twice over, by the server and by `visibleByType`.
+  A gated type's media entries are left out for a session that cannot see
+  the type twice over: the server does not list them, and the pop-up
+  filters with `visibleByType`. A franchise or series carrying a label the
+  session's mode hides is left out by the server. None of the three
+  structure checks is part of Find Duplicates, which compares media entries
+  with no franchise with each other but does not list them. The relation
+  checks link and delete nothing - the fix is made on `/relations`.
+  None of the checks is a Calculate All step; Calculate & Review counts
+  every one.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
   `AnnouncementBoard` beside `AnnouncementEditor`
@@ -284,9 +388,6 @@ label reference and the RBAC pages — never the catalogue editors.
 
   The server accepts only that form, a 422 otherwise. Neither button writes
   to the Data Control Log.
-- **Remarks / Duplicates modals.** The Review Queue's own views, opened in
-  place: both modals render `RemarksView` and `DuplicatesView` from
-  `components/review/`, so the tab lists cannot drift apart.
 - **Exchange Rates** (`FxRatesEditor.jsx`). The rates the game spend block on
   `/statistics` converts with (`/api/fx-rates`), for USD, TWD and JPY only
   (`FX_CURRENCIES` in `config/fieldOptions.js`): a Base select, an As of date
@@ -295,10 +396,16 @@ label reference and the RBAC pages — never the catalogue editors.
   currency one base unit buys. A box left blank is saved as no rate, and
   spend recorded in that currency is left out of the converted totals. A rate
   stored for any other currency is not shown, and the next save drops it.
-- **Data Control Log.** The latest runs from `GET /api/system/logs`, ten to a
-  page: action, trigger (Manual or Auto), time and status, the error as the
-  Failed status's tooltip and the failed count as a Partial one's. A batch
-  run (Fill All, Replace All, Pull All, Calculate All) is one row; the operations it ran are not listed beside it. Each row's
+  A save the server refuses is a red toast with the server's message.
+- **Data Control Log.** The runs from `GET /api/system/logs`, paged on the
+  server ten at a time (`limit=10&offset=…`); the footer's **Total Logs**
+  is the `X-Total-Count` header, every run. Each row: action, trigger
+  (Manual, or Auto for the nightly Backup, the Backup ending Fill All /
+  Replace All and the Calculate All after a Fill, Replace or Pull), time and
+  status, the error as the Failed status's tooltip, the failed count as a
+  Partial one's and the reason as a Skipped one's (a Pull tab left out for
+  want of `admin.authz`). A batch
+  run (Fill All, Replace All, Pull All, Calculate All, Calculate & Review) is one row; the operations it ran are not listed beside it. Each row's
   **Details** button, which names the run's operation count, opens
   `LogDetailsModal` (`components/modals`), which reads
   `GET /api/system/logs/{id}` and lists each operation's trigger, time, how
@@ -310,63 +417,31 @@ label reference and the RBAC pages — never the catalogue editors.
   ambiguous links, entities created from the sheet, skipped tabs and each
   Calculate All step's notes and counts. A run's own error and details go
   above the list. A row that ran no operations lists itself. Escape or Close
-  dismisses it. A row's × deletes it with its operations, and **Clear Old**
-  keeps the ten newest runs.
+  dismisses it. A row's × asks to confirm, as Clear Old does, then deletes it with its operations and reloads the
+  page (the one before it, when that was the page's last row), and **Clear
+  Old** keeps the ten newest runs and returns to page 1.
 
 ## /data-history (`DataHistory.jsx`)
 
-Lists the runs in `data_control_logs` (`GET /api/system/logs`, which leaves
-out the operations of a batch run) and `deleted_record`
-(`GET /api/system/deleted`): the groups, media entries and entities (person,
-character, character identity, studio, publisher) deleted by Delete, a
-merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
-character. Each list has a per-row delete
-(`DELETE /api/system/logs/{id}`, `/deleted/{id}`). Deleted-record rows link
-back to the owning franchise/series where the ids still exist.
+Two lists, each eight to a page:
 
-## /review-queue (`ReviewQueue.jsx`)
-
-Each block is one check under `GET /api/data-control/check/`, loaded when its
-button is pressed and reloaded by the same button. The blocks share one shell
-(`components/review/ReviewBlock.jsx`: title, count line, load button, empty
-state, error line) and one tab bar. A gated type's tab (h-comic, hentai,
-h-game) is drawn only for a session that may see the type
-(`visibleByType`, `lib/gatedTypes.js`); the server does not filter by access
-mode (the data-control router is gated on `manage.pipelines` alone).
-
-- **Entries with remarks** — `GET /check/remarks` (`RemarksView`): every
-  entry holding a shared 備註 remark, one tab per media type, all twelve. Each
-  row shows the names, the type's disambiguating column, the caller's status
-  and every one of the entry's remarks, one list item each; clicking a row
-  opens the entry's detail page (by `public_id`). The remarks are read-only
-  here: they are written in the entry's Notes card (see
-  [../systems/notes.md](../systems/notes.md)).
-- **Potential duplicates** — `GET /check/duplicates` (`DuplicatesView`):
-  clusters per tab (see `find_all_duplicates` in
-  [../business-rules.md](../business-rules.md)) — franchise, series,
-  collection, character, every media type, system options (`[id]
-  option_value` per member) and people & companies (the `entities` clusters:
-  `kind` and each member's name). Above each cluster, the key columns its
-  members share; a blank franchise or series shows as `—`, since media
-  entries and series with no franchise are compared with each other. A gated
-  type the session cannot see has no tab, and the server leaves it out of
-  the answer too. Read only; a cluster is resolved on `/modify`, `/delete` or
-  a merge (people, studios, publishers, characters).
-- **Music to track** — `GET /check/music` (`MusicView`): every anime whose
-  music is waiting, with only its flagged song lists and songs (name, episode,
-  status). Three chips — Need, Pending, No Full Version, all on at first —
-  narrow the rows to the statuses picked; an anime stays while any of its
-  flagged items matches. A row opens the anime's detail page, where its music
-  notes are.
-- **Single-entry groups** — `GET /check/alone-groups` (`RelationView`): two
-  tabs, Franchise and Series, each row the group (linked), its one entry's
-  type and the entry (linked). **Reviewed – keep** POSTs
-  `/check/alone-groups/{kind}/{system_id}/reviewed` and drops the row; the
-  group comes back by itself once its lone entry is replaced. A 409 (the group
-  changed since the list loaded) is shown above the table. A row whose entry
-  is of a gated type the session cannot see is not drawn.
+- **Recent adds and edits** - `GET /api/system/history`, the newest 50 adds
+  and edits across every media type, group (collection, franchise, series)
+  and entity (studio, publisher, person, character), newest first, one list
+  from the server. Each row: time, Added or Edited, type, CN and EN name; a
+  row opens the record's page (`entityPath(route, …)`). Not filtered by the
+  viewer's mode, so the admin account sees it too.
+- **Recently deleted records** - `GET /api/system/deleted`, the newest 50
+  rows of `deleted_record`: the groups, media entries and entities (person,
+  character, character identity, studio, publisher) deleted by Delete, a
+  merge's loser, Remove Uncast or Clean Orphans; a deleted identity shows its
+  character, a deleted entry its franchise and series. A row's × asks to
+  confirm, then deletes it (`DELETE /api/system/deleted/{id}`), and **Clear Old** keeps the five
+  newest.
 
 ## /request-inbox (`RequestInbox.jsx`)
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
 
 The handler's side of requests and reports
 ([../systems/requests.md](../systems/requests.md)). The route asks
@@ -395,8 +470,11 @@ Data: `useRequestInbox(status)` from `api/mutations/useRequestMutations.js`
 
 ## /needs-work (`NeedsWork.jsx`)
 
-待補充 Needs Work: every entry and group whose data is not complete yet - a
-sequel not added, names missing, an official name not released. The route
+Behaviour: [P4](../business-logic/P4-reading-pages.md#needs-work-待補充-marks).
+
+待補充 Needs Work: every media entry and group the session may see whose data
+is not complete yet - a sequel not added, names missing, an official name not
+released. The route
 asks `manage.requests`, the inbox's key - super and the admin - and so does
 its **待補充** row in the System tab. Server side:
 [../api.md](../api.md#needs-work--apineeds-work).
@@ -433,15 +511,16 @@ no catalogue object, reads every name too
 ([../authorization.md](../authorization.md#accepted-residuals)). A row's link
 still answers 404 for a session that may not see the owner.
 
-A mark is set in three places: on `/add`, while the record is created
-(below); from its editor on `/modify` (below); and from the **badge** on its
-own page. This page changes its note and clears it. The badge
+A mark is set in three places: on `/add`, as a field of the form saved by
+the create (below); on `/modify`, as the same field of the editor's form,
+saved by **Save** (below); and from the **badge** on its own page. This page
+changes its note and clears it. The badge
 (`components/needs-work/NeedsWorkBadge.jsx`) sits on the fifteen owner
 pages - the twelve media detail pages and the collection, franchise and
 series hubs - beside **Report a problem**: a danger `Chip` reading 待補充 and
 the note while the owner is marked, a dashed **+ 待補充** `Chip` while it is
-not. Either opens a popover holding the same `NeedsWorkControl` the editor
-draws, and a link here; a click outside it or Escape closes it. It is drawn
+not. Either opens a popover holding `NeedsWorkControl`, which writes the
+mark the moment it is toggled, and a link here; a click outside it or Escape closes it. It is drawn
 only for a `manage.requests` holder, once the mark has been read; it asks
 `GET /api/needs-work/{owner_type}/{owner_id}` for nobody else.
 
@@ -455,6 +534,8 @@ suggested: a note typed that is not a common note is stored as typed, and
 is never added to the category.
 
 ## /add (`Add.jsx`)
+
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#add-page), [P1](../business-logic/P1-add-modify-delete.md#add-and-modify-pages).
 
 A two-level tab bar (`config/adminTabs.js`): **Entries** (anime, anime movie,
 movie, TV show, cartoon, manga, book, comic, game, and the gated h-comic,
@@ -518,7 +599,7 @@ cartoon and hentai, under status and rating on movie and anime movie. It
 posts as typed, a blank as `null`; the server strips it and clears it when
 `ep_fin` goes up or down or the entry becomes Completed, and the Modify form's echo
 of the stored value does not count as a new one
-([business-rules.md](../business-rules.md#a-paused-position-is-cleared-by-progress)).
+([R12](../business-logic/R12-personal-tracking.md#completed-date-and-paused-at)).
 It takes no default and auto-fill never copies it (`defaultable: false`,
 `autofillable: false` in `fieldMeta.js`): it is one viewer's place in one
 work.
@@ -532,13 +613,12 @@ manga is not offered on a movie; game keeps its own Genre, Theme and Label,
 the Label scoped to `game`. The
 three are tags on the credits endpoint (`CREDITS_FIELD_MAP` in
 `lib/payloads.js`), so Modify prefills them from `GET /api/credits` and the
-save writes them with the other tags. A typed value that does not exist yet
-is created before that write, scoped to the type
-(`genreLabelSourceFields` in `lib/genreLabelFields.js`, handed to
-`ensureSourceValues`). A typed value that exists but is scoped to other types
-only — 奇幻 typed on a movie while it is a manga genre — is widened instead:
-`ensureSourceValues` PUTs the option back with the type added to its scopes.
-Widening is additive and never touches an unscoped value, which is already
+save writes them with the other tags, in the media entry's one request. A
+typed value that does not exist yet is created by that save, scoped to the
+type (`add_new_tag_values` in `app/services/domain/record_save.py`). A typed
+value that exists but is scoped to other types only — 奇幻 typed on a movie
+while it is a manga genre — is widened instead: the save adds the type to its
+scopes. Widening is additive and never touches an unscoped value, which is already
 offered everywhere and would be narrowed by gaining a scope. Auto-fill from an existing entry copies Genre Main and
 Genre Sub, as anime's does, and not the label.
 
@@ -564,39 +644,15 @@ suggestion sources — all started together, in one wave.
 
 ### Every entry needs a name
 
-The server refuses any write that would leave an entry with no name at all
-(422, "<A/An> <Label> entry needs at least one name.";
-[business-rules.md](../business-rules.md#every-entry-needs-at-least-one-name)).
-The forms check before sending, but the Add page and Modify do not ask the
-same thing.
+Behaviour: [R5](../business-logic/R05-names-shown.md#names-required),
+[P1](../business-logic/P1-add-modify-delete.md#franchise-required-and-which-franchises-the-picker-lists-media-entries).
 
-**Add** keeps each tab's own required name, which is stricter than the
-server's rule for most types, checked first and shown as a toast before
-anything is written:
-
-| Tab | Submit needs | Toast |
-|---|---|---|
-| Anime | EN, CN or Romaji | yellow "At least one Anime Name must be provided." |
-| Anime Movie | EN, CN or Romaji | yellow "At least one Anime Movie Name must be provided." |
-| Movie | EN, CN or Alt | yellow "At least one Movie Name must be provided." |
-| TV Show | EN, CN or Alt | yellow "At least one TV Show Name must be provided." |
-| Cartoon, Manga, Book, Game, H-Comic, H-Game, Hentai | CN or EN | red "Please provide at least a CN or EN title." |
-| Comic | EN or CN | red "Please provide at least an EN or CN title." |
-
-So an anime known only by its JP or Alt name, or a KR h-comic known only by
-its KR name, cannot be added from the form, though the server would accept
-it. Every tab has a check of its own, so none falls back to the generic one.
-
-**Modify** checks the server's rule itself: Save and Save & Replace refuse a
-form whose name fields are all blank, before anything is sent - before a
-franchise or series is quick-created for it, too - with the yellow toast
-"<A/An> <Label> entry needs at least one name." ("A Movie entry ...", "An
-H-Comic entry ..."), the server's wording (`entryNameRefusal`,
-`lib/naming.js`). Any one name counts, in any of the type's name fields:
-`entryHasName` checks every column `NAMING_CONFIGS` lists for the type -
-EN, CN and Alt on movie, TV show, cartoon and comic; EN, CN, JP, Romaji and
-Alt on the other AniManga and game types; and JP and KR both on h-comic,
-whichever its region shows - and a value of only spaces is blank.
+Add and Modify check both before anything is sent, before any franchise or
+series is quick-created. `entryHasName` (`lib/naming.js`) checks every column
+`NAMING_CONFIGS` lists for the type, a value of only spaces counting as
+blank, and `entryNameRefusal` builds the refusal in the server's wording.
+`franchiseMissing` (`lib/entrySave.js`) is the franchise check. The server
+repeats both and answers 422 with the same words.
 
 On either page, a 422 that comes back anyway is shown as the server's
 message as text (`errorMessage`, `api/client.js`), not the raw JSON detail.
@@ -917,7 +973,7 @@ the link, and both pages send it as typed, with or without a link.
 
 **Franchise / series pickers.** `ComboBox` over the loaded lists, narrowed to
 the type's franchises (`FamilyLineageFields`; the rule per type is in
-[business-rules.md](../business-rules.md)); the Series picker offers only the
+[P1](../business-logic/P1-add-modify-delete.md#franchise-required-and-which-franchises-the-picker-lists-media-entries)); the Series picker offers only the
 series under an offered franchise, or under the picked one, or none while a
 new franchise is typed; a series picked with the franchise blank fills the
 franchise with its parent. Both pages build
@@ -928,77 +984,131 @@ entry.
 
 **The duplicate warning.** Every media type's Add save and Modify save asks
 `useDuplicateWarning` (`hooks/useDuplicateWarning.jsx`) once the form's own
-checks pass and before any franchise or series is created. It posts the
+checks pass and before any franchise or series is created; so do the
+Collection, Franchise and Series tabs' Add and Modify saves. It posts the
 form's name columns (`config/namingConfigs.js`) to `POST
-/api/<type>/name-matches`, which answers the other media entries of the type
-sharing any name with them - each Alt piece a name of its own, case, width,
-spaces and punctuation ignored, nothing else compared; Modify sends the
-media entry's own `system_id` so it never matches itself. No match saves
-straight on. A match shows `DuplicateWarningModal` ("Potential Duplicate"):
-each matching media entry with its franchise and season, and **Proceed
-Anyway** or **Cancel**. Cancel stops the save with nothing written; Proceed
-Anyway carries on as though nothing had matched. A check that fails lets the
-save go on: the warning only asks. The rule is
-[business-rules.md](../business-rules.md), section 9.
+/api/<type>/name-matches` (a group's to `POST /api/<tier>/name-matches`),
+which answers the other records of the type or tier sharing any name with
+them - each Alt piece a name of its own, case, width, spaces and punctuation
+ignored, nothing else compared; Modify sends the record's own `system_id` so
+it never matches itself. No match saves straight on. A match shows
+`DuplicateWarningModal` ("Potential Duplicate"): each match with its
+franchise and season (a series with its franchise), and **Proceed Anyway**
+or **Cancel**. Cancel stops the save with nothing written; Proceed Anyway
+carries on as though nothing had matched. A check that fails lets the save
+go on: the warning only asks. The rule is
+[R2](../business-logic/R02-duplicates-and-uniqueness.md#duplicate-warning-on-add-and-modify).
 
 **Creating the missing franchise and series.** Every media type's Add save
-and Modify save (and Modify's Series save, for its franchise) goes through
-`useGroupQuickCreate` (`hooks/useGroupQuickCreate.jsx`). When the form names
-a franchise or a series that does not exist, each new group gets its own
-`GroupCreateModal` ("Create new franchise", "Create new series") before it is
-written. When both are new, the franchise's comes first and the series' only
-after the franchise is created. A new franchise with an existing series is
-refused before either is asked ("That series belongs to another franchise"):
+and Modify save, the Series tab's Add and Modify saves (for their franchise)
+and the Franchise tab's (for its collection) go through `useGroupQuickCreate`
+(`hooks/useGroupQuickCreate.jsx`). For each collection, franchise or series
+the form names by typing rather than picking, in that order:
 
+1. **The match check.** The new group's names are posted to `POST
+   /api/<tier>/name-matches`. A franchise match counts only when it is of
+   the new franchise's family (`franchiseMatchesOfFamily`; a franchise with
+   no implied type - the Series tab's - keeps every match); a series match
+   only when it sits under the franchise the series goes under
+   (`seriesMatchesUnder`), so a series under a franchise this save just
+   created has none. A check that fails counts as no match.
+2. **On a match**, `GroupMatchModal` ("Existing franchise", …) lists each
+   match - a franchise with its type, a series with its franchise - and
+   asks: **Use existing** (one button per match) points the form at that
+   group and creates nothing; **Create new** goes on to step 3; **Cancel**
+   stops the save.
+3. **The create dialog**, `GroupCreateModal` ("Create new franchise",
+   "Create new series", "Create new collection"), confirms the group and
+   creates it.
 
-- **The names that will be used, editable.** Each confirmation shows its
-  group's five name fields (EN, CN, Roman, JP, Alt), filled from the entry's names
+When both a franchise and a series are new, the franchise's questions come
+first and the series' only after the franchise is settled. A new franchise
+with an existing series is refused before anything is asked ("That series
+belongs to another franchise"). The create dialog:
+
+- **The names that will be used, editable.** Each dialog shows its group's
+  five name fields (EN, CN, Roman, JP, Alt), filled from the record's names
   (`entryGroupNames`, `lib/groupQuickCreate.js`): a franchise and a series
-  each from all five of the entry's names. A name the entry's
-  type does not carry starts blank. Confirm stays disabled while the group
-  has no name at all; names are trimmed and a blank one is sent as `null`.
-  The series confirmation also quotes the text typed in the series box.
+  from all five of the media entry's names, the Series tab's franchise from
+  the series' names, the Franchise tab's collection from the franchise's.
+  A name the type does not carry starts blank. Confirm stays disabled while
+  the group has no name at all; names are trimmed and a blank one is sent as
+  `null`. The dialog also quotes the text typed in the picker.
 - **The franchise's types.** The type the media type implies (Anime for anime,
   Anime Movie for anime movie, Manga, Book, TV, Movie, Cartoon, Comic, Game, H-Comic,
   H-Game, Hentai) is ticked and cannot be unticked; any other franchise type
   of the same family may be ticked as well (`offeredFranchiseTypes`), since
   the server refuses a `franchise_type` spanning two families. Gated types
   the session cannot see are not offered. The ticked types are sent
-  comma-joined in vocabulary order (`"Anime, Manga"`). Modify's Series save
-  has no implied type: it starts on Anime, with the typed franchise text as
-  the EN name, and every mainstream type may be changed.
-- **Confirm** on the franchise POSTs it (`/api/franchise/`); confirm on the
-  series POSTs it (`/api/series/`) under the franchise, the new one when the
-  franchise was just created. The entry is then saved into both.
-- **Cancel** on the franchise creates nothing, asks nothing more, and the
-  entry is not saved. **Cancel** on the series, after the franchise was
-  created, keeps that franchise and does not save the entry. A failed create
-  says which group failed and stops the save the same way.
-- **The form is pointed at each group created**: its `franchise_id` /
-  `franchise_text` (and `series_id` / `series_text`) are set to the new row,
-  so a save that stopped after the franchise was created - the series
-  cancelled or failed, or the entry's own write failed - leaves the picker
-  on that franchise, and saving again asks only about the series rather than
-  creating the franchise twice.
+  comma-joined in vocabulary order (`"Anime, Manga"`). The Series tab has no
+  implied type: none is ticked, and at least one must be.
+- **Confirm** POSTs the group (`/api/collection/`, `/api/franchise/`,
+  `/api/series/` - a series under the franchise, the new one when the
+  franchise was just created), each its own request ahead of the record's
+  save. The record is then saved into them.
+- **Cancel** creates nothing, asks nothing more, and the record is not
+  saved. **Cancel** on the series, after the franchise was created, keeps
+  that franchise and does not save the media entry. A failed create says
+  which group failed and stops the save the same way.
+- **The form is pointed at each group used or created**: its `franchise_id`
+  / `franchise_text` (and `series_id` / `series_text`, `collection_id` /
+  `collection_text`) are set to it, so a save that stopped after the
+  franchise was created - the series cancelled or failed, or the record's
+  own save refused - leaves the picker on that franchise, and saving again
+  asks only about the series rather than creating the franchise twice.
 
-**Submit.** Validation (the tab's required name, below) → `POST` the entry
-(`api/endpoints.js resource(type).create()`), which fetches nothing → the
-cover → `PUT /api/credits/<type>/<id>`
-with the credit/tag fields (`saveCredits`) → `PUT /api/content-labels/entry/…`
-if labels were picked (and `PUT /api/content-labels/franchise/…` on the
-Franchise tab, whose labels hide the franchise and every entry in it) → the
-cast → for **every media entry type**, enrichment via
+**New characters in the cast.** The cast editor creates nothing (see
+`CastEditor` in [components.md](components.md)): a character typed or
+imported from MAL that the database lacks is only marked new on its row. Once
+the form's checks pass, a save whose cast holds one asks `useCastCreate`
+(`hooks/useCastCreate.jsx`), which shows `CastCreateModal`:
+
+- **Quick create** takes each new character as its row holds it - a typed
+  name as its CN name, MAL's names and id - with the cast row's remark
+  carried over as the character's remark.
+- **Fill in details** shows one form per new character - gender, remark and
+  the EN, CN, JP and Alt names, starting from what Quick create would send -
+  "n of N", **Back** and **Next** (**Create and proceed** on the last), and
+  **Quick create the rest**, which finishes from any step with the rest as
+  they stand.
+- **Cancel** stops the save. Nothing has been created.
+
+Rows naming the same new character (its identity rows) share one answer and
+one created character. New identities and seiyuu are never asked about. The
+answer rides in the save's `cast`, and the server creates every new
+character, identity and seiyuu inside the save; a refused save creates none
+of them.
+
+**Submit.** Checks first, each a warning toast with nothing written: an
+h-comic's region ("Choose a region first: JP or KR."), at least one name
+(`entryHasName` / `entryNameRefusal`, `lib/naming.js`), a franchise picked or
+typed ("Franchise is required.", `franchiseMissing` in `lib/entrySave.js`),
+the cast's identity rows, and the counts (`lib/progressLimit.js`). The
+server refuses the same three with the same words. Then the content-label
+confirm, as Modify asks it: with labels picked, "Adding the content label …
+hides this entry from every access mode that does not carry it - possibly
+the one you are in now. Save anyway?"; then the new-character question
+above, the duplicate warning and the franchise and series creation. Then
+**one** `POST` (`api/endpoints.js resource(type).create()`) whose body
+`entrySaveBody` (`lib/entrySave.js`) builds: the media entry's columns, its
+`credits` and `tags`, its `cast` (on the types with one), `cover_image_id`
+(the image the `ImagePicker` picked before the media entry existed),
+`needs_work` and `content_labels`. The server writes all of it in one commit
+- new vocabulary values and typed people and companies created inside it,
+the labels last - and fetches nothing; any refusal is one error toast and
+nothing is saved. Then, for **every media entry type**, enrichment via
 `lib/enrich.js` (`enrichEntry`: `POST /api/data-control/replace/<type>/<id>`,
-the detail page's Autofill route, then re-read the entry). The sources run
-after the form's credits are saved, so a blank credit field cannot erase what
-a source writes. The entry stays saved whatever the enrichment answers: a
-success shows the tab's green toast; a warning shows the server's "<name>
-saved, but: <reasons>" in yellow; an error shows "Saved, but autofill failed:
+the detail page's Autofill route, then re-read the media entry), a separate
+step after the save, so the sources see the saved credits and a blank credit
+field cannot erase what a source writes. The media entry stays saved
+whatever the enrichment answers: a success shows "<Type> added
+successfully." (`saveToast`); a warning shows the server's "<name> saved,
+but: <reasons>" in yellow; an error shows "Saved, but autofill failed:
 <message> - run Autofill later." in yellow (`showEnrichToast`). The re-read
-row, when there is one, is what the page keeps as the last-added entry.
-Content labels reset only after a successful submit; a validation
-early-return or a failed POST keeps the selection. Network failures surface
-as an error toast.
+row, when there is one, is what the page keeps as the last-added media
+entry, and the pickers' values are fetched again so anything the save
+created is offered. Content labels and the 待補充 field reset only after a
+successful submit; a refused save keeps the form as it was.
 
 **The viewer's own rating.** The Collection, Franchise and Series tabs draw a
 **My Rating** select (`MY_RATINGS`) and an **Expectation** select
@@ -1010,25 +1120,49 @@ a character (`GenderField`'s `beside`), beside **Logo** on a studio and beside
 **Offered On** on a publisher, on Add and Modify alike. Both come
 from `MyRatingFields`, and only for a viewer who keeps a list
 (`useViewScope().ownData`, `self.list`). They are the viewer's own, not
-columns of the record, so the create call never carries them: once it has
-returned the new id, the values chosen are sent as
-`PUT /api/me/ratings/<owner_type>/<id>` (`useFormRatingSaver`), before
-anything that could hide the new row from the saving session (a group's
-content labels), and nothing is sent when none was chosen. If that PUT fails
-the record is still created, and an error toast says "<Type> saved, but your
-rating did not save."
+columns of the record. A collection, franchise, series, studio, publisher,
+person or character Add carries them under `rating` in its one request
+(`ratingSaveExtra`, `lib/recordRating.js`), only the values chosen, and the
+server writes them in the record's commit; nothing is sent when none was
+chosen. The Identity tab sends its rating once the create has returned the
+new id, as `PUT /api/me/ratings/identity/<id>` (`useFormRatingSaver`); if
+that PUT fails the identity is still created, and an error toast says
+"Identity saved, but your rating did not save."
+
+**Collection, Franchise and Series tabs.** Each needs one of its five names
+("At least one <Tier> Name must be provided."). The save is one `POST`
+(`groupSaveBody`, `lib/entrySave.js`) carrying the group, `rating`,
+`needs_work` and `content_labels`; the server refuses with a 422 and a plain
+message, and answers any other failure with a plain 500, never the
+database's own error. Before it: the duplicate warning, and on the Franchise
+tab a typed collection goes through the match check and the create dialog
+above; on the Series tab the parent franchise is picked, or typed - a new
+franchise, its dialog prefilled from the series' names - and a blank one is
+refused ("Franchise is required."). A success toasts "<Tier> added
+successfully."
 
 **待補充 Needs Work.** The twelve media tabs and the three tier tabs
 (`NEEDS_WORK_OWNER_TYPES`) draw `NeedsWorkAddField` in the marks section,
 between the flags and the content labels, for a `manage.requests` holder
 only: a checkbox labelled just **待補充** and, once ticked, the note field (`NeedsWorkNoteInput`, common notes as chips).
 Like the content labels it is held on the page (`needsWork`, `{flagged,
-note}`), not in a tab's form. Nothing is written while editing: once the
-create has returned the new id, `saveNeedsWork` sends `PUT
-/api/needs-work/<owner_type>/<id>` with the note, and nothing when the box
-is unticked. The field resets either way, so the next record does not
-inherit it. If the PUT fails the record is still created, and an error toast
-says the mark failed and can be set from the record's page.
+note}`), not in a tab's form. Nothing is written while editing: the create's
+one request carries it as `needs_work`, and nothing when the box is
+unticked. The field resets after a successful save, so the next record does
+not inherit it.
+
+**Studio, Publisher and Person tabs: a known name is refused.** The create
+refuses a first name (EN, CN, JP, then the first Alt piece) that a studio,
+publisher or person of that kind already answers to, ignoring case, width and
+spaces: a 422 naming the record, and nothing written. The page shows the
+server's words as an error toast and, from `POST /api/<kind>/name-matches`,
+an **Already known:** line above the form linking to each record the name
+belongs to, until dismissed or the next save. Typing a name into a media
+entry's credit field is different: there the save finds the record or
+creates it. A character is never refused for its name - character names
+recur across unrelated works. Each entity Add carries `rating` and
+`image_id` (the logo or photo picked before the record existed) in its one
+request.
 
 **Game tab.** `GameAddTab.jsx`. Two boxes, like every media tab:
 `EntryAutofillSearch` over the loaded games (`applyEntryAutofill(setGmf,
@@ -1083,15 +1217,11 @@ director and composer are people scoped to `game`); the three **Prices** (the MS
 with `mediaType="game"`, seiyuu included - and no `franchiseId` or `malLink`,
 so neither **Import cast from…** nor the MAL import is offered; **Sync from
 original** is); the IGDB and Steam
-ids and links with the sources; cover. Submit needs a CN or EN name, and is
-refused before anything is written - a new franchise included - while the
-Developer or Publisher names a value that is not an existing row
-(`pickOnlyRefusal` over `gamePickOnlyFields`, `lib/gameForm.js`; the toast
-names each value and the tab to add it on); it then quick-creates the other
-credit and tag values (`gameSourceFields`), `POST /api/game/` then
-`saveCredits` and the cast (`PUT /api/casting/game/<id>`), then the
-enrichment every Add tab runs (IGDB, Steam, HowLongToBeat) - see **Submit**
-above.
+ids and links with the sources; cover. Submit is the one `POST /api/game/`
+every media tab sends, the credits, tags and cast inside it (the save
+creates the credit and tag values the form typed that do not exist yet, the
+Developer and Publisher included), then the enrichment every Add tab runs
+(IGDB, Steam, HowLongToBeat) - see **Submit** above.
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
@@ -1109,11 +1239,11 @@ the restricted family's franchises - **H-Comic, Hentai and H-Game**, so an
 h-comic can join the franchise of the hentai that adapts it, or a doujin
 franchise holding all three - and a new franchise typed there is created as
 `H-Comic`; the server refuses an h-comic in any other family. Submit
-needs a region and a CN or EN name, blanks what the region does not use
-(`clearedForRegion` - names are kept), quick-creates the typed people and genre
-values through `hComicSourceFields`, then `POST /api/h-comic/`, the credits,
-the cast and the labels; the enrichment then fills from Tenrai when a MAL
-link was given. The restricted
+needs a region, blanks what the region does not use (`clearedForRegion` -
+names are kept), then sends the one `POST /api/h-comic/` carrying the
+credits, tags, cast and labels (the typed people and genre values are created
+inside it); the enrichment then fills from Tenrai when a MAL link was
+given. The restricted
 sources h-comic prefills are picked per region, and the form starts with what
 both regions prefill - built-in, `禁漫天堂` on JP, and that plus the six KR
 names (`污汙漫畫`, `漫小肆ikanhm`, `ToonGod`, `Anime Planet`, `MANGA18`,
@@ -1161,9 +1291,9 @@ three H Genre fields; **Presentation** - art style, H 演出 art style, H
 appid and link, the two **DLsite** links and the sources; cover.
 No hours played,
 Metacritic, All Achievements or All Collected - `h_game` has none of them.
-Submit needs a CN or EN name, quick-creates the developer and tag values
-through `hGameSourceFields`, then `POST /api/h-game/`, the credits and the
-labels, then the enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
+Submit sends the one `POST /api/h-game/` carrying the credits, tags and
+labels (the developer and tag values typed are created inside it), then the
+enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
 picker.
 
 **Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
@@ -1173,8 +1303,7 @@ progress (**Total Episodes** and **Episodes Finished**, no previous or special
 count). The form starts with the restricted source `Hanime1` (the
 built-in pick), which the Sources editor also offers as a suggestion (and Modify through **Prefill
 suggested**) - `lib/restrictedSources.js`. Its **Cast** section is `CastEditor` with the seiyuu column, as
-on anime, saved through `PUT /api/casting/hentai/{id}` after the entry by both
-the Add and the Modify page. The franchise picker is `FamilyLineageFields` over the
+on anime, saved inside the media entry's own Add or Modify request. The franchise picker is `FamilyLineageFields` over the
 restricted family (**Hentai, H-Comic and H-Game** franchises), so a hentai can
 join the franchise of the h-comic it adapts; a new franchise typed there is created as
 `Hentai` (`HENTAI_FRANCHISE_TYPE`). The body has the five names;
@@ -1185,10 +1314,9 @@ finished episodes and **Paused at**; the **MAL link** -
 there is no MAL id input, since the single-entry Replace, Fill and Replace
 derive `mal_id` from the link and `hentaiFieldsPayload` sends an id only
 beside one; sources, Watch Next /
-To Rewatch and cover. Submit needs a CN or EN name and a franchise,
-quick-creates the studio, director, author and genre values through `hentaiSourceFields`, then
-`POST /api/hentai/`, the credits, the labels and the cast, then the
-enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
+To Rewatch and cover. Submit sends the one `POST /api/hentai/` carrying the
+credits, tags, cast and labels (the studio, director, author and genre values
+typed are created inside it), then the enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
 it); the `hentai` label is checked and locked in
 the picker.
 
@@ -1213,7 +1341,7 @@ set both hold (a Needs Work mark; a book's units; a game's or h-game's
 choice graph) keeps the survivor's, and on a franchise that its types join
 the survivor's.
 Confirm sends `POST <type>/{target}/merge` with the selected record as
-`source_id` ([business-rules.md](../business-rules.md#9b-merging-a-duplicate-media-entry-or-group-record_mergepy));
+`source_id` ([R11](../business-logic/R11-people-characters-credits.md#merging-two-duplicate-records));
 a refused merge shows the server's message in the dialog, under the Confirm
 Merge row, and as a toast, and a merge that succeeds clears
 the selection and reloads the lists.
@@ -1259,18 +1387,20 @@ session that cannot see h-comic, whose checkbox would otherwise have nothing
 to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
 scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
-`ck_person_has_a_name`. `POST /api/person/` is find-or-create, like studio.
+`ck_person_has_a_name`. `POST /api/person/` refuses a name a person already
+holds, as studio's does (**Studio, Publisher and Person tabs: a known name is
+refused**, above), and carries the rating and the photo in the same request.
 The save fetches nothing. Once it answers, the page runs the person's
 Autofill (`POST /api/person/{id}/autofill`, `autofillAfterAdd` in
-`lib/enrich.js`) on the record it answered with - one that already existed
-included - when that record has a MAL or IMDb id; a record with neither is
+`lib/enrich.js`) on the record it answered with, when that record has a MAL
+or IMDb id; a record with neither is
 not fetched. The toast (`showEntityAddToast`) is green "Person appended
 successfully.", yellow "Person appended, but: <reasons>" when a source failed,
 and yellow "Saved, but autofill failed: <message> - run Autofill later." when
 the call did - the media entry wording.
 `PersonFields` is exported so the Modify tab renders the same inputs.
 
-**Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, as for characters, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
+**Identity tab (Entity).** `IdentityAddTab.jsx`, self-contained: it saves through its own button, and `Add.jsx`'s page-wide submit is hidden on it. An identity is always created under an existing character, so the tab opens with a required **Character** picker (a `ComboBox` over `GET /api/character/?name=`; the character is fixed once the identity is saved), then `IdentityFields`: the four names, one three-column row of **Display Name**, **Gender** (an empty choice means the same as the character) and, for a list keeper, **My Rating** (`MyRatingFields kind="identity"`, `PUT /api/me/ratings/identity/<id>` once the identity exists - see "The viewer's own rating"), **Photo** and the identity's own **First Appearances** (`CharacterFirstsFields`: First Mention, First Appearance, First Encounter, free text, a blank one sent as null). Picking a character prefills the four names and **Display Name** from it, as a starting point (`prefillFromCharacter`): a field is filled only while it is empty or still holds what the previous pick filled in, so nothing typed is overwritten and picking another character re-fills the untouched ones; clearing the character leaves the fields as they are, and gender, photo and the firsts are never prefilled. At least one name is required. The photo is attached after the create, by its own request, and Enter in a text input submits. `IdentityFields` is exported for the Modify tab. It has no `/defaults` tab (`identity` is outside `FORM_TABS`). Saves `POST /api/character-identity/`.
 
 **Character tab (Entity).** `CharacterAddTab.jsx`. Its only search box is the
 MAL `ExternalSearchBox`, over the form. `CharacterFields` is the
@@ -1283,8 +1413,8 @@ none — the same Gender field, over a character's five `GENDERS` rather than a 
 Trait` option categories — one vocabulary each, for every character, no
 scope; `lib/characterForm.js` turns the comma-joined form strings into the
 arrays the `POST` sends, `[]` for an empty list, and a typed value the
-vocabulary lacks is created by the character write itself, so the tab runs no
-`ensureSourceValues`; the sources are refetched after the save), then a
+vocabulary lacks is created by the character write itself; the sources are
+refetched after the save), then a
 **Links & Photos** section: a **MAL Link** (`mal_link`, the character's `myanimelist.net/character/<id>`
 page; the server reads the MAL id from it on save, and the Autofill the page
 runs after the save, as on the person tab, fills the blank names and the
@@ -1297,7 +1427,7 @@ nothing filled from it) side by side, the photo and, on Modify, the photo fallba
 `第1卷 第13章, 1-13, S1 ep 8`), a blank one sent as null. The Role is the character's own. Left blank, it
 is filled from the highest-ranked role the character's castings give it on
 the next cast save or Calculate All; once set it is never overwritten. It starts
-with gender unset; only a character minted from an entry's cast editor starts
+with gender unset; only a character created by a media entry's cast save starts
 with one (女 on an h-comic or a hentai — `NEW_CAST_CHARACTER_GENDER`, see
 `CastEditor` in [components.md](components.md)). `CharacterFields` is exported
 so the Modify tab renders the same inputs.
@@ -1444,10 +1574,11 @@ nothing filled from it) and **IGDB Link** (`igdb_link`, placeholder
 API link, and Autofill looks it up by a page link's slug), a **Content rating** select (`ContentRatingField`,
 as on the person tab, sent as `content_rating`), with **My Rating** for a list
 keeper (see "The viewer's own rating" above). Submit is blocked client-side until at least one name is filled,
-matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/` is
-find-or-create: posting a name that already exists returns the existing
-studio rather than splitting its credits, and leaves its metadata untouched.
-The save fetches nothing; the page then runs the studio's Autofill on the
+matching `ck_studio_has_a_name` and the schema's 422. `POST /api/studio/`
+carries the rating and the logo picked before the studio existed in the same
+request, and refuses a name a studio already holds with a 422 naming it,
+writing nothing - the page then links to that studio (**Studio, Publisher and
+Person tabs: a known name is refused**, above). The save fetches nothing; the page then runs the studio's Autofill on the
 record it answered with, as on the person tab, when that record has a MAL id
 or an IGDB id or link.
 `StudioFields` is exported from this file so the Modify tab renders the exact
@@ -1472,8 +1603,9 @@ media-type pills — Anime, Anime Movie, Manga, Book, Comic, Game — writing th
 `scopes` list the request body carries, which decides where this publisher is
 offered in the entry forms' pickers. A publisher with no pill lit is offered
 **nowhere**, which is the deliberate rule, not an oversight; the studio tab has
-no counterpart, because studios carry no scope. `POST /api/publisher/` is
-find-or-create exactly as studio's is. The save fetches nothing; the page
+no counterpart, because studios carry no scope. `POST /api/publisher/`
+refuses a known name and carries the rating and logo exactly as studio's
+does. The save fetches nothing; the page
 then runs the publisher's Autofill on the record it answered with, when that
 record has an IGDB id or link, with the studio tab's toast.
 
@@ -1483,6 +1615,8 @@ record has an IGDB id or link, with the studio tab's toast.
 [../systems/quotes-memes.md](../systems/quotes-memes.md).
 
 ## /images (`Images.jsx`)
+
+Behaviour: [P2](../business-logic/P2-editors.md#image-library-images).
 
 The image library: every file ever uploaded, from this machine or another,
 behind `manage.images` — the route, the Entry tab's Images row and every
@@ -1514,6 +1648,8 @@ is gone.
 
 ## /modify (`Modify.jsx`)
 
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#modify-page), [P1](../business-logic/P1-add-modify-delete.md#add-and-modify-pages).
+
 Same tab bar and the same per-type forms (`pages/modify-tabs/*`), plus
 **Fav 3x3** (`Fav3x3ModifyTab.jsx`: the favourite grids of
 `config/favoriteGrids.js`, under two headings as on the statistics page -
@@ -1531,7 +1667,9 @@ only land in its own grid. The swap is a draft until **Save Grid**.
 This tab is the only place a slot is set: the franchise and series forms
 carry no slot field. What a group form still owns is the cover a grid
 borrows — the franchise form's per-type **3x3 Cover** (`type_covers`) and a
-group's `cover_entry_id`. Clicking a card opens the picker, which assigns a
+group's `cover_entry_id`. The franchise form's Main Cover and 3x3 Cover
+pickers, and its Rewatch toggles, offer the franchise's media entries of all
+twelve types; a gated type's only to a session that can see the type. Clicking a card opens the picker, which assigns a
 row or clears the slot; a filled card and a filled ranked row also carry a
 **×** that empties the slot directly, without opening the picker or starting
 a drag. Save then PATCHes every row whose slot in that grid changed — a
@@ -1577,12 +1715,14 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **待補充 Needs Work.** In the marks section, for the twelve
   media types and the three tiers (`NEEDS_WORK_OWNER_TYPES` in
   `lib/needsWork.js`) and a `manage.requests` holder only:
-  `components/needs-work/NeedsWorkControl.jsx`, a checkbox labelled just
-  **待補充** and, once
-  ticked, the note field (`NeedsWorkNoteInput`: the common notes as chips
-  and as its only suggestions) with **Save note**. It saves on its own - ticking PUTs, unticking DELETEs - and never
-  through the editor's Save: the mark is its own row, not a column of the
-  entry. See [/needs-work](#needs-work-needsworkjsx).
+  `NeedsWorkAddField`, the field Add draws - a checkbox labelled just
+  **待補充** and, once ticked, the note field (`NeedsWorkNoteInput`: the
+  common notes as chips and as its only suggestions). It is a field of the
+  form: seeded from the stored mark when the record opens
+  (`GET /api/needs-work/<owner_type>/<id>`, drawn once that has answered),
+  written by **Save** in the save's one request as `needs_work` - set with
+  its note, or cleared - and only when the form changed it. Ticking or
+  typing writes nothing. See [/needs-work](#needs-work-needsworkjsx).
 - **Data completeness.** In the marks section, for the twelve media types
   (`CompletenessTier.jsx`): the eyebrow **Data completeness**, the tier the
   media entry would reach on Save as a chip followed by "on Save", and a line
@@ -1608,8 +1748,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   keeps its input and says "Day does not exist" beneath it. Anime's Season / Part
   is one field, marked from Season. The marks are the form's until **Save**:
   `finishEntrySave` PUTs them (`PUT /api/completeness/<type>/<id>/marks`)
-  after the media entry and its credits have saved and before the
-  enrichment, and re-reads the tier after a Save & Replace. A failed marks
+  after the media entry's save and before the enrichment, and re-reads the tier after a Save & Replace. A failed marks
   write leaves the media entry saved and says so in a warning toast. Add has
   no provider, so no button and no tier.
 - **Other entries in this franchise.** Between the marks section and the
@@ -1621,39 +1760,55 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   chip badge per type, from the open form, so re-picking the franchise
   updates the ribbon at once. A movie in a catch-all franchise
   (`isCatchAllMovieFranchise`) gets none: its "siblings" are unrelated films.
-- **Save.** A form whose name fields are all blank is refused first, with
-  the server's wording and nothing sent ([Every entry needs a
-  name](#every-entry-needs-a-name)). Then `PATCH` the entry (`PUT` for movie, TV show and game; the save
-  itself fetches nothing) → `saveCredits` → cast, for the types that have one
-  → with **Save & Replace**, enrichment via `lib/enrich.js` (`enrichEntry`,
-  the single-entry Replace, then a re-read), after which the page shows the
-  *enriched* row (not the pre-enrichment one) → **content labels, last**
-  (`finishEntrySave`).
+- **Save.** The checks Add runs come first, each a warning toast with
+  nothing sent: a name ([Every entry needs a
+  name](#every-entry-needs-a-name)), a franchise picked or typed
+  ("Franchise is required."), the cast's identity rows, the exclusive
+  source, the counts. Then the duplicate warning, the content-label confirm
+  (below) and the new-character question (`useCastCreate`, as on Add), then
+  the franchise and series creation. Then **one** `PUT` - every media entry
+  type, through `entrySaveBody` (`lib/entrySave.js`): the form's columns,
+  its `credits` and `tags`, its `cast` on the types with one, `needs_work`
+  when the form changed it, and `content_labels` once the picker has loaded
+  them. The server writes all of it in one commit, the labels last, and
+  fetches nothing; any refusal is one error toast and nothing is saved.
+  `PATCH` is not used here: it stays for the tracker, the detail pages'
+  inline edits and the Seasonal page's bulk edits. Then `finishEntrySave`:
+  the Does not exist marks, the pickers' values fetched again (so a value
+  or person the save created is offered), and with **Save & Replace**
+  enrichment via `lib/enrich.js` (`enrichEntry`, the single-entry Replace,
+  then a re-read), after which the page shows the *enriched* row (not the
+  pre-enrichment one).
 - **Save, or Save & Replace.** Every media entry type (`REPLACE_ON_SAVE`, all
   twelve) shows two buttons. **Save & Replace** is the form's submit button,
   so it is also what Enter in a field does: the save above, Replace included.
-  Its toast is green "Update and enrichment successful." on success, the
-  server's "<name> saved, but: <reasons>" in yellow on a warning, and
-  "Saved, but autofill failed: <message> - run Autofill later." in yellow on
-  an error; the edit is saved in every case. **Save** runs the same save
-  without Replace - no `lib/enrich.js` call - so nothing external touches the
-  edit, and the toast says "Update successful." (or the type's own success
-  line). A plain Save therefore derives no id from a link and runs no
-  post-processing or system-option sync; Save & Replace, Fill and Replace do.
-  Collections, franchises, series, studios and publishers have one **Save
-  Changes** button; the person and character tabs have **Save** and **Save &
-  Replace** (below). A collection, franchise or
-  series saves its own label set after its update, through
-  `saveCollectionLabels`, `saveFranchiseLabels` or `saveSeriesLabels`; a save
-  that adds a label confirms first, naming what that tier hides ("this
-  collection and every franchise, series and entry in it"). On Add the group's
-  set is `PUT` after the create call, and a failure there is its own toast.
-- **Labels go last because a label can hide the entry from the session that
-  saves it.** An admin is narrowed by their active access mode like anyone
-  else, and a hidden entry answers 404, so a label written mid-save would
-  fail every later step — the cast, the enrichment, the reload. `saveCredits`
-  only records the entry (`pendingLabels`), and `handleSave` writes the set
-  once the type's own save has run.
+  Its toast is green "<Type> updated and enriched successfully." on
+  success, the server's "<name> saved, but: <reasons>" in yellow on a
+  warning, and "Saved, but autofill failed: <message> - run Autofill later."
+  in yellow on an error; the edit is saved in every case. **Save** runs the
+  same save without Replace - no `lib/enrich.js` call - so nothing external
+  touches the edit, and the toast says "<Type> updated successfully."
+  (`saveToast`). A plain Save therefore derives no id from a link and runs
+  no post-processing or system-option sync; Save & Replace, Fill and Replace
+  do. Collections, franchises and series have one **Save Changes** button;
+  the studio, publisher, person and character tabs have **Save** and **Save
+  & Replace** (below).
+- **Collection, franchise and series.** Modify runs Add's checks - one of the
+  tier's names, and on a series a franchise picked or typed - then the
+  duplicate warning against the tier's others, the content-label confirm,
+  and the franchise editor's typed collection (or the series' typed
+  franchise, its dialog prefilled from the series' names) through the match
+  check and the create dialog. Then one `PUT` (`groupSaveBody`) carrying the
+  group, the editor's `rating` and expectation (only what changed), the
+  `needs_work` mark when it changed and `content_labels`; a refusal is a 422
+  with a plain message, anything else a plain 500. A series' save stamps its
+  last-modified time. The toast is "<Tier> updated successfully."
+- **Labels go last because a label can hide the record from the session
+  that saves it.** An admin is narrowed by their active access mode like
+  anyone else, and a hidden record answers 404. The server writes the labels
+  last inside the save's commit, so nothing in the save is refused for it;
+  after the save, `afterLabelledSave` reads the media entry once more
+  (below).
 - **The label picker and the Label field move together**, on the nine
   types with that field, because the server keeps a label and its tag in step
   (NSFW `nsfw`, 輕微色情 `ecchi`, 擦邊肉番 `erotica`). Ticking a label adds its
@@ -1664,17 +1819,17 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   place. `hooks/useLabelTagSync.js` does it for both pages: `editLabels` takes
   a tick, `syncUpdater` wraps the tab's field updater, so TagReplace's edits
   sync too. On Add, switching tabs or the reset after a create sets the
-  picker from the open tab's tags. On Modify, the form takes its labels from
-  the label PUT's answer and re-reads the credits after it, because that
-  write can rewrite the tags; a tick leaves the field alone if the credits
+  picker from the open tab's tags. On Modify, the form takes the labels it
+  sent as the loaded set and re-reads the credits after the save, because
+  the label write can rewrite the tags; a tick leaves the field alone if the credits
   never loaded, so a save cannot wipe tags it did not read.
 - **Adding a label asks first.** When the ticked set holds a label the entry
   (or franchise) did not carry when it was opened — `labelsAdded` against the
   set the picker reported through `onLoaded` — Save asks for confirmation
   before anything is written. It cannot say whether the admin's *own* mode
   will lose the entry: `/api/auth/me` deliberately does not publish which
-  labels a mode carries. So after the labels are written, the page reads the
-  entry once more (`entryHiddenFromSession`); a 404 there means the save hid
+  labels a mode carries. So after the save, the page reads the
+  media entry once more (`entryHiddenFromSession`); a 404 there means the save hid
   it, and the page says so, naming the active mode, and closes the editor.
   Any other failure of that read is not taken as hidden.
 - **Game tab.** `GameModifyTab.jsx` renders `GameAddTab`'s exported
@@ -1686,8 +1841,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **H-Comic tab.** `HComicModifyTab.jsx` renders `HComicAddTab`'s exported
   `HComicRegionField`, `HComicLineageFields` and `HComicFormBody`, the game
   pattern. It loads the cast like the other cast-carrying tabs, and saves with
-  `PATCH /api/h-comic/{id}`, then credits and cast, the enrichment on Save &
-  Replace, and labels.
+  the one `PUT /api/h-comic/{id}` - credits, cast and labels inside it - then
+  the enrichment on Save & Replace.
   `hComicToForm` carries the row's `animation_status_source`: while it is
   `"derived"` (a hentai adapts the entry) the form shows the animation status
   as a disabled, read-only input with the hint "Derived from a linked hentai
@@ -1698,13 +1853,13 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   `HGameLineageFields` and `HGameFormBody`, the game pattern, with the row
   being edited left out of its own Base Game picker. `hGameToForm` keeps an
   unrecorded list `null` rather than `[]`. No IGDB box, as on Game; it saves
-  with `PATCH /api/h-game/{id}`, then credits, the enrichment on Save &
-  Replace, and labels.
+  with the one `PUT /api/h-game/{id}` - credits and labels inside it - then
+  the enrichment on Save & Replace.
 - **Hentai tab.** `HentaiModifyTab.jsx` renders `HentaiAddTab`'s exported
   `HentaiLineageFields` and `HentaiFormBody`, the game pattern. `hentaiToForm` seeds the columns and the credit and genre fields
   arrive through `loadCreditsIntoForm`; a new franchise typed there is created
-  as `Hentai`. It saves with `PATCH /api/hentai/{id}`, then credits and cast,
-  the enrichment on Save & Replace, and labels.
+  as `Hentai`. It saves with the one `PUT /api/hentai/{id}` - credits, cast
+  and labels inside it - then the enrichment on Save & Replace.
 - **Structured Notes.** Every media type's tab ends with the entry's notes
   page (`<Type>Notes`) under a **Structured Notes** header, below the form
   body, with the whole open row as the owner, so the KR-only 亮點 Highlights
@@ -1714,25 +1869,29 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **Franchise / Series tabs** also expose the plan-next / rewatch toggles
   (`PlanKindToggles`) and size-group overrides (`SizeGroupControls`). The
   Franchise tab ends with the detail page's **Related franchises** box and
-  the Series tab with its **Related series** box (`RelatedRecords`), each
-  saving through its own button, not with the form.
+  the Series tab with its **Related series** box (`RelatedRecords` with
+  `onChange`), a part of the form: it opens straight into editing with no
+  buttons of its own, its changes are held on the page, and the record's
+  Save sends the whole list as `related` in its one `PUT` (an "Also related
+  to" tick goes once per pair). Leaving without saving drops them; nothing
+  is sent when the box was left as it was. The Plan Next and Rewatch
+  toggles still save on their own.
 - **The viewer's own rating.** The Collection, Franchise and Series tabs draw
   **My Rating** and **Expectation** under Other Information for a viewer who
   keeps a list, as on `/add`; the Person, Character, Studio and Publisher
   tabs draw **My Rating** alone. `collectionToForm`, `franchiseToForm` and
   `seriesToForm` seed them from the row's `my_rating` and its tier's
   `*_expectation`, and the four entity tabs' `*ToForm` from the record's
-  `my_rating`. The save writes the record
-  without them, then sends `PUT /api/me/ratings/<owner_type>/<id>` with only the
-  keys that differ from the stored row (`myRatingChanges` in
-  `useFormRatingSaver`; a cleared value is `null`; an entity diffs against
-  its PUT's answer, which carries the stored rating) - none, no PUT - and a
-  group's before the label set, which can hide the group from the saving
-  session. The answer is folded into the saved
-  row (`applyMyRating`), so the series form, which reloads from that row,
-  keeps the new rating; an entity tab folds it into the form it reloads the
-  same way. A failed PUT leaves the record saved and toasts "<Type> saved,
-  but your rating did not save."
+  `my_rating`. The record's own save carries them, under `rating`, with only
+  the keys that differ from the stored row (`ratingSaveExtra` in
+  `lib/recordRating.js` over `myRatingChanges`; a cleared value is `null`;
+  an entity diffs against the record as last loaded or saved) - none, no
+  key - and the server writes them in the record's commit and answers the
+  record with the stored rating, which the form reloads from. Nothing goes
+  to `/api/me/ratings`. The Identity tab is the exception: its rating is a
+  `PUT /api/me/ratings/identity/<id>` after the identity's own save
+  (`useFormRatingSaver`), and a failed one leaves the identity saved and
+  toasts "Identity saved, but your rating did not save."
 - **An entity's notes.** Every entity editor - studio, publisher, person,
   character, identity - ends with the entity's **Structured Notes**
   (`EntityModifyNotes`): the same `NotesTemplate` block its detail page
@@ -1744,7 +1903,12 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 - **Studio tab (Entity).** `StudioModifyTab.jsx` bypasses the search / open /
   save machinery above, which is shaped around media entries and the grouping
   tiers: it owns its own `useQuery` over `/api/studio/`, its own picker and
-  its own `PUT /api/studio/{id}`, rendering `StudioFields` from the Add tab.
+  its own `PUT /api/studio/{id}` (the rating inside it), rendering
+  `StudioFields` from the Add tab. It ends in **Save** and **Save & Replace**
+  (`SaveAndReplaceButtons`), as the person tab does: Save fetches nothing;
+  Save & Replace, the form's submit, then runs the studio's Autofill
+  (`POST /api/studio/{id}/autofill`, blank columns only) and the form takes
+  what it wrote.
   The picker **lists every studio up front** in a grid of display names, the
   way the System Option tab lists a category's values — an admin does not have
   to already know a name to reach the record. The search box filters that grid
@@ -1759,7 +1923,9 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   seeded on load, because a seed cannot be told apart from a stored value
   and would be written back on the next save of any field. Under the form
   sits the detail page's **Related companies** box (`RelatedRecords
-  type="studio"`): outside the `<form>`, saved through its own button.
+  type="studio"` with `onChange`), a part of the save: no buttons of its
+  own, its changes held on the page and sent whole as `related` in the
+  studio's one `PUT`; leaving without saving drops them.
 - **Publisher tab (Entity).** `PublisherModifyTab.jsx`, self-contained the
   same way over `/api/publisher/` (query key `["publishers-admin"]`): its own
   picker listing every publisher up front, the same all-four-names filter,
@@ -1768,11 +1934,12 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   its own `PUT /api/publisher/{id}` rendering `PublisherFields` from the Add
   tab, `PublisherScopePills` included — and this is the **only** path that
   narrows a publisher's scopes, since `PUT` replaces the set wholesale while
-  every other writer (the create POST, and crediting a publisher on an entry)
-  is additive. Two `activeTab !== "publisher"` guards on the page suppress the generic
+  the other writer, crediting a publisher on a media entry, is additive. It
+  ends in **Save** and **Save & Replace** as the studio tab does, Save &
+  Replace running `POST /api/publisher/{id}/autofill`. Two `activeTab !== "publisher"` guards on the page suppress the generic
   entry search bar and save footer, as the studio and person tabs do. Like
   the studio tab it seeds no default country, and it carries the same
-  **Related companies** box under the form.
+  **Related companies** box, saved by the form's Save in the same way.
 - **Person tab (Entity).** `PersonModifyTab.jsx`, self-contained the same way
   over `/api/person/`. A `PersonSubTabBar` picks the role — the analogue of
   the option tab's category. It opens on **All**, first in the bar, which
@@ -1800,7 +1967,7 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
   caption and its own **Content rating** select, PATCHed on change - see
   [components.md](components.md#entity-components-person-studio-and-character).
   The form ends in **Save** and **Save & Replace** (`SaveAndReplaceButtons`):
-  **Save** is the `PUT`, the rating and the labels, and fetches nothing -
+  **Save** is the one `PUT`, the rating inside it, and fetches nothing -
   green "Person updated."; **Save & Replace**, the form's submit, then calls
   `POST /api/person/{id}/autofill` (MAL, then TMDB, blank columns only;
   `runEntityAutofill` in `lib/enrich.js`) and loads what it answers - green
@@ -1848,6 +2015,8 @@ those tables' `type_slots`; the tab fetches the two lists with the rest
 
 ## /delete (`Delete.jsx`)
 
+Behaviour: [P1](../business-logic/P1-add-modify-delete.md#delete-page), [R4](../business-logic/R04-deleting.md).
+
 **Identity tab.** `IdentityDeleteTab.jsx` bypasses the per-type search/confirm pattern: it picks an identity with `IdentityPicker`, shows it in a `RecordSummaryCard` (names, character, gender, cast-row count and the entries it is cast in), then confirms with the number of cast rows that will move to the character's main identity (`casting_count`). That count travels as `DELETE /api/character-identity/{id}?castings=N`; a 409 means it moved, and the tab shows the server's message. Deleting never deletes cast history - the rows fold into the main identity ([api.md](../api.md#character-identity--apicharacter-identity)).
 
 Loads the five entity lists (options, studios, publishers, people,
@@ -1861,9 +2030,9 @@ with the consequences:
 | Deleting | What is offered |
 |---|---|
 | Collection | Never cascades; member franchises become uncollected. |
-| Franchise | **Cascade** (checkbox): deletes every series and every media entry of *every* type listed under it, or leaves them with `franchise_id = NULL` if unchecked. Unchecked, and holding any media entry or series, the dialog says "N media entries and M series will be left without a franchise. They show in the Media Entries and Series Without a Franchise check on the Control Center." - N being the media entries listed under it, of every type the session sees, and M its series, a count of 0 left out; ticking Cascade removes the sentence, since nothing is then left behind. This delete is the one way a media entry ends up without a franchise outside a Pull ([business-rules.md](../business-rules.md#every-entry-belongs-to-a-franchise)). |
-| Series | **Cascade** over every entry listed under it, of every type; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no entry outside a series. |
-| Any media entry | **Orphan series** offer when it is the last entry of any type in its series; **orphan franchise** offer when it is the last entry of any type in the franchise and the franchise has no (remaining) series. |
+| Franchise | **Cascade** (checkbox): one request deleting every series and every media entry of *every* type listed under it, or, unchecked, leaving them with `franchise_id = NULL`; the unchecked dialog counts what is left behind from the members it lists. Behaviour: [P1](../business-logic/P1-add-modify-delete.md#collection-franchise-series), [R4](../business-logic/R04-deleting.md#deleting-a-collection-franchise-or-series). |
+| Series | **Cascade** over every media entry listed under it, of every type, in one request, all or nothing; unchecked, they keep their franchise and lose the series. **Orphan franchise** offer when it is its franchise's only series and the franchise holds no media entry outside a series; a failure of that follow-up delete is reported. |
+| Any media entry, every type | **Last Media Entry in Series** offer when it is the last media entry of any type in its series; **Last Media Entry in Franchise** offer when it is the last media entry of any type in the franchise and the franchise has no series left (the one ticked for deletion aside). A follow-up delete that fails is reported in an error toast naming it, after the media entry's own delete. |
 
 **The picked record is summarised in full** (`components/info/RecordSummaryCard.jsx`,
 captioned "To delete"), on every tab, so a duplicate can be told from the
@@ -1894,11 +2063,13 @@ and answer with every anime movie. The card and the modal both show a count
 per type, then every member by name, grouped by type and linking to its
 page. The search dropdown shows names only; the counts are on the card.
 
-**What is shown is what a cascade deletes.** The cascade walks exactly the
-listed members - entries first, then a franchise's series, then the group,
-then a ticked orphan franchise - through each type's `DELETE` endpoint, and
-stops at the first one that fails, naming it in an error toast; whatever was
-deleted before it stays deleted, and the cards re-read what is left. Confirm
+**What is shown is what a cascade deletes.** Cascade Delete is one request,
+`DELETE /api/franchise/{id}?cascade=true` or `/api/series/{id}?cascade=true`:
+the server deletes every media entry of the group the editor can see, each as
+a media entry's own delete does, then a franchise's series, then the group,
+in one commit - any failure deletes nothing, and the server's message is the
+error toast. A ticked orphan franchise follows a series' delete as a request
+of its own; its failure is reported. Confirm
 Delete stays disabled while the members are loading or if they failed to load.
 The modal also says that the group's memes, notes and orders are
 deleted with it: each is `ON DELETE CASCADE` on the collection, franchise or
@@ -1908,12 +2079,9 @@ The **Game tab**'s panel adds one line of its own: when the selected game has
 copy rows it warns how many will be deleted with it. Its DLC and expansion rows
 are not cascaded — they survive with `base_game_id` set to `NULL`.
 
-The **H-Comic tab** (gated like its Add tab) offers the same orphan series
-and orphan franchise checkboxes as the manga tab. The **H-Game tab** (gated
-the same way) offers them too, and warns about copy rows as the Game tab
-does; its DLC rows likewise survive with `base_game_id` set to `NULL`. The
-**Hentai tab** (gated the same way) offers the orphan series and orphan
-franchise checkboxes as well.
+The **H-Game tab** (gated like its Add tab) warns about copy rows as the
+Game tab does; its DLC rows likewise survive with `base_game_id` set to
+`NULL`.
 
 **Every Delete button only opens this modal** — franchise and series
 included; nothing is deleted until **Confirm Delete** is pressed, and Cancel
@@ -1925,8 +2093,8 @@ A media entry's orphan offers are computed across all twelve media types
 list to be in** — lazily loaded ones included. A list that was never fetched
 reads as empty, which would offer to delete a franchise that still holds
 entries. The modal says "Checking what else this would delete…" while that
-completes. Deletion order is the entry, then any orphaned parents the admin
-ticked. Every delete goes through the type's `DELETE` endpoint, which also
+completes. Deletion order is the media entry, then the series, then the
+franchise the admin ticked. Every delete goes through the type's `DELETE` endpoint, which also
 removes plan rows, credit links, relations, cast rows, image attachments and the cover file (kept while anything else uses it) and writes a `deleted_record`.
 
 **The quote and meme tabs list nothing until asked.** They render
@@ -1970,7 +2138,9 @@ therefore offers **Merge Into Another Studio** beside Delete — merge
 repoints the credits onto the survivor first, fills the survivor's blank
 fields from the duplicate, and is the correct fix for a duplicate. Every
 Merge Into Another confirmation says so, and a refused merge shows the
-server's message. Delete itself is two-step (confirm, then execute), writes a
+server's message. Delete itself is two-step (confirm, then execute), sends
+the credit count the panel showed as `?credits=N` - as the person tab does,
+a count that moved comes back as a 409 and its message is shown - writes a
 `deleted_record`, and removes the studio's downloaded logo file unless
 anything else uses it.
 
@@ -1980,7 +2150,7 @@ that `media_credit.publisher_id` is `ON DELETE CASCADE`, so deleting destroys
 this publisher's *n* credits; **Merge Into Another Publisher**
 (`POST /api/publisher/{keep}/merge` with the selected publisher as
 `source_id`) offered beside Delete as the correct fix for a duplicate; and a
-two-step delete writing a `deleted_record` and removing the publisher's
+two-step delete sending the credit count as `?credits=N`, writing a `deleted_record` and removing the publisher's
 downloaded logo file unless anything else uses it — see
 [../api.md](../api.md#publisher--apipublisher).
 
@@ -2075,7 +2245,7 @@ fallbacks from the defaults.
 **My Rating** takes a default on every tab whose Add form draws one - each
 media type, the three grouping tiers and the four Entity tabs - so a new
 record can start rated. On a tier or an entity it is the viewer's own rating,
-saved through `/api/me/ratings` once the record exists (`MyRatingFields`), and
+saved by the record's own create request (`MyRatingFields`), and
 it is never auto-filled: another record's rating is not the new one's.
 
 **Types & Scopes (person).** The person tab's `roles` field is the person
@@ -2090,6 +2260,8 @@ fields is `autofillable: false` and `DefaultsTab` drops the auto-fill column
 for them entirely.
 
 ## /random-defaults (`PickerDefaults.jsx`)
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#random-picker-and-picker-defaults).
 
 What each Random Picker mode opens with. A mode strip (`components/picker/ModeStrip.jsx`,
 the picker's own, as buttons) offers Franchise, then every type the session may see, in the picker's order, and opens on Franchise;
@@ -2106,14 +2278,19 @@ mode with unsaved changes asks first, and discards them on yes.
 
 ## /orders (`Orders.jsx`)
 
+Behaviour: [P2](../business-logic/P2-editors.md#building-an-order-by-hand-orders).
+
 Lists every order list (`GET /api/order/lists`, with the
 `auto=exclude|only` filter for generated Release Orders), opens
 `OrderEditor` for items, sections and reordering, and can duplicate or
-delete lists. The scoped owner and the open order are `?owner=` and `?order=`
+delete lists. Built-in orders are kept in line by the Sync and by every
+save, so the page has no button for them. The scoped owner and the open order are `?owner=` and `?order=`
 in the URL, which is how a hub's or the full page's "Edit" opens one order.
 Details in [../systems/orders.md](../systems/orders.md).
 
 ## /relations (`Relations.jsx`)
+
+Behaviour: [P2](../business-logic/P2-editors.md#editing-relations-on-the-canvas-relations).
 
 Picks a lens (franchise or collection) and renders `RelationGraph`
 (`GET /api/media-relation/graph`), with drag-to-connect, the edge inspector,
@@ -2122,6 +2299,8 @@ URL - the key `/orders` uses - so a reload or a hub's "Edit relations"
 link opens on that scope. Details in [../systems/relations.md](../systems/relations.md).
 
 ## /options (`SystemOptions.jsx`)
+
+Behaviour: [P2](../business-logic/P2-editors.md#system-options-page).
 
 Read-only, in four tiers. The page has no description under its title; each
 tier carries one note saying where its lists are edited.
@@ -2141,15 +2320,15 @@ its own arrangement; [../options.md](../options.md) defines the three
 architectural ones (code, `system_option`, entity tables) that the first
 tier and the other three map onto.
 
-**Entities** has one row per record kind: Studio, Publisher, each person role
-(Director, Producer, Music / Composer, Author, Illustrator, Club, Seiyuu) and
-Character, with its table, the option categories it replaced and its count.
-The counts read `/api/options/record-counts`, which returns numbers only,
-because the route - like `/aliases` and `/external-apis` - asks
-`manage.options` and the admin holds none of the entity view keys. A person
-role the server does not count (Club, for a session that cannot see the type
-it belongs to) is not drawn; until the counts arrive, the served
-`person_role` list decides.
+**Entities** draws the rows `/api/options/entity-records` serves, one per
+record kind - Studio, Publisher, each person role (Director, Producer,
+Music / Composer, Author, Illustrator, Club, Seiyuu) and Character - with its
+label, table and role, scopes and count; the page holds no row, label or note
+of its own. The route - like `/aliases` and `/external-apis` - asks
+`manage.options`, because the admin holds none of the entity view keys, and
+returns no record's name. A role that exists only for a gated type the
+session cannot see (Club) is not served, so it is not drawn, and a hidden
+type is no row's scope.
 
 No tier is one alphabetical wall: `lib/optionsPageGroups.js` sorts each into
 named groups, with everything unclaimed under a final **Other**. Tier 1
@@ -2273,7 +2452,8 @@ Conversion, Alias Review and the Control Center. Then two lists up front:
   fetches nothing, on every media type and entity;
   Autofill & update is the single Replace the Add page and Save & Replace
   also call; Fill takes entries with something missing; Replace takes every
-  linked entry; Download missing covers writes covers only.
+  linked entry; Download missing covers runs Fill on each media entry whose
+  cover file is gone.
 - **Overwritten by Replace** — every field whose rule is `overwrite`, with
   the sources that write it, computed from the catalog rather than written
   into the page.
@@ -2316,26 +2496,28 @@ hold it. Both surfaces ask it: the row carries `requires: "manage.pipelines"` in
 `<ProtectedRoute permission="manage.pipelines">` block beside `/system`.
 
 The content is data. `businessLogicTopics.js` exports `BUSINESS_LOGIC_TOPICS`,
-one topic per slip, each a list of steps (`title`, `fn` - the function behind
-it, shown small - `summary`, `points`, titled `groups`, nested `substeps`);
-`BusinessLogic.jsx` only numbers and lays them out (4, 4.1, 4.2, ...). A new
-topic is a new entry in that array.
+one topic per slip, each a list of steps; a step is a short line, or
+`{ title, on, steps }` - `on` the types or records it runs on, shown small
+beside it, `steps` nested steps numbered under it (2.1, 2.2, ...).
+`BusinessLogic.jsx` only numbers and lays them out, with no lede above the
+page or a topic. A new topic is a new entry in that array.
 
-The one topic is **Calculate All**, in `run_calculate_all`'s call order:
-per-entry checks, episodes before each season, the sequel-relation seed, the
-sync run (anime seasonal rows and counts, the option-scope refreshes, book
-arc position, the h-comic region rule, restricted-type labels, size groups, then the
-cast sync with its three groups - cast rows fill the character or identity,
-the original fills its cast rows, and how the original seiyuu are chosen,
-then the CN display names), the
-cover check whose result is discarded, the Progress Above Total, Values Not
-on Their List, Book Totals and Unit Rows, Companies on Games Without an IGDB
-Link, Sequels Not Linked and Relations Breaking the Pair Rules counts, and the log row. Each step is written
-for an admin - what it changes and why - and the page states the code as it
-is, so it changes in the same commit as `app/services/calculation.py`. The
-prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
+The topics, in order, each its steps in the order the code runs them and
+nothing more: **Post-processing** (its nine parts, each with the types it
+runs on), **Sync** (its seven parts, each with the types it runs on),
+**Calculate All** (its four steps, the Sync's three parts under the last),
+**Calculate & Review**, **Autofill & Update**, **Fill**, **Replace**, **Fill
+All / Replace All**, **Pull**, **Backup**, **Clean Orphans**, and
+**Calculate & Fix runs and checks** (the block's three groups and their
+buttons). The rules behind each step are in
+[../data-actions.md](../data-actions.md). The file's header names the code
+each topic's order comes from, and the page changes in the same commit as
+that code. `BusinessLogic.test.jsx` pins the post-processing, Sync and
+Calculate All orders.
 
 ## /roles, /users, /access-modes, /content-labels
+
+Behaviour: [access](../business-logic/access.md).
 
 - **Roles** — the five fixed roles, with no way to add or remove one;
   replace a role's permission set from the catalog
@@ -2405,7 +2587,12 @@ prose twin is [../data-actions.md](../data-actions.md#6-calculate-all).
     when something in it changed, and a save that changed nothing sends
     nothing. **Cancel** or Escape closes the dialog without saving.
   - **Delete** on any account but an `admin` or `shared` one — the server
-    answers 409 to deleting either.
+    answers 409 to deleting either — behind a `ConfirmModal` naming what goes
+    with the account (list rows, ratings, plans, seasonal ratings, followed
+    orders, game copies and choices, personal notes and marks, favourites)
+    and what stays, unattributed (its requests, uploaded images, and the
+    catalogue notes, quotes and memes it wrote). Nothing is sent until the
+    confirm; then `DELETE /api/users/{id}`.
   - **Disable** on an active account other than your own, behind a
     `ConfirmModal` saying it signs the account out everywhere and nothing in
     it is lost; **Enable** on a disabled one, straight away. Both are

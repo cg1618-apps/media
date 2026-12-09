@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 **What this is for.** This is the map of every page outside the admin
 tabs — what a guest can open, what a member adds (see "The guest scope"
@@ -10,7 +10,9 @@ an admin. Read it when a page misbehaves ("where does the dashboard get its
 schedule from?"), when you add a page (copy a neighbour's pattern), or when you
 change an endpoint (grep the query keys below). Admin routes live in
 [admin-pages.md](admin-pages.md); shared components, hooks and theming in
-[components.md](components.md).
+[components.md](components.md). What each screen shows and does, and who
+sees it, is in [../business-logic/](../business-logic/README.md) (P4 and
+`access.md`); this page is how it is built.
 
 ## Route map
 
@@ -82,9 +84,12 @@ are a large share of the bundle and never needed on first paint.
 (`lib/gatedTypes.js`) for its own type - the question its nav row asks too. A signed-in session
 that cannot see the type is sent to `/`, as for a path that does not exist; a
 signed-out visitor is sent to log in, since an account may bring a mode that
-carries the label.
+carries the label. Every other `ProtectedRoute` refuses the same way: signed
+in → `/`, signed out → `/login`.
 
 ## The guest scope
+
+Behaviour: [access](../business-logic/access.md#who-sees-what-per-record-type).
 
 A guest — a logged-out visitor, or any account on the `guest` role — browses
 the media and the groups and nothing else: the dashboard's Announcements and
@@ -143,6 +148,8 @@ overwrites the bundled `config/fieldOptions.js` arrays in place so every
 
 ## The navigation model
 
+Behaviour: [access](../business-logic/access.md#what-the-browser-is-told-and-which-pages-each-role-sees).
+
 Both the desktop tab strip and the mobile drawer render from one data file,
 `frontend/src/config/navigation.js` (`NAV_SECTIONS`). Nothing in it knows
 about styling.
@@ -155,8 +162,8 @@ about styling.
 | `explore` | Explore | flat `items` | Seasonal `/seasonal` and Future Releases `/future-releases`, each `requires: LIBRARY_MEDIA_TYPE_PERMISSIONS` (any ordinary media type, so a guest's and a shared account's Explore hold both and the admin's neither), Statistics `/statistics` (`requires: "view.statistics"`, so super, user and shared and never a guest), and Random Picker `/random` (`requires: "view.random_picker"`; its `/random/<type>` pages light it too) |
 | `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
 | `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
-| `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, what Calculate All changes step by step, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
-| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"`. Review Queue and Clean Orphans are not listed: the Control Center links to both |
+| `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, the pipelines' steps in order, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
+| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"` |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
 
@@ -216,7 +223,7 @@ gated on `isAdmin` or `admin.authz`, as is **Back up** (also behind `has("manage
 runs `runBackup` from `api/sheets.js`, which reads the endpoint's event
 stream: the button counts tabs ("Backing up 12/47…"), and the toast is
 success, an error with the server's message, or a **warning** - never a
-failure - when another Backup or a Pull is already running (409) or the stream drops
+failure - when another Backup, a Pull, or a Fill, Replace or Calculate is already running (409) or the stream drops
 before the Backup ends, since the Backup keeps running on the server and
 its result lands in the Data Control log. The admin page's **Push All Data**
 uses the same helper. **Log out** (POST `/api/auth/logout`, then a full
@@ -353,6 +360,8 @@ cannot paint stale data.
 ## Pages
 
 ### Index (dashboard) — `/`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees), [P4](../business-logic/P4-reading-pages.md#dashboard-type-filter-view-progress-stepper).
 
 File `pages/public/Index.jsx`.
 
@@ -578,6 +587,8 @@ the TW volume total (12).", "Issues read cannot be below 0."
 
 ### Search — `/search`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#search-page-what-it-finds-in-what-order).
+
 File `pages/public/Search.jsx`. Reads `?q`, `?scope` (default `all`) and
 `?tab`.
 `useApiQuery(["api","search"], "/api/search/", { params: { q, scope, characters: true }, enabled: hasQuery })`
@@ -652,6 +663,8 @@ from `MediaCard` itself.
 
 ### The library toolbar — every library
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#library-pages-search-sort-filters).
+
 Every library draws the same toolbar row, `components/layout/LibraryToolbar.jsx`:
 the twelve media libraries (through `LibraryLayout`), the three group
 libraries and the four entity libraries. Left to right:
@@ -682,6 +695,8 @@ starts it in its own natural direction again. Nothing about it is persisted,
 any more than the sort is.
 
 ### Library — `/library/:type`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#library-pages-search-sort-filters), [P4](../business-logic/P4-reading-pages.md#library-pages-status-button-and-plan-flag-column).
 
 Files `pages/library/Library.jsx`, `pages/library/configs/index.js` +
 `configs/{anime,animeMovie,movie,tvShow,cartoon,manga,book,comic,game,hComic,hGame,hentai}.jsx`,
@@ -805,11 +820,11 @@ tag link field, chips the values the library holds - most-carried first
 (`valuesByAppearance`: a value counts once per entry that carries it, a tie
 in name order), so the commonest genre or label of that type leads - an
 entry matching when it carries any chosen value. Exclusive Source comes first where a type has
-it:
+it, after anime's Remake and game's Main / Remake:
 
 | Type | Advanced filters (response attribute) |
 |---|---|
-| anime, anime-movie | Exclusive Source (`exclusive_source`) · Runtime (a range in minutes: `runtime_min` per episode on an anime, `length_min` on an anime movie) · My Rating *(p)* · Genre Main (`genre_main`) · Genre Sub (`genre_sub`) · Label (`label`) |
+| anime, anime-movie | Remake (anime only: Not remake, Remake over `is_remake`) · Exclusive Source (`exclusive_source`) · Runtime (a range in minutes: `runtime_min` per episode on an anime, `length_min` on an anime movie) · My Rating *(p)* · Genre Main (`genre_main`) · Genre Sub (`genre_sub`) · Label (`label`) |
 | movie | Exclusive Source (`original_source`, the field a movie labels Exclusive Source) · My Rating *(p)* · Genre Main · Genre Sub · Label |
 | tv-show | Original Source (`source_official`, its sheet header) · My Rating *(p)* · Genre Main · Genre Sub · Label |
 | manga, book | Publisher TW (`publisher_tw`) · My Rating *(p)* · Genre Main · Genre Sub · Label |
@@ -912,12 +927,15 @@ toggles.
 
 ### CollectionLibrary — `/library/collection`
 
-File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`:
-`/api/collection/`, `/api/franchise/` and eight entry lists
-(`/api/anime/`, `/api/anime-movie/`, `/api/movies/`, `/api/tv-shows/`,
-`/api/cartoon/`, `/api/manga/`, `/api/book/`, `/api/comic/`), each
-`?limit=2000`, purely to resolve a cover per collection. **Games are not among
-them**, so a game can never supply a collection cover. Search over the five
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
+
+File `pages/library/CollectionLibrary.jsx`. Raw `fetch` in one `Promise.all`,
+once `/api/auth/me` has answered: `/api/collection/`, `/api/franchise/` and
+the entry list of every type the viewer may see (`visibleEntrySources` in
+`lib/entrySources.js`, in type order, the gated three only for a session that
+can see them), each `?limit=2000`, purely to resolve a cover per collection:
+from a member franchise's media entries of every type the viewer may see
+(`getCollectionCover`). Search over the five
 collection names; sort `title | my_rating (default) | expectation` for a
 viewer holding `self.list`, the viewer's own values, through `compareGroups`
 as the franchise library sorts (`groupSortOptions` in `lib/groupSort.js`
@@ -934,6 +952,8 @@ tone on a Highest expectation and the neutral ink tone on any other
 shows an expectation.
 
 ### FranchiseLibrary — `/library/franchise`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
 
 File `pages/library/FranchiseLibrary.jsx`. Raw `fetch` of `/api/franchise/`,
 `/api/collection/` and **every** entry list the session may see, each
@@ -980,6 +1000,8 @@ rather than widening the page. Clicking a row navigates to the franchise.
 
 ### SeriesLibrary — `/library/series`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#group-libraries-collection-franchise-series).
+
 File `pages/library/SeriesLibrary.jsx`, laid out as `FranchiseLibrary` is, one
 tier down. Raw `fetch` of `/api/series/`, `/api/franchise/` (for the parent's
 name) and every entry list a series can hold that the session may see, each
@@ -1006,6 +1028,8 @@ are), Entries, Expectation (`lg`), My; Expectation and My carry `personal:
 true`. Clicking a row navigates to the series.
 
 ### StudioLibrary — `/library/studio`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/StudioLibrary.jsx`. A studio is a public **entity**, not a
 media type, so this sits outside `LIBRARY_CONFIGS` as its own component,
@@ -1084,6 +1108,8 @@ the display name and the credit count, and links to `/studio/:system_id`.
 
 ### PublisherLibrary — `/library/publisher`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
+
 File `pages/library/PublisherLibrary.jsx`. Same shape and the same reasoning as
 `StudioLibrary`: a publisher is a public **entity**, not a media type, so it
 sits outside `LIBRARY_CONFIGS` with its route declared before `/library/:type`.
@@ -1127,6 +1153,8 @@ shows the logo — `display_logo_file`, as on `StudioCard` — with the `my_rati
 the display name and the credit count, and links to `/publisher/:system_id`.
 
 ### PersonLibrary — `/library/person`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/PersonLibrary.jsx`. Same shape and the same reasoning as
 `StudioLibrary` — a person is a public **entity**, not a media type, so it sits
@@ -1180,6 +1208,8 @@ default, under No entries: `person_role` exists precisely so a seiyuu can
 show up before their first casting, and hiding them here would defeat that.
 
 ### CharacterLibrary — `/library/character`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#entity-libraries-studio-publisher-person-character).
 
 File `pages/library/CharacterLibrary.jsx`. Same shape as `PersonLibrary` and
 `StudioLibrary` — a character is a public **entity**, not a media type, so it
@@ -1238,6 +1268,8 @@ when unrated), the display name and casting count, and links to
 `/character/:system_id`.
 
 ### Entity detail pages: what the five share
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#character-person-studio-publisher-pages).
 
 The person, character, identity, publisher and studio pages are hand-built
 beside the media detail pages, and share these parts:
@@ -1555,6 +1587,8 @@ permissions hide every one of this studio's credits sees.
 
 ### Hubs — `/franchise/:id`, `/series/:id`, `/collection/:id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#franchise-series-and-collection-pages).
+
 Files `pages/detail/FranchisePage.jsx`, `SeriesPage.jsx`, `CollectionPage.jsx`
 (thin wrappers `Franchise.jsx`, `Series.jsx`, `Collection.jsx`). Chrome comes
 from `components/hub/` (`HubShell`, `Crumbs` — whose `action` slot holds the
@@ -1575,7 +1609,7 @@ so the first available tab is re-picked (Collection keeps "Franchises").
 | Loads | `/api/franchise/{id}`; series, anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, **game** lists `?franchise_id=`, **h-comic**, **hentai** and **h-game** only when `franchise_type` names a type of the restricted family (`H-Comic`, `Hentai` or `H-Game`, `inFranchiseFamily`); `/api/plan-next/?scope=franchise`; parent collection lazily | `/api/series/{id}`; anime, movie, tv-show, cartoon, manga, book, comic `?series_id=`, **game** included (no anime-movie — they have no series), **h-comic** in its own effect, only for a session that can see the type, **h-game** and **hentai** likewise, and only once the parent franchise has loaded and its `franchise_type` names a type of the restricted family; `/api/plan-next/?scope=series&kind=rewatch`; parent franchise | `/api/collection/{id}`; `/api/franchise/?collection_id=`; eight entry lists, covers only — game is not among them |
 | Hero badges | `TierBadge` with `franchise_type`, names, my_rating, "{x} Expectation" (these two, here and on the other two hubs, the viewer's own and drawn only for a holder of `self.list`), eyebrow "Franchise · {types} · {n} entries" (no completion percentage), a lineage row with the parent collection link only when there is one and "Series {n}" only when n > 0 (the row is gone when neither), "Plan Next: {type} ({bucket})", "To Redo · {type}" (the rewatch mark is called **To Redo** on the franchise hub only), the cover's completed/total footer | same shape with `series_expectation`, "To Rewatch/Reread/Replay" chips, parent franchise link | eyebrow "Collection", names, my_rating — no franchise count and no expectation chip; the expectation is edited in Personal Status |
 | Content labels | the franchise's OWN labels as `ContentLabelChips`, with a note that they hide its series and entries; no row when it carries none | the series' own, noting they hide its entries | the collection's own, noting they hide every franchise, series and entry in it |
-| Personal Status controls | Overall Rating and Expectation selects for a holder of `self.list` (`PUT /api/me/ratings/franchise/{id}`); for an admin, **Plan Next** `SizeGroupControls` (per-type checkbox + derived/manual size-group select → PATCH `size_group_manual`), one row per type the franchise's `franchise_type` offers, that it holds entries for, and that `scopesFor("next", type)` allows at franchise scope - the whole field is absent when none qualifies - and rewatch `PlanKindToggles` | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/series/{id}`); rewatch `PlanKindToggles scope="series"` for an admin (no size groups at series level) | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/collection/{id}`) |
+| Personal Status controls | Overall Rating and Expectation selects for a holder of `self.list` (`PUT /api/me/ratings/franchise/{id}`); for every holder of `self.list`, **Plan Next** `SizeGroupControls` - a per-type tick that adds or removes the viewer's own mark (`/api/plan-next`), and beside it the effective size group, as text for a member and as the derived/manual size-group select (→ PATCH `size_group_manual`) for an editor - one row per type the franchise's `franchise_type` offers, that it holds entries for, and that `scopesFor("next", type)` allows at franchise scope - the whole field is absent when none qualifies - and the **To Redo** `PlanKindToggles`, likewise the viewer's own | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/series/{id}`); the To Rewatch / Reread / Replay `PlanKindToggles scope="series"` for every holder of `self.list`, each the viewer's own mark (no size groups at series level) | Overall Rating and Expectation (`self.list`, `PUT /api/me/ratings/collection/{id}`) |
 | Related | **Related franchises** (`RelatedRecords type="franchise"`) under the hero: each related franchise as a link with this franchise's remark; an admin edits the list in place, and every franchise on it offers an **Also related to** tick for each other franchise on it - one tick per pair, shown ticked or unticked on both of its rows alike; all ticked on one added in this edit, and on one already there ticked where the two are related now - so a pair is related or unrelated in the same save (the studio and publisher pages' **Related companies** box does the same). Drawn for a reader only when something is related | **Related series** (`RelatedRecords type="series"`) under the hero, the franchise's box one tier down: related series only, each with this series' remark | none |
 | Tabs | "Media" (counted): Anime, Anime Movies, Manga, Book, Comic, Movies, TV Shows, Cartoons, **Game** (sorted by `release_date` ascending) - the last ungated tab - then **H-Comic**, **H-Game** and **Hentai** (each by `series_number`, then release date; the H-Comic, H-Game and Hentai tabs each allowed by any type of the restricted family) — shown when `franchise_type` allows *and* the list is non-empty; "Extras": Characters (only with `view.character`), Order, Relations, Notes. Every media tab's My rating sort is offered only with `self.list` | Media tabs by non-empty list only; same extras, and the Relations tab gives an admin "Edit relations" → `/relations?owner=series:{id}` | "Members" → Franchises (`FranchiseCard`s), sorted `title` (default) \| `my_rating` \| `expectation` through `compareGroups`, the last two only with `self.list`, by the shared `SortControl` with its direction button; extras Order, Relations, Notes |
 
@@ -1662,6 +1696,8 @@ to the placeholder in silence.
 
 ### Detail pages — `/{type}/:system_id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#media-entry-page).
+
 Files `pages/detail/Anime.jsx`, `AnimeMovie.jsx`, `Movie.jsx`, `TV.jsx`,
 `Cartoon.jsx`, `Manga.jsx`, `Book.jsx`, `Comic.jsx`, `Game.jsx`, `HComic.jsx`,
 `HGame.jsx`, `Hentai.jsx`.
@@ -1737,33 +1773,14 @@ Top to bottom:
    The page passes `canTrack={ownData}`; without `self.list` the step moves
    no status and the dialog does not ask for My watch day:
 
-   | Type | Shown when | Label → writes |
-   | --- | --- | --- |
-   | Anime, TV Show, Cartoon, Hentai | `airing_status` is `Not Yet Aired` | **Mark airing** → `Airing` |
-   | | `airing_status` is `Airing` | **Mark finished airing** → `Finished Airing` |
-   | Movie, Anime Movie | `release_status` is `Not Released` | **Mark released** → `release_status` `Released` |
-   | An Anime or Cartoon whose `airing_type` is `Movie` | `airing_status` is `Not Yet Aired` | **Mark released** → `Finished Airing` |
-   | Manga, Book | `serialization_status` is `未出` | **Mark serializing** → `連載中` |
-   | Manga, Comic, H-Comic, Book | `serialization_status` is `連載中` (on Manga and Book also `連載中 (不穩定)` / `連載中 (有生之年)`) | **Mark finished serializing** → `完結` |
-   | Game, H-Game | `release_status` is `Unreleased` or `Early Access` | **Mark released** → `Released` |
-
-   An empty status, `Canceled`/`Cancelled`, `停更`, `腰斬` and a game's
-   `Ongoing` show no button: none of them has a next step. Manga, Comic and
-   H-Comic have no not-yet-released value, so they only ever show the
-   finishing step. The **release** step (not the finishing one) first opens
-   `ReleaseDetailsModal` for whichever details the entry is still missing:
-   every release-date column the type has (`releaseDate.js`
-   `RELEASE_PRIORITY`), plus on a non-movie Anime `broadcast_day`,
-   `broadcast_time` and `my_watch_day`. Every field is optional; confirming
-   writes the status plus only what was filled in, Cancel writes nothing, and
-   with nothing missing the button writes at once.
-   **Mark airing** also sets `watching_status` from `Watch When Airs` to
-   `Active Watching` in the same write, as the future-release card's bolt
-   does; any other watching status is left alone. **Mark released** on a
-   movie or an anime movie moves `Watch When Released` to `Active Watching`
-   the same way, and leaves any other watching status alone. Either move
-   rides `PUT /api/me/list/{id}`, so it is the acting viewer's own row and
-   nobody else's. A plain edit of the status field, and Fill, move nothing.
+   Which step each type shows, the details dialog and which status each
+   step moves: [P4](../business-logic/P4-reading-pages.md#entry-detail-page-release-status-button).
+   The steps per type are `lib/releaseAction.js`. The release step (not the
+   finishing one) first opens `ReleaseDetailsModal` for the details still
+   missing - the type's release-date columns (`RELEASE_PRIORITY` in
+   `releaseDate.js`), plus on a non-movie Anime `broadcast_day`,
+   `broadcast_time` and `my_watch_day` - and with nothing missing writes at
+   once.
 
    **A film's release.** Movie and Anime Movie show **Release Status**
    (`Not Released` / `Released` / `Canceled`) where the airing types show
@@ -1887,15 +1904,8 @@ off, and playtime lives in its own Progress slip instead. Both pass
 `watchNextGroup`: while the entry is queued to play next, a **Platform
 group** select after the Play Next toggle (`PlanPlatformGroupField`) files
 the viewer's own plan row under PC, Console, Handheld Console or Switch, the
-same picker the Plan page's card carries. Both also pass `copiesEditor`, a
-`MyCopiesEditor` (`components/tracker/MyCopiesEditor.jsx`) drawn under the
-card's fields: the viewer's own copies in `GameCopiesEditor`, the Add /
-Modify form's copies editor, over a draft. Editing shows **Save copies** and
-**Discard**; Save sends the whole list to `PUT /api/me/copies/{media_id}`
-(`useSaveMyGameCopies`), and a refusal - a value off its list, a malformed
-acquired date - is shown under the editor with the draft kept. A save
-invalidates the type's `media-item` and `media-list` queries, so the page's
-read-only Copies slip and the Library card's Ownership and Copies follow.
+same picker the Plan page's card carries. The viewer's copies are not on the
+card: they are edited in the page's Copies slip (`GameCopiesSection`, below).
 Game also renders `components/tracker/GameCompletionBlock` directly below the
 tracker: `completion_level` plus the three completion axes as four selects -
 `all_endings` and `all_collected` over `GAME_COMPLETION_FLAGS`,
@@ -1918,7 +1928,7 @@ status select, which goes through `/api/me/list`.
 
 | Page | Information card | Production card | Extras |
 |---|---|---|---|
-| Anime | in rows: 本傳/外傳, Airing Type, Season Part, and Original / Remake for a remake alone (an original says nothing); Airing Status, Total Episodes (with cumulative), Runtime (min); Release Season, Release Date JP/TW. Season Part carries a special's episode after it - `Season 2 第13集` from `season_part` and `ep_special`, `第13集` alone when there is no season part - and there is no Special Episodes row | Studio, 台灣代理商 (linked `publisher_refs`), Director, Producer, Music | **Genres** card (`GenresCard`) below Information; remark lives only in Notes (no textarea); Cast placeholder; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
+| Anime | in rows: 本傳/外傳, Airing Type, Season Part, and Remake (`Yes`) for a remake alone (not a remake says nothing); Airing Status, Total Episodes (with cumulative), Runtime (min); Release Season, Release Date JP/TW. Season Part carries a special's episode after it - `Season 2 第13集` from `season_part` and `ep_special`, `第13集` alone when there is no season part - and there is no Special Episodes row | Studio, 台灣代理商 (linked `publisher_refs`), Director, Producer, Music | **Genres** card (`GenresCard`) below Information; remark lives only in Notes (no textarea); Cast placeholder; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
 | AnimeMovie | in rows: Release Status, Release Type, Runtime; Release Date (an ONA) or Release Date JP/TW | Studio, 台灣代理商 (linked; the row this page gained in the publisher migration — it had none before), Director | **Genres** card (`GenresCard`) below Information; no series query; Cast placeholder; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
 | Movie | 本傳/外傳 and Movie Type; Director and Runtime; Release Status, Release Date TW and USA - three rows | — | **Genres** card (`GenresCard`); inline IMDb score block |
 | TV | in rows: Region, 本傳 / 外傳 and Season (Season only when set); Airing Type, Airing Status, Release Date; Total Ep, Runtime (min) | — | **Genres** card (`GenresCard`); IMDb block with this season's rating, and the whole show's beside it when there is one |
@@ -1926,7 +1936,7 @@ status select, which goes through `/api/me/list`.
 | Manga | in rows: Region, 本傳/外傳; Serialization Status, Release Date and End Date (End Date only when set); Next Volume (JP) and (TW), each only when set and the row only when either is; Volume Total, Chapter Total | 作者 or 原作/作畫, 台灣出版社 (linked), Anime Studio (card shown only when any value) | **Genres** card (`GenresCard`), below Production |
 | Book | in rows: Region, Type, 本傳 / 外傳, Version (only when set); Serialization Status, Release Date JP (only when set), Release Date TW, End Date; Total Volumes (JP/KR), Vol Total (TW), Arc Total, Chapter Total, each only when set and the row only when any is | in rows: Author, Illustrator (only when set); 台灣出版社 (linked), Anime Studio - the card drawn when any of them is set | **Genres** card (`GenresCard`), below Production; **Units** card (`BookUnitsEditor` over the `units` relationship — volume/arc/story/chapter rows with a key, CN/EN name and, on an arc, a chapter count; a `manage.catalog` holder gets the editor with drag-to-reorder/add/remove and a Save → PATCH carrying each unit's own fields only (`bookUnitPayload`), everyone else a plain list keyed by each row's server-computed `display_key`. For a holder of `self.list` each row of that list carries the viewer's own rating select (`MY_RATINGS`, saved on change) and remark field (saved on blur), both through `useSaveMyBookUnit` → `PUT /api/me/book-units/{unit_id}`; an account holding both keys gets the editor and, under it, that list headed **My ratings**. The admin holds no `self.list` and gets no such control. Hidden entirely for a viewer when the book has no units) |
 | Comic | in rows: 出版商 (linked), Type, Continuity, Era; Serialization Status, Release Year, Volume Label, Issue Total | — (no Production card) | cards in the order Information, **Events** (red pills), **Genres** (`GenresCard`); no `RelationsSection`, no `ScoreBlock` |
-| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, HowLongToBeat's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`, and rendered only when the game has copies, so the Library card's count is not their only trace on the page; the viewer edits them on the My tracker card, and an editor also in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
+| Game | Type, Main / Remake (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set), Platform, Mode, Combat Mode (Exclusive Source is on the Sources card, in a section above Where to Play) — only what the game *is*; the rest sits in cards of its own, below | **Production & Release**: Developer (`studioValue`), 發行商 (`publisherValue`, labelled by `publisherLabel` rather than a bare literal), Director, Composer, Release Status, Release Date, Current Patch — always shown, with a dash for an empty field | **Genres** card (Genre, Theme and Label, a row each — the same `Label` vocabulary anime shows); **Reception** card (Metacritic / Metacritic User, each carrying its own denominator — `96 / 100`, `8.6 / 10` — via the exported `outOf` helper, a missing score showing the card's dash rather than a zero; the public verdict, not mine, which is the stamp on the cover); **Time to Beat** card (`TimeToBeatCard`, after Reception: Main, Main + Extra and Completionist from `hltb_main`, `hltb_main_extra` and `hltb_completionist`, HowLongToBeat's time-to-beat in hours, formatted by `hours` in `lib/gameHours.js` - only the recorded figures get a field, and with none recorded the card is left out); **Library** card (Ownership, server-derived; Copies, a count; Steam Progress Sync (only when set) — whether Steam may write this entry's progress, a fact about the source rather than an answer about a playthrough, so it sits with the copies while playing status and the four completion axes stay editable in the tracker and Completion blocks); **Progress** slip (`GameProgress`: playtime against `progressEstimate` - `hltb_main_extra`, or `hltb_main` when only that is recorded - achievements gated on `achievements_total` — nothing renders when neither figure exists, since "0 h / ? h" reads as "played none of it" rather than "never measured"); the **分歧 Choices** card (`ChoiceGraphCard`: a still preview of the game's choice graph and **View all**, see below); **Prices** card (MSRP in USD / JPY / TWD); **Copies** slip (`GameCopiesSection`: one row per `game_copy` — storefront and ownership as chips, then format, acquisition, price with the copy's own currency via `copyPrice`, acquired date, the sale as `sold EUR 7.50` (`copySale`), the copy's hours played as `12.5 h`, and remark — sorted by `position`. A viewer who can track (`ownData`, the condition the My tracker card uses) gets an **Edit** button in the slip's header, the same placement as the Related boxes' Edit: it swaps the rows for `MyCopiesEditor` (`components/tracker/MyCopiesEditor.jsx`) - the Add / Modify form's `GameCopiesEditor` over a draft of the viewer's copies - with **Save** and **Cancel**. Save sends the whole list to `PUT /api/me/copies/{media_id}` (`useSaveMyGameCopies`), toasts "Copies saved" and returns to the rows; a refusal - a value off its list, a malformed acquired date - is shown under the editor with the draft kept; Cancel drops the draft. A save invalidates the type's `media-item` and `media-list` queries, so the rows and the Library card's Ownership and Copies follow. With no copies the slip is drawn only for a viewer who can track, reading "No copies." beside Edit so a first copy can be added; for anyone else it is left out. An editor also edits the copies in the Add/Modify tab); a cover-side `ProgressRule` on `hours_played` over the same `progressEstimate`; `SourcesCard` with `igdbLink` (under "Where to Look Up") and `steamLink` (under "Where to Play", since a Steam store page is a storefront rather than a reference database); the **Cast** slip (`CastSection`, the AniManga pages' own, from `useCasting("game", id)`), drawn just above the 圖鑑&名詞 Compendium card through `NotesBlocks`' `beforeGroup` - beside the 角色 notes it is read with, but a sibling of the card rather than a section in it, since the cast is not a note; hidden when there is no cast; no `RelationsSection`, no `ScoreBlock` |
 
 **H-Comic** (`pages/detail/HComic.jsx`) is a gated type's page: App.jsx
 routes to it only for a session that can see h-comic
@@ -1981,8 +1991,8 @@ ordinary group grips, pending the owner's design for a per-user order
 the same way. It is Game's page for what `h_game` holds: one `NotesProvider`
 around the page, `MyTrackerCard` (playing status, rating, Play Next with the
 platform group picker while queued, To Replay), a
-Progress and Todo slip, the 分歧 Choices card (`ChoiceGraphCard`), the Prices card, the read-only Copies slip
-(`GameCopiesSection`, imported from `Game.jsx`) and an Autofill button (DLsite,
+Progress and Todo slip, the 分歧 Choices card (`ChoiceGraphCard`), the Prices card, the Copies slip with its
+Edit (`GameCopiesSection`, imported from `Game.jsx`, passed `ownerType="h-game"`) and an Autofill button (DLsite,
 then Game's IGDB, Steam and HowLongToBeat Replace, through
 `replaceSingle("h-game")`). What differs:
 
@@ -2117,11 +2127,14 @@ The rules are in [systems/game-choices.md](../systems/game-choices.md).
 
 ### OrderPage — `/order/:system_id`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#orders-reading-and-following).
+
 File `pages/detail/OrderPage.jsx`. GET `/api/order/lists/{id}`
-(404 → "Order not found."), then the owner (`/api/franchise/{id}` or
-`/api/collection/{id}`) and sibling lists
-`/api/order/lists?franchise_id=&collection_id=` (self excluded);
-cancellable. Shows owner link, `MediaTypeFilter`, list name, badges
+(404 → "Order not found."), then the owner - whichever of collection,
+franchise or series the order names (`ownerKeyOf`), read from
+`/api/{collection|franchise|series}/{id}` - and its sibling lists
+`/api/order/lists?{tier}_id=` (self excluded); cancellable. Shows the
+breadcrumb "Collection / Franchise / Series" label and owner link, `MediaTypeFilter`, list name, badges
 (`list_type`, most-recommended, Default, "{n} steps"), an **admin-only**
 dashed strip (`AdminActions`, no caption) with **Edit this order** at its
 left end, linking to `/orders`, `OrderGuide` (filter all / essentials / no-optional,
@@ -2152,8 +2165,9 @@ The hub tab uses `components/tracker/OrderSection.jsx`: lists for the
 scope, chips for 2–6 lists (select above 6) drawn on two rows, **Custom**
 above **Built-in**, each under its own label and dropped when it would be
 empty, inline guide capped at 10 steps
-with a "see full" link, its status and importance chips in ink, and an admin-only **Add built-in order** button
-(`POST /api/order/lists/release?…`, hidden once a release order exists).
+with a "see full" link, its status and importance chips in ink. It has no
+button that adds a built-in order: those come from the Built-in orders part of
+the Sync and every save.
 Editing happens only on the admin `/orders` page.
 
 ### Pages in two versions: with a list and without
@@ -2175,6 +2189,8 @@ for a viewer those would refuse. `/plan` and `/completions` stay inside
 account's own rows.
 
 ### SeasonalOverall — `/seasonal` · SeasonalDetail — `/seasonal/:seasonal_id`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#seasonal-pages).
 
 Files `pages/public/SeasonalOverall.jsx`, `SeasonalDetail.jsx`. Raw fetch.
 Overall loads `/api/seasonal/current-season`, `/api/seasonal/`,
@@ -2220,6 +2236,8 @@ its reasons and each failure with the server's `detail`: red when any
 failed, yellow when some only warned, green otherwise.
 
 ### Statistics — `/statistics` · Completions — `/completions`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#statistics-and-completions-pages).
 
 Files `pages/public/Statistics.jsx`, `pages/statistics/useStatisticsData.js`,
 `StatsFavoriteGrids.jsx`, `StatsFranchiseSummary.jsx`, `StatsCompletions.jsx`,
@@ -2354,8 +2372,9 @@ converted into the copy's, so it shows under that currency and meets the rest
 in the converted totals. Bought and Should spend cover the same copies, so the
 two subtract to what waiting for a sale was worth; only a bought copy whose
 game has no list price in any region is counted under the column rather than
-priced at zero. The System page's Bought Copies Without a List Price lists
-those copies, so they can be found and filled in.
+priced at zero. The Control Center's Game Price Checks list the
+installation owner's such copies under Bought Copies Without a List Price,
+so they can be found and filled in.
 
 Only the converted TWD figure is highlighted (semibold, `text-text`): in
 each column of the totals, in every By Year and By Storefront row, and in
@@ -2409,6 +2428,8 @@ the `sm` breakpoint. No admin controls on either page.
 
 ### FutureReleases — `/future-releases`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#future-releases-page-and-its-release-button-bolt).
+
 File `pages/public/FutureReleases.jsx`. `useMediaList("anime")`,
 `useMediaList("franchise")` (with a list only: it feeds the expectation sort),
 `useApiQuery(["api","seasonal","current-season"], "/api/seasonal/current-season")`,
@@ -2422,8 +2443,10 @@ out yet the way orders read it (`isUnreleased` in `lib/comingNext.js`): the
 type's status when one is set (`Not Yet Aired`; `Not Released`; a game's
 `Unreleased`, so `Early Access` is already out and `Cancelled` never comes),
 and with no status set, a main release date after today. TV Shows also keeps
-an `Airing` show. The Movies tab lists what its query asks for, `Not
-Released`, with a TW or USA date. Anime keeps what is not out from the
+an `Airing` show. The Movies tab reads it the same way - `Not Released`, or
+no status and the main date (`release_date_tw`, else `release_date_usa`)
+after today - groups by that date's year and orders every group by it in
+both views, an undated `Not Released` movie under TBD, last. Anime keeps what is not out from the
 current season onward, grouped "Spring 2025" / year / TBD with type chips;
 anime movies group by release year. Games are grouped by the year of
 `release_date` with TBD last, and sorted inside a year
@@ -2433,7 +2456,16 @@ draws too (see [components.md](components.md)): the type at the cover's top
 left, the viewer's own franchise expectation at its top right (each tab hands
 it the franchise list), and each type's dates under the title. The status
 select is drawn for a holder of `self.list` and the release bolt for an editor
-(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches.
+(`isAdmin`); `onUpdated` patches the `["media-list", type]` caches. The bolt
+runs the detail page's release flow: the release details the entry is still
+missing (`releaseDetailFields`) are asked first in `ReleaseDetailsModal`, all
+optional, Cancel writing nothing; then the work is marked `Airing` (Anime, TV
+Show, Cartoon; an anime or cartoon whose airing type is `Movie` →
+`Finished Airing`) or `Released` (Anime Movie, Movie, Game), with the details
+filled in. The editor's own status moves with it: Watch When Airs / Watch
+When Released → Active Watching, Play When Released → Active Playing, Plan
+to Watch on an airing type → a prompt (Active, Passive, No change); any other
+status stays.
 **With a list**, anime and anime-movie groups are ordered by the viewer's
 status (Watch When Airs or Watch When Released, Plan to Watch, Might Watch) and then franchise
 expectation, and under each card a **Planned** chip (any plan flag) is drawn
@@ -2467,6 +2499,8 @@ no waiting status and no release status, so its card keeps the
 reading-status button and draws no bolt.
 
 ### RandomPicker — `/random` · `/random/:type`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#random-picker-and-picker-defaults).
 
 Files `pages/public/RandomPicker.jsx`, `lib/randomPicker.js`,
 `lib/pickerWeights.js`, `hooks/usePickerData.js`,
@@ -2587,6 +2621,8 @@ tables, so it lists exactly what the draw uses.
 
 ### Plan — `/plan`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#plan-page-plan).
+
 Files `pages/public/Plan.jsx`, `pages/plan/usePlanData.js`, `PlanWatchNext.jsx`,
 `PlanToRewatch.jsx`, `PlanToWatchFuture.jsx`, `PlanNextCard.jsx`.
 `usePlanData` runs a `useMediaList` for franchise, series and each of the twelve
@@ -2594,8 +2630,9 @@ entry types (`h-comic`, `h-game` and `hentai` each enabled only for a session th
 and `usePlanNextRows` (`hooks/usePlanNextRows.js`, the query `["plan-next"]`
 on `GET /api/plan-next/`) — deliberately not a media-list key. Rows are
 decorated with a `bucket` (`utils/planNext.js`: `entryBucket` for an entry
-row, `groupRowBucket` for a series or franchise row) and a cover for
-franchise/series scopes.
+row, `groupRowBucket` for a series or franchise row - a comic series row by
+the series' size group) and a cover for franchise/series scopes, the
+franchise's borrowed from its media entries of every type the viewer may see.
 
 The page is the three sections with a **table of contents** on the right on
 xl+ screens (`TableOfContents`) and, below xl, the same main rows as a line of
@@ -2645,6 +2682,8 @@ page. See systems/plan-next.md.
 
 ### Quotes — `/quote` · Memes — `/meme`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#quotes-and-memes-pages).
+
 Files `pages/public/Quotes.jsx`, `Memes.jsx`, shell
 `components/layout/GroupedEntryPage.jsx`. Quotes:
 `useApiQuery(["quotes-grouped"], "/api/quote/grouped", { params })` with
@@ -2661,6 +2700,8 @@ Row actions: copy text/image for everyone; the viewer's own favourite star
 by `invalidateQueries` on the grouped key.
 
 ### Resources — `/resources`
+
+Behaviour: [P4](../business-logic/P4-reading-pages.md#resources-page).
 
 Files `pages/public/Resources.jsx`, `components/resources/ResourceTree.jsx`,
 `components/resources/ResourceText.jsx`, helpers `lib/resourceTree.js`,
@@ -2711,6 +2752,8 @@ that order and sorts nothing.
 
 ### MyRequests — `/requests`
 
+Behaviour: [P4](../business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
+
 File `pages/public/MyRequests.jsx`; data `useMyRequests()` from
 `api/mutations/useRequestMutations.js` (`GET /api/requests/mine`, key
 `["requests", "mine", "all"]`). The account's own requests and reports,
@@ -2744,6 +2787,8 @@ design.
 
 ### Login — `/login`
 
+Behaviour: [access](../business-logic/access.md#signing-in).
+
 File `pages/public/Login.jsx`. Heading "Sign in". POSTs
 `/api/auth/login` as `application/x-www-form-urlencoded` (`username`,
 `password`), then **always loads the dashboard, `/`**, whatever page the
@@ -2764,6 +2809,8 @@ hours and shows your username. It is a note only - no form, and no link to
 `/reset`, which is useless without a code from the admin.
 
 ### ResetPassword — `/reset`
+
+Behaviour: [access](../business-logic/access.md#password-reset-links-and-your-own-password).
 
 File `pages/public/ResetPassword.jsx`, in no menu: the only way here is a
 reset link from the admin, `/reset?code=…`. On load it asks
@@ -2803,11 +2850,12 @@ Guide. No nav item currently carries `dev: true`.
 
 ## Known rough edges (as of this commit)
 
-- Cover resolution: FranchisePage, SeriesPage and `FranchiseLibrary` pass every
-  entry list, so `getFranchiseCover()` gets the full set it requires. The
-  remaining gaps are `usePlanData.allEntriesByFranchise`, which still skips
-  comics, and `CollectionLibrary` and `CollectionPage`, which fetch eight entry
-  lists and so can never draw a collection cover from a game.
+- Cover resolution: FranchisePage, SeriesPage, `FranchiseLibrary`,
+  `CollectionLibrary` and the Plan page (`groupEntriesByFranchise` in
+  `usePlanData.js`) pass every entry list the viewer may see, so
+  `getFranchiseCover()` gets the full set it requires. The remaining gap is
+  `CollectionPage`, which fetches eight entry lists and so can never draw a
+  collection cover from a game.
 - `SeasonalDetail` refetches on id change without a cancellation flag;
   `SeasonalOverall`, `CollectionLibrary`, `FranchiseLibrary` fetch once.
 - `Search.jsx` passes `isAdmin` only to the Manga `MediaCard`s.

@@ -22,12 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
 from app.services.domain import credits as credits_service
-from app.services.domain.label_tags import LABEL_FIELD, apply_tag_write
-from app.services.domain.sources import (
-    EXCLUSIVE_SOURCE_FIELD,
-    EXCLUSIVE_SOURCE_TYPES,
-    exclusive_source_problem,
-)
+from app.services.domain.record_save import write_credits_and_tags
 from app.services.rbac.enforcement import entry_visible
 from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalog
 from app.services.rbac.shared_visibility import own_hiding
@@ -119,64 +114,18 @@ def replace_credits(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Replaces only the roles and fields named in the payload.
+    Replaces only the roles and fields named in the payload, as a media
+    entry's save does with the same body (record_save.write_credits_and_tags).
 
     A credit naming a person, studio or publisher the editor's access mode
     hides (its rating) is kept where it is: GET never
     showed it, so leaving it out of the payload is not a removal.
     """
     _resolve_entry(db, media_type, entry_id, admin)
-    kept = own_hiding(db, admin)
-
-    allowed_roles = {r.key for r in credit_roles_for(media_type)}
-    allowed_fields = {f.key for f in tag_fields_for(media_type)}
-
-    for role in payload.credits:
-        if role not in allowed_roles:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{role}' is not a valid credit role for {media_type}.",
-            )
-    for field in payload.tags:
-        if field not in allowed_fields:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{field}' is not a valid tag field for {media_type}.",
-            )
-
-    SINGLE_VALUED = {"exclusive_source"}
-    for field, values in payload.tags.items():
-        if field in SINGLE_VALUED and len(values) > 1:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{field} takes at most one value, got {len(values)}",
-            )
-
-    # The Label tags carry through to the entry's content labels (and the nsfw
-    # rule back), so a tag edit changes who can see it. Resolved before any
-    # write: a refused NSFW removal must leave everything as it was.
-    tags = dict(payload.tags)
-    if LABEL_FIELD in tags:
-        tags[LABEL_FIELD] = apply_tag_write(
-            db, media_type, entry_id, list(tags[LABEL_FIELD])
-        )
-
     # A name several records answer to raises AmbiguousNameError, a 422;
-    # nothing above is committed, so the entry is left as it was.
-    for role, names in payload.credits.items():
-        credits_service.replace_credits(db, media_type, entry_id, role, names, kept)
-    for field, values in tags.items():
-        credits_service.replace_tags(db, entry_id, field, values)
-
-    # The exclusive source is checked against the sources already stored: the
-    # forms save the entry, and its sources, before they PUT the tags. Only a
-    # PUT that names the field is checked, so a row stored before the rule
-    # does not block an edit of its genres.
-    if media_type in EXCLUSIVE_SOURCE_TYPES and EXCLUSIVE_SOURCE_FIELD in tags:
-        problem = exclusive_source_problem(db, entry_id)
-        if problem:
-            db.rollback()
-            raise HTTPException(status_code=422, detail=problem)
-
+    # nothing is committed, so the entry is left as it was.
+    write_credits_and_tags(
+        db, admin, media_type, entry_id, payload.credits, payload.tags
+    )
     db.commit()
     return {"status": "success"}

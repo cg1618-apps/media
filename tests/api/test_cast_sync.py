@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import models
+from app.services.calculation import run_sync_cast
 from app.services.domain.casting_sync import fill_cast_and_characters
 from app.services.domain.entity_remarks import _remark_rows, add_remark
 from tests.api.conftest import hidden_anime, nsfw_label  # noqa: F401
@@ -441,18 +442,17 @@ def test_fill_leaves_unvoiced_rows_without_seiyuu(
     assert on_manga.voices == []
 
 
-def test_calculate_sync_cast_endpoint_runs_the_fill(
-    owner_client, owner_user, db_session, seasons, character
+def test_calculate_alls_sync_cast_step_runs_the_fill(
+    owner_user, db_session, seasons, character
 ):
     character.role = "Main"
     _give_remark(db_session, "character", character, "The lead.", owner_user)
     empty = _cast(db_session, seasons[0], character)
 
-    r = owner_client.post("/api/data-control/calculate/sync-cast")
+    result = run_sync_cast(db_session)
 
-    assert r.status_code == 200
-    assert r.json()["counts"]["cast_role"] == 1
-    assert "cast_remark" not in r.json()["counts"]
+    assert result["counts"]["cast_role"] == 1
+    assert "cast_remark" not in result["counts"]
     db_session.refresh(empty)
     assert empty.role == "Main"
     assert empty.remark is None

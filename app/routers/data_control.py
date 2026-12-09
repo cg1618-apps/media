@@ -11,6 +11,7 @@ actions and stay hand-written below.
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 from typing import Callable, Optional
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app.database import SessionLocal
 from app.dependencies import get_db
@@ -33,10 +35,8 @@ from app.services.calculation import (
     bulk_download_missing_covers,
     bulk_set_cover_image_fields,
     run_calculate_all,
-    run_sync_cast,
-    run_sync_character_display_names,
 )
-from app.services.domain import find_all_duplicates, find_all_remarks
+from app.services.domain import find_all_duplicates
 from app.services.domain.alone_groups import (
     GroupNotFound,
     NotAlone,
@@ -44,7 +44,11 @@ from app.services.domain.alone_groups import (
     mark_alone_group_reviewed,
 )
 from app.services.domain.company_checks import find_companies_without_igdb_link
-from app.services.domain.completeness import FIELD_TIERS, find_entries_short_of
+from app.services.domain.completeness import (
+    LIST_TIERS,
+    entry_tier_row,
+    find_entries_by_tier,
+)
 from app.services.domain.count_checks import (
     find_book_totals_over,
     find_progress_above_total,
@@ -54,8 +58,16 @@ from app.services.domain.game_price_checks import (
     find_free_games_with_list_price,
     zero_free_games_list_price,
 )
+from app.services.domain.mal_unmatched import (
+    UnmatchedNameConflict,
+    UnmatchedNameNotFound,
+    create_from,
+    find_mal_names_not_matched,
+    link_to_existing,
+)
 from app.services.domain.music_review import find_flagged_music
 from app.services.domain.off_list_values import find_values_not_on_list
+from app.services.domain.order_checks import find_order_steps_beyond_total
 from app.services.domain.relation_checks import (
     find_relations_breaking_pair_rules,
     find_sequels_not_linked,
@@ -73,17 +85,30 @@ from app.services.domain.uncast_characters import (
     find_uncast_characters,
     remove_uncast_characters,
 )
+from app.services.domain.unknown_totals import find_entries_without_known_total
 from app.services.pipelines import fill, replace
 from app.services.pipelines.areas import AREAS, UnknownArea, area_tabs, is_gated
 from app.services.pipelines.backup import start_backup
 from app.services.pipelines.clean import CleanAborted, apply_clean, scan_orphans
 from app.services.pipelines.pull import start_pull
+from app.services.pipelines.runner import StreamLock, hold_lock, then_calculate
 from app.services.pipelines.specs import PIPELINES
-from app.services.pipelines.worker import AlreadyRunning, Emit
+from app.services.pipelines.worker import (
+    AlreadyRunning,
+    Emit,
+    claim_pipeline,
+    refuse_while_sheet_busy,
+)
 from app.services.rbac.gated_types import unseeable_gated_types, visible_gated_types
 from app.services.rbac.permissions import PERM_ADMIN_AUTHZ
 from app.services.rbac.resolver import Viewer, require_manage_pipelines
-from app.utils.data_control_utils import log_data_control
+from app.services.review_summary import (
+    UnknownLogic,
+    review_counts,
+    run_calculate_and_review,
+)
+from app.utils.data_control_utils import log_data_control, outcome_status
+from app.utils.media_resolver import MEDIA_TABLES
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +132,10 @@ class RemoveOrphanSeasonalRowsBody(BaseModel):
 
 class ZeroFreeGamesListPriceBody(BaseModel):
     system_ids: list[UUID]
+
+
+class LinkMalNameBody(BaseModel):
+    target_id: UUID
 
 
 router = APIRouter(
@@ -134,8 +163,51 @@ router = APIRouter(
 )
 
 
-def _stream(generator) -> StreamingResponse:
-    return StreamingResponse(generator, media_type="text/event-stream")
+def _stream(generator, background=None) -> StreamingResponse:
+    return StreamingResponse(generator, media_type="text/event-stream", background=background)
+
+
+def _claim_pipeline():
+    """The pipeline lock (worker.claim_pipeline), or the 409 its refusal is."""
+    try:
+        return claim_pipeline()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@contextmanager
+def pipeline_run():
+    """
+    Hold the pipeline lock for a request that runs to its end inside it -
+    Calculate All, and Calculate & Review: 409 "already running" while a
+    Fill, Replace, Calculate, Pull or Backup runs.
+    """
+    held = _claim_pipeline()
+    try:
+        yield
+    finally:
+        held.release()
+
+
+def _locked_stream(start, then=None) -> StreamingResponse:
+    """
+    Claim the pipeline lock - a refusal is a 409 before the stream begins -
+    then stream `start()`'s events under it. `then(events, lock)` wraps the
+    events when the run hands its lock on (then_calculate); by default the
+    lock is released when the stream ends.
+    """
+    lock = StreamLock(_claim_pipeline())
+    try:
+        events = start()
+    except BaseException:
+        lock.release()
+        raise
+    wrapped = then(events, lock) if then else hold_lock(events, lock)
+    return _stream(wrapped, background=BackgroundTask(lock.release))
+
+
+def _then_calculate(events, lock):
+    return then_calculate(events, lock, SessionLocal)
 
 
 def _json(result: dict) -> JSONResponse:
@@ -160,14 +232,14 @@ def _attr(module, prefix: str, key: str):
 # a parameterised sibling declared below.
 
 
-@router.post("/fill/all", summary="Fill every type, then Backup (SSE)")
+@router.post("/fill/all", summary="Fill every type, then Calculate All and Backup (SSE)")
 async def trigger_fill_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(fill.execute_fill_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: fill.execute_fill_all(db, request, action_type="Manual"))
 
 
-@router.post("/replace/all", summary="Replace every type, then Backup (SSE)")
+@router.post("/replace/all", summary="Replace every type, then Calculate All and Backup (SSE)")
 async def trigger_replace_all(request: Request, db: Session = Depends(get_db)):
-    return _stream(replace.execute_replace_all(db, request, action_type="Manual"))
+    return _locked_stream(lambda: replace.execute_replace_all(db, request, action_type="Manual"))
 
 
 def _register_fill_route(spec) -> None:
@@ -176,7 +248,10 @@ def _register_fill_route(spec) -> None:
 
     @router.post(f"/fill/{key}", summary=f"Fill {label} (SSE)", name=f"fill_{key}")
     async def trigger_fill(request: Request, db: Session = Depends(get_db)):
-        return _stream(run_fill(db, request, action_type="Manual", log_action=True))
+        return _locked_stream(
+            lambda: run_fill(db, request, action_type="Manual", log_action=True),
+            then=_then_calculate,
+        )
 
 
 def _register_replace_routes(spec) -> None:
@@ -188,7 +263,10 @@ def _register_replace_routes(spec) -> None:
 
         @router.post(f"/replace/{key}", summary=f"Replace {label} (SSE)", name=f"replace_{key}")
         async def trigger_replace(request: Request, db: Session = Depends(get_db)):
-            return _stream(run_bulk(db, request, action_type="Manual", log_action=True))
+            return _locked_stream(
+                lambda: run_bulk(db, request, action_type="Manual", log_action=True),
+                then=_then_calculate,
+            )
 
     @router.post(
         f"/replace/{key}/{{entry_id}}",
@@ -265,7 +343,8 @@ async def trigger_backup_all():
     """
     Starts the Backup on a worker of its own and relays its progress as SSE.
 
-    409 while another Backup or a Pull runs. Once started, the Backup finishes
+    409 while another Backup, a Pull, or a Fill, Replace or Calculate runs.
+    Once started, the Backup finishes
     and logs its row whether or not anyone is still listening - see
     start_backup.
     """
@@ -291,7 +370,8 @@ def _pull(viewer: Viewer, area: Optional[str] = None) -> StreamingResponse:
 async def trigger_pull_all(viewer: Viewer = Depends(require_manage_pipelines)):
     """
     Starts Pull All on a worker of its own and relays its progress as SSE; the
-    last event is Pull All's result. 409 while another Pull or a Backup runs.
+    last event is Pull All's result. 409 while another Pull, a Backup, or a
+    Fill, Replace or Calculate runs.
     """
     return _pull(viewer)
 
@@ -349,28 +429,20 @@ class CleanApplyBody(BaseModel):
 
 
 @router.get("/clean/scan", summary="Find local rows the sheet no longer mentions")
-def clean_scan(db: Session = Depends(get_db)):
+def clean_scan(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
     """
     Read-only, and logs nothing - like check/duplicates.
 
-    Both Clean routes are gated on `manage.pipelines` and nothing else.
-
-    Clean is the one place on this router where the removed mode gate did
-    something real, and it is recorded here rather than left to be found. The
-    rest of the router is viewer-blind in a way that made the gate inert; this
-    report is an unrestricted READ of the whole catalogue by construction - it
-    names every orphan row, including entries a narrow mode hides - and apply
-    deletes by system_id. So a narrowed operator now sees orphans it could not
-    see through any entry route.
-
-    Accepted: that operator holds `manage.pipelines`, which is `admin` or
-    `super`, and a mode is a view ceiling they chose for themselves rather
-    than a boundary against them. If this ever needs closing, close it here,
-    by filtering the report - not by gating the router on a mode that the
-    other four pipelines never read.
+    Both Clean routes are gated on `manage.pipelines` and nothing else. The
+    report leaves out a media entry of a gated type the session may not see,
+    as every Calculate & Fix pop-up does; apply re-scans unfiltered, since no
+    action is limited by the access mode.
     """
     try:
-        return JSONResponse(content=scan_orphans(db))
+        return JSONResponse(content=scan_orphans(db, viewer))
     except CleanAborted as exc:
         # 503, not 500: the request was fine, the sheet is unavailable or
         # untrustworthy, and retrying later is the right advice.
@@ -385,7 +457,13 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
     The re-scan is why this takes an explicit list of ids rather than a
     dry_run flag: the destructive call names exactly what it intends to remove,
     and the server independently re-derives whether each one still qualifies.
+
+    409, deleting nothing, while a Pull or a Backup runs.
     """
+    try:
+        refuse_while_sheet_busy()
+    except AlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         return JSONResponse(
             content=apply_clean(db, [item.model_dump() for item in body.items])
@@ -399,69 +477,160 @@ def clean_apply(body: CleanApplyBody, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------------
 
 
+def _failed_step(exc: Exception) -> HTTPException:
+    """A failed Calculate step as the 500 the page shows: "<step>: <error>",
+    as the run's log row reads."""
+    step = getattr(exc, "failed_step", None)
+    if step is None:
+        raise exc
+    return HTTPException(status_code=500, detail=f"{step}: {exc}")
+
+
 @router.post("/calculate/all")
 def trigger_calculate_all(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # The viewer only scopes the entries-without-a-franchise count in the
-    # report, so it matches what the check of that name lists for this
-    # session; every derivation still runs over the whole database.
-    return JSONResponse(content=run_calculate_all(db, viewer))
+    # Every step runs over the whole database, whoever pressed the button.
+    with pipeline_run():
+        try:
+            return JSONResponse(content=run_calculate_all(db))
+        except Exception as exc:
+            raise _failed_step(exc) from exc
 
 
-@router.post("/calculate/sync-cast")
-def trigger_sync_cast(db: Session = Depends(get_db)):
-    """Calculate All's cast step on its own - see calculation.run_sync_cast."""
+@router.post("/calculate/review", summary="Calculate & Review")
+def trigger_calculate_and_review(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    Calculate All's work steps, then every Calculate & Fix run and check
+    list-only: `{status, counts: {logic: {name: n}}}` for the Review summary,
+    each count leaving out what that logic's pop-up leaves out for this
+    session. One log row, the counts in its Details. 409 while another
+    pipeline, a Pull or a Backup runs, as Calculate All.
+    """
+    with pipeline_run():
+        try:
+            return JSONResponse(content=run_calculate_and_review(db, viewer))
+        except Exception as exc:
+            raise _failed_step(exc) from exc
+
+
+@router.get("/check/review-counts", summary="Calculate & Review's counts, again")
+def check_review_counts(
+    logic: Optional[list[str]] = Query(None),
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    The Review summary's counts without the work steps - every logic's, or
+    each `logic` named: what the summary asks once a logic's pop-up closes.
+    Read-only, logs nothing, takes no lock.
+    """
     try:
-        result = run_sync_cast(db)
+        return JSONResponse(content=review_counts(db, viewer, logic))
+    except UnknownLogic as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _logged_cover_action(
+    db: Session, name: str, run: Callable[[], dict], log_fields: Callable[[dict], dict]
+) -> JSONResponse:
+    """
+    Run one of the Check & Download Covers buttons and write its Data Control
+    row: Success (or the outcome `log_fields` names) with its counts, or
+    Failed with the error before the exception goes on.
+    """
+    try:
+        result = run()
     except Exception as exc:
+        db.rollback()
         log_data_control(
-            db, "Calculate", "Sync Cast", "Manual", "Failed", error_message=str(exc)
+            db, "Calculate", name, "Manual", "Failed", error_message=str(exc)
         )
         raise
-    log_data_control(db, "Calculate", "Sync Cast", "Manual", "Success")
-    return JSONResponse(content=result)
-
-
-@router.post("/calculate/sync-display-names")
-def trigger_sync_display_names(db: Session = Depends(get_db)):
-    """Calculate All's CN display-name step on its own - see
-    calculation.run_sync_character_display_names."""
-    try:
-        result = run_sync_character_display_names(db)
-    except Exception as exc:
-        log_data_control(
-            db, "Calculate", "Sync Display Names", "Manual", "Failed",
-            error_message=str(exc),
-        )
-        raise
-    log_data_control(db, "Calculate", "Sync Display Names", "Manual", "Success")
+    fields = {"status": "Success", **log_fields(result)}
+    log_data_control(db, "Calculate", name, "Manual", **fields)
     return JSONResponse(content=result)
 
 
 @router.get("/calculate/check-cover-image")
 def trigger_check_cover_image(
-    db: Session = Depends(get_db), entry_type: Optional[str] = Query(None)
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+    entry_type: Optional[str] = Query(None),
 ):
-    return JSONResponse(content=bulk_check_cover_image(db, entry_type=entry_type))
+    # A gated type the session may not see is left out of the lists and
+    # the count checked (bulk_check_cover_image).
+    return _logged_cover_action(
+        db,
+        "Check Cover Images",
+        lambda: bulk_check_cover_image(db, entry_type=entry_type, viewer=viewer),
+        lambda r: {
+            "details_json": json.dumps(
+                {
+                    "total_checked": r["total_checked"],
+                    "missing_count": r["missing_count"],
+                    "should_use_count": r["should_use_count"],
+                    "orphaned_count": r["orphaned_count"],
+                }
+            )
+        },
+    )
 
 
 @router.delete("/calculate/delete-orphaned-covers")
 def trigger_delete_orphaned_covers(db: Session = Depends(get_db)):
-    return JSONResponse(content=bulk_delete_orphaned_cover_images(db))
+    return _logged_cover_action(
+        db,
+        "Delete Orphaned Covers",
+        lambda: bulk_delete_orphaned_cover_images(db),
+        lambda r: {"rows_deleted": r["deleted_count"]},
+    )
 
 
 @router.post("/calculate/set-cover-image-fields")
 def trigger_set_cover_image_fields(db: Session = Depends(get_db)):
-    return JSONResponse(content=bulk_set_cover_image_fields(db))
+    return _logged_cover_action(
+        db,
+        "Set Cover Image Fields",
+        lambda: bulk_set_cover_image_fields(db),
+        lambda r: {"rows_updated": r["updated_count"]},
+    )
 
 
 @router.post("/calculate/download-missing-covers")
 def trigger_download_missing_covers(
     body: DownloadCoversBody = DownloadCoversBody(), db: Session = Depends(get_db)
 ):
-    return JSONResponse(content=bulk_download_missing_covers(db, system_ids=body.system_ids))
+    return _logged_cover_action(
+        db,
+        "Download Missing Covers",
+        lambda: bulk_download_missing_covers(db, system_ids=body.system_ids),
+        lambda r: {
+            # Media entries a used-up rate limit left unfetched make the run
+            # Partial, as they make a Fill Partial.
+            "status": (
+                "Partial"
+                if r["skipped_rate_limit"] and not r["failed"]
+                else outcome_status(r["downloaded"], len(r["failed"]))
+            ),
+            "rows_updated": r["downloaded"],
+            "rows_failed": len(r["failed"]),
+            "details_json": json.dumps(
+                {
+                    "total": r["total"],
+                    "skipped_uploads": r["skipped_uploads"],
+                    "skipped_no_source": r["skipped_no_source"],
+                    "skipped_rate_limit": r["skipped_rate_limit"],
+                    "failed": [f["name"] for f in r["failed"]],
+                },
+                ensure_ascii=False,
+            ),
+        },
+    )
 
 
 @router.get("/check/uncast-characters")
@@ -535,11 +704,10 @@ def check_free_games_with_list_price(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # Read-only and logs nothing. The CALLER's Free copies: a copy is a
-    # purchase record and belongs to its owner (game_price_checks.py).
-    return JSONResponse(
-        content=find_free_games_with_list_price(db, viewer.user_id)
-    )
+    # Read-only and logs nothing. The installation owner's Free copies,
+    # whoever asks; h-games left out for a mode that cannot see them
+    # (game_price_checks.py).
+    return JSONResponse(content=find_free_games_with_list_price(db, viewer))
 
 
 @router.post("/calculate/zero-free-games-list-price")
@@ -554,7 +722,7 @@ def trigger_zero_free_games_list_price(
     reason remove-uncast-characters takes one.
     """
     try:
-        result = zero_free_games_list_price(db, viewer.user_id, body.system_ids)
+        result = zero_free_games_list_price(db, body.system_ids, viewer)
     except Exception as exc:
         db.rollback()
         log_data_control(
@@ -574,11 +742,9 @@ def check_bought_copies_without_list_price(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # Read-only and logs nothing; the caller's own Bought copies, the set the
-    # game spend page counts as having no list price.
-    return JSONResponse(
-        content=find_bought_copies_without_list_price(db, viewer.user_id)
-    )
+    # Read-only and logs nothing; the installation owner's Bought copies,
+    # the set the game spend page counts as having no list price.
+    return JSONResponse(content=find_bought_copies_without_list_price(db, viewer))
 
 
 @router.get("/check/duplicates")
@@ -651,6 +817,28 @@ def check_book_totals(
     return JSONResponse(content=find_book_totals_over(db, viewer))
 
 
+# Order steps whose range ends beyond the media entry's known total
+# (services/domain/order_checks.py). Read-only, logs nothing; a step whose
+# media entry the session cannot see is left out.
+@router.get("/check/order-steps-beyond-total")
+def check_order_steps_beyond_total(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_order_steps_beyond_total(db, viewer))
+
+
+# Media entries of a counter type with none of their totals known
+# (services/domain/unknown_totals.py). Read-only, logs nothing; a media entry
+# the session cannot see is left out.
+@router.get("/check/without-known-total")
+def check_without_known_total(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_entries_without_known_total(db, viewer))
+
+
 # The relation checks (services/domain/relation_checks.py). Read-only, log
 # nothing and change nothing; also Calculate All's last two steps.
 
@@ -671,21 +859,63 @@ def check_relation_pair_rules(
     return JSONResponse(content=find_relations_breaking_pair_rules(db, viewer))
 
 
-@router.get("/check/short-of-tier")
-def check_short_of_tier(
-    tier: str = Query(...),
+# The Data Completeness list's page size, per tier section.
+COMPLETENESS_PAGE_SIZE = 50
+
+
+def _known_media_type(media_type: Optional[str]) -> None:
+    if media_type is not None and media_type not in MEDIA_TABLES:
+        raise HTTPException(status_code=422, detail=f"Unknown media type: {media_type}")
+
+
+@router.get("/check/completeness")
+def check_completeness(
+    media_type: Optional[str] = Query(None),
+    tier: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
-    # Read-only and logs nothing. Every media entry showing a lower data
-    # completeness tier than `tier`, with the fields it still needs for it;
-    # a gated type's media entries are left out for a session that cannot
-    # see the type.
-    if tier not in FIELD_TIERS:
+    # Read-only and logs nothing. Every media entry - of `media_type` alone
+    # when given - by its data completeness tier: the count of every tier,
+    # and one page of rows of `tier`, or of every tier when none is asked
+    # for. A gated type's media entries are left out, and not counted, for a
+    # session that cannot see the type.
+    _known_media_type(media_type)
+    if tier is not None and tier not in LIST_TIERS:
         raise HTTPException(status_code=422, detail=f"Unknown tier: {tier}")
-    return JSONResponse(
-        content=find_entries_short_of(db, tier, unseeable_gated_types(db, viewer))
-    )
+    found = find_entries_by_tier(db, unseeable_gated_types(db, viewer), media_type)
+    start = (page - 1) * COMPLETENESS_PAGE_SIZE
+    return JSONResponse(content={
+        "media_type": media_type,
+        "page_size": COMPLETENESS_PAGE_SIZE,
+        "counts": found["counts"],
+        "sections": [
+            {
+                "tier": t,
+                "page": page,
+                "entries": found["tiers"][t][start:start + COMPLETENESS_PAGE_SIZE],
+            }
+            for t in ([tier] if tier else LIST_TIERS)
+        ],
+    })
+
+
+@router.get("/check/completeness/{media_type}/{entry_id}")
+def check_completeness_entry(
+    media_type: str,
+    entry_id: UUID,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # One row of the Data Completeness list, recomputed: what the list asks
+    # for after a mark moves a media entry to another tier. A gated type the
+    # session cannot see answers as a missing media entry does (404).
+    _known_media_type(media_type)
+    entry = db.get(MEDIA_TABLES[media_type].model, entry_id)
+    if entry is None or media_type in unseeable_gated_types(db, viewer):
+        raise HTTPException(status_code=404, detail="Media entry not found.")
+    return JSONResponse(content=entry_tier_row(db, media_type, entry))
 
 
 # Studios and publishers credited on an IGDB-linked game with no IGDB id of
@@ -698,16 +928,6 @@ def check_companies_without_igdb_link(
     viewer: Viewer = Depends(require_manage_pipelines),
 ):
     return JSONResponse(content=find_companies_without_igdb_link(db, viewer))
-
-
-@router.get("/check/remarks")
-def check_remarks(
-    db: Session = Depends(get_db),
-    viewer: Viewer = Depends(require_manage_pipelines),
-):
-    # The catalogue remarks, the same for every caller; the status beside
-    # each is the caller's own.
-    return JSONResponse(content=find_all_remarks(db, viewer.user_id))
 
 
 @router.get("/check/music", response_model=list[MusicReviewRow])
@@ -723,10 +943,15 @@ def check_music(
 
 
 @router.get("/check/alone-groups", response_model=AloneGroupsReport)
-def check_alone_groups(db: Session = Depends(get_db)):
-    # Franchises and series holding exactly one entry, less those whose lone
-    # entry is the one recorded as reviewed (alone_groups.py).
-    return find_alone_groups(db)
+def check_alone_groups(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # Single-Entry Groups: franchises whose one media entry is a Movie or
+    # Anime Movie, series holding exactly one media entry, collections
+    # holding exactly one franchise - less those whose lone member is the one
+    # recorded as reviewed, and those the caller cannot see (alone_groups.py).
+    return find_alone_groups(db, viewer)
 
 
 @router.post(
@@ -736,15 +961,64 @@ def check_alone_groups(db: Session = Depends(get_db)):
 def review_alone_group(
     kind: AloneGroupKind, system_id: UUID, db: Session = Depends(get_db)
 ):
-    # Records the group's CURRENT lone entry, so the group returns by itself
-    # once that entry is replaced. 409 when the group no longer holds exactly
-    # one entry: the page was showing something that has since changed.
+    # Records the group's CURRENT lone member, so the group returns by itself
+    # once that member is replaced. 409 when the group no longer holds exactly
+    # one member: the pop-up was showing something that has since changed.
     try:
         return mark_alone_group_reviewed(db, kind, system_id)
     except GroupNotFound:
         raise HTTPException(status_code=404, detail=f"No such {kind}.")
     except NotAlone:
+        member = "franchise" if kind == "collection" else "media entry"
         raise HTTPException(
             status_code=409,
-            detail=f"This {kind} no longer holds exactly one entry.",
+            detail=f"This {kind} no longer holds exactly one {member}.",
         )
+
+
+# MAL names not matched (services/domain/mal_unmatched.py): the studios,
+# authors and illustrators a MAL fetch held instead of creating. The list is
+# read-only; Link and Create settle one row each. None of the three logs; a
+# gated type's rows are left out (and 404) for a session that cannot see it.
+
+
+@router.get("/check/mal-names-not-matched")
+def check_mal_names_not_matched(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return JSONResponse(content=find_mal_names_not_matched(db, viewer))
+
+
+def _settle_mal_name(db: Session, settle: Callable[[], dict]) -> JSONResponse:
+    try:
+        result = settle()
+    except UnmatchedNameNotFound as e:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(e))
+    except UnmatchedNameConflict as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return JSONResponse(content=result)
+
+
+@router.post("/mal-names-not-matched/{row_id}/link")
+def link_mal_name(
+    row_id: UUID,
+    body: LinkMalNameBody,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(
+        db, lambda: link_to_existing(db, row_id, body.target_id, viewer)
+    )
+
+
+@router.post("/mal-names-not-matched/{row_id}/create")
+def create_from_mal_name(
+    row_id: UUID,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    return _settle_mal_name(db, lambda: create_from(db, row_id, viewer))

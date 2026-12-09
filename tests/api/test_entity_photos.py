@@ -353,9 +353,14 @@ def test_person_auto_never_picks_a_hidden_entrys_cover(
 # ---------------------------------------------------------------------------
 
 
-def _h_comic(owner_client, db_session):
+def _h_comic(owner_client, db_session, franchise_for):
     body = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "Zvornik Photo H-Comic", "region": "KR"}
+        "/api/h-comic/",
+        json={
+            "h_comic_name_cn": "Zvornik Photo H-Comic",
+            "region": "KR",
+            "franchise_id": str(franchise_for("h-comic").system_id),
+        },
     ).json()
     entry_id = uuid.UUID(body["system_id"])
     assert label_keys_for_entry(db_session, entry_id) == ["h-comic", "nsfw"]
@@ -363,10 +368,10 @@ def _h_comic(owner_client, db_session):
 
 
 def test_media_types_are_the_visible_ones_and_restricted_follows_them(
-    guest_reader, owner_client, db_session, cast_character
+    guest_reader, owner_client, db_session, cast_character, franchise_for
 ):
     character = cast_character["character"]
-    h_comic_id = _h_comic(owner_client, db_session)
+    h_comic_id = _h_comic(owner_client, db_session, franchise_for)
     db_session.add(
         models.CharacterCasting(
             character_id=character.system_id, media_type="h-comic", entry_id=h_comic_id

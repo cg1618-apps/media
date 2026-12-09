@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 **What this is for.** This is the reference for every table the app stores, as
 declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
@@ -30,7 +30,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Planning](#planning): plan_next
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
-- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage
+- [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage, mal_unmatched_name
 - [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
@@ -135,22 +135,20 @@ deleting a group leaves its members in place and simply ungrouped.
   and `sort_name` properties return the first non-empty name in the display
   order (CN → EN → Roman → Alt → JP → KR; a `comic` uses the sort order) and
   the sort order (EN → Roman → CN → Alt → JP → KR), both defined in
-  `app/utils/name_order.py` (see
-  [business-rules.md](business-rules.md#which-name-is-shown-and-which-sorted-by)).
+  `app/utils/name_order.py` (rules:
+  [R05](business-logic/R05-names-shown.md)).
   Every `*_alt` name column holds a comma-separated list of names; every
-  other name column holds one (see [business-rules.md](business-rules.md),
-  section 10). `get_all_names()` returns the lower-cased set of all non-empty
+  other name column holds one. `get_all_names()` returns the lower-cased set of all non-empty
   names, each alt fragment a name of its own, and is what duplicate detection
   compares. **There is no database
   constraint requiring at least one name** - all name columns are nullable
   and a nameless row is legal at the DB level. A media entry is still held
   to one in code, at every way in: the write routes answer 422, Pull skips
-  the row, and the `media` sync's flush hook raises
-  ([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
+  the row, and the `media` sync's flush hook raises.
   A collection, franchise or series is held to one the same way: the write
   routes answer 422, Pull skips the row, and a flush listener
-  (`app/models/group_names.py`) raises
-  ([business-rules.md](business-rules.md#every-collection-franchise-and-series-needs-at-least-one-name)).
+  (`app/models/group_names.py`) raises. Rules:
+  [R05](business-logic/R05-names-shown.md#names-required).
 - **No DB enums.** Vocabulary columns (`watching_status`, `relation_type`,
   `plan_next.kind`, `media_credit.role`, ...) are plain `String`s validated
   in the API layer against the registries in [`options.md`](options.md), so
@@ -177,6 +175,7 @@ stats. Model: `Collection` (`app/models/collection.py`).
 | `collection_name_alt` | String | yes | | |
 | `cover_franchise_id` | UUID | yes | | FK `franchise.system_id` ON DELETE SET NULL. The cover is chosen by pointing at one member franchise; the image is resolved through that franchise's cover logic. Declared with `use_alter` (constraint `fk_collection_cover_franchise_id`) to break the collection ↔ franchise FK cycle. |
 | `no_built_in_orders` | Boolean | yes | `False` | Suppresses the generated Release Order for umbrellas like 迪士尼 that group unrelated standalone works. |
+| `alone_reviewed_franchise_id` | UUID | yes | | The `franchise.system_id` of the lone franchise that was reviewed and kept on the Control Center's Single-Entry Groups. The collection is listed again whenever its one franchise is any other id. No FK, like franchise's `alone_reviewed_media_id`: a stale id matches nothing. Travels on the Collection sheet tab ([google-sheets.md](external-sources/google-sheets.md)). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 Relationships: `franchises` (Franchise.collection_id), `cover_franchise`.
@@ -192,7 +191,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
-| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection buckets under each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
+| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection compares on each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
 | `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
@@ -201,7 +200,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | `size_group_derived` | JSONB | yes | | Size bucket per media type, e.g. `{"anime": "24ep", "tv-show": "2season"}`. Written by Calculate, rewritten freely. |
 | `size_group_manual` | JSONB | yes | | Same shape, written by the admin, never touched by Calculate. Manual key wins (`app/services/domain/size_group.py`). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
-| `alone_reviewed_media_id` | UUID | yes | | The `media.system_id` of the lone entry that was reviewed and kept on the review queue's single-entry check. The franchise is listed again whenever its one entry is any other id. No FK, like `cover_entry_id`: a stale id matches nothing (see [notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md](notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md)). |
+| `alone_reviewed_media_id` | UUID | yes | | The `media.system_id` of the lone media entry that was reviewed and kept on the Control Center's Single-Entry Groups. The franchise is listed again whenever its one media entry is any other id. No FK, like `cover_entry_id`: a stale id matches nothing (see [notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md](notes/decisions/2026-10-04-single-entry-groups-remember-the-reviewed-entry.md)). |
 
 Relationships: `series`, `collection`, `animes`. Virtual:
 `display_name`, `content_labels` (its own rows in
@@ -287,7 +286,7 @@ FK up to [the `media` supertable](#the-media-supertable).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, and the FK up to `media` |
 | `media_type` | String | no | per table | Constant discriminator, pinned by `ck_<table>_media_type` |
-| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value ([business-rules.md](business-rules.md#5a-data-completeness-appservicesdomaincompletenesspy)). Not part of the entry's API response - `/api/completeness` reads and writes it. |
+| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value. The tier logic is `app/services/domain/completeness.py`; rules: [R03](business-logic/R03-data-completeness.md#does-not-exist-mark). Not part of the entry's API response - `/api/completeness` reads and writes it. |
 | `created_at` / `updated_at` | DateTime | yes | now | Catalogue timestamps. The list row has its own pair. |
 
 **Four columns are NOT here any more.** `public_id`, `cover_image_file`,
@@ -352,7 +351,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `airing_type` | String | yes | | ANIME_AIRING_TYPES |
 | `airing_status` | String | yes | | AiringStatus |
 | `is_main` | String | yes | | IS_MAIN (本傳/外傳/...) |
-| `original_or_remake` | String | no | `'Original'` | ANIME_ORIGINAL_OR_REMAKE (Original / Remake): whether the entry is the original work or a remake of one. A column of its own beside `is_main`, which answers a different question. Required and a fixed choice: a save changing it off the vocabulary, `null` and `""` included, is a 422 ([options.md](options.md#fixed-choice-fields-refused-on-change)); a Sheets cell that is blank or unknown reads as `Original`. Part of the duplicate key. |
+| `is_remake` | Boolean | no | `false` | Remake when true, Not remake when false; never worded "Original", which means an anime with no adaptation source. A column of its own beside `is_main`, which answers a different question. Never empty: a save sending `null` is a 422; a Sheets cell that is blank or unknown reads as `false`, and an older sheet's `original_or_remake` cell reads `Remake` as `true` and anything else as `false`. Part of the duplicate key. |
 | `ep_previous` | Float | yes | | Episodes accumulated by prequels; **derived** by `derive_ep_previous_all_anime` after Fill/Replace. |
 | `ep_total` | Float | yes | | |
 | `ep_special` | String | yes | | Where a special sits among the episodes, as a label (`0`, `14.5`, `17.5A`) - a position, not a count. Canonical per `app/utils/ep_special.py`: a plain number is written in its shortest form (`17.0` -> `17`, `17.50` -> `17.5`), anything else kept as typed, trimmed, and a blank is NULL - on a create or full update, which also accepts a JSON number, and on a Sheets Pull, which reads an old numeric cell (`17.0`) the same way. Shown as written and compared by equality only (the duplicate key); nothing sorts it or does arithmetic on it. |
@@ -362,7 +361,7 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `anilist_rating` | Integer | yes | | AniList `averageScore`, keyed on `mal_id`. From AniList - see [external-sources/README.md](external-sources/anilist.md) |
 | `anilist_rank` | Integer | yes | | AniList all-time rated rank. Null is common - not every scored title has one |
 | `anilist_popularity_rank` | Integer | yes | | AniList all-time popularity rank |
-| `release_season` | String | yes | | `WIN`, `SPR`, `SUM` or `FAL` (RELEASE_SEASONS); no year - drives `seasonal`, with the year of `release_date_jp` - the next year for a `WIN` dated December (`business-rules.md`, "An anime's season year") |
+| `release_season` | String | yes | | `WIN`, `SPR`, `SUM` or `FAL` (RELEASE_SEASONS); no year - drives `seasonal`, with the year read from `release_date_jp` ([R06](business-logic/R06-dates-and-seasons.md#an-animes-season-year)) |
 | `release_date_jp` | String | yes | | Japanese airing; preferred (RELEASE_PRIORITY) and the one the season is read from |
 | `release_date_tw` | String | yes | | Taiwanese airing. Fill writes MAL's date here too, except on an entry typed `Movie` |
 | `broadcast_day` | String | yes | | WEEKDAYS |
@@ -445,7 +444,7 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes TMDB's: the season's most common episode runtime on the TV path; on a Special routed elsewhere, the film's or the episode's |
-| `imdb_rating` | Float | yes | | On the TV path this season's own: the mean of its episodes' ratings (see `business-rules.md` §10c); on a Special TMDB calls a movie or an episode, that title's |
+| `imdb_rating` | Float | yes | | On the TV path this season's own: the mean of its episodes' ratings (`season_rating` in `app/utils/omdb_utils.py`); on a Special TMDB calls a movie or an episode, that title's |
 | `imdb_series_rating` | Float | yes | | The whole show's, every season of it alike; on a Special only when TMDB's Find calls it a show |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
@@ -470,7 +469,7 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 | `is_main` | String | yes | | |
 | `ep_total` | Float | yes | | |
 | `runtime_min` | Integer | yes | | Minutes per episode - a film's runtime on a Movie cartoon. Fill writes TMDB's: the season's most common episode runtime on the TV path, the film's on the movie path, the episode's on the episode path |
-| `imdb_rating` | Float | yes | | On the TV path this season's own (see `business-rules.md` §10c); on any other the title's - a film's, or an episode's |
+| `imdb_rating` | Float | yes | | On the TV path this season's own (`season_rating` in `app/utils/omdb_utils.py`); on any other the title's - a film's, or an episode's |
 | `imdb_series_rating` | Float | yes | | The whole show's on the TV path; empty on any other |
 | `ratings_refreshed_at` | DateTime | yes | | When OMDb last answered for this entry (see below) |
 | `release_date` | String | yes | | |
@@ -548,7 +547,7 @@ names live in `book_unit` rows, one per unit.
 | `is_main` | String | yes | | |
 | `anime_studio` | String | yes | | The studio that animated the book's adaptation, as `manga.anime_studio`: a plain column, not a credit |
 | `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES (未出 / 連載中 / 連載中 (不穩定) / 連載中 (有生之年) / 停更 / 可能更多 / 完結 / 腰斬), shared with manga |
-| `vol_total_original` | Float | yes | | Volumes in the original run (JP/KR). Not derived - `book_unit` volume rows are optional enrichment and never feed this column (Decision B, see business-rules.md) |
+| `vol_total_original` | Float | yes | | Volumes in the original run (JP/KR). Not derived - `book_unit` volume rows are optional enrichment and never feed this column ([R07](business-logic/R07-counts-and-totals.md#book-arc-and-chapter-totals)) |
 | `vol_total_tw` | Float | yes | | Volumes published in Taiwan. Same rule: never derived from `book_unit` rows |
 | `arc_total` | Float | yes | | Arcs in the work. Typed or filled from an external source, never derived from the `book_unit` arc rows (a book's unit information is often incomplete); null on every volume-only type (see below) |
 | `ch_total` | Float | yes | | Chapters in the work. Same rule: never the sum of the arc rows' `ch_count`; null on every volume-only type |
@@ -603,7 +602,9 @@ release dates are written from the payload, its cover is not). Every
 create/update/patch write runs `derive_book_catalog`, which clears a
 volume-only type's chapter and arc totals and otherwise leaves every total as
 typed, and `derive_book_list`, which recomputes a reader's `ch_fin` and
-normalises their `arc_fin`/`ch_fin_in_arc` - see business-rules.md.
+normalises their `arc_fin`/`ch_fin_in_arc`. Rules:
+[R07](business-logic/R07-counts-and-totals.md#book-arc-and-chapter-totals),
+[R12](business-logic/R12-personal-tracking.md#book-progress-through-arcs-and-chapters).
 
 Both read `type` first. On a **volume-only type** - one
 whose only allowed `unit_kind` is `volume`, i.e. `輕小說` and `小說`
@@ -678,7 +679,7 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 | `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam-fillable - overwritten by Replace, written only when empty by Fill |
 | `metacritic_user_score` | Float | yes | | Metacritic's user score, out of 10. A second column rather than a second reading of the first: the two scales differ, and neither is `my_rating` |
 | `igdb_id` / `igdb_link` | Integer / String | yes | | The external pair Fill fetches on. `igdb_id` is what Fill runs on and is typed in or set by the IGDB picker; `apply_extract_igdb_id` recovers it only from an `api.igdb.com` link, and an entry with only a public `www.igdb.com/games/<slug>` link has it looked up from IGDB by the slug inside Fill and Replace (`autofill_igdb_id_from_link`) - see [external-sources/igdb.md](external-sources/igdb.md#the-id-from-a-public-link). |
-| `steam_appid` / `steam_link` | Integer / String | yes | | Written by **IGDB**, not by Steam: `map_igdb_to_game_data` reads `external_games` and adopts the pair fill-only, only when the entry has neither, so a hand-typed `steam_link` is never paired with IGDB's appid for a different edition. `apply_extract_steam_appid` also recovers `steam_appid` from a hand-typed `steam_link` (`store.steampowered.com/app/<id>`), the same way `apply_extract_igdb_id` does for `igdb_link` - see [business-rules.md](business-rules.md) section 2. Steam itself only ever *reads* `steam_appid`; it never writes either column. |
+| `steam_appid` / `steam_link` | Integer / String | yes | | Written by **IGDB**, not by Steam: `map_igdb_to_game_data` reads `external_games` and adopts the pair fill-only, only when the entry has neither, so a hand-typed `steam_link` is never paired with IGDB's appid for a different edition. `apply_extract_steam_appid` also recovers `steam_appid` from a hand-typed `steam_link` (`store.steampowered.com/app/<id>`), the same way `apply_extract_igdb_id` does for `igdb_link` - see [D1](business-logic/D1-logic-that-does-work.md#ids-read-from-links). Steam itself only ever *reads* `steam_appid`; it never writes either column. |
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages.md](frontend/pages.md#statistics--statistics--completions--completions). One grid is keyed here, Game - the favourite *games*, distinct from the favourite game *franchises*. |
 
 CHECKs beyond the date one: `ck_games_base_no_parent`
@@ -1065,8 +1066,8 @@ shape serves all twelve types and a deleted entry takes its list rows with it.
 Every progress count here is a Float, as is every progress total on the
 entries (`ep_total`, `ep_previous`, `issue_total`, `page_total`, `vol_total`,
 `ch_total`): a viewer can be 2.5 episodes or 17.5 chapters in. The one whole
-number among them is `vol_fin_page`, a page. See
-[business-rules.md](business-rules.md#progress-numbers-are-floats).
+number among them is `vol_fin_page`, a page. Rules:
+[R07](business-logic/R07-counts-and-totals.md#fractional-counts).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -1075,10 +1076,10 @@ number among them is `vol_fin_page`, a page. See
 | `media_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE |
 | `status` | String | **no** | per type | The one status column for all twelve types. Translated to and from `watching_status` / `reading_status` / `playing_status` by `STATUS_FIELD`; the default comes from `DEFAULT_STATUS`. |
 | `my_rating` | String | yes | | MY_RATINGS - a letter grade, never a number |
-| `completed_at` | DateTime | yes | | The latest finish: stamped when a tracker write moves the status into a completed one (`apply_list_completion_timestamp`) - Mark completed, `PUT /api/me/list`, a finish by count - never by the admin edit form's entry save; restored as stored by Pull All. Keeps its time of day, which orders one day's finishes on the completion page; a write sending it takes `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]` only. See [business-rules.md](business-rules.md#only-the-tracker-dates-a-finish) and [A completed date sent by hand](business-rules.md#a-completed-date-sent-by-hand) |
+| `completed_at` | DateTime | yes | | The latest finish, with its time of day. Stamped by `apply_list_completion_timestamp` on a tracker write (Mark completed, `PUT /api/me/list`, a finish by count); restored as stored by Pull All. A write sending it takes `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]` only. When it is set: [R12](business-logic/R12-personal-tracking.md#completed-date-and-paused-at) |
 | `my_watch_day` | String | yes | | WEEKDAYS. Anime only. |
 | `ep_fin` | Float | yes | | anime, tv_shows, cartoons, hentai |
-| `time_fin` | String | yes | | **Paused at**: where playback stopped - `1:10:00` into a movie, `14:35` into the episode after `ep_fin`. The six watching types (anime, anime_movies, movies, tv_shows, cartoons, hentai). Free text, never parsed; stored stripped, a blank as NULL (`clean_time_fin`). Which episode it belongs to is `ep_fin`'s job, not this column's. Cleared when `ep_fin` goes up or down, unless the same write sends a new position, or the row becomes Completed - see [business-rules.md](business-rules.md#a-paused-position-is-cleared-by-progress) |
+| `time_fin` | String | yes | | **Paused at**: where playback stopped - `1:10:00` into a movie, `14:35` into the episode after `ep_fin`. The six watching types (anime, anime_movies, movies, tv_shows, cartoons, hentai). Free text, never parsed; stored stripped, a blank as NULL (`clean_time_fin`). Which episode it belongs to is `ep_fin`'s job, not this column's. When it is cleared: [R12](business-logic/R12-personal-tracking.md#completed-date-and-paused-at) |
 | `vol_fin` | Float | yes | | manga, book |
 | `vol_fin_page` | Integer | yes | | manga |
 | `ch_fin` | Float | yes | | manga, book, h_comic (KR; cleared on JP) |
@@ -1252,8 +1253,8 @@ One human credited on a media entry (Tier 3 entity - see
 
 Constraint: `ck_person_has_a_name` requires at least one name. The names are
 **not unique**: two people may share all four, as two studios or two
-publishers may. Find Duplicates lists such a pair ([business-rules.md
-section 9](business-rules.md#9-duplicate-detection-duplicatespy-apputilsclusteringpy)) and Merge joins it.
+publishers may. Find Duplicates lists such a pair
+([R02](business-logic/R02-duplicates-and-uniqueness.md#what-counts-as-a-duplicate)) and Merge joins it.
 Relationship: `roles` (cascade delete-orphan).
 
 A person's 備註 remarks are not a column: they are `note` rows of the
@@ -1265,7 +1266,7 @@ Same name shape as `studio`, and for the same reason: a person is known by
 whichever names they are known by, and requiring a specific one would force a
 made-up value. `display_name` picks `display_name_field`'s column, falling back
 en -> cn -> jp -> alt - or cn -> jp -> en -> alt for a person holding the
-`seiyuu` role ([business-rules.md](business-rules.md#10a-entity-display-names-modelsstaffpy-modelscharacterpy-libnamingjs)). Which column an automatically created name lands in is
+`seiyuu` role ([R05](business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows)). Which column an automatically created name lands in is
 `name_slot_for`'s decision (`app/utils/name_normalize.py`), shared by
 `resolve_person` and the reshape migration so a name cannot land in one column
 today and another tomorrow. Migration `p7n8a9m10e11` distributed the 554
@@ -1419,7 +1420,7 @@ every type it applies to is not wrong in the way a distributor list offering
 All four name columns are nullable and **at least one** must be set: a studio
 is known by whichever names it is known by, and requiring a specific one would
 force a made-up value. Which one is shown is data, not a hard-coded chain -
-see [business-rules.md section 10a](business-rules.md#10a-studio-display-names-modelsstaffpy-libnamingjs).
+see [R05](business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows).
 
 Constraints (the names are not unique: Find Duplicates and Merge handle two
 studios sharing them):
@@ -1552,7 +1553,7 @@ with one intentional deviation - see the constraints note below.
 | `name_cn` | String | yes | | |
 | `name_jp` | String | yes | | |
 | `name_alt` | String | yes | | |
-| `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain. NULL becomes `cn` on save and in Calculate All while `name_cn` is filled ([business-rules.md](business-rules.md) §10a) |
+| `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain. NULL becomes `cn` on save and in Calculate All while `name_cn` is filled ([R05](business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows)) |
 | `gender` | String | yes | | GENDERS (`男` / `女` / `中性/無性` / `雙性混和` / `其他`), or NULL for not set - wider than `person.gender`, which is `男` / `女` only |
 | `photo_file` | String | yes | | Storage key under `static/covers/`, `character/<system_id>.jpg`; the canonical portrait. A casting may override it with its own `photo_file` for how the character looked in that entry. Filled from MAL's character picture for a character with a `mal_id` — see [external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data) |
 | `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the photo changes — see [image focal points](#image-focal-points) |
@@ -1576,10 +1577,11 @@ refuse legitimate rows.
 Duplicates are instead caught by the name-match search the cast editor's
 character combobox runs (listing existing matches together with the entries
 they already appear in) and fixed afterwards by `POST
-/api/character/{id}/merge`. This is why `POST /api/character` is a **plain
-create, not find-or-create**: unlike `POST /api/person`, which safely
-resolves a normalized-name match because two spellings of one director really
-are one human, resolving a character payload against an existing row by name
+/api/character/{id}/merge`. This is why `POST /api/character`, and the
+new character a cast save creates, are **plain creates** that never match a
+name: unlike a person typed into a credit field, which `resolve_person`
+safely matches by normalized name because two spellings of one director
+really are one human, resolving a character against an existing row by name
 would silently fuse the "Yuki" of one work with the unrelated "Yuki" of
 another - exactly the collision Decision G accepts as normal instead.
 
@@ -1900,7 +1902,7 @@ its section's *shape* in `app/utils/note_sections.py`
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier |
 | `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID | yes | | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE, indexed - set when the owner is an entity. Created by `e1n2tremark3`. An entity owns only the `remark`, `personal_notes` and `resources` sections. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed. Who wrote the row - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed. Who wrote the row; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
 | `section` | String | yes | | Key in NOTE_SECTIONS, indexed |
 | `personal` | Boolean | **no** | false (server default) | A personal row of a mixed section (`NoteSection.mixed`): one account's own, read and written by its `author_id` alone, beside the section's catalogue rows. False on a catalogue row and on a row of a personal-scope section, which is personal by its section. Set by the server on create from `manage.catalog`; nothing changes it after. A catalogue row may not nest under a personal one (the router refuses it). In a section with `kind_choice` (優點, 缺點, 優缺點) its writer picks it, and an editor may switch it on a row it wrote |
 | `parent_id` | UUID | yes | | FK `note.system_id` ON DELETE CASCADE, indexed. The row this one nests under, for a section the registry marks `hierarchical`; unbounded depth. In a mixed section, deleting a catalogue row first moves members' personal rows under it to the top level, so the CASCADE takes only catalogue rows. A child is kept in its parent's owner and section by the router, not by the database - a CHECK cannot read another row. |
@@ -1972,7 +1974,7 @@ a specific work). Model: `Quote`.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE SET NULL - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
 | `text` | Text | yes | | |
 | `translation` | Text | yes | | |
 | `language` | String | yes | | |
@@ -2005,7 +2007,7 @@ gag often spans a franchise). Sibling of Quote, not a variant of it. Model: `Mem
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - set when the owner is a media entry |
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
-| `author_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE, indexed - provenance only; memes are universal and no read consults it |
+| `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed - provenance only; memes are universal and no read consults it. Null once its author's account is deleted |
 | `text` | Text | yes | | |
 | `image_file` | String | yes | | Bare filename under `static/quotes/`, local only |
 | `quote_id` | UUID | yes | | FK `quote.system_id` ON DELETE SET NULL, **UNIQUE** (a quote belongs to at most one meme; many NULLs allowed), indexed |
@@ -2368,8 +2370,9 @@ They remain the API's wire format and the Google Sheets tab's headers.
 One request or report a member files - a missing entry, wrong or incomplete
 data, a bug, anything else - and where the inbox has got with it. Model:
 `UserRequest` (`app/models/user_request.py`). Named `user_request` because
-`fastapi.Request` is imported across the routers. The rules are in
-[systems/requests.md](systems/requests.md).
+`fastapi.Request` is imported across the routers. Rules:
+[R18](business-logic/R18-requests-needs-work-announcements.md#requests-filing-and-editing);
+how they are built: [systems/requests.md](systems/requests.md).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -2672,6 +2675,31 @@ Backup never writes it and Pull never restores it, and each database counts
 only its own requests. The box and the development machines may share one OMDb
 key, so the count is a lower bound on what the key has spent; OMDb's own
 `Request limit reached!` answer is the real stop.
+
+### `mal_unmatched_name`
+
+A studio, author or illustrator a MAL fetch named that matched no studio or
+person, or several by name, held for the MAL names not matched review instead
+of being created ([D2](business-logic/D2-will-create-reviewable-results.md#mal-names-not-matched)).
+Model: `MalUnmatchedName` (`app/models/mal_unmatched_name.py`); written only by
+`app/services/domain/mal_unmatched.py`.
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `system_id` | UUID | no | `uuid4` | PK |
+| `media_id` | UUID | no | | FK `media.system_id`, `ON DELETE CASCADE`; indexed |
+| `role` | String | no | | The credit role fetched for: `studio`, `author` or `illustrator` |
+| `kind` | String | no | | `none` (nothing matched) or `several` (several rows matched); check `ck_mal_unmatched_name_kind` |
+| `mal_id` | Integer | yes | | MAL's id for the studio or person |
+| `mal_name` | String | no | | MAL's spelling, as MAL writes it (`Oda, Eiichiro` for a person) |
+| `mal_link` | String | yes | | MAL's page for the studio or person |
+| `candidate_ids` | JSONB | yes | | `several` only: the matching rows' `system_id`s, as strings |
+| `created_at` | DateTime | no | `get_taipei_now` | |
+
+Unique `uq_mal_unmatched_name` on `(media_id, role, mal_name)`: holding a name
+again updates its row. **Not backed up**: local to the machine like
+`external_api_usage`, not a sheet tab; the next Fill holds again whatever is
+still unmatched.
 
 ---
 
@@ -3089,7 +3117,7 @@ a Comic EN first), by the single producer
 `compute_display_name` in `app/services/domain/display_name.py`. Every entry
 has at least one name, so there is no placeholder: an entry with none makes
 `sync_media_row` raise a `ValueError` and fails the flush
-([business-rules.md](business-rules.md#every-entry-needs-at-least-one-name)).
+([R05](business-logic/R05-names-shown.md#names-required)).
 `tests/api/test_display_name_drift.py` is what catches it going stale - the one
 new class of bug the supertable adds.
 
@@ -3150,10 +3178,14 @@ the database.
 
 ### `note`, `quote` and `meme`: who wrote it
 
-All three carry a `NOT NULL author_id` referencing `users(id) ON DELETE
-CASCADE` (`fk_note_author`, `fk_quote_author`, `fk_meme_author`). It is always
-set — a catalogue note has an author too, and recording it is the only
-provenance the catalogue has. What a section's **scope** - and, in a mixed
+All three carry an `author_id` referencing `users(id) ON DELETE SET NULL`
+(`note_author_id_fkey`, `quote_author_id_fkey`, `meme_author_id_fkey`). Every
+write sets it — a catalogue note has an author too, and recording it is the
+only provenance the catalogue has. It is null only on a row whose author's
+account was deleted: the catalogue notes, quotes and memes it wrote stay,
+unattributed. Its personal notes - every row of a personal section and the
+personal rows of a mixed one - are deleted by `DELETE /api/users/{id}` before
+the account, since a personal row without its author belongs to nobody. What a section's **scope** - and, in a mixed
 section, a row's `personal` - changes is who a row is *filtered* for, not
 whether somebody wrote it; quotes and memes are
 universal and nothing filters on their author at all. See
@@ -3204,7 +3236,7 @@ models - use this file instead:
 |---|---|
 | `users.role` is a column | Dropped. `users.role_id` (NOT NULL, FK role) plus a read-only `role` column_property. |
 | `created_at` / `updated_at` are NOT NULL | Nullable on every model; only a Python default. |
-| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. The rule is enforced in code instead (business-rules.md, "Every entry needs at least one name"). |
+| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. The rule is enforced in code instead ([R05](business-logic/R05-names-shown.md#names-required)). |
 | `manga` has no `series_id` | It does. Only `anime_movies` lacks one. |
 | Relation kinds: 11 | 14 stored kinds, 15 dropdown labels (`prequel` → swapped `sequel`). |
 | `plan_next.kind` has no default | `server_default="next"`, and it is load-bearing for Pull. |

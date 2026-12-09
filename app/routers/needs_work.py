@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app import schemas
 from app.dependencies import get_db
 from app.services.domain import needs_work as service
-from app.services.rbac.resolver import require_handle_requests
+from app.services.rbac.resolver import Viewer, get_viewer, require_handle_requests
 
 router = APIRouter(
     prefix="/api/needs-work",
@@ -45,9 +45,11 @@ def _mark_out(owner_type: str, owner_id: UUID, row) -> schemas.NeedsWorkMark:
 
 
 @router.get("", response_model=List[schemas.NeedsWorkGroup], summary="Needs Work")
-def list_needs_work(db: Session = Depends(get_db)):
-    """Every mark, grouped by note; the unnoted group last."""
-    return service.grouped(db)
+def list_needs_work(
+    db: Session = Depends(get_db), viewer: Viewer = Depends(get_viewer)
+):
+    """Every mark the session may see, grouped by note; the unnoted group last."""
+    return service.grouped(db, viewer)
 
 
 @router.get(

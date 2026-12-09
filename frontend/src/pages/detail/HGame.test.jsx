@@ -189,6 +189,30 @@ describe("HGame detail page", () => {
 
   // An empty studio_refs is what bites: `[].length` is 0, and React prints a
   // bare 0 where a false condition prints nothing.
+  // The viewer's copies are edited in the Copies section, not on the My
+  // tracker card; with none yet, the section still shows for a viewer who can
+  // track, so a first copy can be added.
+  it("edits copies in the Copies section, not on the My tracker card", async () => {
+    mockFetch(ENTRY, []);
+    mount();
+    await screen.findByRole("heading", { name: "Aitch Game" });
+    const copies = (await screen.findByRole("heading", { name: "Copies" })).closest("section");
+    expect(screen.queryByRole("combobox", { name: /^Storefront for/ })).toBeNull();
+
+    fireEvent.click(within(copies).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(copies).getByRole("button", { name: /Add copy/i }));
+    expect(within(copies).getAllByRole("combobox", { name: /^Storefront for/ })).toHaveLength(1);
+  });
+
+  // Mirror case: no self.list, so no copies of the viewer's, no Edit, and
+  // with none recorded no section at all.
+  it("shows no Copies section to a viewer without self.list when there are none", async () => {
+    mockFetch(ENTRY, [], []);
+    mount();
+    await screen.findByRole("heading", { name: "Aitch Game" });
+    expect(screen.queryByRole("heading", { name: "Copies" })).toBeNull();
+  });
+
   it("prints no stray zero when no developer is credited", async () => {
     mockFetch({ ...ENTRY, studio: null, studio_refs: [] }, []);
     mount();

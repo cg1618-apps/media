@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -47,7 +47,7 @@ Read by the MAL prefill and, for the credits, by the four MAL autofills.
 | `authors[]` (manga) | `author` / `illustrator` credits on manga and book | `map_tenrai_authors`: `role` `Story` → `author`, `Art` → `illustrator`, `Story & Art` → both; any other role, or no name, is dropped. `name` is `_western_order` (`"Oda, Eiichiro"` → `"Eiichiro Oda"`), `name_mal` keeps MAL's order. |
 
 How a MAL studio or author is matched to a row, and when it is credited, is in
-[business-rules.md](../business-rules.md#mal-credits).
+[R11](../business-logic/R11-people-characters-credits.md#credits-each-entry-type-takes-and-how-credited-names-are-matched).
 
 ## Genres and themes — `map_tenrai_source_values`
 
@@ -151,15 +151,15 @@ Tenrai is the h-comic's only source. MAL lists few doujinshi, so most `同人` e
 
 | Column(s) | Rule |
 |---|---|
-| `airing_type`, `airing_status`, `release_season`, `release_date` / `release_date_jp`, `release_date_tw` and `runtime_min` (anime only), `ep_total` (anime only), `serialization_status`, `release_date`, `end_date` | **Fill-only** — written only when the column is `None`. A date short of a day (`2020`, `2020-05`) is also completed by MAL's date when the two agree on the year and any stored month; a disagreeing or less precise date is never written ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). |
+| `airing_type`, `airing_status`, `release_season`, `release_date` / `release_date_jp`, `release_date_tw` and `runtime_min` (anime only), `ep_total` (anime only), `serialization_status`, `release_date`, `end_date` | **Fill-only** — written only when the column is `None`. A date short of a day (`2020`, `2020-05`) is also completed by MAL's date when the two agree on the year and any stored month; a disagreeing or less precise date is never written ([the date rule](../business-logic/D4-autofill-fill-and-replace.md#fill-per-type)). |
 | `release_status` (anime movie) | **Fill-only**, with `Not Released` - the status a new anime movie starts at - counting as unfilled, so MAL can move a film forward to `Released` but never back. |
 | `length_min` (anime movie) | **Fill-only**. |
 | `release_type` (anime movie) | Written while the stored value is `Cinema`, by Fill and the single Replace, never by the bulk Replace - see the anime movie mapping above. |
-| Official site / Twitter (anime, anime movie, hentai); Twitter alone (manga, book) | Not columns any more. `_write_tenrai_reference_rows` calls `upsert_main_source(db, media_type, entry.system_id, "reference", value, url)` for each of the two, which is itself fill-only at the row level: it adds a `media_source` `kind='reference', bucket='main'` row only when no such row exists yet for that vocabulary value, and never overwrites or removes one that does (even one with no `url`). |
+| Official site / Twitter (anime, anime movie, hentai); Twitter alone (manga, book) | Not columns. `_write_tenrai_reference_rows` calls `upsert_main_source(db, media_type, entry.system_id, "reference", value, url)` for each of the two, which is itself fill-only at the row level: it adds a `media_source` `kind='reference', bucket='main'` row only when no such row exists yet for that vocabulary value, and never overwrites or removes one that does (even one with no `url`). |
 | `vol_total` / `vol_total_original`, `ch_total` | Fill-only, and **only when `serialization_status == "完結"`** — a running series' totals stay blank. |
 | `mal_rating`, `mal_rank` | **Overwritten** when `force_replace_ratings=True` and the fetched value is truthy - what Replace passes (the bulk Replace, the Autofill button, the Add save and Save & Replace). Fill passes `False`, so a Fill writes them only when empty. |
 | `cover_image_file` | Downloaded only when the column is empty and the mapper found a URL; see [Cover images](cover-images.md). |
-| `studio` credits (anime, anime movie); `author` and `illustrator` credits (manga, book) | **Fill-only per role**, and only with a session (`db`): a role with no credits gets MAL's, found or created by `fill_mal_credits`; a role that has credits is kept as it is, and a credited row MAL names by name with no `mal_id` is given MAL's. See [business-rules.md](../business-rules.md#mal-credits). |
+| `studio` credits (anime, anime movie); `author` and `illustrator` credits (manga, book) | **Fill-only per role**, and only with a session (`db`): a role with no credits gets MAL's, found by MAL id or one name match (`fill_mal_credits`) - nothing is created, and a name matching none or several rows is held for MAL names not matched; a role that has credits is kept as it is, and a credited row MAL names by name with no `mal_id` is given MAL's. See [R11](../business-logic/R11-people-characters-credits.md#credits-each-entry-type-takes-and-how-credited-names-are-matched). |
 
 ## Mapping for `studio` — `map_tenrai_to_studio_data`
 

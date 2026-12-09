@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
 
@@ -110,7 +110,7 @@ OMDb is called for the one thing TMDB does not expose: IMDb ratings. A movie, a 
 | Server error | A 5xx returns `None` without retrying. |
 | Not found | A body with `"Response": "False"` (e.g. `Incorrect IMDb ID.`, `Series or season not found!`) raises `omdb.RecordNotFound`, not retried. |
 | 401 | Read by its `Error` text: `Request limit reached!` is the spent quota (`QuotaSpent`, see below); anything else - `Invalid API key!`, `No API key provided.` - raises `omdb.KeyRejected`, a real error. |
-| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated; the full rule is `business-rules.md` §10c. |
+| Mapping | `map_omdb_to_movie_data`: `imdbRating` → `imdb_rating` as a number; `"N/A"` or anything else that is not a number → `None`. `map_omdb_to_tv_data`: `imdbRating` → `imdb_series_rating`, and `season_rating(season listing)` → `imdb_rating` - the mean of the season's rated episodes to one decimal, with a one-season show's rating standing in when no episode is rated. Unrated (`N/A`) episodes are left out and the mean is unweighted, since the season listing carries no vote counts; a season with no rated episode in a show of several seasons stays unrated rather than borrowing the show's rating. |
 | Season number | `_parse_season_number(season_part)`: the `N` of `Season N`, and 1 for anything else - the same number the TMDB season call uses. |
 
 ## When each source is asked
@@ -134,7 +134,7 @@ Requests per entry, when both sources are asked: a movie makes 3 (Find, movie de
 
 ### Writes
 
-- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run. The one exception is a date short of a day (`2001`, `2001-07`): TMDB's date completes it when the two agree on the year and any stored month, and never otherwise ([the date rule](../business-rules.md#5-missing-value-checks-that-drive-fill-checkingpy-utilspy)). Such a date also counts as empty when deciding whether TMDB is asked.
+- **TMDB's columns are fill-only everywhere**, Replace included: a value is written only where the column is empty, so a date or runtime typed by hand survives every run. The one exception is a date short of a day (`2001`, `2001-07`): TMDB's date completes it when the two agree on the year and any stored month, and never otherwise ([the date rule](../business-logic/D4-autofill-fill-and-replace.md#fill-per-type)). Such a date also counts as empty when deciding whether TMDB is asked.
 - **The IMDb ratings are fill-only in Fill and overwritten by Replace.** The `fill` of the three specs passes `force_replace_ratings=False`, so a rating lands only where the column is empty; the bulk Replace and the single Replace leave it `True`, so OMDb's value replaces what was stored. In both, a `None` never writes: OMDb's `N/A` maps to `None`, so an unrated title or season never blanks a rating already stored (`_write_rating`).
 - **The cover** is downloaded only while `cover_needs_download` says so, never over an upload.
 - **`ratings_refreshed_at`** (`movies`, `tv_shows`, `cartoons`) is set to `get_taipei_now()` whenever OMDb answered for the entry - in Fill and in Replace alike, and with `N/A` too, because the rating was asked for and IMDb has none yet. On the TV path it is set only when the title **and** the season both answered; a season OMDb does not have counts as an answer (it comes back as an empty listing, `{}`), a season skipped for the quota or lost to an error does not. It is not set when OMDb was not asked. The column is not shown in the UI; it orders the bulk Replace and travels in Backup / Pull.
@@ -168,7 +168,7 @@ OMDb's key allows `OMDB_DAILY_LIMIT` (1000) requests a day. The count is kept in
 
 **When the day is spent**, no OMDb request is made and nothing sleeps:
 
-- **In a Fill or a bulk Replace run** TMDB is still asked and its columns still filled; only the ratings are skipped. The autofill records the skip with `fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")`. The runner counts those entries apart: they are **not failed** (a quota skip alone leaves the entry processed), the run's final message adds `N entries' ratings were not refreshed - the OMDb daily quota is spent; their names are in the log.`, and the log row's details carry the names under `ratings_not_refreshed`. Because the bulk Replace takes the stalest ratings first, the next day's run starts with exactly these entries.
+- **In a Fill or a bulk Replace run** of Movie, TV Show or Cartoon the run **stops**: the spec's `budget` (`_omdb_open` in `specs.py`, `api_usage.is_spent`) is False before the next entry, and the entries left are named as skipped - in the closing message and under `skipped_rate_limit` in the log row's details, which is `Partial` ([data-actions.md](../data-actions.md)). The entry during which the day ran out keeps TMDB's writes; its ratings skip is recorded with `fetch_quota_spent("OMDb", "daily quota spent; ratings not refreshed")`, counted apart rather than failed, the final message adds `N entries' ratings were not refreshed - the OMDb daily quota is spent; their names are in the log.`, and the log row carries the name under `ratings_not_refreshed`. Because the bulk Replace takes the stalest ratings first, the next day's run starts where this one stopped.
 - **On a single action** - the Autofill button, the Add page's save, Save & Replace (`POST /api/data-control/replace/{type}/{id}`) - the entry is saved with what TMDB returned, OMDb is skipped, and the answer is `200` with status `warning` and the reason `OMDb: daily quota spent; ratings not refreshed`.
 
 ## Bulk Replace order
@@ -194,7 +194,7 @@ Any other exception inside an autofill is caught by its own handler and reported
 
 ## Cover download
 
-The Control Center's **Download missing covers** (`app/services/domain/covers.py`) fetches a movie's, TV show's or cartoon's cover from **TMDB alone**: OMDb carries no image, so it is never asked there and its quota is spent only on ratings. The poster is chosen as the autofill would choose it - a movie's poster, a TV-path season's poster (the show's when the season has none), and a Special routed by Find, an episode taking its show's poster. Every cartoon and TV show with an `imdb_id` has this source, whatever its airing type.
+The Control Center's **Download missing covers** re-runs a movie's, TV show's or cartoon's Fill, so OMDb is asked as Fill asks it, and a spent OMDb day stops the download for those three types as it stops Fill ([Cover images](cover-images.md#download-missing-covers)).
 
 ## Genres — `map_tmdb_source_values`
 

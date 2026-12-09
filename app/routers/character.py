@@ -23,9 +23,11 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.dependencies import get_db
 from app.routers._entity_patch import prepare_patch, resolve_fallback
+from app.routers._entity_save import entity_save_body, write_entity_extras
 from app.routers._external_search import SEARCH_LIMIT, SEARCH_QUERY, run_search
 from app.routers._patching import apply_column_patch
 from app.schemas.external_search import ExternalSearchResult
+from app.schemas.record_save import EntitySaveExtras, take_extras
 from app.services.domain import casting_sync
 from app.services.domain.autofill import autofill_character_from_mal
 from app.services.domain.casting_entries import casting_entry_groups
@@ -265,9 +267,13 @@ def get_character_by_id(
 # ==========================================
 
 
+CharacterSave = entity_save_body(schemas.CharacterCreate)
+CharacterUpdateSave = entity_save_body(schemas.CharacterUpdate)
+
+
 @router.post("/", response_model=schemas.CharacterResponse, summary="Create Character")
 def create_character(
-    payload: schemas.CharacterCreate,
+    payload: CharacterSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -289,13 +295,15 @@ def create_character(
 
     appearance and trait are written once the row exists; a value with no
     system_option yet creates one (character_tags.replace_character_tags).
+    The editor's rating and the photo picked before the character existed
+    are written in the same commit (D5).
     """
     if payload.photo_fallback_entry_id is not None:
         raise HTTPException(
             status_code=422,
             detail="photo_fallback_entry_id must name an entry this character is linked to.",
         )
-    data = payload.model_dump()
+    data, extras = take_extras(payload, EntitySaveExtras)
     check_changed_or_422(RECORD_CHOICES["character"], data)
     tags = pop_character_tags(data)
     character = models.Character(**data)
@@ -306,6 +314,7 @@ def create_character(
     # the save. Only the id is derived from the link.
     apply_extract_mal_id_character(character)
     prefer_cn_display_name(character)
+    write_entity_extras(db, admin, "character", character.system_id, extras)
     db.commit()
     db.refresh(character)
     return character_response(db, character, admin)
@@ -316,7 +325,7 @@ def create_character(
 )
 def update_character(
     system_id: UUID,
-    payload: schemas.CharacterUpdate,
+    payload: CharacterUpdateSave,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
@@ -335,7 +344,7 @@ def update_character(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     require_visible_shared(db, admin, models.Character, system_id, NOT_FOUND)
 
-    data = payload.model_dump()
+    data, extras = take_extras(payload, EntitySaveExtras)
     check_changed_or_422(RECORD_CHOICES["character"], data, stored_on(character))
     tags = pop_character_tags(data)
     data["photo_fallback_entry_id"] = resolve_fallback(
@@ -347,6 +356,7 @@ def update_character(
     write_character_tags(db, system_id, tags)
     apply_extract_mal_id_character(character)
     prefer_cn_display_name(character)
+    write_entity_extras(db, admin, "character", system_id, extras)
 
     db.commit()
     db.refresh(character)

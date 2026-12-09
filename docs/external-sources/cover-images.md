@@ -1,6 +1,8 @@
 # Cover images (local disk)
 
-Last verified: 2026-12-02
+Last verified: 2026-12-09
+
+Rules: [R10](../business-logic/R10-images.md); Check & Download Covers: [D2](../business-logic/D2-will-create-reviewable-results.md#check--download-covers).
 
 Images are stored one per row at `"{owner_type}/{system_id}.jpg"` under `COVER_DIR = "static/covers"`, and the column that references one (`cover_image_file`, `photo_file`, `logo_file`) holds that whole key, folder included. The owner type is the table the id belongs to - each table has its own id space, so a bare id does not identify a file. `image_manager.cover_key()` is the only place the layout is spelled out, and `COVER_OWNERS` lists the seventeen folders: the twelve media types plus `staff`, `character`, `character-identity`, `publisher` and `studio`.
 
@@ -27,18 +29,18 @@ Local disk is the only storage path. `app/services/integrations/image_manager.py
 
 ## Download missing covers
 
-The Control Center's **Download missing covers** (`bulk_download_missing_covers`) re-fetches the cover of every entry whose stored cover file is gone, and writes the cover **only** - no other column, no rating, no credit, no reference row. It does not run the autofills: `app/services/domain/covers.py` reads each source's record through the autofill's own client and mapper and downloads the url they pick. Each type's sources are tried in its Fill cover order until one lands a cover:
+The Control Center's **Download missing covers** (`bulk_download_missing_covers`) re-fills every media entry whose stored cover file is gone: its cover field is cleared and its type's **Fill** runs for that one media entry (`runner.fill_one`, the per-entry fetch Fill itself uses), so the cover comes from the type's Fill sources and any other blank field is filled too. Fill's rules apply: a field marked Does not exist is never written, and a used-up rate limit (OMDb's day, Comic Vine's hour) stops that type rather than waiting - its remaining media entries are named as skipped ("N skipped - the source's rate limit is used up (A, B). Run again later to finish.") and the log row is Partial. A book follows its Fill's routing: Tenrai with a MAL link, Open Library without one.
 
-| Type | Cover sources |
+Skipped and counted, before any fetch (`has_cover_source`, `app/services/domain/covers.py`):
+
+| Type | Skipped when |
 |---|---|
-| anime (every airing type, Other included), anime movie, hentai | Tenrai's anime record |
-| manga, h-comic | Tenrai's manga record |
-| book | Tenrai's manga record; then, while there is still none and the book has an `openlibrary_id`, Open Library's |
-| movie | TMDB's poster |
-| TV show | the TMDB season's poster, else the show's |
-| cartoon | as movie on a `Movie` cartoon, as TV show on a `TV` one; any other airing type has no source |
-| comic | Comic Vine's volume image |
-| game | IGDB, Steam's library capsule, Steam's header image |
-| h-game | DLsite, Steam's library capsule, IGDB, Steam's header image |
+| anime | no `mal_id`, or an airing type stored outside TV, Movie, ONA, OVA, Special |
+| anime movie, manga, h-comic, hentai | no `mal_id` |
+| book | neither a MAL link nor an `openlibrary_id` |
+| movie, TV show, cartoon | no `imdb_id` |
+| comic | no `comicvine_id` |
+| game | neither `igdb_id` nor `steam_appid` |
+| h-game | none of a DLsite link, `steam_appid`, `igdb_id` |
 
-An entry with no id any of its sources reads is counted and skipped ("N skipped (no external source on the entry)"), and one whose cover is an upload is skipped and counted separately. A source that fails is logged and the next is tried.
+Those are counted as "N skipped (no source).", and one whose cover is an upload is skipped and counted separately ("N skipped (uploaded image, not re-fetchable)."). Each media entry is committed as it is done; one whose Fill raises, or reports a source failure without landing a cover, is named in the message ("Failed: A, B.") and in the response's `failed` list - a raising one rolled back on its own - and the run goes on.

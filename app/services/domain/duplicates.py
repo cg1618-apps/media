@@ -41,7 +41,12 @@ from app.models import (
     TVShows,
 )
 from app.services.domain.checking import find_duplicate_entities
-from app.services.rbac.enforcement import apply_entry_visibility
+from app.services.rbac.enforcement import (
+    apply_collection_visibility,
+    apply_entry_visibility,
+    apply_franchise_visibility,
+    apply_series_visibility,
+)
 from app.services.rbac.gated_types import hidden_franchise_types, unseeable_gated_types
 from app.utils.clustering import cluster
 from app.utils.name_normalize import loose_name_key, names_of
@@ -83,31 +88,35 @@ def _find(
     return _report(cluster(rows, match=match, key=key), fields)
 
 
+def _franchises_match(a: tuple, b: tuple) -> bool:
+    """A shared name, and a type in common - or either franchise untyped,
+    which is compared by name against every franchise."""
+    (a_types, a_names, _), (b_types, b_names, _) = a, b
+    if not a_names & b_names:
+        return False
+    return not a_types or not b_types or bool(a_types & b_types)
+
+
 def find_duplicate_franchises(
     db: Session, hidden_types: frozenset[str] = frozenset()
 ) -> list[list[dict]]:
-    """Same franchise_type + a shared name. A comma-separated type list buckets
-    the franchise under each of its types; a type in `hidden_types` (a gated
-    franchise type the session cannot see) buckets nothing."""
+    """A shared name + a franchise_type in common. A comma-separated type list
+    counts each of its types; an untyped franchise is compared by name against
+    every franchise, so it can join two typed franchises of different types
+    into one group. A type in `hidden_types` (a gated franchise type the
+    session cannot see) counts for nothing, and a franchise whose every type
+    is hidden is left out."""
     rows = []
     for f in db.query(Franchise).all():
         raw = (f.franchise_type or "").strip()
-        tokens = [t.strip() for t in raw.split(",") if t.strip()] or ([raw] if raw else [])
-        rows.extend((token, f) for token in tokens if token not in hidden_types)
+        tokens = {t.strip() for t in raw.split(",") if t.strip()}
+        visible = tokens - set(hidden_types)
+        if tokens and not visible:
+            continue
+        rows.append((frozenset(visible), f.get_all_names(), f))
 
-    clusters = cluster(rows, key=lambda r: r[0], match=lambda a, b: _share_a_name(a[1], b[1]))
-    # A franchise listed under two types can appear in two clusters; collapse
-    # back to distinct franchises per cluster.
-    unique = []
-    for members in clusters:
-        seen, entries = set(), []
-        for _, f in members:
-            if f.system_id not in seen:
-                seen.add(f.system_id)
-                entries.append(f)
-        if len(entries) > 1:
-            unique.append(entries)
-    return _report(unique, (
+    clusters = cluster(rows, match=_franchises_match)
+    return _report([[f for _, _, f in members] for members in clusters], (
         "franchise_type", "franchise_name_en", "franchise_name_cn",
         "franchise_name_roman", "franchise_name_jp", "franchise_name_alt",
     ))
@@ -165,18 +174,18 @@ def find_duplicate_characters(
 
 def _anime_duplicate_key(a: Anime) -> tuple:
     return (_ref(a.franchise_id), _ref(a.series_id), a.airing_type,
-            _season(a.season_part), a.is_main, a.original_or_remake, a.ep_special)
+            _season(a.season_part), a.is_main, a.is_remake, a.ep_special)
 
 
 def find_duplicate_anime(db: Session) -> list[list[dict]]:
-    """Same franchise, series, airing type, season, main flag, original or
-    remake, special flag + a shared name. A remake usually shares its
-    original's name exactly, so the two never collide."""
+    """Same franchise, series, airing type, season, main flag, remake flag,
+    special flag + a shared name. A remake usually shares the name of the
+    anime it remakes exactly, so the two never collide."""
     return _find(
         db.query(Anime).all(),
         key=_anime_duplicate_key,
         fields=("franchise_id", "series_id", "airing_type", "season_part", "is_main",
-                "original_or_remake", "ep_special",
+                "is_remake", "ep_special",
                 "anime_name_en", "anime_name_cn", "anime_name_roman", "anime_name_jp", "anime_name_alt"),
     )
 
@@ -440,6 +449,65 @@ def find_name_matches(
             "name": row.display_name,
             "franchise": franchises.get(row.franchise_id),
             "season": getattr(row, "season_part", None),
+        }
+        for row in sorted(matches, key=lambda r: r.display_name.casefold())
+    ]
+
+
+# A collection's, franchise's or series' model and the query filter that
+# keeps only what the viewer may see, for the group duplicate warning.
+_GROUP_TIERS = {
+    "collection": (Collection, apply_collection_visibility),
+    "franchise": (Franchise, apply_franchise_visibility),
+    "series": (Series, apply_series_visibility),
+}
+
+
+def find_group_name_matches(
+    db: Session,
+    tier: str,
+    names: dict,
+    viewer,
+    exclude_id: Optional[str] = None,
+) -> list[dict]:
+    """
+    The collection, franchise or series duplicate warning (P1): the groups of
+    `tier` sharing a name with `names`, as find_name_matches answers for a
+    media entry - every name column, each Alt piece on its own, ignoring
+    case, width, spaces and punctuation; nothing else compared; `exclude_id`
+    (the group being modified) left out; only the groups `viewer` may see.
+    A series names its franchise.
+    """
+    model, apply_visibility = _GROUP_TIERS[tier]
+    wanted = {loose_name_key(name) for name in names_of(names, model._name_fields)}
+    wanted.discard("")
+    if not wanted:
+        return []
+    excluded = str(exclude_id or "")
+    matches = [
+        row
+        for row in apply_visibility(db.query(model), db, viewer).all()
+        if str(row.system_id) != excluded
+        and wanted & {loose_name_key(n) for n in names_of(row, model._name_fields)}
+    ]
+    franchise_ids = {getattr(row, "franchise_id", None) for row in matches} - {None}
+    franchises = (
+        {
+            f.system_id: f.display_name
+            for f in db.query(Franchise).filter(Franchise.system_id.in_(franchise_ids))
+        }
+        if franchise_ids
+        else {}
+    )
+    return [
+        {
+            "system_id": str(row.system_id),
+            "public_id": row.public_id,
+            "name": row.display_name,
+            "franchise": franchises.get(getattr(row, "franchise_id", None)),
+            "season": None,
+            "franchise_id": getattr(row, "franchise_id", None),
+            "franchise_type": getattr(row, "franchise_type", None),
         }
         for row in sorted(matches, key=lambda r: r.display_name.casefold())
     ]

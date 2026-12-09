@@ -20,8 +20,16 @@ from app import models
 AIRING_LIST = "(Not Yet Aired, Airing, Finished Airing, Canceled)"
 
 
-def _anime(client, **fields):
-    created = client.post("/api/anime/", json={"anime_name_cn": "動畫", **fields})
+def _franchise_id(franchise_for, media_type):
+    return str(franchise_for(media_type).system_id)
+
+
+def _anime(client, franchise_for, **fields):
+    created = client.post(
+        "/api/anime/",
+        json={"anime_name_cn": "動畫", "franchise_id": _franchise_id(franchise_for, "anime"),
+              **fields},
+    )
     assert created.status_code == 201, created.text
     return created.json()
 
@@ -77,11 +85,12 @@ def test_add_refuses_each_field_off_its_types_list(owner_client, route, body):
     assert "is not on its list" in response.json()["detail"]
 
 
-def test_add_takes_the_same_fields_on_their_lists(owner_client):
+def test_add_takes_the_same_fields_on_their_lists(owner_client, franchise_for):
     # The mirror of the two tests above: the check refuses the value, not the
     # field.
     created = _anime(
         owner_client,
+        franchise_for,
         airing_status="Airing",
         broadcast_day="Monday",
         my_watch_day="Friday",
@@ -93,10 +102,11 @@ def test_add_takes_the_same_fields_on_their_lists(owner_client):
     assert created["my_watch_day"] == "Friday"
 
 
-def test_a_film_takes_watch_when_released(owner_client):
+def test_a_film_takes_watch_when_released(owner_client, franchise_for):
     created = owner_client.post(
         "/api/movies/",
-        json={"movie_name_cn": "a", "watching_status": "Watch When Released"},
+        json={"movie_name_cn": "a", "watching_status": "Watch When Released",
+              "franchise_id": _franchise_id(franchise_for, "movie")},
     )
     assert created.status_code == 201, created.text
 
@@ -107,10 +117,11 @@ def test_a_film_takes_watch_when_released(owner_client):
 
 
 @pytest.mark.parametrize("method", ["put", "patch"])
-def test_modify_refuses_a_change_to_a_value_off_its_list(owner_client, method):
-    anime = _anime(owner_client, airing_status="Airing")
+def test_modify_refuses_a_change_to_a_value_off_its_list(owner_client, method, franchise_for):
+    anime = _anime(owner_client, franchise_for, airing_status="Airing")
     refused = getattr(owner_client, method)(
-        f"/api/anime/{anime['system_id']}", json={"airing_status": "Airng"}
+        f"/api/anime/{anime['system_id']}",
+        json={"airing_status": "Airng", "franchise_id": anime["franchise_id"]},
     )
     assert refused.status_code == 422
     assert "Airing status 'Airng'" in refused.json()["detail"]
@@ -118,15 +129,16 @@ def test_modify_refuses_a_change_to_a_value_off_its_list(owner_client, method):
 
 @pytest.mark.parametrize("method", ["put", "patch"])
 def test_modify_keeps_an_off_list_value_it_leaves_as_it_is(
-    owner_client, db_session, method
+    owner_client, db_session, method, franchise_for
 ):
-    anime = _anime(owner_client)
+    anime = _anime(owner_client, franchise_for)
     _plant(db_session, models.Anime, anime["system_id"], airing_status="Airng")
 
     # The form sends the stored value back with a change elsewhere.
     saved = getattr(owner_client, method)(
         f"/api/anime/{anime['system_id']}",
-        json={"airing_status": "Airng", "anime_name_en": "Renamed"},
+        json={"airing_status": "Airng", "anime_name_en": "Renamed",
+              "franchise_id": anime["franchise_id"]},
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["airing_status"] == "Airng"
@@ -135,39 +147,34 @@ def test_modify_keeps_an_off_list_value_it_leaves_as_it_is(
     # The mirror, on the same stored row: changing it to another off-list
     # value is refused.
     refused = getattr(owner_client, method)(
-        f"/api/anime/{anime['system_id']}", json={"airing_status": "Airingg"}
+        f"/api/anime/{anime['system_id']}",
+        json={"airing_status": "Airingg", "franchise_id": anime["franchise_id"]},
     )
     assert refused.status_code == 422
 
 
-def test_an_unchanged_legacy_original_or_remake_saves(owner_client, db_session):
-    anime = _anime(owner_client)
-    _plant(db_session, models.Anime, anime["system_id"], original_or_remake="Reboot")
+def test_an_unchanged_legacy_game_is_main_saves(owner_client, db_session, franchise_for):
+    game = owner_client.post(
+        "/api/game/",
+        json={"game_name_cn": "g", "franchise_id": _franchise_id(franchise_for, "game")},
+    ).json()
+    _plant(db_session, models.Game, game["system_id"], is_main="本傳")
     saved = owner_client.put(
-        f"/api/anime/{anime['system_id']}",
-        json={"original_or_remake": "Reboot", "anime_name_en": "x"},
+        f"/api/game/{game['system_id']}",
+        json={"is_main": "本傳", "game_name_en": "x", "franchise_id": game["franchise_id"]},
     )
     assert saved.status_code == 200, saved.text
     refused = owner_client.put(
-        f"/api/anime/{anime['system_id']}", json={"original_or_remake": "Remaster"}
+        f"/api/game/{game['system_id']}",
+        json={"is_main": "外傳", "franchise_id": game["franchise_id"]},
     )
     assert refused.status_code == 422
 
 
-def test_an_unchanged_legacy_game_is_main_saves(owner_client, db_session):
-    game = owner_client.post("/api/game/", json={"game_name_cn": "g"}).json()
-    _plant(db_session, models.Game, game["system_id"], is_main="本傳")
-    saved = owner_client.put(
-        f"/api/game/{game['system_id']}", json={"is_main": "本傳", "game_name_en": "x"}
-    )
-    assert saved.status_code == 200, saved.text
-    refused = owner_client.put(f"/api/game/{game['system_id']}", json={"is_main": "外傳"})
-    assert refused.status_code == 422
-
-
-def test_hentai_and_h_comic_keep_an_unchanged_legacy_value(owner_client, db_session):
+def test_hentai_and_h_comic_keep_an_unchanged_legacy_value(owner_client, db_session, franchise_for):
     hentai = owner_client.post(
-        "/api/hentai/", json={"hentai_name_cn": "h"}
+        "/api/hentai/",
+        json={"hentai_name_cn": "h", "franchise_id": _franchise_id(franchise_for, "hentai")},
     )
     assert hentai.status_code == 201, hentai.text
     hentai = hentai.json()
@@ -183,25 +190,33 @@ def test_hentai_and_h_comic_keep_an_unchanged_legacy_value(owner_client, db_sess
     assert refused.status_code == 422
 
     comic = owner_client.post(
-        "/api/h-comic/", json={"h_comic_name_cn": "c", "region": "JP"}
+        "/api/h-comic/",
+        json={"h_comic_name_cn": "c", "region": "JP",
+              "franchise_id": _franchise_id(franchise_for, "h-comic")},
     )
     assert comic.status_code == 201, comic.text
     comic = comic.json()
     _plant(db_session, models.HComic, comic["system_id"], originality="翻譯")
     saved = owner_client.put(
         f"/api/h-comic/{comic['system_id']}",
-        json={"originality": "翻譯", "h_comic_name_en": "x"},
+        json={"originality": "翻譯", "h_comic_name_en": "x",
+              "franchise_id": comic["franchise_id"]},
     )
     assert saved.status_code == 200, saved.text
     refused = owner_client.put(
-        f"/api/h-comic/{comic['system_id']}", json={"originality": "改編"}
+        f"/api/h-comic/{comic['system_id']}",
+        json={"originality": "改編", "franchise_id": comic["franchise_id"]},
     )
     assert refused.status_code == 422
 
 
-def test_h_game_list_field_checks_only_the_values_a_save_adds(owner_client, db_session):
+def test_h_game_list_field_checks_only_the_values_a_save_adds(
+    owner_client, db_session, franchise_for
+):
     game = owner_client.post(
-        "/api/h-game/", json={"h_game_name_cn": "g", "platform": ["Steam"]}
+        "/api/h-game/",
+        json={"h_game_name_cn": "g", "platform": ["Steam"],
+              "franchise_id": _franchise_id(franchise_for, "h-game")},
     )
     assert game.status_code == 201, game.text
     game = game.json()
@@ -222,9 +237,12 @@ def test_h_game_list_field_checks_only_the_values_a_save_adds(owner_client, db_s
     assert "Platform 'itch.io'" in refused.json()["detail"]
 
 
-def test_a_value_off_another_types_list_is_refused(owner_client):
+def test_a_value_off_another_types_list_is_refused(owner_client, franchise_for):
     # Watch When Airs is on anime's list and off a movie's.
-    movie = owner_client.post("/api/movies/", json={"movie_name_cn": "m"}).json()
+    movie = owner_client.post(
+        "/api/movies/",
+        json={"movie_name_cn": "m", "franchise_id": _franchise_id(franchise_for, "movie")},
+    ).json()
     refused = owner_client.patch(
         f"/api/movies/{movie['system_id']}", json={"watching_status": "Watch When Airs"}
     )
@@ -244,8 +262,8 @@ def _list_row(db, user, media_id):
     )
 
 
-def test_tracker_refuses_a_status_off_its_list(owner_client):
-    anime = _anime(owner_client)
+def test_tracker_refuses_a_status_off_its_list(owner_client, franchise_for):
+    anime = _anime(owner_client, franchise_for)
     refused = owner_client.put(
         f"/api/me/list/{anime['system_id']}", json={"watching_status": "Watching"}
     )
@@ -258,9 +276,9 @@ def test_tracker_refuses_a_status_off_its_list(owner_client):
 
 
 def test_tracker_keeps_a_stored_rating_it_does_not_change(
-    owner_client, owner_user, db_session
+    owner_client, owner_user, db_session, franchise_for
 ):
-    anime = _anime(owner_client)
+    anime = _anime(owner_client, franchise_for)
     row = _list_row(db_session, owner_user, anime["system_id"])
     row.my_rating = "A++"
     db_session.commit()
@@ -282,9 +300,9 @@ def test_tracker_keeps_a_stored_rating_it_does_not_change(
 
 
 def test_catalogue_patch_checks_a_personal_value_against_the_list_row(
-    owner_client, owner_user, db_session
+    owner_client, owner_user, db_session, franchise_for
 ):
-    anime = _anime(owner_client)
+    anime = _anime(owner_client, franchise_for)
     row = _list_row(db_session, owner_user, anime["system_id"])
     row.my_watch_day = "Weekend"
     db_session.commit()
@@ -298,8 +316,8 @@ def test_catalogue_patch_checks_a_personal_value_against_the_list_row(
     assert refused.status_code == 422
 
 
-def test_tracker_refuses_a_completed_date_that_is_not_a_date(owner_client):
-    anime = _anime(owner_client)
+def test_tracker_refuses_a_completed_date_that_is_not_a_date(owner_client, franchise_for):
+    anime = _anime(owner_client, franchise_for)
     refused = owner_client.put(
         f"/api/me/list/{anime['system_id']}", json={"completed_at": "yesterday"}
     )
@@ -310,8 +328,8 @@ def test_tracker_refuses_a_completed_date_that_is_not_a_date(owner_client):
     assert ok.status_code == 200, ok.text
 
 
-def test_catalogue_patch_checks_and_normalises_a_release_date(owner_client):
-    anime = _anime(owner_client)
+def test_catalogue_patch_checks_and_normalises_a_release_date(owner_client, franchise_for):
+    anime = _anime(owner_client, franchise_for)
     refused = owner_client.patch(
         f"/api/anime/{anime['system_id']}", json={"release_date_jp": "someday"}
     )
@@ -330,11 +348,12 @@ def test_catalogue_patch_checks_and_normalises_a_release_date(owner_client):
 
 
 def test_game_copy_refuses_a_changed_value_and_keeps_a_stored_one(
-    owner_client, db_session
+    owner_client, db_session, franchise_for
 ):
     game = owner_client.post(
         "/api/game/",
-        json={"game_name_cn": "g", "copies": [{"storefront": "Steam", "price_currency": "USD"}]},
+        json={"game_name_cn": "g", "copies": [{"storefront": "Steam", "price_currency": "USD"}],
+              "franchise_id": _franchise_id(franchise_for, "game")},
     )
     assert game.status_code == 201, game.text
     game = game.json()

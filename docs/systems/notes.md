@@ -1,6 +1,8 @@
 # Notes
 
-Last verified: 2026-12-07
+Last verified: 2026-12-09
+
+Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass); the editing UI: [P2](../business-logic/P2-editors.md#notes-editing-ui).
 
 ## What this is for
 
@@ -16,7 +18,7 @@ The table lives in `app/models/note.py` (class `Note`, `__tablename__ = "note"`)
 | `media_id` | UUID, indexed | FK `media.system_id` ON DELETE CASCADE. Set when the owner is any of the twelve media types. |
 | `collection_id` / `franchise_id` / `series_id` | UUID, indexed | FK to the matching tier table, ON DELETE CASCADE. Set when the owner is a grouping tier. |
 | `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID, indexed | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE. Set when the owner is an entity. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column. |
-| `author_id` | UUID, indexed, **NOT NULL** | FK `users.id` ON DELETE CASCADE. Who wrote the row — always set, whatever the section's scope, because a catalogue note has an author too and that is the only provenance the catalogue has. Never read from the payload (`NoteBase` has no such field): the router stamps whoever is asking. |
+| `author_id` | UUID, indexed, nullable | FK `users.id` ON DELETE SET NULL. Who wrote the row — set on every write, whatever the section's scope, because a catalogue note has an author too and that is the only provenance the catalogue has. Null only on a catalogue row whose author's account was deleted; the account's personal rows are deleted with it (`DELETE /api/users/{id}`). Never read from the payload (`NoteBase` has no such field): the router stamps whoever is asking. |
 | `section` | String, indexed | Key of an entry in `NOTE_SECTIONS` (`app/utils/note_sections.py`). |
 | `parent_id` | UUID, indexed | FK `note.system_id` ON DELETE CASCADE. The row this one nests under, for a section whose registry entry sets `hierarchical`. Unbounded depth. CASCADE rather than SET NULL: promoting every child to a root on a delete reads as a flat pile rather than as a loss, which is harder to notice. In a [mixed section](#mixed-sections) the delete route re-homes members' rows before the CASCADE runs, so it takes only catalogue rows. Nothing at the database level keeps a child in its parent's section — a CHECK cannot read another row — so `_validate_parent` in `app/routers/note.py` owns that, along with refusing a cycle at any depth. |
 | `locator` | String | "Where in the work": episode, chapter, scene, timestamp, or source. One free-text column; the section supplies the label and whether it is required. Renamed from `episode` by migration `alembic/versions/l1o2c3a4t5o6_note_episode_to_locator.py`. |
@@ -377,9 +379,23 @@ Personal scope, owners `("h-comic",)`, `group_by = "female_characters"`,
 | `male_characters` | names | `fields.male_characters` | |
 | `chapter` | text | `locator` | free text, e.g. `1-5` |
 | `location` | text | `fields.location` | |
-| `label` | text | `kind` | a `kind`-backed field with no options: free text |
+| `label` | names | `fields.label` | tags of the `H-Comic Highlight Label` category (`tag_category`), several per row - see below |
 | `usefulness` | select | `status` | `H_COMIC_USEFULNESS` |
 | `description` | textarea | `content` | |
+
+**The Label is tags, not free text.** Each value is a value of the
+`H-Comic Highlight Label` system_option category, a tag category
+(`TAG_CATEGORIES`, gated with h-comic). A save resolves every label against
+the category - width, case and interior whitespace folded, as an entry's tag
+is matched (`resolve_option`) - and stores it as the category spells it; a
+label the category does not hold is created there inside the same save,
+after every check, so a refused save creates none
+(`app/services/domain/note_tags.py`, `resolve_tag_fields`). The editor offers
+the category's values most-used first: `GET /api/notes/tag-values` counts the
+rows of the field naming each value, every account's rows counted, and
+`NotesContext` re-reads it whenever the rows reload. The field is a `names`
+field, so the editor is `NamesInput` and a saved row reads its labels as
+tags. H-Game's Label stays free text in `kind`.
 
 **The group order is the viewer's, not the rows'.** Rows inside a group
 follow `sort_index`. The order of the groups is the viewer's own row in
@@ -536,6 +552,15 @@ both get them (`GET /api/options/{category}?scope=` treats a value with no
 scope rows as offered everywhere). The editor renders such a field as a
 `SuggestInput` over the category's values, which `NotesContext` fetches once
 per page with the section-level ones; any value typed is stored as typed.
+
+A `names` field may name a **`tag_category`** instead, and then its values
+are tags of that category rather than suggestions: the H-Comic highlight
+Label, above, is the one. `NOTE_TAG_CATEGORIES` collects them with the owner
+types of their sections; they join `OPTION_CATEGORIES` and `TAG_CATEGORIES`,
+never the common options, and `gated_tag_categories` withholds one whose
+owners are all gated types a session cannot see. An import check
+(`_check_tag_category`) keeps `tag_category` on a `names` field stored in
+`fields`.
 
 `NOTE_SUGGESTION_CATEGORIES` collects the field-level categories from the
 registry, so the set is exactly what the registry names — a new one is a
@@ -885,7 +910,7 @@ other, `type_status_section` is null and both are empty. An import-time check ke
 step: the `music_status` kinds must be exactly the sections pointing at it.
 
 **Waiting music.** A list or a song on Need, Pending or No Full Version is
-waiting on something, and the review queue's music block lists every anime
+waiting on something, and the Control Center's Music To Track lists every anime
 where the **caller's own** status on one is such
 (`GET /api/data-control/check/music`, `find_flagged_music(db, viewer)` in
 `app/services/domain/music_review.py`). Another account's statuses never
@@ -1026,7 +1051,6 @@ TanStack Query - it has never used a query hook - so the group rows do too.
 | --- | --- |
 | The owner tables have no `remark` column (`alembic/versions/r1e2m3a4r5k6_remark_column_to_note.py` moved it into `note`), nor do the five entity tables (`e1n2tremark3`). An owner's remarks are its `remark` note rows. | migration |
 | Nothing puts a `remark` on an entry, a group or an entity: their schemas declare none, their responses carry none, and a `remark` key in a create, update or patch body is ignored. Every remark is written on the notes page, through the notes API. | `app/schemas/*`, `app/routers/_factory.py`, `collection.py`, `franchise.py`, `series.py` |
-| The review queue (`find_all_remarks`) reads `note` directly and lists each entry once, with every one of its remarks in the notes page's order. | `app/services/domain/remarks.py` |
 
 ## Sheets
 

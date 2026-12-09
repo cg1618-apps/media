@@ -56,6 +56,7 @@ from app.services.domain.checking import (
     apply_validate_vol_math,
     find_duplicate_entities,
     has_igdb_source,
+    has_missing_credits,
     has_missing_values_anilist,
     has_missing_values_anime,
     has_missing_values_anime_movie,
@@ -199,9 +200,6 @@ from app.services.domain.post_processing import (
     manga_post_processing,
     tv_show_post_processing,
 )
-from app.services.domain.remarks import (
-    find_all_remarks,
-)
 from app.services.domain.seasonal import (
     create_missing_seasonal,
     sync_seasonal_counts,
@@ -258,6 +256,7 @@ __all__ = [
     "has_missing_values_game",
     "has_missing_values_game_steam",
     "has_missing_values_book",
+    "has_missing_credits",
     "has_missing_values_anilist",
     "has_missing_values_book_openlibrary",
     "has_missing_values_character",
@@ -283,7 +282,6 @@ __all__ = [
     "mark_game_catalog",
     "mark_game_list",
     "apply_list_completion_timestamp",
-    "find_all_remarks",
     "attach_content_labels",
     "attach_franchise_content_labels",
     "label_keys_for_entry",

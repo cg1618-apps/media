@@ -9,6 +9,7 @@ import { getCoverForSlot } from "../../utils/statsUtils";
 import { entryCover } from "../../lib/covers";
 import { useAuth } from "../../contexts/AuthContext";
 import { canSeeGatedType } from "../../lib/gatedTypes";
+import { MEDIA_TYPES } from "../../config/fieldOptions";
 
 const LIST_OPTIONS = { params: { limit: 2000 } };
 
@@ -110,6 +111,23 @@ function selfGroupValue(row, entry) {
   return column ? (entry?.[column] ?? null) : null;
 }
 
+// Every media entry the viewer may see, grouped by franchise id, each tagged
+// with its type the way getCoverForSlot reads it (`_type`, underscored), in
+// type order (MEDIA_TYPES): a franchise's cover is borrowed from its media
+// entries of every type, not the watching and reading types alone. A gated
+// type the session cannot see was never fetched, so it holds nothing.
+export function groupEntriesByFranchise(entriesByType) {
+  const byFranchise = {};
+  for (const type of MEDIA_TYPES) {
+    for (const entry of entriesByType[type] || []) {
+      const id = String(entry.franchise_id);
+      if (!byFranchise[id]) byFranchise[id] = [];
+      byFranchise[id].push({ ...entry, _type: type.replace(/-/g, "_") });
+    }
+  }
+  return byFranchise;
+}
+
 export default function usePlanData(reloadKey = 0) {
   const queryClient = useQueryClient();
 
@@ -184,35 +202,6 @@ export default function usePlanData(reloadKey = 0) {
     [series],
   );
 
-  const allEntriesByFranchise = useMemo(() => {
-    // Merge all media types into one array so we can regroup them by franchise id.
-    const allEntries = [
-      ...allAnime.map((entry) => ({ ...entry, _type: "anime" })),
-      ...allAnimeMovies.map((entry) => ({ ...entry, _type: "anime_movie" })),
-      ...allMovies.map((entry) => ({ ...entry, _type: "movie" })),
-      ...allTVShows.map((entry) => ({ ...entry, _type: "tv_show" })),
-      ...allCartoons.map((entry) => ({ ...entry, _type: "cartoon" })),
-      ...allManga.map((entry) => ({ ...entry, _type: "manga" })),
-      ...allBook.map((entry) => ({ ...entry, _type: "book" })),
-    ];
-    const byFranchise = {};
-    allEntries.forEach((entry) => {
-      const id = String(entry.franchise_id);
-      if (!byFranchise[id]) byFranchise[id] = [];
-      // The grouped object ends up looking like { [franchiseId]: [items...] }.
-      byFranchise[id].push(entry);
-    });
-    return byFranchise;
-  }, [
-    allAnime,
-    allAnimeMovies,
-    allMovies,
-    allTVShows,
-    allCartoons,
-    allManga,
-    allBook,
-  ]);
-
   // Per-type arrays keyed the same hyphenated way as plan_next.media_type, for
   // resolving entry-scope plan rows and for the Plan page's per-tab rendering.
   const entriesByType = useMemo(
@@ -244,6 +233,11 @@ export default function usePlanData(reloadKey = 0) {
       allHGames,
       allHentai,
     ],
+  );
+
+  const allEntriesByFranchise = useMemo(
+    () => groupEntriesByFranchise(entriesByType),
+    [entriesByType],
   );
 
   const entriesById = useMemo(() => {

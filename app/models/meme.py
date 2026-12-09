@@ -84,10 +84,12 @@ class Meme(Base):
     # Who added this meme. Memes are universal - a running gag belongs to the
     # work, not to a reader - so this is provenance only and no read consults
     # it. Matches note.author_id and quote.author_id.
+    # SET NULL: deleting an account keeps what it wrote, unattributed. Its
+    # personal notes the delete route removes itself (routers/users.py).
     author_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
 

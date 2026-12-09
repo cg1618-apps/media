@@ -28,8 +28,16 @@ IDS = [c[0] for c in CASES]
 
 @pytest.mark.parametrize("route,name_field,status_field,model,label", CASES, ids=IDS)
 class TestMediaCrud:
+    @pytest.fixture(autouse=True)
+    def _franchise(self, franchise_for, route):
+        # Every Add names its franchise; the plural routes map to their type.
+        media_type = {"movies": "movie", "tv-shows": "tv-show"}.get(route, route)
+        self.franchise_id = str(franchise_for(media_type).system_id)
+
     def _create(self, owner_client, route, name_field, name="Smoke Test"):
-        return owner_client.post(f"/api/{route}/", json={name_field: name})
+        return owner_client.post(
+            f"/api/{route}/", json={name_field: name, "franchise_id": self.franchise_id}
+        )
 
     def test_create_returns_201_and_echoes_name(self, owner_client, route, name_field, status_field, model, label):
         r = self._create(owner_client, route, name_field)

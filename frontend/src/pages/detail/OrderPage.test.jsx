@@ -355,3 +355,49 @@ describe("OrderPage clear all", () => {
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
   });
 });
+
+// The breadcrumb and Other orders follow the order's owner, whichever of the
+// three it is.
+describe("OrderPage owner", () => {
+  const owners = {
+    franchise: { franchise_id: "FR001", body: { system_id: "FR001", public_id: 3, franchise_name_en: "Elden Ring" }, name: "Elden Ring", label: "Franchise" },
+    series: { series_id: "SE001", body: { system_id: "SE001", public_id: 4, series_name_en: "Shadow Saga" }, name: "Shadow Saga", label: "Series" },
+    collection: { collection_id: "CO001", body: { system_id: "CO001", public_id: 5, collection_name_en: "Souls Umbrella" }, name: "Souls Umbrella", label: "Collection" },
+  };
+
+  function stubOwner(tier) {
+    const { body } = owners[tier];
+    const ids = Object.fromEntries(
+      ["franchise_id", "series_id", "collection_id"].map((k) => [k, owners[tier][k] ?? null]),
+    );
+    order = { ...ORDER, ...ids };
+    const sibling = { ...order, system_id: "L2", public_id: 8, list_name: "Release order" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        const u = String(url);
+        if (u.startsWith("/api/order/lists?")) return jsonRes([order, sibling]);
+        if (u.startsWith(`/api/${tier}/`)) return jsonRes(body);
+        if (u.startsWith("/api/order/lists/")) return jsonRes(order);
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      }),
+    );
+  }
+
+  it.each(["franchise", "series", "collection"])(
+    "names a %s owner in the breadcrumb and over its other orders",
+    async (tier) => {
+      stubOwner(tier);
+      renderPage();
+      const crumb = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      expect(await within(crumb).findByRole("link", { name: owners[tier].name })).toBeInTheDocument();
+      expect(within(crumb).getByText(owners[tier].label)).toBeInTheDocument();
+      expect(await screen.findByText(`Other orders for ${owners[tier].name}`)).toBeInTheDocument();
+      const listCall = fetch.mock.calls
+        .map(([u]) => String(u))
+        .find((u) => u.startsWith("/api/order/lists?"));
+      const id = owners[tier][`${tier}_id`];
+      expect(new URL(listCall, "http://x").searchParams.get(`${tier}_id`)).toBe(id);
+    },
+  );
+});

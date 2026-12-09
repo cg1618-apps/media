@@ -13,7 +13,9 @@
 // the way orders do (lib/comingNext.js, isUnreleased): the release status
 // when set - "Early Access" counts as out - and, with none set, a main
 // release date after today. The TV shows tab also keeps an Airing show. The
-// movies tab lists what its query asks for, Not Released.
+// movies tab reads it the same way - Not Released, or no status and the main
+// date (TW, else USA) after today - and orders by that date, an undated Not
+// Released movie under TBD.
 //
 // Books and manga have no release status: they are upcoming by date alone. A
 // book is listed while its own JP or TW date, or one of its units', is still
@@ -324,7 +326,7 @@ export default function FutureReleases() {
   });
   const liveMovieQuery = useMediaList("movie", {
     enabled: mainTab === "movie",
-    params: { limit: 2000, release_status: "Not Released" },
+    params: { limit: 2000 },
   });
   const tvShowQuery = useMediaList("tv-show", {
     params: { limit: 2000 },
@@ -381,8 +383,8 @@ export default function FutureReleases() {
   );
   const allLiveMovies = useMemo(
     () =>
-      (liveMovieQuery.data || []).filter(
-        (movie) => movie.release_date_usa || movie.release_date_tw,
+      (liveMovieQuery.data || []).filter((movie) =>
+        isUnreleased(movie, "movie", new Date()),
       ),
     [liveMovieQuery.data],
   );
@@ -534,16 +536,10 @@ export default function FutureReleases() {
   }
   const movieYears = Object.keys(movieGroups).sort(byYearTbdLast);
 
-  function getLiveMovieYear(m) {
-    const d = m.release_date_usa || m.release_date_tw || "";
-    if (!d) return "TBD";
-    const parts = String(d).trim().split(/[\s-]/);
-    const year = parts[parts.length - 1];
-    return /^\d{4}$/.test(year) ? year : "TBD";
-  }
+  // Grouped and ordered by the main date, TW else USA (RELEASE_PRIORITY).
   const liveMovieGroups = {};
   for (const movie of allLiveMovies) {
-    const year = getLiveMovieYear(movie);
+    const year = releaseGroupYear(primaryReleaseValue("movie", movie));
     if (!liveMovieGroups[year]) liveMovieGroups[year] = [];
     liveMovieGroups[year].push(movie);
   }
@@ -807,10 +803,7 @@ export default function FutureReleases() {
                     <div className="flex-1 border-t border-dotted border-border-strong/60"></div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                    {(ownData
-                      ? liveMovieGroups[year]
-                      : sortByReleaseDate(liveMovieGroups[year], "movie")
-                    ).map((movie) => (
+                    {sortByReleaseDate(liveMovieGroups[year], "movie").map((movie) => (
                       <FutureCard
                         ownData={ownData}
                         key={movie.system_id}

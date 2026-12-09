@@ -121,3 +121,22 @@ def test_completing_an_already_finished_arc_book_is_idempotent():
     assert r.ch_fin_in_arc == 0
     assert r.ch_fin == 110
     assert entry.ch_total is None
+
+
+@pytest.mark.parametrize("book_type", ["輕小說", "小說"])
+def test_completing_a_volume_only_book_moves_volumes_only(book_type):
+    entry = book(type=book_type, vol_total_original=10, arc_total=3, ch_total=300)
+    r = row(vol_fin=4, arc_fin=1, ch_fin=50, ch_fin_in_arc=5)
+    mark_book_list(r, entry)
+    assert r.status == "Completed"
+    assert r.vol_fin == 10
+    # Arc and chapter progress are not a volume-only book's: left untouched.
+    assert (r.arc_fin, r.ch_fin, r.ch_fin_in_arc) == (1, 50, 5)
+
+
+def test_completing_a_book_that_is_not_volume_only_moves_chapters_too():
+    entry = book(type="網路小說", vol_total_original=10, arc_total=3, ch_total=300)
+    r = row(vol_fin=4, arc_fin=1, ch_fin=50, ch_fin_in_arc=5)
+    mark_book_list(r, entry)
+    assert r.ch_fin == 300
+    assert r.arc_fin == 3

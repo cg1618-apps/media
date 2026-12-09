@@ -44,7 +44,10 @@ export async function fetchJson(url, options = {}) {
     // Prefer backend error messages when available, otherwise fall back to HTTP status text.
     const fallback = res.statusText || "Request failed";
     const data = await res.json().catch(() => null);
-    throw new Error(errorMessage(data, fallback));
+    // `status` lets a caller tell a refusal (409) from a failure.
+    const error = new Error(errorMessage(data, fallback));
+    error.status = res.status;
+    throw error;
   }
   // A 204 has no body to parse; DELETE endpoints answer that way.
   if (res.status === 204) return null;
