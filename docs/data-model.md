@@ -855,7 +855,7 @@ write path; see [authorization.md](authorization.md#gated-types).
 | `mal_link` | String | yes | | Both. The MyAnimeList manga URL, typed by hand |
 
 Constraints and wiring, as for every entry table: composite FK `fk_h_comic_media`
-(`system_id`, `media_type`) -> `media` (deferrable, ON DELETE CASCADE), CHECK
+(`system_id`, `media_type`) -> `media` (ON DELETE CASCADE, checked at each statement), CHECK
 `ck_h_comic_media_type` (`media_type = 'h-comic'`), the sequence
 `h_comic_public_id_seq`, and the AFTER DELETE trigger
 `trg_h_comic_delete_media`.
@@ -911,7 +911,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `type_slots` | JSONB | yes | | Favourite-grid slot per grid key, as on `games` |
 
 Constraints and wiring, as for every entry table: composite FK `fk_h_game_media`
-(`system_id`, `media_type`) -> `media` (deferrable, ON DELETE CASCADE), CHECK
+(`system_id`, `media_type`) -> `media` (ON DELETE CASCADE, checked at each statement), CHECK
 `ck_h_game_media_type` (`media_type = 'h-game'`), the sequence
 `h_game_public_id_seq`, and the AFTER DELETE trigger
 `trg_h_game_delete_media`. Game's two DLC CHECKs are mirrored:
@@ -955,7 +955,7 @@ write, the tracker's included
 ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 
 Constraints and wiring, as for every entry table: composite FK `fk_hentai_media`
-(`system_id`, `media_type`) -> `media` (deferrable, ON DELETE CASCADE), CHECK
+(`system_id`, `media_type`) -> `media` (ON DELETE CASCADE, checked at each statement), CHECK
 `ck_hentai_media_type` (`media_type = 'hentai'`), the sequence
 `hentai_public_id_seq`, and the AFTER DELETE trigger `trg_hentai_delete_media`.
 
@@ -3023,8 +3023,10 @@ DEFERRED.
 `fk_<table>_media (system_id, media_type)` referencing
 `media (system_id, media_type)`, ON DELETE CASCADE, pinned by
 `ck_<table>_media_type`. The pair is what stops an anime row attaching itself
-to a manga's `media` row. The FK is **DEFERRABLE INITIALLY DEFERRED**: both
-rows land in one transaction and the pairing is checked at COMMIT. In the other
+to a manga's `media` row. The FK is checked at each statement, not deferred:
+`media_sync` puts the `media` row in the flush ahead of the detail row
+(`media_row` is the detail row's many-to-one parent), so a detail row whose
+`media` row is missing or of another type is refused at its INSERT. In the other
 direction an `AFTER DELETE` trigger, `trg_<table>_delete_media`, removes the
 `media` row when the detail row is deleted, so a delete against either table
 cleans up both.

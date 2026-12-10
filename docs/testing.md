@@ -273,7 +273,7 @@ Two kinds, with different lifetimes (the platform's rule, same page as above).
 
 | Test | Guards |
 |---|---|
-| `tests/api/test_migrations_build_the_schema.py` | `alembic upgrade head` on an empty database builds exactly what `create_all` builds - every named object, and every column's type, nullability and default. Reads `migrated_head` and `created_from_models` |
+| `tests/api/test_migrations_build_the_schema.py` | `alembic upgrade head` on an empty database builds exactly what `create_all` builds - every named object, every column's type, nullability and default, and every constraint's deferrability. Reads `migrated_head` and `created_from_models` |
 | `tests/api/test_migration_round_trip.py` | **The release comes back.** Downgrades a copy of `migrated_head` to the revision `origin/main` is at - what a rollback of the release does - upgrades again, and compares the schema with the one it started from. One step (`-1`) when the branch holds no revision beyond `main`. A revision declaring `irreversible = True` cannot be stepped through, so the walk stops above it, and the test skips when that is the head. Also checks the marker's spelling, which `deploy/migrations` reads |
 | CI's `One Alembic head` step | Exactly one head, before anything else runs |
 | `tests/unit/test_migration_order.py`, `test_migration_imports.py`, `test_open_migrations.py`, `test_deploy_scripts.py` | The chain's order and imports, the open-pull-request collision check, and the deploy hook |
@@ -337,8 +337,8 @@ media type that was missed rather than the symptom:
 
 | Test | Guards |
 |---|---|
-| `tests/unit/test_media_constraints.py` | Every detail table declares the composite FK, the CHECK and the `media_type` column, and the FK is deferred. Alembic autogenerates none of these |
-| `tests/api/test_media_supertable.py` | The same, in the database: the triggers really exist, a detail row cannot attach to a media row of the wrong type, and deleting either end cleans up both |
+| `tests/unit/test_media_constraints.py` | Every detail table declares the composite FK, the CHECK and the `media_type` column, and the FK is immediate (not deferrable). Alembic autogenerates none of these |
+| `tests/api/test_media_supertable.py` | The same, in the database: the triggers really exist, a detail row with no media row, or one of the wrong type, is refused at its INSERT, and deleting either end cleans up both |
 | `tests/api/test_display_name_drift.py` | `media.display_name` is denormalized; this walks every media entry and compares the stored value with `compute_display_name` |
 | `tests/api/test_public_id.py` | All nine detail routes resolve by `public_id` **and** by `system_id`, and a non-media route still resolves by its own |
 

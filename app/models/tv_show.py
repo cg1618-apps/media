@@ -30,12 +30,9 @@ class TVShows(Base, NameFallbackMixin):
             ["media.system_id", "media.media_type"],
             name="fk_tv_shows_media",
             ondelete="CASCADE",
-            # Deferred, so the pairing is checked at COMMIT. media_sync inserts
-            # the media row first and mints public_id for both rows itself;
-            # a writer that adds the two rows in either order inside one
-            # transaction still lands.
-            deferrable=True,
-            initially="DEFERRED",
+            # Checked at each statement, not deferred: media_sync puts the
+            # media row in the flush ahead of this one (media_row is its
+            # many-to-one parent) and mints public_id for both rows itself.
         ),
         CheckConstraint("media_type = 'tv-show'", name="ck_tv_shows_media_type"),
         CheckConstraint(

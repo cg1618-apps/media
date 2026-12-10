@@ -45,11 +45,11 @@ def test_every_media_table_declares_the_discriminator_column():
         assert cols["media_type"].nullable is False
 
 
-def test_the_composite_fk_is_deferred_on_every_type():
+def test_the_composite_fk_is_immediate_on_every_type():
     """
-    The parent row is written after the child (it copies public_id, minted by
-    a Sequence default at INSERT time), so an immediate FK rejects every
-    insert. One type left immediate would break only that type's writes.
+    media_sync puts the media row in the flush before its media entry row,
+    so the pairing is checked at each statement. A deferred FK would let a
+    writer that skips media_sync leave a mismatched pair until COMMIT.
     """
     for key, ref in MEDIA_TABLES.items():
         table = ref.model.__table__
@@ -58,5 +58,5 @@ def test_the_composite_fk_is_deferred_on_every_type():
             if isinstance(c, ForeignKeyConstraint)
             and {col.name for col in c.columns} == {"system_id", "media_type"}
         )
-        assert fk.deferrable, f"{key}: fk_{table.name}_media is not DEFERRABLE"
-        assert fk.initially == "DEFERRED", f"{key}: fk not INITIALLY DEFERRED"
+        assert not fk.deferrable, f"{key}: fk_{table.name}_media is DEFERRABLE"
+        assert fk.initially is None, f"{key}: fk_{table.name}_media sets INITIALLY"
