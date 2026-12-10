@@ -1,12 +1,9 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-## What this is for
-
-Every dropdown, status, kind and category in the app draws from a fixed list
-of values somewhere. This page is the one place that lists them all and says
-where each list lives. Lists sit in one of three tiers, chosen by a single
+Every dropdown, status, kind and category in the app, and where each list
+lives. Lists sit in one of three tiers, chosen by a single
 question: **does code branch on the exact value?** If yes, the list is a Python
 constant (Tier 1) and an admin cannot rename it. If no, it is a row in
 `system_option` (Tier 2) that an admin edits freely. If the "value" is really a
@@ -45,7 +42,7 @@ code.
 |---|---|---|---|---|
 | 1 | Python constants and registries under `app/utils/`, `app/services/domain/`, `app/services/rbac/` | a code change | `GET /api/constants`, `GET /api/media-relation/kinds`, `GET /api/plan-next/kinds`, `/api/auth/me` (permissions) | `"Not Yet Aired"`, `"完結"`, `sequel`, `12ep`, `field_group.sources_restricted` |
 | 2 | `system_option` + `system_option_scope` tables | an admin, through the Options tab of Add / Modify | `GET /api/options[/{category}]?scope=` | `Genre Main` = `Action`, `Platform` = `Disney+` |
-| 3 | `person`, `person_role`, `studio`, linked through `media_credit` | an admin, through `/api/person` and `/api/studio` | the credits endpoints | a director with JP/EN names and a rating |
+| 3 | `person`, `person_role`, `studio`, `publisher`, `publisher_scope`, linked through `media_credit` | an admin, through `/api/person`, `/api/studio` and `/api/publisher` | the credits endpoints | a director with JP/EN names and a rating |
 
 The admin `/options` page shows these as four tiers of its own: **Internal
 Keys** (Tier 1 here, plus the Tier 3 entities), then Tier 2 split the way the
@@ -131,9 +128,7 @@ out. It is not a Calculate All step.
 
 Served by `GET /api/constants` under the key in the last column. Two
 `Enum` classes (`FranchiseType`, `AnimeAiringType`) are **not** what the
-endpoint serves; the tuples beside them are, because the frontend dropdown
-diverged from the Enum long ago and reconciling them is out of scope (the
-file's own comment calls this Ruling R10). See
+endpoint serves; the tuples beside them are, and the two lists differ - see
 [Known discrepancies](#known-discrepancies).
 
 The payload is **viewer-scoped on one axis**: what exists only for gated
@@ -165,18 +160,18 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `CARTOON_AIRING_TYPES` | `TV`, `Movie`, `Special` | `cartoons.airing_type` dropdown. Fill and Replace take every airing type: `TV` and `Movie` by their own path, a `Special` routed by TMDB's Find | `cartoon_airing_type` |
 | `TV_SHOW_AIRING_TYPES` | `TV`, `Special` | `tv_shows.airing_type` dropdown; `TV` is the column's default | `tv_show_airing_type` |
 | `FranchiseType` (Enum) | `Movie`, `TV`, `Cartoon`, `Comic`, `Anime`, `Anime Movie`, `Manga`, `Book`, `Game`, `H-Comic`, `Hentai`, `H-Game` | backend-internal only | not served |
-| `FRANCHISE_TYPES` | `Anime`, `Manga`, `Anime Movie`, `TV`, `Movie`, `Cartoon`, `Comic`, `Book`, `Game`, `H-Comic`, `H-Game`, `Hentai` | `franchise.franchise_type` dropdown. `H-Comic`, `H-Game` and `Hentai` are the types code branches on: a franchise carrying one carries that gated type's label and only entries of its family resolve into it ([entry-types.md](entry-types.md#franchise_type-values)) | `franchise_type` |
+| `FRANCHISE_TYPES` | `Anime`, `Manga`, `Anime Movie`, `TV`, `Movie`, `Cartoon`, `Comic`, `Book`, `Game`, `H-Comic`, `Hentai`, `H-Game` | `franchise.franchise_type` dropdown. `H-Comic`, `H-Game` and `Hentai` are the types code branches on: a franchise carrying one carries that gated type's label and only entries of its family resolve into it ([entry-types.md](entry-types.md#franchise_type-values)) | `franchise_type` |
 | `FRANCHISE_FAMILY_FOR_TYPE` | `H-Comic`, `Hentai` and `H-Game` -> `restricted` (`RESTRICTED_FAMILY`); any other type is `mainstream` (`MAINSTREAM_FAMILY`) | which franchise types may share a franchise, and which franchises an entry may sit in. A franchise type list spanning two families is refused (422) | not served |
 | `FRANCHISE_EXPECTATIONS` | `Highest`, `High`, `Medium`, `Low` | `user_rating.expectation`, the viewer's own expectation of a collection, franchise or series (served as `collection_expectation` / `franchise_expectation` / `series_expectation`). **Enforced** by `PUT /api/me/ratings`: anything else is a 422 | `franchise_expectation` |
 | `MY_RATINGS` | `S`, `A+`, `A`, `B`, `C`, `D`, `E`, `F` | `my_rating` on `user_media_list` (entries), `seasonal`, `user_book_unit_rating` and `user_rating` (collection, franchise, series, person, character, studio, publisher). **Enforced** on every `user_rating` and unit write through `PUT /api/me/ratings` and `PUT /api/me/book-units`: a write naming anything else is a 422 and `""` is NULL (`check_my_rating`, `app/utils/entity_vocab.py`). On an entry's list row it is a fixed choice, checked on change | `my_rating` |
-| `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. A fixed choice, checked on change: a save changing it to anything else is a 422, and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing, the same rules the revision that closed both vocabularies applied to the stored rows | `gender` |
+| `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. A fixed choice, checked on change: a save changing it to anything else is a 422, and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing | `gender` |
 | `PERSON_GENDERS` | `男`, `女` | `gender` on `person`, seiyuu included; a studio or publisher has no gender. NULL means not set. **Enforced** the same way as `GENDERS`, and a Pull restores a character-only value (`中性/無性`, `雙性混和`, `其他`) on a person as NULL | `person_gender` |
-| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (formerly the `Main / Spinoff` system-option category; comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
+| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
 | `MOVIE_TYPES` | `Reality`, `Animation` | movie type | `movie_type` |
-| `TV_REGIONS` | `歐美劇`, `韓劇`, `日劇`, `陸劇`, `台劇`, `動畫` | `tv_shows.region` (formerly `Region (TV Show)` option category) | `tv_region` |
-| `MANGA_REGIONS` | `日漫`, `韓漫`, `國漫`, `台漫`, `其他` | `manga.region` (formerly `Region (Manga)` option category) | `manga_region` |
+| `TV_REGIONS` | `歐美劇`, `韓劇`, `日劇`, `陸劇`, `台劇`, `動畫` | `tv_shows.region` | `tv_region` |
+| `MANGA_REGIONS` | `日漫`, `韓漫`, `國漫`, `台漫`, `其他` | `manga.region` | `manga_region` |
 | `BOOK_REGIONS` | `歐美`, `日本`, `中國`, `韓國`, `台灣` | `book.region` | `book_region` |
-| `BOOK_TYPES` | `輕小說`, `小說`, `網路小說`, `短篇集`, `指南/設定集`, `其他` | `book.type`; also the Plan page book grouping, the unit kinds a book offers (below), and which books Statistics' Novel section counts (`輕小說`, `小說`, `網路小說`, `短篇集`) | `book_type` |
+| `BOOK_TYPES` | `小說`, `輕小說`, `網路小說`, `短篇集`, `指南/設定集`, `其他` | `book.type`; also the Plan page book grouping, the unit kinds a book offers (below), and which books Statistics' Novel section counts (`輕小說`, `小說`, `網路小說`, `短篇集`) | `book_type` |
 | `COMIC_TYPES` | `Ongoing`, `Limited`, `One-Shot`, `Annual` | `comic.comic_type` | `comic_type` |
 | `GAME_TYPES` | `Base Game`, `DLC`, `Expansion`, `Bundle` | `games.game_type`, `h_game.game_type`; `Base Game` is the value `ck_games_base_no_parent` / `ck_h_game_base_no_parent` name | `game_type` |
 | `GAME_IS_MAIN` | `Main`, `Remake`, `Remaster` | `games.is_main`, `h_game.is_main` - the game types' own `is_main` vocabulary in place of `IS_MAIN`. A plain label with no tie to the `remake` / `remaster` relation kinds. Checked on change on both types, and the Sheets parser drops an unknown cell to NULL. The Add form starts a new entry on `Main` | `game_is_main` |
@@ -233,16 +228,17 @@ All eleven are wired into `CONSTANTS_FALLBACK` in
 from the endpoint and the literals in that file are only the pre-fetch
 fallback.
 
-`/api/constants` also serves six keys from other modules:
+`/api/constants` also serves keys from other modules: `character_role`
+(`app/utils/character_roles.py`, in the table above), `content_rating`
+(`CONTENT_RATINGS` in `app/utils/content_rating.py`: `normal`,
+`borderline`, `unrestricted` - the `content_rating` column of `person`,
+`studio`, `publisher` and `image_attachment`) with `content_rating_label`
+beside it (`Normal`, `Borderline (15+)`, `Unrestricted (18+)`),
 `order_importance` ([below](#order-built-ins-appservicesdomainorderpy)),
 `person_role`, `option_categories`, `tag_categories` and
 `common_option_categories`
 ([below](#credit-roles-and-tag-fields-apputilscredit_rolespy)) and
 `media_type` ([below](#media-type-and-owner-keys-apputilsmedia_resolverpy)).
-
-Retired: `Dub Preference` (never existed in code) and the old `Main / Spinoff`,
-`Region (TV Show)`, `Region (Manga)` option categories (now `IS_MAIN`,
-`TV_REGIONS`, `MANGA_REGIONS`).
 
 ### Book unit kinds (`app/utils/constants.py`)
 
@@ -288,8 +284,7 @@ and [systems/relations.md](systems/relations.md).
 
 `RELATION_FAMILIES`: `timeline`, `equivalence`, `branch`, `derivation`.
 
-`remake` and `remaster` arrived with games (a remake rebuilds the work, a
-remaster reissues it) and share `renew`'s inverse label, `Original`. Neither
+`remake` (rebuilds the work) and `remaster` (reissues it) share `renew`'s inverse label, `Original`. Neither
 is media-type-scoped - relation kinds never are - so both are offered on
 every type.
 
@@ -324,7 +319,7 @@ The registry of what a `note` row may be. Full behaviour is in
 `name_links`, `name_entries`, `music_track`, `music_status`,
 `structured` (the eight
 `STORED_SHAPES`) plus `external` (quotes and memes, which live in their own
-tables). `structured` is the newest: the section declares its own ordered
+tables). A `structured` section declares its own ordered
 field spec and one component renders it. `name_entries` is owned by no
 section today — a title plus one ordered `entries`
 array whose items are each a line of text or a labelled link. `name_links`
@@ -351,7 +346,9 @@ can only hold URLs and `text_links` has no title, so neither could say
 | `quotes_memes` | 名言&梗 Quotes and Memes |
 
 **Sections** (`NOTE_SECTIONS`, in display order). "All" means every media
-type plus `series`, `franchise`, `collection`; "Entries" means the twelve
+type plus `series`, `franchise`, `collection` - and, on `remark`,
+`personal_notes` and `resources`, the five entities (`studio`, `publisher`,
+`person`, `character`, `identity`) too; "Entries" means the twelve
 media types only; "but H" leaves out h-comic, hentai and h-game. "game,
 h-game" is `GAME_OWNERS`, and h-game reads those under game's labels,
 placeholders and groups; a section marked "game" alone is one an h-game leaves
@@ -414,6 +411,7 @@ out. What the three gated types keep is in
 | `ng_flow` | structured | 流程 Flow | game, h-game | ng_plus | name, description, points (list of text), links |
 | `ng_carried_over` | structured | 繼承內容 Carried Over | game, h-game | ng_plus | type, name, description, points (list of text), links; groupable by type |
 | `ng_before_starting` | structured | 新周目前需完成 Before Starting | game, h-game | ng_plus | type, name, description, points (list of text), links; groupable by type |
+| `ng_goals` | text_links | 下周目目標 NG+ Goals | game, h-game | ng_plus | personal scope |
 | `todo_now` | text_links | 現在進行 Doing now | game, h-game | todo | personal scope; quick move |
 | `todo_next` | text_links | 接下來 To do next | game, h-game | todo | personal scope; quick move |
 | `todo_later` | text_links | 未來 To do in the future | game, h-game | todo | personal scope; quick move |
@@ -444,8 +442,7 @@ Kind vocabularies:
 
 The music group's two status vocabularies are `constants.MUSIC_STATUSES` and
 `constants.MUSIC_TYPE_STATUSES` above, imported by the registry. An OP or ED's
-Song Type is no longer a constant: it is free text, suggested from the
-`Song Type` option category below.
+Song Type is free text, suggested from the `Song Type` option category below.
 
 **`guide_resources` is not `resources`, and neither replaces the other.** The
 site-wide `resources` section (`name_links`, all owners, standalone) holds
@@ -455,7 +452,7 @@ plain bookmarks and games inherit it - in the 資源&工具 card, after
 walkthrough with notes attached. Two keys and two labels, because two
 subsections called "Resources" in one card would be unreadable.
 
-**The 攻略 sections are twenty sections (for a game) across five cards
+**The 攻略 sections are separate sections across five cards
 rather than one section with a `kind`**, because
 each is a list kept separately: which build to run is not the same question as
 where the collectibles are.
@@ -469,8 +466,7 @@ bucket it lands in; the four are `quick_move`, so each row carries a
 "Move to…" list of the other three
 ([systems/notes.md](systems/notes.md#rules)).
 
-The API rejects a kind the section does not list. The old `特殊變動` values
-`回顧` and `其他` belong to no section and cannot be entered.
+The API rejects a kind the section does not list.
 
 ### Plan-next vocabulary (`app/utils/plan_next_kinds.py`)
 
@@ -498,6 +494,9 @@ the page is in [systems/plan-next.md](systems/plan-next.md).
 | `book` | entry | entry, series, franchise |
 | `comic` | entry, series | entry, series |
 | `game` | entry | entry, series, franchise |
+| `h-comic` | entry | entry |
+| `hentai` | entry | entry |
+| `h-game` | entry, series, franchise | entry, series, franchise |
 
 `PLAN_FLAG_FIELDS` (the virtual API fields that front `plan_next` at entry
 scope): `watch_next` and `to_rewatch` on anime, anime-movie, movie, tv-show,
@@ -535,8 +534,8 @@ derives them and the size override cannot set them.
 
 ### Credit roles and tag fields (`app/utils/credit_roles.py`)
 
-`CREDIT_ROLES` is the vocabulary of `media_credit.role`, and since the collapse
-it is also the vocabulary of `person_role.role` - one list, not two.
+`CREDIT_ROLES` is the vocabulary of `media_credit.role`, and it is also the
+vocabulary of `person_role.role` - one list, not two.
 
 | Key | Label | Target | Media types |
 |---|---|---|---|
@@ -563,17 +562,16 @@ the last pointing at the `publisher` table (see
 vocabulary. Every reader dispatches on all three explicitly - a two-way branch
 whose `else` means "person" mints a `Person` row for a publisher credit.
 
-**A game's developer *is* its studio.** `studio` widened to `game` rather
-than a new `developer` role: one company that made the work is the same fact
+**A game's developer *is* its studio.** `studio` covers `game` rather
+than a separate `developer` role: one company that made the work is the same fact
 the anime role records, and a separate key would split one studio's anime and
-game credits across two vocabularies. `director` and `composer` widened the
-same way. `publisher` covers all six types that credit one (anime,
+game credits across two vocabularies. `director` and `composer` cover `game`
+the same way. `publisher` covers all six types that credit one (anime,
 anime-movie, manga, book, comic, game) for the same reason - see below.
 
 **There is no `publisher_tw` or `comic_publisher` vocabulary.** A publisher is
 an entity with a page, not a tag: every such value is a `publisher` credit on
-`media_credit`. `publisher` is now the last of the vocabularies that named an outside **company** rather
-than a fact about the work; the remaining comic vocabularies (`comic_imprint`,
+`media_credit`. The comic vocabularies (`comic_imprint`,
 `comic_continuity`, `comic_era`, `comic_event`) stay tag fields, because an
 imprint is arguably a sub-entity of a publisher and the flat `publisher` table
 cannot express that.
@@ -616,9 +614,10 @@ state, and a role held with a NULL scope is offered in no dropdown at all. A `sy
 `system_option_scope` rows, by contrast, IS offered everywhere. The asymmetry
 is deliberate, not an oversight to tidy up: person credits are auto-scoped on
 write, so an "everywhere" state would let the first credit silently narrow the
-person - exactly the trap Ruling R27 removed from tags, where using an unscoped
-"Disney+" on one TV show hid it from the Cartoon dropdown. Option values are
-not auto-scoped, so their "everywhere" state is safe. `legal_scopes(role)` says
+person, the way giving an unscoped "Disney+" a `tv-show` row because one TV
+show used it would hide it from the Cartoon dropdown. An option value gains
+scope rows from its uses only once it already carries one (below), so its
+"everywhere" state is safe. `legal_scopes(role)` says
 which media types a role may be scoped to - the types credited with it, then
 its `extra_scopes`; `GET /api/person/role-scopes` serves the map to the admin
 form. An extra scope files a person under a type whose entries carry no such
@@ -666,7 +665,7 @@ itself is a connection**: every value in `H Genre Plot`, `H Genre Appearance`
 or `H Genre Relation` is hidden from a session that can see none of those
 types, whatever scope rows it has - an unscoped, unused value
 included ([authorization.md](authorization.md#shared-records)). They have no
-legacy sheet header; h-comic and hentai credits and tags all surface under
+`LEGACY_SHEET_COLUMN` header; h-comic and hentai credits and tags all surface under
 their own keys.
 
 **Gated and ungated vocabularies are separate.** No tag field's category
@@ -689,8 +688,8 @@ DLsite, the h-game's other source, writes no genre either. A fresh database star
 them, as nothing seeds the three H Genre categories. Their sheet header and
 API attribute are their keys, `h_game_genre` and `h_game_theme`; Pull also
 reads an older H-Game tab's `game_genre` and `game_theme` columns into them
-(`OLDER_SHEET_HEADERS`), so a sheet backed up while h-game still used game's
-vocabularies restores its genres into the H categories
+(`OLDER_SHEET_HEADERS`), so such a sheet restores its genres into the H
+categories
 ([google-sheets.md](external-sources/google-sheets.md)).
 
 `Platform` is the exception that keeps the ordinary rule. It serves h-comic's
@@ -702,9 +701,8 @@ The five game fields mirror IGDB's own four fields plus one that is not an
 IGDB field: genre, theme, mode and platform carry `system_option_alias` rows
 against source `igdb`, while combat mode (PvE / PvP) is hand-entered and
 alias-free. All five serve game alone. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
-has no `game` rows at all**, by design: games never had legacy comma-joined
-columns, so every game credit and tag surfaces under its own key, in the API
-and in the sheet alike.
+has no `game` rows at all**, so every game credit and tag surfaces under its
+own key, in the API and in the sheet alike.
 
 `CHARACTER_TAG_FIELDS` is the vocabulary of `character_tag.field`: a
 character's two tag lists, each reading one Tier 2 category.
@@ -721,18 +719,14 @@ each of these is one vocabulary for every character - never gated, never
 scoped. The key is also the character's API attribute and its Character-tab
 sheet header. See [credits-and-tags.md](systems/credits-and-tags.md#character-tags).
 
-`original_source` replaced `source_official` (renamed, not added — same
-category rename `Official Source` → `Platform`, since the vocabulary now also
-serves `media_source` access rows) and gained `movie` as a third media type
-during the media-sources change, which also added `exclusive_source` and
-widened `serialization_platform` from a real `manga.serialization_platform`
-column (dropped) to a shared `TagField` over `manga` and `book`. See
+`original_source` and `exclusive_source` both read `Platform`, the
+vocabulary that also serves `media_source` access rows, and
+`serialization_platform` is a shared `TagField` over `manga` and `book`. See
 [data-model.md](data-model.md#manga) and
-[data-model.md](data-model.md#media_source). The RESPONSE attribute for
-`original_source` is not always its own key: `tv-show` and `cartoon` kept the
-legacy sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
-(new to the field, so nothing legacy to keep) surfaces it as
-`original_source` — see the response-attribute note in
+[data-model.md](data-model.md#media_source). The response attribute for
+`original_source` is not always its own key: on `tv-show` and `cartoon` it is
+the sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
+surfaces it as `original_source` — see the response-attribute note in
 [data-model.md](data-model.md#virtual-fields-on-media-entries).
 
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
@@ -812,24 +806,22 @@ the owner types its sections apply to, so the two read the same).
 `option_category`, a section's `kind_category` and `link_text_category`)
 rather than listed, so a section that names a new category offers it with no
 second edit. `OPTION_CATEGORIES` = the tag-field categories, the two character
-tag categories (`CHARACTER_OPTION_CATEGORIES`), these eleven, and
+tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, these ten,
+`H-Comic Highlight Label` (`NOTE_TAG_CATEGORIES`), and
 `Needs Work Note` (`NEEDS_WORK_NOTE_CATEGORY`) and `Country` (`COUNTRY_CATEGORY`), served as `/api/constants` `option_categories` and unioned with the
 categories present in the stored options to build the category picker on the
 Add and Modify pages. Without it a declared category holding no values yet
 could not be picked at all, so the first value of a new tag field had nowhere
-to go — and since that picker is now closed (`OptionCategorySelect`, no typing
+to go — and since that picker is closed (`OptionCategorySelect`, no typing
 a name in), declaring one here is the only way an admin brings a new category
 into existence through the UI. A Pull still writes whatever categories the
 sheet holds. Delete's picker unions nothing: it lists the categories that have
 rows, because an empty one has nothing to delete.
 
-`LEGACY_SHEET_COLUMN` maps each `(media_type, key)` to the Google
-Sheets header it has always used (e.g. `("anime", "composer")` -> `music`,
-`("anime", "publisher")` -> `distributor_tw`, `("manga", "publisher")` ->
-`publisher_tw`). The five `publisher` pairs replaced the four `publisher_tw`
-tag pairs and comic's `comic_publisher` pair when those vocabularies retired,
-so every tab kept the header it already had; anime-movie's `distributor_tw` is
-the one new column.
+`LEGACY_SHEET_COLUMN` maps a `(media_type, key)` to the Google Sheets header
+it is written under when that is not the key (e.g. `("anime", "composer")` ->
+`music`, `("anime", "publisher")` -> `distributor_tw`, `("manga",
+"publisher")` -> `publisher_tw`).
 
 ### Order built-ins (`app/services/domain/order.py`)
 
@@ -897,55 +889,55 @@ ones in `OPTION_CATEGORIES`:
 |---|---|---|
 | `Genre Main` | per value, among the eight mainstream types (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic) | tag field `genre_main`. One vocabulary for all eight: a value with no scope rows is offered on every type, and one scoped to several (`奇幻` on anime and manga, say) is offered on exactly those. Game is not among them - its genres are `Game Genre`. An alias category: MAL's genres and themes (anime, anime movie, manga, book) and TMDB's genres (movie, TV show, cartoon) land here once reviewed ([systems/aliases.md](systems/aliases.md)) |
 | `Genre Sub` | per value, among the eight mainstream types | tag field `genre_sub`; shared across the eight the same way as `Genre Main`. An alias category, like `Genre Main` |
-| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP; seeded with three values by migration `l1a2b3e4l5o6`). An alias category, like `Genre Main` |
-| `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Renamed from `Official Source` (merged the old `TV Show Official Source` / `Cartoon Official Source`); serves two different questions, split by the `usage` axis below |
-| `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. Gained `SteamDB`, `HowLongToBeat` and `Metacritic` for games, and `Official site` gained a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so already reach games |
-| `Serialization Platform` | manga, book | tag field `serialization_platform`; seeded from the old free-text `manga.serialization_platform` column values. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
+| `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP). An alias category, like `Genre Main` |
+| `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Serves two different questions, split by the `usage` axis below |
+| `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. `SteamDB`, `HowLongToBeat` and `Metacritic` serve games, and `Official site` carries a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so reach games too |
+| `Serialization Platform` | manga, book | tag field `serialization_platform`. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
 | `Comic Imprint` | comic | tag field `comic_imprint` |
 | `Comic Continuity` | comic | tag field `comic_continuity` |
 | `Comic Era` | comic | tag field `comic_era` |
 | `Comic Event` | comic | tag field `comic_event` |
-| `Game Genre` | game | tag field `game_genre`; 23 Chinese values seeded by `g1a2m3e4s5`, each with an IGDB alias. Serves game alone - no value carries an `h-game` scope (`h1g2genrthm3` moves an existing database's h-game values to `H Game Genre`) |
+| `Game Genre` | game | tag field `game_genre`; 23 Chinese values seeded (`game_vocabulary.py`), each with an IGDB alias. Serves game alone - no value carries an `h-game` scope |
 | `Game Theme` | game | tag field `game_theme`; 20 seeded values, each with an IGDB alias. Serves game alone, as `Game Genre` |
 | `Game Mode` | game | tag field `game_mode`; 5 seeded values, each with an IGDB alias |
 | `Combat Mode` | game | tag field `combat_mode`; `PvE` and `PvP`, seeded **without** aliases - it is not an IGDB field |
-| `Exclusive Platform` | game | tag field `exclusive_platform`, a game's Exclusive Source: `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, the main-platform order of `Game Platform` without `Browser` (`EXCLUSIVE_PLATFORMS`, seeded by `seed_exclusive_platforms`; `g1m2ainplat3` gives an existing database the same order). The Game form's single choice offers them in that order. Single-valued - the form offers one or none. Not anime's `exclusive_source`, which draws from Platform and must match a main access row |
+| `Exclusive Platform` | game | tag field `exclusive_platform`, a game's Exclusive Source: `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, the main-platform order of `Game Platform` without `Browser` (`EXCLUSIVE_PLATFORMS`, seeded by `seed_exclusive_platforms`). The Game form's single choice offers them in that order. Single-valued - the form offers one or none. Not anime's `exclusive_source`, which draws from Platform and must match a main access row |
 | `Game Platform` | game | tag field `game_platform`; six **main platforms** (families) - `PC`, `PlayStation`, `Xbox`, `Nintendo`, `Mobile`, `Browser` - offered first, then every **specific platform** (console) under its short name (`PS5`, `Switch`, …), grouped by family in the same order; the list is under [Game Platform: families and consoles](#game-platform-families-and-consoles). A console brings its family on every write, and a game stores its main platforms first. Brand names, so English rather than Chinese |
-| `H Game Genre` | h-game | tag field `h_game_genre`; gated, so hidden whole from a session that cannot see h-game. Hand-entered and alias-free: no source fills it, and a value typed into the H-Game form creates itself. A fresh database ships it empty; `h1g2genrthm3` fills an existing one with every `Game Genre` value h-game was offered or tagged with |
-| `H Game Theme` | h-game | tag field `h_game_theme`; as `H Game Genre`, from `Game Theme` |
+| `H Game Genre` | h-game | tag field `h_game_genre`; gated, so hidden whole from a session that cannot see h-game. Hand-entered and alias-free: no source fills it, and a value typed into the H-Game form creates itself. Nothing seeds it |
+| `H Game Theme` | h-game | tag field `h_game_theme`; as `H Game Genre` |
 | `H Genre Plot` | h-comic, h-game, hentai | tag field `h_genre_plot`; admin-managed, ships empty |
 | `H Genre Appearance` | h-comic, h-game, hentai | tag field `h_genre_appearance`; admin-managed, ships empty |
 | `H Genre Relation` | h-comic, h-game, hentai | tag field `h_genre_relation`; admin-managed, ships empty |
 | `Character Appearance` | unscoped (every character) | character tag field `appearance`; admin-managed, ships empty, and a value typed into the character form creates itself |
 | `Character Trait` | unscoped (every character) | character tag field `trait`; admin-managed, ships empty, and a value typed into the character form creates itself |
-| `H-Comic Highlight Label` | unscoped; gated with h-comic as a category (`NOTE_TAG_CATEGORIES`) | the tags of an `h_comic_highlights` row's Label (`fields.label`, several per row); a label typed that it does not hold is created by the note's save; the picker reads it most-used first (`GET /api/notes/tag-values`). `h1l2labeltag3` filled it with every label the rows held as free text |
-| `Song Type` | anime (`COMMON_OPTION_SCOPES`) | suggestions for the Song Type (`note.kind`) of an `op` or `ed` row; `normal`, `different version`, `all inclusive version` seeded by `m1s2ongstat3`. Suggestions only - a value not in the list is stored as typed |
+| `H-Comic Highlight Label` | unscoped; gated with h-comic as a category (`NOTE_TAG_CATEGORIES`) | the tags of an `h_comic_highlights` row's Label (`fields.label`, several per row); a label typed that it does not hold is created by the note's save; the picker reads it most-used first (`GET /api/notes/tag-values`) |
+| `Song Type` | anime (`COMMON_OPTION_SCOPES`) | suggestions for the Song Type (`note.kind`) of an `op` or `ed` row; `normal`, `different version`, `all inclusive version` seeded. Suggestions only - a value not in the list is stored as typed |
 | `Easter Egg Group` | the 彩蛋 owners (`COMMON_OPTION_SCOPES`) | suggestions for a 彩蛋 Easter Eggs row's Group (`easter_eggs`, `note.kind`); ships empty. Suggestions only - a group not in the list is stored as typed |
-| `Song Source` | anime (`COMMON_OPTION_SCOPES`) | suggestions for a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`); `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` seeded by `m1s2ongstat3`. Suggestions only, like `Song Type` |
-| `Character Group` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 角色 Characters row's group (`characters_guide`, `note.kind`); `商人`, `重要NPC`, `主角`, `同伴`, `可攻略`, `反派` seeded by `n1o2tesrwk3`. Suggestions only |
-| `Collectible Type` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 收集物 Collectibles row's type (`collectibles`, `note.kind`); `重要物品` seeded by `n1o2tesrwk3`. Suggestions only |
-| `Item Type` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 道具 Items row's type (`items`, `note.kind`); `重要道具`, `任務道具` seeded by `n1o2tesrwk3`. Suggestions only |
-| `Weapon & Gear Type` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 武器&裝備 Weapons & Gear row's type (`weapons_and_gear`, `note.kind`); ships empty. Suggestions only |
-| `Enemy Tier` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 敵人 Enemies row's tier (`enemies`, `note.kind`); ships empty. Suggestions only |
-| `Side Quest Type` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 支線任務 Side Quests row's type (`side_quests`, `note.kind`); `大支線` and `小支線` seeded by `s1q2uests345`. Suggestions only |
-| `Geography Group` | seeded values unscoped, a value added since `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 地理 Geography row's group (`geography`, `note.kind`); ships empty. Suggestions only |
+| `Song Source` | anime (`COMMON_OPTION_SCOPES`) | suggestions for a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`); `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` seeded. Suggestions only, like `Song Type` |
+| `Character Group` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 角色 Characters row's group (`characters_guide`, `note.kind`); `商人`, `重要NPC`, `主角`, `同伴`, `可攻略`, `反派` seeded. Suggestions only |
+| `Collectible Type` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 收集物 Collectibles row's type (`collectibles`, `note.kind`); `重要物品` seeded. Suggestions only |
+| `Item Type` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 道具 Items row's type (`items`, `note.kind`); `重要道具`, `任務道具` seeded. Suggestions only |
+| `Weapon & Gear Type` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 武器&裝備 Weapons & Gear row's type (`weapons_and_gear`, `note.kind`); ships empty. Suggestions only |
+| `Enemy Tier` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 敵人 Enemies row's tier (`enemies`, `note.kind`); ships empty. Suggestions only |
+| `Side Quest Type` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 支線任務 Side Quests row's type (`side_quests`, `note.kind`); `大支線` and `小支線` seeded. Suggestions only |
+| `Geography Group` | seeded values unscoped, a new value `game`, `h-game` (`COMMON_OPTION_SCOPES`; read by game and h-game notes) | suggestions for a 地理 Geography row's group (`geography`, `note.kind`); ships empty. Suggestions only |
 | `Needs Work Note` | unscoped (read by the 待補充 note field) | the common notes a 待補充 Needs Work mark is given (`NEEDS_WORK_NOTE_CATEGORY`, `app/utils/credit_roles.py`): one-click picks beside the note field on Add, Modify, the detail page badge and the Needs Work page, and the field's only suggestions - the notes other marks carry are not offered; ships empty. A common option: suggestions only - the note is free text and a value not in the list is stored as typed, never added to it |
-| `Country` | unscoped (read by the studio Countries field and the publisher Country field) | the common countries of a studio and of a publisher (`COUNTRY_CATEGORY`, `app/utils/credit_roles.py`): the typing suggestions of the Countries field on the studio Add and Modify tabs and of the single Country field on the publisher Add and Modify tabs, with no chip picks; seeded by `c1o2untryopt3` with every distinct country a studio already held, most-used first. A common option: suggestions only - a country not in the list is stored as typed, never added to it |
+| `Country` | unscoped (read by the studio Countries field and the publisher Country field) | the common countries of a studio and of a publisher (`COUNTRY_CATEGORY`, `app/utils/credit_roles.py`): the typing suggestions of the Countries field on the studio Add and Modify tabs and of the single Country field on the publisher Add and Modify tabs, with no chip picks. A common option: suggestions only - a country not in the list is stored as typed, never added to it |
 
 **h-comic has Platform values of its own**, scoped to `h-comic` alone and
-split by usage (migration `h5c6malsrc7`). The regional storefronts an
+split by usage. The regional storefronts an
 h-comic is read on - `DLsite TW`, `DLsite JP`, `Toptoon TW`, `Toptoon KR`,
 `Toomics TW`, `Toomics KR`, `Lezhin TW`, `Lezhin KR` - carry `watch`, so they
 are its Main Sources. The publishers a KR work is officially serialised by -
 `DLsite`, `Toptoon`, `Toomics`, `Lezhin` - carry `origin`, so they are its
 Official Source. `Prime Video` carries explicit scopes for the
 five watched types (anime, anime-movie, movie, tv-show, cartoon) rather than
-none: a value with no scope rows is offered on **every** type, which put a
-streaming service in the Main Sources picker of every read and gated type -
-and, with no Platform value of its own, it was the only thing h-comic offered.
+none: a value with no scope rows is offered on **every** type, which would
+put a streaming service in the Main Sources picker of every read and gated
+type.
 `Official site` and `Twitter` are scoped to `h-comic` too.
 
-**hentai is offered what anime is, plus DLsite** (migration `h6e7n8srcs9`).
+**hentai is offered what anime is, plus DLsite**.
 Every `Platform` value scoped to `anime` carries a `hentai` scope as well, and
 so do `DLsite TW` and `DLsite JP` (still `watch`-only, so Main Sources and not
 an origin picker). `Official site` and `Twitter` are scoped to `hentai`, the
@@ -954,8 +946,7 @@ since it already reaches every type. The scope is copied once, not derived: a
 `Platform` value later given an `anime` scope needs its `hentai` scope added on
 the Options page too.
 
-**h-game is offered the reference sources game is, plus Twitter** (migration
-`h8g9refsrc0`). Every `Reference Source` value scoped to `game` - `SteamDB`,
+**h-game is offered the reference sources game is, plus Twitter**. Every `Reference Source` value scoped to `game` - `SteamDB`,
 `HowLongToBeat`, `Metacritic`, `Official site` - carries an `h-game` scope as
 well, and so does `Twitter`. A value scoped to `game` alone is not offered on
 h-game: the two are different scopes, and only the unscoped `Wikipedia` and
@@ -983,11 +974,10 @@ excepted, whose values are brand names), `GAME_REFERENCE_SOURCES` (`SteamDB`,
 scope). **Games seed no `Platform` values at all**: where a game can be
 *played* is the `game_platform` tag, and which copy was owned is `game_copy`,
 so a game has no `media_source` access row and the Sources editor hides that
-group for games. `seed_game_vocabulary`
-is called by migration `g1a2m3e4s5` **and** by the test fixtures, which is why
-the data lives outside the revision file: the suite builds its schema with
-`create_all` and never runs Alembic, so a seed buried in a revision could not
-be tested at all. It is idempotent on every row.
+group for games. `seed_game_vocabulary` lives in code rather than in a
+revision because the test fixtures call it too: the suite builds its schema
+with `create_all` and never runs Alembic, so a seed buried in a revision could
+not be tested at all. It is idempotent on every row.
 
 **The seed refuses to scope a value it did not create.** A `system_option`
 with no scope rows is offered *everywhere*, so adding a `game` scope to an
@@ -1097,26 +1087,9 @@ The types are the ungated types with a field of the category, so they follow
 `TAG_FIELDS`; none chosen covers every one of them.
 
 The MAL and TMDB aliases come from the owner's review of the values Fill
-recorded. Revision `a1l2iasetup3` applies that review as data: it creates the
-options the review adds, and 太空 (Genre Main), 家庭, 超級英雄 and 黑色幽默
-(Genre Sub), 有創意 and LGBTQ (Label) when a database lacks them, scoped as
-the review scopes them; aliases each reviewed value to its option with source
-All limited to the types the option is used on (Iyashikei to the one Genre
-Sub option `溫馨 / 療癒`, the slash part of its name); tags the media entries
-that recorded the value as the review page's Map does; sets the scope of
-every option the review lists, aliased or not, to the review's - "Same as
-Usage" is the types it is used on, "All" is no scope rows - replacing the
-scope it had; and blocks the values the review blocks, with source All. Every
-alias's types fall inside its option's review scope, so a tagged media entry's
-type is always one the option is offered on. It is idempotent, skips (and
-logs) any other listed option a database does not hold, with its aliases and
-scope, leaves pending values and the game categories alone, and is
-irreversible.
-`scripts/alias_setup_dry_run.py` prints what it would do to a database at its
-parent revision, inside a transaction it rolls back. Every later value arrives
-as pending once Fill has recorded it. The IGDB aliases
-`game_vocabulary.py` seeds cover every type, as every alias with no type rows
-does.
+recorded; every later value arrives as pending once Fill has recorded it. The
+IGDB aliases `game_vocabulary.py` seeds cover every type, as every alias with
+no type rows does.
 
 `Game Platform` is the many-to-many one: every console's IGDB name is an alias
 of the console **and** of its family, so `PlayStation 4` resolves to both
@@ -1150,7 +1123,7 @@ The first Xbox is `Original Xbox` because `Xbox` is the family's value and
 `uq_system_option_value_normalised` allows one per category.
 
 **Main platforms come first, everywhere a list of platforms is shown.** The
-`sort_order` the seed and `g1m2ainplat3` give the category is the six families
+`sort_order` the seed gives the category is the six families
 in the order above, then every console grouped by family in that same order,
 so the picker - and anything else ordered by `sort_order` - offers the main
 platforms first. There is no heading or separate section: the two grains read
@@ -1182,9 +1155,7 @@ its chips without loading options; a unit test keeps it equal to
 
 Fill tags both grains from one IGDB platform, and stores them through
 `replace_tags`, so IGDB's `PlayStation 4, PlayStation 5, PC (Microsoft
-Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows`. Games tagged
-before the consoles existed keep their family tags alone; no console was
-guessed for them.
+Windows)` is stored as `PC, PlayStation, PS4, PS5, Windows`.
 
 **Deleting a conversion** removes only the external name, never the value it
 points at. There is no alias endpoint, so it is a `PUT` of the option without
@@ -1232,44 +1203,18 @@ for every category but a common option, whose scope is its category's (see
 `manage.catalog`, the same key the writes do; the admin's Note pages are
 read-only.
 
-**Scopes are admin data, never derived from usage.** Saving a tag no longer
-stamps the entry's media type onto the value: doing so meant using an unscoped
-`Disney+` on one TV show silently removed it from the Cartoon dropdown. The
-only automated pass that touches scopes is `extract_system_options`
-(`app/services/domain/options_extraction.py`), and it is **purely additive**:
-it walks every `media_tag`, and for each `(option_id, media_type)` pair with no
-scope row it inserts one. It never removes a row, skips tags whose `field` is
-not in `TAG_FIELDS` or whose option no longer exists, skips any option with no
-scope rows at all - unscoped already means every media type, so a first row
-would narrow it - and reads the existing
-pairs once up front so two entries sharing a genre cannot insert a duplicate.
-It runs at the end of every `run_sync_<type>` in `app/services/calculation.py`
-(so Calculate All calls it seven times) and after credit backfill.
-
-**Retired categories.** `system_option` is a free-text `category` column and
-the Options page lists whatever distinct values it holds, so every superseded
-vocabulary stayed on screen long after its successor took over. Migration
-`o1r2p3h4a5n6` deletes the thirteen that nothing reads: `Distributor TW`,
-`Manga Publisher TW` and `Novel Publisher TW` (merged into
-`Publisher / Distributor TW`); `TV Official Source` and
-`Cartoon Official Source` (merged into `Official Source` — since renamed to
-`Platform` by the later media-sources migration `st1a2g3s4`, described
-above); and `Director`,
-`Studio`, `Manga Author`, `Novel Author`, `Novel Illustrator`, `Comic Writer`,
-`Music / Composer` and `Producer`, which are Tier 3 entities now. Three values
-existed only in a retired category and were moved first: `bilibili` into
-`Publisher / Distributor TW` scoped `anime` (distinct from
-`bilibili (GoodShow)`), `FX` into `Official Source` scoped `tv-show` (distinct
-from `Fox`), and the studio names `Gonzo`, `Project No.9` and `SANZIGEN`,
-which became `studio` rows. Both FKs into `system_option` are
-`ON DELETE CASCADE`, so the delete skips any option a `media_tag` still points
-at rather than taking entry data with it.
-
-`Publisher / Distributor TW` and `Comic Publisher` are on the drop list too:
-their rows are `publisher` credits now. `bilibili` among them is a `publisher`
-entity, seeded with the `anime` scope even though no entry credits it, since a
-scope row is cheap and a missing one is invisible.
-
+**Tag scopes widen, never narrow.** Every tag write (`replace_tags`, so a
+save, Fill, Replace, Autofill and Pull alike) runs `add_tag_scopes`
+(`app/services/domain/options_extraction.py`): a value that carries any scope
+row gains the media entry's type, and an unscoped value stays unscoped - a
+first row would narrow it from every type to one, which is how an unscoped
+`Disney+` used on one TV show would drop out of the Cartoon dropdown.
+`extract_system_options` applies the same rule to every stored `media_tag`: it
+is the Tag scopes part of each type's Sync (run once, after the last type, in
+a multi-type run - `deferring_tag_scopes`) and runs after credit backfill. It
+skips tags whose `field` is not in `TAG_FIELDS` or whose option no longer
+exists, and reads the existing pairs once up front so two entries sharing a
+genre cannot insert a duplicate. Nothing but an admin removes a scope row.
 
 ## Tier 3: people, studios and publishers
 
@@ -1280,33 +1225,16 @@ the full system and [data-model.md](data-model.md#people-studios-and-links)
 for the `person`, `person_role`, `studio`, `publisher`, `publisher_scope` and
 `media_credit` tables.
 
-Keyed by the LIVE role, with the old categories that folded into it. System
-Options lists the entity records under its Internal Keys tier as the server
-serves them (`GET /api/options/entity-records`, built from `CREDIT_ROLES` in
-`app/utils/credit_roles.py`): studio, publisher, every person role - `club`
-and `seiyuu` included, which replaced no category - and `character`, each with
-its scopes and count. The rows below are the ones that replaced a category.
-
-| Old option categories | New home | Notes |
-|---|---|---|
-| `Studio` | `studio` | credited via `media_credit` role `studio` |
-| `Publisher / Distributor TW` · `Comic Publisher` | `publisher` | credited via `media_credit` role `publisher`, offered per media type through `publisher_scope`. One role, four labels: 台灣代理商 on anime and anime-movie, 台灣出版社 on manga and book, 出版商 on comic, 發行商 on game |
-| `Director` | `person`, role `director` | scoped by media type on `person_role`: anime, anime-movie, movie |
-| `Producer` | `person`, role `producer` | scoped anime |
-| `Music / Composer` | `person`, role `composer` | scoped anime |
-| `Manga Author` · `Novel Author` · `Comic Writer` | `person`, role `author` | one role, three labels: 原作 on a manga, Author on a book, Writer on a comic |
-| `Manga Author` · `Novel Illustrator` · `Comic Artist` | `person`, role `illustrator` | 作畫 on a manga, Illustrator on a book, Artist on a comic. `Manga Author` covered this half too, before the split |
+System Options lists the entity records under its Internal Keys tier as the
+server serves them (`GET /api/options/entity-records`, built from
+`CREDIT_ROLES` in `app/utils/credit_roles.py`): studio, publisher, every
+person role and `character`, each with its scopes and count.
 
 A rating of a person, studio, publisher or character is the viewer's own
 `user_rating` row, on `MY_RATINGS` and enforced on every write; `gender` is
 enforced against `GENDERS` on `character` and against `PERSON_GENDERS` on
 `person`
-([above](#apputilsconstantspy)). A `character` / `character_voice` shape was once
-designed but not built (see the old "Deferred" note this replaced in
-[systems/credits-and-tags.md](systems/credits-and-tags.md)); the feature that
-was actually built uses different names and a different shape - `character`
-and `character_casting` (migration `c1h2a3r4a5c6`) - and diverges from that
-old design in three deliberate ways detailed there.
+([above](#apputilsconstantspy)).
 
 ---
 
@@ -1318,22 +1246,33 @@ Numbers and field lists that are hard-coded but are not dropdown vocabularies.
 `has_missing_values_<type>` checks in `app/services/domain/checking.py`; what Fill
 picks: [D4](business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type)).
 Column fields and link fields are listed separately because credits and tags
-are no longer columns.
+are not columns.
 
 | Constant | Fields |
 |---|---|
-| `ANIME_FIELDS_TO_FILL` | `airing_type`, `airing_status`, `release_date_jp`, `release_season`, `mal_rating`, `mal_rank`, `ep_total`, `runtime_min`, `cover_image_file` (`official_link`/`twitter_link` were dropped columns and are deliberately not listed — Fill writes them as `media_source` reference rows now) |
-| `ANIME_MOVIE_FIELDS_TO_FILL` | `release_status`, `release_date_jp`, `mal_rating`, `mal_rank`, `cover_image_file` (same `official_link`/`twitter_link` exclusion) |
+| `ANIME_FIELDS_TO_FILL` | `airing_type`, `airing_status`, `release_date_jp`, `release_season`, `mal_rating`, `mal_rank`, `ep_total`, `runtime_min`, `cover_image_file` (the official site and Twitter are `media_source` reference rows, not fields) |
+| `ANIME_MOVIE_FIELDS_TO_FILL` | `release_status`, `release_date_jp`, `length_min`, `mal_rating`, `mal_rank`, `cover_image_file` |
 | `MOVIE_FIELDS_TO_FILL` | `length_min`, `release_status`, `release_date_usa`, `imdb_rating`, `cover_image_file` |
 | `MOVIE_LINK_FIELDS_TO_FILL` | `("credit", "director")` |
 | `TV_SHOW_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `imdb_series_rating`, `ep_total`, `runtime_min`, `cover_image_file` |
-| `CARTOON_TV_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `imdb_series_rating`, `ep_total`, `cover_image_file` |
-| `CARTOON_MOVIE_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `cover_image_file` |
+| `CARTOON_TV_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `imdb_series_rating`, `ep_total`, `runtime_min`, `cover_image_file` |
+| `CARTOON_MOVIE_FIELDS_TO_FILL` | `airing_status`, `release_date`, `imdb_rating`, `runtime_min`, `cover_image_file` |
+| `SPECIAL_FIELDS_TO_FILL` | `release_date`, `imdb_rating`, `cover_image_file` |
 | `MANGA_FIELDS_TO_FILL` | `serialization_status`, `release_date`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
 | `BOOK_FIELDS_TO_FILL` | `serialization_status`, `release_date_jp`, `end_date`, `mal_rating`, `mal_rank`, `cover_image_file` |
 | `BOOK_OPENLIBRARY_FIELDS_TO_FILL` | `release_date_jp`, `release_date_tw`, `cover_image_file` |
+| `BOOK_OPENLIBRARY_LINK_FIELDS_TO_FILL` | `("credit", "author")` |
 | `COMIC_FIELDS_TO_FILL` | `release_date`, `issue_total`, `cover_image_file` |
 | `COMIC_LINK_FIELDS_TO_FILL` | `("credit", "author")`, `("credit", "illustrator")`, `("credit", "publisher")` |
+| `GAME_FIELDS_TO_FILL` | `igdb_link`, `release_date`, `cover_image_file` |
+| `H_COMIC_FIELDS_TO_FILL` | `serialization_status`, `release_date`, `end_date`, `cover_image_file` |
+| `HENTAI_FIELDS_TO_FILL` | `airing_status`, `release_date`, `ep_total`, `cover_image_file` |
+| `H_GAME_DLSITE_FIELDS_TO_FILL` | `release_date`, `cover_image_file` |
+| `H_GAME_DLSITE_LINK_FIELDS_TO_FILL` | `("credit", "studio")` |
+| `STUDIO_FIELDS_TO_FILL` | `mal_link`, `founded_date`, `name_jp`, `website_url`, `logo_file` |
+| `PERSON_FIELDS_TO_FILL` | `mal_link`, `name_en`, `name_jp`, `photo_file` |
+| `PERSON_TMDB_FIELDS_TO_FILL` | `name_en`, `photo_file`, `gender` |
+| `CHARACTER_FIELDS_TO_FILL` | `mal_link`, `name_en`, `name_jp`, `photo_file` |
 
 `MONTH_MAP` (`JAN` -> `01` ... `DEC` -> `12`) is also in `utils.py` but is
 unused.
@@ -1346,6 +1285,7 @@ first column with a value represents the entry):
 | `anime` | `release_date_jp`, `release_date_tw` |
 | `anime-movie` | `release_date_jp`, `release_date_tw` |
 | `movie` | `release_date_tw`, `release_date_usa` |
+| `book` | `release_date_jp`, `release_date_tw` |
 | all others | `release_date` |
 
 **Size thresholds** (`SIZE_THRESHOLDS` / `SIZE_MEASURE`, `plan_next_kinds.py`;
@@ -1362,12 +1302,9 @@ upper bound inclusive, `None` = everything above):
 `frontend/src/config/weekdays.js` also exports `SCHEDULE_DAYS` (Sunday-first,
 so the index matches `Date.prototype.getDay()`) for the dashboard schedule.
 
-**Expectation sort weight.** `EXPECTATION_WEIGHT = { Highest: 0, High: 1, Medium: 2, Low: 3 }`
-exists only in the frontend: in `frontend/src/lib/groupSort.js` (unknown
--> 4), which the collection, franchise and series libraries sort through, and
-again in the Plan page sort described in
-[systems/plan-next.md](systems/plan-next.md) and the two seasonal pages
-(`SeasonalDetail.jsx`, `SeasonalOverall.jsx`), each unknown -> 99. There is no Python equivalent.
+**Expectation sort weight.** `{ Highest: 0, High: 1, Medium: 2, Low: 3 }`
+exists only in the frontend, with no Python equivalent; where it is defined
+is under [Known discrepancies](#known-discrepancies).
 
 **External API rate limits** (sliding-window limiters in
 `app/services/integrations/`; details in [external-sources/README.md](external-sources/README.md)):
@@ -1378,6 +1315,10 @@ again in the Plan page sort described in
 | TMDB | `TMDbRateLimiter(max_requests=40, time_window=10)` | 40 / 10 s |
 | OMDb | no limiter: `OMDB_DAILY_LIMIT = 1000` in `omdb.py`, counted per Taipei day in the database (`external_api_usage`, `api_usage.claim_request`) - see [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#omdbs-daily-quota) | 1000 / day |
 | Comic Vine | `ComicVineRateLimiter(max_requests=200, time_window=3600)` | 200 / hour |
+| AniList | `AniListRateLimiter.DEFAULT_LIMIT = 30` per `WINDOW_SECONDS = 60` | 30 / 60 s, until the server's `X-RateLimit-Limit` header states another limit |
+| IGDB | `IGDBRateLimiter.DEFAULT_LIMITS = ((4, 1),)` | 4 / 1 s |
+| Steam store | `SteamStoreRateLimiter.DEFAULT_LIMITS = ((200, 300),)` | 200 / 5 min |
+| Open Library | `OpenLibraryRateLimiter(max_requests=100, time_window=60)` | 100 / 60 s |
 
 **Pipeline pauses** (`app/services/pipelines/specs.py`): `MAL_PAUSE = 1` and
 `COMICVINE_PAUSE = 1` seconds, used as `fill_sleep` / `replace_sleep` between
@@ -1428,5 +1369,9 @@ Carried over on purpose; do not "fix" one side without reconciling both.
   any string and the Options page lists whatever the table holds, so a typo
   creates a category rather than being rejected. `OPTION_CATEGORIES` is what
   the dropdowns read, not what the page shows.
-- **`EXPECTATION_WEIGHT`** is defined three times in the frontend with two
-  different unknown-value fallbacks (4 vs 99).
+- **The expectation sort weight** is defined five times in the frontend:
+  `EXPECTATION_WEIGHT` in `frontend/src/lib/groupSort.js` (unknown -> 4, the
+  collection, franchise and series libraries), `pages/plan/PlanWatchNext.jsx`,
+  `pages/public/SeasonalDetail.jsx` and `pages/public/SeasonalOverall.jsx`
+  (unknown -> 99), and `EXPECTATION_PRIORITY` in
+  `pages/public/FutureReleases.jsx` (unknown -> 9).

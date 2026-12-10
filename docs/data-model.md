@@ -183,7 +183,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `public_id` | Integer | no | `franchise_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
-| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection compares on each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
+| `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#known-discrepancies)). May hold a comma-separated list; duplicate detection compares on each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
 | `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
@@ -1853,7 +1853,7 @@ collide as duplicates on a second Pull. See
 One note item - one bullet, one linked resource, one episode comment - on any
 owner (a media entry, a grouping tier or an entity). Model: `Note` (`app/models/note.py`). Which columns a row uses is decided by
 its section's *shape* in `app/utils/note_sections.py`
-(see [options.md - Note sections](options.md#note-sections)).
+(see [options.md - Note sections](options.md#note-sections-apputilsnote_sectionspy)).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
