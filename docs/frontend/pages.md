@@ -1741,6 +1741,9 @@ Top to bottom:
    is absent while the viewer's status on the entry - the type's
    `MEDIA_CONFIG[type].statusField` - is already a completed one
    (`isCompleted` in `lib/mediaTabs.js`: Completed or Completed (解說)).
+   The game page also leaves it out for a game with no finish line
+   (`hasNoEnd` in `pages/detail/Game.jsx`): playing status Play Anytime,
+   or release status Ongoing.
    The **release button** (`components/tracker/MarkReleaseButton.jsx`, rules
    in `lib/releaseAction.js`) moves the entry one step along its release
    axis, and is absent when there is no next step. It is the one control

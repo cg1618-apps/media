@@ -78,6 +78,12 @@ export function outOf(value, max) {
 // Tristate: null is "never recorded", and the InfoCard renders an em dash for
 // it rather than a misleading "No". The renderer for steam_progress_sync,
 // which is a boolean lock on Steam writes rather than an answer about play.
+// A game with no finish line: one played anytime, or one still receiving
+// content (release status Ongoing). Mark completed is not offered on it.
+export function hasNoEnd(game) {
+  return game?.playing_status === "Play Anytime" || game?.release_status === "Ongoing";
+}
+
 export function yesNo(value) {
   if (value == null) return null;
   return value ? "Yes" : "No";
@@ -398,7 +404,7 @@ export default function Game() {
             end={
               <>
                 <MarkReleaseButton type="game" entry={game} title={titleMain} canTrack={ownData} onPatch={saveRelease} />
-                <MarkCompletedButton
+                {!hasNoEnd(game) && <MarkCompletedButton
                   type="game"
                   entry={game}
                   onClick={async () => {
@@ -416,7 +422,7 @@ export default function Game() {
                       showToast("error", "Update failed");
                     }
                   }}
-                />
+                />}
               </>
             }
           />
