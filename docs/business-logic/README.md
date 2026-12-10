@@ -18,7 +18,7 @@ components) and point here for what.
     - `D7-running-and-logging.md`: running, stopping, the Data Control log
 - `P1` … `P4`: pages, what a screen shows or does
     - `P1-add-modify-delete.md`, `P2-editors.md`, `P3-control-center.md`, `P4-reading-pages.md`
-- `access.md`: sign-in, roles, access modes, who sees what
+- `access.md`: every access rule, hidden ones included: sign-in, accounts, roles, access modes, who sees what; the user's view of it is `../viewers.md` and `../account.md`
 
 Rule or page: still true if the page or button did not exist (data arriving by
 Pull, Fill, Calculate) → rule; otherwise page.

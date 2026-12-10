@@ -350,7 +350,7 @@ Behaviour: [P4](../business-logic/P4-reading-pages.md#dashboard-home-page-what-e
 File `pages/public/Index.jsx`.
 
 **Who sees what.** The page differs per viewer
-([../viewers.md](../viewers.md#dashboard-)), and every choice is a permission,
+([../viewers.md](../viewers.md#dashboard)), and every choice is a permission,
 never a role name, made in `components/dashboard/dashboardSections.js`.
 Nothing is chosen until `/api/auth/me` has answered — the page shows its
 loading state until then, because before it every viewer looks like a guest.
