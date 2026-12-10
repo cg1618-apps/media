@@ -3,7 +3,7 @@
 // PATCH. The member here holds self.list and no catalogue edit; the mirror is
 // a session with the same entries and no list, which is offered no stepper.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -87,4 +87,46 @@ it("offers no stepper without a list", async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalled());
   await waitFor(() => expect(screen.queryByText("Loading dashboard...")).toBeNull());
   expect(screen.queryByRole("button", { name: "One back" })).toBeNull();
+});
+
+it("sends two quick steps in order and ends on the second", async () => {
+  // The first PUT is answered only after the second click: its answer (4)
+  // must not pull the card back under the second step (5).
+  const pending = [];
+  fetch.mockImplementation((url, init) => {
+    const u = String(url);
+    if (init?.method === "PUT" && u === "/api/me/list/a1") {
+      const ep_fin = JSON.parse(init.body).ep_fin;
+      return new Promise((resolve) => {
+        pending.push(() =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({ media_id: "a1", media_type: "anime", watching_status: "Active Watching", ep_fin }),
+          }),
+        );
+      });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(respond(u)) });
+  });
+  mount();
+  const forward = await screen.findByRole("button", { name: "One forward" });
+  const progress = () => screen.getByRole("spinbutton", { name: "Progress" }).value;
+  const puts = () => fetch.mock.calls.filter(([, o]) => o?.method === "PUT");
+
+  await userEvent.click(forward);
+  await userEvent.click(forward);
+  expect(progress()).toBe("5");
+  expect(puts()).toHaveLength(1);
+
+  pending[0]();
+  await waitFor(() => expect(puts()).toHaveLength(2));
+  expect(progress()).toBe("5");
+  expect(puts().map(([, o]) => JSON.parse(o.body).ep_fin)).toEqual([4, 5]);
+
+  await act(async () => {
+    pending[1]();
+  });
+  expect(progress()).toBe("5");
 });

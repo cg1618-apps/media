@@ -554,7 +554,11 @@ a save that finished the row also refetches the type's library lists, which
 carry the work's own status (Finished Airing, 完結) when an editor's finish
 set it. The seasonal pages' steppers settle the same way
 (`settleListSave`), re-reading the media entry itself on a finish because
-they hold their rows in local state:
+they hold their rows in local state. Quick steps on one media entry are sent
+one at a time, in click order (`api/listWriteQueue.js`), and only the last
+one's answer is applied: an earlier answer or failure is skipped while a later
+write is still to come, so the card never falls back to an earlier count. All
+four handlers share `saveProgress`:
 
 | Handler | Body to `PUT /api/me/list/{id}` |
 |---|---|
@@ -1712,7 +1716,9 @@ whose value it is:
   `setMediaItem`. `/api/me/list` keeps the tracker's rule that reaching the
   total finishes the row, so the toast is `progressToast`'s: "Marked as
   Completed!" when the answered status became Completed. On failure, toast
-  "Update failed" and refetch.
+  "Update failed" and refetch. Quick steps are sent one at a time, in click
+  order, and only the last one's answer (or failure) is applied, so the count
+  never falls back while a later step is in flight.
 - **The work's** - an editor's (`isAdmin`) - go through the catalogue PATCH
   `endpoints.resource(type).patch(id)`: the release step (below), Game's and
   H-Game's completion axes and Book's units editor (those three pages keep a

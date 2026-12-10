@@ -25,6 +25,7 @@ import AnnouncementBoard from "../../components/info/AnnouncementBoard";
 import { useMediaList } from "../../hooks/useMediaList";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { endpoints } from "../../api/endpoints";
+import { hasNewerListWrite } from "../../api/listWriteQueue";
 import { putMyListRow } from "../../api/myList";
 import { foldListRow, refreshAfterListSave } from "../../lib/listRowFold";
 import { Eyebrow } from "../../components/ui/primitives";
@@ -798,15 +799,35 @@ function CatalogueDashboard() {
   // the part the stepper could not have guessed, and a finish re-reads the
   // library lists for the work's own status (an editor's finish sets it).
   // `list` is the pre-write data, read for the status the entry had before.
-  function settleProgress(type, list, sysId, saved, savedMessage) {
-    const before = list.find((x) => x.system_id === sysId);
-    if (saved) {
+  //
+  // Quick steps reach the server one at a time, in click order
+  // (api/listWriteQueue.js), and only the last one settles: an earlier
+  // answer, or an earlier failure, is skipped while a later write for the
+  // same media entry is still to come, so it cannot pull the card back under
+  // the newer optimistic count. A failure of the last write reverts it.
+  async function saveProgress(type, list, sysId, fields, prevFields, savedMessage) {
+    updateCachedList(type, (x) =>
+      x.system_id === sysId ? foldListRow(x, fields) : x,
+    );
+    try {
+      const saved = await putMyListRow(sysId, fields);
+      if (hasNewerListWrite(sysId)) return;
+      const before = list.find((x) => x.system_id === sysId);
       updateCachedList(type, (x) =>
         x.system_id === sysId ? foldListRow(x, saved) : x,
       );
+      refreshAfterListSave(queryClient, type, justCompleted(before, saved));
+      showToast("success", progressToast(before, saved, savedMessage));
+    } catch {
+      if (hasNewerListWrite(sysId)) return;
+      updateCachedList(type, (x) =>
+        x.system_id === sysId ? foldListRow(x, prevFields) : x,
+      );
+      // After a burst, the server may hold an older count than the one
+      // reverted to; re-read the lists so the card ends on what was saved.
+      queryClient.invalidateQueries({ queryKey: ["media-list", type] });
+      showToast("error", "Network error. Progress reverted.");
     }
-    refreshAfterListSave(queryClient, type, justCompleted(before, saved));
-    showToast("success", progressToast(before, saved, savedMessage));
   }
 
   const tocItems = visibleTocItems({
@@ -826,59 +847,14 @@ function CatalogueDashboard() {
     { offsetFor: stickyOffset, enabled: !loading },
   );
 
-  async function handleEpChange(sysId, newVal, prevVal, uiType) {
-    if (uiType === "TV Show") {
-      updateCachedList("tv-show", (t) =>
-        t.system_id === sysId ? { ...t, ep_fin: newVal } : t,
-      );
-      try {
-        const saved = await putMyListRow(sysId, { ep_fin: newVal });
-        settleProgress("tv-show", tvData, sysId, saved, "Episodes updated!");
-      } catch {
-        updateCachedList("tv-show", (t) =>
-          t.system_id === sysId ? { ...t, ep_fin: prevVal } : t,
-        );
-        showToast("error", "Network error. Progress reverted.");
-      }
-    } else if (uiType === "Cartoon") {
-      updateCachedList("cartoon", (c) =>
-        c.system_id === sysId ? { ...c, ep_fin: newVal } : c,
-      );
-      try {
-        const saved = await putMyListRow(sysId, { ep_fin: newVal });
-        settleProgress("cartoon", cartoonData, sysId, saved, "Episodes updated!");
-      } catch {
-        updateCachedList("cartoon", (c) =>
-          c.system_id === sysId ? { ...c, ep_fin: prevVal } : c,
-        );
-        showToast("error", "Network error. Progress reverted.");
-      }
-    } else {
-      updateCachedList("anime", (a) =>
-        a.system_id === sysId
-          ? {
-              ...a,
-              ep_fin: newVal,
-              cum_ep_fin: (a.ep_previous || 0) + newVal,
-            }
-          : a,
-      );
-      try {
-        const saved = await putMyListRow(sysId, { ep_fin: newVal });
-        settleProgress("anime", animeData, sysId, saved, "Episodes updated!");
-      } catch {
-        updateCachedList("anime", (a) =>
-          a.system_id === sysId
-            ? {
-                ...a,
-                ep_fin: prevVal,
-                cum_ep_fin: (a.ep_previous || 0) + prevVal,
-              }
-            : a,
-        );
-        showToast("error", "Network error. Progress reverted.");
-      }
-    }
+  function handleEpChange(sysId, newVal, prevVal, uiType) {
+    const [type, list] =
+      uiType === "TV Show"
+        ? ["tv-show", tvData]
+        : uiType === "Cartoon"
+          ? ["cartoon", cartoonData]
+          : ["anime", animeData];
+    return saveProgress(type, list, sysId, { ep_fin: newVal }, { ep_fin: prevVal }, "Episodes updated!");
   }
 
   if (loading) {
@@ -894,57 +870,16 @@ function CatalogueDashboard() {
     );
   }
 
-  async function handleChChange(sysId, newVal, prevVal) {
-    updateCachedList("manga", (m) =>
-      m.system_id === sysId ? { ...m, ch_fin: newVal } : m,
-    );
-    try {
-      const saved = await putMyListRow(sysId, { ch_fin: newVal });
-      settleProgress("manga", mangaData, sysId, saved, "Chapters updated!");
-    } catch {
-      updateCachedList("manga", (m) =>
-        m.system_id === sysId ? { ...m, ch_fin: prevVal } : m,
-      );
-      showToast("error", "Network error. Progress reverted.");
-    }
+  function handleChChange(sysId, newVal, prevVal) {
+    return saveProgress("manga", mangaData, sysId, { ch_fin: newVal }, { ch_fin: prevVal }, "Chapters updated!");
   }
 
-  async function handleBookProgressChange(
-    sysId,
-    fieldUpdates,
-    prevFieldUpdates,
-  ) {
-    updateCachedList("book", (n) =>
-      n.system_id === sysId ? { ...n, ...fieldUpdates } : n,
-    );
-    try {
-      const saved = await putMyListRow(sysId, fieldUpdates);
-      settleProgress("book", bookData, sysId, saved, "Progress updated!");
-    } catch {
-      updateCachedList("book", (n) =>
-        n.system_id === sysId ? { ...n, ...prevFieldUpdates } : n,
-      );
-      showToast("error", "Network error. Progress reverted.");
-    }
+  function handleBookProgressChange(sysId, fieldUpdates, prevFieldUpdates) {
+    return saveProgress("book", bookData, sysId, fieldUpdates, prevFieldUpdates, "Progress updated!");
   }
 
-  async function handleComicProgressChange(
-    sysId,
-    fieldUpdates,
-    prevFieldUpdates,
-  ) {
-    updateCachedList("comic", (c) =>
-      c.system_id === sysId ? { ...c, ...fieldUpdates } : c,
-    );
-    try {
-      const saved = await putMyListRow(sysId, fieldUpdates);
-      settleProgress("comic", comicData, sysId, saved, "Progress updated!");
-    } catch {
-      updateCachedList("comic", (c) =>
-        c.system_id === sysId ? { ...c, ...prevFieldUpdates } : c,
-      );
-      showToast("error", "Network error. Progress reverted.");
-    }
+  function handleComicProgressChange(sysId, fieldUpdates, prevFieldUpdates) {
+    return saveProgress("comic", comicData, sysId, fieldUpdates, prevFieldUpdates, "Progress updated!");
   }
 
   const animeTagged = animeData.map((a) => ({ ...a, _ui_type: "Anime" }));
