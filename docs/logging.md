@@ -1,22 +1,23 @@
 # Logging
 
-Last verified: 2026-09-20
+Last verified: 2026-12-10
 
-What this app writes to its log stream, in what shape, and why it is that
-shape. The shape is not this app's choice: it is the platform's contract, in
-`cg1618-apps/platform`'s `docs/logging.md`, which every app on the box
-implements so that one collector can index all four. This page describes
-media's half of it.
+The shape of the log stream is not this app's choice: it is the platform's
+contract, in `cg1618-apps/platform`'s
+[`docs/logging.md`](https://github.com/cg1618-apps/platform/blob/dev/docs/logging.md),
+which every app on the box implements so that one collector can index all four.
+This page is media's half of it.
 
 ## The one rule
 
-**The process logs to stdout and knows nothing else.** No log file, no log
-table, no admin log viewer. The runtime decides what becomes of the stream:
+**The process logs to stdout and knows nothing else.** No log file, and
+nothing in the database or the UI reads the stream. The runtime decides what becomes of the stream:
 in development it is your terminal; in production docker keeps a rolling
 window and the collector on the box tails it.
 
 That is also the line between logging and the thing that looks like it: "who
-changed this entry", "Pull All rewrote 312 rows" is **domain data**. It
+changed this media entry", "Pull All rewrote 312 rows" is **domain data** — the
+admin log's rows are that. It
 belongs in PostgreSQL and in the UI, and it is not what this page is about.
 
 ## What a line looks like

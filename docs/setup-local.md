@@ -1,13 +1,15 @@
 # Local Development Setup
 
-Last verified: 2026-12-01
+Last verified: 2026-12-10
 
-**What this is for.** This page takes a machine with nothing on it to a working
-copy of the CG1618 Media Tracker: backend on :8000, Vite dev server on :5173,
-PostgreSQL with a dev and a test database, and the test/lint commands passing.
+This page takes a machine with nothing on it to a working copy of the CG1618
+Media Tracker: backend on :8000, Vite dev server on :5173, the `media` database
+on the platform's development PostgreSQL, and the test/lint commands passing.
 Windows is the primary platform (the launcher scripts are PowerShell); Linux
-differences are called out inline. For the production side see
-`deployment-gcp.md`; for how the code is organised see `architecture.md`.
+differences are called out inline. What every app shares — the platform
+checkout, the development database, the prerequisites — is the platform's
+[`docs/setup-local.md`](https://github.com/cg1618-apps/platform/blob/dev/docs/setup-local.md); this page is what only
+`media` needs. Production is [deployment-selfhost.md](deployment-selfhost.md).
 
 ## 1. Prerequisites
 
@@ -15,9 +17,8 @@ differences are called out inline. For the production side see
 | --- | --- | --- |
 | Python | 3.13 | Same interpreter as the runtime image (`python:3.13-slim`) and CI. `requirements.txt` is pinned against 3.13. |
 | Node.js | 20 | CI and the Docker frontend stage use Node 20. Newer LTS versions (e.g. 24) also work locally. |
-| PostgreSQL | 17 native or 15 via Docker | Which one a given machine uses differs; see section 3. |
 | Git | any | |
-| Docker Desktop | optional | Only needed if you use the docker-compose Postgres or `dev.ps1`. |
+| Docker Desktop | current | Runs the platform's development PostgreSQL (`postgres:17`). No native PostgreSQL. |
 | Windows Terminal (`wt.exe`) | optional | `dev.ps1` opens its uvicorn/vite panes with it. |
 
 ## 2. Python environment
@@ -43,7 +44,7 @@ pip install -r requirements-dev.txt
 ```
 
 `requirements-dev.txt` adds pytest, pytest-cov, httpx (TestClient), freezegun,
-responses and ruff on top of the runtime packages. `psycopg2-binary` ships
+responses, ruff and pyyaml on top of the runtime packages. `psycopg2-binary` ships
 wheels, so no PostgreSQL client headers are needed locally (the Docker image
 installs `libpq-dev` because it builds wheels itself).
 
@@ -55,47 +56,24 @@ The app connects to `127.0.0.1:5432` with `POSTGRES_USER` / `POSTGRES_PASSWORD`
 loopback only, and Windows resolves `localhost` to `::1` first, so every new
 connection would wait out a 21-second timeout before falling back.
 
-**Use docker-compose.** It is the only supported way on both
-machines, pinned to the same version the CI runner and the planned self-hosted
-deployment use. A native install is no longer part of the setup.
-
 **The development database is not this repository's.** It is the platform's
-`docker-compose.dev-db.yml` — one service `db` from the `postgres:17` image,
-container `cg1618-dev-db`, published on `127.0.0.1:5432`, data in the
-`cg1618_dev_pgdata` volume — started with the platform's `.\dev-db.cmd`, and
-`dev.ps1` brings that project up for you.
+`docker-compose.dev-db.yml` — container `cg1618-dev-db`, `postgres:17` on
+`127.0.0.1:5432`, volume `cg1618_dev_pgdata` — and the platform's
+[`docs/setup-local.md`](https://github.com/cg1618-apps/platform/blob/dev/docs/setup-local.md), "The development database",
+says how it is started, how the per-app databases are created, and why no native
+PostgreSQL may run beside it. `dev.ps1` brings that compose project up for you.
 
-It used to be this app's `docker-compose.yml`, which meant a `docker compose
-down` here removed the database `food`, `travel` and `art` were also using.
+`media` is the dev database Alembic manages. The tests need nothing created by
+hand: every test run creates its own `media_test_<epoch>_<hex>` database and
+drops it at the end (see [testing.md](testing.md#one-database-per-run)).
 
-It reads `POSTGRES_USER/PASSWORD/DB` from the platform's `.env` and creates only
-the one maintenance database on first start. `media` is the dev database
-Alembic manages. The tests need nothing created by hand: every test run creates
-its own `media_test_<epoch>_<hex>` database and drops it at the end (see
-[testing.md](testing.md#one-database-per-run)).
-
-`dev.ps1` assumes this setup: it runs `docker-compose up -d` and waits for
-`pg_isready` in the container. It also **aborts if a native PostgreSQL service
-or `postgres.exe` is running**, because its readiness check runs *inside* the
-container and would report success while the app talked to the native server
-instead. The error names the services and prints the commands to stop them.
-
-> **If a native PostgreSQL service is installed on the machine, stop it.** Both
-> servers bind 5432, the native one usually wins the race, and the container is
-> then silently shadowed — holding a *separate, empty* database while
-> `docker ps` makes it look like the container is in use. That is the usual
-> cause of "the data I just added is gone", and it is exactly what the home
-> machine is doing. On Windows, from an elevated PowerShell:
->
-> ```powershell
-> Stop-Service postgresql-x64-17 -Force
-> Set-Service postgresql-x64-17 -StartupType Manual   # so it stops coming back at boot
-> ```
->
-> `Manual` rather than `Disabled` keeps the old data directory reachable if you
-> ever need to read it. Never diagnose schema state with `docker exec ... psql`
-> while a native service is running — go through the app's own URL, or
-> `venv\Scripts\python.exe -c "from app.config import settings; print(settings.sqlalchemy_database_url)"`.
+`dev.ps1` **aborts if a native PostgreSQL service or `postgres.exe` is
+running**, because its readiness check runs *inside* the container and would
+report success while the app talked to the native server's separate, empty
+database instead. The error names the services and prints the commands to stop
+them. Never diagnose schema state with `docker exec ... psql` while a native
+service is running — go through the app's own URL, or
+`venv\Scripts\python.exe -c "from app.config import settings; print(settings.sqlalchemy_database_url)"`.
 
 ## 4. `.env`
 
@@ -114,17 +92,22 @@ list. Variable names are case-insensitive.
 | `JWT_SECRET_KEY` | *(none — required)* | JWT signing secret. The app **refuses to start** while this is the value `.env.example` ships. |
 | `ALGORITHM` | `HS256` | JWT algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` | Cookie/JWT lifetime, in minutes (30 days) |
+| `ACCESS_MODE_OVERRIDE_MINUTES` | `60` | How long a switched-to access mode wider than the account's default lasts |
 | `ADMIN_PASSWORD` | *(none — required)* | Password of the `admin` user seeded on first boot. The app **refuses to start** while this is the value `.env.example` ships. |
 | `PUBLIC_BASE_URL` | `https://media.cg1618.com` | Where the site is reached, no trailing slash. Password reset links - from the Users page and from `python -m app.cli reset-link` - are built on it. The default is production's, so the box needs nothing; **set `PUBLIC_BASE_URL=http://localhost:5173` in your `.env`**, or a link issued here points at production. |
+| `MAX_IMAGE_UPLOAD_MB` | `10` | Largest image upload accepted |
 | `TMDB_API_KEY` | unset | TMDB: movie/TV cover, release date, director |
 | `OMDB_API_KEY` | unset | OMDb: IMDb rating |
 | `COMICVINE_API_KEY` | unset | Comic Vine: comic run metadata and covers |
 | `IGDB_CLIENT_ID` | unset | IGDB (games): Twitch application client id |
 | `IGDB_CLIENT_SECRET` | unset | IGDB (games): Twitch application client secret. Both must be set or IGDB calls are skipped. |
+| `STEAM_API_KEY` / `STEAM_ID` | unset | Steam Web API: personal playtime and achievements. The store half needs no key. |
+| `STEAM_ENABLED` | `true` | `false` stops every Steam request |
+| `HLTB_ENABLED` | `true` | `false` stops every request to howlongtobeat.com |
 | `GOOGLE_CREDENTIALS_JSON` | unset | Service-account JSON as one line (alternative to `credentials.json`) |
 | `GOOGLE_SHEET_ID` | unset | Spreadsheet used by Backup / Pull |
 | `GOOGLE_PULL_SHEET_ID` | unset | Development only: the spreadsheet Pull and Clean read instead of `GOOGLE_SHEET_ID` - the production sheet, to refresh this database from production. Backup never writes it. The app refuses to start with it set outside `APP_ENV=development`. See [switching-environments.md](switching-environments.md#refreshing-a-development-database-from-production) |
-| `COMPOSE_PROJECT_NAME` | `media` | Pins the docker-compose project, and so the VOLUME name. Compose otherwise derives it from the directory, so a **worktree** mounts a brand-new EMPTY database on the same port while the real data sits untouched. Every checkout needs it, the primary one included. On the home machine the tree is `cg1618\media`, so the derived name and the pinned one now coincide and the setting reads as redundant there - it is not. A worktree is a directory with another name, and that is the case the pin exists for. An empty database is also what blanks the Backup sheet, so this is a data-loss guard, not a convenience |
+| `COMPOSE_PROJECT_NAME` | `media` | Not read by the app. Pins the compose project name `docker-compose.prod.yml` runs under on the box; development needs it for nothing, since the development database's compose file pins its own names |
 
 Minimum for a working local app: the three `POSTGRES_*` values. Everything
 else can stay empty; the Fill pipelines and Backup/Pull will just log errors
@@ -181,7 +164,7 @@ venv\Scripts\alembic upgrade head
 ```
 
 This creates all tables plus `alembic_version` and runs the data migrations
-(role seeding etc.). There are 75 revisions under `alembic/versions/`.
+(role seeding etc.).
 
 ### What `app/schema_guard.py` does if you skip this
 
@@ -213,7 +196,7 @@ returns `{"detail": "Frontend not built. Run: cd frontend && npm run build"}`.
 
 ## 7. Running the app
 
-### By hand (works with native Postgres)
+### By hand
 
 ```powershell
 # terminal 1 (project root)
@@ -231,13 +214,12 @@ On the first boot the lifespan hook seeds the RBAC roles and the `admin` user
 with `ADMIN_PASSWORD` (see `architecture.md`, boot sequence). Log in at
 `/login` with `admin` / that password.
 
-### Launcher scripts (Docker Postgres only)
+### Launcher script
 
 | Script | What it does |
 | --- | --- |
-| `dev.ps1` | Refuses to start if :8000 is already listening, or if a native PostgreSQL server is running (it would shadow the container — see section 3); `docker-compose up -d`; waits for `pg_isready` in the container (30 s); opens a Windows Terminal tab split into a uvicorn pane and an `npm run dev` pane; polls `http://127.0.0.1:8000/api/announcements/` until the backend answers (60 s); prints `Ready: http://localhost:5173/`. |
+| `dev.ps1` | Refuses to start if :8000 is already listening, or if a native PostgreSQL server is running (it would shadow the container — see section 3); `docker compose -f ..\docker-compose.dev-db.yml up -d`, so it stops unless this checkout sits at `cg1618\media`; waits for `pg_isready` in the container (30 s); opens a Windows Terminal tab split into a uvicorn pane and an `npm run dev` pane; polls `http://127.0.0.1:8000/api/announcements/` until the backend answers (60 s); prints `Ready: http://localhost:5173/`. |
 | `dev.cmd` | `powershell -ExecutionPolicy Bypass -File dev.ps1` wrapper for double-clicking / cmd. |
-| `stop.cmd` | `docker-compose down` (stops the Postgres container; does not close the uvicorn/vite panes). |
 
 There is no Linux equivalent; run the two commands by hand.
 
@@ -281,17 +263,10 @@ npm run test:run      # vitest, single run
 npm run test          # watch mode
 ```
 
-How the backend tests find the database: `tests/conftest.py` runs before any
-`app` module is imported, sets `POSTGRES_DB` to a fresh `media_test_<epoch>_<hex>`
-name and creates that database, and does `os.environ.setdefault(...)` for
-`POSTGRES_USER=postgres`, a test `JWT_SECRET_KEY` and `ADMIN_PASSWORD`, and
-`APP_ENV=development`. It deliberately does **not** default
-`POSTGRES_PASSWORD`; pydantic-settings reads that from your `.env` (or from the
-CI job environment). If `.env` has a wrong password the API tests fail at
-`test_engine` setup with an authentication error. `tests/api/conftest.py`
-refuses to run unless the database name contains `test`.
-
-Details of the tiers and fixtures are in `testing.md`.
+`POSTGRES_PASSWORD` comes from your `.env`: `tests/conftest.py` deliberately
+does not default it, so a wrong password fails the API tests at `test_engine`
+setup with an authentication error. Tiers, fixtures and how each run gets its
+own database are in [testing.md](testing.md).
 
 ## 10. Quick verification checklist
 
@@ -308,7 +283,7 @@ Details of the tiers and fixtures are in `testing.md`.
 | `dev.ps1` aborts with "A native PostgreSQL server would shadow the container" | Working as intended. A native service is running and would take 5432 ahead of the container. Stop it with the commands the script prints (elevated PowerShell), then re-run. |
 | Vite shows `ECONNREFUSED 127.0.0.1:8000` | Backend not up, or a stale uvicorn holds :8000 (`dev.ps1` detects this and prints the PID to kill). |
 | `WinError 10048` from uvicorn | Same: port 8000 already in use. |
-| Data disappears between runs | Two Postgres servers on :5432 (native + Docker). Stop one. |
+| Data disappears between runs | Two Postgres servers on :5432 (native + Docker). Stop the native one. |
 | `alembic upgrade head` says a table already exists | The server was started on an empty DB first (schema guard `create_all`). Use `alembic stamp head` or drop and recreate the DB. |
 | API tests fail with `password authentication failed` | `POSTGRES_PASSWORD` in `.env` does not match the server. |
 | The app fails to connect with `password authentication failed`, but `POSTGRES_PASSWORD` is right | A leftover `DATABASE_URL` in `.env`. It is honoured **verbatim** whenever it is set, so a placeholder or a copied cloud URL wins over the `POSTGRES_*` parts. Comment `DATABASE_URL` out for local dev; `settings.sqlalchemy_database_url` (checklist step 1) shows which URL is actually in use. |

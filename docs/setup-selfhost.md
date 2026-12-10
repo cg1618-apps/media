@@ -1,7 +1,8 @@
 # Setting up the self-hosted production box
 
-Last verified: 2026-09-24 (steps 1-17 followed end to end on 2026-09-19, step 11
-on 2026-09-24; the box it produced is serving `media.cg1618.com`)
+Last verified: 2026-12-10 (steps 1-11 followed on the box; phase F checked
+against the platform's compose file and scripts, not re-run since the shared
+stack moved to the platform)
 
 Everything from an unopened used mini PC to a machine serving the application
 over HTTPS, written for someone who has never installed Linux: every screen,
@@ -27,7 +28,7 @@ build, and one deliberate 30-minute soak test.
 | | |
 | --- | --- |
 | OS | Ubuntu Server 26.04.1 LTS, hostname `homelab`, key-only SSH |
-| Runtime | Docker with three containers: `postgres:17`, the app, `cloudflared` |
+| Runtime | Docker: the platform's `cg1618` project (`postgres:17`, `cloudflared` and the rest of the shared stack) and this app's `media` project |
 | Ingress | A Cloudflare Tunnel. **No inbound port is opened anywhere** |
 | Data | Restored from a `pg_dump` of a development machine |
 | Recovery | Survives a power cut and a network outage with nobody present |
@@ -45,13 +46,12 @@ phase is a heading below, with its steps under it.
 | **[C. Set the BIOS](#phase-c--set-the-bios)** | At the box, monitor and keyboard | 3 | Firmware settings. **After phase B, never before.** |
 | **[D. Install Ubuntu](#phase-d--install-ubuntu)** | At the box, monitor and keyboard | 4-5 | Boot the installer and answer its screens. **SSH is switched on here**, inside the installer. |
 | **[E. Finish over SSH](#phase-e--finish-the-setup-over-ssh)** | At the dev machine, over SSH | 6-11 | Docker, housekeeping, the hardware readings, the network fixes. The monitor comes off at the start of this phase and does not go back on. |
-| **[F. Deploy the application](#phase-f--deploy-the-application)** | At the dev machine, over SSH | 12-18 | The checkout, the data, the tunnel, the backup sheet, off-box backups, and the tests that prove it recovers. |
+| **[F. Deploy the application](#phase-f--deploy-the-application)** | At the dev machine, over SSH | 12-18 | The platform and app checkouts, the data, the tunnel, the backup sheet, off-box backups, and the tests that prove it recovers. |
 
 The two sections before phase A are reading, not doing: which Ubuntu, and what
 to have on the desk.
 
-**Three things that are easy to get wrong, and each cost real time when they
-were:**
+**Three things that are easy to get wrong:**
 
 - **SSH is not a later step.** "Install OpenSSH server" and the GitHub key
   import are a checkbox on one of the installer's own screens (step 5). By
@@ -193,10 +193,10 @@ Three reasons the order matters:
 - **Nothing of yours is on it.** Wiping and starting over costs nothing at this
   point, so it is the right moment to stress it.
 
-**Most of it is done, and the machine passed.** The readings live in
-[The machine](deployment-selfhost.md#the-machine) above — parts, [drive condition](deployment-selfhost.md#condition-of-the-drive)
-and [firmware state](deployment-selfhost.md#firmware-and-disk-state-as-delivered). What each check is
-for, and which three are still open:
+The readings live in [The machine](deployment-selfhost.md#the-machine) — parts,
+[drive condition](deployment-selfhost.md#condition-of-the-drive) and
+[firmware state](deployment-selfhost.md#firmware-and-disk-state-as-delivered).
+What each check is for, and its result:
 
 | Check | How, in Windows | Why it matters | Result |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ eventually needs replacing.
 is urgent enough to justify building a server on a drive that reports Caution or
 a fan that screams. The seller's return window is short.
 
-**Finish the open checks before phase D erases the disk.** The BIOS step is
+**Finish the checks before phase D erases the disk.** The BIOS step is
 harmless here — SATA mode is already AHCI, so nothing phase C changes stops
 Windows booting — but the install in phase D takes the whole drive, and with it
 every answer that only Windows holds.
@@ -461,7 +461,7 @@ Navigation is keyboard-only: arrow keys to move, `Space` to toggle a checkbox,
 | Mirror | Accept the default, or a `tw.archive.ubuntu.com` mirror if offered | Only affects download speed. |
 | Storage: guided | **Use an entire disk**; tick **Set up this disk as an LVM group**; leave **encrypt the LVM group with LUKS** unticked | LVM is free flexibility: it makes it possible to grow the filesystem onto one of the two spare M.2 slots later without a reinstall. **Encryption must stay off** — it demands a passphrase typed on a physical keyboard at every boot, which directly defeats the "After Power Loss → Power On" BIOS setting and makes an unattended reboot impossible. |
 | Storage: summary | Read it once, then confirm the destructive-write warning | This is the point of no return for the existing Windows install. |
-| Profile | Your name; **server name `homelab`**; a username that is **not** `admin`, `ubuntu` or `root`; a real password | The server name becomes the shell prompt and the hostname on the network. It names the **machine**, not the app: [seven projects](deployment-selfhost.md#planned-hostnames) are intended for this box, so `media` would name the host after one of its tenants. It is unrelated to the `*.cg1618.com` names, which Cloudflare resolves and the tunnel maps to ports. `admin` and `ubuntu` are the two names automated scanners try first. |
+| Profile | Your name; **server name `homelab`**; a username that is **not** `admin`, `ubuntu` or `root`; a real password | The server name becomes the shell prompt and the hostname on the network. It names the **machine**, not the app: several apps share this box ([the domain](deployment-selfhost.md#the-domain)), so `media` would name the host after one of its tenants. It is unrelated to the `*.cg1618.com` names, which Cloudflare resolves and the tunnel maps to ports. `admin` and `ubuntu` are the two names automated scanners try first. |
 | Ubuntu Pro | **Skip for now** | Free for personal use on up to five machines and can be enabled at any time later with `sudo pro attach`. It is not needed to get running. |
 | **Install OpenSSH server** | **Tick it.** Then choose **Import SSH identity → from GitHub** and enter the GitHub username | This is the most important checkbox in the installer. Without it the machine has no remote access and the rest of the setup happens hunched over a keyboard. Importing the GitHub key means logging in from the dev machine with no password at all. |
 | Allow password authentication over SSH | **No**, if the key import succeeded | Key-only login removes the entire class of password-guessing attacks. Say yes only if no key was imported, and then fix it later. |
@@ -766,14 +766,17 @@ the direct LAN connection — the platform's
 Until the tunnel and its Access application are up, only the LAN exists, so
 read `ssh homelab` below as `ssh homelab-lan`.
 
-#### Step 12 — Clone the repository and write `.env`
+#### Step 12 — Clone the platform and the app, and write both `.env` files
 
-The repository is public, so no deploy key is needed.
+The box's shared stack — PostgreSQL, the tunnel, the apex page, the log
+collector — belongs to `cg1618-apps/platform`; this app joins it. Both
+repositories are public, so no deploy key is needed. The app sits inside the
+platform checkout's directory, as on a development machine:
 
 ```bash
 ssh homelab
+git clone --branch main https://github.com/cg1618-apps/platform.git ~/cg1618
 git clone --branch main https://github.com/cg1618-apps/media.git ~/media
-cd ~/media
 ```
 
 **`main`, not `dev`.** `main` is production and moves only by a release pull
@@ -782,9 +785,13 @@ request from `dev`, so cloning it is what makes that gate real: a merge to
 `bin/deploy` pulls whichever branch is checked out and does not name one, so
 the branch chosen here is the whole of the decision.
 
-**Write `.env` by hand. Do not copy one from a development machine** —
-`DATABASE_URL` is honoured verbatim, so a stale `localhost` value silently
-breaks the container. The full template is in
+**`~/cg1618/.env`** is the platform's: the PostgreSQL superuser and the tunnel.
+Its variables are in the platform's `.env.example`. Leave `TUNNEL_ID` and
+`CLOUDFLARED_CREDENTIALS` empty until [step 16](#step-16--the-tunnel).
+
+**`~/media/.env`** is this app's. **Write it by hand. Do not copy one from a
+development machine** — `DATABASE_URL` is honoured verbatim, so a stale
+`localhost` value silently breaks the container. The full template is in
 [deploy/README.md](../deploy/README.md); generate each secret with:
 
 ```bash
@@ -793,11 +800,8 @@ python3 -c "import secrets; print(secrets.token_urlsafe(64))"
 
 Two values there decide more than they look like they do:
 
-- **`COMPOSE_PROJECT_NAME=media`** names the volume, and therefore which
-  database the stack sees. Compose otherwise derives it from the directory, so
-  a checkout moved or cloned under another name comes up on a brand-new empty
-  volume while the real data sits in the old one — which looks exactly like
-  data loss.
+- **`COMPOSE_PROJECT_NAME=media`** names this app's compose project
+  ([deployment-selfhost.md](deployment-selfhost.md#the-project-name-is-pinned)).
 - **`GOOGLE_SHEET_ID`** decides which spreadsheet Backup **overwrites**, and
   Backup overwrites every tab and deletes every tab it does not write. Leave
   it empty until
@@ -808,33 +812,30 @@ Two values there decide more than they look like they do:
 `credentials.json` file that works on a dev machine is not visible to the
 container, so the environment variable is the production path.
 
-Leave `TUNNEL_ID` and `CLOUDFLARED_CREDENTIALS` empty for now; step 15 fills
-them.
-
-Then lock it down:
+Then lock both down:
 
 ```bash
-chmod 600 .env
+chmod 600 ~/cg1618/.env ~/media/.env
 ```
 
 #### Step 13 — Start the database, and only the database
 
 ```bash
+cd ~/cg1618
 docker compose -f docker-compose.prod.yml up -d db
 docker compose -f docker-compose.prod.yml ps
+./bin/provision media
 ```
 
-Expect `media-db-1` to reach `running (healthy)` within about 30 seconds. If it
-never becomes healthy, `POSTGRES_USER` or `POSTGRES_DB` in `.env` does not match
-what the healthcheck asks for.
+Expect `cg1618-db-1` to reach `running (healthy)` within about 30 seconds.
+`bin/provision` creates the `media` database and its role, and writes
+`POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` into `~/media/.env`; the
+platform's [registry.md](https://github.com/cg1618-apps/platform/blob/dev/docs/registry.md#adding-an-application)
+is what else it does.
 
-**Not `up -d`.** The application container calls `create_all` at import, so
+**Not the app yet.** The application container calls `create_all` at import, so
 starting it now would create every table and make the restore in the next step
 collide.
-
-If Compose reports variables "not set", the `.env` is not where it looks:
-`docker-compose.prod.yml` must sit at the repository root, beside `.env`, not in
-`deploy/`.
 
 #### Step 14 — Load the data
 
@@ -857,7 +858,7 @@ tar -C static -cf - covers | ssh homelab 'tar -C ~/media/static -xf -'
 **On the box**, restore:
 
 ```bash
-cd ~/media
+cd ~/cg1618
 docker compose -f docker-compose.prod.yml exec -T db \
   pg_restore -U postgres -d media --no-owner --clean --if-exists \
   < ~/backups/seed.dump
@@ -874,13 +875,14 @@ Confirm the covers arrived intact by comparing bytes, not `du` — block roundin
 differs between filesystems and will mislead you:
 
 ```bash
-find static/covers -type f -printf '%s\n' | awk '{s+=$1} END {print s}'
+find ~/media/static/covers -type f -printf '%s\n' | awk '{s+=$1} END {print s}'
 ```
 
 #### Step 15 — First full start, then rotate the passwords
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build db app
+cd ~/media
+docker compose -f docker-compose.prod.yml up -d --build app
 ```
 
 The build takes 5-15 minutes: `npm ci`, Vite, and pip wheels.
@@ -949,18 +951,19 @@ sudo chown 65532:65532 credentials.json
 chmod 600 credentials.json
 ```
 
-Put the tunnel id and that path into `.env` as `TUNNEL_ID` and
-`CLOUDFLARED_CREDENTIALS`, route the hostname, and start the service:
+Put the tunnel id and that path into `~/cg1618/.env` as `TUNNEL_ID` and
+`CLOUDFLARED_CREDENTIALS`, route the hostname, and start the service. The
+ingress itself is generated from the platform's `apps.yml`
+([shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#the-tunnel)):
 
 ```bash
 cloudflared tunnel route dns homelab media.cg1618.com
-cd ~/media
+cd ~/cg1618
 docker compose -f docker-compose.prod.yml up -d cloudflared
 docker compose -f docker-compose.prod.yml logs cloudflared | grep "Registered tunnel connection"
 ```
 
-Expect four registered connections across two Cloudflare edge locations. Then,
-from anywhere:
+Expect four registered connections. Then, from anywhere:
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" https://media.cg1618.com/
@@ -998,10 +1001,10 @@ Two accounts, both outside this box, before anything here runs:
 1. **A Cloudflare R2 bucket**, and a **bucket-scoped Object Read & Write** API
    token for it. A read-only token is not enough — that failure has already
    been hit here.
-2. **A Healthchecks.io account** with four checks, one per job, each using the
+2. **A Healthchecks.io account** with five checks, one per job, each using the
    **OnCalendar** schedule type (not Simple) with the timezone set to
    `Asia/Taipei` — see [deployment-selfhost.md](deployment-selfhost.md#backups)
-   for the four schedules and grace windows. Copy each check's ping URL.
+   for the schedules and grace windows. Copy each check's ping URL.
 
 Then two files, both mode 600, neither in git:
 
@@ -1053,12 +1056,12 @@ HC_BACKUP_URL=<media-backup check's ping URL>
 HC_SHEETS_URL=<media-sheets check's ping URL>
 HC_COVERS_URL=<media-covers check's ping URL>
 HC_VERIFY_URL=<media-verify check's ping URL>
+HC_DRIFT_URL=<media-drift check's ping URL>
 ```
 
 `.env.backup` is separate from `.env` on purpose: `docker-compose.prod.yml`
 gives the `app` service `env_file: .env`, so anything in `.env` reaches the
-web application — including, for these four variables, write credentials for
-the bucket holding the application's own backups.
+web application, and nothing the web application does needs these.
 
 Then, on the box:
 
@@ -1066,8 +1069,9 @@ Then, on the box:
 sudo ./deploy/backup/install.sh
 ```
 
-which installs `rclone`, installs the eight systemd units (four services and
-four timers), and enables two of the four timers.
+which installs `rclone`, installs every systemd unit under
+`deploy/backup/units/` (five services and five timers), and enables every timer
+but two.
 
 **Enabling a timer does not run its job, so nothing is backed up when this
 returns.** `Persistent=true` catches up a run missed while the machine was off,
@@ -1075,13 +1079,14 @@ which is why these timers use it — but only for a timer that has run before. O
 first activation systemd writes the stamp as of that moment and has nothing to
 catch up, so the first run is the next scheduled one.
 
-Run the three jobs by hand once, in this order. Each proves its job and arms its
+Run the jobs by hand once, in this order. Each proves its job and arms its
 Healthchecks check, which stays grey and unmonitored until its first ping:
 
 ```bash
 ./deploy/backup/backup.sh    # dump to R2 — first, because the drill needs one
 ./deploy/backup/sheets.sh    # OVERWRITES EVERY TAB of the production sheet, deletes the rest
 ./deploy/backup/verify.sh    # the drill: restores that dump and asserts it
+./deploy/backup/drift.sh     # main has reached this box
 ```
 
 **Two timers are deliberately left disabled**, each until its precondition is
@@ -1118,18 +1123,17 @@ minutes, turn it back on, and **touch nothing on the box**. WiFi should
 reassociate, the tunnel should re-establish and the site should serve again. If
 it needs a manual reconnect, that is a real fault to fix, not a caveat to note.
 
-**The reboot test.** `sudo reboot`, then check from elsewhere that all three
-containers came back and the site answers. Measure it with `systemd-analyze`: on
+**The reboot test.** `sudo reboot`, then check from elsewhere that every
+container came back and the site answers. Measure it with `systemd-analyze`: on
 this machine it is about 24 seconds, and if it is two minutes longer than that,
 [step 9a](#step-9a--mark-the-unused-interface-optional) has not been done.
 
 **The rollback rehearsal.** Run `~/cg1618/bin/deploy media`, then follow the rollback
 in [deploy/README.md](../deploy/README.md) end to end and confirm the row counts
-return. **Do not skip this one.** When it was first performed here it found that
-the documented procedure did not work: `git checkout` reverts the source, but
-the code the container runs is baked into its image, so without `--build` the
-rollback restored old data under new code — while the site stayed up and every
-count came back correct. An untested rollback procedure is a guess.
+return. **Do not skip this one.** `git checkout` reverts the source, but the
+code the container runs is baked into its image, so a rollback that skips the
+rebuild restores old data under new code while the site stays up and every
+count comes back correct. An untested rollback procedure is a guess.
 
 ### When this is done
 
@@ -1157,14 +1161,14 @@ count came back correct. An untested rollback procedure is a guess.
       authenticated admin route works.
 - [ ] A production Backup populated the new sheet, and the development sheet is
       untouched.
-- [ ] `docker compose -f docker-compose.prod.yml ps` shows three services, `db`
-      healthy, and **no published ports**.
-- [ ] `systemctl list-unit-files 'media-*'` shows all eight units, with
+- [ ] `docker compose -f docker-compose.prod.yml ps` in `~/media` shows `app`
+      healthy and **no published ports**.
+- [ ] `systemctl list-unit-files 'media-*'` shows all ten units, with
       `media-covers.timer` and `media-verify.timer` deliberately not enabled
       (yet). Use `list-unit-files`, not `list-timers --all`: the latter lists
       *loaded* units, and a timer that has never been enabled is typically not
       loaded, so a correct install would read as a missing one.
-- [ ] The four Healthchecks.io checks each show a successful `/start`-then-success
+- [ ] The five Healthchecks.io checks each show a successful `/start`-then-success
       ping cycle after the first manual run of each script.
 
 **And it has been broken on purpose:**

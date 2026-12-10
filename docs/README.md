@@ -1,11 +1,9 @@
 # Documentation index
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-These docs describe the CG1618 Media Tracker as it is in the code. Every file
-opens with a short "what this is for", then reference sections. Each file
-carries a `Last verified` line; if the code and a doc disagree, the code is
-right and the doc needs the fix.
+Each file carries a `Last verified` line; if the code and a doc disagree, the
+code is right and the doc needs the fix.
 
 ## Start here
 
@@ -16,7 +14,7 @@ right and the doc needs the fix.
 | [to-do-next.md](to-do-next.md) | see the work that is decided but not built, in the order it is to be built. No status and no claiming; an item is deleted in the change that builds it |
 | [open-items.md](open-items.md) | see what is known-broken or undecided and nobody is working on. Everything in it is open by definition; an item is closed by deleting it in the same change that fixes it |
 | [architecture.md](architecture.md) | know how a request flows and where code lives |
-| [entry-types.md](entry-types.md) | understand what a collection / franchise / series / entry is and what each media type supports |
+| [entry-types.md](entry-types.md) | understand what a collection / franchise / series / media entry is and what each media type supports |
 
 ## Reference
 
@@ -67,9 +65,10 @@ right and the doc needs the fix.
 
 | File | Scope |
 |---|---|
-| [deployment-gcp.md](deployment-gcp.md) | **History.** How the GCP deployment worked: Docker image, CI, Cloud Run, Cloud SQL, GCS, and the Sheets service account (that part still live). It went down 2026-09-02 and **the code supporting it was removed on 2026-09-08**; reviving GCP means building it again, not redeploying. Kept as the reference for that, and for the container image self-hosting will reuse. |
-| [deployment-selfhost.md](deployment-selfhost.md) | **production, as it runs**: an HP ProDesk 600 G4 mini at home serving `media.cg1618.com` through a Cloudflare Tunnel — the machine, the three containers, how it recovers unattended, networking, storage, cost and off-box backups. **Live** |
-| [setup-selfhost.md](setup-selfhost.md) | how that box was built, from an unopened used mini PC to a machine serving over HTTPS — every screen and every answer. Read once |
+| [deployment-selfhost.md](deployment-selfhost.md) | **production, as it runs**: an HP ProDesk 600 G4 mini at home serving `media.cg1618.com` through a Cloudflare Tunnel — the machine, this app's container beside the platform's shared stack, how it recovers unattended, networking, storage, cost and off-box backups |
+| [setup-selfhost.md](setup-selfhost.md) | how that box is built, from an unopened used mini PC to a machine serving over HTTPS — every screen and every answer |
+| [../deploy/README.md](../deploy/README.md) | deploying, rolling back and disaster recovery |
+| [deployment-gcp.md](deployment-gcp.md) | **History.** The GCP deployment that existed and was removed; reviving it means building it again |
 | [logging.md](logging.md) | what this app writes to its log stream: the JSON line and its fields, the request id, how to read production, and the `%s`-not-f-string rule. Implements the platform's shared contract |
 | [testing.md](testing.md) | test layout, fixtures, how to run, what CI runs, known gaps |
 | [dependencies.md](dependencies.md) | every Python and npm package and why it is there |
@@ -78,8 +77,8 @@ right and the doc needs the fix.
 
 `notes/` holds material that explains the past rather than the present:
 [decisions/](notes/decisions/README.md) (design rationales that still bind, one file per decision), [migrations-history.md](notes/migrations-history.md)
-(what each notable Alembic revision did), [notes/comicvine-link-conflicts.md](notes/comicvine-link-conflicts.md)
-(a one-off data reconciliation), and worked examples.
+(what each notable Alembic revision did) and [comicvine-link-conflicts.md](notes/comicvine-link-conflicts.md)
+(a one-off data reconciliation).
 
 ## Conventions
 
