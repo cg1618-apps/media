@@ -184,7 +184,7 @@ Steam step, which calls `has_capacity(len(REGIONS) + 1)`: room for a whole
 game's storefront requests - one per region, plus the header-image fallback. When there is none, the single action does
 not wait on the window, which could take minutes inside an admin's request:
 it skips `autofill_game_from_steam` and the header-image lookup, saves the
-entry with whatever IGDB and HowLongToBeat wrote, and records the warning
+entry with whatever IGDB wrote, and records the warning
 `Steam: storefront limit reached; try again later`, which the answer carries
 as a yellow toast. The library capsule is on the image CDN, not the
 storefront, so it is still tried. An entry with no appid skips the check.
@@ -314,7 +314,8 @@ forever. It instead asks whether the entry has an appid and Steam has written
 None and price_original_us is None and achievements_total is None` — which
 bounds the retry to the genuinely empty case. Game's `fill_eligible` is an OR
 of this, IGDB's own missing-values check, the IGDB slug lookup
-(`needs_igdb_id_lookup`) and HowLongToBeat's (`has_missing_values_hltb`), but
+(`needs_igdb_id_lookup`) and the unlinked-company clause
+(`has_unlinked_igdb_companies`), but
 the sources are not independent in practice: `_fill_game` always calls every
 autofill, and `autofill_game_from_igdb` only skips on a missing `igdb_id`, not
 on already-complete columns. So an entry admitted *solely* by the Steam clause

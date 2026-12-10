@@ -50,7 +50,6 @@ from app.services.integrations.comicvine import RecordNotFound as ComicVineNotFo
 from app.services.integrations.comicvine import fetch_comicvine_volume
 from app.services.integrations.dlsite import RecordNotFound as DLsiteNotFound
 from app.services.integrations.dlsite import fetch_dlsite_product
-from app.services.integrations.hltb import HLTBUnavailable, find_hltb_game
 from app.services.integrations.igdb import RecordNotFound as IGDBNotFound
 from app.services.integrations.igdb import (
     fetch_igdb_company,
@@ -94,7 +93,6 @@ from app.utils.comicvine_utils import map_comicvine_to_comic_data
 from app.utils.constants import ANIME_MOVIE_RELEASE_TYPE_DEFAULT, H_COMIC_REGION_KR
 from app.utils.credit_roles import CREDIT_ROLES
 from app.utils.dlsite_utils import dlsite_product_id_for, map_dlsite_to_h_game_data
-from app.utils.hltb_utils import hltb_game_id_from_link, hltb_link_for, hltb_times
 from app.utils.igdb_utils import (
     igdb_company_slug,
     igdb_slug,
@@ -106,7 +104,7 @@ from app.utils.imdb_utils import (
     _parse_season_number,
     map_imdb_to_tv_show_data,
 )
-from app.utils.name_normalize import names_of, split_names
+from app.utils.name_normalize import split_names
 from app.utils.omdb_utils import map_omdb_to_movie_data, map_omdb_to_tv_data
 from app.utils.openlibrary_utils import map_openlibrary_to_book_data
 from app.utils.release_date import (
@@ -1581,7 +1579,7 @@ def autofill_game_from_igdb(
     cover are fill-only, and the tags (below) are only ever added. That
     includes game_name_en, which is the entry's identity and often a deliberate
     shorthand, so it is never touched at all. IGDB writes no completion time:
-    the three `hltb_*` columns are HowLongToBeat's (autofill_hltb_source).
+    the three `hltb_*` columns are typed by hand.
 
     A fetch that fails is reported (fetch_failed): "no such record" when IGDB
     answers that no game has the id, "unavailable" when IGDB could not be
@@ -2076,107 +2074,3 @@ def _write_metacritic_source(game, db: Session, url: Optional[str]) -> None:
     from app.utils.source_fields import METACRITIC_VALUE
 
     upsert_main_source(db, game.system_id, "reference", METACRITIC_VALUE, url)
-
-
-# The three completion-time columns HowLongToBeat fills, on games and h_game.
-HLTB_TIME_COLUMNS = ("hltb_main", "hltb_main_extra", "hltb_completionist")
-
-
-def _release_year(entry) -> Optional[int]:
-    """The year of an ISO-shaped release_date ("2022", "2022-02", ...)."""
-    value = getattr(entry, "release_date", None) or ""
-    return int(value[:4]) if value[:4].isdigit() else None
-
-
-def hltb_search_names(entry) -> tuple[list[str], list[str]]:
-    """
-    (Latin names, every name) a game is searched and matched by: the search
-    term is the first Latin name - English, then romanised, then each alt
-    fragment - because the site's search is English; the Japanese name joins
-    the match only. An entry with no Latin name is never searched.
-    """
-    names = entry.names_dict
-    latin = names_of(names, ("en", "roman", "alt"))
-    return latin, latin + names_of(names, ("jp",))
-
-
-def autofill_hltb_source(game, db: Session, *, overwrite: bool = True) -> bool:
-    """
-    HowLongToBeat for one Game or HGame: the game page reference row and the
-    three completion times, all off the one search result that is this
-    game. Works on either table - both carry en / roman / alt / jp names, a
-    release_date and the hltb_* columns. Does not commit, and never raises.
-
-    Which result is this game:
-
-    - An entry with no HowLongToBeat row is searched by name and matched by
-      hltb_utils.pick_hltb_game - exactly one confident candidate or none.
-    - An entry that already has the row - fetched, or typed by hand - is
-      searched by name too, and the result whose game id is the stored
-      link's is taken. No such result keeps everything stored: not a
-      failure, and not a miss. A row whose url carries no game id is not
-      searched at all.
-
-    What is written: the row only when the entry has none (fill-only, so a
-    hand-entered row wins); the three times from comp_main, comp_plus and
-    comp_100 (hltb_utils.hltb_times), seconds to hours, a 0 never written.
-    `overwrite` is True for Replace (bulk, the Autofill button, Save &
-    Replace), which rewrites the times, and False for Fill, which writes
-    them only where empty.
-
-    Misses are stored on the entry: `hltb_missed_at` is stamped when the
-    search finds no match and cleared when one is found. Fill
-    (overwrite=False) skips a stamped entry, and an entry whose row and three
-    times are all present; Replace always asks and so retries a miss.
-
-    A search that could not be made (the endpoint, the token, a 429, an
-    unreadable answer) is reported - fetch_failed("HowLongToBeat", reason) -
-    and is not a miss. HLTB_ENABLED=false asks nothing and stamps nothing.
-    Returns True when the row was added.
-    """
-    from app.services.domain.sources import find_main_source, upsert_main_source
-    from app.utils.source_fields import HOWLONGTOBEAT_VALUE
-
-    if not settings.hltb_enabled:
-        return False
-    if not overwrite and game.hltb_missed_at is not None:
-        return False
-
-    latin, every_name = hltb_search_names(game)
-    if not latin:
-        return False
-
-    row = find_main_source(db, game.system_id, "reference", HOWLONGTOBEAT_VALUE)
-    stored_id = None
-    if row is not None:
-        stored_id = hltb_game_id_from_link(row.url)
-        if stored_id is None:
-            return False
-        if not overwrite and all(getattr(game, c) is not None for c in HLTB_TIME_COLUMNS):
-            return False
-
-    try:
-        record = find_hltb_game(latin[0], every_name, _release_year(game), game_id=stored_id)
-    except HLTBUnavailable as e:
-        fetch_failed("HowLongToBeat", str(e))
-        return False
-
-    if record is None:
-        if row is None:
-            game.hltb_missed_at = get_taipei_now()
-        return False
-
-    game.hltb_missed_at = None
-    for column, hours in hltb_times(record).items():
-        if hours is not None and (overwrite or getattr(game, column) is None):
-            setattr(game, column, hours)
-
-    if row is not None:
-        return False
-    return upsert_main_source(
-        db,
-        game.system_id,
-        "reference",
-        HOWLONGTOBEAT_VALUE,
-        hltb_link_for(int(record["game_id"])),
-    )

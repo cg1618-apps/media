@@ -6,11 +6,10 @@ the pipeline at Tenrai, so what did it just change? Two answers, kept apart:
 
   * Per FIELD - the write rule. Nearly every column is fill-only, written only
     when it is empty, by Fill and Replace alike, so a pipeline never rewrites
-    something a person typed by hand. Thirteen are `overwrite`: the ratings
+    something a person typed by hand. Ten are `overwrite`: the ratings
     and ranks (mal_rating, mal_rank, imdb_rating, imdb_series_rating and
-    AniList's three), the Metacritic score, the two personal-progress columns
-    (hours_played, achievements_earned) and HowLongToBeat's three completion
-    times. Replace rewrites those; Fill writes them only where empty. The two
+    AniList's three), the Metacritic score and the two personal-progress
+    columns (hours_played, achievements_earned). Replace rewrites those; Fill writes them only where empty. The two
     progress columns carry extra guards - see autofill_game_from_steam.
   * Per MEDIA TYPE - which pipelines exist at all. Comic, Studio, both Person
     pipelines and Character have no bulk Replace; Comic is out of Fill All
@@ -276,18 +275,6 @@ SERVICES: dict[str, Service] = {
         rate_limit="none published; 1 s between requests as a courtesy",
         docs_anchor="dlsite",
     ),
-    "hltb": Service(
-        key="hltb",
-        label="HowLongToBeat",
-        module="app.services.integrations.hltb",
-        base_url="https://howlongtobeat.com (the site's own search endpoint)",
-        auth=(
-            "None - an undocumented search, its path read from the site's own "
-            "script and a token from its init call; HLTB_ENABLED=false stops it"
-        ),
-        rate_limit="none published; 1 s between requests as a courtesy",
-        docs_anchor="howlongtobeat",
-    ),
 }
 
 # A missing key is never fatal: the client returns nothing, and the autofill
@@ -366,28 +353,6 @@ _METACRITIC_LINK = Write(
     "if-absent",
     "a reference row: appdetails' metacritic.url, as the page it redirects to",
 )
-_HLTB_LINK = Write(
-    "HowLongToBeat",
-    "source",
-    "if-absent",
-    "a reference row: the one search result whose name matches exactly, the "
-    "release year breaking a tie. A miss is stamped on the entry "
-    "(hltb_missed_at): Fill skips it, Replace searches again",
-)
-
-# HowLongToBeat's three times, off the same search result as the link. An
-# entry that already has the link takes the result with the link's id.
-_HLTB_TIMES = (
-    Write(
-        "hltb_main",
-        "column",
-        "overwrite",
-        "comp_main, in hours; a 0 is no data and never written",
-    ),
-    Write("hltb_main_extra", "column", "overwrite", "comp_plus (main + extras), as hltb_main"),
-    Write("hltb_completionist", "column", "overwrite", "comp_100, as hltb_main"),
-)
-
 # Identical on all four AniList-covered types: same three columns, same
 # rules, only the queried MediaType differs.
 _ANILIST_WRITES = (
@@ -876,14 +841,14 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "up to 6 (1 IGDB, 3 Steam storefront, 1 Steam achievements, 1 "
-            "HowLongToBeat), the Steam library once a run; more only for an "
+            "up to 5 (1 IGDB, 3 Steam storefront, 1 Steam achievements), the "
+            "Steam library once a run; more only for an "
             "IGDB link with no id or a cover still missing after IGDB"
         ),
         note=(
             "IGDB is keyed on igdb_id (looked up by the link's slug when only "
             "a link is held); Steam on the steam_appid IGDB supplies or a typed "
-            "steam_link; HowLongToBeat on the game's Latin names. Replace runs "
+            "steam_link. Replace runs "
             "IGDB too, fill-only, for the appid it hands Steam. The cover comes "
             "from IGDB, else Steam's library capsule, else Steam's header "
             "image."
@@ -1040,7 +1005,6 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     _METACRITIC_LINK,
                 ),
             ),
-            SourceBlock(source="hltb", writes=(_HLTB_LINK, *_HLTB_TIMES)),
         ),
     ),
     # Manga's Tenrai record, for the columns h_comic has.
@@ -1103,14 +1067,13 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
         keyed_by="igdb_id",
         combination="merged",
         requests_per_entry=(
-            "up to 7 (1 DLsite, then as for a game); more only for an IGDB "
+            "up to 6 (1 DLsite, then as for a game); more only for an IGDB "
             "link with no id or a cover still missing after Steam's capsule"
         ),
         note=(
             "Game's sources on the h-game table, with DLsite in front, keyed "
             "on the product id in dlsite_link_jp, else dlsite_link_tw. Every "
-            "write is fill-only except Steam's achievements_earned and "
-            "HowLongToBeat's times, so the order is the priority: the release "
+            "write is fill-only except Steam's achievements_earned, so the order is the priority: the release "
             "date and studio come from DLsite before IGDB, and the cover from "
             "DLsite, else Steam's library capsule, else IGDB, else Steam's "
             "header image. A gated type: no source tags it. h_game has no "
@@ -1224,7 +1187,6 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
                     _METACRITIC_LINK,
                 ),
             ),
-            SourceBlock(source="hltb", writes=(_HLTB_LINK, *_HLTB_TIMES)),
         ),
     ),
     Coverage(

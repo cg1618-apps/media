@@ -48,7 +48,7 @@ app/
                    credits, duplicates, plan_next, search, seasonal, order ...
     pipelines/     Fill / Replace / Pull / Backup: runner.py, specs.py, tabs.py + per-op modules
     integrations/  outbound HTTP: tenrai, anilist, tmdb, omdb, imdb, comicvine, igdb,
-                   steam, hltb, dlsite, openlibrary, sheets; image_manager and
+                   steam, dlsite, openlibrary, sheets; image_manager and
                    image_library are local-disk image storage, not HTTP out
     rbac/          permissions, resolver (Viewer), enforcement, field_gate, cache, seed
     calculation.py cover-image bookkeeping used by Data Control "Calculate"

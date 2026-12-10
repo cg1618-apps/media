@@ -14,7 +14,6 @@ Requires PostgreSQL (the run's own database). See tests/api/conftest.py.
 """
 
 import uuid
-from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -505,11 +504,6 @@ class TestGameCoverFallback:
 # ---------------------------------------------------------------------------
 
 
-# HowLongToBeat already missed for the entry, so its clause admits nothing
-# and the selection tests below see the DLsite clause alone.
-MISSED = datetime(2026, 12, 1)
-
-
 class TestSelection:
     def test_an_entry_with_only_a_dlsite_link_is_eligible(self, db_session):
         entry = _h_game(db_session, dlsite_link_tw=TW_LINK)
@@ -517,7 +511,6 @@ class TestSelection:
 
     def test_a_dlsite_link_without_a_product_id_is_not(self, db_session):
         entry = _h_game(db_session, dlsite_link_jp="https://www.dlsite.com/maniax/")
-        entry.hltb_missed_at = MISSED
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is False
 
     def test_a_dlsite_complete_entry_is_not_eligible(self, db_session):
@@ -528,7 +521,6 @@ class TestSelection:
             release_date="2016-03-17",
             cover_image_file="library/hand-picked.jpg",
         )
-        entry.hltb_missed_at = MISSED
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is True
         replace_credits(db_session, "h-game", entry.system_id, "studio", ["ONEONE1"])
         assert PIPELINES["h-game"].fill_eligible(db_session, entry) is False

@@ -479,33 +479,6 @@ def needs_igdb_id_lookup(entry) -> bool:
     return entry.igdb_id is None and igdb_slug(entry.igdb_link) is not None
 
 
-def has_missing_values_hltb(db, entry) -> bool:
-    """
-    True when Fill should search HowLongToBeat for a game or h-game: its
-    HowLongToBeat reference row or any of the three times is empty, it has
-    a Latin name to search by, and no search has missed for it
-    (hltb_missed_at). The same conditions autofill_hltb_source checks with
-    overwrite=False, so an entry this admits is one the search is asked for.
-    A zero HowLongToBeat time is never written, so a game HowLongToBeat
-    holds no completionist time for stays admitted and is searched on every
-    Fill.
-    """
-    from app.services.domain.autofill import HLTB_TIME_COLUMNS, hltb_search_names
-    from app.services.domain.sources import find_main_source
-    from app.utils.source_fields import HOWLONGTOBEAT_VALUE
-
-    if entry.hltb_missed_at is not None:
-        return False
-    latin, _ = hltb_search_names(entry)
-    if not latin:
-        return False
-    if any(_absent(entry, c) for c in HLTB_TIME_COLUMNS):
-        return True
-    if "reference_sources" in _marked(entry):
-        return False
-    return find_main_source(db, entry.system_id, "reference", HOWLONGTOBEAT_VALUE) is None
-
-
 def has_missing_values_h_game_dlsite(db, entry) -> bool:
     """
     True when an h-game's DLsite link carries a product id and something

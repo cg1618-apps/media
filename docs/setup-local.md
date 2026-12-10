@@ -103,7 +103,6 @@ list. Variable names are case-insensitive.
 | `IGDB_CLIENT_SECRET` | unset | IGDB (games): Twitch application client secret. Both must be set or IGDB calls are skipped. |
 | `STEAM_API_KEY` / `STEAM_ID` | unset | Steam Web API: personal playtime and achievements. The store half needs no key. |
 | `STEAM_ENABLED` | `true` | `false` stops every Steam request |
-| `HLTB_ENABLED` | `true` | `false` stops every request to howlongtobeat.com |
 | `GOOGLE_CREDENTIALS_JSON` | unset | Service-account JSON as one line (alternative to `credentials.json`) |
 | `GOOGLE_SHEET_ID` | unset | Spreadsheet used by Backup / Pull |
 | `GOOGLE_PULL_SHEET_ID` | unset | Development only: the spreadsheet Pull and Clean read instead of `GOOGLE_SHEET_ID` - the production sheet, to refresh this database from production. Backup never writes it. The app refuses to start with it set outside `APP_ENV=development`. See [switching-environments.md](switching-environments.md#refreshing-a-development-database-from-production) |

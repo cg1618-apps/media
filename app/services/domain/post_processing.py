@@ -35,7 +35,6 @@ from app.services.domain.autofill import (
     autofill_h_comic_from_mal,
     autofill_h_game_from_dlsite,
     autofill_hentai_from_mal,
-    autofill_hltb_source,
     autofill_igdb_id_from_link,
     autofill_manga_from_mal,
     autofill_movie_from_imdb,
@@ -230,7 +229,7 @@ def _steam_store_open(game, bulk: bool) -> bool:
 def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     """
     Core 'Replace' logic for a single Game entry: IGDB, then Steam, then
-    HowLongToBeat, then Steam's library capsule and header image if the
+    Steam's library capsule and header image if the
     cover is still empty.
 
     Both sources, in the Fill's order, so the detail page's Autofill button
@@ -240,8 +239,8 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     fill-only here as they are in Fill: nothing it carries drifts, so Replace
     keeps what is already set, the same bargain the MAL Replace makes with
     everything but its scores. Its alias-resolved tags are added beside what
-    each field holds, the alias layer's Replace rule. Steam's Metacritic score and the two progress columns, and
-    HowLongToBeat's three times, are what Replace overwrites.
+    each field holds, the alias layer's Replace rule. Steam's Metacritic score and the two progress columns are what Replace
+    overwrites.
 
     `bulk` is False for a single action and True inside a bulk Replace; it
     decides how the Steam storefront's window is respected
@@ -252,9 +251,7 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
 
     The SteamDB row is derived before the Steam fetch, not after it: it needs
     only the appid, so a storefront that is down or rate-limited must not cost
-    the entry its link. The Metacritic row rides on the Steam answer; the
-    HowLongToBeat search runs for any game with a Latin name, retrying a
-    search that missed before.
+    the entry its link. The Metacritic row rides on the Steam answer.
     """
     apply_extract_game_ids(game)
     autofill_igdb_id_from_link(game)
@@ -263,7 +260,6 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     steam_open = _steam_store_open(game, bulk)
     if steam_open:
         autofill_game_from_steam(game, db)
-    autofill_hltb_source(game, db)
     autofill_cover_from_steam(game)
     if steam_open:
         autofill_cover_from_steam_header(game)
@@ -280,8 +276,7 @@ def apply_single_replace_h_game(db: Session, h_game, bulk: bool = False) -> None
     its cover held back, because it may supply the appid Steam keys off; its
     cover is fetched last, and only when neither DLsite nor Steam supplied
     one. The IGDB id is looked up by the link's slug, the Steam window is
-    respected, and the Metacritic and HowLongToBeat writes are made, as game's
-    Replace does them.
+    respected, and the Metacritic write is made, as game's Replace does it.
     """
     apply_extract_game_ids(h_game)
     autofill_h_game_from_dlsite(h_game, db)
@@ -291,7 +286,6 @@ def apply_single_replace_h_game(db: Session, h_game, bulk: bool = False) -> None
     steam_open = _steam_store_open(h_game, bulk)
     if steam_open:
         autofill_game_from_steam(h_game, db)
-    autofill_hltb_source(h_game, db)
     autofill_cover_from_steam(h_game)
     autofill_game_cover_from_igdb(h_game)
     if steam_open:

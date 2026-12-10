@@ -29,7 +29,7 @@ Three things make `igdb.py` a genuinely different client rather than a copy of
 
 | Item | Value |
 |---|---|
-| Endpoints | `POST /v4/games`, four ways: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`, the fill); `fields id; where slug = "{slug}"; limit 1;` (`fetch_igdb_id_by_slug`, the id of an entry that has only a public link - see [The id from a public link](#the-id-from-a-public-link)); `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb`); and `fields {NAMES_FIELDS}; where id = {igdb_id}; limit 1;` (`fetch_igdb_names`, the CN and JP names for a pick at `GET /api/game/igdb-names/{igdb_id}` and `/api/h-game/igdb-names/{igdb_id}` - see [CN and JP names for a pick](#cn-and-jp-names-for-a-pick)). The last two are single attempts - see [Add-tab picker searches](README.md#add-tab-picker-searches). No other IGDB resource is asked: completion times are HowLongToBeat's. |
+| Endpoints | `POST /v4/games`, four ways: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`, the fill); `fields id; where slug = "{slug}"; limit 1;` (`fetch_igdb_id_by_slug`, the id of an entry that has only a public link - see [The id from a public link](#the-id-from-a-public-link)); `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb`); and `fields {NAMES_FIELDS}; where id = {igdb_id}; limit 1;` (`fetch_igdb_names`, the CN and JP names for a pick at `GET /api/game/igdb-names/{igdb_id}` and `/api/h-game/igdb-names/{igdb_id}` - see [CN and JP names for a pick](#cn-and-jp-names-for-a-pick)). The last two are single attempts - see [Add-tab picker searches](README.md#add-tab-picker-searches). No other IGDB resource is asked: completion times are typed by hand. |
 | Field lists | `GAME_FIELDS` and `SEARCH_FIELDS` are the contract with `igdb_utils.py`: IGDB returns nothing you do not ask for, so a new mapped field means editing both. |
 | ID from link | `extract_igdb_id` matches `api\.igdb\.com/v\d+/games/(\d+)`. A public `www.igdb.com` URL carries only a **slug**, no id, and deliberately yields `None` — a slug URL is a link, not an identifier. `apply_extract_igdb_id` runs it over `igdb_link` on every entry at the start of a Fill run, and stays pure: it never asks IGDB. An entry left with a public link and no id has the id looked up by its slug instead, one request, inside the fill ([below](#the-id-from-a-public-link)). |
 | Search-term safety | An APIcalypse `search` term is a quoted string, so `search_igdb_games` strips every `"` from the query before interpolating it; a stray quote would terminate the term. |
@@ -39,9 +39,8 @@ Three things make `igdb.py` a genuinely different client rather than a copy of
 ## No completion times
 
 IGDB is not asked for a game's time to beat. The three `hltb_*` columns are
-HowLongToBeat's, read off the search result the game's HowLongToBeat link
-comes from - see [HowLongToBeat](howlongtobeat.md) and
-[2026-12-02-howlongtobeat-supplies-the-times.md](../notes/decisions/2026-12-02-howlongtobeat-supplies-the-times.md).
+HowLongToBeat's figures, typed by hand - see
+[2026-12-10-howlongtobeat-is-typed-by-hand.md](../notes/decisions/2026-12-10-howlongtobeat-is-typed-by-hand.md).
 So `autofill_game_from_igdb` makes exactly one IGDB request per entry, and
 `GAME_FIELDS_TO_FILL` (`app/utils/utils.py`) names no time column.
 
@@ -287,8 +286,7 @@ every type.
 That choice is why `has_missing_values_game` (`app/services/domain/checking.py`)
 reads **columns only** — `GAME_FIELDS_TO_FILL` is `igdb_link`, `release_date`
 and `cover_image_file` — and takes no `db` argument. The three `hltb_*`
-columns are not in it: they are HowLongToBeat's, under a clause of their own
-(`has_missing_values_hltb`, see [HowLongToBeat](howlongtobeat.md#when-it-runs-and-how-often-it-asks)).
+columns are not in it: no source fills them.
 Including the genre/theme/mode tags would leave a game whose genre has no alias
 yet permanently "needs filling", re-requested on every single run. What
 selects a complete game once more is the separate clause that its Game Genre,

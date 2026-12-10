@@ -7,8 +7,6 @@ pipeline fetches on them). The row needs no fetch of its own: the appid the
 store URL already carries is the whole of a SteamDB URL.
 """
 
-from datetime import datetime
-
 import pytest
 
 from app import models
@@ -185,7 +183,6 @@ class TestWiring:
         monkeypatch.setattr(
             specs, "autofill_game_from_steam", lambda entry, db, **k: None
         )
-        monkeypatch.setattr(specs, "autofill_hltb_source", lambda entry, db, **k: False)
         spec = specs.PIPELINES["game"]
         game.steam_appid = 814380
 
@@ -222,8 +219,6 @@ class TestWiring:
         spec = specs.PIPELINES["game"]
         game.steam_appid = 814380
         game.metacritic_score = 90
-        # HowLongToBeat already missed for it, so its clause admits nothing.
-        game.hltb_missed_at = datetime(2026, 12, 1)
 
         assert spec.fill_eligible(db_session, game) is False
         assert spec.post_process is not None, "game spec has no post_process"

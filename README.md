@@ -16,7 +16,7 @@ database is backed up to Google Sheets.
 | Backend | FastAPI · SQLAlchemy 2 · PostgreSQL · Alembic · Python 3.13 |
 | Frontend | React 18 · Vite 6 · Tailwind CSS v4 (light/dark) · TanStack Query · React Router |
 | Auth | JWT in an HttpOnly cookie; role-based permissions and content labels |
-| Integrations | Tenrai v1 (MAL), AniList, TMDB, OMDb, Comic Vine, IGDB, Steam, HowLongToBeat, DLsite, Open Library, Google Sheets |
+| Integrations | Tenrai v1 (MAL), AniList, TMDB, OMDb, Comic Vine, IGDB, Steam, DLsite, Open Library, Google Sheets |
 | Deployment | Self-hosted box behind a Cloudflare Tunnel; a merge to `main` deploys through the platform's pipeline ([docs/deployment-selfhost.md](docs/deployment-selfhost.md)) |
 
 ## Quick start

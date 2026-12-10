@@ -156,8 +156,7 @@ class TestFetch:
 
 class TestTimeToBeatIsGone:
     def test_igdb_no_longer_asks_for_times(self):
-        """HowLongToBeat supplies the three times; IGDB's second request per
-        game is gone with them."""
+        """The three times are typed by hand; IGDB asks for none of them."""
         assert not hasattr(igdb, "fetch_igdb_time_to_beat")
         assert "time_to_beat" not in igdb.GAME_FIELDS
 

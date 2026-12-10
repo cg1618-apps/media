@@ -1780,8 +1780,7 @@ Top to bottom:
    entry has none; the id looked up by the link's slug when only a public
    link is stored), then Steam (SteamDB link, store figures, progress - skipped
    with a yellow "storefront limit reached" warning when the storefront window
-   has no room), then HowLongToBeat (its link and the three completion times).
-   On Comic it
+   has no room). On Comic it
    is one Comic Vine fetch, fill-only; when the hourly budget is spent it
    sends nothing and answers the yellow warning. No entry save fetches anything:
    the same route is what Add runs after a create and Modify's Save & Replace
@@ -1972,7 +1971,7 @@ around the page, `MyTrackerCard` (playing status, rating, Play Next with the
 platform group picker while queued, To Replay), a
 Progress and Todo slip, the 分歧 Choices card (`ChoiceGraphCard`), the Prices card, the Copies slip with its
 Edit (`GameCopiesSection`, imported from `Game.jsx`, passed `ownerType="h-game"`) and an Autofill button (DLsite,
-then Game's IGDB, Steam and HowLongToBeat Replace, through
+then Game's IGDB and Steam Replace, through
 `replaceSingle("h-game")`). What differs:
 
 | | |

@@ -226,7 +226,7 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 
 | Item | Where |
 |---|---|
-| Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time (HowLongToBeat often has no completionist time, and a 0 is never written), a game whose stored HowLongToBeat id no longer appears in the search results while a time is empty, a game whose IGDB link names a slug IGDB does not know | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
+| Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game whose IGDB link names a slug IGDB does not know | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
 | For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
 
 ## Tooling

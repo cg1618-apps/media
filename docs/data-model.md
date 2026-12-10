@@ -655,8 +655,7 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 | `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_games_release_date_iso` |
 | `current_patch` | String | yes | | What is installed, not what changed in it: "1.6.1", "Update 7" |
 | `hours_played` | Float | yes | | Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check (minutes ÷ 60 from `GetOwnedGames`) - see [external-sources/README.md](external-sources/steam.md) |
-| `hltb_main` / `hltb_main_extra` / `hltb_completionist` | Float | yes | | The three public time-to-beat tiers, in hours, from the HowLongToBeat search result the game is matched to (`comp_main`, `comp_plus`, `comp_100`, seconds ÷ 3600 to one decimal). Overwritten by Replace, written only when empty by Fill; HowLongToBeat's 0 ("no data") is never written - see [external-sources/howlongtobeat.md](external-sources/howlongtobeat.md) |
-| `hltb_missed_at` | DateTime | yes | | When the HowLongToBeat search last found no result that is this game, a naive Taipei timestamp like `created_at`; `NULL` before any search and once one matched. Fill skips an entry that has it; Replace (bulk, the Autofill button, Save & Replace) searches anyway and clears it on a match. Travels in Backup and Pull; not in the API schemas |
+| `hltb_main` / `hltb_main_extra` / `hltb_completionist` | Float | yes | | HowLongToBeat's three time-to-beat tiers (Main Story, Main + Extras, Completionist), in hours. Typed by hand on Add and Modify; no source fills them, and Fill and Replace never touch them. See [2026-12-10-howlongtobeat-is-typed-by-hand.md](notes/decisions/2026-12-10-howlongtobeat-is-typed-by-hand.md) |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | The game's **list price** (MSRP) per region - Steam's undiscounted `initial` price, Steam-fillable and fill-only. What I paid is per-copy, on `game_copy`. No sale price is stored: it is stale as soon as the sale ends, and the list price alone serves every statistic. |
 | `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam-fillable - overwritten by Replace, written only when empty by Fill |
 | `metacritic_user_score` | Float | yes | | Metacritic's user score, out of 10. A second column rather than a second reading of the first: the two scales differ, and neither is `my_rating` |
@@ -895,8 +894,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `all_endings` / `all_cg` | String | yes | | GAME_COMPLETION_FLAGS; null is the unrecorded fourth state |
 | `steam_progress_sync` | Boolean | yes | | As on `games`: `False` stops Steam writing `achievements_earned` |
 | `achievements_earned` / `achievements_total` | Integer | yes | | Steam-fillable |
-| `hltb_main` / `_main_extra` / `_completionist` | Float | yes | | HowLongToBeat's time-to-beat in hours, as on `games`: overwritten by Replace, written only when empty by Fill, a 0 never written |
-| `hltb_missed_at` | DateTime | yes | | As on `games`: when the HowLongToBeat search last missed; Fill skips the entry while it is set |
+| `hltb_main` / `_main_extra` / `_completionist` | Float | yes | | HowLongToBeat's time-to-beat in hours, as on `games`: typed by hand, never fetched |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | List prices (MSRP), Steam-fillable and fill-only as on `games` |
 | `language_availability` | String | yes | | H_GAME_LANGUAGE_AVAILABILITY (官方中文 / 非官方中文 / 中文補丁 / 無中文) |
 | `dialogue_audio` | JSONB | yes | | Which parts are voiced: a list over H_GAME_AUDIO_AVAILABILITY (一般對話 / H場景), in vocabulary order. `[]` is "none", null "unknown" |

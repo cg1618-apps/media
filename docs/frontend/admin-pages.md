@@ -1172,8 +1172,8 @@ An IGDB pick (`applyGameIgdbPick` in `Add.jsx`, built by `makeIgdbPick`) sets
 none**, and writes nothing on a form already linked to another IGDB record
 (the external search box's rule above). It then fetches the CN and JP names
 IGDB holds and fills `game_name_cn` and `game_name_jp` where blank (above).
-Nothing else is copied — the rest is the IGDB, Steam and HowLongToBeat fetch
-that runs after the create.
+Nothing else is copied — the rest is the IGDB and Steam fetch that runs
+after the create.
 
 **`igdb_id` has its own input, beside `igdb_link`**, and both ids are typed
 rather than derived. The picker stores IGDB's public `www.igdb.com/games/<slug>`
@@ -1201,7 +1201,8 @@ Metacritic scores; status, rating, hours, achievements, completion and the
 Play Next / To Replay flags; Information - **Main / Remake** (`is_main` over
 `GAME_IS_MAIN`, starting on Main), game type, a **Base Game** `ComboBox`
 that never offers the row being edited (`ck_games_not_self_parent`), release
-status, release date, current patch, the three HLTB tiers and the platform,
+status, release date, current patch, the three HLTB tiers (typed by hand: no
+source fills them) and the platform,
 mode and combat vocabularies - the platform list offers the six main
 platforms first, picking a platform console picks its family too, the main
 platforms stay ahead of the consoles in the field, and a family stays picked
@@ -1217,7 +1218,7 @@ ids and links with the sources; cover. Submit is the one `POST /api/game/`
 every media tab sends, the credits, tags and cast inside it (the save
 creates the credit and tag values the form typed that do not exist yet, the
 Developer and Publisher included), then the enrichment every Add tab runs
-(IGDB, Steam, HowLongToBeat) - see **Submit** above.
+(IGDB, Steam) - see **Submit** above.
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
@@ -1289,7 +1290,7 @@ No hours played,
 Metacritic, All Achievements or All Collected - `h_game` has none of them.
 Submit sends the one `POST /api/h-game/` carrying the credits, tags and
 labels (the developer and tag values typed are created inside it), then the
-enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
+enrichment (DLsite, IGDB, Steam); the `h-game` label is checked and locked in the
 picker.
 
 **Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
