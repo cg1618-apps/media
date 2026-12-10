@@ -147,6 +147,7 @@
 ### Entry detail page: Mark completed button
 
 - Editors only; hidden while the viewer's status is Completed / Completed (解說)
+- Game: also hidden when the playing status is Play Anytime or the release status is Ongoing - a game with no finish line
 - Paused at cleared; completed date set [rule → R12]; editor with no personal list → only the work changes
 - A member finishes by choosing Completed in the status select
 
