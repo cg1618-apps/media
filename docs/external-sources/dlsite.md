@@ -1,6 +1,6 @@
 # DLsite
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 DLsite fills three things on an **h-game** only, all fill-only: the
 `release_date`, the circle or brand as the **`studio` credit**, and the
@@ -48,9 +48,7 @@ priority. `_fill_h_game` (`app/services/pipelines/specs.py`) and
    except the cover, including the appid Steam keys off.
 3. `autofill_game_from_steam` - prices, achievements and the Metacritic link
    (Replace derives the SteamDB row just before it, as for a game, and a
-   single action skips it when the storefront window is spent), then
-   `autofill_hltb_source`, the HowLongToBeat link and the three completion
-   times ([HowLongToBeat](howlongtobeat.md)).
+   single action skips it when the storefront window is spent).
 4. `autofill_cover_from_steam` - the library capsule, if there is still no
    cover.
 5. `autofill_game_cover_from_igdb` - IGDB's cover, if there is still none.
@@ -59,14 +57,14 @@ priority. `_fill_h_game` (`app/services/pipelines/specs.py`) and
 
 So the cover is DLsite's, else Steam's capsule, else IGDB's, else Steam's
 header image; the release date and the studio are DLsite's before IGDB's. The
-Calculate page's missing-cover tool follows the same four cover steps for an
+Control Center's Download missing covers follows the same four cover steps for an
 h-game with a DLsite id, an appid or an `igdb_id`.
 
 ## Eligibility and Replace
 
 `has_missing_values_h_game_dlsite` (`app/services/domain/checking.py`) is
 one of h-game's `fill_eligible` clauses, beside game's four (IGDB's columns,
-the IGDB slug lookup, Steam, HowLongToBeat): an entry whose
+the IGDB slug lookup, Steam, a credited company with no IGDB id): an entry whose
 DLsite link carries a product id and whose `release_date`, cover or studio
 credit is blank (`H_GAME_DLSITE_FIELDS_TO_FILL`,
 `H_GAME_DLSITE_LINK_FIELDS_TO_FILL`). An entry with only a DLsite link - no

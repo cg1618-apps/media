@@ -7,8 +7,16 @@ inside a category - Netflix, Bahamut, Wikipedia - are open vocabulary and do
 live in system_option, managed on the admin Options page.
 """
 
-# media_source.kind
-SOURCE_KINDS: tuple[str, ...] = ("access", "reference")
+# media_source.kind: where to watch, read or play the work; where to look it
+# up; and, on a game or an h-game, its Guides and Notes.
+SOURCE_KINDS: tuple[str, ...] = ("access", "reference", "guide")
+
+# The `guide` kind, the media types that carry it, and the name it is shown
+# under. A write of `sources` putting a guide row on any other type is refused
+# (services.domain.sources.guide_sources_problem).
+GUIDE_KIND = "guide"
+GUIDE_SOURCE_TYPES: tuple[str, ...] = ("game", "h-game")
+GUIDE_LABEL = "Guides and Notes"
 
 # media_source.bucket
 SOURCE_BUCKETS: tuple[str, ...] = ("main", "other", "restricted")
@@ -131,6 +139,7 @@ PLATFORM_CATEGORY = "Platform"
 # a usage can narrow. Anywhere else a usage would save and do nothing.
 USAGE_CATEGORIES: tuple[str, ...] = (PLATFORM_CATEGORY,)
 REFERENCE_CATEGORY = "Reference Source"
+GUIDE_CATEGORY = "Guide Source"
 SERIALIZATION_CATEGORY = "Serialization Platform"
 
 # The one Platform value code branches on: Check derives a Bahamut row's
@@ -139,20 +148,20 @@ SERIALIZATION_CATEGORY = "Serialization Platform"
 BAHAMUT_VALUE = "動畫瘋"
 
 # Reference Source values a pipeline writes rows for: the two links Tenrai
-# returns, AniList's own page, and a game's three: SteamDB - which is alone in
+# returns, AniList's own page, and a game's two: SteamDB - which is alone in
 # being derived from a column rather than fetched, since games.steam_appid is
-# the whole of a SteamDB URL - Metacritic, whose url rides on the Steam
-# storefront answer, and HowLongToBeat, found by searching that site.
+# the whole of a SteamDB URL - and Metacritic, whose url rides on the Steam
+# storefront answer.
 OFFICIAL_SITE_VALUE = "Official site"
 TWITTER_VALUE = "Twitter"
 ANILIST_VALUE = "AniList"
 STEAMDB_VALUE = "SteamDB"
 METACRITIC_VALUE = "Metacritic"
-HOWLONGTOBEAT_VALUE = "HowLongToBeat"
 
 _CATEGORY_BY_KIND: dict[str, str] = {
     "access": PLATFORM_CATEGORY,
     "reference": REFERENCE_CATEGORY,
+    GUIDE_KIND: GUIDE_CATEGORY,
 }
 
 

@@ -23,6 +23,6 @@ franchises (`franchise_relation`), series to series (`series_relation`).
 - **Two rows per relation, as before** (`2026-11-20-peer-relations-are-two-rows.md`):
   each side keeps its own remark, and `PeerRelations` - now holding a tuple
   of kinds - is still the only writer.
-- **The sheet tab is renamed** `Company Relation`; a sheet from before still
-  restores, read under its old title through `LEGACY_TAB_NAMES`, since its
-  columns kept their names.
+- **The sheet tab is `Company Relation`.** Pull reads every tab under its
+  current title only, so a sheet backed up before the rename is not restored
+  from its old `Studio Relation` tab.

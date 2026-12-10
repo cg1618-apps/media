@@ -36,11 +36,11 @@
 
 | Record | What the server does on Add |
 | --- | --- |
-| Studio | Find-or-create on the first name (normalised) |
-| Publisher | Find-or-create; media types added, never removed |
-| Person | Find-or-create; existing: roles and affiliations added, metadata untouched |
+| Studio, publisher, person | First name already known (ignoring case, width and spacing) → refused (422), naming the existing record (D5) |
 | Character | Always new; tags created |
 | Identity | Created under it; blank names take the character's |
+
+- A name typed into a media entry's credit field → found by name or created (in EN; a person by the rules above): studio; publisher, offered on that media type (added, never removed); person, given that role (metadata untouched)
 
 ## Fetching from the source (person, studio, publisher, character)
 
@@ -86,7 +86,7 @@
 
 - Can merge: entry (same type), collection, franchise, series, character, person, studio, publisher; both records visible to the editor; never a record into itself
 - Survivor (record kept): its blank fields filled from the loser (record removed), names included; a filled field never overwritten
-- Filled names would equal a third record's names → merge refused, nothing changed (people, characters, studios, publishers only; media entry and group names may repeat)
+- Filled names equal to a third record's names → no clash, the merge goes ahead; Find Duplicates lists the pair
 - Picture: loser's taken when the survivor has none; library images move unless the survivor already has one in that slot
 - Notes: every Remark, Resources and personal note moves, appended after the survivor's
 - Ratings, per account

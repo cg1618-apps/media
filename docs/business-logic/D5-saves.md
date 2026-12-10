@@ -8,6 +8,7 @@
 - Studio, publisher, person, character saves read their ids from links too
 - Every save (media entry, entity, group) is one request and one commit, the record's rating, labels, cover / logo / photo and 待補充 mark included; any failure → nothing saved
 - A refused save → 422 with a plain message; anything else → a plain 500, the detail only in the log
+- Sources: Guides and Notes rows on Game and H-Game only; one on any other type → refused (422), nothing written
 
 ## Media save (add)
 

@@ -35,6 +35,7 @@ from pathlib import Path
 import sqlalchemy as sa
 from sqlalchemy import text
 
+from app.utils.media_resolver import MEDIA_TABLES
 from tests import databases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +64,17 @@ COLUMNS_SQL = text(
            || is_nullable || ':' || coalesce(column_default, '-')
     from information_schema.columns
     where table_schema = 'public' and table_name <> 'alembic_version'
+    """
+)
+
+# Whether each constraint is checked at the statement or at COMMIT. The object
+# comparison above matches names only, so a revision that re-creates a
+# constraint with the wrong timing would pass it.
+DEFERRABILITY_SQL = text(
+    """
+    select conname || ':' || condeferrable::text || ':' || condeferred::text
+    from pg_constraint where contype in ('f', 'u', 'c', 'p')
+      and conname <> 'alembic_version_pkc'
     """
 )
 
@@ -127,3 +139,26 @@ def test_the_migrated_columns_match_the_models(migrated_head, created_from_model
     assert len(created) > 300, "create_all built no columns; the check is vacuous"
     assert created - migrated == set(), sorted(created - migrated)[:20]
     assert migrated - created == set(), sorted(migrated - created)[:20]
+
+
+def test_the_migrated_constraints_are_deferred_like_the_models(
+    migrated_head, created_from_models
+):
+    """DEFERRABLE and INITIALLY DEFERRED, constraint by constraint.
+
+    The media entry FKs onto `media` are the ones asserted by name: they are
+    immediate, and a deferred copy would still pass the name comparison.
+    """
+    migrated = _read(_server_url(migrated_head), DEFERRABILITY_SQL)
+    created = _read(_server_url(created_from_models), DEFERRABILITY_SQL)
+
+    assert len(created) > 100, "create_all built no constraints; the check is vacuous"
+    # Non-empty on the deferred side too, so the comparison can tell the two
+    # timings apart rather than passing because nothing is deferred anywhere.
+    assert any(row.endswith(":true:true") for row in created)
+    assert created - migrated == set(), sorted(created - migrated)
+    assert migrated - created == set(), sorted(migrated - created)
+
+    for ref in MEDIA_TABLES.values():
+        name = f"fk_{ref.model.__table__.name}_media"
+        assert f"{name}:false:false" in migrated, f"{name} is not immediate"

@@ -1,20 +1,19 @@
 # Steam
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
 and achievements earned. It never writes `steam_appid` or `steam_link`
 itself; those are IGDB's job (see [IGDB](igdb.md) and the mapping table there) —
 Steam only ever *reads* the appid IGDB (or a hand-typed link) already put on
-the row. Getting this backwards was a real bug in an early draft of this
-integration.
+the row.
 
 **`autofill_game_from_steam` writes no cover**, on either table. Steam's cover
 comes through two separate functions, `autofill_cover_from_steam` (the
 portrait capsule) and `autofill_cover_from_steam_header` (the landscape header
-image), which both tables' Fill and Replace and the Calculate page's
-missing-cover tool call, and which do nothing while the entry already has a
+image), which both tables' Fill and Replace and the Control Center's
+Download missing covers call, and which do nothing while the entry already has a
 cover - an upload included, which is never replaced. The order is what
 differs: a game calls it after IGDB, so the capsule is only the fallback for a
 game IGDB has no cover for, or one linked to Steam alone; an h-game calls it
@@ -185,7 +184,7 @@ Steam step, which calls `has_capacity(len(REGIONS) + 1)`: room for a whole
 game's storefront requests - one per region, plus the header-image fallback. When there is none, the single action does
 not wait on the window, which could take minutes inside an admin's request:
 it skips `autofill_game_from_steam` and the header-image lookup, saves the
-entry with whatever IGDB and HowLongToBeat wrote, and records the warning
+entry with whatever IGDB wrote, and records the warning
 `Steam: storefront limit reached; try again later`, which the answer carries
 as a yellow toast. The library capsule is on the image CDN, not the
 storefront, so it is still tried. An entry with no appid skips the check.
@@ -239,8 +238,7 @@ it never touches the alias layer. `header_image` is not mapped here: it is a cov
 **Currency.** Steam returns every price as an integer with two implied
 decimals, regardless of currency — yen included, despite yen having no minor
 unit in the real world. `PRICE_SCALE = 100` in `app/utils/steam_utils.py`
-divides uniformly. Verified against the live storefront with
-app 1245620: USD `5999` → $59.99, JPY `902000` → ¥9,020, TWD `179000` →
+divides uniformly: USD `5999` → $59.99, JPY `902000` → ¥9,020, TWD `179000` →
 NT$1,790. `map_steam_to_game_data` also asserts the returned `currency`
 matches what the requested `cc` should answer in (USD / JPY / TWD) and drops
 that region's prices with a warning on a mismatch, so a silent region
@@ -316,7 +314,8 @@ forever. It instead asks whether the entry has an appid and Steam has written
 None and price_original_us is None and achievements_total is None` — which
 bounds the retry to the genuinely empty case. Game's `fill_eligible` is an OR
 of this, IGDB's own missing-values check, the IGDB slug lookup
-(`needs_igdb_id_lookup`) and HowLongToBeat's (`has_missing_values_hltb`), but
+(`needs_igdb_id_lookup`) and the unlinked-company clause
+(`has_unlinked_igdb_companies`), but
 the sources are not independent in practice: `_fill_game` always calls every
 autofill, and `autofill_game_from_igdb` only skips on a missing `igdb_id`, not
 on already-complete columns. So an entry admitted *solely* by the Steam clause

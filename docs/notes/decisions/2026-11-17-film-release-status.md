@@ -28,5 +28,3 @@
   are not a person saying "it is out and I am watching it".
 - **A game copy's sale price and hours are records, not inputs.** Nothing rolls
   them up or reads them in statistics.
-- **"Play Order" is a label, not a feature.** A game's watch-order follow panel
-  says Play Order; one model, route and editor serve every type.

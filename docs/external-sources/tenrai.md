@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -90,8 +90,8 @@ values were never recorded, so the first Fill records every one of them.
 | `images` | `cover_image_url` | `webp.large_image_url`, else `jpg.large_image_url`, else `jpg.image_url`. |
 
 \* `official_link`/`twitter_link` are keys in the mapper's returned dict, not
-entry columns — those columns were dropped by migration `dc1o2l3s4d5`. See
-"What autofill actually writes" below for where the values actually land.
+entry columns. See "What autofill actually writes" below for where the values
+land.
 
 ## Mapping for `anime_movies` — `map_tenrai_to_anime_movie_data`
 
@@ -179,7 +179,7 @@ Deliberately dropped: `about` (`remark` is the admin's own note, not MAL's blurb
 
 ## Mapping for `person` (MAL) — `map_tenrai_to_person_data`
 
-MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), and by `POST /api/person/{system_id}/autofill` (a 422 only when the person has neither a MAL nor an IMDb link), which the person page's **Autofill & update**, the Add page after its save and the Modify tab's **Save & Replace** call. No save fetches. It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
+MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), and by `POST /api/person/{system_id}/autofill` (a 422 only when the person has neither a MAL nor an IMDb link), which the person page's **Autofill & update**, the Add page after its save and the Modify tab's **Save & Replace** call. No save fetches. It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#person-tmdb---map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
 
 | Tenrai field | Column | Rule |
 |---|---|---|
@@ -207,7 +207,7 @@ MAL's character record, fetched for a character with a `mal_id` by `POST /api/ch
 
 Deliberately dropped: `about` — the character table has no column for it.
 
-`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique (Decision G). It runs on a saved row (the portrait is stored under the `system_id`) and swallows every failure, recording it for the fetch report; the autofill route (a 422 without a MAL link) answers the failures in `autofill_warnings`.
+`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique ([credits-and-tags.md](../systems/credits-and-tags.md#character-and-character_casting)). It runs on a saved row (the portrait is stored under the `system_id`) and swallows every failure, recording it for the fetch report; the autofill route (a 422 without a MAL link) answers the failures in `autofill_warnings`.
 
 ## Mapping for a cast — `map_tenrai_cast`
 

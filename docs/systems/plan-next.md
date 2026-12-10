@@ -1,10 +1,10 @@
 # Plan Next
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-The Plan page answers two questions: *what do I watch or read next?* and *what do I want to watch or read again?* Both answers are rows in one table, `plan_next`. A row is a mark placed on one thing (an entry, a series, or a franchise) under one media type and one kind (`next` or `rewatch`); un-marking deletes the row. Around that table sit a small vocabulary module that says which media types may be marked at which tier, a Calculate-time derivation of "size buckets" (12 EP / 24 EP / 30+ EP and so on) that the Plan page groups by, a set of virtual `watch_next` / `read_next` / `to_rewatch` / `to_reread` fields on the entry APIs so forms and filters keep working, and a hand-maintained JavaScript copy of the vocabulary. This document walks through each of those, with the file that owns it, so the next change touches all the right places.
+The Plan page answers two questions: *what do I watch or read next?* and *what do I want to watch or read again?* Both answers are rows in one table, `plan_next`. A row is a mark placed on one thing (an entry, a series, or a franchise) under one media type and one kind (`next` or `rewatch`); un-marking deletes the row. Around that table sit a small vocabulary module that says which media types may be marked at which tier, a Calculate-time derivation of "size buckets" (12 EP / 24 EP / 30+ EP and so on) that the Plan page groups by, a set of virtual `watch_next` / `read_next` / `to_rewatch` / `to_reread` fields on the entry APIs so forms and filters keep working, and a hand-maintained JavaScript copy of the vocabulary.
 
 ## Model
 
@@ -12,30 +12,17 @@ The Plan page answers two questions: *what do I watch or read next?* and *what d
 
 Owner: `app/models/plan_next.py`. The revisions that built it are in [notes/migrations-history.md](../notes/migrations-history.md).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `system_id` | UUID PK | Row id. `DELETE /api/plan-next/{system_id}` uses it. |
-| `kind` | String, NOT NULL, `server_default="next"` | `next` (queue) or `rewatch` (mark). Vocabulary is `KINDS` in `app/utils/plan_next_kinds.py`, validated in the router, not a DB enum. |
-| `user_id` | UUID, NOT NULL, FK `users.id` `ON DELETE CASCADE` (`fk_plan_next_user`) | Whose queue this row is. A plan belongs to one account, and deleting the account takes its plans with it. |
-| `media_type` | String, NOT NULL | Hyphenated key from `MEDIA_TABLES` (`app/utils/media_resolver.py`): `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`. Stored on every row, group scopes included, because it is the Plan page tab - it is **not** the owner kind. |
-| `media_id` | UUID, nullable | Entry-scope owner. Its foreign key is the composite `fk_plan_next_media_type` on `(media_id, media_type)` against `media(system_id, media_type)`, so an entry filed under `anime` cannot point at a manga. `ON DELETE CASCADE`. |
-| `franchise_id` | UUID, nullable, FK `franchise.system_id` `ON DELETE CASCADE` (`fk_plan_next_franchise`) | Franchise-scope owner. |
-| `series_id` | UUID, nullable, FK `series.system_id` `ON DELETE CASCADE` (`fk_plan_next_series`) | Series-scope owner. |
-| `remark` | Text, nullable | Free text such as "after the movie". |
-| `platform_group` | String, nullable | A queued game's or h-game's group on the Do next tab: one of `PLATFORM_GROUPS` (`PC`, `Console`, `Handheld Console`, `Switch`), or NULL for ungrouped. Only a game's or an h-game's `next` row may hold one (`PLATFORM_GROUP_MEDIA_TYPES`) - what a game is played on decides when it can be picked up, which is not true of a replay mark or of another type. |
-| `created_at` / `updated_at` | DateTime | Taipei-time defaults from `app/database.py`. |
-
-Constraints: `ck_plan_next_one_owner`, a `CHECK (num_nonnulls(media_id, franchise_id, series_id) = 1)` so exactly one owner is set; `uq_plan_next_target`, now `UNIQUE NULLS NOT DISTINCT (user_id, kind, media_type, media_id, franchise_id, series_id)` (a franchise can be both queued and marked for rewatch, so `kind` is part of the key, and `NULLS NOT DISTINCT` is needed because two owner columns are NULL on every row); and index `ix_plan_next_user_kind_type` on `(user_id, kind, media_type)`, which is exactly how the Plan page reads one tab of one section for one user.
+Every column and constraint is in [data-model.md](../data-model.md#plan_next). `media_type` is a hyphenated key from `MEDIA_TABLES` (`app/utils/media_resolver.py`), stored on every row, group scopes included, because it is the Plan page tab - it is **not** the owner kind. `kind` is validated in the router against `KINDS` (`app/utils/plan_next_kinds.py`), not a DB enum. `platform_group` may be held only by a game's or an h-game's `next` row (`PLATFORM_GROUP_MEDIA_TYPES`): what a game is played on decides when it can be picked up, which is not true of a replay mark or of another type. `uq_plan_next_target` includes `kind` because a franchise can be both queued and marked for rewatch, and is `NULLS NOT DISTINCT` because two owner columns are NULL on every row; `ix_plan_next_user_kind_type` on `(user_id, kind, media_type)` is exactly how the Plan page reads one tab of one section for one user.
 
 There is **no collection scope**. `SCOPES` is `("entry", "series", "franchise")`, so the disjoint set is three columns rather than four; a `collection_id` here could never be written, because the API rejects any scope outside `SCOPES`. `meme` resolves through the full `OWNER_TABLES` and `note` through `NOTE_OWNER_TABLES`, which adds the five entities; both carry a fourth owner column for collections.
 
-`scope` and `target_id` survive as **derived read-only properties** on the model. `OWNER_COLUMN` maps a scope to its column, `owner_kwargs(scope, target_id)` builds the constructor argument, and `scope_for_columns(...)` reads the direction back - all in `app/utils/plan_next_kinds.py`. They stay because they are the API's wire format, the key `drop_hidden_rows` reads, and what the Plan page's JSON and the Google Sheets tab carry: the fact is stored once and read two ways.
+`scope` and `target_id` are **derived read-only properties** on the model. `OWNER_COLUMN` maps a scope to its column, `owner_kwargs(scope, target_id)` builds the constructor argument, and `scope_for_columns(...)` reads the direction back - all in `app/utils/plan_next_kinds.py`. They exist because they are the API's wire format, the key `drop_hidden_rows` reads, and what the Plan page's JSON and the Google Sheets tab carry: the fact is stored once and read two ways.
 
 Four design points worth knowing:
 
 - **Row existence is the flag.** There is no `is_next` column. Marking inserts, un-marking deletes, so the table only ever holds what is actually planned.
 - **The owner is three real foreign keys** - `media_id` / `franchise_id` / `series_id` - not an FK-less `(scope, media_type, target_id)` pair. Every owner cascades in the database, so no delete path removes plan rows by hand and a dangling plan row cannot exist: `missing: true` is unreachable for these rows, though the field stays on the schema.
-- **A plan queue is private.** Every `/api/plan-next` route requires an account (`Depends(get_current_user_id)`, 401 otherwise) and answers only with the caller's own rows; `/plan` redirects a logged-out visitor to `/login`. There is no site-owner fallback and no public view of anybody's queue.
+- **A plan queue is private.** Every `/api/plan-next` route is gated on `self.list` (401 otherwise) and answers only with the caller's own rows; `/plan` redirects a logged-out visitor to `/login`. There is no site-owner fallback and no public view of anybody's queue.
 - **`kind` has a server default, and that is load-bearing.** A Google Sheets "Plan Next" tab backed up before `kind` existed has no `kind` header. `app/services/pipelines/pull.py` drops every parsed key the header did not carry, so the ORM builds the row with `kind` unset. SQLAlchemy sends an unset NOT NULL column as an explicit `NULL` unless the *model* declares a default, and that fails the NOT NULL check; a database-side `SET DEFAULT` alone does not help because the NULL is sent explicitly. Declaring `server_default="next"` on the model makes SQLAlchemy omit the column so PostgreSQL fills it. A row carrying no `kind` is a queue entry rather than a rewatch mark, so `next` is the right answer. The column carries the same default, so the database and the model agree.
 
 ### Size buckets on franchise and series
@@ -114,6 +101,8 @@ The entry Pydantic schemas expose boolean flags so Add/Modify forms, detail page
 | manga | `read_next` | `to_reread` |
 | book | `read_next` | `to_reread` |
 | comic | `read_next` | `to_reread` |
+| h-comic | `read_next` | `to_reread` |
+| hentai | `watch_next` | `to_rewatch` |
 | game, h-game | `play_next` | `to_replay` |
 
 An assertion in `plan_next_kinds.py` enforces that a type has an entry-level rewatch flag if and only if `entry` is in its `rewatch` scopes.
@@ -138,7 +127,7 @@ The database does it; no delete path calls anything:
 
 ## API
 
-Router: `app/routers/plan_next.py`, prefix `/api/plan-next`, registered in `app/main.py`. Schemas in `app/schemas/plan_next.py`. **Every route is gated on `self.list` at the router** (401 otherwise) and reads or writes only the caller's own rows; the routes also take `get_current_user_id` for the id they scope on. There is no additional admin gate on the writes — and an administrative account, holding no `self.*` grant, is refused like anyone else. The wire format is unchanged: `PlanNextRead` still carries `scope` and `target_id`, and `PlanNextCreate` still accepts them.
+Router: `app/routers/plan_next.py`, prefix `/api/plan-next`, registered in `app/main.py`. Schemas in `app/schemas/plan_next.py`. **Every route is gated on `self.list` at the router** (401 otherwise) and reads or writes only the caller's own rows; the routes also take `get_current_user_id` for the id they scope on. There is no additional admin gate on the writes — and an administrative account, holding no `self.*` grant, is refused like anyone else. `PlanNextRead` carries `scope` and `target_id`, and `PlanNextCreate` accepts them.
 
 | Method | Path | Auth | Input | Response | Errors |
 | --- | --- | --- | --- | --- | --- |
@@ -200,7 +189,7 @@ The "Plan Next" tab is registered in `SHEET_TABS` in `app/services/pipelines/tab
 | --- | --- | --- |
 | Backup | Header row is `PlanNext.__table__.columns`, so `kind` and `platform_group` are written as columns alongside `media_type`, `scope`, `target_id`, `remark`, timestamps. | `app/services/pipelines/backup.py`, `app/utils/formatter.py` (`format_for_sheet`) |
 | Pull | `parse_plan_next_from_sheet` preserves `media_type` and `scope` as written (no coercion, so a newer vocabulary survives an older app), turns an unparseable `target_id` into `None` (row shows as missing rather than failing the Pull), sets `kind` to `parse_from_sheet(...) or "next"`, and reads `platform_group` as written (a blank cell, or a backup older than the column, is ungrouped). Pull then keeps only keys the sheet header carried, which is why the model's `server_default` is needed for pre-`kind` backups. | `app/utils/formatter.py`, `app/services/pipelines/pull.py` |
-| Stale boolean columns | Old backups of entry, franchise and series tabs still carry `watch_next`, `read_next`, `to_rewatch`, `to_reread`, `watch_next_group` headers. The parsers no longer emit those keys, so the header-intersection step in `pull.py` silently drops them; the flags are not restored from those columns. | `app/services/pipelines/pull.py` |
+| Stale boolean columns | A backup whose entry, franchise or series tabs carry `watch_next`, `read_next`, `to_rewatch`, `to_reread` or `watch_next_group` headers: the parsers emit none of those keys, so the header-intersection step in `pull.py` silently drops them; the flags are not restored from those columns. | `app/services/pipelines/pull.py` |
 | Size groups | Franchise and Series parsers read `size_group_derived` and `size_group_manual` through `_safe_json`. | `app/utils/formatter.py` |
 
 `plan_next` is the only place a plan is stored: no entry, series or franchise table carries a plan column, and `watch_next` / `read_next` / `to_rewatch` / `to_reread` exist only as the virtual API fields described above.

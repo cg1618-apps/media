@@ -26,10 +26,10 @@ named explicitly so that a new one is a decision, not an accident.
 
 ## Names may repeat
 
-People, characters, studios and publishers refuse a merge whose filled names
-would equal a third record's. Media entries and groups do not: two films, two
-series or two franchises legitimately share a name, so the check would refuse
-merges that are correct.
+No merge refuses a fill that gives the survivor a third record's names. Names
+are not unique on any record: two films, two series, two franchises or two
+people legitimately share a name, so the check would refuse merges that are
+correct. Find Duplicates lists such a pair instead.
 
 ## A franchise's types are combined
 
@@ -56,14 +56,12 @@ starting blocks, so the loser's set moves whole when the survivor has none and
 is dropped when it has one - the survivor-kept rule applied to the set rather
 than the row.
 
-## Rows the merge table does not name
+## Rows that cascade move rather than drop
 
-R11's merge table lists what moves from a group: children, labels, related
-records, images. A group also owns memes, orders, a Needs Work mark, plan-next
-rows and order follows, all `ON DELETE CASCADE`, so leaving them out would
-delete them with the loser. They move by the media entry row's rules for the
-same kinds of row (memes and orders all move; Needs Work only into a survivor
-without one; plan-next rows and follows per account). Groups have no images of
-their own: a group's cover is one of its media entries. A media entry's
-highlight orders, order skips, source values and DLC links follow the same
-reasoning.
+What moves is listed in
+[R11](../../business-logic/R11-people-characters-credits.md). A group's memes,
+orders, Needs Work mark, plan-next rows and order follows, and a media entry's
+highlight orders, order skips, source values and DLC links, are all
+`ON DELETE CASCADE`, so a merge that left any of them out would delete them
+with the loser. They move by the media entry row's rules for the same kinds
+of row.

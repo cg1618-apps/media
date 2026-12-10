@@ -147,6 +147,7 @@
 ### Entry detail page: Mark completed button
 
 - Editors only; hidden while the viewer's status is Completed / Completed (解說)
+- Game: also hidden when the playing status is Play Anytime or the release status is Ongoing - a game with no finish line
 - Paused at cleared; completed date set [rule → R12]; editor with no personal list → only the work changes
 - A member finishes by choosing Completed in the status select
 
@@ -212,7 +213,7 @@
 
 - Shows: profile, links, notes, credits by type and role (a person's 作家&畫家 shown as one group; a seiyuu's voiced roles), affiliated people, related companies, identities, appearances; empty group → "Nothing you can see here"
 - Credits sorted by: Release date (default, newest first), My rating (members only), Public rating; missing values last; ties broken by release date
-- Autofill & update button (editors): a failed fetch is swallowed and the page still says completed
+- Autofill & update button (editors): green "Autofill completed"; yellow "Autofill ran, but: <reasons>" when a source failed; red on an error (→ D4)
 - Club members: Edit → remove, add, reorder by drag; Save sends the whole list
 - Works gallery (author, illustrator): read here, edited in the person form
 - Identity page: its own names, photo, gender, first mention / appearance / encounter, notes, rating; role, tags, links shown from the character

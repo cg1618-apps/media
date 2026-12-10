@@ -47,12 +47,9 @@ class HComic(Base, NameFallbackMixin):
             ["media.system_id", "media.media_type"],
             name="fk_h_comic_media",
             ondelete="CASCADE",
-            # Deferred because the parent row is written *after* this one: the
-            # media row copies public_id, which a Sequence default does not
-            # mint until this INSERT runs. Both rows land in one transaction
-            # and the pairing is still checked, at COMMIT.
-            deferrable=True,
-            initially="DEFERRED",
+            # Checked at each statement, not deferred: media_sync puts the
+            # media row in the flush ahead of this one (media_row is its
+            # many-to-one parent) and mints public_id for both rows itself.
         ),
         CheckConstraint("media_type = 'h-comic'", name="ck_h_comic_media_type"),
         CheckConstraint(

@@ -426,3 +426,37 @@ def test_a_viewer_without_restricted_sources_does_not_see_them(
     if guest.status_code == 200:
         assert "restricted" not in {s["bucket"] for s in guest.json()["sources"]}
         assert "other" in {s["bucket"] for s in guest.json()["sources"]}
+
+
+def test_a_viewer_without_restricted_sources_does_not_see_restricted_guides(
+    client, owner_client, franchise_for, db_session
+):
+    """The same gate on a game's Guides and Notes: the bucket decides, not
+    the kind. `other` is the mirror, shown to the same viewer."""
+    created = owner_client.post(
+        "/api/game/",
+        json={
+            "game_name_en": "Guided Game",
+            "franchise_id": str(franchise_for("game").system_id),
+            "sources": [
+                {"kind": "guide", "bucket": "other", "name": "Open guide"},
+                {"kind": "guide", "bucket": "restricted", "name": "Hidden guide"},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    entry_id = created.json()["system_id"]
+    assert {s["bucket"] for s in created.json()["sources"]} == {"other", "restricted"}
+
+    no_restricted_client = make_viewer(
+        db_session,
+        client,
+        "noguides",
+        default_guest_permissions(),
+        field_groups=all_field_group_keys() - {"sources_restricted"},
+    )
+    seen = no_restricted_client.get(f"/api/game/{entry_id}")
+    assert seen.status_code == 200, seen.text
+    assert [(s["kind"], s["bucket"]) for s in seen.json()["sources"]] == [
+        ("guide", "other")
+    ]

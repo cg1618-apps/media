@@ -225,22 +225,21 @@ def test_only_volatile_numbers_are_ever_overwritten():
         "anilist_rating",
         "anilist_rank",
         "anilist_popularity_rank",
-        "hltb_main",
-        "hltb_main_extra",
-        "hltb_completionist",
     }
 
 
 @pytest.mark.parametrize("key", ["game", "h-game"])
-def test_the_completion_times_are_howlongtobeats_alone(key):
-    """One source per figure: IGDB writes no time, HowLongToBeat all three -
-    Replace rewrites them, Fill writes them only where empty."""
+def test_the_completion_times_are_typed_by_hand(key):
+    """No source writes the three times: they are typed by hand. The mirror
+    is the Steam block of the same coverage, which does write columns."""
     coverage = next(c for c in EXTERNAL_APIS if c.key == key)
-    times = {"hltb_main", "hltb_main_extra", "hltb_completionist"}
-    igdb = next(b for b in coverage.sources if b.source == "igdb")
-    assert not times & {w.field for w in igdb.writes}
-    for field in times:
-        assert _rule_for(key, "hltb", field) == "overwrite"
+    written = {w.field for _b, w in _writes(coverage) if w.rule != "never"}
+    assert not {"hltb_main", "hltb_main_extra", "hltb_completionist"} & written
+    assert "achievements_earned" in written
+
+
+def test_no_service_searches_howlongtobeat():
+    assert "hltb" not in SERVICES
 
 
 @pytest.mark.parametrize("key", ["game", "h-game"])

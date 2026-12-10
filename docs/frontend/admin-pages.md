@@ -1,10 +1,8 @@
 # Admin Pages
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-**What this is for.** Every administrative route behind `ProtectedRoute` in
-`frontend/src/App.jsx`: which file draws it, what it loads and which
-endpoints it calls. What each page shows and does is in
+What each page shows and does is in
 [../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
 theming and component catalog are in [components.md](components.md); the
 server side of every action is in [../api.md](../api.md) and
@@ -369,7 +367,7 @@ Backup are [D6](../business-logic/D6-google-sheet.md), running and the log are
   every one.
 - **Announcements.** Create / edit / delete the dashboard board
   (`/api/announcements/`; title is the identifier — see api.md). The card is
-  `AnnouncementBoard` beside `AnnouncementEditor`
+  `AnnouncementBoard` (`components/info/`) beside `AnnouncementEditor`
   (`components/dashboard/`), the same editor the admin's dashboard draws, and
   both read the `["announcements"]` query, so a write on either page
   refreshes the other. Drawn only for `has("manage.announcements")`, the key
@@ -466,7 +464,8 @@ Data: `useRequestInbox(status)` from `api/mutations/useRequestMutations.js`
 - Every write invalidates the `["requests"]` prefix, so the inbox and My
   requests refetch together. Outcomes are toasts.
 
-`GET /api/requests/summary` has no page yet; it is there for the dashboard.
+No page reads `GET /api/requests/summary`; the dashboard's counts come from
+`GET /api/dashboard/summary`.
 
 ## /needs-work (`NeedsWork.jsx`)
 
@@ -581,17 +580,14 @@ default set on `/defaults` supplies the main, reference and other rows, and
 none of its own restricted rows.
 
 The **System** group holds the vocabulary tables themselves rather than
-anything a visitor browses. System Option moved here out of Structure, which
-had come to mean "grouping tiers plus a vocabulary editor"; Alias is new.
+anything a visitor browses.
 
-The **Entity** group holds things that are credited *on* entries rather than
-being entries: studios, publishers, characters, and the people credited as
-director, producer, composer, author or illustrator. Both were sub-tabs of System Options and both
-moved out once each became a public entity with pages of its own. They are in
-`FORM_TABS`: an entity is not a media entry, but each has an Add form whose
-starting values are configurable on `/defaults`. Only options, alias, quote
-and meme are excluded — those four have no factory in
-`config/formFactories.js`.
+The **Entity** group holds things that are credited *on* media entries rather
+than being media entries: studios, publishers, people, characters and
+identities. Studio, publisher, person and character are in `FORM_TABS`: an
+entity is not a media entry, but each has an Add form whose starting values
+are configurable on `/defaults`. Options, alias, quote, meme and identity are
+excluded — those five have no factory in `config/formFactories.js`.
 
 **Paused at** (`time_fin`) is a free-text input in the My Tracker section of
 the six watching types' forms - beside the episode pair on anime, TV show,
@@ -792,8 +788,8 @@ is a few letters away. Publishers and people need no such rule — their lists
 are already narrowed server-side by `publisher_scope` and `person_role`, so an
 out-of-scope one is not offered even when typed.
 
-**Typed text** ranks the matches exact, then prefix, then contains (on the
-same punctuation-blind match `MultiSelect` always used), keeping the
+**Typed text** ranks the matches exact, then prefix, then contains (on
+`MultiSelect`'s punctuation-blind match), keeping the
 appearances order inside each tier — so on an anime, "st" offers the studios
 starting with it, most-credited first, then those merely containing it, and an
 uncredited studio last within its tier.
@@ -897,8 +893,8 @@ native name into a blank `name_jp`, and MAL's `title`, family-name-first
 ("Hanazawa, Kana"), turned to western order ("Kana Hanazawa"; a name with no
 comma or with several stays as MAL wrote it) into a blank `name_en` - no
 further request. On the person form the English name is skipped when the
-four names would then be another person's (the person table is unique on the
-four together, `personNamesTaken` over `GET /api/person/`), with a yellow
+four names would then be another person's (`personNamesTaken` over
+`GET /api/person/`; the table does not enforce it, as names are not unique), with a yellow
 toast saying so; the link and the Japanese name still land. Person and
 character forms carry only `mal_link`; the server derives `mal_id` from it on
 save and, on the create, fills names and photo from MAL then, whatever role a
@@ -1176,8 +1172,8 @@ An IGDB pick (`applyGameIgdbPick` in `Add.jsx`, built by `makeIgdbPick`) sets
 none**, and writes nothing on a form already linked to another IGDB record
 (the external search box's rule above). It then fetches the CN and JP names
 IGDB holds and fills `game_name_cn` and `game_name_jp` where blank (above).
-Nothing else is copied — the rest is the IGDB, Steam and HowLongToBeat fetch
-that runs after the create.
+Nothing else is copied — the rest is the IGDB and Steam fetch that runs
+after the create.
 
 **`igdb_id` has its own input, beside `igdb_link`**, and both ids are typed
 rather than derived. The picker stores IGDB's public `www.igdb.com/games/<slug>`
@@ -1205,7 +1201,8 @@ Metacritic scores; status, rating, hours, achievements, completion and the
 Play Next / To Replay flags; Information - **Main / Remake** (`is_main` over
 `GAME_IS_MAIN`, starting on Main), game type, a **Base Game** `ComboBox`
 that never offers the row being edited (`ck_games_not_self_parent`), release
-status, release date, current patch, the three HLTB tiers and the platform,
+status, release date, current patch, the three HLTB tiers (typed by hand: no
+source fills them) and the platform,
 mode and combat vocabularies - the platform list offers the six main
 platforms first, picking a platform console picks its family too, the main
 platforms stay ahead of the consoles in the field, and a family stays picked
@@ -1221,7 +1218,7 @@ ids and links with the sources; cover. Submit is the one `POST /api/game/`
 every media tab sends, the credits, tags and cast inside it (the save
 creates the credit and tag values the form typed that do not exist yet, the
 Developer and Publisher included), then the enrichment every Add tab runs
-(IGDB, Steam, HowLongToBeat) - see **Submit** above.
+(IGDB, Steam) - see **Submit** above.
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
@@ -1293,7 +1290,7 @@ No hours played,
 Metacritic, All Achievements or All Collected - `h_game` has none of them.
 Submit sends the one `POST /api/h-game/` carrying the credits, tags and
 labels (the developer and tag values typed are created inside it), then the
-enrichment (DLsite, IGDB, Steam, HowLongToBeat); the `h-game` label is checked and locked in the
+enrichment (DLsite, IGDB, Steam); the `h-game` label is checked and locked in the
 picker.
 
 **Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
@@ -1634,7 +1631,7 @@ through Backup or Pull), and **Duplicates** (same checksum; always empty in
 practice — checksum is unique — and kept to prove dedup rather than to find
 anything to fix).
 
-**Deletion is unused-only by design.** The API still accepts
+**Deletion is unused-only by design.** The API accepts
 `DELETE /api/images/{id}?force=true` against an attached image, but no button
 here sends it — removing an image that is still in use is a decision made at
 the place that uses it (detach there first), not a blanket "delete anyway"
@@ -2021,9 +2018,10 @@ Behaviour: [P1](../business-logic/P1-add-modify-delete.md#delete-page), [R4](../
 
 Loads the five entity lists (options, studios, publishers, people,
 characters) and the three group lists (collection, franchise, series) on
-mount, and the entry lists per tab, the same way `/add` does. Every list
-carries `limit=2000`; the API default of 500 would silently truncate the
-search and the checks below. Each tab is a search box over its list; picking
+mount, and the entry lists per tab, the same way `/add` does. Every group
+and entry list carries `limit=2000`, since the API default of 500 would
+silently truncate the search and the checks below; the entity lists are not
+paged. Each tab is a search box over its list; picking
 a row shows its card, and the card's Delete button opens a confirmation modal
 with the consequences:
 
@@ -2157,7 +2155,8 @@ downloaded logo file unless anything else uses it — see
 ## /defaults (`FormDefaults.jsx`)
 
 One tab per `FORM_TABS` entry (`DefaultsTab.jsx`) — every media type, the
-three grouping tiers, and the three Entity tabs. Fields come from
+three grouping tiers, and the four Entity tabs (studio, publisher, person,
+character). Fields come from
 `config/formFields/fieldMeta.js` (label, control, option source, `coerce`
 rule); values are stored per type via `/api/form-defaults/<type>` and applied
 by `useFormDefaults` when an Add form is created. The page reads the config
@@ -2172,13 +2171,11 @@ cache, so Add and Modify open on the change without a stale read. No image field
 `logo_focus` and `photo_focus`, are all `control: "none"`,
 `defaultable: false`, since an image is set through `ImagePicker` and a
 default would stamp one picture (or one crop) on every new record - and `useFormDefaults` skips a stored value for
-any field marked `defaultable: false`, so one saved before the field became
-undefaultable stops applying rather than lingering where the page cannot
-clear it. It likewise skips a stored value for a `control: "select"` field
+any field marked `defaultable: false`, so such a value never applies from
+where the page cannot clear it. It likewise skips a stored value for a `control: "select"` field
 whose options do not include it - a gender saved as `Female`, outside
 `GENDERS` - because the select shows such a value as blank while the form
-would still post it and be refused with a 422. Note `coerce: "tristate"` is implemented but unused
-by any field.
+would still post it and be refused with a 422.
 
 **The auto-fill column.** Each auto-fillable field has a tick in the third
 column, under one heading at the top of the tab, **Fill when choosing an
@@ -2221,9 +2218,7 @@ the Add page runs after a create derives each from its link), and `mal_link`
 and `anidb_link` are auto-filled by default - copying a link copies its id,
 which that Replace derives again.
 `h-comic`'s `mal_id` is hidden the same way and its `mal_link` is auto-filled by
-default. A stored auto-fill list for either type carries the links too,
-since a list saved before they could be ticked was given them; switching one
-off here stops it being copied.
+default. Switching a link off here stops it being copied.
 
 `game` is present here like any other media type, and its auto-fill ticks
 drive the Game Add form's copy-an-existing-entry box (`BUILTIN_AUTOFILL.game`
@@ -2506,7 +2501,8 @@ The topics, in order, each its steps in the order the code runs them and
 nothing more: **Post-processing** (its nine parts, each with the types it
 runs on), **Sync** (its seven parts, each with the types it runs on),
 **Calculate All** (its four steps, the Sync's three parts under the last),
-**Calculate & Review**, **Autofill & Update**, **Fill**, **Replace**, **Fill
+**Calculate & Review**, **Autofill & Update**, **Autofill & Update
+(entity)**, **Fill**, **Replace**, **Fill
 All / Replace All**, **Pull**, **Backup**, **Clean Orphans**, and
 **Calculate & Fix runs and checks** (the block's three groups and their
 buttons). The rules behind each step are in
@@ -2568,9 +2564,10 @@ Behaviour: [access](../business-logic/access.md).
     - **Features**, on a `user` or `super` account: four checkboxes —
       **Quotes & memes**, **Favourites**, **Music status**, **Mod status** —
       each its `feature_<name>` field. An `admin` or `shared` account has
-      none, since the server answers 409 to switching one on there. Only
-      Quotes & memes opens anything today; the other three are stored for
-      the personal-data pages.
+      none, since the server answers 409 to switching one on there. Quotes &
+      memes opens the quote and meme reads, Favourites the account's own
+      favourite quotes and memes, Music status the music statuses on note
+      rows and Mod status a mod's status there.
     - **Access mode**, on every account but the admin, `shared` accounts
       included: the **ceiling** (any ranked mode, narrowest first, or none),
       the login **default** (only modes at or below the ceiling), and the
@@ -2615,5 +2612,4 @@ Behaviour: [access](../business-logic/access.md).
   under Note in the nav; **assigning** a label is on Add/Modify, which is
   `manage.catalog`.
 
-Rules and enforcement are in [../authorization.md](../authorization.md). Roles
-and Users have one-click deletes with no confirm dialog.
+Rules and enforcement are in [../authorization.md](../authorization.md).

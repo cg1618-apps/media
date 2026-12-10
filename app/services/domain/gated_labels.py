@@ -319,10 +319,6 @@ def enforce_gated_label_invariants(
     # A gated label stored on an entry it does not belong to goes; its nsfw
     # stays.
     remove_misplaced_gated_labels(db, media_types)
-    # Then the nsfw rule over every row a Pull or a migration wrote.
-    from app.services.domain.label_rules import add_missing_nsfw
-
-    add_missing_nsfw(db)
     wanted = None if media_types is None else set(media_types)
     counts: dict[str, int] = {}
     for media_type, key in _required_label_for_type().items():
@@ -354,6 +350,11 @@ def enforce_gated_label_invariants(
         for franchise in franchises_of_type(db, franchise_type):
             ensure_franchise_labels(db, franchise)
     db.flush()
+    # Then the nsfw rule over every row a Pull or a migration wrote, the
+    # gated labels just attached included.
+    from app.services.domain.label_rules import add_missing_nsfw
+
+    add_missing_nsfw(db)
     # Last, once every label is settled: each entry's Label tags follow
     # its labels, the label winning.
     from app.services.domain.label_tags import reconcile_label_tags

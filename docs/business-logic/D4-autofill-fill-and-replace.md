@@ -38,9 +38,9 @@
 | Manga | MAL, AniList |
 | Book | MAL, AniList; no MAL link + Open Library id → Open Library only |
 | Comic | Comic Vine |
-| Game | IGDB, SteamDB row, Steam, HowLongToBeat (misses retried), Steam capsule, Steam header |
+| Game | IGDB, SteamDB row, Steam, Steam capsule, Steam header |
 | H-Comic | MAL |
-| H-Game | DLsite, IGDB (no cover), SteamDB row, Steam, HowLongToBeat, Steam capsule, IGDB cover, Steam header |
+| H-Game | DLsite, IGDB (no cover), SteamDB row, Steam, Steam capsule, IGDB cover, Steam header |
 | Hentai | MAL |
 
 | Type | After the save |
@@ -62,14 +62,15 @@
 
 ## Autofill & Update (entity)
 
-- This is the Single-Replace pipeline
+- Its own route per entity (`/api/studio|publisher|person|character/{id}/autofill`), not the Single-Replace pipeline
 
 - Runs on: Autofill & update on its detail page; Add save; Modify: Save & Replace
 
 1. Not found → 404 (not found)
 2. Read its source ids out of its links
 3. No source id → 422 ("… has no … link to autofill from."), nothing fetched
-4. Fetch from its sources, in order, blank fields only (R11): person MAL, then TMDB; studio MAL, then IGDB; publisher IGDB; character MAL
+4. Fetch from its sources, in order, blank fields only (R11): person MAL, then TMDB (by the IMDb id); studio MAL, then IGDB; publisher IGDB; character MAL
+    - Studio, publisher: an IGDB page link with no id → the id looked up by the page's slug first (one request), then IGDB
 5. Character only: display name prefers a filled CN name, as on save
 6. Save (commit)
 7. Result shown: green "Autofill completed"; yellow "Autofill ran, but: <reasons>" when a source failed, with what the other source wrote kept
@@ -128,9 +129,8 @@
     - A genre field, unless every genre field of the media entry is empty and it has no source values
     - Label, on Game (H-Game counts no genre field)
     - Alt name (people, characters)
-    - HowLongToBeat link and times, after a search missed (Fill only; Replace and Autofill retry it), or with no Latin name to search by
 - Genres (Genre Main, Genre Sub, Label; Game: Game Genre, Game Theme, Game Mode, Game Platform): at the start of each run, a media entry with no pending source value loses all its source values; one whose source returns nothing or only blocked values is picked again each run
-- Picked every run, nothing new to fetch: a person TMDB has no gender for; a game missing a time HowLongToBeat does not have (a zero time is never written)
+- Picked every run, nothing new to fetch: a person TMDB has no gender for
 - Fill's own rule, never mixed with the completeness tier (R3)
 - Rate limits: Comic stops when Comic Vine's hourly limit is used up; Game, H-Game when the Steam store window is (When a source's rate limit is used up, below)
 
@@ -163,7 +163,6 @@
 |  | IGDB id | genres (IGDB) | genre tags added beside |  |
 |  | IGDB link, no IGDB id | always picked, to look the id up | — |  |
 |  | Steam appid | Metacritic score, US price and achievement total, all three | Metacritic score, hours played, achievements earned |  |
-|  | a Latin name to search by | HowLongToBeat link, main, main + extras, completionist | main, main + extras, completionist |  |
 |  | IGDB id | IGDB id of a credited studio or 發行商 | — |  |
 | H-Game | as Game, no genres row | as Game | as Game (no Metacritic score) | as Game, or a DLsite link |
 |  | DLsite product id | release date, cover, studio | — |  |
@@ -195,6 +194,7 @@
 | Comic | Sync: Comic |
 | Game | Sync: Game |
 | Studio | — |
+| Publisher | — |
 | Person (MAL) | — |
 | Person (TMDB) | — |
 | Character | — |

@@ -33,7 +33,6 @@ FETCHERS = (
     "fetch_tenrai_manga_novel_data",
     "fetch_tmdb_season",
     "fetch_tmdb_title",
-    "find_hltb_game",
 )
 
 # (registry key, payload carrying the link the type's sources key off). The

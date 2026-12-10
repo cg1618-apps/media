@@ -102,7 +102,6 @@ def test_a_game_is_checked_on_its_four_game_fields(db_session, monkeypatch):
     monkeypatch.setattr(specs_module, "has_missing_values_game", lambda e: False)
     monkeypatch.setattr(specs_module, "needs_igdb_id_lookup", lambda e: False)
     monkeypatch.setattr(specs_module, "has_missing_values_game_steam", lambda e: False)
-    monkeypatch.setattr(specs_module, "has_missing_values_hltb", lambda db, e: False)
     monkeypatch.setattr(specs_module, "has_missing_credits", lambda db, t, e: False)
     eligible = specs_module.PIPELINES["game"].fill_eligible
     game = _entry(db_session, models.Game, game_name_en="G", igdb_id=7)

@@ -109,11 +109,6 @@ class Settings(BaseSettings):
     # connection is a logged connection; STEAM_ENABLED=false stops the traffic
     # at the transport instead of relying on nobody pressing Fill.
     steam_enabled: bool = True
-    # HowLongToBeat needs no credential - the game pipeline searches the site
-    # the way its own search box does (app/services/integrations/hltb.py).
-    # HLTB_ENABLED=false stops every request, which is also how the test
-    # suite keeps the game pipeline off the live site.
-    hltb_enabled: bool = True
 
     # --- Google Sheets (backup / restore) ---
     google_credentials_json: Optional[str] = None

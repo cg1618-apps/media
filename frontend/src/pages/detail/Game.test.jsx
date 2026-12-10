@@ -299,6 +299,31 @@ describe("Game detail page — Replace", () => {
     );
   });
 
+  // The mirror of the two below: an unfinished game the editor can finish,
+  // so their missing button is the rule's doing, not the toolbar's.
+  it("offers Mark completed on a game being played", async () => {
+    mockFetch({ isAdmin: true, game: { ...GAME, playing_status: "Playing", release_status: "Released" } });
+    mount();
+
+    expect(await screen.findByRole("button", { name: "Mark completed" })).toBeInTheDocument();
+  });
+
+  it("offers no Mark completed on a game played anytime", async () => {
+    mockFetch({ isAdmin: true, game: { ...GAME, playing_status: "Play Anytime", release_status: "Released" } });
+    mount();
+
+    await screen.findByRole("button", { name: "Autofill & update" });
+    expect(screen.queryByRole("button", { name: "Mark completed" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Mark completed on an ongoing game", async () => {
+    mockFetch({ isAdmin: true, game: { ...GAME, playing_status: "Playing", release_status: "Ongoing" } });
+    mount();
+
+    await screen.findByRole("button", { name: "Autofill & update" });
+    expect(screen.queryByRole("button", { name: "Mark completed" })).not.toBeInTheDocument();
+  });
+
   // Mirror case: the same page, a guest, and no toolbar - so the admin test
   // above is finding the button because of isAdmin, not because it is always there.
   it("offers no Replace to a guest", async () => {

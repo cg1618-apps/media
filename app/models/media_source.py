@@ -1,5 +1,5 @@
 """
-Where an entry can be watched, read, or looked up.
+Where an entry can be watched, read, played or looked up, and a game's guides.
 
 Shaped like media_credit: one row per source, addressing its entry by
 media_id - a real foreign key up to the `media` supertable, which is what
@@ -10,6 +10,7 @@ round trip through an older one:
 
   kind    access    somewhere to watch or read the work
           reference somewhere to read *about* it - a wiki, a database
+          guide     a game's or h-game's Guides and Notes
 
   bucket  main       a vocabulary platform, pointed at by option_id
           other      free-form, shown to every viewer

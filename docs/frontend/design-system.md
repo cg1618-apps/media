@@ -1,11 +1,9 @@
 # Design system — "the archive"
 
-Last verified: 2026-12-01
+Last verified: 2026-12-10
 
 The UI is styled as a physical media archive: paper, ink, index slips,
-spine labels and a rating stamp. It replaced the generic dashboard look
-(grey canvas, white rounded cards, drop shadows, blue accent, rainbow
-badges). This document is the rulebook; the code lives in
+spine labels and a rating stamp. The code lives in
 `frontend/src/index.css` (tokens) and
 `frontend/src/components/ui/primitives.jsx` (components).
 
@@ -22,7 +20,7 @@ badges). This document is the rulebook; the code lives in
 | `brand` / `brand-hover` | `#7a4c9e` wisteria | `#c2a0e6` | the one accent |
 | `on-brand` | white | charcoal | text on a brand fill |
 | `brand-soft` | 8 % tint | 14 % tint | selected rows, active tab |
-| `ink` / `ink-text` | dark in both themes | | nav drawer front, the dashboard cards' spine strips |
+| `ink` / `ink-text` | dark in both themes | | the nav's ink row and its phone search sheet, the quotes and memes pages' tier labels |
 | `danger` / `success` / `warning` / `info` | fixed hues | | state only, never decoration |
 
 Geometry: Tailwind's `--radius-*` scale is capped at 6 px and `shadow-sm` /
@@ -261,7 +259,9 @@ Two of those flex rather than fork for a type that does not fit the shape:
   "Where to Read", or **"Where to Play"** for a game — above a single
   "Where to Look Up" reference section that also renders the column-backed
   `malLink` / `anidbLink` / `imdbLink` / `comicvineLink` /
-  `openLibraryLink` / `igdbLink` props. Each row leads with the site's own
+  `openLibraryLink` / `igdbLink` props, and - on a game or an h-game with
+  `guide` rows - a "Guides and Notes" section after it, drawn with the same
+  heading and rows. Each row leads with the site's own
   icon — the one place a site's brand colours appear on the page, since the
   rows themselves stay ink. The icon sits on a white 16 px tile, because many
   favicons are dark-on-transparent and would vanish in dark mode. Other and
@@ -297,7 +297,7 @@ Detail page (`pages/detail/*.jsx`):
 
 ```
 Anime  /  <title>                Report a problem  ← Eyebrow breadcrumb; the report link for self.requests (provisional)
-[ Admin .... Edit  Mark completed  Mark airing  Autofill ]   ← dashed strip, admin only
+[ Edit  Autofill & update ....... Mark airing  Mark completed ]   ← dashed strip, admin only
 ┌─────────┐  <Title in display face>                   ← nothing above it
 │  cover  │  subtitle (muted)
 │   [A]   │

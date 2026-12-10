@@ -61,7 +61,7 @@
 - Failed step: its uncommitted changes rolled back, row logged Failed, run stops; Calculate All logged Failed "\<step\>: \<error\>"
 - Each step one transaction: a failed step keeps none of its own changes; the steps before it stay
 - Success toast: "Full calculation complete. Created N sequel relation(s) in M franchise(s); K group(s) skipped (tied season/part)." + the no-owner line
-- Failure toast: "Error: An unexpected server error occurred."; the step only in the log
+- Failure toast: "Calculate All failed: \<step\>: \<error\>", as the log reads
 - Button spins; no other progress
 - Refused while a Fill, Replace, Pull, Backup or another Calculate runs: the "already running" refusal (409) Backup and Pull use; Calculate & Review too
 

@@ -7,8 +7,8 @@ character list into cast rows (`POST /api/casting/mal`).
   typing does and the editor's ordinary save writes them, so an import can be
   reviewed and trimmed first and there is no second write path into
   `character_casting`. A character already in the cast is skipped. A MAL import
-  commits only the characters and people it had to create, as the editor's own
-  comboboxes do.
+  writes nothing: a character or seiyuu it cannot match comes back marked new,
+  and the save creates it (`2026-12-09-one-request-saves.md`).
 - **Siblings are the franchise's entries, of any castable type**, keyed on the
   franchise rather than an entry, so the Add form can use it before the entry
   exists. Everything is copied, photo and remark included: a value that no
@@ -30,7 +30,8 @@ character list into cast rows (`POST /api/casting/mal`).
   id, so the next import matches by id. An ambiguous name is a warning.
 - **Japanese voices only.** MAL lists every dub; a casting records the original
   cast.
-- **A new character's portrait downloads after the response.** Inline downloads
-  made a long cast take minutes. The row's `photo_file` is set to the key the
-  background download will write; a failed download leaves a missing own file,
-  which the next MAL fill already repairs.
+- **A new character's portrait downloads after the save's response**
+  (`download_new_portraits`). Inline downloads made a long cast take minutes.
+  The row's `photo_file` is set to the key the background download will write;
+  a failed download leaves a missing own file, which the next MAL fill already
+  repairs.

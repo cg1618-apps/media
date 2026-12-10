@@ -82,9 +82,9 @@ def test_a_stale_header_is_dropped_on_the_update_path_too(db):
 
 def test_media_is_restored_before_every_media_tab():
     """
-    Each entry table FKs (system_id, media_type) up to `media`. The constraint
-    is deferred, but Pull commits tab by tab, so a media tab restored before
-    Media would fail at its own commit.
+    Each entry table FKs (system_id, media_type) up to `media`. Restoring Media
+    first lets each entry row adopt its restored media row, public_id and all,
+    rather than mint a new one.
     """
     media_at = TAB_NAMES.index("Media")
     for tab in TAB_BY_NAME.values():

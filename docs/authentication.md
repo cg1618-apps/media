@@ -1,10 +1,10 @@
 # Authentication
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-Authentication answers one question: *who is making this request?* The app has a single login form, a single kind of session (a signed JWT in an HTTP-only cookie), and a single seeded `admin` account plus whatever accounts an admin creates later. This document covers the login/logout round trip, how passwords and tokens are handled, what the browser learns from `/api/auth/me`, and how the React app reacts to being logged in or out. What a logged-in (or anonymous) viewer is *allowed* to see is a separate question, covered in [authorization.md](authorization.md).
+Authentication answers one question: *who is making this request?* The app has a single login form and a single kind of session (a signed JWT in an HTTP-only cookie). The accounts are the seeded `admin`, the two seeded shared accounts, and whatever accounts the admin creates or approves after an invite. What a logged-in (or anonymous) viewer is *allowed* to see is [authorization.md](authorization.md).
 
 Rules: [access](business-logic/access.md#signing-in-and-sessions).
 
@@ -46,15 +46,6 @@ Rules: [access](business-logic/access.md#signing-in-and-sessions).
 `POST /api/auth/logout` deletes the cookie (same path/flags) and returns `{"message": "Successfully logged out"}`. It does not need a valid session to succeed. It ends only this browser's session; see [Sessions and their revocation](#sessions-and-their-revocation) for what ends all of them.
 
 An account is created by the admin through `/api/users` (see [authorization.md](authorization.md)), or registered by whoever holds an [invite link](#invite-links-and-registration) the admin issued, and approved before it can sign in. Nobody registers without an invite. A forgotten password is recovered by a [reset link](#reset-links), which only the admin (or the box) can issue.
-
-> ### Before inviting anybody
->
-> Two things have to hold before a non-administrator has an account here, and
-> both do: the login cookie's `Secure` flag follows `APP_ENV`, and
-> `Settings.validate_secrets()` runs from the lifespan in **every**
-> environment, refusing to boot on a default `JWT_SECRET_KEY` or
-> `ADMIN_PASSWORD`. See [The production
-> signal](#the-production-signal-app_env) below.
 
 ## The production signal (`APP_ENV`)
 
@@ -130,11 +121,9 @@ at `/users`.
 
 `sv` is the one claim besides `sub` that the server reads - see [Sessions and their revocation](#sessions-and-their-revocation).
 
-`sub` names the account by id, not by name, so renaming an account keeps its sessions. `resolver.account_for_subject` looks the account up by id; a `sub` that is not a uuid is a token minted while `sub` carried the username, and is matched by name until it expires. A uuid is never a username (36 characters, past the 32 a name may have), so the two cannot be confused. The `access_mode` cookie's token names the account the same way.
+`sub` names the account by id, not by name, so renaming an account keeps its sessions. `resolver.account_for_subject` looks the account up by id, and matches a `sub` that is not a uuid by username. A uuid is never a username (36 characters, past the 32 a name may have), so the two cannot be confused. The `access_mode` cookie's token names the account the same way.
 
 The `role` claim is **vestigial**. Nothing reads it for authorization: the server resolves the user's role and permissions from the database on every request (`resolver.py`), so a token minted before a role change carries a stale claim that is simply ignored. It is still minted beside the login response's `role`; `User.role` is a read-only `column_property` over `role.name` (`app/models/__init__.py`).
-
-`settings.validate_secrets()` runs from the lifespan (`app/main.py`) in every environment and refuses to boot while `JWT_SECRET_KEY` or `ADMIN_PASSWORD` still holds the value `.env.example` ships. It is environment-blind on purpose: a guard that only fires in production is a guard nobody has ever seen fire.
 
 ## The cookie
 
@@ -166,7 +155,7 @@ The one place the SPA learns who it is. It **never raises**: a missing, expired 
   "is_admin": false,
   "username": null,
   "role": "guest",
-  "permissions": ["field_group.sources_restricted", "media_type.anime", "..."]
+  "permissions": ["media_type.anime", "media_type.anime-movie", "..."]
 }
 ```
 
@@ -289,12 +278,13 @@ There is no library: slowapi keys per route, and the login limit needs a per-use
 
 `lifespan` in `app/main.py`, before the first request:
 
-1. `ensure_rbac_seed(db)` creates the `guest` and `admin` roles if missing (idempotent - see [authorization.md](authorization.md)).
+1. `ensure_rbac_seed(db)` creates any of the five roles that is missing and reconciles their locked grants; `ensure_access_mode_seed(db)`, `ensure_labels(db)` and `ensure_shared_accounts(db)` follow, for the mode rows, the label rows and the two shared accounts (all idempotent - see [authorization.md](authorization.md)).
 2. If a `users` row named `admin` exists with a `NULL` `role_id` (a row restored from a backup), it is attached to the `admin` role.
-3. If no `admin` user exists at all, one is created with `ADMIN_PASSWORD` (default `admin123`) hashed via `get_password_hash` and `role_id` = the admin role.
+3. If no `admin` user exists at all, one is created with `ADMIN_PASSWORD` hashed via `get_password_hash` and `role_id` = the admin role.
 4. `ensure_admin_accounts_modeless(db)` sets every `admin`-role account's mode ceiling and default to NULL - the admin has no mode. It is an UPDATE after the INSERT because the INSERT takes the columns' `normal` default even when None is passed, and it runs on every boot, so a Pull or a hand edit that gave the account a mode is undone on the next start.
+5. `ensure_no_admin_installation_owner(db)` clears the installation-owner flag from any admin-role account.
 
-Any exception during seeding is printed and swallowed so the server still starts; check the boot log for `Critical Error during seeding`.
+Any exception during seeding is logged and swallowed so the server still starts; check the boot log for `Critical Error during seeding`.
 
 ## Frontend
 
@@ -368,6 +358,5 @@ then decides where the new identity may actually stand.
 
 ## Known gaps
 
-- **The rate limiter is per process** and forgets on restart - see [Rate limiting](#rate-limiting).
 - **A member cannot end their own other sessions.** Changing your own password leaves them alive by design; a reset link or the admin is what ends them.
 - **`JWT_SECRET_KEY` rotation logs everyone out**, since there is no key id or grace list.

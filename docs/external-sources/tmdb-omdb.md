@@ -1,8 +1,8 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id. This page covers each client, what each autofill asks for and when, the routing of a Special, OMDb's daily quota, and how a failure is reported.
+Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id.
 
 The code: the HTTP clients are `app/services/integrations/tmdb.py` and `omdb.py`; the reporting fetch helpers the autofills call are `app/services/integrations/imdb.py`; the quota counter is `app/services/integrations/api_usage.py`; the mappers are `app/utils/tmdb_utils.py`, `omdb_utils.py` and `imdb_utils.py`; the autofills are `autofill_movie_from_imdb`, `autofill_tv_show_from_imdb` and `autofill_cartoon_from_imdb` in `app/services/domain/autofill.py`; the Fill and Replace wiring is the `movie`, `tv-show` and `cartoon` specs in `app/services/pipelines/specs.py`.
 
@@ -81,7 +81,7 @@ The outcomes the callers tell apart:
 
 The episode path writes no status and no episode count: an episode has neither.
 
-**Statuses.** A movie's `release_status` is derived, fill-only with `Not Released` counting as unfilled: TMDB's `release_date` on or before today (the server's date) → `"Released"`, else `"Not Released"`. On the movie path of a season-shaped entry, `airing_status` is derived the same way and fill-only: on or before today → `"Finished Airing"`, else `"Not Yet Aired"`; no date writes nothing (`_status_from_date`). On the TV path `_derive_tv_season_airing_status` decides it: a season air date in the future → `"Not Yet Aired"`, any episode with no date or a future date → `"Airing"`, otherwise `"Finished Airing"`. Worked example: [notes/autofill-tv-show-example.md](../notes/autofill-tv-show-example.md).
+**Statuses.** A movie's `release_status` is derived, fill-only with `Not Released` counting as unfilled: TMDB's `release_date` on or before today (the server's date) → `"Released"`, else `"Not Released"`. On the movie path of a season-shaped entry, `airing_status` is derived the same way and fill-only: on or before today → `"Finished Airing"`, else `"Not Yet Aired"`; no date writes nothing (`_status_from_date`). On the TV path `_derive_tv_season_airing_status` decides it: a season air date in the future → `"Not Yet Aired"`, any episode with no date or a future date → `"Airing"`, otherwise `"Finished Airing"`.
 
 ### Person (TMDB) - `map_tmdb_to_person_data`
 

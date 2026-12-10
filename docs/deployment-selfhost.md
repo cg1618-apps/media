@@ -1,11 +1,15 @@
 # Production: the self-hosted box
 
-Last verified: 2026-11-19 (the box itself last checked on its cable and serving
+Last verified: 2026-12-10 (the box itself last checked on its cable and serving
 at `media.cg1618.com` on 2026-09-24)
 
-**What this is.** The application runs on an HP ProDesk 600 G4 Desktop Mini at
-home, under Ubuntu Server, in three Docker containers, reached from the Internet
-through a Cloudflare Tunnel. No inbound port is opened anywhere.
+The application runs on an HP ProDesk 600 G4 Desktop Mini at home, under Ubuntu
+Server, in Docker, reached from the Internet through a Cloudflare Tunnel. No
+inbound port is opened anywhere. What the box runs for every app — PostgreSQL,
+the tunnel, the apex page, the log stack — and how it recovers from kernel and
+link failures is the platform's
+[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md);
+this page is the media app's half and the machine itself.
 
 **The three deployment documents, and which to read:**
 
@@ -32,8 +36,7 @@ rejected — is in [notes/decisions/](notes/decisions/README.md), chiefly
 
 Raspberry Pi, NAS, VPS and a new N100/N150 mini PC were all considered and
 rejected during the survey; a VPS at ~US$5-7/month remains the honest fallback
-if home hosting turns out to be a chore. **That comparison is closed — this
-file is now about building on the machine that exists.**
+if home hosting turns out to be a chore.
 
 ## The machine
 
@@ -100,9 +103,7 @@ This is the baseline to compare later readings against; the same numbers in
   an empty recycle bin, so the whole disk can be given to the installer with
   nothing to preserve.
 
-**What to do with it** is [setup-selfhost.md](setup-selfhost.md)
-below — the inspection comes first, in the Windows it ships with, and the
-Windows licence stops mattering after that.
+How it was inspected and built is [setup-selfhost.md](setup-selfhost.md).
 
 ## How it runs
 
@@ -114,27 +115,22 @@ at `~/media`.
 
 They meet on a docker network called `cg1618`, which the platform's project
 creates and this one joins as `external`. PostgreSQL answers to the network
-alias **`db`** there, which is the hostname the application's connection string
-already used when both services lived in one project — so the split changed no
-application configuration at all.
+alias **`db`** there, which is the hostname in the application's connection
+string.
 
 **That checkout tracks `main`.** The platform's `bin/deploy` pulls whatever
 branch is checked out rather than naming one, so this is what decides that
 production runs released code: work reaches `dev` by pull request and reaches the box only
 after a release pull request promotes `dev` to `main`.
 
-| Project | Service | Image | What it is |
-| --- | --- | --- | --- |
-| `cg1618` | `db` | `postgres:17` | Every application's database. Data in the named volume `cg1618_pgdata`. Network aliases `db` and `postgres`. |
-| `cg1618` | `cloudflared` | `cloudflare/cloudflared:latest` | The outbound tunnel, and the only way in. Its ingress is generated from `apps.yml`. |
-| `cg1618` | `apex` | `nginx:alpine` | `cg1618.com` — a static list of the applications, generated from `apps.yml`. No application code, no database. |
-| `media` | `app` | `media-app:local`, built on the box from `dockerfile` | FastAPI and the built SPA, one process, `uvicorn` on port 8000. Network alias `media-app`. |
+This repository's project has one service, `app`: image `media-app:local`,
+built on the box from `dockerfile` — FastAPI and the built SPA, one process,
+`uvicorn` on port 8000, network alias `media-app`. Compose derives its container
+name from the project, so it is `media-app-1`; nothing hardcodes a container
+name. The platform project's services are listed in its
+[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md).
 
-Compose derives container names from the project, so they are `cg1618-db-1`,
-`cg1618-cloudflared-1`, `cg1618-apex-1` and `media-app-1`. Nothing hardcodes a container name —
-the project name is the one place a name is written.
-
-**The app has no `depends_on` any more**, because Compose cannot order services
+**The app has no `depends_on`**, because Compose cannot order services
 across projects. What replaces it is `restart: unless-stopped`: on a cold boot
 the container exits when `alembic upgrade head` cannot reach PostgreSQL, and
 docker restarts it until it can. Bringing the platform project up first avoids
@@ -142,19 +138,11 @@ it; after a power cut it costs a few restarts in the log and nothing else.
 
 ### Nothing publishes a port
 
-No service has a `ports:` entry. The database is not on the LAN, the app cannot
-be reached except through Cloudflare, and there is no open port to
-misconfigure. To reach PostgreSQL from a laptop, forward it over SSH, which
-goes through the tunnel by default (the platform's
-[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#ssh-through-the-tunnel)):
-
-```bash
-ssh -L 5433:localhost:5432 homelab    # then psql -h localhost -p 5433
-```
-
-`tests/unit/test_prod_compose.py` fails if a `ports:` entry appears in this
-repository's compose file. The platform's own suite does the same for `db` and
-`cloudflared`.
+`app` has no `ports:` entry: it cannot be reached except through Cloudflare,
+and there is no open port to misconfigure. `tests/unit/test_prod_compose.py`
+fails if one appears. Reaching the database from a laptop is an SSH forward
+through the tunnel — the platform's
+[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#the-database).
 
 ### A volume for the database, bind mounts for the images
 
@@ -170,29 +158,24 @@ they are ever lost, and uploaded images cannot. They are not in the image
 either — `.dockerignore` excludes both, or every build would copy the whole
 library in.
 
-### The project name decides which database you see
+### The project name is pinned
 
-`COMPOSE_PROJECT_NAME=media` in the box's `.env` is load-bearing. Compose
-otherwise derives the project name from the directory and prefixes volumes with
-it, so a checkout moved or cloned under another name comes up on a brand-new
-empty volume — and the application cheerfully creates a schema and seeds a
-fresh admin while the real data sits untouched in the old volume. It looks
-exactly like data loss without being it.
-
-The development machines pin the same value for the same reason.
+`COMPOSE_PROJECT_NAME=media` in the box's `.env` names this app's compose
+project. Compose otherwise derives the name from the directory, so a checkout
+moved or cloned under another name would start a second app container beside
+`media-app-1` rather than replacing it. The database volume is the platform's
+and does not depend on it.
 
 ### The compose file sits beside the `.env` it reads
 
 `docker-compose.prod.yml` is at the repository root, not in `deploy/`, because
 Compose takes its project directory from the compose file's own location and
-loads `.env` from there. Under `deploy/` it looked for `deploy/.env`, found
-nothing, and interpolated every `${...}` to an empty string — while `env_file:`
-kept working, so the application was configured correctly and only the database
-came up wrong. A test pins the location.
+loads `.env` from there. Anywhere else it would interpolate every `${...}` to an
+empty string while `env_file:` kept working, so the failure would be partial
+and quiet. A test pins the location.
 
 Nothing auto-loads it: Compose only picks up `docker-compose.yml` by default,
-this app no longer has one, and production is always explicit behind `-f`. The
-development database moved to the platform's `docker-compose.dev-db.yml`.
+this app has none, and production is always explicit behind `-f`.
 
 ### Migrations run on every start
 
@@ -201,15 +184,10 @@ development database moved to the platform's `docker-compose.dev-db.yml`.
 starting the app is also migrating the database — convenient, and the reason
 every deploy takes a dump first.
 
-`app` waits for `db` to pass a `pg_isready` healthcheck before it starts.
-Without that, a boot where PostgreSQL is slower than the application makes the
-application crash-loop through Alembic until it wins.
-
 **`app` is probed on `/api/health`, and the path matters more than the probe.**
 The catch-all route serves the SPA for any path, so a check against `/` passes
-with the database completely down — a healthcheck that lies is worse than none,
-which is why this service went without one until an honest probe existed.
-`/api/health` opens a database session, reads `alembic_version`, and compares it
+with the database completely down, and a healthcheck that lies is worse than
+none. `/api/health` opens a database session, reads `alembic_version`, and compares it
 to the head the running code expects, so it fails both when the database is gone
 and when the schema and the image disagree. The second is the state a
 half-rolled-back deploy leaves behind, where the site still serves pages and
@@ -221,14 +199,13 @@ Nothing secret is in git. On the box:
 
 | | |
 | --- | --- |
-| `~/media/.env` | Everything the containers read. Mode 600, gitignored. |
-| `~/.cloudflared/<uuid>.json` | Tunnel credentials, the copy the CLI uses. |
-| `~/.cloudflared/credentials.json` | The same secret, owned by uid 65532 so the container can read it. |
-| `~/backups/` | Deploy dumps, the last five. |
+| `~/media/.env` | Everything the app container reads. Mode 600, gitignored. |
+| `~/media/.env.backup` | What the backup timers read on top of it: the Healthchecks URLs and the bucket name. |
+| `~/.config/rclone/rclone.conf` | The R2 credentials. |
+| `~/backups/media/` | Pre-deploy dumps, the last five. |
 
-The two credential files exist because Cloudflare's image runs as the `nonroot`
-user and cannot read a 600 file owned by anyone else. Each copy is owned by its
-consumer and both stay 600.
+The tunnel's credentials are the platform's — see its
+[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#the-tunnel).
 
 ## How it recovers
 
@@ -239,7 +216,7 @@ deliberate, and each was tested rather than assumed.
 | If this happens | What brings it back | Measured |
 | --- | --- | --- |
 | Mains power cut | BIOS **After Power Loss → Power On** | Comes up unattended |
-| Boot | `docker.service` enabled, ordered after `network-online.target`; `restart: unless-stopped` on all three | **20.2 s** to boot, network online at 7.4 s and Docker after it; **37 s** from `reboot` to serving, with no tunnel restarts |
+| Boot | `docker.service` enabled, ordered after `network-online.target`; `restart: unless-stopped` on every service | **20.2 s** to boot, network online at 7.4 s and Docker after it; **37 s** from `reboot` to serving, with no tunnel restarts |
 | The network disappears and returns | `systemd-networkd` renews DHCP on `eno1` | Not yet tested on the cable |
 | The tunnel drops | `cloudflared` retries its outbound connection indefinitely | Four QUIC connections re-registered |
 | A container exits | `restart: unless-stopped` | — |
@@ -401,14 +378,13 @@ Restoring from R2 in an actual disaster is
 ## Deploying, and what CI does
 
 **`ci.yml` deploys nothing** — it runs ruff, shellcheck, pytest, eslint, vitest
-and the frontend build on every pull request that changes more than
-documentation, and has no deployment job.
-Deploying is a second workflow, `deploy.yml`.
+and the frontend build on every pull request and merge-queue run that changes
+more than documentation, and has no deployment job. Deploying is a second
+workflow, `deploy.yml`.
 
-It does **not** run again on the push to `main`, because the repository ruleset
-requires a branch to be up to date before it merges. The check therefore always
-ran against the base as it is, so the tree that lands is the tree that was
-tested and a second run would test it twice.
+`ci.yml` does **not** run again on the push to `main`. A release is one pull
+request at a time and `main` moves only when one merges, so that pull request's
+run tested the tree that deploys.
 
 **A merge to `main` deploys itself.** `deploy.yml` triggers on a push to `main`
 and runs on a **self-hosted runner on the box**, which long-polls GitHub
@@ -441,11 +417,8 @@ that declares `irreversible = True`. The contract is
 
 **It does not run from the runner's own workspace.** That is
 `~/actions-runner/_work/...`, and the stack only works from `~/media` —
-where `.env` lives, where `static/covers` and `static/library` are bind-mounted,
-and where `COMPOSE_PROJECT_NAME=media` decides *which volume* is the real
-database. A deploy from the runner's checkout would come up on a brand-new empty
-volume while the real data sat in the old one, which looks exactly like data
-loss.
+where `.env` lives and where `static/covers` and `static/library` are
+bind-mounted. A deploy from the runner's checkout would come up with neither.
 
 **A merge carrying an Alembic revision waits for approval** in the `production`
 GitHub Environment; one that does not deploys unattended. Failure climbs a
@@ -487,6 +460,7 @@ happened, and `alembic downgrade` is not a restore: reversing a dropped column
 recreates it empty. Rollback is three steps and the third must rebuild —
 `git checkout` reverts the source, but the code the container runs is baked into
 its image. The procedure is in [deploy/README.md](../deploy/README.md).
+
 ## Storage
 
 ### How much is actually needed
@@ -561,8 +535,7 @@ alongside the database dump.
 
 An i5-8500T in a 1 L chassis should idle around 8-12 W, so roughly
 **6-9 kWh/month**, or **NT$25-40/month** in electricity. Add `cg1618.com` at
-US$10.46/year (~NT$330, rising to ~NT$350 in November 2026). Cloudflare Tunnel
-itself is free at this scale.
+US$11.15/year (~NT$350). Cloudflare Tunnel itself is free at this scale.
 
 Against the one-off NT$5,680, the whole arrangement pays for itself versus a
 paid cloud runtime within months, which was the point of the exercise.
@@ -581,116 +554,37 @@ routed down that connection to the local uvicorn port. Consequences:
 - Works behind CGNAT — relevant if the connection is 凱擘 / 台灣大寬頻 cable
   rather than 中華電信 光世代 fibre.
 - TLS terminates at Cloudflare, so the app is served over real HTTPS without
-  managing certificates. **This matters for the cookie behaviour described
-  below.**
+  managing certificates — which is what lets the production login cookie be
+  `Secure` ([authentication.md](authentication.md#the-production-signal-app_env)).
 - The home IP address is never published.
-- Cloudflare Access can later gate the admin routes with a second login layer
+- Cloudflare Access can gate a hostname or path with a second login layer
   independent of the app's own JWT auth.
 
 ### The domain
 
-**`cg1618.com`, to be registered through Cloudflare Registrar.** Not yet
-purchased as of 2026-09-08.
+**`cg1618.com`, registered through Cloudflare Registrar**, at cost — registry
+fee plus the ICANN fee, no markup, renewal the same price — with WHOIS privacy
+included. Registering *at* Cloudflare means the zone has Cloudflare nameservers
+with no delegation step, and `cloudflared tunnel route dns <tunnel> <hostname>`
+writes each CNAME itself, so DNS records are never hand-edited.
 
-| | |
-| --- | --- |
-| **Name** | `cg1618.com` — availability confirmed 2026-09-08 against Verisign's RDAP server |
-| **Registrar** | [Cloudflare Registrar](https://dash.cloudflare.com) → Domain Registration → Register Domain |
-| **Price** | **US$10.46/year** (~NT$330), at cost — registry fee plus the US$0.18 ICANN fee, no markup, and renewal is the same price |
-| **WHOIS privacy** | Included free. Without it the registrant name, home address and phone number are public. |
-
-Registering *at* Cloudflare means the zone is created with Cloudflare
-nameservers already in place — there is no delegation step and no propagation
-wait. Later, `cloudflared tunnel route dns <tunnel> <hostname>` writes the CNAME
-itself, so DNS records are never hand-edited.
-
-**Note the 1 November 2026 price change.** Verisign is raising the wholesale
-`.com` fee, taking Cloudflare's price to US$11.15 (~NT$350). Registering before
-then locks the lower rate for that year. Immaterial in absolute terms; worth
-knowing so the renewal invoice is not a surprise.
-
-**One domain, one subdomain per project.** This box is meant to absorb other
-small projects, and they do not need domains of their own — all of them are
-subdomains routed by the single `cloudflared` daemon to different local ports
-(see [Planned hostnames](#planned-hostnames)). The ~NT$330/year is a one-time
-cost for everything hosted here, which is why a short, project-neutral name was
-chosen over an anime-specific one.
-
-`cgentle1618.com` (matching the GitHub handle) was also free and was
+**One domain, one subdomain per app.** Every app on the box is a single-label
+subdomain routed by the one `cloudflared` daemon. Which apps exist, their
+hostnames, ports and whether a hostname sits behind Cloudflare Access are the
+platform's `apps.yml` — see its
+[registry.md](https://github.com/cg1618-apps/platform/blob/dev/docs/registry.md).
+A short, project-neutral name was chosen over an anime-specific one for that
+reason. `cgentle1618.com` (matching the GitHub handle) was also free and was
 considered; `cg1618` won on length, since this string ends up in SSH configs,
-`.env` files and tunnel config for years. Both remain free if the twin is ever
-wanted as a defensive registration.
+`.env` files and tunnel config for years.
 
-### Planned hostnames
-
-Seven personal projects are intended for this box. **Only the media tracker
-exists** — everything else is a name reserved on paper so the scheme stays
-consistent as they appear, and so no two projects collide on a port.
-
-| App | Hostname | Port | Status |
-| --- | --- | --- | --- |
-| Media tracker (this repo) | `media.cg1618.com` | 8000 | **being built** |
-| Drawing — notes, practice tracker | `art.cg1618.com` | 8001 | planned |
-| Food — recipes, ingredients, restaurants, cook schedule | `food.cg1618.com` | 8002 | planned |
-| Journal | `journal.cg1618.com` | 8003 | planned |
-| Health records and tips | `health.cg1618.com` | 8004 | planned |
-| Accounting | `money.cg1618.com` | 8005 | planned |
-| Travel — packing, transport, notes | `travel.cg1618.com` | 8006 | planned |
-| *(landing page or redirect, undecided)* | `cg1618.com` (apex) | — | reserved |
-
-The resulting `cloudflared` ingress, once there is more than one:
-
-```yaml
-ingress:
-  - hostname: media.cg1618.com
-    service: http://localhost:8000
-  - hostname: art.cg1618.com
-    service: http://localhost:8001
-  # ...
-  - service: http_status:404   # required catch-all, must be last
-```
-
-#### Why these names
-
-- **One word, one level deep.** Cloudflare's free Universal SSL covers
-  `*.cg1618.com` but not `*.*.cg1618.com`, so `dev.media.cg1618.com` would need
-  paid Advanced Certificate Manager. Keep every hostname a single label.
-- **Named for the domain, not the feature set.** `food` rather than `recipes`,
-  because that project already spans restaurants, ingredients and a cook
-  schedule; `art` rather than `drawing-notes`. Each project is going to grow
-  past its first idea, and a hostname is the most awkward thing to rename —
-  it is in bookmarks, cookies and tunnel config.
-- **`money` over `accounting`** on length alone; it is typed often and means
-  the same thing here.
-- No hyphens, no digits, all lowercase.
-
-#### Keep these free
-
-Do not give an app a name that infrastructure may want later:
-
-`www`, `api`, `mail`, `smtp`, `ns1`, `admin`, `status`, `dev`, `staging`, `vpn`
-
-`www` in particular buys nothing — it would just double the hostnames that have
-to keep working.
-
-#### Sensitivity: not every app should be publicly reachable
-
-The media tracker is a catalogue; the worst case for a leak is embarrassment.
-**`journal`, `health` and `money` are a different class of data**, and they will
-be sitting on a home machine behind a JWT-in-a-cookie and one admin password.
-
-Before any of those three is exposed, decide between:
-
-1. **Cloudflare Access in front of the hostname** — a second, independent login
-   (Google account, email OTP) that runs at Cloudflare's edge, so unauthenticated
-   traffic never reaches the box at all. Free at this scale, and it works
-   regardless of what the app's own auth does.
-2. **No public hostname at all** — reach them over Tailscale or the LAN and give
-   them no tunnel ingress. Strictly safer; less convenient from a phone.
-
-This is not a decision for today, but it is one to make *before* writing the
-ingress rule, not after. The tracker does not need it — same tunnel, same box,
-different exposure.
+**Hostnames are one word, one level deep.** Cloudflare's free Universal SSL
+covers `*.cg1618.com` but not `*.*.cg1618.com`, so `dev.media.cg1618.com` would
+need paid Advanced Certificate Manager. No hyphens, no digits, all lowercase,
+and named for the domain rather than the feature set (`food`, not `recipes`),
+because a hostname is the most awkward thing to rename. Keep these free for
+infrastructure: `www`, `api`, `mail`, `smtp`, `ns1`, `admin`, `status`, `dev`,
+`staging`, `vpn`.
 
 Give the box a **DHCP reservation** on the router anyway. Neither the tunnel
 nor SSH through it needs a fixed LAN address, but `homelab-lan`, the direct
@@ -706,34 +600,6 @@ CGNAT, and residential terms of service discourage it.
 throughput and a `*.ts.net` hostname. Fine for one person; not for something
 meant to look like the site as it was.
 
-## The code that self-hosting needed
-
-All of it is done, by deletion rather than by adding configuration. The record
-of what was removed is [deployment-gcp.md](deployment-gcp.md).
-
-- **`APP_ENV` names the runtime** and defaults to **production** when unset, so
-  a box never told what it is gets the hardened behaviour rather than the lax
-  one. It drives the login cookie's `Secure` flag. See
-  [authentication.md](authentication.md#the-production-signal-app_env).
-- **`Settings.validate_secrets()` refuses to start** on a default
-  `JWT_SECRET_KEY` or `ADMIN_PASSWORD`, in every environment and deliberately
-  **not** gated on `APP_ENV`. One variable gating both protections is one thing
-  you can forget, and forgetting it would disable the secret check as well as
-  the cookie flag. Django splits them the same way.
-- **`DATABASE_URL` is honoured verbatim** when set. The old "ignore a localhost
-  URL" guard is gone, which is what lets the container point at `db:5432` — and
-  is why a stale value copied from a development machine breaks a box silently.
-- **Covers are local on both sides.** `image_manager.py` writes and reads
-  `static/covers/<owner_type>/<system_id>.jpg` with no bucket branch, and
-  `getCoverUrl` returns `/static/covers/<file>` on every host. Behind the tunnel
-  they resolve from the same origin as the app.
-
-**One thing is deliberately unchanged.** `getQuoteImageUrl` still checks
-`isLocalHost()` and returns `null` elsewhere, a gate that existed because Cloud
-Run's filesystem was ephemeral and uploads vanished on restart. That reasoning
-does not apply to a box with a persistent disk, so quote images could simply
-work — but the gate was left rather than removed blind.
-
 ## What is not done
 
 - **A DHCP reservation.** The box's address comes from the router *above* the
@@ -743,13 +609,11 @@ work — but the gate was left rather than removed blind.
   Until then the address is whatever DHCP hands out, and `ssh homelab-lan`
   failing is the signal that it moved. The default `ssh homelab` goes through
   the tunnel and does not notice.
-- **Whether `journal`, `health` and `money` get Cloudflare Access** or no public
-  hostname at all. None of them exists yet, and the decision belongs before the
-  ingress rule rather than after — `tests/unit/test_prod_compose.py` fails if
-  one of them is routed, as the reminder.
-- **What the apex `cg1618.com` serves** — a landing page linking the projects,
-  or a redirect to one of them.
-- **Whether `getQuoteImageUrl` is fixed** now that the disk is persistent.
+- **Quote images under `static/quotes/` are shown on localhost only.**
+  `getQuoteImageUrl` returns `null` off localhost for them (library and cover
+  keys resolve everywhere), a gate that existed because Cloud Run's filesystem
+  was ephemeral. A box with a persistent disk does not need it, but the gate
+  has not been removed.
 
 ## See also
 

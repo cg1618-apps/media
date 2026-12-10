@@ -1,63 +1,18 @@
 # Orders
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-An order is a named, ordered guide through a group of media entries — "watch A ep 1-10, then movie B, then A ep 11-12" — owned by one franchise, series or collection. It replaced the old per-entry `watch_order` float (dropped in `alembic/versions_archive/drop_entry_watch_order.py`), which could not span media types, hold more than one order per franchise, or split one entry across two steps. Orders come in two flavours: **hand-built** lists whose steps are stored rows, and **built-in** ("generated") lists whose steps are computed from release dates every time they are read. Every viewer that reads the catalogue can read every order whose owning group it may see; every write to an order is a catalogue editor's (`manage.catalog`). A signed-in member may **follow** one order per group, at an importance of their choosing, mark steps of it to skip, and read their progress through it — see [Following](#following).
+An order is a named, ordered guide through a group of media entries — "watch A ep 1-10, then movie B, then A ep 11-12" — owned by one franchise, series or collection. Orders come in two flavours: **hand-built** lists whose steps are stored rows, and **built-in** ("generated") lists whose steps are computed from release dates every time they are read. Every viewer that reads the catalogue can read every order whose owning group it may see; every write to an order is a catalogue editor's (`manage.catalog`). A signed-in member may **follow** one order per group, at an importance of their choosing, mark steps of it to skip, and read their progress through it — see [Following](#following).
 
 ## Model
 
-Three tables, defined in `app/models/order.py`, plus the per-user `order_follow` and `order_follow_skip` described under [Following](#following). Migrations: `alembic/versions/t3u4v5w6x7y8_add_order_tables.py` (list + item), `ws1e2c3t4i5n_add_order_section.py` (section), `x7y8z9a0b1c2_add_order_auto_source.py`, `wo_item_importance.py`, `wo_flatten_section_order.py`, `wo_series_owner_series_and_no_builtin.py` (series owner + `collection.no_built_in_orders`).
-
-### `order_list` — one order
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | PK | indexed |
-| `public_id` | Integer | no | Per-table sequence `order_list_public_id_seq`; the short id in `/order/<public_id>/<slug>`. `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction — see [../external-sources/google-sheets.md](../external-sources/google-sheets.md) |
-| `franchise_id` | UUID | yes | FK `franchise.system_id`, ON DELETE CASCADE, indexed |
-| `collection_id` | UUID | yes | FK `collection.system_id`, ON DELETE CASCADE, indexed |
-| `series_id` | UUID | yes | FK `series.system_id`, ON DELETE CASCADE, indexed |
-| `list_name` | String | yes | `display_name` property falls back to "Untitled Order" |
-| `list_type` | String | yes | default `"Custom"`; UI offers Custom / Chronological / Release / Recommended (`LIST_TYPES` in `frontend/src/components/tracker/OrderEditor.jsx`) — not validated server-side |
-| `is_default` | Boolean | yes | default False; at most one per owner (see Rules) |
-| `is_most_recommended` | Boolean | yes | default False; at most one per owner, independent of `is_default` |
-| `auto_source` | String | yes | NULL = hand-built; `"release"` (Release Order) or `"release-<type key>"` (Release Order (<type>), e.g. `"release-anime"`, `"release-tv-show"`) = built-in |
-| `sort_index` | Float | yes | manual ordering among an owner's lists |
-| `remark` | Text | yes | shown above the guide |
-| `created_at` / `updated_at` | DateTime | yes | Taipei time |
-
-Constraint `ck_order_list_single_owner`: exactly one of `franchise_id`, `collection_id`, `series_id` is non-null. Owner FKs cascade (not SET NULL like Collection→Franchise) because a nulled owner would violate that check. No unique constraint on names; only the indexes listed above.
-
-### `order_section` — an optional "part" inside a list
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | PK | indexed |
-| `list_id` | UUID | no | FK `order_list.system_id`, ON DELETE CASCADE, indexed |
-| `position` | Float | yes | only matters while the part has no steps (anchors it in the item stream) |
-| `section_name` | String | yes | `display_name` falls back to "Untitled Section" |
-| `remark` | Text | yes | printed under the part heading |
-| `created_at` / `updated_at` | DateTime | yes | |
-
-### `order_item` — one step
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | PK | indexed |
-| `list_id` | UUID | no | FK `order_list.system_id`, ON DELETE CASCADE, indexed |
-| `position` | Float | yes | reading order; float so a step can be slotted between two others |
-| `media_id` | UUID | yes | FK `media.system_id`, ON DELETE **CASCADE**, indexed. Nullable: a step may be written before its entry is chosen, and the migration left pre-existing orphans unattached rather than deleting them |
-| `section_id` | UUID | yes | FK `order_section.system_id`, ON DELETE **SET NULL**, indexed |
-| `ep_start` / `ep_end` | Float | yes | both null = the whole entry; each takes a fraction |
-| `importance` | String | yes | default `"Normal"`; one of `ITEM_IMPORTANCE` |
-| `note` | Text | yes | per-step commentary |
-| `created_at` / `updated_at` | DateTime | yes | |
+Three tables, defined in `app/models/order.py`: `order_list` (one order), `order_section` (an optional part inside a list) and `order_item` (one step), plus the per-user `order_follow` and `order_follow_skip` described under [Following](#following). Every column and constraint is in [data-model.md](../data-model.md#order_list). `order_list.public_id` is the short id in `/order/<public_id>/<slug>`; `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction - see [../external-sources/google-sheets.md](../external-sources/google-sheets.md). `list_type` is not validated server-side; the editor offers `LIST_TYPES` (`frontend/src/components/tracker/OrderEditor.jsx`).
 
 `media_type` and `entry_id` are **not stored**: the column is `media_id`, and the pair is derived — `entry_id` is a **synonym** for it and `media_type` a read-only `column_property` off the `media` row (`app/models/__init__.py`). The API wire format, the editor, the guide and the Google Sheets tab all speak the pair, and a step cannot claim a `media_type` that disagrees with the entry it points at. The FK is CASCADE, unlike `quote`'s SET NULL, and for the opposite reason: a step is almost pure pointer — `ep_start`, `ep_end`, `position` and `section_id` only mean something relative to an entry — so a step left pointing at nothing is a blank row in a curated list.
 
-The same entry may appear in several items of one list (a split run). A **dangling** step cannot exist: deleting an entry removes its steps in the database. `resolve_items` still flags `missing: true` for a step whose `media_id` is null or whose type is unknown, so the admin can see and remove it; a *hidden* entry's step is dropped instead, since `missing` means "broken reference, go fix it" and a hidden entry is neither broken nor the viewer's business.
+A step's `media_id` is nullable: a step may be written before its media entry is chosen. A **dangling** step cannot exist: deleting an entry removes its steps in the database. `resolve_items` still flags `missing: true` for a step whose `media_id` is null or whose type is unknown, so the admin can see and remove it; a *hidden* entry's step is dropped instead, since `missing` means "broken reference, go fix it" and a hidden entry is neither broken nor the viewer's business.
 
 ### Constants (`app/services/domain/order.py`, `app/routers/order.py`)
 
@@ -98,7 +53,7 @@ The same entry may appear in several items of one list (a split run). A **dangli
 
 ### Range fields and units
 
-`ep_start`/`ep_end` are generic counts that take a fraction (Ep 12.5); what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (the `frontend/src/utils/orderRange.js` path does not exist; its test is `frontend/src/components/tracker/orderRange.test.js`):
+`ep_start`/`ep_end` are generic counts that take a fraction (Ep 12.5); what they count depends on the step's media type. The unit, the "whole-only" rule and `TYPE_LABELS` (each type's name, read by the editor's type filter too) live in `frontend/src/components/tracker/OrderGuide.jsx` (its range tests are `frontend/src/components/tracker/orderRange.test.js`):
 
 | Media type | Range unit label | Range inputs offered? (`supportsEpisodeRange`) |
 | --- | --- | --- |
@@ -153,7 +108,7 @@ Frontend endpoint map: `frontend/src/api/endpoints.js` (`endpoints.order.*`).
 | Surface | File | Notes |
 | --- | --- | --- |
 | Hub tab (Franchise / Series / Collection page) | `frontend/src/components/tracker/OrderSection.jsx`, mounted from `pages/detail/FranchisePage.jsx`, `SeriesPage.jsx`, `CollectionPage.jsx` | Loads the owner's lists, opens the first (backend sorts most-recommended → default first). Scope filter (cross-type vs single type) when scopes differ; chips up to `CHIP_LIMIT = 6`, dropdown beyond. The chips sit on two rows, Custom above Built-in, each under its label; a row with no orders is not drawn. Draws at most `INLINE_STEP_LIMIT = 10` steps with a "See all" link. Admin gets no button that adds a built-in order (those come from the Built-in orders part of the Sync and every save), and an "Edit" link that opens the order on show in the editor (`/orders?owner=<tier>:<system_id>&order=<system_id>`); with no order yet, "Build one by hand" opens `/orders` on this group alone. |
-| Full page `/order/:system_id` | `frontend/src/pages/detail/OrderPage.jsx` (wrapped by `pages/detail/Order.jsx`, route in `App.jsx`) | Roomy guide, owner back-link, sibling orders. Above the title, `MediaTypeFilter` (in `OrderGuide.jsx`) draws the scope as type pills. A cross-type order gets "Cross-type", **All**, and a toggle pill per type that narrows the guide to that type's steps (`OrderGuide`'s `typeFilter`). A single-type order gets "Single-type" and one static pill. The pick is page state only. Admin gets "Edit this order", to `/orders` with this order open and scoped to its owner. Owner is resolved as franchise-or-collection only; a series-owned order's back-link falls through to collection with a null id. |
+| Full page `/order/:publicId/:slug?` | `frontend/src/pages/detail/OrderPage.jsx` (wrapped by `pages/detail/Order.jsx`, route in `App.jsx`) | Roomy guide, owner back-link, sibling orders. Above the title, `MediaTypeFilter` (in `OrderGuide.jsx`) draws the scope as type pills. A cross-type order gets "Cross-type", **All**, and a toggle pill per type that narrows the guide to that type's steps (`OrderGuide`'s `typeFilter`). A single-type order gets "Single-type" and one static pill. The pick is page state only. Admin gets "Edit this order", to `/orders` with this order open and scoped to its owner. The owner back-link names whichever of collection, franchise or series owns the order (`ownerKeyOf`). |
 | Guide renderer | `frontend/src/components/tracker/OrderGuide.jsx` | `buildBlocks` folds the flat item list into part boxes and loose runs (tests in `OrderGuide.test.jsx`). Filters: All / Hide optional / Essentials only, shown only when they would change something; step numbers follow visible rows, 1..N across parts. Given `skips` (a follower of the order), a **Hide skipped (n)** toggle hides the follower's skipped steps. A `typeFilter` and Hide skipped are the exception: under either, each step keeps its number from the whole order (`buildBlocks`'s `numberOf`). **Clear all** (`ClearAllButton`) ends the strip while any filter is on and resets the importance filter, Hide skipped and, through `onTypeFilterChange`, the page's type filter. Badges: range, importance, type, release, total, Ep. Special; the viewer's status at the far right of the row, only for a holder of `self.list`. `colourCoded` (the standalone page) tints status and importance from `config/orderColors.js`; the hub tab keeps them in ink. Optional rows dimmed; missing rows dashed. |
 | Admin page `/orders` | `frontend/src/pages/admin/Orders.jsx` | Owner-first search over collections / franchises / series / orders. The scoped owner is `?owner=<tier>:<system_id>` and the order open in the editor is `?order=<system_id>`, so a reload or a hub's "Edit" lands on that order; opening a search hit writes both in one update. Both URL helpers (`ownerKeyOf`, `orderEditPath`) live in `frontend/src/lib/orderPaths.js`. "Show built-in" toggle (uses `auto=exclude` by default), per-order Duplicate and Delete, create form with `LIST_TYPES`. |
 | Editor | `frontend/src/components/tracker/OrderEditor.jsx` | A band across the top carries the order's scope and an "Open full page" link to `/order/:id` (drawn whenever the order has a `public_id`). Entry picker from `/candidates` (client-side search over `search_names`, type filter, hide-added). Per-step from/to inputs (hidden for whole-only types), four importance buttons, note, a typed position box, and a grip. Steps and parts are dragged by their grip (dnd-kit pointer drag, the same look and keys as `components/ui/Sortable.jsx`'s `DragHandle`; ArrowUp / ArrowDown on a grip moves it one place). A step dropped on a row takes that row's slot and part, dropped on a part's box joins that part, dropped in a gap between blocks is unfiled there; a step moved by the box or the keys adopts the part of its new neighbours. Parts are boxes: add part ("Part N"), rename, remark, "Add entry to this part", and a part is dragged whole, steps and all. Every move - a whole part included - is **one** PUT to `/reorder` carrying `item_ids`, `section_ids` and every part's `section_positions`, built by the pure `orderLayout.js`; it is applied on screen at once, and every further move is refused until it settles. Built-in lists show an explanation instead of the picker. Built-in orders have no UI button — they are created only by the Built-in orders part (Sync and every save). Per-step range refusals show under the from/to inputs. |
@@ -178,34 +133,13 @@ A signed-in member holding `self.list` may follow an order. A follow is per user
 
 A follow carries an **importance**, one of the four rungs a step carries: the lowest rung the follower wants shown as next. A follow at `Recommended` passes over every `Normal` and `Optional` step; at `Optional` it passes over none. A new follow is `Normal` unless the follower picks another, and the follower may change it at any time. A follower may also mark any step of an order they follow to **skip**; a skipped step is never next. Both are the follower's own and read by nobody else.
 
-### `order_follow`
+### `order_follow` and `order_follow_skip`
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | PK | indexed |
-| `user_id` | UUID | no | FK `users.id` ON DELETE CASCADE (`fk_order_follow_user`), indexed |
-| `list_id` | UUID | no | FK `order_list.system_id` ON DELETE CASCADE (`fk_order_follow_list`), indexed |
-| `franchise_id` / `series_id` / `collection_id` | UUID | yes | The followed order's owner, copied at follow time. Each an FK to its tier, ON DELETE CASCADE |
-| `importance` | String | no | `Essential` \| `Recommended` \| `Normal` \| `Optional`, server default `Normal`. Checked by `PUT /lists/{id}/follow` when the body changes it (422 otherwise) |
-| `created_at` / `updated_at` | DateTime | yes | Taipei time |
-
-Constraints: `ck_order_follow_one_owner` (`num_nonnulls(franchise_id, series_id, collection_id) = 1`) and `uq_order_follow_group`, **UNIQUE NULLS NOT DISTINCT** `(user_id, franchise_id, series_id, collection_id)` — the one-per-group rule, held by the database. NULLS NOT DISTINCT because two of the three owner columns are NULL on every row. The owner is copied rather than read through `list_id` so the rule can be a constraint, and the copy stays true because a list's owner cannot change (see Rules). Migrations: `alembic/versions/w1o2follow34_watch_order_follow.py` (the table), `o1f2ollowimp3_order_follow_importance_and_skips.py` (`importance`).
+Columns and constraints: [data-model.md](../data-model.md#order_follow). `uq_order_follow_group` is **UNIQUE NULLS NOT DISTINCT** `(user_id, franchise_id, series_id, collection_id)` - the one-per-group rule, held by the database; NULLS NOT DISTINCT because two of the three owner columns are NULL on every row. The owner is copied rather than read through `list_id` so the rule can be a constraint, and the copy stays true because a list's owner cannot change (see Rules). `importance` is checked by `PUT /lists/{id}/follow` when the body changes it (422 otherwise).
 
 `PUT /lists/{id}/follow` finds the caller's row for the order's group and repoints its `list_id`, or inserts one; it never deletes and re-inserts, so the unique constraint is never in question. Repointing clears the row's skips, which named the other order's steps.
 
-### `order_follow_skip`
-
-One row per step a follow skips. Model `OrderFollowSkip`, migration `o1f2ollowimp3_order_follow_importance_and_skips.py`.
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | PK | indexed |
-| `follow_id` | UUID | no | FK `order_follow.system_id` ON DELETE CASCADE (`fk_order_follow_skip_follow`), indexed |
-| `item_id` | UUID | yes | A hand-built order's step: FK `order_item.system_id` ON DELETE CASCADE (`fk_order_follow_skip_item`) |
-| `media_id` | UUID | yes | A built-in order's step, named by its entry: FK `media.system_id` ON DELETE CASCADE (`fk_order_follow_skip_media`) |
-| `created_at` / `updated_at` | DateTime | yes | Taipei time |
-
-Constraints: `ck_order_follow_skip_one_step` (`num_nonnulls(item_id, media_id) = 1`) and `uq_order_follow_skip_step`, **UNIQUE NULLS NOT DISTINCT** `(follow_id, item_id, media_id)`. The API names either kind of step by one `step_id` - the `system_id` the detail endpoint gives it - and `_skip_columns` stores it in the column the order's kind calls for. Skips live and die with the follow: unfollowing, following another order of the group, deleting the step or deleting the entry each take them. Why it is a table and why it does not survive a refollow: [`../notes/decisions/2026-11-25-follow-importance-and-skips.md`](../notes/decisions/2026-11-25-follow-importance-and-skips.md).
+An `order_follow_skip` row is one step a follow skips: `item_id` for a hand-built order's step, `media_id` for a built-in order's step, named by its media entry. The API names either kind of step by one `step_id` - the `system_id` the detail endpoint gives it - and `_skip_columns` stores it in the column the order's kind calls for. Skips live and die with the follow: unfollowing, following another order of the group, deleting the step or deleting the entry each take them. Why it is a table and why it does not survive a refollow: [`../notes/decisions/2026-11-25-follow-importance-and-skips.md`](../notes/decisions/2026-11-25-follow-importance-and-skips.md).
 
 ### Progress
 

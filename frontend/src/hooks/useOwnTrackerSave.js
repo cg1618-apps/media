@@ -14,6 +14,12 @@
 // says Completed when that happened; for an editor the answer also carries
 // the work's new status, re-read by useStatusToggle.
 //
+// Quick steps each save at once; they reach the server one at a time, in
+// click order, and only the last one's answer replaces the entry. An earlier
+// answer - or an earlier failure - is skipped while a later write for the
+// same media entry is still to come, so it cannot pull the count back under
+// the newer optimistic one; a failure of the last write re-reads the entry.
+//
 // Without self.list `saveOwn` does nothing; the page draws no control that
 // could call it.
 //
@@ -22,6 +28,7 @@
 // fields go to the catalogue PATCH, an editor's, and RELEASE_PERSONAL_FIELDS
 // (the status move, my watch day) to /api/me - only for a holder of
 // self.list, and in the same mutation.
+import { hasNewerListWrite } from "../api/listWriteQueue";
 import { useAuth } from "../contexts/AuthContext";
 import { foldListRow } from "../lib/listRowFold";
 import { RELEASE_PERSONAL_FIELDS } from "../lib/releaseAction";
@@ -42,10 +49,12 @@ export function useOwnTrackerSave(type, { entry, setEntry, setMediaItem, fetchMe
     setEntry((prev) => foldListRow(prev, optimistic));
     try {
       const updated = await mutateAsync({ id: before.system_id, entry: before, ...variables });
+      if (hasNewerListWrite(before.system_id)) return;
       showToast("success", progressToast(before, updated, msg || "Saved"));
       setEntry(updated);
       setMediaItem(updated);
     } catch {
+      if (hasNewerListWrite(before.system_id)) return;
       showToast("error", "Update failed");
       fetchMediaItem();
     }

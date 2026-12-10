@@ -1,6 +1,6 @@
 # Quotes and memes
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Rules: [R17](../business-logic/R17-notes-quotes-memes.md#quotes-and-memes).
 
@@ -10,11 +10,7 @@ Quotes are memorable lines pulled from a media entry; memes are pictures or
 one-liners that belong to an entry *or* to a whole series, franchise or
 collection. They are rows of their own, not a list inside each entry's
 `notes` JSONB, which could not be filtered, searched or listed across the
-library. They are now two small tables with their own routers, a shared
-grouped-feed page component, and admin pickers that resolve the owner
-references. This doc covers the tables, the owner-type vocabulary, the
-endpoints, how visibility (RBAC) applies, the public pages, the admin tabs,
-image storage and the Google Sheets tabs.
+library.
 
 ## Tables
 
@@ -22,47 +18,17 @@ Both models are in `app/models/quote.py` and `app/models/meme.py`. Column
 declaration order is also the Google Sheets column order
 (`format_model_for_sheet` walks `__table__.columns`).
 
-### `quote`
-
-| Column | Type | Notes |
-|---|---|---|
-| `system_id` | UUID PK | |
-| `media_id` | UUID, indexed | FK → `media.system_id`, **`ON DELETE SET NULL`**. The entry this line is said in; null on a general quote or on one whose entry was deleted |
-| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`: a deleted account's quotes stay, unattributed. Who added the line. Quotes are universal — shared, unfiltered, no per-user copies — so this is provenance and nothing else; no read consults it |
-| `text` | text | the line itself |
-| `translation` | text | |
-| `language` | text | free text (`JP / CN / EN` placeholder) |
-| `speaker` | text | |
-| `original_source` | text | set when the speaker is quoting someone else |
-| `episode` | text | where in the work |
-| `link` | text | |
-| `image_file` | text | file name under `static/quotes/` |
-| `tags` | JSONB list | |
-| `is_general` | bool | quote is not tied to a specific entry |
-| `needs_review` | bool | |
-| `sort_index` | float | manual order inside one entry's bucket |
-| `remark` | text | |
-| `created_at` / `updated_at` | datetime | Taipei time |
-
-### `meme`
-
-| Column | Type | Notes |
-|---|---|---|
-| `system_id` | UUID PK | |
-| `media_id` | UUID, indexed | FK → `media.system_id`, `ON DELETE CASCADE`. Set when the owner is one of the twelve media types |
-| `collection_id` / `franchise_id` / `series_id` | UUID, indexed | FK to the matching tier table, `ON DELETE CASCADE`. Set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
-| `author_id` | UUID, indexed, nullable | FK → `users.id`, `ON DELETE SET NULL`. Provenance only, as on `quote` |
-| `text` | text | one text and/or one image — never a list |
-| `image_file` | text | file name under `static/quotes/` (shared folder) |
-| `quote_id` | UUID FK → `quote.system_id`, `ON DELETE SET NULL`, **unique** | set when the meme's text *is* a quote |
-| `episode`, `link` | text | |
-| `sort_index` | float | |
-| `remark` | text | |
-| `created_at` / `updated_at` | datetime | |
+Every column and constraint is in [data-model.md](../data-model.md#quote)
+([`meme`](../data-model.md#meme)). `quote.author_id` and `meme.author_id` are
+provenance only: quotes and memes are universal - shared, unfiltered, no
+per-user copies - and no read consults the author. `image_file` is a file
+name under `static/quotes/` (the folder is shared by both) or a library key
+([Images](#images)). A meme holds one text and/or one image, never a list;
+`meme.quote_id` is set when the meme's text *is* a quote.
 
 **Both owner references are real foreign keys**, through the `media`
 supertable and the three tier tables — not the `(media_type, entry_id)` /
-`(owner_type, owner_id)` pairs the API still speaks. The database cleans up
+`(owner_type, owner_id)` pairs the API speaks. The database cleans up
 after a delete, and the two tables do it differently on purpose:
 
 - **`quote.media_id` is `SET NULL`, not `CASCADE`**, and that is the point:
@@ -86,7 +52,7 @@ filterable) and `quote.media_type` is a read-only `column_property` off the
 `entry_id` can never sit beside `media_type="manga"`. `meme.owner_type` / `owner_id` are the same idea as
 read-only properties over its four columns, exactly as `note`'s are.
 
-`quote_id` was always a real FK because it points at exactly one table; its
+`quote_id` is a real FK because it points at exactly one table; its
 `unique=True` is what guarantees a quote belongs to at most one meme.
 
 ## Owner types
@@ -95,9 +61,9 @@ Defined in `app/utils/media_resolver.py` and mirrored in the frontend pickers.
 
 | Registry | Keys | Used by |
 |---|---|---|
-| `MEDIA_TABLES` | `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game` | `quote.media_type` (derived from `media_id`) |
+| `MEDIA_TABLES` | the twelve media types: `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `hentai`, `h-game` | `quote.media_type` (derived from `media_id`) |
 | `TIER_TABLES` | `series`, `franchise`, `collection` (`is_tier=True`) | — |
-| `OWNER_TABLES` = both | all twelve | `meme.owner_type` (derived from its four owner columns) |
+| `OWNER_TABLES` = both | all fifteen | `meme.owner_type` (derived from its four owner columns) |
 
 The stored key doubles as the frontend `MEDIA_CONFIG` key (hyphenated
 spelling), so no translation table exists. Every owner has a page, so
@@ -237,8 +203,8 @@ or owner, and says so in its empty state - see
 | Component | Role |
 |---|---|
 | `ComboBox` | generic search-or-type control. Contract: `items: [{id,label}]`, `selectedId`, `inputText`, **`onSelect(id, label)`** when an existing item is picked, `onType(text)`, `onClear()`, `allowNew`, `required`. |
-| `QuoteEntryPicker` | media-type `<select>` (`MEDIA_TYPE_OPTIONS`, nine keys) + a `ComboBox` over that type's list from `useMediaList`; calls `onChange(mediaType, id)`. Loads only the chosen type so admin pages don't fetch every library up front. |
-| `MemeOwnerPicker` | same shape but `OWNER_TYPE_OPTIONS` (twelve keys, `tier` flag) and exports `isTierOwner()`. |
+| `QuoteEntryPicker` | media-type `<select>` (`MEDIA_TYPE_OPTIONS`, eight keys: the mainstream types but game) + a `ComboBox` over that type's list from `useMediaList`; calls `onChange(mediaType, id)`. Loads only the chosen type so admin pages don't fetch every library up front. |
+| `MemeOwnerPicker` | same shape but `OWNER_TYPE_OPTIONS` (eleven keys - those eight and the three tiers - with a `tier` flag) and exports `isTierOwner()`. |
 | `QuoteForm` | field editor; exports `emptyQuote()` and `toQuotePayload()`. |
 | `MemeForm` | field editor; exports `emptyMeme()` / `toMemePayload()`. Given `ownerType`/`ownerId` it lists that entry's quotes (`endpoints.quotes.byEntry`) in a `ComboBox` for `quote_id`, and offers "create a quote from this text" which POSTs a quote for the same entry and links it. Hidden for tier owners. |
 
@@ -250,14 +216,13 @@ Both `QuoteForm` and `MemeForm` edit the image through
 `owner_type` `quote` or `meme`) are two separate calls the picker makes in
 sequence, and the image library (`docs/data-model.md#image-library`) is the
 source of truth. `image_file` is kept written-through by attach/detach for
-every existing reader, and holds one of two shapes: a bare file name under
-`static/quotes/` — placed by hand, pre-dating upload, `app/main.py` still
-creates the folder at startup — or `library/<checksum>.jpg` for anything
-attached through the picker. `getQuoteImageUrl()` in
-`frontend/src/lib/covers.js` resolves a `library/`-prefixed value to
-`/static/<value>` on every host; a bare legacy file name still resolves to
-`/static/quotes/<file>` only on localhost and `null` otherwise, a hold that
-existed only because there was no way to get a file onto the machine at all.
+every reader, and holds a bare file name under `static/quotes/` - placed by
+hand; `app/main.py` creates the folder at startup - or a library key,
+`library/<checksum>.jpg` for anything attached through the picker.
+`getQuoteImageUrl()` in `frontend/src/lib/covers.js` resolves a
+`library/`-prefixed value to `/static/<value>` and a `covers/`-prefixed one to
+`/api/<value>` on every host; a bare file name resolves to
+`/static/quotes/<file>` only on localhost and `null` otherwise.
 Deleting a quote or meme never touches the file or its library row — the
 image stays in the library, unattached.
 
@@ -287,7 +252,7 @@ Parsers are `parse_quote_from_sheet` / `parse_meme_from_sheet`. On Pull
 (`pipelines/pull.py`) an id-less row is matched on `(media_id, text)` for
 quotes and on the owner column plus `text` for memes — neither has a name of
 its own to match on — so re-importing the same sheet updates rather than
-duplicates. The **tab headers are unchanged**: the sheet still carries the
+duplicates. The tab headers carry the
 `(media_type, entry_id)` and `(owner_type, owner_id)` pair a human reads during
 an environment switch, and the parser translates it onto the columns (a Meme
 row's pair is renamed to `_legacy_*` on the way in). The author travels as
@@ -297,17 +262,17 @@ row and restores with `author_id` null; a row whose author is unknown here, or
 a sheet with no `username` column, falls back to the installation owner
 rather than failing — and with no owner either is skipped and reported as
 `no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner));
-a sheet written before the column existed is resolved by
-its `author_id` uuid first. Blank timestamp
+a sheet carrying `author_id` instead is resolved by
+that uuid first. Blank timestamp
 cells parse to `None`, which is why `created_at`/`updated_at` are optional in
 the response schemas.
 
 Favourites travel on their own **User Favorite** tab, after Meme, by
-`username` - see [google-sheets.md](../external-sources/google-sheets.md). An old backup's
+`username` - see [google-sheets.md](../external-sources/google-sheets.md). An
 `is_favorite` column on the Quote and Meme tabs is filed as the installation
 owner's favourites.
 
 ## Related
 
 - `authorization.md` — `drop_hidden_rows`, 404-not-403.
-- `systems/notes.md` — the notes registry that quotes were carved out of.
+- `systems/notes.md` — the notes registry.

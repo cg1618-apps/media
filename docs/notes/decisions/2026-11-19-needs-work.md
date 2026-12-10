@@ -1,6 +1,6 @@
 # 待補充 Needs Work
 
-Every entry and group can be marked as not complete yet, with an optional note,
+Every media entry and group can be marked as not complete yet, with an optional note,
 and a page lists the marks for the admin and super, a section per common note.
 
 - **One table, `needs_work`, not columns on fifteen tables.** The owner is the
@@ -29,9 +29,8 @@ and a page lists the marks for the admin and super, a section per common note.
 - **No object check and no narrowing by mode.** The admin resolves the empty
   object set, so a mode-narrowed page would be empty for one of the two roles it
   is for; an owner must exist, not be visible.
-- **Set from the Modify editor, saved on its own**: the mark is its own row, and
-  folding it into fifteen save paths would tie a one-row write to the entry
-  PATCH.
+- **The mark is saved with the record's own save**, in its one commit:
+  [2026-12-09-one-request-saves.md](2026-12-09-one-request-saves.md).
 - **The badge is a separate read per detail page**, made only for a holder,
   rather than a permission-dependent field on fifteen response schemas.
 - **The marks travel on the Sheets backup**: unlike requests, they are the

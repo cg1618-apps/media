@@ -1,340 +1,269 @@
 # What each viewer sees
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-## What this is for
+Signing in, registering, recovering an account, switching access mode and
+sending requests are in [account.md](account.md). The rules behind what is
+shown here — who may open what, what the server refuses, what stays hidden —
+are in [access](business-logic/access.md); what each reading page shows in
+detail is [P4](business-logic/P4-reading-pages.md). How it is built is
+[authorization.md](authorization.md).
 
-Who sees which pages and features, and how a page differs between viewers.
-A **viewer** is whoever is making a request — the word the code uses too.
-There are five: the **admin**, **super**, a **user**, a **guest** (signed
-out) and a **shared** account (one login several people use).
+## The five viewers
 
-How access is enforced — permissions, guards, the role and mode matrices,
-the tests — is [authorization.md](authorization.md). How to sign in,
-register and recover an account is [account.md](account.md); what is the
-catalogue and what is an account's own data is
-[catalogue.md](catalogue.md). The rules are
-[access](business-logic/access.md) (roles, pages per role, modes) and
-[P4](business-logic/P4-reading-pages.md) (what each reading page shows).
+- **Guest** — anyone not signed in.
+- **Shared** — `shared-normal` or `shared-borderline`, one login several
+  people use: a guest that sees more, with no data of its own.
+- **User** — an account of your own, with your own list, ratings and notes.
+- **Super** — the catalogue account, in practice the owner's (`cg1618`): a
+  user that also edits the collection and runs the site's data work.
+- **Admin** — runs the site: accounts, roles, modes, pipelines. It reads no
+  collection and keeps no data of its own. Why:
+  [no role is root](notes/decisions/2026-11-03-no-role-is-root.md).
+
+How much of the collection each signed-in viewer sees also depends on the
+access mode it is in; a guest is always in the narrowest, Safe. See
+[account.md](account.md#switching-access-mode).
 
 ## At a glance
 
-The sections below are the detail; this table summarises them.
-"switch" is a per-role setting the admin adjusts, with its default after
-it; "per account" is a per-account feature switch, off by default.
+"Role setting" means the admin turns it on or off for everyone in that role,
+on the Roles page; the value after it is where a new installation starts.
+"Account switch" means the admin turns it on per account; it starts off.
 
 | | admin | super | user | guest | shared |
 | --- | --- | --- | --- | --- | --- |
-| Media and group libraries, detail pages, orders | — | ✓ | ✓ | ✓ | ✓ |
-| The nine ordinary media types | — | ✓ | switch, on | switch, on | switch, on |
-| H-Comic, H-Game, Hentai | — | in `unrestricted` | in `unrestricted` | never | never |
-| Studio, publisher, person, character pages | — | ✓ | switch, off | switch, off | switch, off |
-| Search | — | ✓ | switch, on | switch, off | switch, off |
-| Future Releases | — | ✓ | ✓ | ✓ | ✓ |
-| Seasonal | — | ✓ | ✓ | ✓ ² | ✓ ² |
-| Statistics | — | ✓ | ✓ | — | ✓ ² |
-| Random Picker | — | ✓ | ✓ | — | ✓ ¹ |
-| Plan, Completions | — | ✓ | ✓ | — | — |
-| Quotes, memes | — | per account | per account | — | — |
-| `/resources` | ✓ | ✓ | — | — | — |
-| Content (modes) | none | up to ceiling | up to ceiling | `safe`, fixed | up to ceiling |
-| Own personal data | — | ✓ | ✓ | — | — |
-| Rows in mixed sections | — | catalogue | personal | — | — |
-| Granted features | — | per account | per account | — | — |
-| Requests and reports | inbox | inbox, files | files | — | files |
-| Writes the catalogue | — | ✓ | never | — | — |
-| Announcements, Note pages, `/images`, pipelines | ✓ | ✓ | — | — | — |
-| Accounts, roles, modes | ✓ | — | — | — | — |
-| Label reference | ✓ | ✓ | — | — | — |
-| Anyone else's personal data | — | — | — | — | — |
+| Libraries, media entry and group pages, orders | — | ✓ | ✓ | ✓ | ✓ |
+| The nine ordinary media types | — | ✓ | role setting, on | role setting, on | role setting, on |
+| H-Comic, H-Game, Hentai | — | in Unrestricted | in Unrestricted | never | never |
+| Studio, publisher, person, character pages | — | ✓ | role setting, off | role setting, off | role setting, off |
+| Search | — | ✓ | role setting, on | role setting, off | role setting, off |
+| Seasonal, Future Releases | — | own | own | catalogue only | catalogue only |
+| Statistics, Random Picker | — | own | own | — | catalogue only |
+| Plan, Completions, Settings | — | ✓ | ✓ | — | — |
+| Quotes, Memes | — | account switch | account switch | — | — |
+| Favourites, music and mod statuses | — | account switch | account switch | — | — |
+| Your own list, ratings, notes | — | ✓ | ✓ | — | — |
+| Access mode | none | switchable | switchable | Safe only | switchable |
+| Sending requests and reports | — | ✓ | ✓ | — | ✓ |
+| Request inbox, 待補充 | ✓ | ✓ | — | — | — |
+| Editing the collection | — | ✓ | — | — | — |
+| Resources, Note pages, Images, Control Center | ✓ | ✓ | — | — | — |
+| Content label reference | ✓ | ✓ | — | — | — |
+| Users, Roles, Access Modes | ✓ | — | — | — | — |
 
-¹ its catalogue version: catalogue filters only, drawn unweighted. ² the
-catalogue version, without personal data.
+"own" is the page drawn from your own list; "catalogue only" is the same page
+without anyone's personal data.
 
-## Admin
+## The header
 
-- **The admin administers and does nothing else.** No libraries, no entry,
-  group, entity or search pages, no quotes or memes, no
-  content modes, and no personal data, its own or anyone's. The owner's
-  catalogue and data live on a `super` account (`cg1618`), so nothing is
-  lost.
-- **What it does reach:**
-  - accounts — creating `user` / `super`, invites, approvals, reset links,
-    disabling, passwords, feature switches, mode ceilings and per-account
-    restrictions;
-  - roles' and access modes' adjustable settings, and the read-only label
-    reference;
-  - **announcements**;
-  - **the Note pages** — System Options, Alias Conversion, External APIs;
-  - **every pipeline page** — `/system`, `/data-history`, `/business-logic`;
-  - **`/images`**;
-  - **`/resources`** — the site-wide Resources page is admin's and super's
-    alone.
-- **It is an ordinary role with a fixed set of permissions** — no role is
-  root, and nothing passes every check. A later feature reaches the admin
-  only by decision. It holds no mode, so even a route that forgot a check
-  shows it no catalogue row.
-- **Why:** the most powerful login exposes the least, the rules lose their
-  carve-outs ("everything except personal data"), and an admin with its own
-  pages is a small set to design. The cost — the admin cannot see what a
-  restriction does — is covered by the label reference's counts; a
-  "preview as an account or mode" feature is the remedy if that is ever
-  not enough, and is not built until then.
+Left to right:
 
-## Super
+- **CG1618**, back to the dashboard.
+- **The search box**, for a viewer who has Search. Typing shows suggestions;
+  Enter opens the full results page.
+- **The tabs** (below). Clicking one opens a panel of its pages.
+- **The account strip**: a role chip for super and the admin; your username,
+  or "Guest"; **Back up** for super and the admin, which backs the database
+  up to the Google Sheet with a progress count; **Requests** for shared,
+  user and super; the Settings icon for user and super; **Log out**, or
+  **Log in** for a guest; the access mode switcher, when more than one mode
+  is open to you; and the light / dark toggle, for everyone.
 
-The catalogue account — in practice the owner's, `cg1618`.
+On a phone, the tabs fold into a drawer behind the menu button, with the
+account strip at its foot, and search opens from its own button.
 
-- **Reads the whole catalogue** — libraries, entries, groups, entities,
-  search, the random picker, future releases, completions — up to its mode
-  ceiling.
-- **Quotes and memes** only through a per-account switch.
-- **`/resources`**, always — it is admin's and super's alone.
-- **Writes the catalogue**: entries, groups, people, credits, relations,
-  orders, catalogue notes, images, options, announcements, and
-  attaching labels. In mixed sections it writes catalogue rows only.
-- **The Note pages, `/images`, and every pipeline** — its Pull skips the
-  account tabs, so keeping Backup and Pull here costs no
-  safety and saves switching logins.
-- **The read-only label reference**, since super is the one attaching
-  labels.
-- **The request and report inbox.**
-- **Its own personal data** — list, plan, seasonal, statistics, ratings,
-  expectations, highlights, personal notes, progress on catalogue rows —
-  and granted features through per-account switches.
-- **Not:** accounts, roles, access modes, or anyone else's personal data.
+| Tab | Holds | admin | super | user | guest | shared |
+| --- | --- | --- | --- | --- | --- | --- |
+| Library | Collection, Franchise, Series; the nine types; Studio, Publisher, Person, Character where open | — | ✓ | ✓ | ✓ | ✓ |
+| Restricted | H-Comic, H-Game, Hentai | — | in Unrestricted | in Unrestricted | — | — |
+| Track | Plan, Completions | — | ✓ | ✓ | — | — |
+| Explore | Statistics, Seasonal, Future Releases, Random Picker | — | ✓ | ✓ | Seasonal, Future Releases | ✓ |
+| Extras | Relations, Orders, Quotes, Memes | — | Relations, Orders; Quotes and Memes by switch | Quotes and Memes by switch | — | — |
+| Entry | Add, Modify, Delete Entry, Form Defaults, Picker Defaults, Images | Images | ✓ | — | — | — |
+| Note | Resources, System Options, Content Labels, Business Logic, External APIs, Alias Conversion | ✓ | ✓ | — | — | — |
+| System | Control Center, Data History, 待補充, Inbox, Alias Review | ✓ | ✓ | — | — | — |
+| Admin | Users, Roles, Access Modes | ✓ | — | — | — | — |
+| Guide | a tab that is itself the link | — | — | ✓ | ✓ | ✓ |
 
-## User
-
-Super without the catalogue work.
-
-- **Reads the catalogue** — libraries, entries, groups, entities, search,
-  the random picker, future releases, completions — up to its mode ceiling
-  (`normal` for a new account).
-- **Quotes and memes** only through a per-account switch, off by default.
-  **Never `/resources`.**
-- **Its own personal data** — list, plan, seasonal, statistics, ratings,
-  expectations, highlights, personal notes, progress on catalogue rows —
-  and **personal rows** in mixed sections; granted features through
-  per-account switches.
-- **Files requests and reports** and sees their status; changes its own
-  password; switches modes within its ceiling.
-- **Never writes the catalogue.** `manage.catalog` is not grantable to a
-  `user`: writing the catalogue is what makes an account `super`, which
-  keeps "a user writes personal rows, super writes catalogue rows" exact.
-- **Not:** pipelines, the inbox, the Note pages, `/images`, editing
-  announcements, the label reference, accounts, roles, modes, or anyone
-  else's personal data.
-
-## Entity pages, shown per kind
-
-- **Each kind of non-media, non-group library and detail page is shown or
-  hidden on its own**, not as one block. Where a kind is hidden, its library
-  row and its pages are absent and its names render as plain text wherever
-  they appear.
-- **Four kinds, one setting each:** studio (`view.studio`); publisher
-  (`view.publisher`); person (`view.person`) — the people library, where a
-  seiyuu is found under the Type filter, since a seiyuu is a person; and character
-  (`view.character`) — characters, identities, and the Characters tab on
-  franchise and series pages.
-- **They apply to guest, shared and user**, adjustable per role on the
-  Roles page, and a fresh database starts **all three with them off**.
-  Super always holds them; the admin holds none.
-
-## Search, Track and Explore pages
-
-| Page | guest | shared | user | super |
-| --- | --- | --- | --- | --- |
-| Search | switch, off | switch, off | switch, on | ✓ |
-| Future Releases | ✓ | ✓ | ✓ | ✓ |
-| Seasonal | ✓ | ✓ | ✓ | ✓ |
-| Statistics | — | ✓ | ✓ | ✓ |
-| Random Picker | — | ✓ ¹ | ✓ | ✓ |
-| Plan | — | — | ✓ | ✓ |
-| Completions | — | — | ✓ | ✓ |
-
-The admin has none of them: it reads no catalogue. Search asks
-`view.search`, a switch on each role: fixed on for super, seeded on for
-user and seeded off for guest and shared. Seasonal and Future Releases ask
-for any ordinary media type, so every viewer that reads the catalogue has
-them; a viewer without a list — guest and shared — gets each in its
-catalogue version. The Random Picker asks `view.random_picker` and
-Statistics asks `view.statistics`, each fixed on for super, user and shared
-and off for guest. Plan and Completions ask `self.list`.
-
-¹ Shared accounts get the Random Picker's shared version; see
-[Random Picker and Future Releases](#random-picker-and-future-releases).
+- A tab with nothing in it for you is not drawn.
+- Alias Review carries a count of the source values still waiting for an
+  alias, and so does the System tab.
+- The Guide page is not written yet; it shows an Under Development card.
+- Following a link to a page you cannot open takes you to the dashboard, or
+  to the sign-in page if you are not signed in.
 
 ## Guest
 
-The logged-out visitor.
-
-- **Reads** the libraries, entry and group pages, orders, the
-  dashboard's announcements, broadcast schedule and library links, Future
-  Releases and Seasonal (each in its catalogue version, without personal
-  data), and Search and the entity kinds where its role's switches
-  open them (Search is seeded off).
-- **The nine ordinary media types, games included**, in `safe` — each a
-  switch on the role, seeded on. Never H-Comic, H-Game or Hentai: those are
-  fixed off for a guest.
-- **Not:** Random Picker, Statistics, Plan, Completions, quotes, memes,
-  `/resources`, personal data, requests.
+- **Reads** the libraries, media entry and group pages, orders, and the
+  dashboard's announcements, broadcast schedule and library links; Seasonal
+  and Future Releases without anyone's personal data; Search and the
+  studio, publisher, person and character pages only where the admin has
+  opened them to guests (they start closed).
+- **The nine ordinary media types**, in Safe. Never H-Comic, H-Game or
+  Hentai.
+- **Not:** Statistics, Random Picker, Plan, Completions, Quotes, Memes,
+  Resources, personal data, requests.
 - **No register link** on the sign-in page: an invite arrives as a link.
-- Its mode is `safe`, always, fixed.
 
 ## Shared
 
-A guest that can view more, with no data of its own.
-
-- **Reads** everything a guest reads, up to its mode ceiling (seeded
-  `normal` or `borderline`; widening needs the shared password), plus the **Random Picker** in its shared version and
-  **recently added** entries on the dashboard. **Never quotes or memes**,
-  not even by switch.
-- **Entity pages are off by default**, as for a guest; the `shared` role's
-  switches are set separately from the guest's.
+- **Reads** everything a guest reads, in the modes its account allows, plus
+  **Statistics** and the **Random Picker** without personal data, and
+  **Recently added** on the dashboard.
+- **Studio, publisher, person and character pages** start closed, as for a
+  guest; the admin opens them for shared accounts separately from guests.
 - **Keeps no data of its own**: no list, ratings, progress, personal notes
-  or personal rows. **Its only write is requests and reports**, whose
-  status it sees.
-- **Nothing else beyond guest**; the rest of the difference is the
-  per-viewer customisation in [Customised pages](#customised-pages).
-- Only the admin changes its password.
+  or personal rows, and never Quotes or Memes.
+- **Sends requests and reports**, and everyone using the login sees them on
+  My requests.
+- **No Settings**: only the admin changes its password.
 
-## Requests and reports
+## User
 
-- **Who files:** shared accounts, users and super (`self.requests`). Not
-  guests, not the admin.
-- **One inbox** for every kind, read by the admin and by super
-  (`manage.requests`).
-- **Limits are set per account** by the admin; the defaults are `user` 15
-  and `shared` 10, and `super` has none.
+- **Reads the collection** — libraries, media entries, groups, Search, the
+  Random Picker, Seasonal, Future Releases, Statistics, Completions — in the
+  modes its account allows (Normal for a new account). Studio, publisher,
+  person and character pages only where the admin has opened them to users
+  (they start closed).
+- **Keeps its own data** — list, plan, seasonal ratings, ratings,
+  expectations, highlights, personal notes, progress — and adds its own
+  rows in the sections of a page that mix catalogue and personal rows.
+- **Quotes, Memes, favourites, music and mod statuses** only when the admin
+  switches them on for the account.
+- **Sends requests and reports**; changes its own password in Settings.
+- **Never edits the collection**, and has no Resources, Note, System or
+  Admin pages.
 
-Rules: [R18](business-logic/R18-requests-needs-work-announcements.md#requests-filing-and-editing),
-[P4](business-logic/P4-reading-pages.md#reporting-a-problem-and-handling-requests).
+## Super
+
+- **Everything a user has**, with Search and every studio, publisher, person
+  and character page always open.
+- **Edits the collection**: media entries, groups, people, credits,
+  relations, orders, catalogue notes, images, options, announcements, and
+  the labels on media entries and groups. In the sections that mix
+  catalogue and personal rows, it writes the catalogue rows.
+- **Runs the site's data work**: the Control Center, Data History, the Note
+  pages, Images, Resources, the content label reference, 待補充, and the
+  request inbox.
+- **Not:** Users, Roles, Access Modes, or anyone else's personal data.
+
+## Admin
+
+- **Administers and does nothing else.** No libraries, no media entry,
+  group, entity or search pages, no Quotes or Memes, no access mode and no
+  personal data.
+- **Its dashboard** is an overview: open requests, waiting registrations,
+  the latest pipeline runs, and the announcements board.
+- **What it reaches:** Users (with pending registrations on the Control
+  Center), Roles, Access Modes; the content label reference; announcements;
+  the Note pages; the Control Center and Data History; Images; Resources;
+  待補充 and the request inbox.
+- **No Requests, no Settings**: it sends no requests and sets its own
+  password on Users.
 
 ## Customised pages
 
 Beyond being shown or hidden, many pages differ by viewer.
 
-### Removed
-
-- There are no **public profiles** (`/user/<username>`) and no **community
-  card** on entry pages. Everything per user is private to its account, so
-  both could only ever be empty; neither exists, rather than being hidden.
-
-### Header and menus
-
-| Tab | Holds | admin | super | user | guest | shared |
-| --- | --- | --- | --- | --- | --- | --- |
-| Library | collection, franchise, the nine types, the entity libraries whose switches are on | — | ✓ | ✓ | ✓ | ✓ |
-| Restricted | H-Comic, H-Game, Hentai | — | in `unrestricted` | in `unrestricted` | — | — |
-| **Track** | Plan, Completions | — | ✓ | ✓ | — | — |
-| **Explore** | Seasonal, Future Releases, Random Picker, Statistics | — | ✓ | ✓ | Seasonal, Future Releases | ✓ |
-| **Extras** | Quotes, Memes ┃ Relations, Orders | — | Relations, Orders; quotes and memes by switch | quotes and memes by switch | — | — |
-| Entry | catalogue editing, Picker Defaults, Images | Images | ✓ | — | — | — |
-| Note | Resources, System Options, Alias Conversion, External APIs, Content Labels, Business Logic | ✓ | ✓ | — | — | — |
-| **System** | Control Center, Data History, Inbox | ✓ | ✓ | — | — | — |
-| Admin | Users, Roles, Access Modes | ✓ | — | — | — | — |
-
-- **Track** holds the account's own progress — Plan and Completions.
-  **Explore** holds the browsing pages — Seasonal, Future Releases, Random
-  Picker and Statistics. **Extras** holds quotes and memes and,
-  after a rule, super's Relations and Orders editors. **Note** opens with
-  Resources, the admin's and super's own.
-- **A tab with nothing left in it is not drawn.**
-- **Requests sits in the header's account strip**, beside sign out, for
-  shared, user and super, opening My requests — the same place for every
-  filer. **Settings** sits beside it for user and super. The inbox sits
-  under System, for super and the admin alike.
-- **The admin's header** carries only its own tabs — Entry with Images
-  alone, Note, System and Admin. No Library,
-  Restricted, Track or Explore, and no search box.
-- **The mode switcher** appears only for an account that can use more than
-  one mode - a ceiling above `safe` - shared accounts included.
-
 ### Libraries
 
-- **super, user:** essentially the same page — every filter, sort and
-  column, the personal ones holding the viewer's own status, progress,
-  rating, usefulness and ownership. The status button and the plan-flag
-  checkboxes work for both, since they write the viewer's own list
-  (`/api/me`).
-- **guest, shared:** **the catalogue parts only.** No personal filter, sort
-  or column at all — not empty ones. Cards show the external score and no
+- **super, user:** every filter, sort and column, the personal ones holding
+  your own status, progress, rating, usefulness and ownership. The status
+  button and the plan-flag checkboxes write your own list.
+- **guest, shared:** the catalogue parts only. No personal filter, sort or
+  column at all, not empty ones. Cards show the external score and no
   status.
-- **admin:** no libraries.
-- The gated types' libraries follow the same split, for super and user in
-  `unrestricted`.
+- The H-Comic, H-Game and Hentai libraries follow the same split, for super
+  and user in Unrestricted.
 
-### Entry detail pages
+### Media entry pages
 
-| Viewer | Entry page |
+| Viewer | Media entry page |
 | --- | --- |
-| **super** | catalogue information, its own My tracker card, personal notes, personal fields (collected, beaten, …), catalogue rows in mixed sections, edit controls, Report a problem |
-| **user** | the same without edit controls, and **personal** rows in mixed sections |
-| **guest** | catalogue only — no tracker, personal notes, personal fields or personal rows, no Report a problem; entity names as plain text where their switch is off |
-| **shared** | the guest's page, plus **Report a problem** |
-| **admin** | no entry pages |
+| **super** | catalogue information, your own tracker card, personal notes and personal fields (collected, beaten, …), catalogue rows in mixed sections, edit controls, Report a problem |
+| **user** | the same without edit controls, and your own rows in mixed sections |
+| **guest** | catalogue only — no tracker, personal notes, personal fields or personal rows, no Report a problem |
+| **shared** | the guest's page, plus Report a problem |
 
-Granted features — the music and mod statuses, favourites — appear only for
-an account that has them switched on.
+Studio, publisher, person and character names on any page are plain text
+for a viewer who cannot open that kind of page. The music and mod statuses
+and favourites appear only for an account that has them switched on.
 
 ### Collection, franchise and series pages, and order pages
 
 | Viewer | Collection / franchise / series page | Order page |
 | --- | --- | --- |
-| **super** | catalogue information; its own rating and expectation of the group; the entries' list status as its own; personal and catalogue notes; edit controls; Report a problem | the order, the follow toggle, a link to the Orders editor |
+| **super** | catalogue information; your own rating and expectation of the group; the media entries' list status as your own; personal and catalogue notes; edit controls; Report a problem | the order, the follow toggle, a link to the Orders editor |
 | **user** | the same without edit controls | the order, the follow toggle |
 | **guest** | catalogue only — no rating, expectation or list status | the order only |
 | **shared** | the guest's page, plus Report a problem | the order only |
-| **admin** | none | none |
 
-An order, or a relations graph, whose owning collection, franchise or
-series the viewer's mode hides reads as missing wherever it would be listed
-— the group's page, the order page, the dashboard's followed orders.
+The Characters tab on franchise and series pages appears only for a viewer
+who can open character pages. A group your mode hides, and its orders and
+relations graph, read as missing.
+
+### Studio, publisher, person and character pages
+
+For viewers who can open them: the same page for everyone, with **My
+rating** (and sorting credits by it) for super and user, edit controls for
+super, and Report a problem for super, user and shared.
+
+### Search
+
+You see only the kinds of result you could open: no section, count or tab
+for a media type you do not have, for H-Comic, H-Game or Hentai outside
+Unrestricted, or for studios, publishers, people or characters you cannot
+open. Detail: [P4](business-logic/P4-reading-pages.md#search-page-what-it-finds-in-what-order).
+
+### Dashboard
+
+Different for the admin, super, user, guest and shared:
+[P4](business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees).
+Super's summary line counts waiting registrations too, though only the
+admin approves them: for super it is a prompt to switch to the admin login.
 
 ### Seasonal and Statistics
 
 | Viewer | Seasonal | Statistics |
 | --- | --- | --- |
-| **super, user** | the season's anime grouped by the viewer's own status, its own season rating, and its own episode steppers | its own ratings, favourites and counts, from its own list, **and below them the catalogue sections** shared sees |
-| **shared** | the season's anime **without a status split** — what aired or airs that season, best external score first — and the All Seasons table, each season with its count of entries | **the catalogue sections alone** — counts of the catalogue, not anyone's opinion, over what the viewer's role and mode show: franchises and entries per type, anime per season, and the MAL, AniList, IMDb and Metacritic score distributions |
-| **guest** | as shared | none: no nav row, and the route and its counts refuse it |
-| **admin** | none | none |
+| **super, user** | the season's anime grouped by your own status, your own season rating, and episode steppers | your own ratings, favourites and counts, and below them the catalogue sections shared sees |
+| **shared** | the season's anime in one grid, best external score first, and the All Seasons table with each season's count | the catalogue sections alone: franchises and media entries per type, anime per season, and the MAL, AniList, IMDb and Metacritic score distributions, over what your mode shows |
+| **guest** | as shared | none |
 
 ### Random Picker and Future Releases
 
 | Viewer | Random Picker | Future Releases |
 | --- | --- | --- |
-| **super, user** | every mode and filter, the personal ones included — status, my rating, ownership, usefulness, expectation, Do Next and Redo — the weighted draw and its Weights tab | upcoming releases ordered by the viewer's own status and franchise expectation, with **On your list** and **Planned** markers |
-| **shared** | **the same modes and filters as a member, catalogue filters only** — every personal filter dropped; drawn unweighted, with no Weights tab | upcoming releases, catalogue only, in release-date order |
-| **guest** | none | upcoming releases, catalogue only, in release-date order |
-| **admin** | none | none |
+| **super, user** | every mode and filter, the personal ones included — status, my rating, ownership, usefulness, expectation, Do Next and Redo — the weighted draw and its Weights tab | upcoming releases ordered by your own status and franchise expectation, with On your list and Planned markers |
+| **shared** | the same modes, catalogue filters only; every media entry equally likely, with no Weights tab | upcoming releases, catalogue only, in release-date order |
+| **guest** | none | as shared |
+
+### Plan and Completions
+
+Super and user only: your own plan and your own finished media entries.
+Tabs for H-Comic, H-Game and Hentai appear only in Unrestricted.
+
+### Quotes and Memes
+
+Super and user, when the account switch is on. Super can add and edit;
+a user reads them.
 
 ### My requests, the inbox, and pending registrations
 
-| Page | Who | General version |
+| Page | Who | What it is |
 | --- | --- | --- |
-| **My requests** — from the header | shared, user, super | the account's own requests — kind, target, description, remark, status; filing a new one; editing an open one. A shared account's requests are seen by everyone using that login |
-| **Request and report inbox** | admin and super, under System | every request, opening on the open ones, with a filter for done and declined; marking one done or declined with a remark; deleting one by hand, with a confirmation |
-| **Pending registrations** | admin | the accounts waiting for approval; approving sets the role (default `user`) and the ceiling and default mode (`normal`) in one form; declining deletes the account |
-
-Super's dashboard summary counts pending registrations too, though only the
-admin approves them: for super it is a prompt to switch to the admin login.
-
-### Search
-
-The server leaves a type's bucket out of the response altogether rather
-than send it empty. People, studios, publishers and characters need
-`view.person`, `view.studio`, `view.publisher` and `view.character`; each
-media type needs the role's `media_type.<type>` grant, and a gated type also
-a mode that shows it. Rules:
-[P4](business-logic/P4-reading-pages.md#search-page-what-it-finds-in-what-order).
+| **My requests** — Requests in the header | shared, user, super | your own requests and their status; sending a new one; editing an open one ([account.md](account.md#requests-and-reports)) |
+| **Inbox** — under System | admin, super | every request, opening on the open ones, with a filter for done, declined and all; marking one done or declined with a response; reopening; deleting one, after a confirmation |
+| **Pending registrations** — on the Control Center | admin | the accounts waiting for approval ([account.md](account.md#for-the-admin)) |
 
 ### Settings
 
-- **user, super:** changing their own password.
-- **shared, guest, admin:** no Settings page.
+User and super: your username and role, and changing your password
+([account.md](account.md#settings)). Shared, guest and the admin have no
+Settings page.
 
-### Dashboard (`/`)
+### Public profiles
 
-Per viewer: [P4](business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees).
+There are none, and no community card on media entry pages: everything
+personal is private to its account, so there is nothing to show.

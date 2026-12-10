@@ -341,9 +341,10 @@ function personNameKey(person) {
 }
 
 /**
- * Whether another person already holds exactly these four names - the person
- * table is unique on the four together. Read from the people list this
- * viewer can see.
+ * Whether another person already holds exactly these four names, so the pick
+ * does not turn the form into a copy of them. The table does not enforce it:
+ * names are not unique, and Add's own check (refuse_known_name) is on the
+ * first name. Read from the people list this viewer can see.
  */
 export async function personNamesTaken(form) {
   const people = await fetchJson(endpoints.person.list());

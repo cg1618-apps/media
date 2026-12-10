@@ -9,9 +9,10 @@
 - **Rejected: a `studio_name` alias table.** The most honest model, but it
   diverges from every other name-bearing table and complicates every form, for
   four fields.
-- **`country` is a plain string column.** A studio is not a media entry, so the
-  option-link tables keyed on entries would need a new link table; a plain
-  column can be promoted later without breaking readers.
+- **Countries are a column on the row, not an option-link table.** A studio is
+  not a media entry, so the option-link tables keyed on media entries would
+  need a new link table. The column is now a list, `studio.countries`; see
+  `2026-11-20-studio-countries-are-a-list-column.md`.
 - **The display name is chosen per row:** `display_name_field` holds
   `en | cn | jp | alt` or NULL, resolving to the chosen field, then
   `en → cn → jp → alt`, then `""`. People follow the same rule.

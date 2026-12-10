@@ -46,12 +46,9 @@ class Game(Base, NameFallbackMixin):
             ["media.system_id", "media.media_type"],
             name="fk_games_media",
             ondelete="CASCADE",
-            # Deferred because the parent row is written *after* this one: the
-            # media row copies public_id, which a Sequence default does not
-            # mint until this INSERT runs. Both rows land in one transaction
-            # and the pairing is still checked, at COMMIT.
-            deferrable=True,
-            initially="DEFERRED",
+            # Checked at each statement, not deferred: media_sync puts the
+            # media row in the flush ahead of this one (media_row is its
+            # many-to-one parent) and mints public_id for both rows itself.
         ),
         CheckConstraint("media_type = 'game'", name="ck_games_media_type"),
         CheckConstraint(
@@ -138,15 +135,10 @@ class Game(Base, NameFallbackMixin):
     current_patch = Column(String, nullable=True)
 
     hours_played = Column(Float, nullable=True)
-    # The three public time-to-beat tiers, in hours, from the HowLongToBeat
-    # search result the game is matched to (autofill_hltb_source).
+    # HowLongToBeat's three public time-to-beat tiers, in hours, typed by hand.
     hltb_main = Column(Float, nullable=True)
     hltb_main_extra = Column(Float, nullable=True)
     hltb_completionist = Column(Float, nullable=True)
-    # When the HowLongToBeat search last found no result that is this game;
-    # NULL once one matched, or before any search. Fill skips an entry that
-    # has it, Replace retries. A naive Taipei timestamp like created_at.
-    hltb_missed_at = Column(DateTime, nullable=True)
 
     # The game's list price (MSRP) per region - Steam's `initial`, unmoved by
     # a sale. What *I* paid is per-copy, on game_copy.

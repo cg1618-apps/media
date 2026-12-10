@@ -1,11 +1,7 @@
 # Architecture
 
-Last verified: 2026-12-08
+Last verified: 2026-12-10
 
-**What this is for.** A map of the backend: how a request travels through the
-`app/` package, where each kind of code lives, and the two generator patterns
-(the media-type registry and the pipeline runner) that produce most of the API
-surface. Read this before adding a media type, a router, or a pipeline.
 Authentication (login, JWT cookie) is in `authentication.md`; permissions,
 roles and content labels are in `authorization.md`; this page only says where
 those hook in.
@@ -51,10 +47,14 @@ app/
     domain/        pure business rules: hierarchy, derivation, checking, completion,
                    credits, duplicates, plan_next, search, seasonal, order ...
     pipelines/     Fill / Replace / Pull / Backup: runner.py, specs.py, tabs.py + per-op modules
-    integrations/  outbound HTTP: tenrai, tmdb, omdb, imdb, comicvine, sheets;
-                   image_manager is local-disk cover storage, not HTTP out
+    integrations/  outbound HTTP: tenrai, anilist, tmdb, omdb, imdb, comicvine, igdb,
+                   steam, dlsite, openlibrary, sheets; image_manager and
+                   image_library are local-disk image storage, not HTTP out
     rbac/          permissions, resolver (Viewer), enforcement, field_gate, cache, seed
     calculation.py cover-image bookkeeping used by Data Control "Calculate"
+    fetch_report.py  what a fetch reports: a source's failure or a spent quota
+    rate_limit.py  the login and reset rate limiter
+    review_summary.py  the counts behind Calculate & Review
     security.py    bcrypt hashing, JWT create/decode
   utils/           stateless helpers: formatter (sheet row <-> model), parsers for each
                    external API, media_resolver (type key -> model), constants, release_date ...
@@ -65,14 +65,17 @@ tests/             unit (no DB) and api (PostgreSQL) tiers, see testing.md
 
 ### Routers and prefixes
 
-All routers are registered in `app/main.py` in this order (order matters only
-for the catch-all, which is last).
+All routers are registered in `app/main.py` in this order (order matters for
+the catch-all, which is last, and for `seasonal`).
 
 | Module | Prefix | Notes |
 | --- | --- | --- |
 | `auth` | `/api/auth` | login / logout / me |
+| `health` | `/api/health` | the deploy's health probe: database reachable and at the code's Alembic head |
 | `options` | `/api/options` | system options (three tiers) |
+| `aliases` | `/api/aliases` | source values and aliases |
 | `constants` | `/api/constants` | enum vocabularies for the SPA |
+| `fx_rates` | `/api/fx-rates` | |
 | `collection` | `/api/collection` | |
 | `franchise` | `/api/franchise` | |
 | `series` | `/api/series` | |
@@ -87,6 +90,7 @@ for the catch-all, which is last).
 | `comic` | `/api/comic` | factory router nested in a prefix-less router that adds `GET /api/comic/search-comicvine` |
 | `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` and `GET /api/game/igdb-names/{igdb_id}` |
 | `h_comic` | `/api/h-comic` | factory; a gated type |
+| `hentai` | `/api/hentai` | factory; a gated type |
 | `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb` and `GET /api/h-game/igdb-names/{igdb_id}`; a gated type |
 | `order` | `/api/order` | |
 | `media_relation` | `/api/media-relation` | |
@@ -94,20 +98,35 @@ for the catch-all, which is last).
 | `plan_next` | `/api/plan-next` | |
 | `quote` | `/api/quote` | |
 | `meme` | `/api/meme` | |
-| `seasonal` | `/api/seasonal` | two routers: `router` (an account's own rows, `self.list`) and `catalogue_router` (the current season and the catalogue's seasons, ungated) |
+| `resources` | `/api/resources` | the site-wide Resources page |
+| `seasonal` | `/api/seasonal` | two routers: `catalogue_router` (the current season and the catalogue's seasons, ungated), registered first so its `/catalogue` is not taken by `router`'s `/{seasonal_id}`, and `router` (an account's own rows, `self.list`) |
 | `statistics` | `/api/statistics` | counts of the catalogue |
 | `dashboard` | `/api/dashboard` | the handler's summary; recently added |
 | `search` | `/api/search` | server-side search endpoint |
 | `announcements` | `/api/announcements` | |
+| `images` | `/api/images` | the image library |
+| `covers` | `/api/covers` | cover files, behind the visibility gate |
 | `form_defaults` | `/api/form-defaults` | |
-| `data_control` | `/api/data-control` | Fill / Replace / Pull / Backup / Calculate / Check |
+| `random_picker_defaults` | `/api/random-picker-defaults` | |
+| `data_control` | `/api/data-control` | Fill / Replace / Pull / Backup / Clean / Calculate / Check |
 | `system` | `/api/system` | |
 | `person` | `/api/person` | includes `GET /api/person/search-mal` |
+| `person_work_images` | `/api/person` | |
+| `character` | `/api/character` | |
+| `character_identity` | `/api/character-identity` | |
+| `publisher` | `/api/publisher` | |
 | `studio` | `/api/studio` | |
 | `credits` | `/api/credits` | |
+| `completeness` | `/api/completeness` | |
+| `casting` | `/api/casting` | |
 | `roles` | `/api/roles` | RBAC admin |
+| `access_modes` | `/api/access-modes` | RBAC admin |
 | `users` | `/api/users` | RBAC admin |
+| `account` | `/api/account` | the signed-in account's own settings |
+| `me_list`, `me_ratings`, `me_favorites`, `me_highlights`, `me_copies` | `/api/me` | the signed-in account's personal rows |
 | `content_labels` | `/api/content-labels` | visibility labels |
+| `requests` | `/api/requests` | requests and reports |
+| `needs_work` | `/api/needs-work` | |
 
 To print the live route table:
 
@@ -121,9 +140,9 @@ Endpoint-level detail (parameters, bodies) is in `api.md`.
 
 All twelve media types share one router shape. What differs per type is declared
 once in `app/registry.py` as a frozen `MediaTypeSpec`; `app/routers/_factory.py`
-(`make_media_router(spec)`) turns it into an `APIRouter`. Anime and anime
-movie are ordinary registry entries, not hand-written routers
-that differ only in the hooks they declare.
+(`make_media_router(spec)`) turns it into an `APIRouter`. Every type, anime
+and anime movie included, is an ordinary registry entry; types differ only in
+the hooks they declare.
 
 ### `MediaTypeSpec` fields
 
@@ -170,12 +189,11 @@ see `authorization.md`.
    `OWNER_TABLES`) so notes, credits and visibility can address it.
 5. A `PipelineSpec` in `app/services/pipelines/specs.py` and a `SheetTab` in
    `tabs.py` if it has Fill/Replace/Backup.
-6. Tests: see `testing.md`, "Writing a test for a new media type".
+6. Tests: see [testing.md](testing.md#adding-tests-for-a-new-media-type).
 
 ## The pipeline runner
 
-`app/services/pipelines/runner.py` is the single Fill/Replace loop. It
-replaced ~20 hand-copied SSE loops that had drifted. Per-type facts live in
+`app/services/pipelines/runner.py` is the single Fill/Replace loop. Per-type facts live in
 `specs.py` as a frozen `PipelineSpec`:
 
 | Field | Meaning |
@@ -215,8 +233,8 @@ Pull restores from that list.
 ### How `/api/data-control` routes are generated
 
 `app/routers/data_control.py` declares literal routes first (`/fill/all`,
-`/replace/all`, `/backup`, `/pull`, `/pull/areas`, the Calculate and Check
-endpoints), then loops:
+`/replace/all`, `/backup`, `/pull`, `/pull/areas`, `/clean/scan` and
+`/clean/apply`, the Calculate and Check endpoints), then loops:
 
 - `for spec in PIPELINES.values()`: `POST /fill/<key>`, `POST /replace/<key>`
   (only if `replace_select` is set), `POST /replace/<key>/{entry_id}`.
@@ -249,18 +267,20 @@ At import time:
 In the lifespan (before the first request), after `settings.validate_secrets()`
 and `copy_legacy_cover_folders(COVER_DIR)` (the old `novel/` cover folders
 copied to `book/`, see
-[external-sources/README.md](external-sources/cover-images.md);
+[external-sources/cover-images.md](external-sources/cover-images.md);
 an `OSError` there is logged and does not stop the start):
 
 1. `ensure_rbac_seed(db)` -- idempotent role/permission seed
    (`app/services/rbac/seed.py`).
-2. `ensure_access_mode_seed(db)` and `ensure_system_labels(db)`, then
+2. `ensure_access_mode_seed(db)` and `ensure_labels(db)`, then
    `ensure_shared_accounts(db)` -- creates `shared-normal` and
    `shared-borderline` if missing, and re-asserts each one's role (and its
    seeded mode, if it has no mode at all).
 3. Admin user: create `admin` with `ADMIN_PASSWORD` if missing; attach the
-   admin role to a pre-RBAC `admin` row that has `role_id IS NULL`.
-   Exceptions here are printed, not raised.
+   admin role to an `admin` row that has `role_id IS NULL` (one restored from
+   a backup); then `ensure_admin_accounts_modeless` and
+   `ensure_no_admin_installation_owner`. Exceptions here are logged, not
+   raised.
 
 ## Configuration
 
@@ -292,8 +312,8 @@ for timestamp columns. All ids are UUID `system_id` columns.
 | `get_current_user_id` | `viewer.user_id` or **401**. Asks for a person rather than a permission. | routes that scope a row to the caller |
 
 Permission sets per role are cached in-process (`rbac/cache.py`) and bumped on
-every grant change; the cache assumes a single process, which local
-development always is.
+every grant change; the cache assumes a single process, which every runtime
+here is (`entrypoint.sh` starts one uvicorn worker).
 
 ## SPA catch-all
 
@@ -319,19 +339,17 @@ cache header.
 
 ## Logging
 
-Standard `logging`; each module uses `logging.getLogger(__name__)`.
-`app/routers/auth.py` calls `logging.basicConfig(level=logging.INFO)` at
-import, which is currently what configures the root logger for the whole app.
-Several boot messages still use `print`. The global exception handler logs
-unhandled exceptions with a traceback and returns a generic 500 so stack
-traces never reach the client. Locally stdout/stderr go to the terminal
-running uvicorn; nothing collects or ships them.
+Standard `logging`; each module uses `logging.getLogger(__name__)`, and
+`app/logging_config.py` configures it once at startup. The global exception
+handler logs unhandled exceptions with a traceback and returns a generic 500 so
+stack traces never reach the client. The line format, the request id and how
+production is read are [logging.md](logging.md).
 
 ## Frontend in one paragraph
 
 `frontend/src` is a React 18 SPA (react-router 6, TanStack Query for data
 fetching, Tailwind v4 with semantic colour tokens, `@xyflow/react` for the
-relation graph). Pages call `/api/...` with native `fetch` through
+relation graph and a game's choice graph). Pages call `/api/...` with native `fetch` through
 `src/api/endpoints.js`; auth state comes from the `me` endpoint
 (`contexts/AuthContext`). Vite proxies `/api` and `/static` to :8000 in dev
 and builds to `frontend_dist/` for uvicorn. Files in `frontend/public/`
