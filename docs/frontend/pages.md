@@ -1,18 +1,12 @@
 # Frontend: public pages
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-**What this is for.** This is the map of every page outside the admin
-tabs — what a guest can open, what a member adds (see "The guest scope"
-below), which route renders which file, what data it pulls and under which React Query key,
-what sits on the screen from top to bottom, and which controls only appear for
-an admin. Read it when a page misbehaves ("where does the dashboard get its
-schedule from?"), when you add a page (copy a neighbour's pattern), or when you
-change an endpoint (grep the query keys below). Admin routes live in
-[admin-pages.md](admin-pages.md); shared components, hooks and theming in
-[components.md](components.md). What each screen shows and does, and who
-sees it, is in [../business-logic/](../business-logic/README.md) (P4 and
-`access.md`); this page is how it is built.
+Admin routes live in [admin-pages.md](admin-pages.md); shared components,
+hooks and theming in [components.md](components.md). What each screen shows
+and does, and who sees it, is in
+[../business-logic/](../business-logic/README.md) (P4 and `access.md`); this
+page is how it is built.
 
 ## Route map
 
@@ -32,6 +26,7 @@ are a large share of the bundle and never needed on first paint.
 | `/` | `Index` — `public/Index.jsx` | eager |
 | `/login` | `Login` — `public/Login.jsx` | eager |
 | `/reset` | `ResetPassword` — `public/ResetPassword.jsx`, in no menu | lazy |
+| `/register` | `Register` — `public/Register.jsx`, in no menu: reached only by an invite link the admin hands out (`/register?code=…`) | lazy |
 | `/search` | `Search` — `public/Search.jsx` | eager, **`view.search`** |
 | `/library/collection` | `CollectionLibrary` — `library/CollectionLibrary.jsx` | eager |
 | `/library/franchise` | `FranchiseLibrary` — `library/FranchiseLibrary.jsx` | eager |
@@ -46,20 +41,21 @@ are a large share of the bundle and never needed on first paint.
 | `/library/hentai` | `Library type="hentai"` — the same, inside `<ProtectedRoute gatedType="hentai">` | eager, **gated** |
 | `/library/novel` | `NovelToBookRedirect` (`App.jsx`) — `<Navigate replace>` to `/library/book`, keeping the query and hash; matched before `/library/:type` | eager |
 | `/library/:type` | `Library` — `library/Library.jsx` (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, game; anything else redirects to `/under-development`) | eager |
-| `/anime/:system_id` … `/game/:system_id` | `detail/Anime.jsx`, `AnimeMovie.jsx`, `Movie.jsx` (`/movie`), `TV.jsx` (`/tv-show`), `Cartoon.jsx`, `Manga.jsx`, `Book.jsx`, `Comic.jsx`, `Game.jsx` | eager |
-| `/novel/:system_id` | `NovelToBookRedirect` — `<Navigate replace>` to `/book/:system_id`, swapping only the type segment so the id, slug, query and hash survive and the old URL leaves no history entry | eager |
-| `/h-comic/:system_id` | `detail/HComic.jsx`, inside `<ProtectedRoute gatedType="h-comic">` | eager, **gated** |
-| `/h-game/:system_id` | `detail/HGame.jsx`, inside `<ProtectedRoute gatedType="h-game">` | eager, **gated** |
-| `/hentai/:system_id` | `detail/Hentai.jsx`, inside `<ProtectedRoute gatedType="hentai">` | eager, **gated** |
-| `/collection/:system_id` | `detail/Collection.jsx` → `CollectionPage.jsx` | eager |
-| `/franchise/:system_id` | `detail/Franchise.jsx` → `FranchisePage.jsx` | eager |
-| `/series/:system_id` | `detail/Series.jsx` → `SeriesPage.jsx` | eager |
-| `/studio/:system_id` | `detail/Studio.jsx` | lazy, **`view.studio`** |
-| `/publisher/:system_id` | `detail/Publisher.jsx` | lazy, **`view.publisher`** |
-| `/person/:system_id` | `detail/Person.jsx` | lazy, **`view.person`** |
-| `/character/:system_id` | `detail/Character.jsx` | lazy, **`view.character`** |
-| `/identity/:public_id` | `detail/Identity.jsx` | lazy, **`view.character`** — an identity is a page of a character |
-| `/order/:system_id` | `detail/Order.jsx` → `OrderPage.jsx` | lazy |
+| `/anime/:publicId/:slug?` … `/game/:publicId/:slug?` | `detail/Anime.jsx`, `AnimeMovie.jsx`, `Movie.jsx` (`/movie`), `TV.jsx` (`/tv-show`), `Cartoon.jsx`, `Manga.jsx`, `Book.jsx`, `Comic.jsx`, `Game.jsx` | eager |
+| `/novel/:publicId/:slug?` | `NovelToBookRedirect` — `<Navigate replace>` to `/book/:publicId/:slug?`, swapping only the type segment so the id, slug, query and hash survive and the old URL leaves no history entry | eager |
+| `/h-comic/:publicId/:slug?` | `detail/HComic.jsx`, inside `<ProtectedRoute gatedType="h-comic">` | eager, **gated** |
+| `/h-game/:publicId/:slug?` | `detail/HGame.jsx`, inside `<ProtectedRoute gatedType="h-game">` | eager, **gated** |
+| `/hentai/:publicId/:slug?` | `detail/Hentai.jsx`, inside `<ProtectedRoute gatedType="hentai">` | eager, **gated** |
+| `/collection/:publicId/:slug?` | `detail/Collection.jsx` → `CollectionPage.jsx` | eager |
+| `/franchise/:publicId/:slug?` | `detail/Franchise.jsx` → `FranchisePage.jsx` | eager |
+| `/series/:publicId/:slug?` | `detail/Series.jsx` → `SeriesPage.jsx` | eager |
+| `/studio/:publicId/:slug?` | `detail/Studio.jsx` | lazy, **`view.studio`** |
+| `/publisher/:publicId/:slug?` | `detail/Publisher.jsx` | lazy, **`view.publisher`** |
+| `/person/:publicId/:slug?` | `detail/Person.jsx` | lazy, **`view.person`** |
+| `/character/:publicId/:slug?` | `detail/Character.jsx` | lazy, **`view.character`** |
+| `/identity/:publicId/:slug?` | `detail/Identity.jsx` | lazy, **`view.character`** — an identity is a page of a character |
+| `/order/:publicId/:slug?` | `detail/Order.jsx` → `OrderPage.jsx` | lazy |
+| `/watch-order/:publicId/:slug?`, `/watch-orders` | `WatchOrderToOrderRedirect` (`App.jsx`) — `<Navigate replace>` to `/order/…` and `/orders`, swapping only the path's first segment, as `NovelToBookRedirect` does | eager |
 | `/seasonal` | `public/SeasonalOverall.jsx` — the viewer's own season with a list, the catalogue's without | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
 | `/seasonal/:seasonal_id` | `public/SeasonalDetail.jsx` — likewise | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
 | `/future-releases` | `public/FutureReleases.jsx` — reads the open `/api/seasonal/current-season` | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
@@ -91,17 +87,10 @@ in → `/`, signed out → `/login`.
 
 Behaviour: [access](../business-logic/access.md#who-sees-what-per-record-type).
 
-A guest — a logged-out visitor, or any account on the `guest` role — browses
-the media and the groups and nothing else: the dashboard's Announcements and
-Broadcast schedule, the `/library/:type` lists, `/library/collection`,
-`/library/franchise`, `/library/series`, and the entry, collection, franchise, series and
-order pages they lead to. Everything else a member reads is behind a
-`view.*` permission, which `super` holds, `guest` does not hold as seeded,
-and the `admin` role never holds — the admin reads no catalogue at all. `user`
-holds `view.search` and `view.random_picker` as seeded (a shared
-account holds `view.random_picker` alone; it is locked off for `guest`); the four entity keys are each a switch on the role,
-seeded off, so a fresh database shows a `user` entity names as plain text
-until an admin ticks a kind on:
+Beyond the media and the groups, everything a member reads is behind a
+`view.*` permission; which role holds which is in
+[access](../business-logic/access.md#roles-and-what-each-may-do). What each
+key gates in the SPA:
 
 | Key | Route gate (`<ProtectedRoute permission>`) | Inside the open pages |
 |---|---|---|
@@ -156,14 +145,14 @@ about styling.
 
 | Section key | Label | Shape | Contents |
 |---|---|---|---|
-| `library` | Library | mega-panel (`columns`), `requires` any of the nine ordinary `media_type.*` keys (`LIBRARY_MEDIA_TYPE_PERMISSIONS`), so a role holding none — the admin — has no Library tab. Nav only: the `/library` routes themselves stay open | **Groups**: Collection `/library/collection`, Franchise `/library/franchise` (also matches `/franchise` and `/order`), Series `/library/series` (also matches `/series`) · **Entities** (each row `requires` its own kind's key, so a row whose kind is off is dropped and a viewer holding none has no Entities column): Studio `/library/studio` (also matches `/studio`; `view.studio`), Publisher `/library/publisher` (also matches `/publisher`; `view.publisher`), Person `/library/person` (also matches `/person`; `view.person`), Character `/library/character` (also matches `/character` and `/identity`; `view.character`) · **ACG**: Anime, Anime Movie, Manga, Book, Game `/library/game` (also matches `/game`) · **Reality**: Movie, TV Show, Cartoon, Comic |
+| `library` | Library | mega-panel (`columns`), `requires` any of the nine ordinary `media_type.*` keys (`LIBRARY_MEDIA_TYPE_PERMISSIONS`), so a role holding none — the admin — has no Library tab. Nav only: the `/library` routes themselves stay open | **Groups**: Collection `/library/collection`, Franchise `/library/franchise` (also matches `/franchise` and `/order`), Series `/library/series` (also matches `/series`) · **ACG**: Anime, Anime Movie, Manga, Book, Game `/library/game` (also matches `/game`) · **Reality**: Movie, TV Show, Cartoon, Comic · **Entities** (each row `requires` its own kind's key, so a row whose kind is off is dropped and a viewer holding none has no Entities column): Studio `/library/studio` (also matches `/studio`; `view.studio`), Publisher `/library/publisher` (also matches `/publisher`; `view.publisher`), Person `/library/person` (also matches `/person`; `view.person`), Character `/library/character` (also matches `/character` and `/identity`; `view.character`) |
 | `restricted` | Restricted | flat `items`, every row gated | H-Comic `/library/h-comic` (also matches `/h-comic`; `gatedType: "h-comic"`), H-Game `/library/h-game` (also matches `/h-game`; `gatedType: "h-game"`), Hentai `/library/hentai` (also matches `/hentai`; `gatedType: "hentai"`). Each is drawn only for a session that can see its type; a session that can see no gated type has every row dropped, so the tab itself is not drawn |
 | `track` | Track | flat `items` | Plan `/plan` (`requires: "self.list"` — see below), Completions `/completions` (`requires: "self.list"`). The account's own progress; a guest holds no `self.*` key, so the tab is not drawn |
-| `explore` | Explore | flat `items` | Seasonal `/seasonal` and Future Releases `/future-releases`, each `requires: LIBRARY_MEDIA_TYPE_PERMISSIONS` (any ordinary media type, so a guest's and a shared account's Explore hold both and the admin's neither), Statistics `/statistics` (`requires: "view.statistics"`, so super, user and shared and never a guest), and Random Picker `/random` (`requires: "view.random_picker"`; its `/random/<type>` pages light it too) |
-| `extras` | Extras | flat | Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) ┃ Relations `/relations`, Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open |
-| `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add `/add`, Modify `/modify`, Delete `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`). The admin holds no `manage.catalog`, so Images is the one row it sees |
-| `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask, so the admin, holding no `manage.catalog`, still sees the whole section | Resources `/resources` first (`requires: "manage.resources"`, so the admin and super only), then System Options `/options`, Alias Conversion `/aliases`, External APIs `/external-apis` — the three read-only inventories of how the data is described, each `requires: "manage.options"` — Content Labels `/content-labels`, the read-only label reference, which carries `requires: ["admin.authz", "manage.catalog"]` (any of the two, the same either-of its route asks), and Business Logic `/business-logic`, the pipelines' steps in order, which carries `requires: "manage.pipelines"` on the row, so only the super role and admin see it |
-| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History, **Inbox** `/request-inbox` and **待補充** `/needs-work`, each carrying `requires: "manage.requests"` on the row — the key both routes ask — then a rule and **Alias Review** `/alias-review`, carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"` |
+| `explore` | Explore | flat `items` | Statistics `/statistics` (`requires: "view.statistics"`), Seasonal `/seasonal` and Future Releases `/future-releases` (each `requires: LIBRARY_MEDIA_TYPE_PERMISSIONS`, any ordinary media type), and Random Picker `/random` (`requires: "view.random_picker"`; its `/random/<type>` pages light it too) |
+| `extras` | Extras | flat | Relations `/relations` and Orders `/orders` — these two carry `requires: "manage.catalog"` on the row, inside a tab everyone may open — then Quotes `/quote` and Memes `/meme` (each `feature: "quotes_memes"`) |
+| `entry` | Entry | flat, `requires` any of `manage.catalog` / `manage.images` | Add Entry `/add`, Modify Entry `/modify`, Delete Entry `/delete`, Form Defaults `/defaults`, Picker Defaults `/random-defaults` — each `requires: "manage.catalog"` — and Images `/images` (`requires: "manage.images"`) |
+| `note` | Note | flat, `requires` any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines` — whatever its rows ask | Resources `/resources` (`requires: "manage.resources"`), System Options `/options` (`requires: "manage.options"`), Content Labels `/content-labels`, the read-only label reference (`requires: ["admin.authz", "manage.catalog"]`, any of the two, the same either-of its route asks), Business Logic `/business-logic`, the pipelines' steps in order (`requires: "manage.pipelines"`), then External APIs `/external-apis` and Alias Conversion `/aliases` (each `requires: "manage.options"`) |
+| `system` | System | flat, `requires: "manage.pipelines"` | Control Center `/system`, Data History `/data-history`, then a rule and **待補充** `/needs-work` and **Inbox** `/request-inbox`, the rule and both rows carrying `requires: "manage.requests"` — the key both routes ask — then a rule and **Alias Review** `/alias-review`, the rule and the row carrying `requires: "manage.options"`, the key its route and `/api/aliases` ask, and `badge: "aliasPending"` |
 | `admin` | Admin | flat, `requires: "admin.authz"` | Users, Roles, Access Modes |
 | `guide` | Guide | a link of its own (`to: "/guide"`, no `items`), `excludes: ["manage.catalog", "admin.authz"]`, `end: true` | No rows: the tab is the link, set at the right end of the strip. Drawn for guest, shared and user and never for super or the admin, who are the only holders of those two keys (`manage.catalog` is locked on for super alone, `admin.authz` for the admin alone) |
 
@@ -179,8 +168,8 @@ through `hasFeature` in place of `requires`). Helpers:
 `sectionItems`, `activeItem` / `activeSectionKey` (segment-aware prefix match,
 so `/library/anime` does not claim `/library/anime-movie`; a section with a
 `to` of its own owns that path, with no item under it),
-`sectionRequirement` / `itemRequirement` (`adminOnly: true` is the legacy
-spelling of `requires: "admin.authz"`) and `visibleSections(sections, has,
+`sectionRequirement` / `itemRequirement` (`adminOnly: true` is read as
+`requires: "admin.authz"`; no row carries it) and `visibleSections(sections, has,
 canSeeType, hasFeature)` — which drops both the sections and the individual
 rows the viewer lacks the permission for, a section holding any key in its
 `excludes` list (the opposite of `requires`, for a tab meant for the reading
@@ -196,12 +185,6 @@ so a tab or row is drawn only for a role that holds its key.
 A section carries `items`, `columns`, or neither and a `to` of its own — a
 tab that is itself the link, with no panel (Guide). `end: true` pushes a tab
 to the right end of the strip.
-
-A guest is therefore shown two tabs and the Guide link: Library, holding
-Groups, ACG and Reality, and Explore, holding Seasonal and Future Releases. A
-shared account's Explore adds the Random Picker and Statistics. The admin is
-shown no Library, Restricted, Track, Explore, Extras or Guide tab, Entry holding
-Images alone, and Note, System and Admin in full.
 
 **`components/layout/Nav.jsx`** renders two rows: an "ink" row (logo → `/`,
 `<NavSearch/>`, session controls) and a paper tab strip. `<NavSearch/>`, the
@@ -345,17 +328,18 @@ stamps the same attribute before first paint. See components.md → Theming.
 | Piece | File | Notes |
 |---|---|---|
 | `Layout` | `components/layout/Layout.jsx` | `<Nav/>`, `<Outlet/>`, footer, `<Toast/>`, `ScrollButtons` (to-top after 300 px, to-bottom when >300 px from the end) |
-| `ProtectedRoute` | `components/layout/ProtectedRoute.jsx` | spinner while `auth.loading`; `has(permission)`, or with `anyPermission={[...]}` any one of a list, or `hasFeature(feature)` when a `feature` prop is passed, or `requireAuth` (anyone signed in), or `gatedType` (`canSeeGatedType`) → `<Outlet/>`, else `<Navigate to="/login" replace/>` (no `?next=`: a login always lands on `/`). **With none of those props the route is open**: a page that needs a capability names its permission. A redirect, not a security boundary — the API enforces. |
+| `ProtectedRoute` | `components/layout/ProtectedRoute.jsx` | spinner while `auth.loading`; `has(permission)`, or with `anyPermission={[...]}` any one of a list, or `hasFeature(feature)` when a `feature` prop is passed, or `requireAuth` (anyone signed in), or `gatedType` (`canSeeGatedType`) → `<Outlet/>`, else `<Navigate to="/" replace/>` for a signed-in session and `<Navigate to="/login" replace/>` for a signed-out one (no `?next=`: a login always lands on `/`). **With none of those props the route is open**: a page that needs a capability names its permission. A redirect, not a security boundary — the API enforces. |
 | `MediaLoadingState` | `components/layout/MediaLoadingState.jsx` | spinner + `loadingText`, or red error card |
 | Tab title | `contexts/PageTitleContext.jsx`, `lib/pageTitle.js` | the page's name alone: the nav row's label (`<label> Library` on a library row), a record page's displayed name via `usePageTitle`, an open Modify editor `✎ <name>` (the record's saved name), and while a record loads or fails the nav row it lights up ("Anime"). See [components.md](components.md#contexts) |
 | Toasts | `hooks/useToast.jsx`, `components/layout/Toast.jsx` | `showToast(type, message)`, auto-dismiss 3.5 s, bottom-left stack |
 | Data hooks | `hooks/useMediaList` (`["media-list", type, params]`), `useMediaItem` (`["media-item", type, id]`), `useApiQuery`, `useStatusToggle`, `useMediaCacheUpdate` | `LIST_OPTIONS = { params: { limit: 2000 } }` — every library-sized list uses it |
 
-Pages that call `fetch()` directly instead of React Query: the two group
-libraries, the three hubs, both seasonal pages, OrderPage,
-`RelationsSection` and `NotesTemplate`. Of those, only the hubs, OrderPage,
-RelationsSection and NotesTemplate carry a `cancelled` flag so a fast id change
-cannot paint stale data.
+Pages that read with `fetch()` directly instead of React Query: the three
+group libraries, the four entity libraries, the three hubs, the five entity
+pages, both seasonal pages, OrderPage, `RelationsSection` and `NotesProvider`.
+Of those, only the hubs, the entity pages, OrderPage, RelationsSection and
+NotesProvider carry a `cancelled` flag so a fast id change cannot paint stale
+data.
 
 ## Pages
 
@@ -921,7 +905,7 @@ The game row's `ownership` filter reads a plain string: it is derived
 server-side from the viewer's own `game_copy` rows and stored nowhere, which is
 why it is `personal`. `playButtonColumn` is the third
 `statusToggleColumn` beside `watchButtonColumn` / `readButtonColumn`, driven by
-`getPlayingButtonConfig`; every one of them now also echoes its `statusField`
+`getPlayingButtonConfig`; every one of them also echoes its `statusField`
 and `fallback` back on the column object so a test can read which field it
 toggles.
 
@@ -1104,7 +1088,7 @@ everything** link clears the search and every filter.
 Each `StudioCard` (`components/cards/StaffCard.jsx`, shared with `/search`)
 shows the logo — `display_logo_file`, the studio's own or else the newest
 visible credited entry's cover, falling back to `logo_file` — with the `my_rating` stamp in its corner (none when unrated),
-the display name and the credit count, and links to `/studio/:system_id`.
+the display name and the credit count, and links to `/studio/:publicId`.
 
 ### PublisherLibrary — `/library/publisher`
 
@@ -1150,7 +1134,7 @@ when a publisher has none.
 
 Each `PublisherCard` (`components/cards/StaffCard.jsx`, beside `StudioCard`)
 shows the logo — `display_logo_file`, as on `StudioCard` — with the `my_rating` stamp in its corner (none when unrated),
-the display name and the credit count, and links to `/publisher/:system_id`.
+the display name and the credit count, and links to `/publisher/:publicId`.
 
 ### PersonLibrary — `/library/person`
 
@@ -1199,7 +1183,7 @@ AND across groups:
 Each `PersonCard` (`components/cards/StaffCard.jsx`, shared with `/search`)
 shows `display_photo_file` — the photo, or the server-resolved fallback
 cover — with the `my_rating` stamp in its corner (none when unrated), the
-display name and credit count, and links to `/person/:system_id`.
+display name and credit count, and links to `/person/:publicId`.
 
 A seiyuu is a person like any other: there is no separate seiyuu library,
 the Type group's **聲優** chip lists them, and `/library/seiyuu` redirects
@@ -1265,7 +1249,7 @@ the page loads, on the shared default, with the same Clear all and Reset.
 Each character `CharacterCard` shows `display_photo_file` — the photo, or the
 server-resolved fallback — with the `my_rating` stamp in its corner (none
 when unrated), the display name and casting count, and links to
-`/character/:system_id`.
+`/character/:publicId`.
 
 ### Entity detail pages: what the five share
 
@@ -1320,7 +1304,7 @@ beside the media detail pages, and share these parts:
   in either direction, and a tie falls back to the release date, newest
   first.
 
-### Person — `/person/:system_id`
+### Person — `/person/:publicId`
 
 File `pages/detail/Person.jsx`. The public profile for one person, built the
 same way as the studio page below: two raw fetches — `GET /api/person/{id}`
@@ -1391,7 +1375,7 @@ remove, add from a search, and on the member list drag a member by its grip
 PUTs the whole list. The clubs editor is offered on anyone holding an
 `h-comic`-scoped role, so it does not appear on every director's page.
 
-### Character — `/character/:system_id`
+### Character — `/character/:publicId`
 
 File `pages/detail/Character.jsx`. The public profile for one character,
 hand-built beside `Person.jsx` and `Studio.jsx` rather than reusing a media
@@ -1445,7 +1429,7 @@ under the title, each with that row's own seiyuu. A row with a credited name -
 what that entry calls the character - reads "as <credited name>" instead, the
 identity's name following it after a "·" when the row names one.
 
-### Identity — `/identity/:public_id`
+### Identity — `/identity/:publicId`
 
 File `pages/detail/Identity.jsx`, route `/identity/:publicId/:slug?`. The
 public page for one of a character's other identities (Edogawa Conan of Kudo
@@ -1493,7 +1477,7 @@ no entries of renders "Nothing you can see here", and no group at all reads
 identity. A row with a credited name still reads "as <credited name>". The nav lights **Character** on this page (`matches` includes
 `/identity`).
 
-### Publisher — `/publisher/:system_id`
+### Publisher — `/publisher/:publicId`
 
 File `pages/detail/Publisher.jsx`. The public profile for one publisher or
 distributor, built as `Studio.jsx` is and behaving identically: two raw
@@ -1518,7 +1502,7 @@ person page. And the Links card carries **IGDB** and the **Website**:
 `PublisherResponse` has no `mal_id` / `mal_link` / `anilist_link`, because
 MAL has no record of a games publisher or a TW distributor.
 
-### Studio — `/studio/:system_id`
+### Studio — `/studio/:publicId`
 
 File `pages/detail/Studio.jsx`. The public profile for one studio, built by
 hand beside the media detail pages rather than from their shape: a studio has
@@ -1658,7 +1642,7 @@ Every tab but Game and H-Game has a **Completed** All / Yes / No control
 | Game | release date, title, my rating, Metacritic, Metacritic user, hours played | completion level — Main Story, Main + Extras, Completionist, Post-game, Not completed (`completion_level` empty) — **instead of** Completed; game type chips from the types the list holds, in vocabulary order | game type top-left on the cover, release date above the play-hours row, Metacritic and Metacritic user stacked on the right |
 | H-Game | release date, title, my rating | as Game | game type top-left, release date in place of the play-style line; no Metacritic (no such columns) |
 
-There is no 動畫瘋-only toggle on either hub. Extras render `HubCharacters` (below), `OrderSection` (see below),
+Extras render `HubCharacters` (below), `OrderSection` (see below),
 `RelationGraph readOnly scopeType=… scopeId=…`, and `{Tier}Notes`, where the
 group's 備註 remarks are written and read like every other list section.
 
@@ -1685,16 +1669,11 @@ extras; an empty tier says so. Without the key the tab is not in the row and
 is not asked.
 
 **Hero cover resolution.** Both hubs build their combined entry list from every
-list the page loaded and hand it to `getFranchiseCover` / `getSeriesCover`. It
-was not always so: both lists had silently omitted **comics**, so a
-comic-covered franchise fell back to the placeholder, and a game would have
-joined that omission. The games work fixed both and corrected
-`getSeriesCover`'s docstring, which still claimed the caller passes "six flat
-entry arrays". The rule the docstring now states is the one to respect: a
-series whose `cover_entry_id` points at a type left out of the list falls back
-to the placeholder in silence.
+list the page loaded and hand it to `getFranchiseCover` / `getSeriesCover`.
+A group whose `cover_entry_id` points at a type left out of the list falls
+back to the placeholder in silence.
 
-### Detail pages — `/{type}/:system_id`
+### Detail pages — `/{type}/:publicId`
 
 Behaviour: [P4](../business-logic/P4-reading-pages.md#media-entry-page).
 
@@ -1928,8 +1907,8 @@ status select, which goes through `/api/me/list`.
 
 | Page | Information card | Production card | Extras |
 |---|---|---|---|
-| Anime | in rows: 本傳/外傳, Airing Type, Season Part, and Remake (`Yes`) for a remake alone (not a remake says nothing); Airing Status, Total Episodes (with cumulative), Runtime (min); Release Season, Release Date JP/TW. Season Part carries a special's episode after it - `Season 2 第13集` from `season_part` and `ep_special`, `第13集` alone when there is no season part - and there is no Special Episodes row | Studio, 台灣代理商 (linked `publisher_refs`), Director, Producer, Music | **Genres** card (`GenresCard`) below Information; remark lives only in Notes (no textarea); Cast placeholder; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
-| AnimeMovie | in rows: Release Status, Release Type, Runtime; Release Date (an ONA) or Release Date JP/TW | Studio, 台灣代理商 (linked; the row this page gained in the publisher migration — it had none before), Director | **Genres** card (`GenresCard`) below Information; no series query; Cast placeholder; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
+| Anime | in rows: 本傳/外傳, Airing Type, Season Part, and Remake (`Yes`) for a remake alone (not a remake says nothing); Airing Status, Total Episodes (with cumulative), Runtime (min); Release Season, Release Date JP/TW. Season Part carries a special's episode after it - `Season 2 第13集` from `season_part` and `ep_special`, `第13集` alone when there is no season part - and there is no Special Episodes row | Studio, 台灣代理商 (linked `publisher_refs`), Director, Producer, Music | **Genres** card (`GenresCard`) below Information; remark lives only in Notes; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
+| AnimeMovie | in rows: Release Status, Release Type, Runtime; Release Date (an ONA) or Release Date JP/TW | Studio, 台灣代理商 (linked), Director | **Genres** card (`GenresCard`) below Information; no series query; the Sources card leads with the exclusive source's row, "Netflix (Exclusive)" |
 | Movie | 本傳/外傳 and Movie Type; Director and Runtime; Release Status, Release Date TW and USA - three rows | — | **Genres** card (`GenresCard`); inline IMDb score block |
 | TV | in rows: Region, 本傳 / 外傳 and Season (Season only when set); Airing Type, Airing Status, Release Date; Total Ep, Runtime (min) | — | **Genres** card (`GenresCard`); IMDb block with this season's rating, and the whole show's beside it when there is one |
 | Cartoon | in rows: 本傳 / 外傳, Airing Type and Season (Season only when set); Airing Status, Release Date; Total Ep, Runtime Per Ep (min) | — | **Genres** card (`GenresCard`); IMDb block as TV's |
@@ -2125,7 +2104,7 @@ holder, offers **Add the first block**, which opens the modal on the
 new-block form.
 The rules are in [systems/game-choices.md](../systems/game-choices.md).
 
-### OrderPage — `/order/:system_id`
+### OrderPage — `/order/:publicId`
 
 Behaviour: [P4](../business-logic/P4-reading-pages.md#orders-reading-and-following).
 
@@ -2204,8 +2183,8 @@ line below it - the Current Season tab names the season. Detail loads
 `/api/seasonal/{id}`, `/api/anime/?airing_season={id}`, `/api/franchise/`,
 with prev/next season arrows, a `RatingDistributionBlock`, and sections
 Completed / Watching / Watch When Airs / Plan to Watch / Might Watch /
-Dropped. The hero's **Planned** figure is `entry_planned`, which still counts
-both of the two planned statuses together. Both render `DashboardCard`s with
+Dropped. The hero's **Planned** figure is `entry_planned`, which counts both
+planned statuses together. Both render `DashboardCard`s with
 `showMalScore`, so the chip row also carries **MAL
 {mal_rating}** (titled "MAL score", absent when the anime has none) - and the same
 optimistic `PUT /api/me/list/{id} { ep_fin }` (`putMyListRow`). **The
@@ -2551,9 +2530,8 @@ defaults, with no pick.
   and offers the edit form's vocabulary (`TV_REGIONS`). On a game, Exclusive
   Source reads `exclusive_platform`, Release Status offers the whole
   `GAME_RELEASE_STATUSES` vocabulary, and Ownership sits beside Play Status.
-  A stored default naming a filter the layout no longer has (the retired
-  `bahaOnly` 動畫瘋 toggle, the old `genre` and `externalScore` keys) is
-  dropped on read by `resolveDefaultFilters`.
+  A stored default naming a filter the layout does not have is dropped on
+  read by `resolveDefaultFilters`.
 - **Franchise** (`/random/franchise`, and `/random`) draws a franchise, not
   an entry. It fetches every franchise and every visible type's list; the
   lists give each franchise its cover (the franchise library's
@@ -2779,7 +2757,7 @@ super; never the admin account, whose role holds no `self.*` key.
 
 A request about one entry, group or entity is filed from that page's
 **Report a problem** instead (`components/requests/ReportProblemButton.jsx`,
-see [components.md](components.md#requests)). It sits at the right-hand end
+see [components.md](components.md#shared-components-by-folder)). It sits at the right-hand end
 of the breadcrumb row on every media detail page, the three hubs (through
 `Crumbs`' `action` slot) and the five entity pages, and is drawn only for a
 `self.requests` holder. Its placement is provisional, pending the owner's
@@ -2848,18 +2826,18 @@ File `pages/public/UnderDevelopment.jsx`. Static card. Targets: unknown
 `/library/:type` values, and `/guide`, which renders it in place of the
 Guide. No nav item currently carries `dev: true`.
 
-## Known rough edges (as of this commit)
+## Known rough edges
 
 - Cover resolution: FranchisePage, SeriesPage, `FranchiseLibrary`,
   `CollectionLibrary` and the Plan page (`groupEntriesByFranchise` in
   `usePlanData.js`) pass every entry list the viewer may see, so
-  `getFranchiseCover()` gets the full set it requires. The remaining gap is
+  `getFranchiseCover()` gets the full set it requires. The gap is
   `CollectionPage`, which fetches eight entry lists and so can never draw a
-  collection cover from a game.
+  collection cover from a game or a gated type.
 - `SeasonalDetail` refetches on id change without a cancellation flag;
   `SeasonalOverall`, `CollectionLibrary`, `FranchiseLibrary` fetch once.
-- `Search.jsx` passes `isAdmin` only to the Manga `MediaCard`s.
-- Detail-page Quick Edit for anime omits `&type=`; dashboard cards add it.
-- `useStatisticsData` loads TV/cartoon/comic/game lists Statistics never uses;
-  `StatsCompletions` is rendered only by `/completions`.
+- The Anime and Anime Movie detail pages' **Edit** omits `&type=`; every
+  other detail page adds it.
+- `StatsCompletions` lives under `pages/statistics/` but is rendered only by
+  `/completions`.
 - Comic sits in the nav's Reality column with the same icon as Book.

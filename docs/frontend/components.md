@@ -342,7 +342,7 @@ columns.
   a `start` group at the left end and an optional `end` group at the right
   end, which wraps to its own line on a narrow screen and stays
   right-aligned; no caption; `className` sets its outer spacing, `mb-8` by
-  default - see [pages.md](pages.md#detail-pages--typesystem_id)),
+  default - see [pages.md](pages.md#detail-pages--typepublicid)),
   `FittedName`, `TierBadge`, and the in-page contents:
   `TableOfContents`, `ContentsBar` and `DetailContents` (see
   [In-page table of contents](#in-page-table-of-contents)).
@@ -406,7 +406,7 @@ columns.
   publisher is credited on: it reads the credit payload
   (`app/services/domain/credit_cards.py`), titles itself by `display_name`,
   and per type (`CREDIT_META`, `CREDIT_CORNER`) shows the cover-corner label
-  and the meta line [pages.md](pages.md#studio--studiosystem_id) tables; a
+  and the meta line [pages.md](pages.md#studio--studiopublicid) tables; a
   type not listed there reads the library card's meta line),
   `PlatformIcons` (an entry's available `main` access platforms — 動畫瘋,
   Netflix, Disney+ and the rest — drawn as their `lib/sourceIcons.js` icons on
