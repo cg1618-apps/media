@@ -196,6 +196,7 @@
 | Comic | Sync: Comic |
 | Game | Sync: Game |
 | Studio | — |
+| Publisher | — |
 | Person (MAL) | — |
 | Person (TMDB) | — |
 | Character | — |

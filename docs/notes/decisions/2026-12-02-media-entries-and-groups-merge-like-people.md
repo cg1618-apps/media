@@ -26,10 +26,10 @@ named explicitly so that a new one is a decision, not an accident.
 
 ## Names may repeat
 
-People, characters, studios and publishers refuse a merge whose filled names
-would equal a third record's. Media entries and groups do not: two films, two
-series or two franchises legitimately share a name, so the check would refuse
-merges that are correct.
+No merge refuses a fill that gives the survivor a third record's names. Names
+are not unique on any record: two films, two series, two franchises or two
+people legitimately share a name, so the check would refuse merges that are
+correct. Find Duplicates lists such a pair instead.
 
 ## A franchise's types are combined
 

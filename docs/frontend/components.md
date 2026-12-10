@@ -967,7 +967,7 @@ columns.
   `expiresAt`, a **Copy link** button through `copyTextToClipboard`
   (`lib/clipboardImage.js`), and the line that it is shown only once; Escape
   or Close dismisses it; `/users`' reset link),
-  `RequestModal` (files or edits a request - see [Requests](#requests)),
+  `RequestModal` (files or edits a request - see [Requests](../systems/requests.md)),
   `LogDetailsModal` (a Data Control Log row's operations, in the same chrome
   - `log`, `onClose`; reads `GET /api/system/logs/{id}` and tables each
   operation's trigger, time, duration and status, with its error and stored
@@ -1107,9 +1107,10 @@ columns.
   `NotesTemplate` and `NotesProvider` take no admin flag, and nor do the
   `*Notes.jsx` wrappers.
   **A `mixed` section gates each row by its kind** (`rowAccessFor`). The
-  sections listing marks ten catalogue sections `mixed` - 武器&裝備, 道具,
-  收集物, 敵人, 角色 (`characters_guide`), 地理, 配裝&流派, 隊伍組成, 攻略資源
-  and Resources - and each row carries `personal`. Which kind a viewer
+  sections listing marks thirteen catalogue sections `mixed` - 優點, 缺點,
+  優缺點, 武器&裝備, 道具, 收集物, 敵人, 角色 (`characters_guide`), 地理,
+  配裝&流派, 隊伍組成, 攻略資源 and Resources - and each row carries
+  `personal`. Which kind a viewer
   writes is fixed by `manage.catalog`: its holder writes catalogue rows,
   anyone else holding `self.personal_notes` its own personal rows, never
   both. So the provider hands such a section `canWrite` (Add) for either,

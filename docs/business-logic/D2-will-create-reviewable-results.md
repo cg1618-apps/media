@@ -40,10 +40,10 @@
 
 | Type | Fetched from | Skipped when |
 |---|---|---|
-| Anime | Tenrai | airing type outside TV, Movie, ONA, OVA, Special |
-| Anime Movie | Tenrai | never |
-| Movie, TV Show, Cartoon | TMDB / OMDb | never |
-| Manga | Tenrai | never |
+| Anime | Tenrai | no MAL id; or airing type set and outside TV, Movie, ONA, OVA, Special |
+| Anime Movie | Tenrai | no MAL id |
+| Movie, TV Show, Cartoon | TMDB / OMDb | no IMDb id |
+| Manga | Tenrai | no MAL id |
 | Book | Tenrai; no MAL link → Open Library | neither a MAL link nor an Open Library id |
 | Comic | Comic Vine | no Comic Vine id |
 | Game | IGDB, then Steam | no IGDB id or Steam appid |

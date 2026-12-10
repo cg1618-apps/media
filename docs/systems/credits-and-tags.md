@@ -502,7 +502,7 @@ portrait under `character/<system_id>.jpg` when `cover_needs_download` says
 so. `about` is dropped. `PUT` and `PATCH` re-derive `mal_id` but never
 fetch. A failure is swallowed, and the autofill route answers it in
 `autofill_warnings`. There is no name-collision check, unlike the
-person autofill: character names are not unique (Decision G).
+person autofill: [character names are not unique](../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md).
 
 **Merging fills blanks.** Every merge - character, person, studio,
 publisher - ends in `finish_merge` (`app/services/domain/merge_fill.py`):
@@ -552,7 +552,8 @@ so a side character and their seiyuu are not returned - the
 editor's **Import main cast from MAL**.
 
 - **A character is matched by `character.mal_id` first**, and never by name
-  across the database (Decision G), only among the characters the caller can
+  across the database (character names are not unique:
+  [decision](../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md)), only among the characters the caller can
   see (`apply_shared_visibility`) - reusing a hidden one would put its name in
   the caller's form.
 - **Within this cast, a character with no `mal_id` is matched by name.** A
@@ -793,17 +794,17 @@ query-count guard on `credit_refs`), `test_field_gating.py`;
 
 Character and casting: `tests/api/test_character_model.py`
 (`ck_character_has_a_name`, the `display_name` fallback chain, and that no
-unique constraint rejects two same-named characters — Decision G, asserted so
+unique constraint rejects two same-named characters ([character names are not unique](../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md)), asserted so
 a future "fix" fails loudly), `test_character_casting_model.py`
 (`uq_character_casting`, `ck_casting_voice_scope` rejecting a seiyuu on a
 manga casting, deleting the seiyuu keeping the casting and deleting the
-character removing it — Decision H), `test_casting_voices.py` (several seiyuu
+character removing it — [deleting a seiyuu keeps the casting](../notes/decisions/2026-10-01-casting-voices-child-table.md)), `test_casting_voices.py` (several seiyuu
 on one character in order, one seiyuu on several characters, a person twice
 on one row as a 422, a repeated `PUT` replacing the voices, `/entries`
 listing every seiyuu, the composite FK refusing a voice that disagrees with
 its casting, `ck_casting_voice_scope` on the voice table, and both merges
 moving or folding voices), `test_character_router.py` (two `POST`s of the
-same name create **two** characters — the API-level half of Decision G —
+same name create **two** characters — the API-level half of the same decision —
 plus merge and the `?castings=N` 409 guard), `test_casting_router.py`
 (GET/PUT wholesale replace, visibility), `test_casting_credited_name.py`
 (a cast row's credited name through the cast save - trimmed, blank as none -

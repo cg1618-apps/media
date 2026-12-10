@@ -893,8 +893,8 @@ native name into a blank `name_jp`, and MAL's `title`, family-name-first
 ("Hanazawa, Kana"), turned to western order ("Kana Hanazawa"; a name with no
 comma or with several stays as MAL wrote it) into a blank `name_en` - no
 further request. On the person form the English name is skipped when the
-four names would then be another person's (the person table is unique on the
-four together, `personNamesTaken` over `GET /api/person/`), with a yellow
+four names would then be another person's (`personNamesTaken` over
+`GET /api/person/`; the table does not enforce it, as names are not unique), with a yellow
 toast saying so; the link and the Japanese name still land. Person and
 character forms carry only `mal_link`; the server derives `mal_id` from it on
 save and, on the create, fills names and photo from MAL then, whatever role a
