@@ -12,7 +12,7 @@ schema vocabulary and the mistakes that are specific to it.
 
 ## Project Overview
 
-**CG1618 Media Tracker & Database** — a FastAPI web application for tracking a personal media collection. Data is organized in a three-tier relational hierarchy: `Collection → Franchise → Series → entry`. Media entry types: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai (all implemented; H-Comic, H-Game and Hentai are gated types, seen in the `unrestricted` access mode only). Access: guests browse (subject to role permissions and content labels), admins manage everything.
+**CG1618 Media Tracker & Database** — a FastAPI web application for tracking a personal media collection. Data is organized in a three-tier relational hierarchy: `Collection → Franchise → Series → media entry`. Media entry types: Anime, Anime Movie, Movie, TV Show, Cartoon, Manga, Book, Comic, Game, H-Comic, H-Game, Hentai (all implemented; H-Comic, H-Game and Hentai are gated types, seen in the `unrestricted` access mode only). Access: five fixed roles (`guest`, `user`, `shared`, `super`, `admin`), access modes and content labels — `docs/business-logic/access.md`.
 
 ## Documentation Map
 
@@ -62,15 +62,15 @@ so it is present-tense like everything else.
 - **Backend**: FastAPI + SQLAlchemy + PostgreSQL, Python 3.13. All backend code lives under the `app/` package (run `uvicorn app.main:app`); services are split into `app/services/{domain,pipelines,integrations,rbac}`. Media routers come from `app/registry.py` + `app/routers/_factory.py`; pipelines from `app/services/pipelines/{runner,specs,tabs}.py`.
 - **Config**: pydantic-settings — every env var is read once in `app/config.py` (`settings`); see `.env.example`.
 - **Frontend**: React + Vite (SPA); pages call `/api/...` via `api/endpoints.js` + TanStack Query hooks. Tailwind CSS v4 with semantic colour tokens (`bg-surface`, `text-text-muted`, …) that drive light/dark mode — never add hard-coded grey utilities (`src/theme-tokens.test.js` fails the build on them).
-- **Auth**: JWT in an HTTP-only cookie; RBAC via `Depends(get_current_admin)` / `get_viewer` in `app/dependencies.py`.
+- **Auth**: JWT in an HTTP-only cookie; RBAC through `get_viewer` and `require_permission` (and its named shorthands such as `require_manage_catalog`) in `app/services/rbac/resolver.py`.
 - **Migrations**: Alembic (single head; run on container start).
-- **External services**: Tenrai v1 API (MAL metadata), TMDB, OMDb, Comic Vine, Google Sheets (backup/restore). Cover images are local disk under `static/covers/` — there is no object storage.
-- **Deployment**: self-hosted. The app runs on a mini PC at home (`homelab`), in **two compose projects**: `cg1618` (checked out at `~/cg1618` from `cg1618-apps/platform`) runs the shared `postgres:17` and `cloudflared` for every application on the box, and `media` (at `~/media`) runs only the app built from `dockerfile`. They meet on the external docker network `cg1618`, where PostgreSQL answers to the alias `db` and the app to `media-app`; the tunnel serves `media.cg1618.com` with **no inbound port open anywhere**, from an ingress generated out of the platform's `apps.yml`. What runs and how it recovers is `docs/deployment-selfhost.md`; deploying and rolling back is `deploy/README.md`; building the box from scratch is `docs/setup-selfhost.md`. **CI deploys nothing**: `.github/workflows/ci.yml` (name `Tests`) runs ruff + shellcheck + pytest + eslint + vitest + the frontend build on **every pull request and every merge-queue run, and nothing else** — pytest in full in the merge queue and on a release, and as the selection `scripts/pr_tests.py` prints on a pull request into `dev` — skipping all of it, while still reporting `test` as passed, when the pull request changes only `docs/**` and `*.md` — a push to any branch, `main` included, runs nothing, which is why the PR is the gate — enforced, not conventional: a repository ruleset makes `test` a required check on `main` and `dev`. **`dev` merges through a merge queue** — `gh pr merge <n> --auto` queues a pull request once its own run is green, the queue tests it again on `dev` plus everything queued ahead of it, and it lands only if that passes; a branch is never brought up to date by hand. **`main` has neither a queue nor an up-to-date requirement**: a release is one pull request at a time and `main` moves only when one merges, so its run tested the tree that deploys — and the strict rule would only count the merge commits earlier releases left on `main`, which `dev` never receives. Either way, a green tick cannot refer to a base that has moved. **A merge to `main` deploys itself, through the platform's pipeline**: `.github/workflows/deploy.yml` is one job that calls `cg1618-apps/platform/.github/workflows/deploy-app.yml@main` with `app: media`, which runs `~/cg1618/bin/deploy media --ci` on a self-hosted runner on the box — dumping the database before it pulls, waiting for `/api/health`, and calling `~/cg1618/bin/rollback media` if it does not answer. **Deploying, health-checking and rolling back are not in this repository.** What is, is `deploy/migrations`, the hook the platform calls to ask this app about its own schema — `current`, `added <from> <to>`, `downgrade <target>`, the last of which refuses any revision declaring `irreversible = True`. The contract is the platform's `docs/registry.md`. A merge that adds an Alembic revision waits for the owner's approval in the `production` environment first. `docker-compose.yml` at the root is **development only** (a bare Postgres); production is `docker-compose.prod.yml`, and it sits beside `.env` at the root because Compose loads `.env` from the compose file's own directory. A GCP Cloud Run + Cloud SQL deployment did work until 2026-09-02; its code was removed on 2026-09-08, so reviving GCP means building it again — the record is `docs/deployment-gcp.md`.
+- **External services**: Tenrai v1 API (MAL metadata), AniList, TMDB, OMDb, IGDB, Steam, HowLongToBeat, DLsite, Comic Vine, Open Library (`app/services/integrations/`), and Google Sheets (backup/restore). Cover images are local disk under `static/covers/` — there is no object storage.
+- **Deployment**: self-hosted. The app runs on a mini PC at home (`homelab`), in **two compose projects**: `cg1618` (checked out at `~/cg1618` from `cg1618-apps/platform`) runs the shared `postgres:17` and `cloudflared` for every application on the box, and `media` (at `~/media`) runs only the app built from `dockerfile`. They meet on the external docker network `cg1618`, where PostgreSQL answers to the alias `db` and the app to `media-app`; the tunnel serves `media.cg1618.com` with **no inbound port open anywhere**, from an ingress generated out of the platform's `apps.yml`. What runs and how it recovers is `docs/deployment-selfhost.md`; deploying and rolling back is `deploy/README.md`; building the box from scratch is `docs/setup-selfhost.md`. **CI deploys nothing**: `.github/workflows/ci.yml` (name `Tests`) runs ruff + shellcheck + pytest + eslint + vitest + the frontend build on **every pull request and every merge-queue run, and nothing else** — pytest in full in the merge queue and on a release, and as the selection `scripts/pr_tests.py` prints on a pull request into `dev` — skipping all of it, while still reporting `test` as passed, when the pull request changes only `docs/**` and `*.md` — a push to any branch, `main` included, runs nothing, which is why the PR is the gate — enforced, not conventional: a repository ruleset makes `test` a required check on `main` and `dev`. **`dev` merges through a merge queue** — `gh pr merge <n> --auto` queues a pull request once its own run is green, the queue tests it again on `dev` plus everything queued ahead of it, and it lands only if that passes; a branch is never brought up to date by hand. **`main` has neither a queue nor an up-to-date requirement**: a release is one pull request at a time and `main` moves only when one merges, so its run tested the tree that deploys — and the strict rule would only count the merge commits earlier releases left on `main`, which `dev` never receives. Either way, a green tick cannot refer to a base that has moved. **A merge to `main` deploys itself, through the platform's pipeline**: `.github/workflows/deploy.yml` is one job that calls `cg1618-apps/platform/.github/workflows/deploy-app.yml@main` with `app: media`, which runs `~/cg1618/bin/deploy media --ci` on a self-hosted runner on the box — dumping the database before it pulls, waiting for `/api/health`, and calling `~/cg1618/bin/rollback media` if it does not answer. **Deploying, health-checking and rolling back are not in this repository.** What is, is `deploy/migrations`, the hook the platform calls to ask this app about its own schema — `current`, `added <from> <to>`, `downgrade <target>`, the last of which refuses any revision declaring `irreversible = True`. The contract is the platform's `docs/registry.md`. A merge that adds an Alembic revision waits for the owner's approval in the `production` environment first. The development PostgreSQL is the platform's (`..\dev-db.cmd`); production is `docker-compose.prod.yml`, and it sits beside `.env` at the root because Compose loads `.env` from the compose file's own directory. There is no GCP deployment; `docs/deployment-gcp.md` is the record of the one that was removed.
 
 ## Development Commands
 
 ```bash
-docker-compose up -d                # PostgreSQL 17 in a container (both machines)
+..\dev-db.cmd                        # the platform's PostgreSQL 17 (both machines)
 cd frontend && npm run dev          # Vite dev server on :5173 (hot reload)
 cd frontend && npm run build        # writes frontend_dist/ for uvicorn on :8000
 uvicorn app.main:app --reload --reload-dir app   # (dev.ps1 does this + vite in one window)
@@ -161,12 +161,10 @@ See `.env.example` (authoritative) and `docs/setup-local.md`. Three things to kn
 - "Reality" refers to franchises of type `TV` or `Movie`.
 - "Group" refers to the grouping tiers collectively: collection, franchise, series.
 - The Google Sheets tab for anime movies is named **"Anime Movie"** (singular); every tab name lives in `app/services/pipelines/tabs.py`.
-- **"Superuser" means the `super` ROLE.** The everything-short-circuit in
-  `Viewer.has()` is `role.is_root`, and it is held by **`admin`**, not by
-  `super`. `super` is an ordinary role that holds `manage.catalog` and
-  `manage.pipelines` by explicit grant. The flag was called `is_superuser`
-  until it was renamed for exactly this reason: it named the wrong role.
-  Say "the root flag" for the column and "the super role" for the role.
+- **"Superuser" means the `super` ROLE**, which holds every permission but
+  `admin.authz`. No role short-circuits `Viewer.has()`: it is a set
+  membership test for every role, and `admin` holds exactly its fixed set
+  (`ADMIN_FIXED_PERMISSIONS` in `app/services/rbac/permissions.py`).
 - Media-type keys: the registry uses underscores (`anime_movie`, `tv_show`) for router files; the data layer uses hyphens (`anime-movie`, `tv-show`, see `app/utils/media_resolver.py`). Use `spec.owner_type` when in doubt.
 
 ## Data travels by Google Sheets
@@ -205,13 +203,11 @@ repository:
 - **`dev.ps1` hard-codes `:8000`** and aborts if it is taken — deliberately, a
   second uvicorn would fail to bind and surface only as Vite proxy errors. A
   tree that has to *run* needs `uvicorn --port 8001` and Vite pointed at it.
-- **A fresh database is built by `alembic upgrade head`.** That is only true
-  since the chain was squashed onto a baseline; the old initial revision aborted
-  its transaction on an empty database and rolled back to zero tables, for 145
-  revisions, unnoticed because `tests/api/conftest.py` builds its schema with
-  `create_all` and never ran Alembic.
-  `tests/api/test_migrations_build_the_schema.py` now runs the real command
-  against a scratch database and compares the result to the models.
+- **A fresh database is built by `alembic upgrade head`.** `tests/api/conftest.py`
+  builds its schema with `create_all` and never runs Alembic, so
+  `tests/api/test_migrations_build_the_schema.py` is what proves the chain:
+  it runs the real command against a scratch database and compares the
+  result to the models.
 
 ## Migrations and branches
 
