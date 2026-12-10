@@ -1,6 +1,6 @@
 # Media Relations
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 "Relation" in this repository means what this page describes. The untyped
 two-way links between companies, between franchises and between series are a
@@ -10,9 +10,9 @@ different system, called **related records**
 
 ## What this is for
 
-A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). This document describes the table, the vocabulary, the write and read rules, the API, the canvas and the Sheets round trip, citing the code that implements each piece; what a relation may be and what a write refuses are [R15](../business-logic/R15-relations.md).
+A media relation is a typed link between two entries — "this anime is the Sequel of that one", "this movie is the Adaptation of that manga" — that can cross any of the twelve media tables and any franchise. Relations are curated by hand on the admin `/relations` canvas, read on every detail page's "Related Entries" card, and drawn read-only on the collection, franchise and series hubs. Nothing derives them, with one exception: Calculate All seeds the sequel chains of a franchise typed Anime, TV or Cartoon that has no relations at all yet, once ([Sequel seed](#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). One value is derived *from* them - an h-comic's served `animation_status`, from `hentai -adaptation-> h-comic` rows ([../entry-types.md](../entry-types.md#h-comic-animation-status-attach_animation_status-appservicesdomainh_comicpy)). What a relation may be and what a write refuses are [R15](../business-logic/R15-relations.md).
 
-Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries - both were deliberately retired, and a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
+Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id` / `alternative` columns on the entry tables and no derivation keeps relations in step with the entries: a relation exists because somebody entered it or because the one-time sequel seed wrote it into a franchise nobody had curated yet.
 
 ## Model
 
@@ -20,25 +20,7 @@ Every relation is a `media_relation` row. There are no `prequel_id` / `sequel_id
 
 One row is one fact, read as **`from` is the {label} of `to`**. With `relation_type = sequel`, `from` is the sequel and `to` the prequel. Each endpoint is a `(type, id)` pair held by a composite foreign key onto `media(system_id, media_type)`, ON DELETE CASCADE. `media` is the supertable every media type shares, and each entry's AFTER DELETE trigger removes its `media` row, so **deleting an entry deletes every relation touching it, from either end**, whichever path deletes it — the entry router, the `/delete` page, a group cascade, a raw SQL delete. No relation can name an entry that does not exist, or file an id under a type that is not its own.
 
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | no | PK, indexed |
-| `from_type` | String | no | Hyphenated key from `MEDIA_TABLES` (`app/utils/media_resolver.py`), e.g. `anime`, `anime-movie` |
-| `from_id` | UUID | no | Row id in that table |
-| `relation_type` | String | no | One of the fourteen stored kinds below. Plain string, not a DB enum — validated in the API so adding a kind needs no migration |
-| `to_type` | String | no | |
-| `to_id` | UUID | no | |
-| `remark` | Text | yes | Free text scoping the link, e.g. "covers ep 1–12 only" |
-| `created_at` / `updated_at` | DateTime | yes | Taipei time via `get_taipei_now` |
-
-| Constraint / index | Definition | Why |
-| --- | --- | --- |
-| `ck_media_relation_no_self` | `NOT (from_type = to_type AND from_id = to_id)` | An entry cannot relate to itself; enforced in the DB as well as the router so Pull cannot write one |
-| `uq_media_relation_pair` | unique `(from_type, from_id, relation_type, to_type, to_id)` | One fact, one row. Only works because the service normalizes direction first (see Rules). The wider rule - one relation per pair, whatever its kind - is the router's, not the table's, so rows stored before it stay |
-| `ix_media_relation_from` | `(from_type, from_id)` | Both directions are queried on every entry read |
-| `ix_media_relation_to` | `(to_type, to_id)` | |
-| `fk_media_relation_from` | `(from_id, from_type)` → `media(system_id, media_type)`, ON DELETE CASCADE | Deleting the `from` entry deletes the row |
-| `fk_media_relation_to` | `(to_id, to_type)` → `media(system_id, media_type)`, ON DELETE CASCADE | Deleting the `to` entry deletes the row |
+Every column and constraint is in [data-model.md](../data-model.md#media_relation). `relation_type` is a plain string, not a DB enum - validated in the API so adding a kind needs no migration. `ck_media_relation_no_self` is enforced in the database as well as the router so Pull cannot write a self relation. `uq_media_relation_pair` (one fact, one row) only works because the service normalizes direction first (see Rules); the wider rule - one relation per pair, whatever its kind - is the router's, not the table's.
 
 ### Kind registry — `app/utils/relation_kinds.py`
 
@@ -84,7 +66,7 @@ Fifteen labels in the dropdown, fourteen kinds in the column: **Prequel is Seque
 | Self relation | `409` "An entry cannot relate to itself." (checked after normalization, mirrors the CHECK constraint) | `_reject_self_and_duplicate` |
 | Duplicate | `409` "That relation already exists (id …), possibly entered from the other side." (mirrors the unique constraint so it never surfaces as a 500) | `find_duplicate` |
 | DLC off games | `422` "A DLC joins two games: both media entries must be a Game or an H-Game." A Game and an H-Game may be mixed. On create, and on a PATCH that changes the kind to `dlc` | `_reject_kind_between` |
-| One relation per pair | On create, a pair already joined by a stored row - any kind, either way round - is `409` "These two media entries are already related ({kind}). A pair holds one relation: change its kind instead." Only stored rows count: a pair a chain of Alternatives only implies has no row and takes one. A pair stored with several rows before the rule, or by a Pull, is kept, each row still editable, and listed by [Relations Breaking the Pair Rules](#check-relations-breaking-the-pair-rules--find_relations_breaking_pair_rules-in-appservicesdomainrelation_checkspy) | `_reject_related_pair`, `find_pair_relations` |
+| One relation per pair | On create, a pair already joined by a stored row - any kind, either way round - is `409` "These two media entries are already related ({kind}). A pair holds one relation: change its kind instead." Only stored rows count: a pair a chain of Alternatives only implies has no row and takes one. A pair already stored with several rows (a Pull writes what the sheet holds) is kept, each row still editable, and listed by [Relations Breaking the Pair Rules](#check-relations-breaking-the-pair-rules--find_relations_breaking_pair_rules-in-appservicesdomainrelation_checkspy) | `_reject_related_pair`, `find_pair_relations` |
 | PATCH `kind` | Re-runs normalization: switching Sequel → Prequel flips the stored endpoints rather than inventing a stored `prequel`. The pair never changes, so the one-relation-per-pair rule has nothing to refuse; the exact-duplicate `409` and the DLC `422` still apply | `update_relation` |
 | PATCH `swap: true` | Trades endpoints directly, keeping the kind — the only way to turn around a kind with no second name (Adaptation, Spin-off). Swap and re-kind go through one normalization; swapping a symmetric kind is a no-op, not an error | `update_relation` |
 | Repointing | Not supported — delete and re-add | `app/schemas/media_relation.py` `MediaRelationUpdate` |

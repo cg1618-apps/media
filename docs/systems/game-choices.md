@@ -1,6 +1,6 @@
 # Game Choices
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Rules: [R12](../business-logic/R12-personal-tracking.md#game-choice-graph-game-h-game-data); the editor: [P2](../business-logic/P2-editors.md#game-choice-graph-game-h-game).
 
@@ -8,80 +8,15 @@ Rules: [R12](../business-logic/R12-personal-tracking.md#game-choice-graph-game-h
 
 A game's choice graph maps where its story splits. Its **blocks** are the parts of the story: a start, a part, an ending. Out of a block hang **branches** - a **choice** the player makes, or a **condition** the game decides (a roll, an earlier decision, affection ≥ 5) - and each branch leads to at most one next block. A block may also **link** straight to another block, with no branch between them. Branches may rejoin, a branch may lead back to its own block, and the story may loop back to a hub, so it is a directed graph, not a tree. One graph per game or h-game, shared by everyone and written by catalogue admins. On top of it each person keeps their own **marks** - a done tick and a private note on any block or branch - and their own 存檔 Saves can each be pinned to the block they sit in.
 
-The graph is drawn as a still preview card on the game and h-game detail pages, and opened whole in a popup ("View all") where it is browsed, marked and edited. This document describes the tables, the rules, the save link, the API, the frontend and the Sheets round trip, citing the code that implements each piece.
+The graph is drawn as a still preview card on the game and h-game detail pages, and opened whole in a popup ("View all") where it is browsed, marked and edited.
 
 Nothing derives the graph. It exists because somebody drew it.
 
 ## Model
 
-Three tables, `app/models/game_choice.py`, shaped by `alembic/versions/g1c2hgraph3_game_choice_graph.py` and `g2c3hbranch4_game_choice_branches.py`. All three hang off `media.system_id`, as `game_copy` does, so one set of tables covers game and h-game. Each table's primary key is `system_id`; the API sends it as `id`. Column order is the Sheets column order (`format_model_for_sheet` walks `__table__.columns`).
+Three tables, `app/models/game_choice.py`: every column and constraint is in [data-model.md](../data-model.md#game_choice_node-game_choice_edge-game_choice_mark). All three hang off `media.system_id`, as `game_copy` does, so one set of tables covers game and h-game. Each table's primary key is `system_id`; the API sends it as `id`. Column order is the Sheets column order (`format_model_for_sheet` walks `__table__.columns`).
 
-A block is a `game_choice_node` row. A branch and a link are both `game_choice_edge` rows, told apart by `kind`.
-
-### Table `game_choice_node` — blocks
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | no | PK, indexed. What a save's `fields.choice_node` names |
-| `game_id` | UUID | no | FK `media.system_id` ON DELETE CASCADE |
-| `kind` | String | no | `start`, `part` or `ending` (`NODE_KINDS`) |
-| `title` | String | no | Stored trimmed |
-| `content` | Text | yes | The block's shared description. Blank is stored as NULL |
-| `sort_index` | Integer | no | Default `0`. Orders blocks within a layer of the drawn graph |
-| `created_at` / `updated_at` | DateTime | yes | Taipei time via `get_taipei_now` |
-
-| Constraint / index | Definition | Why |
-| --- | --- | --- |
-| `ck_game_choice_node_kind` | `kind IN ('start', 'part', 'ending')` | Pull cannot write a kind the editor would refuse |
-| `ck_game_choice_node_title` | `btrim(title) <> ''` | A block needs a name, in the database as well as the router |
-| `ix_game_choice_node_game` | `(game_id)` | A graph is read per game |
-
-### Table `game_choice_edge` — branches and links
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | no | PK, indexed |
-| `game_id` | UUID | no | FK `media.system_id` ON DELETE CASCADE. Denormalised, so a whole graph is one query per table |
-| `kind` | String | no | `choice` or `condition` (a branch, `BRANCH_KINDS`), or `link` (`LINK_KIND`) |
-| `from_node_id` | UUID | no | FK `game_choice_node.system_id` ON DELETE CASCADE. The block it hangs out of |
-| `to_node_id` | UUID | yes | FK `game_choice_node.system_id` ON DELETE **SET NULL**. A branch's next block, or NULL while it leads nowhere; never NULL on a link |
-| `title` | Text | yes | A branch's text; NULL on a link |
-| `content` | Text | yes | A branch's shared description; NULL on a link. Blank is stored as NULL |
-| `sort_index` | Integer | no | Default `0`. Orders the edges out of one block |
-| `created_at` / `updated_at` | DateTime | yes | |
-
-| Constraint / index | Definition | Why |
-| --- | --- | --- |
-| `ck_game_choice_edge_kind` | `kind IN ('choice', 'condition', 'link')` | |
-| `ck_game_choice_edge_link` | `kind <> 'link' OR (to_node_id IS NOT NULL AND title IS NULL AND content IS NULL)` | A link always leads somewhere and carries no text |
-| `ck_game_choice_edge_branch_title` | `kind = 'link' OR (title IS NOT NULL AND btrim(title) <> '')` | A branch is its title |
-| `ck_game_choice_edge_no_self` | `kind <> 'link' OR to_node_id <> from_node_id` | A link may not loop onto its own block; a branch may ("ask again") |
-| `ix_game_choice_edge_game` | `(game_id)` | |
-| `ix_game_choice_edge_from` / `ix_game_choice_edge_to` | `(from_node_id)` / `(to_node_id)` | A block delete finds its edges from both ends |
-
-There is no unique constraint on the pair: two branches may leave one block for the same next block, and two links may join the same two blocks.
-
-### Table `game_choice_mark`
-
-One person's mark on one block or one branch.
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `system_id` | UUID | no | PK, indexed |
-| `user_id` | UUID | no | FK `users.id` ON DELETE CASCADE |
-| `game_id` | UUID | no | FK `media.system_id` ON DELETE CASCADE. Denormalised, as on the edge |
-| `node_id` | UUID | yes | FK `game_choice_node.system_id` ON DELETE CASCADE |
-| `edge_id` | UUID | yes | FK `game_choice_edge.system_id` ON DELETE CASCADE |
-| `done` | Boolean | no | Default `false` |
-| `note` | Text | yes | The person's own note. Blank is stored as NULL |
-| `created_at` / `updated_at` | DateTime | yes | |
-
-| Constraint / index | Definition | Why |
-| --- | --- | --- |
-| `ck_game_choice_mark_one_target` | `(node_id IS NULL) <> (edge_id IS NULL)` | A mark marks exactly one thing |
-| `uq_game_choice_mark_node` | unique `(user_id, node_id)` WHERE `node_id IS NOT NULL` | One mark per person per block |
-| `uq_game_choice_mark_edge` | unique `(user_id, edge_id)` WHERE `edge_id IS NOT NULL` | One mark per person per edge |
-| `ix_game_choice_mark_game_user` | `(game_id, user_id)` | The graph read fetches one viewer's marks on one game |
+A block is a `game_choice_node` row. A branch and a link are both `game_choice_edge` rows, told apart by `kind`. A mark (`game_choice_mark`) is one person's mark on one block or one branch.
 
 A link takes no mark: `PUT /edges/{edge_id}/mark` on a link answers `422` "Only blocks and branches can be marked." (`mark_edge`). The table does not enforce it - a mark row cannot see its edge's kind - so the router is the only guard.
 

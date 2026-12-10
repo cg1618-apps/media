@@ -1,6 +1,6 @@
 # Aliases and source values
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Rules: [R8](../business-logic/R08-fixed-choices-and-options.md#adding-options-and-aliases); genre tags in Fill and Replace: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
@@ -10,12 +10,7 @@ The external sources name genres, themes, game modes and platforms in their
 own words - MAL says `Fantasy`, TMDB says `Drama`, IGDB says
 `Role-playing (RPG)` - and the vocabulary stores Chinese values (`奇幻`,
 `劇情`, `角色扮演`). An **alias** is the row that says which vocabulary value
-a source's word becomes. This page describes how a source's values are kept
-per entry, how each one is resolved through the aliases for the entry's own
-media type, what "pending" means, the Alias Review page and its three actions,
-blocking a value per media type and the cleanup a block runs, how Fill and
-Replace differ when they tag, how a tag remembers the alias that gave it, and
-what travels through Backup and Pull.
+a source's word becomes.
 
 The code lives in three places:
 
