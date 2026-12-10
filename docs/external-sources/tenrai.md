@@ -179,7 +179,7 @@ Deliberately dropped: `about` (`remark` is the admin's own note, not MAL's blurb
 
 ## Mapping for `person` (MAL) — `map_tenrai_to_person_data`
 
-MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), and by `POST /api/person/{system_id}/autofill` (a 422 only when the person has neither a MAL nor an IMDb link), which the person page's **Autofill & update**, the Add page after its save and the Modify tab's **Save & Replace** call. No save fetches. It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
+MAL's "people" record, which MAL serves for every kind of person it lists — seiyuu, directors, authors alike. Any person with a `mal_id` is filled from it, whatever their role — by the Person (MAL) Fill (`PIPELINES["person-mal"]`), and by `POST /api/person/{system_id}/autofill` (a 422 only when the person has neither a MAL nor an IMDb link), which the person page's **Autofill & update**, the Add page after its save and the Modify tab's **Save & Replace** call. No save fetches. It always runs **before** the TMDB person fill ([below](tmdb-omdb.md#person-tmdb---map_tmdb_to_person_data)), so where both have a value, MAL's is the one written.
 
 | Tenrai field | Column | Rule |
 |---|---|---|

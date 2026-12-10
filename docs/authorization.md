@@ -2072,7 +2072,7 @@ What an admin can change from the browser, and what needs a commit:
 | which entries carry a label | Add / Modify | |
 | which columns a field group hides | | `field_groups.py` |
 | which field groups exist | | `field_groups.py` |
-| which media types / field-group families exist | | `permissions.py`, the registry |
+| which media types and permission families exist | | `permissions.py`, the registry |
 
 Some blocks the SPA hides itself, asking `useAuth().has(...)` for a key
 `/api/auth/me` already carries. The component is named in JSX, not declared anywhere server-side.

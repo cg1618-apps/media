@@ -17,13 +17,6 @@ document exists — under `superpowers/specs/` while it is being built — the
 item points at it instead, and the present-tense pages take over once it
 ships.
 
-## Clean up the Markdown docs
-
-Every page under `docs/`, the
-media `CLAUDE.md`, and the `CLAUDE.local.md` of both machines (each machine
-cleans its own; the file never travels): cut what is stale, duplicated or
-history, so each page says what is true now, once.
-
 ## Page and entry-type walkthrough
 
 The owner is going through every page and every entry type, one batch of

@@ -62,7 +62,7 @@
 - Move to… (待辦 buckets): todo appended at the end of the other bucket
 - NG reset (item and enemy cards)
     1. Asked in place
-    2. Clears the viewer's own collected / amount on items flagged to reset (an item with no flag counts as flagged) and beaten on every enemy, across the page's record
+    2. Clears the viewer's own collected / amount on items flagged to reset (an item with no flag counts as flagged), beaten on every enemy and done on every side quest, across the page's record
     3. Toast with how many were cleared
 - H-Comic / H-Game Highlights group order
     1. Drag a group by its header grip (or ArrowUp / ArrowDown)
