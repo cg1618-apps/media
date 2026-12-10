@@ -8,7 +8,7 @@ on the platform's development PostgreSQL, and the test/lint commands passing.
 Windows is the primary platform (the launcher scripts are PowerShell); Linux
 differences are called out inline. What every app shares — the platform
 checkout, the development database, the prerequisites — is the platform's
-[`docs/setup-local.md`](../../docs/setup-local.md); this page is what only
+[`docs/setup-local.md`](https://github.com/cg1618-apps/platform/blob/dev/docs/setup-local.md); this page is what only
 `media` needs. Production is [deployment-selfhost.md](deployment-selfhost.md).
 
 ## 1. Prerequisites
@@ -59,7 +59,7 @@ connection would wait out a 21-second timeout before falling back.
 **The development database is not this repository's.** It is the platform's
 `docker-compose.dev-db.yml` — container `cg1618-dev-db`, `postgres:17` on
 `127.0.0.1:5432`, volume `cg1618_dev_pgdata` — and the platform's
-[`docs/setup-local.md`](../../docs/setup-local.md), "The development database",
+[`docs/setup-local.md`](https://github.com/cg1618-apps/platform/blob/dev/docs/setup-local.md), "The development database",
 says how it is started, how the per-app databases are created, and why no native
 PostgreSQL may run beside it. `dev.ps1` brings that compose project up for you.
 
