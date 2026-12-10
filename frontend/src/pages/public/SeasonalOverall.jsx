@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { hasNewerListWrite } from "../../api/listWriteQueue";
 import { putMyListRow } from "../../api/myList";
 import { settleListSave } from "../../lib/listRowFold";
 import { useViewScope } from "../../hooks/useViewScope";
@@ -392,6 +393,8 @@ function SeasonalOverallWithList() {
       );
       try {
         const saved = await putMyListRow(sysId, { ep_fin: newVal });
+        // Only the last of several quick steps settles (api/listWriteQueue.js).
+        if (hasNewerListWrite(sysId)) return;
         const settle = await settleListSave(
           queryClient,
           "anime",
@@ -404,6 +407,7 @@ function SeasonalOverallWithList() {
         );
         showToast("success", progressToast(before, saved, "Episodes updated!"));
       } catch {
+        if (hasNewerListWrite(sysId)) return;
         setter((prev) =>
           prev.map((a) =>
             a.system_id === sysId

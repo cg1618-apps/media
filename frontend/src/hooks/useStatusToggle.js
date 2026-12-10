@@ -22,9 +22,16 @@
 // (Finished Airing, 完結), and only the media entry says so. A caller that holds the entry itself -
 // a detail page, whose cache is keyed by the public id - passes it as
 // `entry`, and the saved values are folded into that instead.
+//
+// Personal writes for one media entry - list row and plan flags alike - go
+// through one queue (api/listWriteQueue.js), so quick clicks reach the server
+// in click order. Only the last write's answer is applied: while a later write
+// for the same media entry is queued, a settled one writes nothing into the
+// caches and marks nothing stale, and callers (useOwnTrackerSave) skip it too.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchJson, jsonBody } from "../api/client";
 import { endpoints } from "../api/endpoints";
+import { enqueueListWrite, hasNewerListWrite } from "../api/listWriteQueue";
 import { putMyListRow } from "../api/myList";
 import { finishedBySave, foldListRow, refreshAfterListSave } from "../lib/listRowFold";
 import { MEDIA_CONFIG } from "../utils/media";
@@ -81,22 +88,27 @@ export function useStatusToggle(type) {
       const saved = {};
       if (Object.keys(list).length) {
         Object.assign(saved, await putMyListRow(id, list));
-        const finished = finishedBySave(entry, saved, list, statusField);
-        if (finished) entry = await fetchJson(`${apiEndpoint}/${id}`);
-        refreshAfterListSave(queryClient, type, finished);
+        if (!hasNewerListWrite(id)) {
+          const finished = finishedBySave(entry, saved, list, statusField);
+          if (finished) entry = await fetchJson(`${apiEndpoint}/${id}`);
+          refreshAfterListSave(queryClient, type, finished);
+        }
       }
       if (Object.keys(planFlags).length) {
         Object.assign(
           saved,
-          await fetchJson(endpoints.me.planFlags(id), {
-            method: "PUT",
-            ...jsonBody(planFlags),
-          }),
+          await enqueueListWrite(id, () =>
+            fetchJson(endpoints.me.planFlags(id), {
+              method: "PUT",
+              ...jsonBody(planFlags),
+            }),
+          ),
         );
       }
       return foldListRow(entry, saved);
     },
     onSuccess: (updated, variables) => {
+      if (hasNewerListWrite(variables.id)) return;
       queryClient.setQueryData(mediaItemQueryKey(type, variables.id), (old) =>
         old ? { ...old, ...updated } : old,
       );
