@@ -17,6 +17,15 @@
 - A right password on a pending or disabled account clears the username's failure count too
 - Failure counts kept in server memory; forgotten on restart
 
+### Saved usernames (sign-in page)
+
+1. A sign-in that works saves the username in this browser; a failed one saves nothing
+2. At most three; most recent first; a fourth name is not saved until one is removed (nothing pushed out)
+3. Picking a name fills the username field; the password is still typed
+4. × removes a name
+- Usernames only, never a password; this browser only; nothing sent to the server
+- Storage unavailable (private window, blocked site data) → no saved names, sign-in unaffected
+
 ### Staying signed in, signing out
 
 - A login lasts 30 days from sign-in; use does not extend it
@@ -30,10 +39,12 @@
     - the admin setting its password on /users (the admin's own browser stays signed in when it is its own account)
     - deleting it
 - Does not end other sessions: renaming the account (sessions tied to the account id); changing your own password in Settings; enabling a disabled account (its sessions are already gone)
+- No "sign out everywhere" button
 - Sign out
     1. This browser's login cleared
     2. This browser's switched mode cleared
-    3. Other devices stay signed in
+    3. Same page reloaded as a guest; a page a guest may not open → login
+    4. Other devices stay signed in
 
 ### Limits on repeated attempts (Rate limiting)
 
@@ -54,6 +65,7 @@
 ### Registering by invite, and approval
 
 - No open registration: accounts come from the admin, directly or by invite
+- No email address or phone number on any account; the way back into a locked-out account is a reset link from the admin (below)
 
 1. Admin presses Invite link on /users → one-time link shown once, valid 24 hours; older open invites stay valid (each is for a different person)
 2. Opening the link checks it without spending it; unknown, used, expired or the wrong kind of link → "This link is not valid. Ask the admin for a new one."
@@ -89,7 +101,7 @@
     2. Account must still be pending
     3. Account deleted; invite stays used → the person needs a new invite
     4. Green toast "Declined \<name\>."
-- Each writes a Data Control Log row, as catalogue deletes do
+- Every account change the admin makes writes a Data Control Log row (Account; Create, Edit, Delete Account, Approve, Decline Registration; Manual; the account and the admin in Details): creating, editing (modes included), deleting, approving, declining
 
 ### Password reset links and your own password
 
@@ -97,13 +109,14 @@
     1. Only an active, non-shared account ("Only an active account can be given a reset link." / "A shared account's password is set on Users, not by reset link.")
     2. One-time link shown once, valid 24 hours
     3. A new link cancels the account's older one
+- From the box (nobody can sign in to /users): the reset-link command prints a link for a named account (matched ignoring case); same refusals; no issuer recorded
 - Person opens the link and sets a password
     1. Checked again: unused, unexpired, account still active and not shared; else "This link is not valid. Ask the admin for a new one."
     2. New password checked; a refused one keeps the link usable
     3. Password changed; every session of the account ends
     4. This browser's login cleared too; sign-in form filled with the username
 - Own password in Settings
-    1. Needs the Own password permission: user and super roles; not a shared account, not the admin account (sets its own on /users)
+    1. Settings page needs the Own list permission; its Password card needs the Own password permission: user and super roles; not a shared account, not the admin account (sets its own on /users)
     2. Wrong current password → "Your current password is not right."; counts against the username, as a failed sign-in
     3. New password checked, saved
     4. Other devices stay signed in
@@ -137,11 +150,13 @@
 
 ### Roles and what each may do
 
-- Five fixed roles; none created or deleted; its role's permissions decide what an account may do; its mode decides which entries it sees
+- Five fixed roles; none created or deleted; its role's permissions decide what an account may do; its mode decides which media entries it sees
 - Guest: everyone not signed in; always in Safe
 - Shared: one login for several people (shared-normal, shared-borderline); recreated on every start if missing, with an unusable password until the admin sets one; role put back to shared on every start; a missing mode put back to its seeded one
-- Admin: the one installation account; never reads or writes the catalogue; has no mode, so reaches no entry even through a page that forgot a check (a mode given to it removed on the next start); never the installation owner; files no requests; holds no feature switch
+- Admin: the one installation account; never reads or writes the catalogue; has no mode, so reaches no media entry even through a page that forgot a check (a mode given to it removed on the next start); never the installation owner; files no requests; holds no feature switch
 - Locked permissions (Always / Never in the table) re-applied on every start; adjustable ones given at start only to a role holding none, so a removed one is not handed back
+- Feature switches (quotes and memes, favourites, music status, mod status): per account, off on every new account
+- Requests belong to the account that filed them: everyone signed in to a shared account sees its requests; besides the author, only holders of Handle requests (super, admin account) see them
 - "Is admin" on the site = may edit the catalogue (Manage catalogue permission): true for super, false for the admin account
 - Table cells: Always / Never → locked; On / Off; adjustable → the role's starting value, changeable on /roles
 
@@ -187,6 +202,8 @@
 - The browser only hides; the server refuses on its own
 - Two places in the browser decide: page route guards and the nav menu; a change to what a permission means is made in both
 - Guide tab hidden from holders of Manage catalogue or Manage authorization
+- A tab left with no row the viewer may see is not drawn
+- Library tab, Seasonal, Future Releases: any one of the nine ordinary media types (the admin account holds none)
 
 | Page or nav row | Guest | Shared | Member | Editor | Admin account |
 |---|---|---|---|---|---|
@@ -196,6 +213,8 @@
 | Seasonal, Future Releases | Catalogue version | Catalogue version | Own version | Own version | No |
 | Statistics, Random Picker | No | Catalogue version | Own version | Own version | No |
 | Plan, Completions, Settings | No | No | Yes | Yes | No |
+| Requests (My requests), Report a problem | No | Yes | Yes | Yes | No |
+| Back up button, role chip in the header | No | No | No | Yes | Yes |
 | Quotes, Memes | No | No | Switch | Switch | No |
 | Relations, Orders editors | No | No | No | Yes | No |
 | Entry tab: Add, Modify, Delete, Form Defaults, Picker Defaults | No | No | No | Yes | No |
@@ -207,14 +226,15 @@
 | Restricted tab (H-Comic, H-Game, Hentai) | No | No | Unrestricted only | Unrestricted only | No |
 
 - Table cells: Off; adjustable → off by default, can be turned on per role (roles table above); Catalogue version → without the viewer's own list data; Own version → with it; Switch → only with the quotes-and-memes feature switch on
-- Without the permission to view studio, publisher or person pages → their names read as plain text on every page
+- Without the permission to view studio, publisher, person or character pages → those names read as plain text on every page; the character permission also covers identities and the Characters tab on franchise and series pages
+- Personal parts of a page (status, progress, my rating, plan flags, ownership filters and columns; tracker card; personal fields and rows; Weights tab) drawn only with the Own list permission; without it, the page's catalogue version
 - Catalogue version of Seasonal, Future Releases, Statistics: never asks for per-user data
 - Control Center
     - Needs manage.pipelines, held by: the admin account (always) and every super-role account (cannot be switched off); user, shared, guest roles never
     - Navigation bar: System tab (Control Center, Data History) drawn only with manage.pipelines
     - /system, /data-history without manage.pipelines: signed in → home; signed out → login
     - Server refuses every Control Center action without manage.pipelines, whatever the page shows
-    - No action is limited by the access mode: every pipeline reads and writes the whole catalogue, including entries the mode hides
+    - No action is limited by the access mode: every pipeline reads and writes the whole catalogue, including media entries the mode hides
     - Panels with their own permission: Pending Registrations (above); Announcement & Notes (manage.announcements)
     - H-Comic, H-Game, Hentai buttons listed only for a session that may see the type
     - Backup: needs the pipelines permission (manage.pipelines) only, not the authorization permission (admin.authz: accounts, roles, labels)
@@ -226,11 +246,11 @@
 
 ## Modes and visibility
 
-### Access modes: which entries each shows, switching between them
+### Access modes: which media entries each shows, switching between them
 
 | Shows | Safe | Normal | Borderline | Unrestricted |
 |---|---|---|---|---|
-| Unlabelled entries | Yes | Yes | Yes | Yes |
+| Unlabelled media entries | Yes | Yes | Yes | Yes |
 | Restricted source list | No | Yes | Yes | Yes |
 | NSFW, 輕微色情 (ecchi) | No | Yes | Yes | Yes |
 | 擦邊肉番 (erotica) | No | No | Yes | Yes |
@@ -239,6 +259,7 @@
 - Ceiling and default per account (default never above ceiling); a session lands in the default and may switch to any mode at or below the ceiling
 - New account on /users: Normal / Normal; approved registration: the chosen pair
 - Denials: the admin may deny an account single labels or the restricted sources; they subtract in every mode it uses; only what the ceiling shows can be denied (else refused); lowering a ceiling drops denials it no longer shows
+- Switcher drawn only for an account with more than one mode open to it; asks no permission
 - Pick a mode in the switcher
     1. Signed out → "Sign in to change access mode."
     2. Above the ceiling, or unknown → not found
@@ -246,44 +267,47 @@
     4. Back to the default → switch cleared
     5. Switch wider than the default lasts 60 minutes (never past the login); ends when the browser closes; the page reloads itself when it runs out
     6. Switch narrower than the default lasts as long as the login or the browser
+    7. The page reloads in full
 - Ceiling lowered below the switched-to mode → switch dropped; the session falls back to the default, clamped to the new ceiling
-- Signed in with no mode (the admin account) → no entry at all
+- Signed in with no mode (the admin account) → no media entry at all
 - /access-modes (Manage authorization permission): name, description, order editable; what each mode shows fixed in code
 
 ### Content labels and gated types: who sees what
 
-- An entry is visible when the role holds its media type AND neither it nor any group above it carries a label the session's mode lacks
-- A group's labels hide everything under it, worked out on every read: collection → its franchises, their series, all entries; franchise → series, entries; series → entries; moving an entry to another group changes what hides it at once
-- No role exempt: a super in Safe sees only unlabelled entries
-- Gated types: every entry carries the type's own label, shown only in Unrestricted
+- A media entry is visible when the role holds its media type AND neither it nor any group above it carries a label the session's mode lacks
+- A group's labels hide everything under it, worked out on every read: collection → its franchises, their series, all media entries; franchise → series, media entries; series → media entries; moving a media entry to another group changes what hides it at once
+- No role exempt: a super in Safe sees only unlabelled media entries
+- Gated types: every media entry carries the type's own label, shown only in Unrestricted
     - A session that cannot see a gated type is not told it exists: no nav row, route, picker option, search tab, statistics chip, option category, person role or franchise type that exists only for it
     - Opening a gated page anyway: signed in → home; signed out → login
-- Hidden reads as missing everywhere: a hidden entry, group, cover, book unit or label assignment answers as a missing one, writes naming it included
-- Records shared by many entries (people, characters, studios, publishers, vocabulary values): hidden when they have connections and every connection is hidden; no connection → visible
-    - Connection: a credit, casting, tag or source on an entry (hidden when the entry is label-hidden), or a scope naming a gated type the session cannot see
+- Hidden reads as missing everywhere: a hidden media entry, group, cover, book unit or label assignment answers as a missing one, writes naming it included
+- Records shared by many media entries (people, characters, studios, publishers, vocabulary values): hidden when they have connections and every connection is hidden; no connection → visible
+    - Connection: a credit, casting, tag or source on a media entry (hidden when the media entry is label-hidden), or a scope naming a gated type the session cannot see
     - A missing media-type permission does not hide a connection (a guest without games still sees a person credited only on games)
-    - People, studios, publishers carry a content rating, no labels; it hides the record above the session's mode; never reveals what connections hide; it does not spread to their entries
+    - People, studios, publishers carry a content rating, no labels; it hides the record above the session's mode; never reveals what connections hide; it does not spread to their media entries
     - No resolved mode → treated as Safe
 - /content-labels reference page: Manage authorization or Manage catalogue permission
 
 ### Who sees what, per record type
 
-- **Entries**
-    - Modify: entry not visible to the session → not found
+- **Media entries**
+    - Modify: media entry not visible to the session → not found
 - **People, characters, studios, publishers**
-    - Saving the cast: editors only; entry the editor cannot see → refused as not found
+    - Saving the cast: editors only; media entry the editor cannot see → refused as not found
     - Membership or affiliation whose other side is hidden from the viewer → never shown, left out of lists
     - Rating (character, identity, person, studio, publisher): members only
     - Merging two duplicate records: editors only
-- **Relations between entries**
-    - Relation kinds: seen by anyone who sees the entry; added, changed, removed by editors only
+- **Relations between media entries**
+    - Relation kinds: seen by anyone who sees the media entry; added, changed, removed by editors only
     - Editing relations on the canvas (/relations): editors only
-    - Relations implied by a chain of links (entry pages): chained row dropped when the entry it reaches or any entry on its chain is hidden from the viewer; chains walked through visible entries only
+    - Relations implied by a chain of links (media entry pages): chained row dropped when the media entry it reaches or any media entry on its chain is hidden from the viewer; chains walked through visible media entries only
 - **Related companies, franchises and series (related records)**
     - Never makes a hidden record visible; lists and the "has relation" count omit records the viewer cannot see
 - **Orders and plan**
     - Building an order by hand (/orders): editors only
-    - Reading an order, hand-built or built-in: steps of entries hidden from the viewer dropped (guide, follow progress, skip); the reply after a reorder filtered the same way
+    - Reading an order, hand-built or built-in: steps of media entries hidden from the viewer dropped (guide, follow progress, skip); the reply after a reorder filtered the same way
+    - Order whose owning collection, franchise or series is hidden from the viewer → reads as missing (owner page, /order page); same for that owner's relations graph
+    - Built-in order whose media type the viewer's role lacks or mode hides → hidden
     - Following an order: members only; owner hidden in the viewer's current access mode → follow kept, not listed
     - Plan page (/plan): members only; tabs of gated types only for a session that may see the type
 - **Game copies, prices, exchange rates**
