@@ -81,7 +81,7 @@ The outcomes the callers tell apart:
 
 The episode path writes no status and no episode count: an episode has neither.
 
-**Statuses.** A movie's `release_status` is derived, fill-only with `Not Released` counting as unfilled: TMDB's `release_date` on or before today (the server's date) → `"Released"`, else `"Not Released"`. On the movie path of a season-shaped entry, `airing_status` is derived the same way and fill-only: on or before today → `"Finished Airing"`, else `"Not Yet Aired"`; no date writes nothing (`_status_from_date`). On the TV path `_derive_tv_season_airing_status` decides it: a season air date in the future → `"Not Yet Aired"`, any episode with no date or a future date → `"Airing"`, otherwise `"Finished Airing"`. Worked example: [notes/autofill-tv-show-example.md](../notes/autofill-tv-show-example.md).
+**Statuses.** A movie's `release_status` is derived, fill-only with `Not Released` counting as unfilled: TMDB's `release_date` on or before today (the server's date) → `"Released"`, else `"Not Released"`. On the movie path of a season-shaped entry, `airing_status` is derived the same way and fill-only: on or before today → `"Finished Airing"`, else `"Not Yet Aired"`; no date writes nothing (`_status_from_date`). On the TV path `_derive_tv_season_airing_status` decides it: a season air date in the future → `"Not Yet Aired"`, any episode with no date or a future date → `"Airing"`, otherwise `"Finished Airing"`.
 
 ### Person (TMDB) - `map_tmdb_to_person_data`
 

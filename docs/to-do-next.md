@@ -1,6 +1,6 @@
 # To do next
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 **Decided work that is not built yet, in the order it is to be built.** An
 item here has been settled with the owner — what to build is known — but
@@ -47,7 +47,7 @@ so the diff reads as moved lines. Do it when no open branch edits
 | --- | --- |
 | `dashboard.md` | Index |
 | `search.md` | Search |
-| `libraries.md` | Library (media), CollectionLibrary, FranchiseLibrary, SeriesLibrary, StudioLibrary, PublisherLibrary, PersonLibrary, CharacterLibrary |
+| `libraries.md` | The library toolbar, Library (media), CollectionLibrary, FranchiseLibrary, SeriesLibrary, StudioLibrary, PublisherLibrary, PersonLibrary, CharacterLibrary |
 | `entity-detail.md` | Entity detail pages, Person, Character, Identity, Publisher, Studio |
 | `entry-detail.md` | Detail pages (the twelve media types) |
 | `hubs-and-orders.md` | Hubs, OrderPage |
