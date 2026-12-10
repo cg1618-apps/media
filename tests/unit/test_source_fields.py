@@ -4,6 +4,8 @@ import pytest
 
 from app.utils.source_fields import (
     FREE_FORM_BUCKETS,
+    GUIDE_CATEGORY,
+    GUIDE_SOURCE_TYPES,
     OPTION_USAGES,
     PLATFORM_CATEGORY,
     REFERENCE_CATEGORY,
@@ -23,7 +25,11 @@ def test_main_is_the_only_vocabulary_bucket():
 
 @pytest.mark.parametrize(
     "kind,expected",
-    [("access", PLATFORM_CATEGORY), ("reference", REFERENCE_CATEGORY)],
+    [
+        ("access", PLATFORM_CATEGORY),
+        ("reference", REFERENCE_CATEGORY),
+        ("guide", GUIDE_CATEGORY),
+    ],
 )
 def test_each_kind_draws_from_its_own_category(kind, expected):
     assert category_for_kind(kind) == expected
@@ -40,3 +46,14 @@ def test_usages_are_the_two_the_platform_vocabulary_serves():
 
 def test_kinds_and_buckets_have_no_overlap():
     assert not set(SOURCE_KINDS) & set(SOURCE_BUCKETS)
+
+
+def test_every_kind_has_a_category():
+    for kind in SOURCE_KINDS:
+        assert category_for_kind(kind)
+
+
+def test_guides_and_notes_belong_to_the_two_game_types():
+    assert "guide" in SOURCE_KINDS
+    assert GUIDE_CATEGORY == "Guide Source"
+    assert GUIDE_SOURCE_TYPES == ("game", "h-game")

@@ -656,6 +656,6 @@ def test_the_tags_sub_tab_holds_every_vocabulary_that_tags_the_work():
 
 
 def test_franchise_for_filter_is_gone():
-    """No list page ever filtered on it; Reference Source is the one left."""
-    assert cr.FILTER_ONLY_CATEGORIES == ("Reference Source",)
+    """No list page ever filtered on it; the two source vocabularies are left."""
+    assert cr.FILTER_ONLY_CATEGORIES == ("Reference Source", "Guide Source")
     assert "Franchise for Filter" not in cr.OPTION_CATEGORIES

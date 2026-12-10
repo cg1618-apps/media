@@ -2,12 +2,13 @@
 // block, replacing the eight copy-pasted free-form source blocks (see
 // AnimeAddTab.jsx around line 672 for the editor this supersedes).
 //
-// Row shape: { kind, bucket, name, url, available }. `kind` is "access" or
-// "reference"; `bucket` is "main" (vocabulary-backed, availability tristate
-// meaningful only for main ACCESS rows) or "other"/"restricted" (free text,
-// access-only, availability not applicable). Reference rows are always
-// bucket "main" - there is no free-form reference bucket, since reference
-// is a fixed vocabulary (official site, Twitter, AniList, ...).
+// Row shape: { kind, bucket, name, url, available }. `kind` is "access",
+// "reference" or "guide"; `bucket` is "main" (vocabulary-backed, availability
+// tristate meaningful only for main ACCESS rows) or "other"/"restricted" (free
+// text, availability not applicable). The editor offers reference rows in
+// bucket "main" only - reference is a fixed vocabulary (official site,
+// Twitter, AniList, ...). A game's and an h-game's Guides and Notes ("guide")
+// have all three buckets, in a group of their own.
 //
 // Rows are identified and spliced BY INDEX, never by name. The old editors'
 // payload conversion (`Object.fromEntries` over name) silently collapsed two
@@ -133,6 +134,7 @@ function VocabRows({ indices, names, showAvailability, onChange, value }) {
 function FreeTextRows({
   indices,
   bucket,
+  kind = "access",
   label,
   addLabel,
   onChange,
@@ -178,7 +180,7 @@ function FreeTextRows({
           <button
             type="button"
             className="text-xs text-brand hover:underline mt-1"
-            onClick={() => onChange([...value, addRow(bucket)])}
+            onClick={() => onChange([...value, addRow(bucket, kind)])}
           >
             + {addLabel}
           </button>
@@ -189,7 +191,7 @@ function FreeTextRows({
               onClick={() =>
                 onChange([
                   ...value,
-                  ...missing.map((name) => addRow(bucket, "access", name)),
+                  ...missing.map((name) => addRow(bucket, kind, name)),
                 ])
               }
             >
@@ -218,6 +220,9 @@ function FreeTextRows({
 // offered on a game, an empty vocabulary being no signal at all.
 // Mirrors SERIALIZATION_ACCESS_TYPES in app/utils/source_fields.py.
 const SERIALIZATION_ACCESS_TYPES = new Set(["manga", "book"]);
+// Mirrors GUIDE_SOURCE_TYPES there: the types with a Guides and Notes group.
+const GUIDE_SOURCE_TYPES = new Set(["game", "h-game"]);
+const GUIDE_LABEL = "Guides and Notes";
 
 // A bucket's label, with the Does not exist button beside it when it has one.
 function MarkableLabel({ label, mark }) {
@@ -255,8 +260,11 @@ export default function SourcesEditor({
   const referenceIndices = [];
   const otherIndices = [];
   const restrictedIndices = [];
+  const guideIndices = { main: [], other: [], restricted: [] };
   rows.forEach((row, i) => {
-    if (row.bucket === "main" && row.kind === "reference") {
+    if (row.kind === "guide") {
+      (guideIndices[row.bucket] || guideIndices.other).push(i);
+    } else if (row.bucket === "main" && row.kind === "reference") {
       referenceIndices.push(i);
     } else if (row.bucket === "main") {
       mainIndices.push(i);
@@ -286,6 +294,12 @@ export default function SourcesEditor({
   const referenceNames = getSourceValues(sources, {
     kind: "option",
     category: "Reference Source",
+    scope: mediaType,
+  });
+  const showGuides = GUIDE_SOURCE_TYPES.has(mediaType);
+  const guideNames = getSourceValues(sources, {
+    kind: "option",
+    category: "Guide Source",
     scope: mediaType,
   });
 
@@ -358,6 +372,47 @@ export default function SourcesEditor({
           suggestions={restricted.suggestions}
           prefill={restricted.prefill}
         />
+      )}
+      {showGuides && (
+        <>
+          <div>
+            <MarkableLabel label={GUIDE_LABEL} />
+            <VocabRows
+              indices={guideIndices.main}
+              names={guideNames}
+              showAvailability={false}
+              onChange={onChange}
+              value={rows}
+            />
+            <button
+              type="button"
+              className="text-xs text-brand hover:underline mt-1"
+              onClick={() => onChange([...rows, addRow("main", "guide")])}
+            >
+              + Add guide source
+            </button>
+          </div>
+          <FreeTextRows
+            indices={guideIndices.other}
+            bucket="other"
+            kind="guide"
+            label={`Other ${GUIDE_LABEL}`}
+            addLabel="Add other guide"
+            onChange={onChange}
+            value={rows}
+          />
+          {showRestricted && (
+            <FreeTextRows
+              indices={guideIndices.restricted}
+              bucket="restricted"
+              kind="guide"
+              label={`Restricted ${GUIDE_LABEL}`}
+              addLabel="Add restricted guide"
+              onChange={onChange}
+              value={rows}
+            />
+          )}
+        </>
       )}
     </div>
   );

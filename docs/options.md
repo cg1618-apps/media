@@ -797,8 +797,9 @@ row a seed gave it that the category would not (the game guide values
 seeded unscoped stay unscoped; a note field only asks for its category on
 the owner types its sections apply to, so the two read the same).
 
-`FILTER_ONLY_CATEGORIES`: `Reference Source` (a Tier 2 category with no
-`TagField` behind it — it backs `media_source` `kind='reference'` rows directly, resolved by
+`FILTER_ONLY_CATEGORIES`: `Reference Source` and `Guide Source` (Tier 2
+categories with no `TagField` behind them — they back `media_source`
+`kind='reference'` and `kind='guide'` `main` rows directly, resolved by
 `option_id` the same way `main`-bucket access rows are, never through
 `media_tag`). `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`):
 `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`,
@@ -806,7 +807,7 @@ the owner types its sections apply to, so the two read the same).
 `option_category`, a section's `kind_category` and `link_text_category`)
 rather than listed, so a section that names a new category offers it with no
 second edit. `OPTION_CATEGORIES` = the tag-field categories, the two character
-tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, these ten,
+tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, `Guide Source`, these ten,
 `H-Comic Highlight Label` (`NOTE_TAG_CATEGORIES`), and
 `Needs Work Note` (`NEEDS_WORK_NOTE_CATEGORY`) and `Country` (`COUNTRY_CATEGORY`), served as `/api/constants` `option_categories` and unioned with the
 categories present in the stored options to build the category picker on the
@@ -892,6 +893,7 @@ ones in `OPTION_CATEGORIES`:
 | `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP). An alias category, like `Genre Main` |
 | `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Serves two different questions, split by the `usage` axis below |
 | `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. `SteamDB`, `HowLongToBeat` and `Metacritic` serve games, and `Official site` carries a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so reach games too |
+| `Guide Source` | varies per value | `media_source` `kind='guide', bucket='main'` rows only - a game's and an h-game's **Guides and Notes** - no `TagField`, in `FILTER_ONLY_CATEGORIES`. Nothing is seeded: every value is added on the Options page. The editor's picker filters by the media entry's type, so a value meant for both game and h-game is left unscoped or scoped to both |
 | `Serialization Platform` | manga, book | tag field `serialization_platform`. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
 | `Comic Imprint` | comic | tag field `comic_imprint` |
 | `Comic Continuity` | comic | tag field `comic_continuity` |

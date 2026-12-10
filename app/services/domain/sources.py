@@ -9,11 +9,18 @@ the caller owns the transaction.
 
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import models
 from app.schemas.sources import SourceRef
-from app.utils.source_fields import FREE_FORM_BUCKETS, category_for_kind
+from app.utils.source_fields import (
+    FREE_FORM_BUCKETS,
+    GUIDE_KIND,
+    GUIDE_LABEL,
+    GUIDE_SOURCE_TYPES,
+    category_for_kind,
+)
 
 
 def _option_lookup(
@@ -237,17 +244,37 @@ def upsert_main_source(
     return True
 
 
+def guide_sources_problem(media_type: str, payload: list[dict]) -> str | None:
+    """
+    Why `payload` may not be this media type's sources, or None.
+
+    Guides and Notes (`kind='guide'`) belong to a game and an h-game alone,
+    in any bucket.
+    """
+    if media_type in GUIDE_SOURCE_TYPES:
+        return None
+    if any((item or {}).get("kind") == GUIDE_KIND for item in payload or []):
+        return f"{GUIDE_LABEL} are kept on a game or an h-game only, not on {media_type}."
+    return None
+
+
 def media_sources_writer(media_type: str):
     """
     Build the `nested_collections` adapter for one media type.
 
     The media type picks the vocabulary a main access row resolves against -
-    Serialization Platform on manga and book, Platform elsewhere. The
+    Serialization Platform on manga and book, Platform elsewhere - and
+    whether a guide row is allowed at all (guide_sources_problem: a 422,
+    rolled back first so a refused write leaves nothing behind). The
     signature the factory produces is what nested_collections expects.
     See app/routers/_factory.py:83-96.
     """
 
     def write(db: Session, entry, value, viewer=None) -> None:
+        problem = guide_sources_problem(media_type, value or [])
+        if problem:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=problem)
         replace_sources(
             db, entry.system_id, value or [], viewer=viewer, media_type=media_type
         )

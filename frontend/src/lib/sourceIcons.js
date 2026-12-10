@@ -4,8 +4,8 @@
 // The icons are the sites' favicons, saved under assets/source-icons/ and
 // bundled with the SPA - nothing is fetched from the sites at runtime.
 //
-// Keyed by the EXACT stored name: the `Platform` and `Reference Source`
-// vocabularies for main rows, plus the column-backed links (MAL, IMDb, Steam,
+// Keyed by the EXACT stored name: the `Platform`, `Reference Source` and
+// `Guide Source` vocabularies for main rows, plus the column-backed links (MAL, IMDb, Steam,
 // ...) that SourcesCard names itself. Regional variants share their site's
 // icon. A name not listed - `Cinema`, `Other`, or a value an admin adds
 // later - simply has no icon. `Official site` is not listed either: SourcesCard

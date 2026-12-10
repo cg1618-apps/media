@@ -38,7 +38,12 @@ that derived it are gone.
 from dataclasses import dataclass
 
 from app.utils.note_sections import NOTE_OPTION_CATEGORIES, NOTE_SECTIONS, NOTE_TAG_CATEGORIES
-from app.utils.source_fields import PLATFORM_CATEGORY, SERIALIZATION_CATEGORY
+from app.utils.source_fields import (
+    GUIDE_CATEGORY,
+    PLATFORM_CATEGORY,
+    REFERENCE_CATEGORY,
+    SERIALIZATION_CATEGORY,
+)
 
 
 @dataclass(frozen=True)
@@ -339,8 +344,10 @@ CHARACTER_OPTION_CATEGORIES: tuple[str, ...] = tuple(
 # Categories that exist as vocabularies but back no entry column - they drive
 # list-page filters only, so no TagField names them.
 FILTER_ONLY_CATEGORIES: tuple[str, ...] = (
-    # Drawn on by media_source rows rather than by a TagField.
-    "Reference Source",
+    # Drawn on by media_source rows rather than by a TagField: the main
+    # reference rows, and a game's or h-game's main Guides and Notes rows.
+    REFERENCE_CATEGORY,
+    GUIDE_CATEGORY,
 )
 
 # The common notes a 待補充 Needs Work mark is given ("續集未補", "官方名稱未出"),

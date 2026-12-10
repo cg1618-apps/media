@@ -259,7 +259,9 @@ Two of those flex rather than fork for a type that does not fit the shape:
   "Where to Read", or **"Where to Play"** for a game — above a single
   "Where to Look Up" reference section that also renders the column-backed
   `malLink` / `anidbLink` / `imdbLink` / `comicvineLink` /
-  `openLibraryLink` / `igdbLink` props. Each row leads with the site's own
+  `openLibraryLink` / `igdbLink` props, and - on a game or an h-game with
+  `guide` rows - a "Guides and Notes" section after it, drawn with the same
+  heading and rows. Each row leads with the site's own
   icon — the one place a site's brand colours appear on the page, since the
   rows themselves stay ink. The icon sits on a white 16 px tile, because many
   favicons are dark-on-transparent and would vanish in dark mode. Other and

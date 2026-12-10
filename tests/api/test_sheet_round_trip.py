@@ -215,6 +215,24 @@ def every_tab(db_session):
     _add(db, models.MediaSource(
         media_id=anime.system_id, kind="reference", bucket="main", option_id=option.system_id
     ))
+    # A game's Guides and Notes, in all three buckets: the main row cites a
+    # Guide Source value, which travels as (category, value).
+    guide_source = _add(db, models.SystemOption(category="Guide Source", value="RT Guide"))
+    _add(
+        db,
+        models.MediaSource(
+            media_id=entries["game"].system_id, kind="guide", bucket="main",
+            option_id=guide_source.system_id, url="https://guide.test/rt",
+        ),
+        models.MediaSource(
+            media_id=entries["game"].system_id, kind="guide", bucket="other",
+            name="RT notes", position=1,
+        ),
+        models.MediaSource(
+            media_id=entries["game"].system_id, kind="guide", bucket="restricted",
+            name="RT hidden guide", position=2,
+        ),
+    )
     _add(db, models.MediaContentLabel(media_id=anime.system_id, label_id=label.system_id))
     _add(db, models.SourceValue(
         media_id=anime.system_id, media_type="anime", source="mal", kind="genre",
@@ -272,6 +290,8 @@ def test_backup_then_pull_into_an_empty_database_gives_back_every_row(
     result = pull.execute_pull_all(db_session, may_restore_authz=True)
     assert result["unresolved_refs"] == []
     assert result["credit_conflicts"] == []
+    guides = db_session.query(models.MediaSource).filter_by(kind="guide").all()
+    assert {row.bucket for row in guides} == {"main", "other", "restricted"}
 
     workbook.clear()
     backup.execute_backup(db_session)

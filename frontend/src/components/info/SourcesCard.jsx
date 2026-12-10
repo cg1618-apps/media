@@ -127,6 +127,10 @@ function SourceRow({ icon, cover, children, muted = false }) {
 const READING_TYPES = new Set(["manga", "book", "comic", "h-comic"]);
 const PLAYING_TYPES = new Set(["game", "h-game"]);
 
+// A game's and an h-game's guides and notes: `guide` rows, which only those
+// two types carry (GUIDE_SOURCE_TYPES in app/utils/source_fields.py).
+export const GUIDE_HEADING = "Guides and Notes";
+
 export function accessHeading(mediaType) {
   if (PLAYING_TYPES.has(mediaType)) return "Where to Play";
   if (READING_TYPES.has(mediaType)) return "Where to Read";
@@ -229,6 +233,9 @@ export default function SourcesCard({
   // and original sources name, which lead their section.
   const allAccessRows = sources.filter((row) => row.kind === "access");
   const referenceRows = sources.filter((row) => row.kind === "reference");
+  const guideRows = PLAYING_TYPES.has(mediaType)
+    ? sources.filter((row) => row.kind === "guide")
+    : [];
 
   const exclusiveName = (exclusiveSource || "").trim();
   const exclusiveRow = exclusiveName
@@ -281,6 +288,7 @@ export default function SourcesCard({
     hasAccess ||
     hasStorefront ||
     referenceRows.length > 0 ||
+    guideRows.length > 0 ||
     Boolean(malLink) ||
     Boolean(anidbLink) ||
     Boolean(imdbLink) ||
@@ -435,6 +443,16 @@ export default function SourcesCard({
               IGDB page
             </SourceLink>
           )}
+        </section>
+      )}
+      {guideRows.length > 0 && (
+        <section aria-label={GUIDE_HEADING}>
+          <div className="px-4 pt-2.5 pb-1 font-mono text-[10px] text-text-faint">
+            {GUIDE_HEADING}
+          </div>
+          {guideRows.map((row) => (
+            <SourceEntry key={row.system_id} row={row} coverUrl={coverUrl} />
+          ))}
         </section>
       )}
     </Slip>

@@ -166,6 +166,7 @@ export const TIER2_GROUPS = [
       "Serialization Platform",
       "Exclusive Platform",
       "Reference Source",
+      "Guide Source",
     ],
   },
   // A character's two tag lists - one vocabulary each, for every character.
