@@ -1,30 +1,25 @@
 # Testing
 
-Last verified: 2026-12-04
-
-## What this is for
-
-This page tells you where the tests live, what each tier needs to run, which
-fixtures you can lean on, how to run everything locally, how to cover a new
-media type, and what CI actually executes. It is written for someone who wants
-to add or run tests without first reverse-engineering the conftests. Numbers
-below were measured on the commit named above; re-count before quoting them
-elsewhere.
+Last verified: 2026-12-10
 
 ## Layout and counts
 
+The numbers were measured on the date above; re-count before quoting them
+elsewhere.
+
 | Location | Files | Test functions | Needs |
 |---|---|---|---|
-| `tests/unit/` | 158 | 1953 | Python only, no database, no network |
-| `tests/api/` | 390 | 4171 | PostgreSQL: the run's own database (see "One database per run") |
+| `tests/unit/` | 172 | 2225 | Python only, no database, no network |
+| `tests/api/` | 447 | 5319 | PostgreSQL: the run's own database (see "One database per run") |
 | `tests/services/` | 4 | 32 | Mostly Python only: pure checks on the pipelines (Clean's tab list, the no-personal-columns rule, the User Media List tab); the backfill check reads whatever database the suite points at and skips when it holds no list rows |
-| `frontend/src/**/*.test.{js,jsx}` | 348 | 3307 `it`/`test` blocks | Node + jsdom |
+| `frontend/src/**/*.test.{js,jsx}` | 455 | 4627 `it`/`test` blocks | Node + jsdom |
 
 Counts were taken with `grep -E '^\s*(async )?def test_'` on the Python files
 and `grep -E '^\s*(it|test)\('` on the frontend files, so parametrised cases
 count once. Backend tests use only two markers: `pytest.mark.parametrize`
-(469 sites) and `pytest.mark.anyio` (in `tests/api/test_pipeline_runner.py`
-and `tests/api/test_data_control_log_runs.py`).
+(696 sites) and `pytest.mark.anyio` (in `tests/api/test_pipeline_runner.py`,
+`test_data_control_log_runs.py`, `test_auto_calculate.py`, `test_fill_picks.py`
+and `test_source_value_settling.py`).
 
 Frontend tests are co-located with the source they cover
 (`Nav.test.jsx` next to `Nav.jsx`, `lib/autofill.test.js` next to
@@ -87,16 +82,15 @@ PostgreSQL database. `tests/api/conftest.py` does the following:
    contains `test`, then runs `Base.metadata.create_all` on the run's own
    database, which `tests/conftest.py` created empty - so there is no stale
    schema to reset and no other run's tables to wipe. Alembic is not run for
-   *this* schema; it comes from the current models. That blind spot is why the
-   migration chain went 145 revisions unable to build a database at all, so
-   the migration guards do run it (see "Migration tests"). The RBAC roles that
-   migration A would normally seed are created once here via
+   *this* schema; it comes from the current models, which is why the migration
+   guards run it separately (see "Migration tests"). The RBAC roles a migration
+   seeds are created once here via
    `ensure_rbac_seed`, followed by `ensure_access_mode_seed`,
    `ensure_system_labels` and `ensure_shared_accounts`. The whole database is
    dropped at session end.
 
-   **Anything the lifespan seeds must be seeded here too, committed.** This
-   has caused a hang twice. `with TestClient(app)` runs the lifespan on its
+   **Anything the lifespan seeds must be seeded here too, committed.**
+   `with TestClient(app)` runs the lifespan on its
    OWN connection; if a test transaction has already inserted the same rows
    uncommitted, the lifespan's INSERT blocks on the unique key - the test
    waiting on the client, the client waiting on the test, forever. Seeding
@@ -117,8 +111,8 @@ PostgreSQL database. `tests/api/conftest.py` does the following:
    If that ever stops being true, mode state leaks between tests and the
    failures are random and order-dependent.
 
-The `anyio` marker in `test_pipeline_runner.py` is served by the `anyio`
-plugin that ships with Starlette/httpx; `pytest-asyncio` was removed.
+The `anyio` marker is served by the `anyio` plugin that ships with
+Starlette/httpx; there is no `pytest-asyncio`.
 `test_book_units_api.py` covers `units` on `POST`/`PUT /api/book`
 (insert/update/delete-by-omission via `write_book_units`, `display_key` on
 the response, derived `ch_fin` with `arc_total`/`ch_total` left as typed, volume rows never
@@ -131,7 +125,7 @@ touching the volume counters, cascade delete on the parent book, and
 Vitest with jsdom and Testing Library. Roughly half the files test pure
 modules (`lib/`, `utils/`, `config/`, `api/endpoints`), the rest render
 components with `@testing-library/react` and drive them with
-`@testing-library/user-event`; 22 files stub modules or fetch with
+`@testing-library/user-event`; 309 files stub modules or fetch with
 `vi.mock`/`vi.fn`/`vi.spyOn`. `src/config/bookUnitKinds.test.js` is a
 drift guard in the `planNext.test.js` style — it reads
 `app/utils/constants.py` off disk (not a duplicated JS copy) and fails if
@@ -185,9 +179,8 @@ about the code under test.
 **A signed-in test client whose account has no mode, or whose token names a
 mode above its ceiling, resolves the EMPTY object set**
 and every gated field vanishes from every response. Never mint a token by
-hand; use the fixtures above. This has cost two debugging cycles, each time
-presenting as "my route 401s / my field is missing" with nothing wrong in the
-code under test.
+hand; use the fixtures above. It presents as "my route 401s / my field is
+missing" with nothing wrong in the code under test.
 
 Sample rows are `flush()`ed, not committed, so they are visible to the request
 under test and vanish at teardown. Anything you need for other media types you
@@ -330,15 +323,14 @@ scalar, empty and real values, ANALYZEs, and runs `alembic upgrade` and
 
 ## The `media` supertable in tests
 
-`tests/api/conftest.py` builds its schema with `Base.metadata.create_all` and
-**never runs Alembic**, so anything a migration creates has to be attached to
-the metadata as well or it simply does not exist under test. Two things in this
-category, both in `app/models/media_sync.py`:
+Because the API tier's schema comes from `create_all`, anything a migration
+creates has to be attached to the metadata as well or it does not exist under
+test. Two things in this category, both in `app/models/media_sync.py`:
 
 - the `delete_media_row()` function and the twelve `trg_<table>_delete_media`
   triggers, attached as `after_create` DDL;
-- the twelve `<table>_public_id_seq` sequences, declared against the metadata now
-  that no column hangs them.
+- the twelve `<table>_public_id_seq` sequences, declared against the metadata
+  because no column hangs them.
 
 Four guards keep the supertable honest, and a failure in any of them names the
 media type that was missed rather than the symptom:
@@ -347,13 +339,13 @@ media type that was missed rather than the symptom:
 |---|---|
 | `tests/unit/test_media_constraints.py` | Every detail table declares the composite FK, the CHECK and the `media_type` column, and the FK is deferred. Alembic autogenerates none of these |
 | `tests/api/test_media_supertable.py` | The same, in the database: the triggers really exist, a detail row cannot attach to a media row of the wrong type, and deleting either end cleans up both |
-| `tests/api/test_display_name_drift.py` | `media.display_name` is denormalized; this walks every entry and compares the stored value with `compute_display_name` |
+| `tests/api/test_display_name_drift.py` | `media.display_name` is denormalized; this walks every media entry and compares the stored value with `compute_display_name` |
 | `tests/api/test_public_id.py` | All nine detail routes resolve by `public_id` **and** by `system_id`, and a non-media route still resolves by its own |
 
-A test that invents a `uuid4()` for a link row's `media_id` will now fail on the
-foreign key: create a real entry and use its `system_id`. Every media entry gets
-its `media` row automatically when it is constructed, so adding the entry is
-enough.
+A test that invents a `uuid4()` for a link row's `media_id` fails on the
+foreign key: create a real media entry and use its `system_id`. Every media
+entry gets its `media` row automatically when it is constructed, so adding the
+media entry is enough.
 
 ## Adding tests for a new media type
 
@@ -456,10 +448,9 @@ guard being tested.
 
 `deploy/backup/restore.sh`'s `--into production` path refuses to run while the
 app container is up, because `create_all` at import would collide with
-`pg_restore`. A test that only checked `returncode != 0` against a broken
-version of that guard would have passed anyway: the broken script still exited
-1, but from an unrelated downstream failure rather than from the guard
-refusing. Only asserting the exact refusal text on stderr (`"Refusing: the app
+`pg_restore`. A broken version of that guard still exits 1, from an unrelated
+downstream failure, so a test checking only `returncode != 0` passes against
+it. Only asserting the exact refusal text on stderr (`"Refusing: the app
 service is running"`) tells the two apart.
 
 The sibling hazard is comparing two *computed* values instead of one computed
@@ -477,34 +468,17 @@ two things that can both be empty in the same way.
 
 A test is only as good as the artefact it reads. `test_backup_scripts.py`
 asserts that every executed script under `deploy/backup/` is mode `100755`,
-because `systemd`'s `ExecStart` needs the bit set. The first version read it
-with `git ls-files -s`, which reports the **index**. It passed against a commit
-where every one of those scripts was `100644`.
+because `systemd`'s `ExecStart` needs the bit set, and it reads the mode with
+`git ls-tree -r HEAD` — the commit — not `git ls-files -s`, which reports the
+**index**. The two diverge on the development machines, where `core.fileMode`
+is off and `git commit -- <paths>` re-reads the working tree; the platform's
+`CLAUDE.md`, "Verifying a file's mode", has the mechanism. In CI they always
+agree, because a fresh checkout makes the index equal `HEAD`, so a test
+reading the index is green exactly where the defect is invisible.
 
-The index and the commit diverge for a specific and reachable reason. The
-development machines are Windows with `core.fileMode` off, so `chmod +x` there
-never reaches git; the bit has to be set with `git update-index --chmod=+x`,
-which stages it. But committing with an explicit pathspec — `git commit -- <paths>`,
-which this project requires so a session cannot sweep another's staged work —
-**re-reads those paths from the working tree**, discarding a change that exists
-only in the index. The index then says `100755`, the commit says `100644`, and
-a test reading the index is green against a broken commit.
-
-In CI the two always agree, because a fresh checkout makes the index equal
-`HEAD`. So the failure is invisible exactly where the code is written and
-invisible again where it is checked. The test now reads `git ls-tree -r HEAD`.
-
-Two things generalise from it:
-
-- **Assert the artefact that ships.** For anything git carries as metadata
-  rather than content — a file mode, a symlink target, whether a path is
-  tracked at all — read the commit, not the index or the working tree.
-- **Nothing failed when this shipped.** The test passed locally, passed in CI,
-  and was absent from the commit it was written to protect. It was caught
-  because the pull request's changed-file count looked too small, and a
-  `git show --stat` confirmed the mode changes were not in it. When a check and
-  its delivery mechanism can fail independently, a green check is evidence about
-  the check only.
+**Assert the artefact that ships.** For anything git carries as metadata
+rather than content — a file mode, a symlink target, whether a path is tracked
+at all — read the commit, not the index or the working tree.
 
 ## A green count test still needs to count the right things
 
@@ -519,13 +493,12 @@ Two things make that kind of test worth writing carefully.
 - **Do not count the harness.** The suite runs each test in a nested
   transaction, and its `SAVEPOINT` / `RELEASE` statements go through the same
   `before_cursor_execute` hook the counter listens on. Worse, the harness emits
-  one *more* of them once the test has committed between two measurements — so
-  the first version of this test failed 9 against 8 on its own scaffolding
-  while the endpoint's real query count was flat. The counter filters
-  transaction-control statements out.
+  one *more* of them once the test has committed between two measurements, so
+  an unfiltered count moves while the endpoint's real query count is flat. The
+  counter filters transaction-control statements out.
 
 Prove such a test bites before trusting it: stash the fix, run it, and check
-it fails by a margin that grows (here 24 against 12 rather than 9 against 8).
+it fails by a margin that grows with the row count.
 
 ## The theme token guard
 
@@ -658,18 +631,17 @@ first.
 
 ## Known gaps
 
-- `tests/services/` holds four files of pure pipeline checks; the
-  mocked-external service tests once planned there (Tenrai client, image
-  manager, Sheets) were never written. Integration code is covered indirectly
+- `tests/services/` holds four files of pure pipeline checks and no
+  mocked-external service tests (Tenrai client, image manager, Sheets).
+  Integration code is covered indirectly
   by API tests that drive the pipelines with the sources patched out; a save
   makes no external call at all.
-- HTTP mocking is mixed: five unit files use `responses`
+- HTTP mocking is mixed: seven unit files use `responses`
   (`test_comicvine_search.py`, `test_openlibrary_search.py`,
-  `test_tenrai_lookup.py`, `test_tenrai_search.py`, `test_tmdb_search.py`), the
-  rest patch with `monkeypatch`.
-- No end-to-end browser tests (no Playwright) and no coverage threshold. The
-  API tier builds its schema with `create_all`; a migration that diverges from
-  the models is caught by the migration guards, not by the API tests.
+  `test_tenrai_lookup.py`, `test_tenrai_search.py`, `test_tmdb_person.py`,
+  `test_tmdb_person_search.py`, `test_tmdb_search.py`), the rest patch with
+  `monkeypatch`.
+- No end-to-end browser tests (no Playwright) and no coverage threshold.
 - `frontend/src/theme-tokens.test.js` is a lint disguised as a test; it runs
   under vitest because there is no custom ESLint rule for it.
 - Only Anime and Comic have `sample_*` row fixtures; other media types are

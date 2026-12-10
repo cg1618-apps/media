@@ -263,17 +263,10 @@ npm run test:run      # vitest, single run
 npm run test          # watch mode
 ```
 
-How the backend tests find the database: `tests/conftest.py` runs before any
-`app` module is imported, sets `POSTGRES_DB` to a fresh `media_test_<epoch>_<hex>`
-name and creates that database, and does `os.environ.setdefault(...)` for
-`POSTGRES_USER=postgres`, a test `JWT_SECRET_KEY` and `ADMIN_PASSWORD`, and
-`APP_ENV=development`. It deliberately does **not** default
-`POSTGRES_PASSWORD`; pydantic-settings reads that from your `.env` (or from the
-CI job environment). If `.env` has a wrong password the API tests fail at
-`test_engine` setup with an authentication error. `tests/api/conftest.py`
-refuses to run unless the database name contains `test`.
-
-Details of the tiers and fixtures are in `testing.md`.
+`POSTGRES_PASSWORD` comes from your `.env`: `tests/conftest.py` deliberately
+does not default it, so a wrong password fails the API tests at `test_engine`
+setup with an authentication error. Tiers, fixtures and how each run gets its
+own database are in [testing.md](testing.md).
 
 ## 10. Quick verification checklist
 
