@@ -21,11 +21,9 @@ carrying the id, slug, query and hash, the way `/novel` redirects to `/book`.
 The API has no such shim, because the SPA is its only client and ships in
 the same release.
 
-**Old sheets keep restoring.** `LEGACY_TAB_NAMES` maps `Order List`,
-`Order Section`, `Order Item` and `Order Follow` onto their `Watch Order …`
-titles. A sheet backed up before the rename therefore still Pulls, with no
-coordinated rename of the sheet. The columns kept their names, so only the
-titles map.
+**Old sheet titles are not read.** Pull reads the four `Order …` tabs under
+their current titles only; a `Watch Order …` tab left in a sheet is a
+leftover that Backup deletes (`tests/unit/test_order_legacy_tabs.py`).
 
 **Rejected:**
 
