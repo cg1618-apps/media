@@ -56,10 +56,8 @@ def test_deleting_the_anime_row_removes_its_media(db):
 
 def test_an_anime_cannot_point_at_a_manga_media_row(db):
     """
-    fk_anime_media is DEFERRABLE INITIALLY DEFERRED, so the violation surfaces
-    at COMMIT. The fixture commits into a SAVEPOINT, which does not trigger a
-    deferred check, so it is forced here the way a real commit would - the same
-    pattern as tests/api/test_public_id.py.
+    fk_anime_media is checked at the statement, so the INSERT itself is
+    refused - not a COMMIT the test fixture's SAVEPOINT would never reach.
     """
     m = models.Media(
         media_type="manga", public_id=999999, display_name="不是動畫"
@@ -67,19 +65,32 @@ def test_an_anime_cannot_point_at_a_manga_media_row(db):
     db.add(m)
     db.flush()
 
-    db.execute(
-        text(
-            # Neither public_id nor watching_status is listed: the first
-            # lives on `media` now, and step 1 moved the second to
-            # user_media_list. Nothing left on `anime` is NOT NULL without a
-            # default, so the row reaches the FK check this test is about.
-            "INSERT INTO anime (system_id, media_type, anime_name_cn) "
-            "VALUES (:s, 'anime', '錯型別')"
-        ),
-        {"s": m.system_id},
-    )
     with pytest.raises(IntegrityError):  # on (system_id, media_type)
-        db.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+        db.execute(
+            text(
+                # public_id lives on `media` and watching_status on
+                # user_media_list. Nothing left on `anime` is NOT NULL without
+                # a default, so the row reaches the FK check this test is about.
+                "INSERT INTO anime (system_id, media_type, anime_name_cn) "
+                "VALUES (:s, 'anime', '錯型別')"
+            ),
+            {"s": m.system_id},
+        )
+    db.rollback()
+
+
+def test_an_anime_with_no_media_row_is_refused_at_insert(db):
+    """No parent at all: refused at the INSERT, with no SET CONSTRAINTS needed."""
+    import uuid
+
+    with pytest.raises(IntegrityError):
+        db.execute(
+            text(
+                "INSERT INTO anime (system_id, media_type, anime_name_cn) "
+                "VALUES (:s, 'anime', '無母列')"
+            ),
+            {"s": uuid.uuid4()},
+        )
     db.rollback()
 
 

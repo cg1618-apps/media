@@ -294,9 +294,9 @@ reader's half without an owner and says so the same way
 | 67 | `Seasonal` | `Seasonal` |  |
 
 `Media` sits immediately before the twelve entry tabs: every entry table has a
-composite FK `(system_id, media_type)` up to `media`, and although that FK is
-deferred, Pull commits tab by tab, so an entry tab restored first would fail at
-its own commit. Each of the twelve entry tabs drops its constant `media_type`
+composite FK `(system_id, media_type)` up to `media`, and each restored entry
+row adopts the `media` row the Media tab has already restored, with its
+`public_id`, cover and parent links, rather than minting a new one. Each of the twelve entry tabs drops its constant `media_type`
 column and appends a derived, read-only `display_name` for the human reader;
 Pull drops any header that is not a column of the model (`drop_non_columns`).
 
