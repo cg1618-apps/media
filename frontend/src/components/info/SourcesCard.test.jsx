@@ -419,3 +419,42 @@ describe("accessHeading", () => {
     expect(accessHeading("game")).toBe("Where to Play");
   });
 });
+
+describe("SourcesCard Guides and Notes", () => {
+  const guides = [
+    { system_id: "g1", kind: "guide", bucket: "main", name: "Game8", url: "https://g8.test" },
+    { system_id: "g2", kind: "guide", bucket: "other", name: "My notes", url: null },
+    { system_id: "g3", kind: "guide", bucket: "restricted", name: "Hidden guide", url: "https://h.test" },
+  ];
+  const reference = { system_id: "r1", kind: "reference", bucket: "main", name: "SteamDB", url: "https://s.test" };
+
+  it.each(["game", "h-game"])("draws a %s's guide rows under Guides and Notes, after Where to Look Up", (mediaType) => {
+    render(<SourcesCard sources={[reference, ...guides]} mediaType={mediaType} />);
+    const section = screen.getByRole("region", { name: "Guides and Notes" });
+    const names = within(section).getAllByTestId("source-name").map((n) => n.textContent);
+    expect(names).toEqual(["Game8", "My notes", "Hidden guide"]);
+    expect(within(section).getByRole("link", { name: /game8/i })).toHaveAttribute("href", "https://g8.test");
+
+    const lookUp = screen.getByRole("region", { name: /where to look up/i });
+    expect(within(lookUp).queryByText("Game8")).toBeNull();
+    const regions = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(regions.indexOf("Guides and Notes")).toBeGreaterThan(regions.indexOf("Where to Look Up"));
+  });
+
+  it("leaves the section out when a game has no guide rows", () => {
+    render(<SourcesCard sources={[reference]} mediaType="game" />);
+    expect(screen.queryByRole("region", { name: "Guides and Notes" })).toBeNull();
+  });
+
+  it("is a game's section alone", () => {
+    render(<SourcesCard sources={[reference, ...guides]} mediaType="anime" />);
+    expect(screen.queryByRole("region", { name: "Guides and Notes" })).toBeNull();
+    expect(screen.queryByText("Game8")).toBeNull();
+  });
+
+  it("is enough on its own to draw the card", () => {
+    render(<SourcesCard sources={guides.slice(0, 1)} mediaType="game" />);
+    expect(screen.queryByText("No sources recorded.")).toBeNull();
+    expect(screen.getByRole("region", { name: "Guides and Notes" })).toBeInTheDocument();
+  });
+});

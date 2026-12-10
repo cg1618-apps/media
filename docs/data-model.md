@@ -1783,7 +1783,8 @@ index `ix_media_tag_entry` (`media_id`).
 
 ### `media_source`
 
-Where one entry can be watched, read, or looked up. Shaped like
+Where one media entry can be watched, read, played or looked up, and a
+game's or an h-game's guides and notes. Shaped like
 `media_credit`: one row per named thing attached to an entry, through a real
 `media_id` foreign key (see
 [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group)).
@@ -1793,11 +1794,11 @@ Model: `MediaSource` (`app/models/media_source.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `kind` | String | no | | `access` (somewhere to watch/read) or `reference` (somewhere to read *about* it — a wiki, a database), indexed |
+| `kind` | String | no | | `access` (somewhere to watch/read), `reference` (somewhere to read *about* it — a wiki, a database) or `guide` (Guides and Notes — on a game or an h-game only, `GUIDE_SOURCE_TYPES` in `app/utils/source_fields.py`), indexed. A `main` row draws from the kind's own vocabulary (`category_for_kind`): `Platform` (`Serialization Platform` on manga and book), `Reference Source`, `Guide Source` |
 | `bucket` | String | no | | `main` (vocabulary platform, via `option_id`), `other` (free-form, shown to every viewer), or `restricted` (free-form, gated by field group `sources_restricted`), indexed |
 | `option_id` | UUID | yes | | FK `system_option.system_id` ON DELETE CASCADE, indexed. Set on `main` rows only |
 | `name` | String | yes | | Free text. Set on `other` / `restricted` rows only |
-| `available` | Boolean | yes | | Tristate — `True` available, `False` not, NULL unknown. Meaningful only on `main` `access` rows; NULL on every `reference` row and every free-form row |
+| `available` | Boolean | yes | | Tristate — `True` available, `False` not, NULL unknown. Meaningful only on `main` `access` rows; NULL on every `reference` and `guide` row and every free-form row |
 | `url` | String | yes | | |
 | `position` | Integer | no | `0` (server default too) | `main` rows render in the pointed-at option's `sort_order` instead and never carry a meaningful `position`; `other`/`restricted` rows render in insertion order via this column |
 | `created_at` | DateTime | yes | now | |
@@ -1813,7 +1814,9 @@ default NULL-is-distinct rule would let them through; index
 (a list of `SourceRef`, `app/schemas/sources.py`) on every list and detail
 response; `replace_sources` rewrites an entry's whole set on
 POST/PUT/PATCH via `MediaTypeSpec.nested_collections`, the same seam
-`write_book_units` uses. An entry's rows are removed by the `media_id`
+`write_book_units` uses. A write carrying a `guide` row on any type but game
+and h-game is refused with a 422 before anything is written
+(`guide_sources_problem`). An entry's rows are removed by the `media_id`
 cascade. Bucket filtering
 by RBAC happens inside `attach_sources` itself, not in `field_gate.gate()`,
 because it is partial — a viewer can hold `other` and not `restricted` — see

@@ -327,6 +327,7 @@ style label). Vocabulary source and drift guard: [options.md](options.md#book-un
 | Sources card heading | Where to Watch | Where to Watch | Where to Watch | Where to Watch | Where to Watch | Where to Read | Where to Read | Where to Read | **Where to Play** | Where to Read | **Where to Play** - the DLsite links render there beside Steam | Where to Watch |
 | Access `main` platforms | baha, netflix, disney_plus, prime, bilibili, crunchyroll | (same as anime) + Cinema | netflix, disney_plus, prime, hbomax, apple_tv | netflix, disney_plus, prime, hbomax, apple_tv | netflix, disney_plus, prime, hbomax, apple_tv | none | none | none | **none** - a game is played on a platform, not watched on one: that is the `game_platform` tag field, and which copy was owned is `game_copy`. The Sources editor hides the access group for games | none seeded | none seeded; where it is sold is the `platform` column | none seeded |
 | Reference `main` sources | official, twitter, anilist, wiki, fandom, keyframe_staff | (same as anime) | wiki | wiki | wiki | twitter, anilist, wiki, fandom | twitter, anilist, wiki, fandom | official, wiki, fandom | SteamDB (**derived**: `derive_steamdb_source` writes it from `steam_appid` in `game_post_processing`, so every entry in a run gets it and not only the queued ones; fill-only, so a hand-entered row wins), HowLongToBeat (**typed by hand**, as are the three `hltb_*` times), Metacritic (**fetched**: the url on Steam's `appdetails` answer, normalised), Official site, Wikipedia, Fandom wiki | none seeded | SteamDB (**derived**, as for game), HowLongToBeat and Metacritic (as for game) | none seeded |
+| Guides and Notes (`guide` rows, a section of their own after Where to Look Up) | — | — | — | — | — | — | — | — | `main` (`Guide Source`, none seeded), `other` and `restricted` | — | `main` (`Guide Source`, none seeded), `other` and `restricted` | — |
 | Publisher credit label (`credit_label("publisher", type)`) | 台灣代理商 | 台灣代理商 | — | — | — | 台灣出版社 | 台灣出版社 | 出版商 | 發行商 | — | — | — |
 | Publisher sheet header (`sheet_column_for`) | `distributor_tw` | `distributor_tw` | — | — | — | `publisher_tw` | `publisher_tw` | `publisher` | `publisher` | — | — | — |
 | Genre and label tag fields (Tier 2 `Genre Main` / `Genre Sub` / `Label`, one vocabulary each, shared) | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `genre_main`, `genre_sub`, `label` | `label` only - its genres are `game_genre` / `game_theme` | — | — | — |
@@ -351,7 +352,8 @@ never suggested as an anime distributor. Anime Movie carries a
 `distributor_tw` of its own.
 
 Every type also gets `other` and `restricted` free-form access/reference
-buckets on `media_source`. Every viewer gets `other`; `restricted` is gated
+buckets on `media_source`, and game and h-game the same two for their
+Guides and Notes; a `guide` row on any other type is refused with a 422. Every viewer gets `other`; `restricted` is gated
 by the `sources_restricted` field group. Table and column detail: [data-model.md](data-model.md#media_source);
 authorization: [authorization.md](authorization.md).
 

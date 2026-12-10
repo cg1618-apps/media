@@ -199,6 +199,7 @@ const CATEGORIES = [
   "Genre Main",
   "Genre Sub",
   "Geography Group",
+  "Guide Source",
   "H Game Genre",
   "H Game Theme",
   "H Genre Appearance",
@@ -282,6 +283,7 @@ describe("groupTier2Categories", () => {
       "Serialization Platform",
       "Exclusive Platform",
       "Reference Source",
+      "Guide Source",
     ]);
   });
 

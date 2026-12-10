@@ -341,3 +341,100 @@ describe.each(["manga", "book"])("SourcesEditor on a %s", (mediaType) => {
     expect(names).not.toContain("Netflix");
   });
 });
+
+// A game's and an h-game's Guides and Notes: the three buckets again, of kind
+// "guide", the main one drawing from the Guide Source vocabulary.
+describe("SourcesEditor Guides and Notes", () => {
+  const withGuides = {
+    options: [
+      ...sources.options,
+      { category: "Guide Source", value: "Game8", scopes: [], usages: [] },
+      { category: "Guide Source", value: "Anime Guide", scopes: ["anime"], usages: [] },
+    ],
+  };
+  const guide = (bucket, name = "", url = "") => ({
+    kind: "guide",
+    bucket,
+    name,
+    url,
+    available: null,
+  });
+
+  function renderGame(value = [], mediaType = "game", onChange = vi.fn()) {
+    render(
+      <SourcesEditor
+        value={value}
+        onChange={onChange}
+        mediaType={mediaType}
+        sources={withGuides}
+        showAccess={false}
+      />,
+    );
+    return onChange;
+  }
+
+  it.each(["game", "h-game"])("adds a guide row to each of the three buckets on a %s", (mediaType) => {
+    const onChange = renderGame([], mediaType);
+    expect(screen.getByText("Guides and Notes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /add guide source/i }));
+    expect(onChange).toHaveBeenLastCalledWith([guide("main")]);
+    fireEvent.click(screen.getByRole("button", { name: /add other guide/i }));
+    expect(onChange).toHaveBeenLastCalledWith([guide("other")]);
+    fireEvent.click(screen.getByRole("button", { name: /add restricted guide/i }));
+    expect(onChange).toHaveBeenLastCalledWith([guide("restricted")]);
+  });
+
+  it("offers Guide Source values in the guide dropdown, and no Reference Source value", () => {
+    renderGame([guide("main")]);
+    const [select] = screen.getAllByRole("combobox");
+    const names = within(select).getAllByRole("option").map((o) => o.textContent);
+    expect(names).toContain("Game8");
+    expect(names).not.toContain("Anime Guide");
+    expect(names).not.toContain("Official Site");
+  });
+
+  it("keeps guide rows out of the Other and Restricted Sources lists, and in the payload", () => {
+    const rows = [
+      { kind: "access", bucket: "other", name: "Elsewhere", url: "", available: null },
+      guide("main", "Game8", "https://g8.test"),
+      guide("other", "My notes"),
+      guide("restricted", "Hidden guide"),
+    ];
+    const onChange = renderGame(rows);
+    expect(screen.getAllByRole("combobox", { name: "Other Sources name" })).toHaveLength(1);
+    expect(screen.queryByRole("combobox", { name: "Restricted Sources name" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Other Guides and Notes name" })).toHaveValue(
+      "My notes",
+    );
+    const restricted = screen.getByRole("combobox", { name: "Restricted Guides and Notes name" });
+    fireEvent.change(restricted, { target: { value: "Renamed" } });
+    expect(onChange).toHaveBeenCalledWith([
+      rows[0],
+      rows[1],
+      rows[2],
+      guide("restricted", "Renamed"),
+    ]);
+  });
+
+  it("leaves the restricted guides out with the restricted sources", () => {
+    render(
+      <SourcesEditor
+        value={[]}
+        onChange={vi.fn()}
+        mediaType="game"
+        sources={withGuides}
+        showAccess={false}
+        showRestricted={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /add other guide/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add restricted guide/i })).toBeNull();
+  });
+
+  it("is not offered on any other media type", () => {
+    renderEditor();
+    expect(screen.queryByText("Guides and Notes")).toBeNull();
+    expect(screen.queryByRole("button", { name: /add guide source/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /add other guide/i })).toBeNull();
+  });
+});
