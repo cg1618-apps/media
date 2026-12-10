@@ -13,16 +13,16 @@ Four facts about this codebase decide the shape of what follows.
    would miss most writes. The parent row is therefore maintained
    by session and mapper events, which fire wherever the write came from.
 3. The parent row is created when the detail object is CONSTRUCTED, not after
-   it is inserted. Phase C moves writable columns onto `media` - the cover, the
-   parent links, the public id - and the code that writes them does so before
+   it is inserted. Writable columns live on `media` - the cover, the parent
+   links, the public id - and the code that writes them does so before
    the flush (`entry.cover_image_file = key` on a brand-new entry). A parent
    row that appeared only at INSERT time would not be there to receive them.
    The composite FK makes `media` the parent in SQLAlchemy's eyes, so it is
    inserted first and the child's FK is populated from it automatically.
 4. `public_id` is a `Sequence` default, which Postgres would not mint until the
-   detail INSERT. Since `media.public_id` is NOT NULL and `media` is now
+   detail INSERT. Since `media.public_id` is NOT NULL and `media` is
    inserted FIRST, the value is minted explicitly at flush time and written to
-   both rows, which is what the sequence default would have done anyway.
+   both rows.
 
 `display_name` is computed by the single producer, `compute_display_name`.
 Every entry needs at least one name, so an entry with none fails the flush

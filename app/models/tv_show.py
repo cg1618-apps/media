@@ -30,10 +30,10 @@ class TVShows(Base, NameFallbackMixin):
             ["media.system_id", "media.media_type"],
             name="fk_tv_shows_media",
             ondelete="CASCADE",
-            # Deferred because the parent row is written *after* this one: the
-            # media row copies public_id, which a Sequence default does not
-            # mint until this INSERT runs. Both rows land in one transaction
-            # and the pairing is still checked, at COMMIT.
+            # Deferred, so the pairing is checked at COMMIT. media_sync inserts
+            # the media row first and mints public_id for both rows itself;
+            # a writer that adds the two rows in either order inside one
+            # transaction still lands.
             deferrable=True,
             initially="DEFERRED",
         ),
