@@ -1,14 +1,8 @@
 # Data Model
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-**What this is for.** This is the reference for every table the app stores, as
-declared by the SQLAlchemy models in `app/models/*.py`. It tells you what each
-table is for, what each column holds, which constraints the database enforces,
-and how tables point at each other - including the tables that point at
-"any media entry" without a foreign key. It replaces the older
-`data-model.md`, which had drifted from the code (see
-[Corrections to the old schema doc](#corrections-to-the-old-schema-doc)).
+Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
 [`options.md`](options.md), and what each media type is for lives in
 [`entry-types.md`](entry-types.md).
@@ -17,11 +11,11 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 
 - [The hierarchy](#the-hierarchy)
 - [Conventions shared by every table](#conventions-shared-by-every-table)
-- [Grouping tiers](#grouping-tiers): collection, franchise, series
+- [Grouping tiers](#grouping-tiers): collection, franchise, franchise_relation, series, series_relation
 - [Media entries](#media-entries): anime, anime_movies, movies, tv_shows, cartoons, manga, book, book_unit, comic, games, game_copy, game_choice_node, game_choice_edge, game_choice_mark, h_comic, h_game, hentai
 - [Virtual fields on media entries](#virtual-fields-on-media-entries)
-- [Personal data](#personal-data): user_media_list, user_book_unit_rating, user_rating, user_favorite
-- [People, studios and links](#people-studios-and-links): person, person_role, person_membership, studio, publisher, publisher_scope, character, character_tag, character_casting, character_casting_voice, media_credit, media_tag
+- [Personal data](#personal-data): user_media_list, user_highlight_group_order, user_book_unit_rating, user_rating, user_favorite
+- [People, studios and links](#people-studios-and-links): person, person_role, person_membership, company_relation, person_affiliation, studio, publisher, publisher_scope, character, character_tag, character_identity, character_casting, character_casting_voice, media_credit, media_tag
 - [Where an entry can be watched or read](#media_source): media_source
 - [Notes, quotes and memes](#notes-quotes-and-memes): note, note_mark, quote, meme
 - [Resources page](#resources-page): resource_node
@@ -31,11 +25,10 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [Requests and reports](#requests-and-reports): user_request
 - [Needs Work](#needs-work): needs_work
 - [Vocabulary and configuration](#vocabulary-and-configuration): system_option, system_option_scope, system_option_usage, system_option_alias, system_option_alias_type, source_value, system_configs, seasonal, external_api_usage, mal_unmatched_name
-- [Access control](#access-control): role, role_permission, users, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, access_mode, user_access_mode_denial
+- [Access control](#access-control): role, role_permission, users, account_code, content_label, media_content_label, franchise_content_label, collection_content_label, series_content_label, access_mode, user_access_mode_denial
 - [Logs](#logs): data_control_logs, deleted_record
 - [The `media` supertable](#the-media-supertable)
 - [Cross-table references without foreign keys](#cross-table-references-without-foreign-keys)
-- [Corrections to the old schema doc](#corrections-to-the-old-schema-doc)
 
 ---
 
@@ -50,8 +43,8 @@ Collection and Series are optional.
 flowchart TD
     C[collection<br/><i>optional umbrella</i>] -->|franchise.collection_id| F[franchise]
     F -->|series.franchise_id| S[series<br/><i>optional</i>]
-    F -->|franchise_id| E[media entry]
-    S -->|series_id| E
+    F -->|media.franchise_id| E[media entry]
+    S -->|media.series_id| E
     E --- A[anime]
     E --- AM[anime_movies]
     E --- M[movies]
@@ -60,21 +53,16 @@ flowchart TD
     E --- MG[manga]
     E --- N[book]
     E --- CM[comic]
+    E --- G[games]
+    E --- HC[h_comic]
+    E --- HG[h_game]
+    E --- HE[hentai]
 ```
 
-Every entry carries a `franchise_id`. Every entry **except anime_movies** also
-carries a `series_id`:
-
-| Entry table    | `franchise_id` | `series_id` | Notes |
-|----------------|:--------------:|:-----------:|-------|
-| `anime`        | yes | yes | |
-| `anime_movies` | yes | **no** | A series-owned order can therefore never contain an anime movie. |
-| `movies`       | yes | yes | |
-| `tv_shows`     | yes | yes | |
-| `cartoons`     | yes | yes | |
-| `manga`        | yes | yes | |
-| `book`         | yes | yes | |
-| `comic`        | yes | yes | |
+Every media entry carries a `franchise_id` and, **except an anime movie**, a
+`series_id` - both on its [`media`](#the-media-supertable) row. An anime
+movie's `series_id` is always NULL, so a series-owned order can never contain
+one.
 
 Media entries never reference a Collection directly - they reach it only through
 `franchise.collection_id`. All three parent FKs are `ON DELETE SET NULL`, so
@@ -86,13 +74,16 @@ deleting a group leaves its members in place and simply ungrouped.
 
 - **Primary key.** Every content table uses `system_id UUID` (generated by
   `uuid.uuid4`, indexed). The exceptions are link/log tables with an
-  auto-increment `id INTEGER` (`system_option_scope`, `system_configs`,
-  `role_permission`, `data_control_logs`, `deleted_record`, `person_role`),
-  `users.id` (UUID, named `id`), and `seasonal`, whose primary key is the pair
-  `(user_id, seasonal)` - one row per user per season string.
-- **Public id.** Every entity with a detail page - the twelve media tables plus
-  `collection`, `franchise`, `series`, `person`, `studio`, `publisher`,
-  `character`, `character_identity` and `order_list` - also carries
+  auto-increment `id INTEGER` (`system_option_scope`, `system_option_usage`,
+  `system_option_alias`, `system_option_alias_type`, `source_value`,
+  `system_configs`, `role_permission`, `data_control_logs`, `deleted_record`,
+  `person_role`, `publisher_scope`), `users.id` (UUID, named `id`), and the
+  two tables keyed by a pair: `seasonal` on `(user_id, seasonal)` - one row per
+  user per season string - and `external_api_usage` on `(source, day)`.
+- **Public id.** Every entity with a detail page - every media entry, through
+  its [`media`](#the-media-supertable) row, plus `collection`, `franchise`,
+  `series`, `person`, `studio`, `publisher`, `character`,
+  `character_identity` and `order_list` - carries
   `public_id INTEGER NOT NULL UNIQUE`, fed by a per-table sequence
   (`<table>_public_id_seq`) declared on the model, so every insert path gets
   one for free. It is the **only id a user ever sees**: detail-page URLs are
@@ -101,8 +92,7 @@ deleting a group leaves its members in place and simply ungrouped.
   and home databases agree on it - see
   [switching-environments.md](switching-environments.md).
 
-  Its unique constraint is **`DEFERRABLE INITIALLY DEFERRED`** (migration
-  `pdf1e2r3d4e5`). Pull restores a whole tab in one transaction and upserts by
+  Its unique constraint is **`DEFERRABLE INITIALLY DEFERRED`**. Pull restores a whole tab in one transaction and upserts by
   `system_id`, so a row arriving from the sheet routinely carries a
   `public_id` that a *different* local row still holds until the restore
   reaches it. Only the end state has to be unique; an immediately-checked
@@ -289,12 +279,12 @@ FK up to [the `media` supertable](#the-media-supertable).
 | `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value. The tier logic is `app/services/domain/completeness.py`; rules: [R03](business-logic/R03-data-completeness.md#does-not-exist-mark). Not part of the entry's API response - `/api/completeness` reads and writes it. |
 | `created_at` / `updated_at` | DateTime | yes | now | Catalogue timestamps. The list row has its own pair. |
 
-**Four columns are NOT here any more.** `public_id`, `cover_image_file`,
+**Four columns are not on the entry tables.** `public_id`, `cover_image_file`,
 `franchise_id` and `series_id` live on `media` and nowhere else - a value has
-one home, so it cannot drift. Entries still expose all four **as attributes**:
+one home, so it cannot drift. Entries expose all four **as attributes**:
 each is an `association_proxy` onto the entry's `media_row`, so response
 schemas, the cover upload, the hierarchy resolver, the Fill pipeline and the
-SPA read and write them exactly as before. `cover_image_focus`, the cover's
+SPA read and write them as if they were the entry's own. `cover_image_focus`, the cover's
 focal point, is a `media` column proxied onto the entry the same way.
 
 A proxy is not a column of the entry's own table either, so
@@ -303,25 +293,24 @@ A proxy is not a column of the entry's own table either, so
 patch runs (`app/routers/_factory.py`), and `cover_image_file` and
 `public_id` stay unwritable through `PATCH`.
 
-The one thing that changed for callers: **an association proxy cannot be used
+**An association proxy cannot be used
 as a column expression**, so a query filters through the joined row -
 `db.query(Anime).join(Anime.media_row).filter(Media.franchise_id == fid)` -
 or, better, queries `media` directly, which answers for every type at once.
 `app/routers/_factory.py` does this for `franchise_id` / `series_id` in
 `MEDIA_OWNED_FIELDS`, and `media_entity_ref_filter` does it for `public_id`.
 
-`public_id` keeps its per-type numbering: each type still draws from its own
-`<table>_public_id_seq`, declared against the metadata now that no column hangs
-it, so existing ids and every SPA URL built from one are unchanged.
+`public_id` is numbered per type: each type draws from its own
+`<table>_public_id_seq`, declared against the metadata rather than on a column.
 
-**The personal columns are NOT here any more either.** Status, rating and
-progress moved to [`user_media_list`](#user_media_list): they are one person's
-facts, and they sat on a row everybody shares. Entries still expose every one
+**The personal columns are not here either.** Status, rating and
+progress live in [`user_media_list`](#user_media_list): they are one person's
+facts, not the shared row's. Entries expose every one
 of them **as attributes** - `attach_list_fields` sets them on the instance for
-the acting user before the response schema reads them - so the API's field
-names, the SPA and the sheet's own column names are unchanged. An entry the
+the acting user before the response schema reads them - so the API, the SPA
+and the sheet use the same field names as for a catalogue column. An entry the
 viewer has no list row for reads back as the type's default status and None
-for the rest, which is what the column held for an untouched entry.
+for the rest.
 
 The same caveat as the association proxies applies: **a plain attribute cannot
 be used as a column expression**, so a list page filtering by status goes
@@ -329,13 +318,11 @@ through an OUTER join onto `user_media_list` (`join_list` in
 `app/services/domain/user_list.py`), not a column comparison.
 
 Each entry also has its name columns and the virtual
-fields in [Virtual fields](#virtual-fields-on-media-entries). There is no
-`source_other` column any more - a `media_source` `bucket='other'` row is
-what every read and write path uses now (see [`media_source`](#media_source)).
-Credits
+fields in [Virtual fields](#virtual-fields-on-media-entries). Sources
+(where to watch or read, and references) are
+[`media_source`](#media_source) rows, credits
 (studio, publisher, director, author...) and vocabulary tags (genre, label...)
-are
-**not columns** - they are rows in `media_credit` / `media_tag`.
+are rows in `media_credit` / `media_tag` - **none of them is a column**.
 
 ### `anime`
 
@@ -396,10 +383,9 @@ Model: `AnimeMovies`. CHECKs: `ck_anime_movies_release_date_jp_iso`,
 | `mal_link` | String | yes | | |
 
 Virtual: `watch_next`, `to_rewatch`, `display_name`, `names_dict`,
-credit/tag link fields - `genre_main` / `genre_sub` / `label` among them, each under its own key since no
-legacy column held them on this type - including `distributor_tw`, the one genuinely new
-column the publisher migration added: anime_movies never carried a distributor
-before, and it takes anime's header because the two tabs record the same fact.
+credit/tag link fields - `genre_main` / `genre_sub` / `label` among them, each
+under its own key - including `distributor_tw`, the `publisher` credit under
+anime's header, because the two tabs record the same fact.
 
 ### `movies`
 
@@ -453,7 +439,7 @@ Live-action / scripted TV. Model: `TVShows`. CHECK: `ck_tv_shows_release_date_is
 Virtual: `watch_next`, `to_rewatch`, `display_name`,
 `genre_main` / `genre_sub` / `label` (tag link fields under their own keys),
 `source_official` (the response attribute for the `original_source` tag
-field - `tv-show` kept its pre-rename sheet header, see the response-attribute
+field - `tv-show`'s sheet header, see the response-attribute
 note under [Virtual fields](#virtual-fields-on-media-entries)).
 
 ### `cartoons`
@@ -477,8 +463,7 @@ Western animation. Model: `Cartoon`. CHECK: `ck_cartoons_release_date_iso`.
 
 Virtual: `watch_next`, `display_name`, `genre_main` / `genre_sub` / `label` (tag link
 fields under their own keys), `source_official` (the response attribute for
-the `original_source` tag field - `cartoon` also kept its pre-rename sheet
-header).
+the `original_source` tag field - `cartoon`'s sheet header too).
 
 **`ratings_refreshed_at`** (on `movies`, `tv_shows` and `cartoons`) is the
 time OMDb last answered for the entry, a naive Taipei timestamp like the
@@ -522,12 +507,10 @@ Manga, manhwa, manhua. Model: `Manga`. CHECKs: `ck_manga_release_date_iso`,
 
 Virtual: `read_next`, `to_reread`, `display_name`,
 `author_plot` / `author_draw` / `publisher_tw` / `serialization_platform` /
-`genre_main` / `genre_sub` / `label` link fields. `serialization_platform` was a real column until Task 11 of the
-media-sources migration backfilled it into `media_tag` and dropped it - it is
-now a `TagField` shared with `book` (`app/utils/credit_roles.py`).
-`publisher_tw` is the response/sheet attribute name only: since the publisher
-migration the value behind it is a `publisher` **credit**, not a tag - the
-header did not move, what sits behind it did.
+`genre_main` / `genre_sub` / `label` link fields. `serialization_platform` is
+a `TagField` shared with `book` (`app/utils/credit_roles.py`), not a column.
+`publisher_tw` is the response/sheet attribute name only: the value behind it
+is a `publisher` **credit**, not a tag.
 
 ### `book`
 
@@ -612,14 +595,11 @@ whose only allowed `unit_kind` is `volume`, i.e. `輕小說` and `小說`
 and instead blanks all five chapter and arc columns: `arc_total` and
 `ch_total` to null, `arc_fin`, `ch_fin` and `ch_fin_in_arc` to `0`. The volume
 columns are untouched. This holds on every write path, so a chapter value
-cannot re-enter from a sheet Pull or a Fill. Migration `v1o2l3o4n5l6` cleared
-the historical values once and deleted any non-`volume` `book_unit` rows
-belonging to these types; its downgrade is a deliberate no-op, because nothing
-else in the schema records what those values were.
+cannot re-enter from a sheet Pull or a Fill.
 
 A unit's `my_rating` and `remark` are NOT columns here: they are one
 reader's grade of and note on one volume or arc and live in
-[`user_book_unit_rating`](#user_book_unit_rating). They are still served
+[`user_book_unit_rating`](#user_book_unit_rating). They are served
 as `my_rating` and `remark` on each unit of a book's response, filled with
 the viewer's own; the `units` write does not carry them.
 
@@ -644,9 +624,8 @@ titles).
 
 Virtual: `read_next`, `to_reread`, `display_name`,
 `writer` / `artist` / `publisher` / `imprint` / `continuity` / `era` /
-`events` / `genre_main` / `genre_sub` / `label` link fields. `publisher` is now a credit rather than the retired
-`comic_publisher` tag, under the same header; comic's unused `publisher_tw`
-attribute is gone.
+`events` / `genre_main` / `genre_sub` / `label` link fields. `publisher` is a
+credit, not a tag.
 
 ### `games`
 
@@ -667,7 +646,7 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 | `all_endings` | String | yes | | GAME_COMPLETION_FLAGS (Yes / No / Inapplicable), orthogonal to `completion_level`. `NULL` is the fourth state, "not recorded yet"; `Inapplicable` is the game having no endings at all, which is an answer rather than an absence of one |
 | `all_achievements` | String | yes | | GAME_ACHIEVEMENT_FLAGS (Fully / Yes / No / Inapplicable): `Fully` is every achievement including the hidden ones, `Yes` every one except them, `NULL` "not recorded yet". Its own vocabulary, not GAME_COMPLETION_FLAGS, because the hidden ones are a question the other axes do not have. **Stored, never derived** from the counts below - a game often publishes no achievement list to count against, which is what `Inapplicable` records |
 | `all_collected` | String | yes | | GAME_COMPLETION_FLAGS: every in-game collectible found, or `Inapplicable` for a game that hides none |
-| `steam_progress_sync` | Boolean | yes | | A tristate boolean, and the one flag here that is NOT a completion axis - it is about the source, not the game, so it kept its type when the three above became a vocabulary. `NULL`/`true` = Steam is the authority for `hours_played` and `achievements_earned`; `false` blocks Steam from writing either, for a game owned on Steam but played elsewhere. Governs those two columns only - prices and the Metacritic score ignore it entirely. |
+| `steam_progress_sync` | Boolean | yes | | A tristate boolean, and the one flag here that is NOT a completion axis - it is about the source, not the game, so it is a boolean where the three above are a vocabulary. `NULL`/`true` = Steam is the authority for `hours_played` and `achievements_earned`; `false` blocks Steam from writing either, for a game owned on Steam but played elsewhere. Governs those two columns only - prices and the Metacritic score ignore it entirely. |
 | `achievements_earned` / `achievements_total` | Integer | yes | | A count, independent of `all_achievements`. `achievements_earned` is Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check - see [external-sources/README.md](external-sources/steam.md); `achievements_total` is fill-only. |
 | `release_status` | String | yes | | GAME_RELEASE_STATUSES (Unreleased / Early Access / Released / Ongoing / Discontinued / Cancelled) |
 | `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_games_release_date_iso` |
@@ -842,10 +821,6 @@ lead nowhere), and every **branch** into it is kept, leading nowhere again
 naming the block - the one place the graph reaches into `note`, which has no
 foreign key to it. Deleting an edge takes its marks.
 
-The revision that gives edges their kind (`g2c3hbranch4`) is
-`irreversible = True`: it folds the block kinds `choice` and `scene` into
-`part`, and nothing records which was which.
-
 ### `h_comic`
 
 Adult comics, seen in the `unrestricted` access mode only. Model: `HComic`
@@ -1000,11 +975,11 @@ read and written through the notes API like any other section.
 | `display_name` | `NameFallbackMixin` property, first non-empty name in language order. | all entries and tiers |
 | `ownership` | Derived from a game's `game_copy` rows by `derive_game_ownership`; never stored. Computed on every `GameResponse` and `HGameResponse` from the copies the response carries, which are the viewer's own; the list filter `?ownership=` is an EXISTS over `game_copy` and does not read it. | games, h_game |
 | `copies` | The game's `game_copy` rows, in `position` order, through the ORM relationship; written back through the `copies` payload key (`nested_collections`). | games, h_game |
-| `names_dict` | `{en, cn, roman, jp, alt}` for hierarchy resolution. | anime, anime_movies, series |
+| `names_dict` | `{en, cn, roman, jp, alt}` for hierarchy resolution (the entity tables' own keys on an entity). | anime, anime_movies, games, h_game; also series, person, studio, publisher, character, character_identity |
 | `cum_ep_fin`, `cum_ep_total` | Pydantic `computed_field` on `AnimeResponse`: `ep_previous + ep_fin` and `ep_previous + ep_total` (None if `ep_total` unknown). | anime |
 | `watch_next` / `read_next` / `play_next` | Boolean over `plan_next` (`kind = next`, `scope = entry`). The row's existence is the flag. | all entries |
 | `to_rewatch` / `to_reread` / `to_replay` | Boolean over `plan_next` (`kind = rewatch`, `scope = entry`). Every type has it: every type has an entry-level rewatch scope. Mapping: `PLAN_FLAG_FIELDS` in `app/utils/plan_next_kinds.py`. Note that a virtual flag also has to be **declared on the response schema** - the router factory sets it, but pydantic drops an undeclared field silently, which is why `GameBase` names `play_next` / `to_replay` outright. | all entries |
-| Credit / tag link fields (`studio`, `director`, `producer`, `music`, `genre_main`, `genre_sub`, `label`, `distributor_tw`, `source_official` **or** `original_source`, `author_plot`, ...) | Attached at read time by `services.domain.credits.attach_link_fields` from `media_credit` / `media_tag`; the attribute names are the legacy sheet headers in `LEGACY_SHEET_COLUMN` (`app/utils/credit_roles.py`). | per media type - see `TAG_FIELDS` / `CREDIT_ROLES` |
+| Credit / tag link fields (`studio`, `director`, `producer`, `music`, `genre_main`, `genre_sub`, `label`, `distributor_tw`, `source_official` **or** `original_source`, `author_plot`, ...) | Attached at read time by `services.domain.credits.attach_link_fields` from `media_credit` / `media_tag`; the attribute names are the sheet headers in `LEGACY_SHEET_COLUMN` (`app/utils/credit_roles.py`). | per media type - see `TAG_FIELDS` / `CREDIT_ROLES` |
 | `studio_refs` | Attached by the same `attach_link_fields` pass, from the same studio credit rows as the `studio` string beside it - `{system_id, display_name}` per studio, so a page can link where the comma-joined string cannot. Attached for every media type whose `credit_roles_for()` includes `studio`, derived rather than hand-listed, as `publisher_refs` is. Ungated, like every credit field. | anime, anime_movies, games, h_game, hentai |
 | `publisher_refs` | Attached by the same `attach_link_fields` pass from the entry's `publisher` credit rows - `{system_id, display_name, label}` per publisher, the `studio_refs` idea for the third entity target plus `credit_refs`'s label, because one publisher role reads a different word per media type (`label` carries `credit_label("publisher", media_type)` - 台灣代理商, 台灣出版社, 出版商 or 發行商). Attached only for media types whose `credit_roles_for()` includes `publisher`, derived rather than hand-listed. Ungated, like every credit field. | anime, anime_movies, manga, book, comic, games |
 | `sources` | List of `SourceRef` (`app/schemas/sources.py`), attached at read time from `media_source` by `services.domain.sources.attach_sources`. Bucket-filtered per viewer before the response is built: every viewer gets `main` and `other`, and `restricted` needs the `sources_restricted` field group - see [authorization.md](authorization.md). | all entries |
@@ -1012,32 +987,27 @@ read and written through the notes API like any other section.
 
 **A tag field's response attribute is not always its field key - and the rule
 is asymmetric per media type.** `sheet_column_for(media_type, key)` decides
-the attribute name: the legacy sheet header from `LEGACY_SHEET_COLUMN` when
+the attribute name: the sheet header from `LEGACY_SHEET_COLUMN` when
 one exists for that `(media_type, key)` pair, otherwise the key itself. The
 same logical field can therefore surface under two different names depending
-on which entry it is read from - `movie.original_source` (no legacy pair, so
+on which media entry it is read from - `movie.original_source` (no pair, so
 the key is used verbatim) versus `tv_show.source_official` and
-`cartoon.source_official` (both keep the pre-rename sheet header, because
-Task 9 of the media-sources change renamed the field from `source_official`
-to `original_source` in code and vocabulary but deliberately left the sheet
-header - and therefore the API attribute - unchanged). Meanwhile
+`cartoon.source_official` (the sheet header, and therefore the API attribute,
+is `source_official` on those two types). Meanwhile
 `GET /api/credits/{media_type}/{entry_id}` returns tags keyed by the
 **canonical** field key (`field_spec.key`) for every media type, with no such
 substitution. A frontend page reading a tag off the entry payload and a page
 reading the same tag off `/api/credits` must therefore use two different
-keys for TV Show and Cartoon's original source. This shipped as a real bug
-once already (`TV.jsx`/`Cartoon.jsx` read `original_source`, which is
-`undefined` on those two types) before being caught and fixed - see
+keys for TV Show and Cartoon's original source: `original_source` is
+`undefined` on those two types' entry payload - see
 [api.md](api.md#reading-credits-the-entry-payload-not-this-endpoint).
 
 ---
 
 ## Personal data
 
-Two tables, and the reason there are two.
-
 `user_media_list` is **one wide, null-heavy table** rather than twelve per-type
-ones. That was the accepted trade and it is not worth relitigating: twelve
+ones. Twelve
 tables would mean twelve models, twelve migrations, twelve joins in every list
 query, and a `media_type` switch at every call site - to buy column-level
 tidiness on a table nobody queries by column. One table means one join, one
@@ -1050,12 +1020,14 @@ carries `ch_fin_in_arc` as NULL forever. It is cheaper than the alternative.
 sit on it; a two-column join table is the smallest thing that is correct.
 
 `user_rating` holds the same kind of opinion for the rows that are not media
-entries either: the grouping tiers and the four entities. `user_favorite`
+entries either: the grouping tiers and the five entities (person, studio,
+publisher, character, character identity). `user_highlight_group_order` holds
+one account's order of an h-comic's or h-game's highlight groups. `user_favorite`
 holds which quotes and memes an account favours.
 
 ### `user_media_list`
 
-One person's relationship with one entry: what they think of it, how far they
+One person's relationship with one media entry: what they think of it, how far they
 got, and when they finished. Model: `UserMediaList`
 (`app/models/user_media_list.py`).
 
@@ -1098,18 +1070,16 @@ so it hits the model and raises the usual unknown-column error instead of
 being silently swallowed into a list row where it means nothing.
 
 **Reading zero and never opening it are the same thing.** `vol_fin`,
-`vol_fin_page`, `ch_fin`, `arc_fin`, `ch_fin_in_arc` and `issue_fin` were
-`NOT NULL DEFAULT 0` on their detail tables and are nullable here, so an entry
-with no list row - or a row holding NULL - reads them back as `0`
-(`LIST_FIELD_DEFAULTS`) rather than None, the value the column always held.
-`page_fin` follows the same rule. NULL is a value these columns do hold: the
-Add and Modify forms send a blank finished count as `null` ("not recorded") on
-every type, and the manga, book, comic and h-comic schemas accept it
-(`Optional[...] = 0`) on `POST` and `PUT` as `PATCH` always did. `ep_fin` is
-deliberately excluded from the read-back-as-`0` rule: it was nullable on
-`anime` / `tv_shows` / `cartoons`, so None is a value it always could have had,
-and hentai reads it the same way. Its schemas already declared it
-`Optional[int] = 0`, and a blank one is sent as `null` too.
+`vol_fin_page`, `ch_fin`, `arc_fin`, `ch_fin_in_arc`, `issue_fin` and
+`page_fin` are nullable, and an entry with no list row - or a row holding
+NULL - reads them back as `0` (`LIST_FIELD_DEFAULTS`) rather than None. NULL
+is a value these columns do hold: the Add and Modify forms send a blank
+finished count as `null` ("not recorded") on every type, and the manga, book,
+comic and h-comic schemas accept it (`Optional[...] = 0`) on `POST`, `PUT`
+and `PATCH`. `ep_fin` is deliberately excluded from the read-back-as-`0`
+rule: None is a value it reads back as on anime, TV shows, cartoons and
+hentai. Its schemas declare it `Optional[float] = 0`, and a blank one is sent
+as `null` too.
 
 ### `user_highlight_group_order`
 
@@ -1268,10 +1238,8 @@ made-up value. `display_name` picks `display_name_field`'s column, falling back
 en -> cn -> jp -> alt - or cn -> jp -> en -> alt for a person holding the
 `seiyuu` role ([R05](business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows)). Which column an automatically created name lands in is
 `name_slot_for`'s decision (`app/utils/name_normalize.py`), shared by
-`resolve_person` and the reshape migration so a name cannot land in one column
-today and another tomorrow. Migration `p7n8a9m10e11` distributed the 554
-existing `name_native` values (218 en / 165 cn / 171 jp) and dropped that
-column.
+every path that creates one, so a name cannot land in one column today and
+another tomorrow.
 
 ### `person_role`
 
@@ -1432,11 +1400,6 @@ studios sharing them):
 - `ck_studio_founded_date` / `ck_studio_defunct_date` CHECK the value matches
   `^\d{4}(-\d{2}(-\d{2})?)?$` when it is not NULL.
 
-Migration `s1t2u3d4i5o6` reshaped the table: the old required `name_native`
-became `name_en` (verified lossless against the 77 production rows - every
-value was already a Latin/romanised name), and the profile columns above were
-added.
-
 ### `publisher`
 
 One publisher or distributor - a games publisher, or a Taiwanese licensor -
@@ -1500,7 +1463,7 @@ Which media types a publisher is offered on. Model: `PublisherScope`
 Explicit rather than derived from credits, for the reason
 [`person_role`](#person_role) already gives: a distributor added today must
 appear in the anime picker *before* its first credit exists. Without it every
-migrated publisher would be offered on all six types - a games publisher
+publisher would be offered on all six types - a games publisher
 suggested as an anime distributor, and 木棉花 suggested on a game.
 
 | Column | Type | Null | Default | Description |
@@ -1527,17 +1490,11 @@ The two rules `person_role` argues for are inherited unchanged:
   scope=)` adds the media type's row if absent and never removes another, so
   crediting a publisher on a manga can only widen where it is offered. Under
   an "everywhere" rule the first scope row would silently *narrow* the
-  publisher - the trap Ruling R27 removed from tags.
+  publisher.
 
 `POST /api/publisher` inserts additively for the same reason; `PUT` is a full
 replace (the one path an admin uses to take a scope away) and merge unions
 both sides' rows. `GET /api/publisher/?scope=<media-type>` is the read filter.
-
-Migration `pb2m3i4g5r8` seeded the table from the data it converted: each
-publisher got exactly the scopes of the entries it is credited on. Two values
-with no tag rows at all (`bilibili`, `Crunchyroll`) were seeded by hand with
-the `anime` scope, because zero rows would have made them invisible in every
-picker.
 
 ### `character`
 
@@ -1565,7 +1522,6 @@ with one intentional deviation - see the constraints note below.
 | `mal_id` | Integer | yes | | MAL character id. Indexed (`ix_character_mal_id`), **not unique**, like `person.mal_id`: a duplicate is fixed by merge, not refused. Derived from `mal_link` by `extract_mal_id_character` on every write. The key the MAL cast import matches a character on, and the key the character is filled from MAL on |
 | `mal_link` | String | yes | | `myanimelist.net/character/<id>/<slug>` |
 | `anilist_link` | String | yes | | `anilist.co/character/<id>/<slug>`, entered by hand beside `mal_link`. Stored as typed: no id is derived from it, no Fill or autofill reads it, and nothing calls AniList for it |
-| `anilist_link` | String | yes | | `anilist.co/character/<id>/<slug>`, entered by hand beside `mal_link`. Stored as typed: no id is derived from it, no Fill or autofill reads it, and nothing calls AniList for it |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 Constraint: `ck_character_has_a_name` CHECK `num_nonnulls(name_en, name_cn,
@@ -1583,7 +1539,7 @@ name: unlike a person typed into a credit field, which `resolve_person`
 safely matches by normalized name because two spellings of one director
 really are one human, resolving a character against an existing row by name
 would silently fuse the "Yuki" of one work with the unrelated "Yuki" of
-another - exactly the collision Decision G accepts as normal instead.
+another - a collision accepted as normal instead.
 
 A character's **appearance** and **trait** tags are not columns: they are rows
 in [`character_tag`](#character_tag), surfaced on every character response as
@@ -1664,7 +1620,7 @@ One character, in one entry. Model: `CharacterCasting`
 `media_credit` row with `role="seiyuu"` ever exists, because a seiyuu reaches
 an anime through the character they voice, and deriving the entry's seiyuu
 list from these rows and their voices is what keeps "who is in this anime" to
-a single answer (Decision A). Who voices the character is not a column here:
+a single answer. Who voices the character is not a column here:
 it is the [`character_casting_voice`](#character_casting_voice) rows beneath
 the casting, because one character may have several seiyuu in one entry.
 
@@ -1687,7 +1643,7 @@ Constraints and indexes:
 
 - `uq_character_casting` UNIQUE (`character_id`, `identity_id`, `media_type`,
   `entry_id`) **NULLS NOT DISTINCT** - one casting per character *per identity*
-  per entry (Decision E: casting is per-entry with no default/override split,
+  per entry (casting is per-entry with no default/override split,
   so a recast is a second row, not a resolution rule). One character may
   therefore be cast twice in an entry, once per identity, each row with its own
   role, photo, credited name, remark and seiyuu. `identity_id` is nullable,
@@ -1718,7 +1674,7 @@ Constraints and indexes:
 removes their castings (identity rows included), and `POST /api/character/{id}/merge` (repoint then
 delete the loser) is the fix when a delete would otherwise lose casting
 history for a duplicate. Deleting a *person* never removes a casting - see
-`character_casting_voice` below (Decision H).
+`character_casting_voice` below.
 
 ### `character_casting_voice`
 
@@ -1760,8 +1716,8 @@ Constraints and indexes:
 - `ix_character_casting_voice_entry` (`media_type`, `entry_id`) - one
   entry's voices, read with its cast list.
 
-**`person_id` is `ON DELETE CASCADE`, like `media_credit.person_id`**
-(Decision H). A voice row *is* the person's link to the work, as a credit is,
+**`person_id` is `ON DELETE CASCADE`, like `media_credit.person_id`.**
+A voice row *is* the person's link to the work, as a credit is,
 and dies with them; the casting above it is the *character's* link to the
 work and stays, keeping whatever other voices it has. Deleting a seiyuu
 un-voices the character; it never removes the character from the entry's
@@ -1789,7 +1745,7 @@ is set.
 | `person_id` | UUID | yes | | FK `person.system_id` ON DELETE CASCADE |
 | `studio_id` | UUID | yes | | FK `studio.system_id` ON DELETE CASCADE |
 | `publisher_id` | UUID | yes | | FK `publisher.system_id` ON DELETE CASCADE, indexed |
-| `position` | Integer | no | `0` (server default too) | Order the names had in the old comma-joined column |
+| `position` | Integer | no | `0` (server default too) | Order of the names within one role on the media entry |
 | `remark` | Text | yes | | |
 | `created_at` | DateTime | yes | now | No `updated_at` |
 
@@ -1800,8 +1756,7 @@ studio and a publisher has no single meaning and is rejected;
 `publisher_id`) NULLS NOT DISTINCT - NULLS NOT DISTINCT is load-bearing,
 because two of the three target columns are NULL on every row and Postgres
 would otherwise let the same person hold the same role on the same entry
-twice; index `ix_media_credit_entry` (`media_id`). Migration `p1u2b3l4i5s6` drops and recreates both
-the CHECK and the unique constraint to take the third column in.
+twice; index `ix_media_credit_entry` (`media_id`).
 
 ### `media_tag`
 
@@ -1854,21 +1809,19 @@ default NULL-is-distinct rule would let them through; index
 response; `replace_sources` rewrites an entry's whole set on
 POST/PUT/PATCH via `MediaTypeSpec.nested_collections`, the same seam
 `write_book_units` uses. An entry's rows are removed by the `media_id`
-cascade — the hand-written `delete_sources_for` went with it. Bucket filtering
+cascade. Bucket filtering
 by RBAC happens inside `attach_sources` itself, not in `field_gate.gate()`,
 because it is partial — a viewer can hold `other` and not `restricted` — see
 [authorization.md](authorization.md).
 
-**Coexists with a few older columns.** `mal_id`/`mal_link`, `imdb_id`/
-`imdb_link`, `comicvine_id`/`comicvine_link` and `openlibrary_id`/
-`openlibrary_link` stay real columns — the Fill pipeline extracts an id out of
-them (`derivation.py`) and gates on their presence (`checking.py`,
-`calculation.py`). The guiding rule: **a link the system acts on is a column;
-a link that is only ever displayed is a `media_source` row.** The older
-entry tables carry **no** per-type source columns — no `source_baha`,
-`baha_link`, `source_netflix`, `source_other`, `official_link`,
-`twitter_link` or `anilist_link` on any of them. Every source is a row here,
-including in the Sheets round trip.
+**Which links are columns.** `mal_id`/`mal_link`, `imdb_id`/`imdb_link`,
+`comicvine_id`/`comicvine_link`, `openlibrary_id`/`openlibrary_link` and the
+game types' IGDB, Steam and DLsite links are real columns — the Fill pipeline
+extracts an id out of them (`derivation.py`) and gates on their presence
+(`checking.py`, `calculation.py`). The guiding rule: **a link the system acts
+on is a column; a link that is only ever displayed is a `media_source` row.**
+No entry table carries a per-type source column; every other source is a row
+here, including in the Sheets round trip.
 
 **Sheets.** Backed up and restored as its own tab, `Media Source`, after
 `Note` (both endpoints — the entry and, when set, the option — must already
@@ -1876,13 +1829,13 @@ exist). `option_id` is not written to the sheet as a UUID: `system_option`
 mints a different id per database, so the tab instead carries the option's
 `category` and `value` strings (`option_category`/`option_value`, resolved
 back through the local vocabulary on Pull), the same treatment credits and
-tags already get. `entry_id` round-trips as a plain UUID because entry ids are
-identical across databases. `DERIVED_IDENTITY_KEYS["Media Source"]` is the six
+tags get. `media_id` round-trips as a plain UUID because media entry ids are
+identical across databases. `DERIVED_IDENTITY_KEYS["Media Source"]` is the five
 columns of `uq_media_source_row` (including `option_id`, resolved to the
 *local* id before the natural-key match runs) — without it, two `main` rows
 on one entry for different platforms would both have `name = NULL` and
 collide as duplicates on a second Pull. See
-[google-sheets.md](external-sources/google-sheets.md) for the breaking-change note on this tab.
+[google-sheets.md](external-sources/google-sheets.md).
 
 ---
 
@@ -1891,8 +1844,7 @@ collide as duplicates on a second Pull. See
 ### `note`
 
 One note item - one bullet, one linked resource, one episode comment - on any
-owner (entry **or** grouping tier). Replaces the per-table `notes` JSONB blob.
-Model: `Note` (`app/models/note.py`). Which columns a row uses is decided by
+owner (a media entry, a grouping tier or an entity). Model: `Note` (`app/models/note.py`). Which columns a row uses is decided by
 its section's *shape* in `app/utils/note_sections.py`
 (see [options.md - Note sections](options.md#note-sections)).
 
@@ -1901,7 +1853,7 @@ its section's *shape* in `app/utils/note_sections.py`
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - set when the owner is one of the twelve media types |
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier |
-| `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID | yes | | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE, indexed - set when the owner is an entity. Created by `e1n2tremark3`. An entity owns only the `remark`, `personal_notes` and `resources` sections. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column |
+| `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID | yes | | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE, indexed - set when the owner is an entity. An entity owns only the `remark`, `personal_notes` and `resources` sections. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column |
 | `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed. Who wrote the row; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](#note-quote-and-meme-who-wrote-it) |
 | `section` | String | yes | | Key in NOTE_SECTIONS, indexed |
 | `personal` | Boolean | **no** | false (server default) | A personal row of a mixed section (`NoteSection.mixed`): one account's own, read and written by its `author_id` alone, beside the section's catalogue rows. False on a catalogue row and on a row of a personal-scope section, which is personal by its section. Set by the server on create from `manage.catalog`; nothing changes it after. A catalogue row may not nest under a personal one (the router refuses it). In a section with `kind_choice` (優點, 缺點, 優缺點) its writer picks it, and an editor may switch it on a row it wrote |
@@ -1920,11 +1872,13 @@ its section's *shape* in `app/utils/note_sections.py`
 `ck_note_one_owner` CHECKs `num_nonnulls(media_id, collection_id,
 franchise_id, series_id, studio_id, publisher_id, person_id, character_id,
 identity_id) = 1`, so exactly one owner is set. **`owner_type` and `owner_id`
-are not stored**: nine real foreign keys replace the pair so every owner
-cascades. The column order is the Note sheet tab's column order. Both survive as read-only Python properties derived from
-whichever column is set, which is how the API, the SPA and the Note sheet tab
-keep the pair's vocabulary. The API's `owner_type` / `owner_id` parameters are
-translated onto the columns in `app/routers/note.py`.
+are not stored**: nine real foreign keys stand in for the pair so every owner
+cascades. The column order is the Note sheet tab's column order, and the tab
+carries the owner columns (Pull still reads an `owner_type` / `owner_id` pair
+from a sheet that has one). Both are read-only Python properties derived from
+whichever column is set, which is how the API and the SPA keep the pair's
+vocabulary. The API's `owner_type` / `owner_id` parameters are translated
+onto the columns in `app/routers/note.py`.
 
 Each section also declares a **scope** - `catalog` (shared) or `personal` (one
 set per user) - which decides who may write a row and whose rows a read
@@ -1985,7 +1939,7 @@ a specific work). Model: `Quote`.
 | `image_file` | String | yes | | Bare filename under `static/quotes/` - a flat directory of its own, not the owner-typed `static/covers/` layout |
 | `tags` | JSONB | yes | | |
 | `is_general` | Boolean | yes | `False` | Works in any conversation ("hi") - meant to be sent as a message |
-| `needs_review` | Boolean | yes | `False` | Set on rows imported from the old `notes.quotes_memes` lists |
+| `needs_review` | Boolean | yes | `False` | A row still to be checked; the quote list filters on it (`?needs_review=`) |
 | `sort_index` | Float | yes | | |
 | `remark` | Text | yes | | Real column |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -1994,8 +1948,7 @@ a specific work). Model: `Quote`.
 `media_id` (readable, writable, filterable) and `media_type` a read-only
 `column_property` off the `media` row, both attached at the bottom of
 `app/models/__init__.py` - the same treatment `order_item` gets. So the
-pair cannot disagree with the entry it points at, which the old FK-less
-version could.
+pair cannot disagree with the entry it points at.
 
 ### `meme`
 
@@ -2018,8 +1971,8 @@ gag often spans a franchise). Sibling of Quote, not a variant of it. Model: `Mem
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 `owner_type` and `owner_id` are derived read-only properties over the four
-owner columns, exactly as on [`note`](#note); the API and the Meme sheet tab
-still speak the pair.
+owner columns, exactly as on [`note`](#note): the API speaks the pair, and
+the Meme sheet tab carries the owner columns.
 
 ---
 
@@ -2057,7 +2010,7 @@ An uploaded file (`image`) and what it is being used for (`image_attachment`)
 stored file, joined polymorphically to whatever uses it. This is the source
 of truth for an uploaded image; `cover_image_file` and the entity photo/logo
 columns above are kept written-through by the attach, detach and clear
-endpoints so every existing reader of those columns is unaffected.
+endpoints, so a reader of those columns never needs the library.
 
 One use has no attachment: a cast photo. `character_casting.photo_file` holds
 the storage key itself, because its rows are re-inserted on every cast save
@@ -2191,8 +2144,7 @@ replacing `_file` with `_focus`:
 ### `media_relation`
 
 One typed link between two media entries, stored once and read both ways.
-Model: `MediaRelation`. Replaces the old `prequel_id` / `sequel_id` /
-`alternative` columns. Direction matters: the row reads `from` → `to`; with
+Model: `MediaRelation`. Direction matters: the row reads `from` → `to`; with
 `relation_type = "sequel"`, `from` is the sequel **of** `to`, and the reverse
 label ("Prequel") is derived at read time, never stored.
 
@@ -2273,7 +2225,7 @@ that is how a split run (A ep 1-10 → B → A ep 11-12) is expressed.
 | `system_id` | UUID | no | uuid4 | PK |
 | `list_id` | UUID | no | | FK `order_list` ON DELETE CASCADE, indexed |
 | `position` | Float | yes | | Float so a step can be slotted between two others |
-| `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group). `media_type` and `entry_id` are still served by the API, derived from this |
+| `media_id` | UUID | yes | | FK `media.system_id` ON DELETE CASCADE, indexed - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group). `media_type` and `entry_id` are served by the API, derived from this |
 | `section_id` | UUID | yes | | FK `order_section` ON DELETE **SET NULL** - deleting a part leaves its steps unsectioned |
 | `ep_start` / `ep_end` | Float | yes | | Both NULL = the whole entry; each takes a fraction (Ep 12.5). Unit depends on type (Ep / Ch / issue #) - see [entry-types.md](entry-types.md) |
 | `importance` | String | yes | `"Normal"` | ITEM_IMPORTANCE: Essential / Recommended / Normal / Optional |
@@ -2330,9 +2282,7 @@ once per follow.
 
 What is queued to watch/read next (`kind = next`) or marked for
 rewatch/reread (`kind = rewatch`), at entry, series or franchise scope. **The
-row's existence is the flag** - un-planning deletes the row. Replaces the
-old `watch_next` / `read_next` booleans and `franchise.watch_next_group`.
-Model: `PlanNext` (`app/models/plan_next.py`).
+row's existence is the flag** - un-planning deletes the row. Model: `PlanNext` (`app/models/plan_next.py`).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -2354,12 +2304,12 @@ collection scope, because `SCOPES` has none.
 Constraints: `uq_plan_next_target`
 `UNIQUE NULLS NOT DISTINCT (user_id, kind, media_type, media_id, franchise_id,
 series_id)`; index `ix_plan_next_user_kind_type` on
-`(user_id, kind, media_type)`. Nothing clears these rows by hand any more -
-every owner, and the user, cascades in the database.
+`(user_id, kind, media_type)`. Nothing clears these rows by hand: every
+owner, and the user, cascades in the database.
 
-`scope` and `target_id` are gone from the table (`m3a2plandrop`) and survive as
-read-only properties on the model, derived from whichever owner column is set.
-They remain the API's wire format and the Google Sheets tab's headers.
+`scope` and `target_id` are not columns: they are read-only properties on the
+model, derived from whichever owner column is set, and they are the API's
+wire format and the Plan Next sheet tab's headers.
 
 ---
 
@@ -2456,9 +2406,7 @@ Index: `uq_system_option_value_normalised` UNIQUE (`category`,
 spaces, so `Netflix` and ` netflix` cannot both be values of one category. The
 options routes check it first and answer a clash with a 400 (`This option
 already exists.`); `SystemOption.value_matches` is the comparison every lookup
-uses. A database holding two values of one category that differ only in case
-or surrounding spaces cannot take the index: revision `u1q2relaxed3` aborts
-before building it and names each group, to be merged or renamed first.
+uses.
 
 ### `system_option_scope`
 
@@ -2530,17 +2478,6 @@ collide in the first index; `ix_system_option_alias_lookup` (`source`,
 source, and every lookup compares the same expression - through
 `SystemOptionAlias.value_matches(value)` - so IGDB's `  Action ` finds a
 stored `action`.
-
-A database holding two aliases that differ only in case or surrounding spaces
-cannot take the index: revision `a1l2iascase3` aborts before building it and
-names each group. Find them with
-
-```sql
-SELECT option_id, source, lower(btrim(value)), count(*)
-FROM system_option_alias GROUP BY 1, 2, 3 HAVING count(*) > 1;
-```
-
-and delete all but one of each group before upgrading.
 
 Exists because vocabulary values are stored in **Chinese** - that is what the
 pickers show - while an external API speaks English. The English is a wire
@@ -2632,8 +2569,7 @@ sheet tab, which is what lets a rate entered on one machine reach the other.
 
 One user's view of one airing season: their rating and their four counters,
 rebuilt by `run_sync_anime` (`app/services/domain/seasonal.py`) from **that
-user's** `user_media_list` rows. Model: `Seasonal`. Per user
-(`m3b1seasonal`); every `/api/seasonal` route that reads or writes these rows requires an account.
+user's** `user_media_list` rows. Model: `Seasonal`. Every `/api/seasonal` route that reads or writes these rows requires an account.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -2705,8 +2641,6 @@ still unmatched.
 
 ## Access control
 
-See `docs/systems/` for the RBAC design; this section is the storage only.
-
 ### `role`
 
 A named bundle of permissions. Permissions themselves are Python constants
@@ -2719,7 +2653,7 @@ A named bundle of permissions. Permissions themselves are Python constants
 | `label` | String | no | | |
 | `description` | Text | yes | | One line shown under the role's heading on `/roles`; NULL shows nothing. `shared` and `admin` carry one, `guest`, `user` and `super` none. Written when `ensure_rbac_seed` creates a missing role and otherwise only by `PATCH /api/roles/{id}`. |
 | `sort_order` | Integer | no | `0` (server default) | |
-| `created_at` / `updated_at` | DateTime | yes | now | Yes, roles have timestamps. |
+| `created_at` / `updated_at` | DateTime | yes | now | |
 
 ### `role_permission`
 
@@ -2737,9 +2671,9 @@ Constraint: `uq_role_permission` UNIQUE (`role_id`, `permission`).
 
 ### `users`
 
-Login accounts. Model: `User`. **There is no `role` column any more** - it is
-`role_id`, with `User.role` mapped back on as a read-only `column_property`
-over `role.name` so login can still return it and mint it as a JWT claim.
+Login accounts. Model: `User`. **There is no `role` column**: the role is
+`role_id`, with `User.role` mapped on as a read-only `column_property`
+over `role.name` so login can return it and mint it as a JWT claim.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -2781,16 +2715,8 @@ an update, and an inserted account gets false.
 No timestamps. Relationship `role_ref` (joined load). Virtual `role`. There
 is no visibility flag: everything per user is private to its account.
 
-**Five** roles exist and are read by name - `guest`, `shared`, `user`,
-`super`, `admin`; see [authorization.md](authorization.md#roles). An account on the
-`user` role holds guest's reads, the `view.*` family, and `self.list`,
-`self.personal_notes`, `self.requests` and `self.password`; `super` adds
-every `manage.*` — everything but `admin.authz`; `admin` holds exactly
-`admin.authz`, `manage.pipelines`, `manage.requests`, `manage.announcements`,
-`manage.options`, `manage.images` and `manage.resources`, as grant rows like
-every role, and no role is root; `shared` holds guest's reads and
-`self.requests`, and only the two shared accounts the lifespan seeds
-(`shared-normal`, `shared-borderline`) hold it.
+What each of the five roles holds:
+[authorization.md](authorization.md#what-each-role-and-mode-holds).
 
 ### `account_code`
 
@@ -2944,10 +2870,6 @@ three gated labels; a media entry carries only its own type's
 ([authorization.md](authorization.md)). No group has a 標籤 `Label` tag
 field either — that vocabulary is on the entry tables only.
 
----
-
-## Logs
-
 ### The access-mode tables
 
 The **object axis**. A role
@@ -2979,7 +2901,9 @@ the empty set rather than everything.
 
 Four modes exist (`safe`, `normal`, `borderline`, `unrestricted`), all
 `is_system`; `ensure_access_mode_seed` creates a missing one and nothing else
-creates or deletes one. The rows exist because accounts hold modes by id.
+creates or deletes one. The rows exist because the API names a mode by its id
+(`/api/access-modes`, `POST /api/auth/access-mode`); an account holds its
+ceiling and default by key.
 
 **What a mode shows is not stored.** `cache.mode_sets` derives its content
 labels and field groups from the mode's key: `MODE_ORDER` in
@@ -3001,9 +2925,10 @@ One item this account does NOT get, in any mode it uses.
 | `user_id` | UUID | no | FK `users.id` CASCADE |
 | `label_id` | UUID | yes | FK `content_label.system_id` CASCADE |
 | `field_group_key` | String | yes | |
+| `created_at` | DateTime | yes | Taipei time, Python default |
 
 `ck_denial_names_one_thing` — exactly one of `label_id` / `field_group_key` is
-set, mirroring the constraint already on `note`'s owner columns. Plus
+set, mirroring the constraint on `note`'s owner columns. Plus
 UNIQUE `(user_id, label_id)` and `(user_id, field_group_key)`.
 
 **Subtraction only.** There is no grant counterpart and there must not be one:
@@ -3013,6 +2938,9 @@ upper bound. A denial hangs off the account, so it applies in every mode the
 account switches to, and only something the ceiling shows can be denied:
 `set_mode_ceiling` deletes the denials a lowered ceiling no longer shows.
 
+---
+
+## Logs
 
 ### `data_control_logs`
 
@@ -3061,7 +2989,7 @@ Model: `DeletedRecord`.
 ## The `media` supertable
 
 Every media entry has exactly one row in `media`, keyed by the **same**
-`system_id` the detail row already had. It exists so that anything pointing at
+`system_id` as its detail row. It exists so that anything pointing at
 "some entry" can use a real foreign key instead of an ambiguous (type, id)
 pair, and so the fields all twelve types share can be queried in one place.
 
@@ -3086,9 +3014,8 @@ DEFERRED.
 `fk_<table>_media (system_id, media_type)` referencing
 `media (system_id, media_type)`, ON DELETE CASCADE, pinned by
 `ck_<table>_media_type`. The pair is what stops an anime row attaching itself
-to a manga's `media` row. The FK is **DEFERRABLE INITIALLY DEFERRED** because
-the parent row is written *after* the child: it copies `public_id`, which a
-`Sequence` default does not mint until the detail INSERT runs. In the other
+to a manga's `media` row. The FK is **DEFERRABLE INITIALLY DEFERRED**: both
+rows land in one transaction and the pairing is checked at COMMIT. In the other
 direction an `AFTER DELETE` trigger, `trg_<table>_delete_media`, removes the
 `media` row when the detail row is deleted, so a delete against either table
 cleans up both.
@@ -3104,8 +3031,7 @@ brand-new entry), and a parent row that appeared at INSERT time would not be
 there to receive them. The composite FK makes `media` the parent in
 SQLAlchemy's eyes, so it is inserted first. One session-level `before_flush`
 listener then fills the derived and shared identity columns; `public_id` is
-minted there explicitly, which is what the old `Sequence` column default did
-implicitly.
+minted there explicitly, from the type's sequence.
 
 An entry constructed with an explicit `system_id` - Pull carries one - adopts
 the `media` row already under that id rather than colliding with it, which is
@@ -3118,8 +3044,7 @@ a Comic EN first), by the single producer
 has at least one name, so there is no placeholder: an entry with none makes
 `sync_media_row` raise a `ValueError` and fails the flush
 ([R05](business-logic/R05-names-shown.md#names-required)).
-`tests/api/test_display_name_drift.py` is what catches it going stale - the one
-new class of bug the supertable adds.
+`tests/api/test_display_name_drift.py` is what catches it going stale.
 
 **Promotion rule.** A field belongs on `media` only when all twelve types have it
 AND something queries across types by it. Both halves are required, or this
@@ -3138,33 +3063,34 @@ type added without them.
 
 ## Cross-table references without foreign keys
 
-Twelve entry tables each have their own `system_id` space, so a bare UUID would
-be ambiguous — except that the `media` supertable makes a media entry's id
-unique across all twelve, and six tables hold a real `media_id` FK instead of a
-pair. `media_relation` keeps its two pairs, but each is a composite FK onto
-`media(system_id, media_type)`.
-
-`note` and `meme` store no pair either: an owner that may be a **grouping
-tier** cannot be one FK, so it is **one nullable FK per owner kind with a
-CHECK that exactly one is set** (`ck_note_one_owner`, `ck_meme_one_owner`) —
-`media_id`, `collection_id`, `franchise_id`, `series_id`, each `ON DELETE
-CASCADE`, and on `note` also `studio_id`, `publisher_id`, `person_id`,
-`character_id` and `identity_id`.
-`owner_type` and `owner_id` survive as **read-only Python properties** derived
-from whichever column is set, so the API shape is the pair even though the
-storage is not; being properties rather than columns, they are absent from the
-Google Sheets row.
-
-What still stores a **(type, id) pair** with no FK is `user_request`, whose
-target may be an entry, a tier or an entity. `media_relation` and
-`character_casting` store pairs too, but each is a composite FK onto
+The `media` supertable makes a media entry's id unique across all twelve
+entry tables, so a table pointing at "some media entry" holds a real
+`media_id` FK rather than a (type, id) pair. `media_relation` and
+`character_casting` store pairs, but each is a composite FK onto
 `media(system_id, media_type)`, and `character_casting_voice`'s pair is a
-composite FK onto its casting. They resolve at read time through
+composite FK onto its casting.
+
+`note`, `meme` and `needs_work` store no pair either: an owner that may be a
+**grouping tier** cannot be one FK, so it is **one nullable FK per owner kind
+with a CHECK that exactly one is set** (`ck_note_one_owner`,
+`ck_meme_one_owner`, `ck_needs_work_one_owner`) — `media_id`,
+`collection_id`, `franchise_id`, `series_id`, each `ON DELETE CASCADE`, and on
+`note` also `studio_id`, `publisher_id`, `person_id`, `character_id` and
+`identity_id`. `owner_type` and `owner_id` are **read-only Python
+properties** derived from whichever column is set, so the API shape is the
+pair even though the storage is not.
+
+The one table storing a **(type, id) pair** with no FK is `user_request`,
+whose target may be an entry, a tier or an entity. A few columns hold a bare
+id with no FK, which matches nothing once stale: `franchise.cover_entry_id`,
+`series.cover_entry_id`, the `alone_reviewed_*` ids, the
+`photo_fallback_entry_id` of `person` and `character`, and
+`image_attachment.owner_id`. Pairs and owners resolve at read time through
 `app/utils/media_resolver.py`:
 
-| Registry | Keys | Still used by |
+| Registry | Keys | Used by |
 |---|---|---|
-| `MEDIA_TABLES` | `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game` (hyphenated - **not** the underscore keys of `app/registry.py`, which name router configs) | `media_relation` (both ends), `character_casting` and `character_casting_voice` (`CASTING_MEDIA_TYPES` only) |
+| `MEDIA_TABLES` | The twelve hyphenated media-type keys (`anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `hentai`, `h-game`) - **not** the underscore keys of `app/registry.py`, which name router configs | `media_relation` (both ends), `character_casting` and `character_casting_voice` (`CASTING_MEDIA_TYPES` only) |
 | `OWNER_TABLES` = `MEDIA_TABLES` + `TIER_TABLES` (`series`, `franchise`, `collection`) | | Nothing stores a pair here. `meme` reads it to **resolve a row's display data** and to translate the API's `owner_type` / `owner_id` parameters onto its four owner columns; `plan_next` does the same over its three, and `note` over the wider `NOTE_OWNER_TABLES`. |
 | `NOTE_OWNER_TABLES` = `OWNER_TABLES` + `ENTITY_TABLES` | | Nothing stores a pair here. `note` resolves its owner through it, the API's `owner_type` / `owner_id` included, onto its nine owner columns. |
 | `REQUEST_TARGET_TABLES` = `OWNER_TABLES` + `ENTITY_TABLES` (`studio`, `publisher`, `person`, `character`, `identity`) | | `user_request` (`target_type`, `target_id`). A deleted target resolves `missing`, and the request falls back to its stored `target_label`. |
@@ -3215,7 +3141,7 @@ delete and no service call is involved. The rules differ on purpose:
 `(media_id, field, option_id)`.
 
 `quote` and `order_item` expose `media_type` and `entry_id` **in the
-API**, because the SPA reads that pair in ~93 places. They are derived, not
+API**, because the SPA reads that pair throughout. They are derived, not
 stored: `entry_id` is a SQLAlchemy synonym for `media_id`, and `media_type` is
 a read-only `column_property` off the `media` row — the same pattern
 `User.role` uses. Deriving them also rules out a bug class a stored pair
@@ -3225,20 +3151,3 @@ object.
 The same hyphenated keys are what `system_option_scope.scope`, permission
 names (`media_type.tv-show`) and the sheet tab registry use.
 
----
-
-## Corrections to the old schema doc
-
-Things `data-model.md` states that are wrong against the current
-models - use this file instead:
-
-| Old claim | Reality |
-|---|---|
-| `users.role` is a column | Dropped. `users.role_id` (NOT NULL, FK role) plus a read-only `role` column_property. |
-| `created_at` / `updated_at` are NOT NULL | Nullable on every model; only a Python default. |
-| An "at least one name" CHECK exists on entries | No such constraint; every name column is nullable. The rule is enforced in code instead ([R05](business-logic/R05-names-shown.md#names-required)). |
-| `manga` has no `series_id` | It does. Only `anime_movies` lacks one. |
-| Relation kinds: 11 | 14 stored kinds, 15 dropdown labels (`prequel` → swapped `sequel`). |
-| `plan_next.kind` has no default | `server_default="next"`, and it is load-bearing for Pull. |
-| `role` / `content_label` have no timestamps | Both have `created_at` / `updated_at`. |
-| `cartoon.airing_type` values TV / Movie / Other | `CARTOON_AIRING_TYPES` = TV, Movie, Special. |
