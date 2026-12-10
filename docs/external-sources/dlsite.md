@@ -1,6 +1,6 @@
 # DLsite
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 DLsite fills three things on an **h-game** only, all fill-only: the
 `release_date`, the circle or brand as the **`studio` credit**, and the
@@ -59,7 +59,7 @@ priority. `_fill_h_game` (`app/services/pipelines/specs.py`) and
 
 So the cover is DLsite's, else Steam's capsule, else IGDB's, else Steam's
 header image; the release date and the studio are DLsite's before IGDB's. The
-Calculate page's missing-cover tool follows the same four cover steps for an
+Control Center's Download missing covers follows the same four cover steps for an
 h-game with a DLsite id, an appid or an `igdb_id`.
 
 ## Eligibility and Replace

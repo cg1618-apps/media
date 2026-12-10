@@ -1,8 +1,8 @@
 # Google Sheets
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-Sheets is the backup target and restore source. This page is the one place for both: the client (`app/services/integrations/sheets.py`, which contains no database logic — it only moves matrices in and out of tabs), [Backup](#backup), the [tab registry](#sheet-tab-registry-tabspy) and [Pull](#pull-restore-from-google-sheets). How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
+Sheets is the backup target and restore source. The client, `app/services/integrations/sheets.py`, contains no database logic — it only moves matrices in and out of tabs. How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
 | Item | Value |
 |---|---|
@@ -11,7 +11,7 @@ Sheets is the backup target and restore source. This page is the one place for b
 | Spreadsheet | opened by key: writes from `settings.google_sheet_id`; reads (`get_google_sheet_tab(..., for_read=True)`, which is what `get_all_raw_rows` asks for) from `settings.google_pull_sheet_id` when it is set, else the same `google_sheet_id`. Neither set → `ValueError`. |
 | Tabs | `get_google_sheet_tab(tab_name)` creates a missing tab with `rows=1000, cols=50` - except in the pull sheet, which is never written: a tab missing there raises `SheetsUnavailableError`, so Pull reports it rather than reading the table as empty. |
 | Read | `get_all_raw_rows(tab_name)` → `worksheet.get_all_values()`. `[]` means an empty tab; an unreadable tab raises `SheetsUnavailableError` so Pull cannot mistake an outage for "no data". |
-| Write | `bulk_overwrite_sheet(tab_name, matrix)` refuses an empty matrix, and raises `WouldBlankTab` for a header-only write over a tab that holds data; otherwise it writes the new data at `A1` **first**, then `batch_clear`s the leftover rows/columns beyond it — a failed write leaves the previous backup intact. |
+| Write | `bulk_overwrite_sheet(tab_name, matrix)` - write first, trim after, with two refusals; see [Backup](#backup), step 4. |
 | Whole sheet | `delete_unlisted_tabs(keep)` deletes every tab of the backup sheet not in `keep`; `read_backup_info()` reads the `Backup Info` tab of the sheet Pull reads, `None` when it has none, and never creates it. |
 
 **Which branch runs depends on the machine, and each is proven only where the
@@ -460,7 +460,7 @@ runs on a restore.
 cell - a sheet backed up before the column existed - restores as `false`.
 
 **`Plan Next`, `Seasonal`, `Order Follow`, `User Rating` and `User Book Unit Rating`** drop `user_id` for `username` too, for the same
-reason (the follow and the two rating tabs have carried `username` from their first day, so they meet the fallback below only for a hand-built sheet). **`Order Follow Skip`** drops `follow_id` and writes `username` and `list_id` in its place: a follow is matched by its natural key, so its uuid may differ between databases, and Pull finds the local follow of that order by that user. A row whose follow is not here is skipped and reported. `Order Follow`'s `importance` restores as written, coerced to `Normal` when blank or unknown; a sheet backed up before the column existed leaves a local follow's importance alone and gives a new one `Normal`. Pull falls back to `_restore_owner_id` — the [installation owner](#the-installation-owner), and with none the row is skipped and counted — **only** when the header is absent
+reason (the follow and the two rating tabs meet the fallback below only on a hand-built sheet). **`Order Follow Skip`** drops `follow_id` and writes `username` and `list_id` in its place: a follow is matched by its natural key, so its uuid may differ between databases, and Pull finds the local follow of that order by that user. A row whose follow is not here is skipped and reported. `Order Follow`'s `importance` restores as written, coerced to `Normal` when blank or unknown; a sheet backed up before the column existed leaves a local follow's importance alone and gives a new one `Normal`. Pull falls back to `_restore_owner_id` — the [installation owner](#the-installation-owner), and with none the row is skipped and counted — **only** when the header is absent
 altogether, which means a sheet written before the column existed and in which
 everything did belong to one person. A `username` that is present and names
 nobody skips the row and lands in `unresolved_refs` rather than being quietly
@@ -496,8 +496,7 @@ writing one would roll back every relation in the tab at its commit.
 
 **An H-Comic highlight's labels travel in `fields`** (`fields.label`, a
 list). A sheet backed up while the Label was free text holds it in `kind`;
-Pull files that text as the row's one label and clears `kind`, as revision
-`h1l2labeltag3` moved the local rows. Pull does not add it to the
+Pull files that text as the row's one label and clears `kind`. Pull does not add it to the
 `H-Comic Highlight Label` category - the System Option tab restores the
 category - so a label the sheet's category lacks joins it on the row's next
 save.
@@ -510,10 +509,9 @@ entity columns (`studio_id`, `publisher_id`, `person_id`, `character_id`,
 at its end. In 優點, 缺點 and 優缺點, whose writer picks each row's kind
 (`kind_choice`), the kind is read from `public` instead: Backup writes TRUE on
 a public row of those sections and a blank everywhere else, and Pull restores
-one of their rows as public only when `public` says TRUE. Those sections were
-personal-scope before, so an older sheet holds their rows with `personal`
-FALSE and no `public` column, and every one restores personal - reading
-`personal` would have published them. Elsewhere `personal` decides. A personal row of a
+one of their rows as public only when `public` says TRUE. A sheet with no `public` column holds those sections' rows
+with `personal` FALSE, and every one restores personal - reading `personal`
+would publish them. Elsewhere `personal` decides. A personal row of a
 mixed section restores under its author by `username`, like every Note row,
 and keeps its kind; a blank cell reads false. A backup taken before the
 column existed has no `personal` header, and every row it holds restores as
@@ -625,7 +623,6 @@ Label` and `Series Content Label`, whose owner columns (`franchise_id`,
 `collection_id`, `series_id`) are real FKs and whose `label_id` is translated
 the same way — all five of them before `Seasonal`.
 
-The three tabs games added sit where their foreign keys put them.
 `System Option Alias` follows `System Option Usage`, because `option_id` is a
 real FK into `system_option` and the parent tab must restore first — the same
 position, and the same derived-identity treatment, its two siblings have.
@@ -766,9 +763,7 @@ vocabularies on the way in rather than refusing the row: `male` / `female`
 and anything still outside the vocabulary restores as blank — on `Person`
 that includes the character-only genders (`中性/無性`, `雙性混和`, `其他`),
 since a person's vocabulary is `男` / `女`
-(`app/utils/entity_vocab.py`, the same rules the revision that closed the
-vocabularies applied to the stored rows), so a backup from before then cannot
-bring the free text back.
+(`app/utils/entity_vocab.py`), so no sheet can bring free text back.
 
 `Person`, `Studio` and `Publisher` carry `content_rating`, restored onto the
 three ratings (`normalize_content_rating`, `app/utils/content_rating.py`): a
@@ -861,17 +856,13 @@ other machine runs Pull All.
 **`publisher_scope` has its own tab, `Publisher Scope`,** sitting between
 `Publisher` and the media tabs exactly as `Person Role` sits after `Person`, and
 carrying the same three columns minus the role (`id`, `publisher_id`, `scope`).
-It shipped a release *after* the publisher migration itself, closing a gap in
-which scopes survived only by luck: Pull applies each entry's `publisher`
-credits through `replace_credits`, which calls
-`resolve_publisher(..., scope=media_type)` and re-adds the scope row additively,
-so a publisher credited on a manga was scoped to manga again on the way in — but
-a scope with **no credit behind it** was lost. That is the `anime` scope
+Credits alone would not carry every scope: Pull applies each entry's
+`publisher` credits through `replace_credits`, which re-adds the credit's scope
+additively, but a scope with **no credit behind it** - the `anime` scope
 hand-seeded onto `bilibili` and `Crunchyroll` (see
-[options.md](../options.md#tier-2-system-options)), which are credited nowhere, and
-any scope an admin sets through the Publisher Modify tab ahead of the first
-credit. Since zero scope rows means offered *nowhere*, losing them made those
-publishers invisible in every picker. The tab carries them now.
+[options.md](../options.md#tier-2-system-options)), or one an admin sets on the
+Publisher Modify tab ahead of the first credit - exists only on this tab. Zero
+scope rows means a publisher is offered nowhere.
 
 Two consequences of restoring by `(publisher_id, scope)` rather than by the
 sheet's integer `id`: a second Pull of the same sheet adds nothing (no
@@ -879,48 +870,20 @@ sheet's integer `id`: a second Pull of the same sheet adds nothing (no
 a scope **removed** on the other machine is not deleted here, so unscope it on
 both or delete the row from the admin page.
 
-**A sheet backed up before this tab existed has no `Publisher Scope` rows.**
-Pull creates the tab empty and reports success, leaving whatever scopes the
-credits re-add — the pre-tab behaviour. Run a Backup from the machine with the
-newer data first, as [switching-environments.md](../switching-environments.md)
-already requires.
+The `publisher` credit writes under `distributor_tw` on the Anime and Anime
+Movie tabs, `publisher_tw` on Manga and Book, and `publisher` on Comic and Game
+(`LEGACY_SHEET_COLUMN` in `app/utils/credit_roles.py`).
 
-**The publisher migration did not change any sheet header.** The `publisher`
-credit writes under `distributor_tw` on the Anime and Anime Movie tabs,
-`publisher_tw` on Manga and Book, and `publisher` on Comic and Game — the
-headers the retired `publisher_tw` and `comic_publisher` tag fields used, so a
-Backup taken after the migration is column-identical to one taken before. Only
-what sits behind the header moved, from `media_tag` to `media_credit`. The one
-new column is `distributor_tw` on the **Anime Movie** tab, which never carried a
-distributor. The Comic tab lost its always-empty `publisher_tw` column. (The
-`Publisher Scope` tab above is additional, not a header change: no existing
-tab's columns moved for it.)
-
-**One restore hazard, from splitting names.** The migration split four
-vocabulary values into `name_en` + `name_cn` (`Muse木棉花`, `Proware普威爾`,
-`曼迪 Mightymedia`, `羚邦 Ani-One`), and a Backup taken *after* it writes the
-new display name. A Pull from a sheet backed up **before** the migration asks
-`find_publisher` for the old mashed spelling: `Muse木棉花` and `羚邦 Ani-One`
-still resolve (their pre-migration spelling survives in `name_cn` and
-`name_alt` respectively), but `Proware普威爾` and `曼迪 Mightymedia` do not, and
-Pull will mint a second entity for each. The mitigation is the rule
-[switching-environments.md](../switching-environments.md) already states — Backup
-immediately after migrating, so no stale sheet is ever the newest version. If a
-duplicate does appear, `POST /api/publisher/{id}/merge` repoints the credits
-before deleting the loser.
-
-`system_option_usage` has had its own tab since it started drifting between
-machines — a `usage` row set through the Options page now round-trips exactly
-like its `system_option_scope` sibling. See
+`System Option Usage` has its own tab, so a `usage` row set through the Options
+page round-trips exactly like its `system_option_scope` sibling. See
 [data-model.md](../data-model.md#system_option_usage) and
 [options.md](../options.md#tier-2-system-options).
 
 `content_label` and the four assignment tables (`media_content_label` and the
-three group tables) have tabs for the same reason, and a
-sharper one: they are the only tables whose absence from the sheet fails
-**open**. A Pull All on a machine that had never been told which entries carry
-`nsfw` restored every one of them unlabelled — visible to every viewer — and
-nothing in the run reported a problem. All five tables mint their `system_id`
+three group tables) have tabs because they are the only tables whose absence
+from the sheet fails **open**: a Pull without them restores every entry
+unlabelled — visible to every viewer — and nothing in the run reports a
+problem. All five tables mint their `system_id`
 per database (each machine's `ensure_labels` inserts its own label rows), so
 all of them are derived-identity tabs: `Content Label` is identified by its unique `key`,
 `Media Content Label` by `(media_id, label_id)`, `Franchise Content Label`
@@ -947,7 +910,7 @@ Still outside the sheet, deliberately: `role` and `role_permission`
 (`ensure_rbac_seed` recreates the five roles on any machine, but a role
 narrowed by hand is per-machine), `data_control_logs` and
 `deleted_record`. `users` **is** in the sheet, minus its
-`hashed_password` - see the per-tab note below.
+`hashed_password` - see the Users note above.
 
 ---
 
@@ -1073,9 +1036,9 @@ Returns a status dict to the Pull All or area Pull that called it; no route call
 
      If matched, the local PK is used; otherwise the PK key is dropped so the database mints one.
    - **Singleton notes**: a `Note` row in a `singleton` section is retargeted at the existing row in that section for the same owner, whoever wrote it, keeping the local `system_id`. No registry section is a singleton at present; `remark` is a list, so every remark row in the sheet lands as a row of its own.
-   - **Music status notes** (`music_status`): the same, per owner **and list** - a row is retargeted at the anime's existing `music_status` row with the same `kind` (`ix_note_one_music_status_per_kind` allows one per list), keeping the local `system_id`. Revision `m1s2ongstat3` minted those rows separately on every database, so this is what folds the two machines' copies together instead of failing the tab at commit. `ost` rows are songs and are never folded.
+   - **Music status notes** (`music_status`): the same, per owner **and list** - a row is retargeted at the anime's existing `music_status` row with the same `kind` (`ix_note_one_music_status_per_kind` allows one per list), keeping the local `system_id`. Each database minted those rows separately, so this is what folds the two machines' copies together instead of failing the tab at commit. `ost` rows are songs and are never folded.
    - **Old-shape music rows**: an `ost` row carrying a type comes from a backup taken while the OST was one row per anime (an OST song has no type); it is read as that anime's `music_status` row for `ost`, its status kept when it is one of `MUSIC_STATUSES` (Need, Pending, No Full Version, Done) and `Not Done` otherwise, and folded as above. Note links that arrive as URL strings, on any section, are read as titled links with no title, and a `fields` blob on a section that is not `structured` is dropped.
-   - **Old-shape note rows**: a row of 操作 Controls, 職業 Classes, 地理 Geography, 各集評論, 主線劇情, 支線劇情, 角色劇情 or 小知識 from a backup taken before revision `n1l2inkpairs3` is reshaped as that revision reshaped the local rows - see [systems/notes.md](../systems/notes.md), Google Sheets, "Old-shape note rows". A row already in the new shape pulls unchanged.
+   - **Old-shape note rows**: a row of 操作 Controls, 職業 Classes, 地理 Geography, 各集評論, 主線劇情, 支線劇情, 角色劇情 or 小知識 in the old shape is reshaped into the current one - see [systems/notes.md](../systems/notes.md), Google Sheets, "Old-shape note rows". A row already in the new shape pulls unchanged.
    - **Note twins under another uuid**: a `Note` row whose `system_id` is unknown locally is retargeted at a local row with the same owner, section and content (`parent_id`, `locator`, `kind`, `status`, `title`, `content`, `links`, `entries`, `fields`), keeping the local `system_id` (`_match_note_twin` in `pull.py`). It exists because the OP and ED rows were minted by a migration once per database, so the same row has a different uuid on every machine and would otherwise arrive as a second copy. Two guards keep genuinely separate identical rows apart: a local row whose own id is in the sheet is never a candidate, and each local row is claimed by at most one sheet row.
    - **The Note and Meme tabs carry owner columns**, not an
      `owner_type` / `owner_id` pair: `media_id`, `collection_id`,

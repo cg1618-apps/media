@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -21,8 +21,7 @@ Three things make `igdb.py` a genuinely different client rather than a copy of
    module-level dict, and refetches only once the token is within
    `TOKEN_EXPIRY_MARGIN` (60 s) of expiry — so a Fill run over 300 games costs
    one Twitch call, not 300. Every IGDB request then sends both
-   `Client-ID: <client id>` and `Authorization: Bearer <token>`. No other
-   client in this app refreshes anything.
+   `Client-ID: <client id>` and `Authorization: Bearer <token>`.
 3. **The rate limit is 4 requests/second** — Tenrai's shape, not Comic Vine's
    hourly quota — so `IGDBRateLimiter` is a sliding window and the pipeline
    spec gets **no `budget`**: there is no quota to exhaust part-way through a
@@ -107,11 +106,10 @@ fields alternative_names.name,alternative_names.comment,game_localizations.name,
   the title in Latin letters, not a Japanese name.
 - Either is `null` when nothing qualifies.
 
-What IGDB holds, checked against the live API: its localization regions are
-only `ja-JP` (Japan), `ko-KR` (Korea) and `EU` (Europe). There is **no
+IGDB's localization regions are only `ja-JP` (Japan), `ko-KR` (Korea) and `EU` (Europe). There is **no
 `zh-TW` region**, so in practice CN always comes from an alternative name;
 the localization is read first so that a `zh-TW` region IGDB adds later wins
-without a change here. Alternative-name comments are free text; the ones seen
+without a change here. Alternative-name comments are free text; they
 include `Chinese title - traditional`, `Chinese title - simplified`,
 `Chinese title`, `Chinese Simplified title`, `Chinese title - translated`,
 `Japanese title - romanization`, `Japanese title - stylized`,
@@ -299,7 +297,7 @@ recorded for it (`needs_source_values(db, id, "game", "igdb")`). A game with a
 value pending review stays out until it is settled, and Fill then clears the
 settled values, so a game whose fields an alias filled is not asked again.
 
-`parent_game` is why IGDB was chosen over RAWG: when the parent game is already
+`parent_game` links a DLC to its base game: when the parent game is already
 in the database (matched on `igdb_id`, excluding the row itself), Fill sets
 `base_game_id` and the DLC links itself up. A parent not yet entered leaves the
 column null, which is exactly why `base_game_id` is nullable even for a DLC.

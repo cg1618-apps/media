@@ -1,20 +1,19 @@
 # Steam
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
 and achievements earned. It never writes `steam_appid` or `steam_link`
 itself; those are IGDB's job (see [IGDB](igdb.md) and the mapping table there) —
 Steam only ever *reads* the appid IGDB (or a hand-typed link) already put on
-the row. Getting this backwards was a real bug in an early draft of this
-integration.
+the row.
 
 **`autofill_game_from_steam` writes no cover**, on either table. Steam's cover
 comes through two separate functions, `autofill_cover_from_steam` (the
 portrait capsule) and `autofill_cover_from_steam_header` (the landscape header
-image), which both tables' Fill and Replace and the Calculate page's
-missing-cover tool call, and which do nothing while the entry already has a
+image), which both tables' Fill and Replace and the Control Center's
+Download missing covers call, and which do nothing while the entry already has a
 cover - an upload included, which is never replaced. The order is what
 differs: a game calls it after IGDB, so the capsule is only the fallback for a
 game IGDB has no cover for, or one linked to Steam alone; an h-game calls it
@@ -239,8 +238,7 @@ it never touches the alias layer. `header_image` is not mapped here: it is a cov
 **Currency.** Steam returns every price as an integer with two implied
 decimals, regardless of currency — yen included, despite yen having no minor
 unit in the real world. `PRICE_SCALE = 100` in `app/utils/steam_utils.py`
-divides uniformly. Verified against the live storefront with
-app 1245620: USD `5999` → $59.99, JPY `902000` → ¥9,020, TWD `179000` →
+divides uniformly: USD `5999` → $59.99, JPY `902000` → ¥9,020, TWD `179000` →
 NT$1,790. `map_steam_to_game_data` also asserts the returned `currency`
 matches what the requested `cc` should answer in (USD / JPY / TWD) and drops
 that region's prices with a warning on a mismatch, so a silent region

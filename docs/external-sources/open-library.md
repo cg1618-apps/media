@@ -1,13 +1,12 @@
 # Open Library
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 What Fill and Replace write, and when: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
 Open Library fills `book` entries that MAL does not catalogue — mainly Western
-published books, the `小說` bucket of `book.type`. It is the first client in
-this app with **no API key at all**: no `_get_api_key`, no 401 branch, and none
-of the "environment variable is not set" logging every other client has.
+published books, the `小說` bucket of `book.type`. It needs **no API key**: no `_get_api_key`, no 401 branch, and no
+"environment variable is not set" logging.
 `OPENLIBRARY_USER_AGENT = "CG1618-Media-Tracker/1.0"` is still mandatory —
 Open Library throttles generic client agents, the same reason Comic Vine and
 Tenrai set one.
@@ -29,7 +28,7 @@ see [Autofill](#autofill--autofill_book_from_openlibrary) further down.
 | Endpoints | `GET /works/{id}.json` (always), `GET /works/{id}/editions.json?limit=1000` (only when `want_editions`), `GET /authors/{OL…A}.json` (only when `want_authors`, at most 3 authors) — all in `fetch_openlibrary_work(work_id, *, want_editions, want_authors)`. |
 | Why conditional | Unlike every other client here, which fetches unconditionally and lets the mapper discard what it does not need, this one takes two keyword-only flags. `editions.json?limit=1000` can return a thousand entries, and every write is fill-only, so an entry that already has a `release_date_jp` can never use that response. The flags drop the steady-state cost to one call per entry. `autofill_book_from_openlibrary` computes them: `want_editions = not book.release_date_jp` - a year is all Open Library gives, so a JP date already set, even year-only, can never use the response, and a date short of a day does not make the book eligible for Fill either, `want_authors = not credit_names(db, book.system_id, "author")`. |
 | Rate limiter | `OpenLibraryRateLimiter`: 100 requests per 60 s, the same in-memory sliding-window shape as the others. Open Library publishes no hard quota; this is politeness, not a ceiling they enforce. |
-| Pipeline pacing | `OPENLIBRARY_PAUSE` is not separate — book's `fill_sleep` stays `MAL_PAUSE` (1 s) regardless of which branch ran. |
+| Pipeline pacing | No pause of its own: book's `fill_sleep` is `MAL_PAUSE` (1 s) whichever branch ran. |
 | Retry / failure | Same shape as every other client: `@retry`, `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried on `requests.exceptions.RequestException` and a local `RateLimitExceeded` (HTTP 429). A 404 on the work raises `RecordNotFound`, not retried; a 404 on an edition list or an author → warning, `None`. 5xx → warning, `None`. |
 | Work id source | `openlibrary_id` on the row; `extract_openlibrary_id(url)` in `app/utils/openlibrary_utils.py` pulls it from `openlibrary_link` with `openlibrary\.org/works/(OL\d+W)`. An edition URL, an author URL, a bare id, `""` and `None` all return `None` — never a wrong id, mirroring `extract_comicvine_id`'s rejection of issue URLs. |
 
@@ -37,7 +36,7 @@ see [Autofill](#autofill--autofill_book_from_openlibrary) further down.
 
 | Source | Column | Rule |
 |---|---|---|
-| `editions[].publish_date` | `release_date_jp` | `_earliest_edition_year`: regex `(1[4-9]\d\d\|20\d\d)` over each edition's `publish_date`, minimum year kept, anything after next year discarded, then `app.utils.release_date.normalize`. No editions → `None`. Deliberately **not** `work.first_publish_date` (unpopulated on every work checked) and **not** the search API's `first_publish_year` (wrong on 3 of the 4 entries probed) — the earliest edition year was right on both entries in scope. Written at **year precision**, exactly as Comic Vine's `start_year` already is written to comic's `release_date`. |
+| `editions[].publish_date` | `release_date_jp` | `_earliest_edition_year`: regex `(1[4-9]\d\d\|20\d\d)` over each edition's `publish_date`, minimum year kept, anything after next year discarded, then `app.utils.release_date.normalize`. No editions → `None`. Deliberately **not** `work.first_publish_date` (usually unpopulated) and **not** the search API's `first_publish_year` (often wrong). Written at **year precision**, as Comic Vine's `start_year` is written to comic's `release_date`. |
 | `authors[].name` | `author` credit | comma-joined by the mapper, then split again by `split_names` in the autofill before `fill_credits_by_name`. |
 | `work.covers` | `cover_image_url` | first entry that is not `-1` → `https://covers.openlibrary.org/b/id/{id}-L.jpg`. Open Library uses `-1` as a "no cover here" sentinel inside the `covers` array rather than omitting the slot; an unfiltered `covers[0]` would eventually download a 404. All `-1` or an absent `covers` → `None`. |
 
