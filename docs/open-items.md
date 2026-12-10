@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -17,9 +17,8 @@ state — which database is at which revision, where the dumps are — is
 ## Per-viewer page detail — first
 
 **Each page's detailed customisation per viewer is undecided, and it is the
-first thing to take up** now that the notes rework and the account and
-authorization rework are built, once the remaining page-level discussions
-have been had.
+first thing to take up** once the remaining page-level discussions have been
+had.
 
 What is settled now is each page's **general** version per viewer, in
 [viewers.md](viewers.md), "Customised pages": for a library, for instance,
@@ -33,10 +32,10 @@ detail waits for this.
 ## Business-logic pages in full prose
 
 **Whether `docs/business-logic/` is rewritten from bullets into full
-sentences is undecided.** It lands in the review's short bullet style, which
-is complete but compact; the owner may have it rewritten into the detailed
-prose the other `docs/` pages use once everything the review decided is built
-and released to `main`.
+sentences is undecided.** It is written in the review's short bullet style,
+which is complete but compact; the owner may have it rewritten into the
+detailed prose the other `docs/` pages use once everything the review decided
+is built and released to `main`.
 
 ## Automatic book release data
 
@@ -74,13 +73,6 @@ volume. TW dates stay manual.
 
 ## Deployment
 
-**Rollback cannot revert code to a previous release yet.** The platform
-`bin/rollback`'s third tier checks out the git revision recorded beside a dump.
-The repository was
-seeded with a single commit, so for the first few releases there is no earlier
-revision to check out and only the database half of a rollback is available.
-This closes itself as releases accumulate; it needs no fix, only awareness.
-
 **A migration already sitting in the box's checkout is invisible to the
 approval gate.** The platform's `classify` job decides the lane by asking
 `deploy/migrations added <before> <after>`, and `bin/deploy --ci` re-checks by
@@ -91,9 +83,8 @@ diff is empty, so the deploy takes the unattended lane and `alembic upgrade
 head` runs the migration with nobody asked.
 
 Reaching that state needs a rollback to have stopped before its `git checkout`,
-which is the freeze tier. A completed rollback moves `HEAD` back behind the
-revision, and then the box-side re-check does fire. Observed once, on the box,
-after a rollback froze at tier 3.
+which is the freeze tier (tier 3). A completed rollback moves `HEAD` back
+behind the revision, and then the box-side re-check does fire.
 
 Closing it means asking a different question — comparing the revisions the
 database has applied against the revisions the incoming code declares, rather
@@ -119,9 +110,8 @@ detected, the `.migration` sidecar resolves the right target, the refusal on
 `irreversible = True` is exercised against a scratch chain in
 `tests/unit/test_deploy_scripts.py`, and the
 `--entrypoint alembic` form works when run by hand — but no single rollback has
-executed all of them in sequence. Two rehearsals skipped the downgrade because
-the deploy added no revision relative to the box's checkout, and a third had
-the command silently discarded before the fix.
+executed all of them in sequence: no rollback so far has had a revision to
+downgrade.
 
 ## Blocked on hardware
 
@@ -137,32 +127,20 @@ shape: its `Note` tab carries `parent_id` and `fields`, and a Pull All from it
 restores every tab on the company machine. Arrival procedure is
 [switching-environments.md](switching-environments.md).
 
-**The company machine's owner flag is applied; whether every row followed is
-unverified.** That database is now at head, it has the
-`users.is_installation_owner` column, and `cg1618` holds the flag while `admin`
-does not — so the earlier claim that it had "neither the migration nor the
-move" is no longer true of it. What is not established is the *move*:
-before the mode-ceiling migration both `admin` and `cg1618` held all four
-modes, and nothing here says whether that was the correct end state or
-residue. That migration now sets `cg1618` to `unrestricted` / `borderline`
-explicitly, and revision `a1d2minroot45` gives `admin` no mode at all.
-Compare against home before concluding either.
+**Whether every row of the company machine's owner move followed is
+unverified.** There `cg1618` holds `users.is_installation_owner` and `admin`
+does not. What is not established is the *move*: before the mode-ceiling
+migration both `admin` and `cg1618` held all four modes, and nothing here says
+whether that was the correct end state or residue. That migration sets
+`cg1618` to `unrestricted` / `borderline` explicitly, and revision
+`a1d2minroot45` gives `admin` no mode at all. Compare against home before
+concluding either.
 
 The ordering still matters for any future arrival: `git pull`, then
 `alembic upgrade head`, then Pull All. The migration picks the first non-root
 account and the sheet carries the flag, so the two agree either way — but run
 out of order, a restore files under whichever account that database's fallback
 names.
-
-**Both machines now hold the full Backup guard.** It refuses to overwrite a
-populated sheet with an empty database, and it landed in two commits: the first
-is not enough on its own, because it probed `worksheet.get("A2:A2")` for
-truthiness and gspread answers an empty cell with `[[]]`, so it refused every
-Backup on an installation with a legitimately empty tab. The second commit makes
-it usable. The company machine had neither while it was on the pre-migration
-tree; its migration on 2026-09-24 was a fresh clone at `dev`, so it has both —
-`sheets.py` asks `any(any(cell for cell in row) for row in ...)`, which is the
-second form. Kept here because it is the other half of the item below.
 
 **Who emptied the backup sheet is unknown**, and only the owner can close it.
 Eliminated with evidence rather than recollection: the test suite (every test
@@ -171,8 +149,9 @@ autouse guard), the other sessions of that day, every database on the home
 machine, and the stale codex worktree. What remains is a Backup run on the
 company machine against a freshly-migrated-but-empty database — which would
 blank every tab and be invisible from home — or a manual clear in the browser.
-That machine can no longer produce the first of those: it holds the working
-guard, and its database is populated rather than fresh.
+That machine can no longer produce the first of those: Backup refuses to
+overwrite a populated sheet with an empty database (`sheets.py`), and its
+database is populated rather than fresh.
 
 ## Authorization and accounts
 
@@ -216,19 +195,17 @@ Guests are to see games: on `/roles`, check the `guest` role on each
 database and grant `media_type.game` where it is missing.
 
 **Two community-adjacent measurements are unanswered.** Does any endpoint return
-an entry's `system_id` for a type the viewer lacks? And the same for a
-label-hidden entry — that one is demonstrable: the home database carries three
-labels (`nsfw`, `erotica`, `hentai`) across 27 labelled entries, so the case can
-be tested against real rows rather than argued.
+a media entry's `system_id` for a type the viewer lacks? And the same for a
+label-hidden media entry — that one is demonstrable: the home database carries
+labelled media entries, so the case can be tested against real rows rather
+than argued.
 
 `collection_content_label` and `series_content_label` are created empty by
 their migration, so the collection and series cascade has not run against
 real data until something is labelled.
 
-**Count these before citing them.** This item asserted **0 rows** and 2 labels
-for a long time and was wrong on both, because each reader inherited the number
-instead of asking. One query settles it, and nothing here should state a row
-count that has not just been read:
+**Count these before citing them.** One query settles it, and nothing here
+should state a row count that has not just been read:
 
 ```bash
 docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count(mcl.system_id) FROM content_label cl
@@ -241,7 +218,6 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 | Item | Where |
 |---|---|
 | Shutdown dies when stdout is not UTF-8 — one `print()` of an emoji, with nothing catching it. The startup half of this is closed: the seeding handler logs with `%s` through `logging`, which never lets an emit failure propagate | `app/main.py`, the `print` after `yield` in `lifespan` |
-| `_STRIPPED` holds a stray backslash. `"\/"` is not an escape in Python, so the backslash survives and `clean_string` strips a character the JS `cleanString` it is kept "character-for-character in step with" does not. Warns today, and is a `SyntaxError` in a future Python | `app/services/domain/search.py:39` |
 | A Pull after a character merge done on the other machine rolls back the `Character Identity` and `Character Casting` tabs: the deferred `fk_casting_identity` fails at commit while the local cast rows still name the old character. Repeat the merge locally before running Pull | `docs/external-sources/google-sheets.md`, Pull All; `app/routers/character.py` merge |
 | A Pull fails with `duplicate key value violates unique constraint "uq_character_casting"` when the sheet's casting for an entry was rebuilt under new row ids while this database still holds the old rows: Pull writes the sheet's rows before removing local ones, so the same character-in-entry exists twice for a moment. Seen pulling production onto the company machine, on a book whose casting production had re-saved. Until Pull removes the local rows of a re-cast entry first, delete that entry's local casting rows (or rebuild the database from the sheet) before pulling | `app/services/pipelines/pull.py`, the Character Casting tab |
 | A person, character or other public entity created on **both** machines fails Pull at commit with `duplicate key value violates unique constraint "uq_<table>_public_id"`. Each machine mints the row under its own uuid and `public_id`; Pull matches it to the local copy only by uuid or, for a person, by all four names exactly, so a copy whose names differ (one filled in from MAL, one not) restores as a second row carrying the sheet's `public_id`, which a row that exists only here may already hold. Nothing renumbers a local-only row. Until it does, delete or merge the local duplicate before pulling. A copy that does not collide still arrives as a duplicate, which the credit pass then reports as ambiguous | `app/services/pipelines/pull.py`, `_match_by_natural_key`, `resync_public_id_sequence` |
@@ -252,30 +228,24 @@ docker exec cg1618-dev-db psql -U postgres -d media -tAc   "SELECT cl.key, count
 |---|---|
 | Accepted for now: an entry a source never completes is picked again by every Fill, one request each - a 完結 manga or book with no MAL total, an anime movie with no MAL duration, an entry with no AniList record (or no all-time rank), a game with no HowLongToBeat time (HowLongToBeat often has no completionist time, and a 0 is never written), a game whose stored HowLongToBeat id no longer appears in the search results while a time is empty, a game whose IGDB link names a slug IGDB does not know | `app/services/domain/checking.py`; `app/services/pipelines/specs.py`, the `fill_eligible` lambdas |
 | For the data-control pipeline discussion: Fill picks every unreleased Movie and every not-aired TV Show, because their IMDb rating is always empty | `has_missing_values_movie`, `has_missing_values_tv_show` |
-| For the Calculate All discussion: a Comic Vine link typed by hand is not read into `comicvine_id` until a Fill Comic run | `apply_extract_comicvine_id`; the comic save path |
 
 ## Tooling
 
 **`ruff format` has never been enforced, and the backend has drifted from it.**
 `ruff.toml` opens with `Run: ruff check . && ruff format --check .`, but
-`.github/workflows/ci.yml` runs only the first. Running the second today
-rewrites **145 files** — about 1500 insertions and 2200 deletions, none of it
-behaviour.
+`.github/workflows/ci.yml` runs only the first, so running the second
+rewrites well over a hundred files, none of it behaviour.
 
 Fixing it is one mechanical commit, `ruff format .` plus the `--check` step in
 CI, and it needs both halves: without the CI step it silently drifts again, and
 the missing step is the actual defect. What makes it awkward is not the work
 but the timing — a whole-repo reformat conflicts with every open branch on
-every machine. That is one tree fewer than it was: the company machine's
-unmigrated `anime_site` tree was deleted on 2026-09-24. So it lands when
-nothing else is in flight, and not before.
+every machine. So it lands when nothing else is in flight, and not before.
 
-**Some vitest tests fail under local load.** Three tests have each failed once
-in a full `npm run test:run` on a development machine that was also running
-other sessions' builds and tests. Each passes alone, and none has failed on CI:
+**Some vitest tests fail under local load.** These have each failed once in a
+full `npm run test:run` on a development machine that was also running other
+sessions' builds and tests. Each passes alone, and none has failed on CI:
 
-- `src/pages/admin/Add.anime.test.jsx`, "attaches the pending image once the
-  entry is saved";
 - `src/pages/notes/sections/MusicTrackSection.test.jsx`, "sends every field of
   a song, links as pairs";
 - `src/pages/detail/Anime.test.jsx`, "renders the cast with links to the
@@ -305,7 +275,6 @@ busy, the buttons go behind a toggle that shows them all, or another layout;
 the owner decides once the forms have been used
 ([R03](business-logic/R03-data-completeness.md)).
 
-
 **The controls for each account's own data are plain placeholders, waiting
 for the owner's designs.** They are built from existing controls and the
 design system so the behaviour can be used, and their look is undecided:
@@ -320,11 +289,9 @@ design system so the behaviour can be used, and their look is undecided:
 
 | Item | Where |
 |---|---|
-| Games and comics are absent from the cover lists | `FranchiseLibrary`, `CollectionLibrary`, `CollectionPage`, `usePlanData` |
-| `/defaults` shows an inert auto-fill column for Game | `frontend/src/config/formFields/fieldMeta.js` |
-| Invented entities never reach the admin log table — `error_message` renders only on Failed rows, never `details_json` | `Admin.jsx` |
+| Games and the gated types are absent from a collection page's cover list: it fetches the eight other lists by hand rather than through `visibleEntrySources` | `frontend/src/pages/detail/CollectionPage.jsx` |
 | The colour-token table holds pre-archive hexes | `docs/frontend/components.md` |
-| Two docs still describe a `ScoreBlock` "Last updated" figure that the component no longer has, one of them as the worked example of withheld fields being absent rather than blanked — so replacing it needs a different example, not a deletion | `docs/authorization.md:423`, `:1163`, `:1191` |
+| `docs/authorization.md` still describes a `ScoreBlock` "Last updated" figure that the component no longer has, in three places, one of them as the worked example of withheld fields being absent rather than blanked — so replacing it needs a different example, not a deletion | `docs/authorization.md`, every mention of `ScoreBlock` |
 
 **Statistics has no "Entries by genre" table, and one is to be added back.**
 It is left out until it can be shown well. Adding it needs:
