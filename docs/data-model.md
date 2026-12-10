@@ -158,6 +158,7 @@ stats. Model: `Collection` (`app/models/collection.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `collection_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `collection_name_en` | String | yes | | |
 | `collection_name_cn` | String | yes | | Leads `display_name` (the display order) |
 | `collection_name_roman` | String | yes | | |
@@ -181,6 +182,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `franchise_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `franchise_type` | String | yes | | One of FRANCHISE_TYPES / `FranchiseType` (the two lists differ - see [options.md](options.md#franchise-type)). May hold a comma-separated list; duplicate detection compares on each token. Every type in the list must belong to one family (`FRANCHISE_FAMILY_FOR_TYPE`: `H-Comic`, `Hentai` and `H-Game` are the `restricted` family, everything else is mainstream; the family is code, never stored) - a mixed list is refused (422) by the franchise endpoints. See [entry-types.md](entry-types.md#franchise-families-franchise_family_for_type-apputilsconstantspy). |
 | `franchise_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | Name variants; CN leads `display_name` (the display order). |
 | `collection_id` | UUID | yes | | FK `collection.system_id` ON DELETE SET NULL, indexed. Declared here (not at the end) so it lands as sheet column J. |
@@ -229,6 +231,7 @@ deliberate grouping). Model: `Series` (`app/models/franchise.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `series_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `franchise_id` | UUID | yes | | FK `franchise.system_id` ON DELETE SET NULL |
 | `series_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | The hierarchy resolver looks a series up by `en`, `cn` and `alt` only (`SERIES_NAME_COLUMNS`). |
 | `cover_entry_id` | UUID | yes | | Any entry UUID, any type; no FK. |
@@ -1195,11 +1198,12 @@ account deletes the row.
 ### `person`
 
 One human credited on a media entry (Tier 3 entity - see
-[options.md](options.md#tier-3--entities)). Model: `Person` (`app/models/staff.py`).
+[options.md](options.md#tier-3-people-studios-and-publishers)). Model: `Person` (`app/models/staff.py`).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `person_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` | String | yes | | |
 | `name_jp` | String | yes | | |
@@ -1368,6 +1372,7 @@ every type it applies to is not wrong in the way a distributor list offering
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `studio_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` / `name_jp` / `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
@@ -1420,6 +1425,7 @@ mean something vaguer than it does.
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `publisher_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` / `name_jp` / `name_alt` | String | yes | | |
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
@@ -1506,6 +1512,7 @@ with one intentional deviation - see the constraints note below.
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `character_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](#conventions-shared-by-every-table) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` | String | yes | | |
 | `name_jp` | String | yes | | |
@@ -1860,7 +1867,7 @@ its section's *shape* in `app/utils/note_sections.py`
 | `parent_id` | UUID | yes | | FK `note.system_id` ON DELETE CASCADE, indexed. The row this one nests under, for a section the registry marks `hierarchical`; unbounded depth. In a mixed section, deleting a catalogue row first moves members' personal rows under it to the top level, so the CASCADE takes only catalogue rows. A child is kept in its parent's owner and section by the router, not by the database - a CHECK cannot read another row. |
 | `locator` | String | yes | | Where in the work: episode, chapter, scene, timestamp, or a question's source. The section supplies the label and whether it is required. |
 | `kind` | String | yes | | Only where the section declares `kinds`, a `kind_category` (free text - an OP or ED's Song Type) or `kind_is_group` (free text - a Resources row's group). On a `music_status` row, the song list it is about (`op`, `ed`, `insert_songs`, `ost`) |
-| `status` | String | yes | | The second dropdown's column. On every section whose status is a viewer's own - the song lists, `music_status`, and the structured `collected` / `beaten` / `completion` / mods `status` - it is never stored and stays null: the value lives in [`note_mark`](#note_mark) and each read fills the column with the viewer's own |
+| `status` | String | yes | | The second dropdown's column. On every section whose status is a viewer's own - the song lists, `music_status`, and the structured `collected` / `beaten` / `completion` / mods `status` / side quests' `status` - it is never stored and stays null: the value lives in [`note_mark`](#note_mark) and each read fills the column with the viewer's own |
 | `title` | String | yes | | Name half of `name_links` / song name of a `music_track` row |
 | `content` | Text | yes | | Body |
 | `links` | JSONB | yes | | List of titled links, `{"text": str or null, "url": str}` - the text an optional title - on every section that takes links (`note_sections.takes_links`). One shape for every section and every row |
@@ -1898,8 +1905,8 @@ in how many rows an owner holds: `remark` is a list like the rest.
 
 One account's personal values on one catalogue note row: collected and the
 amount collected on the three 物品 sections, beaten on 敵人, completion on 結局,
-my value on 屬性&配點, and the status of the song lists, `music_status` and
-模組&工具. The row is catalogue; these values on it are each reader's own, and
+my value on 屬性&配點, and the status of the song lists, `music_status`,
+模組&工具 and 支線任務 (`QUEST_STATUSES`, `done` among them). The row is catalogue; these values on it are each reader's own, and
 the registry names them (`personal_values` in `app/utils/note_sections.py`,
 see [systems/notes.md](systems/notes.md#personal-values-on-catalogue-rows-note-marks)).
 Model: `NoteMark` (`app/models/note_mark.py`). Keyed by `(user_id, note_id)` -
@@ -2181,11 +2188,12 @@ series. Model: `OrderList` (`app/models/order.py`).
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
+| `public_id` | Integer | no | `nextval('order_list_public_id_seq')` | The short id in the order's URL; DEFERRABLE INITIALLY DEFERRED unique, as every `public_id` (see [Conventions](#conventions-shared-by-every-table)) |
 | `franchise_id` | UUID | yes | | FK `franchise` ON DELETE **CASCADE**, indexed |
 | `collection_id` | UUID | yes | | FK `collection` ON DELETE CASCADE, indexed |
 | `series_id` | UUID | yes | | FK `series` ON DELETE CASCADE, indexed. A series-owned order can never contain anime movies (no `series_id` there). |
 | `list_name` | String | yes | | `display_name` falls back to "Untitled Order" |
-| `list_type` | String | yes | `"Custom"` | `Custom`, `Recommended`, or `Release` (stamped on generated lists) - plain string, not validated as an enum |
+| `list_type` | String | yes | `"Custom"` | `Custom`, `Chronological`, `Release` or `Recommended` - the four the order editor offers (`LIST_TYPES` in `frontend/src/components/tracker/OrderEditor.jsx`); `Release` is stamped on generated lists. Plain string, not validated as an enum |
 | `is_default` | Boolean | yes | `False` | The list that opens first |
 | `is_most_recommended` | Boolean | yes | `False` | The single one to follow; need not be the default |
 | `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's Release Order (<type>)) mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
@@ -2411,7 +2419,8 @@ uses.
 ### `system_option_scope`
 
 Which media types a value is offered in. A value with **no** scope rows is
-offered everywhere. Scopes are admin-managed data, never derived from usage.
+offered everywhere. Scopes are admin-managed data; a tag write only widens a
+value that is already scoped ([options.md](options.md#tier-2-system-options)).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
