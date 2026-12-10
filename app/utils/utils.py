@@ -258,7 +258,7 @@ COMIC_FIELDS_TO_FILL = [
 # table already knows it - so a game whose genre has no alias yet would be
 # re-requested on every run forever. No summary column exists to fill, and the
 # price, patch and achievement columns are personal data IGDB does not model.
-# The three hltb_* times are HowLongToBeat's, gated by has_missing_values_hltb.
+# The three hltb_* times are typed by hand.
 GAME_FIELDS_TO_FILL = [
     "igdb_link",
     "release_date",

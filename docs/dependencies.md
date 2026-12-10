@@ -25,7 +25,7 @@ CI with Python 3.13.
 | `PyJWT` | 2.11.0 | `app/services/security.py`, `app/services/rbac/resolver.py`, `app/services/rbac/cover_viewer.py` | Sign and verify the `access_token` cookie |
 | `gspread` | 6.2.1 | `app/services/integrations/sheets.py` | Google Sheets client for Backup and Pull |
 | `google-auth` | 2.48.0 | `app/services/integrations/sheets.py` | Service-account credentials for Google Sheets (Backup and Pull). Nothing else uses it. |
-| `requests` | 2.32.5 | `app/services/integrations/{anilist,comicvine,dlsite,hltb,igdb,image_manager,omdb,openlibrary,steam,tenrai,tmdb}.py` | HTTP calls to the metadata APIs and cover downloads |
+| `requests` | 2.32.5 | `app/services/integrations/{anilist,comicvine,dlsite,igdb,image_manager,omdb,openlibrary,steam,tenrai,tmdb}.py` | HTTP calls to the metadata APIs and cover downloads |
 | `pytz` | 2026.1.post1 | `app/database.py` | `Asia/Taipei` timezone for `get_taipei_now()` |
 | `tenacity` | 9.1.4 | `app/services/integrations/{comicvine,dlsite,igdb,imdb,omdb,openlibrary,steam,tenrai,tmdb}.py`, `app/services/domain/autofill.py` | Retry with backoff around external API calls |
 | `Pillow` | 11.3.0 | `app/services/integrations/{image_manager,image_library}.py` | Image decoding, resizing and thumbnails |

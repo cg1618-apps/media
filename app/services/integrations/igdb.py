@@ -23,8 +23,8 @@ not be asked (no token, a 5xx, retries exhausted), which is None or a
 tenacity RetryError - the autofill reports the two as "no such record" and
 "unavailable".
 
-IGDB supplies no completion times: the three `hltb_*` columns come from
-HowLongToBeat (app/services/integrations/hltb.py), one source per figure.
+IGDB supplies no completion times: the three `hltb_*` columns are typed by
+hand.
 """
 
 import logging

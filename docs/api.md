@@ -489,7 +489,7 @@ nested `copies` collection.
 | `GET`    | `/search-igdb`         | `manage.catalog` | `?q=`, `limit`. Searches IGDB; `external_id` is the numeric IGDB id, `link` the public slug page (which `extract_igdb_id` cannot parse, so the form writes `igdb_id` itself). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/igdb-names/{igdb_id}` | `manage.catalog` | The CN and JP names IGDB holds for a picked game, for the Add form: `{"name_cn": str \| null, "name_jp": str \| null}` (see [IGDB names](#igdb-names)). `igdb_id` must be ≥ 1 (422 otherwise); 404 when IGDB has no game with the id; 502 with a `detail` when IGDB fails. |
 | `GET`    | `/{entry_id}`          | Public | One game by public_id or UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `GameCreate` — every `games` column plus `copies` and the shared source-write fields. Fetches nothing: IGDB, Steam and HowLongToBeat are the single-entry Replace's (`/replace/game/{entry_id}`). |
+| `POST`   | `/`                    | Admin  | Create. Body: `GameCreate` — every `games` column plus `copies` and the shared source-write fields. Fetches nothing: IGDB and Steam are the single-entry Replace's (`/replace/game/{entry_id}`). |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `GameUpdate`. Fetches nothing. `is_main` is a fixed choice (`GAME_IS_MAIN`), checked on change (422). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. `copies` is honoured here too — the nested writer coerces a copy's `system_id` from a JSON string, since a PATCH body never passes through the schema. |
 | `POST`   | `/{entry_id}/complete` | Admin  | Sets `playing_status = "Completed"` and **nothing else**: `completion_level`, the three `all_*` flags and the achievement pair are independent axes only the user can judge. |
@@ -540,9 +540,8 @@ Subscription → Wishlist → Not Owned, and `null` when none of them holds one.
 Steam's autofill keys off `steam_appid` - see
 [external-sources/steam.md](external-sources/steam.md). The Fill pipeline
 behind `igdb_id` is described in [external-sources/igdb.md](external-sources/igdb.md).
-The `hltb_missed_at` column (when the HowLongToBeat search last missed) is
-not in `GameCreate`, `GameUpdate` or `GameResponse`, nor in their h-game
-counterparts: only the pipelines and Backup / Pull read and write it.
+The three `hltb_*` times are typed by hand on Add and Modify; no pipeline
+writes them.
 
 ---
 
@@ -685,7 +684,7 @@ factory from `MEDIA_REGISTRY["h_game"]`, plus Game's IGDB picker.
 | `GET`    | `/igdb-names/{igdb_id}` | `manage.catalog` | Game's `/igdb-names/{igdb_id}`, under this route: the CN and JP names IGDB holds for the picked game (see [IGDB names](#igdb-names)). |
 | `GET`    | `/`                    | Public | List. Optional params: `franchise_id`, `series_id`, `playing_status`, `release_status`, `game_type`, `playstyle`, `language_availability`, `ownership` (the acting user's copies, as for game), `search_query` (all five name columns). |
 | `GET`    | `/{entry_id}`          | Public | One entry, by `public_id` or UUID. |
-| `POST`   | `/`                    | Admin  | Create. Body: `HGameCreate`. Fetches nothing: DLsite, IGDB, Steam and HowLongToBeat are the single-entry Replace's (`/replace/h-game/{entry_id}`). |
+| `POST`   | `/`                    | Admin  | Create. Body: `HGameCreate`. Fetches nothing: DLsite, IGDB and Steam are the single-entry Replace's (`/replace/h-game/{entry_id}`). |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `HGameUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. The fixed choices are checked on change here too (422). |
 | `POST`   | `/{entry_id}/complete` | Admin  | `playing_status = "Completed"`; nothing on the catalogue side, as for game. |
@@ -1768,13 +1767,12 @@ a further gate), `if-absent` (a credit or source row added only when none
 exists), `if-empty` (an image downloaded only when there is none),
 `alias-tag` (a tag resolved through the alias layer: Fill tags a blank field,
 Replace adds beside what is there) and `never` (mapped but deliberately not
-stored). Only `overwrite` can change something already there, and thirteen
+stored). Only `overwrite` can change something already there, and ten
 fields carry it: the ratings and ranks `mal_rating`, `mal_rank`,
 `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank` and
-`anilist_popularity_rank`; the game `metacritic_score`; the two
+`anilist_popularity_rank`; the game `metacritic_score`; and the two
 personal-progress columns `hours_played` and `achievements_earned` (which
-carry extra guards on top — see [external-sources/steam.md](external-sources/steam.md));
-and HowLongToBeat's `hltb_main`, `hltb_main_extra` and `hltb_completionist`.
+carry extra guards on top — see [external-sources/steam.md](external-sources/steam.md)).
 
 Each `media` row also carries `in_fill_all`, `has_bulk_replace`, `fill_only`
 and `budget_limited`. Those four are **read off `PIPELINES` at request time**,
@@ -2782,9 +2780,9 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/fill/manga`       | Fill missing metadata for all manga from Tenrai. Streams SSE progress.        |
 | `POST` | `/fill/book`        | Fill missing metadata for all books from Tenrai, or from Open Library for a book with no MAL link. Streams SSE progress. |
 | `POST` | `/fill/comic`       | Fill missing volume label, release year, issue total, credits and cover for every comic with a `comicvine_id` and a blank column, from Comic Vine; stops when the hourly budget is spent and reports how many were left. Then options extraction. Not part of Fill All. Streams SSE progress. |
-| `POST` | `/fill/game`        | Fill every game with an IGDB or Steam reference and something missing: the IGDB id from a public link's slug, IGDB (columns, credits, tags), Steam (prices, Metacritic score, progress), HowLongToBeat (the three times; a stored miss is not retried), then the cover from IGDB, Steam's library capsule or Steam's header image, each only while it is empty. All fill-only. Streams SSE progress. |
+| `POST` | `/fill/game`        | Fill every game with an IGDB or Steam reference and something missing: the IGDB id from a public link's slug, IGDB (columns, credits, tags), Steam (prices, Metacritic score, progress), then the cover from IGDB, Steam's library capsule or Steam's header image, each only while it is empty. All fill-only. Streams SSE progress. |
 | `POST` | `/fill/h-comic`     | Fill `serialization_status`, `release_date`, `end_date`, the cover and - on a finished (`完結`) KR entry - `ch_total` from Tenrai's manga record, for every h-comic with a MAL id that is missing one of them. All fill-only, 1 s between entries; then `run_sync_h_comic` (region clears over the whole table) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
-| `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns and the `studio` credit; no tag - the genre and theme are hand-entered), Steam (prices, achievements; the earned count only where empty) and HowLongToBeat (the link, and the three times only where empty; an entry whose search missed is skipped), then `run_sync_game` and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
+| `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns and the `studio` credit; no tag - the genre and theme are hand-entered), Steam (prices, achievements; the earned count only where empty), then `run_sync_game` and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/hentai`      | Fill `airing_status`, `release_date`, `ep_total` and the cover (plus the Official site / Twitter reference rows) from Tenrai for every hentai with a MAL id that is missing one of the four, fill-only, 1 s between entries; then `run_sync_hentai` (system options) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/studio`      | Fill missing logo, MAL link, founding date, Japanese name and website for every studio that has a MAL id, from Tenrai's producers endpoint, then what is still missing - logo, IGDB link, founding date, website, countries - for every studio with an IGDB id or page link, from IGDB's company record. Fill-only; there is no `/replace/studio`. Streams SSE progress. |
 | `POST` | `/fill/publisher`   | Fill missing logo, IGDB link, founding date, website and country for every publisher with an IGDB id or page link, from IGDB's company record. Fill-only; there is no `/replace/publisher`. Part of Fill All, right after studio. Streams SSE progress. |
@@ -2811,12 +2809,12 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/replace/manga/{entry_id}`             | Replace metadata for a single manga entry by UUID. Returns JSON.                     |
 | `POST` | `/replace/book`                         | Replace metadata for all books with a MAL id or link (from Tenrai and AniList) or, with no MAL link, an Open Library id or link (from Open Library, fill-only). Streams SSE progress. |
 | `POST` | `/replace/book/{entry_id}`              | Replace metadata for a single book entry by UUID, routed as the bulk Replace. Returns JSON. |
-| `POST` | `/replace/game`                         | Replace for every game with a `steam_appid`, `steam_link`, `igdb_id` or `igdb_link`: the IGDB id from a public link's slug, IGDB (fill-only), then Steam (overwrites the Metacritic score and the two progress columns; the list prices are fill-only), then HowLongToBeat (overwrites the three times, retries a stored miss). Stops cleanly when the Steam storefront budget is spent. Streams SSE progress. Part of Replace All. |
+| `POST` | `/replace/game`                         | Replace for every game with a `steam_appid`, `steam_link`, `igdb_id` or `igdb_link`: the IGDB id from a public link's slug, IGDB (fill-only), then Steam (overwrites the Metacritic score and the two progress columns; the list prices are fill-only). Stops cleanly when the Steam storefront budget is spent. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/game/{entry_id}`              | The same for one game — the detail page's Autofill button, the Add save, Save & Replace — then `run_sync_game`. When the Steam storefront window has no room for the game's four requests (one per region, plus the header-image fallback), Steam is skipped rather than waited for, and the answer is a warning (`Steam: storefront limit reached; try again later`). Returns JSON. |
 | `POST` | `/replace/comic/{entry_id}`             | The detail page's Autofill button: one Comic Vine volume fetch for a comic with a `comicvine_id`, fill-only (`autofill_comic_from_comicvine`, as Fill Comic), then `run_sync_comic`. When the hourly Comic Vine budget is spent it sends nothing, rather than blocking for the hour, leaves the entry as saved and answers 200 with a warning. Returns JSON. |
 | `POST` | `/replace/h-comic`                      | Replace for every h-comic with a `mal_id` or `mal_link`: the same Tenrai fields as Fill, still fill-only, so it completes what is blank and overwrites nothing. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/h-comic/{entry_id}`           | The same for one h-comic — the detail page's Autofill button — then the H-Comic Sync (`run_sync_h_comic`). Returns JSON. |
-| `POST` | `/replace/h-game`                       | Game's Replace for every h-game with a `steam_appid`, `steam_link`, `igdb_id`, `igdb_link`, `dlsite_link_jp` or `dlsite_link_tw`: DLsite (fill-only), the IGDB slug lookup, IGDB (fill-only), Steam, then HowLongToBeat, as for game. Streams SSE progress. Part of Replace All. |
+| `POST` | `/replace/h-game`                       | Game's Replace for every h-game with a `steam_appid`, `steam_link`, `igdb_id`, `igdb_link`, `dlsite_link_jp` or `dlsite_link_tw`: DLsite (fill-only), the IGDB slug lookup, IGDB (fill-only), then Steam, as for game. Streams SSE progress. Part of Replace All. |
 | `POST` | `/replace/h-game/{entry_id}`            | The same for one h-game — the detail page's Autofill button, the Add save, Save & Replace — then the H-Game Sync (`run_sync_h_game`); Steam is skipped with a warning when the storefront window is spent, as for game. Returns JSON. |
 | `POST` | `/replace/hentai`                       | Re-run Tenrai for every hentai that has a `mal_id` or `mal_link` - the same fill-only fields and reference rows, so it completes what is blank and overwrites nothing - then post-processing over every hentai and the Hentai Sync (`run_sync_hentai`). Streams SSE progress. |
 | `POST` | `/replace/hentai/{entry_id}`            | The same for one hentai — the detail page's Autofill button: the Tenrai fetch, then the Hentai Sync (`run_sync_hentai`). Returns JSON. |

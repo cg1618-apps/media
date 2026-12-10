@@ -77,7 +77,7 @@ def test_fills_every_blank_column(db_session, patched):
 
 
 def test_igdb_writes_no_completion_time(db_session, patched):
-    """The three times are HowLongToBeat's; IGDB leaves them blank."""
+    """The three times are typed by hand; IGDB leaves them blank."""
     game = make_game(db_session)
     autofill_game_from_igdb(game, db_session)
     assert (game.hltb_main, game.hltb_main_extra, game.hltb_completionist) == (
