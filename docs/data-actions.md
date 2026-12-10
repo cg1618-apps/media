@@ -1,10 +1,10 @@
 # Data actions (admin Data Control)
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-The admin Data Control page is where the whole database gets maintained in bulk: **Backup** copies every table to Google Sheets, **Pull** restores tables from those sheets, **Fill** fetches missing metadata from the external APIs, **Replace** re-fetches metadata and overwrites what is there, **Calculate All** re-runs every derivation, and a few smaller actions maintain cover images and list duplicates and other records worth a look. What each action does, as rules and steps, is [D2](business-logic/D2-will-create-reviewable-results.md) to [D7](business-logic/D7-running-and-logging.md); this page is the code behind it: functions, locks, log rows, SSE events and routes. Tables are [data-model.md](data-model.md); the external services are [external-sources/README.md](external-sources/README.md).
+What each action does, as rules and steps, is [D2](business-logic/D2-will-create-reviewable-results.md) to [D7](business-logic/D7-running-and-logging.md); this page is the code behind it: functions, locks, log rows, SSE events and routes. Tables are [data-model.md](data-model.md); the external services are [external-sources/README.md](external-sources/README.md).
 
 Code map:
 
@@ -76,17 +76,17 @@ Per type (verbatim from `specs.py`):
 
 | Key | Eligible when | Autofill | Sleep | Post-process (every entry) | After steps (in order) | Budget |
 |---|---|---|---|---|---|---|
-| `anime` | `mal_id` set and `has_missing_values_anime` or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "anime", "mal")`) | `autofill_anime_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, ANIME, db, overwrite=False)` | `MAL_PAUSE` = 1 s | `anime_post_processing` | `"Deriving episode counts..."` → `derive_ep_previous_all_anime`; `"Sync: Anime..."` → `run_sync_anime` | — |
-| `anime-movie` | `mal_id` set and `has_missing_values_anime_movie` (`length_min` among its columns) or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "anime-movie", "mal")`) | `autofill_anime_movie_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, ANIME, db, overwrite=False)` | 1 s | `anime_movie_post_processing` | `"Sync: Anime Movie..."` → `run_sync_anime_movie` | — |
-| `movie` | `imdb_id` set and `has_missing_values_movie(db, e)` (a column of `MOVIE_FIELDS_TO_FILL` blank, or no director credit), **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "movie", "tmdb")`) | `autofill_movie_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `movie_post_processing` | `"Sync: Movie..."` → `run_sync_movie` | — |
-| `tv-show` | `imdb_id` set and `has_missing_values_tv_show` (`TV_SHOW_FIELDS_TO_FILL` on TV or with no airing type, `SPECIAL_FIELDS_TO_FILL` on a Special), **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "tv-show", "tmdb")`) | `autofill_tv_show_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `tv_show_post_processing` | `"Sync: TV Show..."` → `run_sync_tv_show` | — |
-| `cartoon` | `imdb_id` set and `has_missing_values_cartoon` - every airing type: `CARTOON_TV_FIELDS_TO_FILL` on TV, `CARTOON_MOVIE_FIELDS_TO_FILL` on Movie, `SPECIAL_FIELDS_TO_FILL` on anything else, **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "cartoon", "tmdb")`) | `autofill_cartoon_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `cartoon_post_processing` | `"Sync: Cartoon..."` → `run_sync_cartoon` | — |
-| `manga` | `mal_id` set and `has_missing_values_manga` or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "manga", "mal")`) | `autofill_manga_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, MANGA, db, overwrite=False)` | 1 s | `manga_post_processing` | `"Sync: Manga..."` → `run_sync_manga` | — |
-| `book` | Two branches: `mal_link` set and `has_missing_values_book` (or, with a `mal_id`, `has_missing_values_anilist(db, e)` or every genre field empty and no `mal` source value recorded); **or** `mal_link` unset, `openlibrary_id` set, and `has_missing_values_book_openlibrary(db, e)` | `autofill_book_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)` then `autofill_from_anilist(e, MANGA, db, overwrite=False)` when `mal_link` is set, else `autofill_book_from_openlibrary(e, db)` alone | 1 s | `book_post_processing` | `"Sync: Book..."` → `run_sync_book` | — |
+| `anime` | `mal_id` set and `has_missing_values_anime`, `has_missing_credits(db, "anime", e)` or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "anime", "mal")`) | `autofill_anime_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, ANIME, db, overwrite=False)` | `MAL_PAUSE` = 1 s | `anime_post_processing` | `"Deriving episode counts..."` → `derive_ep_previous_all_anime`; `"Sync: Anime..."` → `run_sync_anime` | — |
+| `anime-movie` | `mal_id` set and `has_missing_values_anime_movie` (`length_min` among its columns), `has_missing_credits(db, "anime-movie", e)` or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "anime-movie", "mal")`) | `autofill_anime_movie_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, ANIME, db, overwrite=False)` | 1 s | `anime_movie_post_processing` | `"Sync: Anime Movie..."` → `run_sync_anime_movie` | — |
+| `movie` | `imdb_id` set and `has_missing_values_movie(db, e)` (a column of `MOVIE_FIELDS_TO_FILL` blank, or no director credit), **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "movie", "tmdb")`) | `autofill_movie_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `movie_post_processing` | `"Sync: Movie..."` → `run_sync_movie` | `_omdb_open` |
+| `tv-show` | `imdb_id` set and `has_missing_values_tv_show` (`TV_SHOW_FIELDS_TO_FILL` on TV or with no airing type, `SPECIAL_FIELDS_TO_FILL` on a Special), **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "tv-show", "tmdb")`) | `autofill_tv_show_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `tv_show_post_processing` | `"Sync: TV Show..."` → `run_sync_tv_show` | `_omdb_open` |
+| `cartoon` | `imdb_id` set and `has_missing_values_cartoon` - every airing type: `CARTOON_TV_FIELDS_TO_FILL` on TV, `CARTOON_MOVIE_FIELDS_TO_FILL` on Movie, `SPECIAL_FIELDS_TO_FILL` on anything else, **or** every genre field empty and no tmdb source value recorded (`needs_source_values(db, e.system_id, "cartoon", "tmdb")`) | `autofill_cartoon_from_imdb(e, db, force_replace_ratings=False, additive_tags=False)` | 0 | `cartoon_post_processing` | `"Sync: Cartoon..."` → `run_sync_cartoon` | `_omdb_open` |
+| `manga` | `mal_id` set and `has_missing_values_manga`, `has_missing_credits(db, "manga", e)` or `has_missing_values_anilist(db, e)`, **or** every genre field empty and no mal source value recorded (`needs_source_values(db, e.system_id, "manga", "mal")`) | `autofill_manga_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)`, then `autofill_from_anilist(e, MANGA, db, overwrite=False)` | 1 s | `manga_post_processing` | `"Sync: Manga..."` → `run_sync_manga` | — |
+| `book` | Two branches: `mal_link` set and `has_missing_values_book` or `has_missing_credits(db, "book", e)` (or, with a `mal_id`, `has_missing_values_anilist(db, e)` or every genre field empty and no `mal` source value recorded); **or** `mal_link` unset, `openlibrary_id` set, and `has_missing_values_book_openlibrary(db, e)` | `autofill_book_from_mal(e, force_replace_ratings=False, db=db, additive_tags=False)` then `autofill_from_anilist(e, MANGA, db, overwrite=False)` when `mal_link` is set, else `autofill_book_from_openlibrary(e, db)` alone | 1 s | `book_post_processing` | `"Sync: Book..."` → `run_sync_book` | — |
 | `comic` | `comicvine_id` set and `has_missing_values_comic(db, e)` | `autofill_comic_from_comicvine(e, db)` | `COMICVINE_PAUSE` = 1 s | `comic_post_processing` | `"Sync: Comic..."` → `run_sync_comic` | `comicvine_rate_limiter.has_capacity` |
-| `game` | `igdb_id` set and `has_missing_values_game(e)` or its four game tag fields empty and no `igdb` source value recorded, **or** `needs_igdb_id_lookup(e)` (a public IGDB link and no id), **or** `has_missing_values_game_steam(e)`, **or** `has_missing_values_hltb(db, e)` (the HowLongToBeat row or a time empty, a Latin name, no stored miss) , **or** `has_unlinked_igdb_companies(db, e)` (an `igdb_id`, and a credited studio or publisher with no `igdb_id` - the IGDB fill would give it one) | `_fill_game`: `autofill_igdb_id_from_link(e)`, `autofill_game_from_igdb(e, db, additive_tags=False)`, `autofill_game_from_steam(e, db, overwrite=False)`, `autofill_hltb_source(e, db, overwrite=False)`, then `autofill_cover_from_steam(e)` and `autofill_cover_from_steam_header(e)` - Steam's library capsule only when IGDB left the cover empty, and its header image only when the capsule did too | `STEAM_PAUSE` = 0.5 s | `game_post_processing` | `"Sync: Game..."` → `run_sync_game` | `steam_store_rate_limiter.has_capacity` |
+| `game` | `igdb_id` set and `has_missing_values_game(e)`, `has_missing_credits(db, "game", e)` or its four game tag fields empty and no `igdb` source value recorded, **or** `needs_igdb_id_lookup(e)` (a public IGDB link and no id), **or** `has_missing_values_game_steam(e)`, **or** `has_missing_values_hltb(db, e)` (the HowLongToBeat row or a time empty, a Latin name, no stored miss) , **or** `has_unlinked_igdb_companies(db, e)` (an `igdb_id`, and a credited studio or publisher with no `igdb_id` - the IGDB fill would give it one) | `_fill_game`: `autofill_igdb_id_from_link(e)`, `autofill_game_from_igdb(e, db, additive_tags=False)`, `autofill_game_from_steam(e, db, overwrite=False)`, `autofill_hltb_source(e, db, overwrite=False)`, then `autofill_cover_from_steam(e)` and `autofill_cover_from_steam_header(e)` - Steam's library capsule only when IGDB left the cover empty, and its header image only when the capsule did too | `STEAM_PAUSE` = 0.5 s | `game_post_processing` | `"Sync: Game..."` → `run_sync_game` | `steam_store_rate_limiter.has_capacity` |
 | `h-comic` | `mal_id` set and `has_missing_values_h_comic` (`serialization_status`, `release_date`, `end_date` or the cover blank, or `ch_total` on a `完結` KR entry) | `autofill_h_comic_from_mal(e, db=db)` - no AniList | `MAL_PAUSE` = 1 s | `h_comic_post_processing` | `"Sync: H-Comic..."` → `run_sync_h_comic` | — |
-| `h-game` | as game (the unlinked-company clause included), **or** `has_missing_values_h_game_dlsite(db, e)` | `_fill_h_game`: DLsite, then game's IGDB slug lookup, IGDB, Steam and HowLongToBeat autofills generalised over the model, then the Steam and IGDB covers (below) | `STEAM_PAUSE` = 0.5 s | `h_game_post_processing` | `"Sync: H-Game..."` → `run_sync_h_game` | `steam_store_rate_limiter.has_capacity` |
+| `h-game` | as game less the tag clause (`has_missing_credits(db, "h-game", e)`, the unlinked-company clause included), **or** `has_missing_values_h_game_dlsite(db, e)` | `_fill_h_game`: DLsite, then game's IGDB slug lookup, IGDB, Steam and HowLongToBeat autofills generalised over the model, then the Steam and IGDB covers (below) | `STEAM_PAUSE` = 0.5 s | `h_game_post_processing` | `"Sync: H-Game..."` → `run_sync_h_game` | `steam_store_rate_limiter.has_capacity` |
 | `hentai` | `mal_id` set and `has_missing_values_hentai` (`airing_status`, `release_date`, `ep_total` or the cover blank) | `autofill_hentai_from_mal(e, db=db)` - also the Official site / Twitter reference rows; no AniList | `MAL_PAUSE` = 1 s | `hentai_post_processing` | `"Sync: Hentai..."` → `run_sync_hentai` | — |
 | `studio` | `mal_id` set and `has_missing_values_studio`, **or** an IGDB source (`has_igdb_source`: an `igdb_id`, or a `www.igdb.com/companies/<slug>` link) and `has_missing_values_company_igdb(e, "studio")` (`igdb_link`, `logo_file`, `founded_date`, `website_url` or `countries` blank) | `autofill_studio_from_sources(e)`: `autofill_studio_from_mal`, then the slug lookup and `autofill_company_from_igdb` - blank columns only, so IGDB fills what MAL left | `MAL_PAUSE` = 1 s | — | — | — |
 | `publisher` | an IGDB source and `has_missing_values_company_igdb(e, "publisher")` (as studio's, `country` for `countries`) | `autofill_publisher_from_igdb(e)`: the slug lookup, then `autofill_company_from_igdb` | `IGDB_PAUSE` = 0.25 s | — | — | — |
@@ -100,7 +100,7 @@ Per type (verbatim from `specs.py`):
 
 **Fill writes scores and ranks only where they are empty.** The four Tenrai-and-AniList fills pass `force_replace_ratings=False` and `overwrite=False`, so a stored `mal_rating`, `mal_rank` or AniList value is kept; the movie, TV show and cartoon fills pass `force_replace_ratings=False` too, so a stored `imdb_rating` or `imdb_series_rating` is kept. Replace (section 5) is what rewrites them.
 
-**Movie, TV Show and Cartoon ask each source only for what is empty.** Their Fill selects an entry only once it has an `imdb_id` (`extract_id` reads it from `imdb_link` in step 1, so a link-only entry is selected in the same run). Inside the fill, TMDB is asked only while a column it fills is empty or the cover file is missing, and OMDb only while an IMDb rating is empty, so an entry that lacks only its rating costs one or two OMDb requests and no TMDB request. Cartoon runs on every airing type, and a Special (a cartoon's, or a TV show's) is routed by what TMDB's Find returns for its IMDb id - the movie, TV or episode path - with eligibility read on the three columns all paths fill (`release_date`, `imdb_rating`, `cover_image_file`). Whenever OMDb answers, the entry's `ratings_refreshed_at` is stamped. OMDb's 1000 requests a day are counted in the database by the Taipei day; once the day is spent, the run carries on with TMDB alone and its final message says how many entries' ratings were not refreshed, without counting them failed. The routing, the quota and every write rule are [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md). An anime movie's `release_type` is written by Fill too, but only over the `Cinema` default ([external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)).
+**Movie, TV Show and Cartoon ask each source only for what is empty.** Their Fill selects an entry only once it has an `imdb_id` (`extract_id` reads it from `imdb_link` in step 1, so a link-only entry is selected in the same run). Inside the fill, TMDB is asked only while a column it fills is empty or the cover file is missing, and OMDb only while an IMDb rating is empty, so an entry that lacks only its rating costs one or two OMDb requests and no TMDB request. Cartoon runs on every airing type, and a Special (a cartoon's, or a TV show's) is routed by what TMDB's Find returns for its IMDb id - the movie, TV or episode path - with eligibility read on the three columns all paths fill (`release_date`, `imdb_rating`, `cover_image_file`). Whenever OMDb answers, the entry's `ratings_refreshed_at` is stamped. OMDb's 1000 requests a day are counted in the database by the Taipei day; once the day is spent, the spec's `budget` (`_omdb_open`) stops the run before the next media entry and names the rest as skipped, as Comic Vine's does. A media entry whose OMDb request is skipped part way, because the day ran out inside it, keeps what TMDB wrote and is not counted failed; the final message says how many media entries' ratings were not refreshed. The routing, the quota and every write rule are [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md). An anime movie's `release_type` is written by Fill too, but only over the `Cinema` default ([external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)).
 
 **AniList is a second source on anime, anime movie, manga and book**, run after Tenrai (or, for book, only on the Tenrai branch) inside the same fill/replace step, keyed on the `mal_id` the entry already carries — no id extraction of its own. It writes `anilist_rating`, `anilist_rank` and `anilist_popularity_rank`, and upserts an AniList `reference` row into `media_source` when the record carries a link. An empty one of the four (outside the three values of an unreleased entry) makes the entry Fill-eligible - `has_missing_values_anilist`, which reads the reference row and so takes the session. Manga and book's Tenrai autofills write one `media_source` row of their own, the Twitter reference row. See [external-sources/anilist.md](external-sources/anilist.md).
 
@@ -129,42 +129,28 @@ or only blocked ones, is selected again on every Fill, and a value remapped or
 unblocked later reaches a cleared media entry only through Replace. The rules
 are [systems/aliases.md](systems/aliases.md).
 
-**The four MAL autofills credit studios and authors.** Anime and anime movie take MAL's studios into an empty `studio` role; manga and book take MAL's Story and Art people into an empty `author` / `illustrator` role. A role that already has credits is left as it is. This runs wherever the autofill does with a session - Fill and Replace (bulk, and the single-entry route the Add and Modify pages call after a save); the cover re-download writes no credit - and the matching (MAL id, then name) is [R11](business-logic/R11-people-characters-credits.md#credits-each-entry-type-takes-and-how-credited-names-are-matched). A missing credit does not by itself make an entry Fill-eligible: the `has_missing_values_*` checks are unchanged.
+**The four MAL autofills credit studios and authors.** Anime and anime movie take MAL's studios into an empty `studio` role; manga and book take MAL's Story and Art people into an empty `author` / `illustrator` role. A role that already has credits is left as it is. This runs wherever the autofill does with a session - Fill and Replace (bulk, and the single-entry route the Add and Modify pages call after a save); the cover re-download writes no credit - and the matching (MAL id, then name) is [R11](business-logic/R11-people-characters-credits.md#credits-each-entry-type-takes-and-how-credited-names-are-matched). A role Fill's source credits that has no credit and is not marked Does not exist makes the media entry Fill-eligible (`has_missing_credits`, `app/services/domain/checking.py`; the roles are `FILL_CREDIT_ROLES`: studio on anime and anime movie, author and illustrator on manga and book, studio and publisher on game, studio on h-game).
 
 **Game's Fill.** Every type in `MEDIA_TABLES` needs a spec in `PIPELINES` -
-`test_sheet_tabs` asserts it, and the data-control route builder generates
-`/api/data-control/fill/game` and `/replace/game/...` from the registry. Fill Game calls
-`autofill_igdb_id_from_link` (an entry with a public IGDB link and no
-`igdb_id` gets the id by the link's slug, one request), then
-`autofill_game_from_igdb`, then `autofill_game_from_steam` with
-`overwrite=False` (which also writes the Metacritic reference row from the
-same answer, and writes the Metacritic score and the two progress columns
-only where they are empty), then `autofill_hltb_source` with
-`overwrite=False` (the HowLongToBeat row and the three times off the same
-search result, the times only where empty; not asked for a game whose
-search already missed, `hltb_missed_at`), and derives the SteamDB row in `post_process` (`game_post_processing`) rather than in `fill` —
-it fetches nothing, and post-processing runs over every entry in the run
-rather than only the queue, which is what lets it reach a game whose columns
-`fill_eligible` already considers complete. Games are in Fill All. Its
-`fill_eligible` has four clauses, one per reason to fetch: IGDB's columns are
-not full (with an `igdb_id`), an IGDB link has no id yet
-(`needs_igdb_id_lookup`), Steam has written nothing at all
-(`has_missing_values_game_steam`), and HowLongToBeat's row or a time is empty
-with no stored miss (`has_missing_values_hltb`). An entry admitted by any one
-still runs every autofill, each of which skips what it has nothing to do for.
+`tests/api/test_pipeline_runner.py` asserts it, and the data-control route builder generates
+`/api/data-control/fill/game` and `/replace/game/...` from the registry. The
+Steam autofill also writes the Metacritic reference row from the same answer,
+and the HowLongToBeat autofill is not asked for a game whose search already
+missed (`hltb_missed_at`). The SteamDB row is derived in `post_process`
+(`game_post_processing`) rather than in `fill` — it fetches nothing, and
+post-processing runs over every media entry in the run rather than only the
+queue, which is what lets it reach a game whose columns `fill_eligible`
+already considers complete. A media entry admitted by any one clause of
+`fill_eligible` still runs every autofill, each of which skips what it has
+nothing to do for.
 
-**Game's Replace runs every source too** (`replace_select = _linked(Game,
-Game.steam_appid, Game.steam_link, Game.igdb_id, Game.igdb_link)`,
-`in_replace_all=True`): the IGDB slug lookup, then IGDB, still fill-only for
-its columns — nothing in an IGDB record drifts, so Replace keeps what is set,
-as the MAL Replace keeps everything but its scores; its alias-resolved tags
-are added beside what each field holds — then Steam, whose Metacritic score
-and two progress columns are what Replace overwrites (its list prices and
-achievement total are fill-only), then the HowLongToBeat search, whose three
-times Replace overwrites (a 0 is never written) and which is retried here
-for a game whose last search missed (Fill does not retry it). IGDB runs because it can supply the appid
-Steam keys off, so one Replace (or one press of the detail page's Autofill
-button) finishes an entry that carries only an IGDB link.
+**Game's Replace runs every source too**, in Fill's order (section 5 has
+what each overwrites). IGDB stays fill-only for its columns: nothing in an
+IGDB record drifts, and overwriting would rewrite hand-shortened names,
+curated tags and chosen covers for no new information. It runs because it
+can supply the appid Steam keys off, so one Replace (or one press of the
+detail page's Autofill button) finishes a media entry that carries only an
+IGDB link.
 
 **IGDB's half of Fill Game has no budget guard**, unlike Comic. IGDB's limit
 is 4 requests/second with no hourly quota, so the client's sliding-window
@@ -236,9 +222,11 @@ Replace.
 **H-Game runs Game's pipeline on its own table, with DLsite in front.**
 `PIPELINES["h-game"]` has game's extractor, pacing, budget and
 post-processing; `autofill_game_from_igdb` and `autofill_game_from_steam`
-take the entry's model and owner type, so they write the credits, tags and
-cover under `h-game`, skip a credit or tag whose scope lacks it (`publisher`,
-`game_mode`, `game_platform`), write a column only when `h_game` has it (no
+take the entry's model and owner type, so they write the credits and cover
+under `h-game`, skip a credit or tag whose scope lacks it (`publisher`, and
+every tag: `game_genre`, `game_theme`, `game_mode` and `game_platform` serve
+game alone, and h-game's own `h_game_genre` / `h_game_theme` have no aliases,
+so an h-game records and tags nothing from IGDB), write a column only when `h_game` has it (no
 `hours_played`, no Metacritic score), and look the DLC parent up among
 h-games. Its own fill, `_fill_h_game`, and Replace,
 `apply_single_replace_h_game`, run `autofill_h_game_from_dlsite` first, the
@@ -311,24 +299,19 @@ Steps, in order: [D3](business-logic/D3-post-processing-sync-calculate-all.md#ca
 | Seed Sequel Relations | `run_seed_sequel_relations` | `seed_sequel_relations(db)` — in every franchise typed Anime, TV or Cartoon that no `media_relation` row touches yet, one `sequel` row per adjacent pair of TV/ONA anime, TV Shows of airing type TV and Cartoons of airing type TV, grouped by media type and series and ordered by season/part; a group with a tied season/part is skipped. A seeded franchise has rows, so later runs skip it ([systems/relations.md](systems/relations.md#sequel-seed--seed_sequel_relations-in-appservicesdomainmedia_relationpy)). Details: `sequel_relations`, its counts |
 | Sync | `run_sync` | `run_sync_types` - every type's Sync in `MEDIA_TABLES` order (`sync_type`, below), with each Sync's Tag scopes part deferred and run once after the last (`deferring_tag_scopes`, then `extract_system_options`) - then `sync_cast` (Sync Cast) and `prefer_cn_display_names` (Sync Display Names). Details: `cast`, the fields filled and `person_roles` added; `display_names`, the rows set; `no_installation_owner`, when there is none (below) |
 
-**Each type's Sync** (`sync_type(db, media_type)`; `run_sync_<type>` is the same, as a pipeline after-step) runs its parts in this order, and Labels is always last:
+**Each type's Sync** (`sync_type(db, media_type)`; `run_sync_<type>` is the same, as a pipeline after-step) runs the parts [D3](business-logic/D3-post-processing-sync-calculate-all.md#sync-per-type) lists for its type, Labels always last. What each part does: [D1](business-logic/D1-logic-that-does-work.md#sync-parts). The functions:
 
-| Type | Parts |
-|---|---|
-| Anime | seasonal rows and counts (`create_missing_seasonal`, `sync_seasonal_counts`); Tag scopes; size groups; built-in orders; Labels |
-| Movie, TV Show, Cartoon, Comic | Tag scopes; size groups; built-in orders; Labels |
-| Anime Movie, Manga, Game, Hentai, H-Game | Tag scopes; built-in orders; Labels |
-| Book | Tag scopes; book totals and the reader's position (`derive_book_catalog`, `derive_book_list`); built-in orders; Labels |
-| H-Comic | Tag scopes; the region rule (`enforce_h_comic_invariants`); built-in orders; Labels |
+- **Seasonal rows** (Anime): `create_missing_seasonal`, `sync_seasonal_counts`.
+- **Tag scopes**: `sync_tag_scopes`.
+- **Book totals and the reader's position** (Book): `derive_book_catalog`, `derive_book_list`.
+- **Region rule** (H-Comic): `enforce_h_comic_invariants`.
+- **Size groups**: `derive_size_groups`, for the franchises and series that hold a media entry of the type.
+- **Built-in orders**: `built_in_orders.sync_built_in_orders_for_type` ([systems/orders.md](systems/orders.md)).
+- **Labels**: `enforce_gated_label_invariants(db, [type])`; the label-over-tag part is `reconcile_label_tags`.
 
-- **Tag scopes** (`sync_tag_scopes`): every option value a media entry of any type uses that is scoped at all gains that entry's media type; an unscoped one stays unscoped.
-- **Size groups** (`derive_size_groups`): rewritten for the franchises and series that hold a media entry of the type.
-- **Built-in orders** (`built_in_orders.sync_built_in_orders_for_type`): every franchise, series and collection holding a media entry of the type gets each built-in it qualifies for and loses each it no longer does ([systems/orders.md](systems/orders.md)).
-- **Labels** (`enforce_gated_label_invariants(db, [type])`): a gated label on a media entry of another type removed (nsfw stays); the gated type's label on every media entry of the type and every franchise of its franchise type; nsfw added wherever a label that brings it lacks it, on media entries, collections, franchises and series; a label wins over the tag of the same name (`reconcile_label_tags`).
+**Sync Cast** (`sync_cast`): `fill_cast_and_characters`, `app/services/domain/casting_sync.py` ([systems/credits-and-tags.md](systems/credits-and-tags.md#a-cast-row-and-its-original)), then `person_roles.grant_credited_roles` (a cast voice as `seiyuu`; a role's unscoped row gives way to its first scoped one).
 
-**Sync Cast** (`sync_cast`): `fill_cast_and_characters`, `app/services/domain/casting_sync.py` - empty character and identity role and photo from their cast rows, and the first row of an empty Remark list from the highest-ranked cast row's remark, then empty cast role and seiyuu from their originals, never overwriting - a cast row's remark is never filled, since a remark travels from cast row to original and not back; see [systems/credits-and-tags.md](systems/credits-and-tags.md#a-cast-row-and-its-original); then `person_roles.grant_credited_roles` - every credit's role, for its media type, added to the credited person's roles (a cast voice as `seiyuu`); a role is never removed, and a role's unscoped row gives way to its first scoped one.
-
-**Sync Display Names** (`prefer_cn_display_names`, `app/services/domain/character_display_names.py`): every character and identity with a NULL `display_name_field` and a filled `name_cn` is set to `cn`; an explicit choice is never changed.
+**Sync Display Names** (`prefer_cn_display_names`, `app/services/domain/character_display_names.py`): sets `display_name_field` to `cn` where it is NULL and `name_cn` is filled.
 
 The report-only checks (cover images, Progress Above Total, Values Not on Their List, Book Totals and Unit Rows, Companies on Games Without an IGDB Link, Sequels Not Linked, Relations Breaking the Pair Rules, and the structure checks) are not Calculate All steps; each runs from its own Control Center button (section 9).
 
@@ -543,12 +526,10 @@ access mode.
 ### 8.9 The review pop-up
 
 `CleanOrphansModal` in `frontend/src/pages/admin/CleanOrphans.jsx`, opened
-from the Control Center's Calculate & Fix block. It scans as it opens and
-again after every delete. Nothing is selected on load. Select-all skips rows created since
-the last **successful** Backup — those are marked and must be ticked by hand,
-because a row made ten minutes ago is indistinguishable from an orphan here.
-With no successful Backup ever, every row counts as new and select-all selects
-nothing. Delete asks to confirm with the count of rows ticked; once apply
+from the Control Center's Calculate & Fix block; what it shows and selects is
+[D2](business-logic/D2-will-create-reviewable-results.md#clean-orphans).
+Select-all skips rows created since the last **successful** Backup because a
+row made ten minutes ago is indistinguishable from an orphan here. Once apply
 answers, each row it spared is listed by name and tab with the server's reason
 (`skipped`) above the new scan.
 
@@ -593,8 +574,8 @@ What the log shows: [D7](business-logic/D7-running-and-logging.md#data-control-l
 
 | Column | Values used |
 |---|---|
-| `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate`, `Account` |
-| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Calculate & Review`, `Ids Read from Links`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers`, `Create Account`, `Edit Account`, `Delete Account`, `Approve Registration`, `Decline Registration` |
+| `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate`, `Clean`, `Account` |
+| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Calculate & Review`, `Ids Read from Links`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers`, `Clean Orphans`, `Create Account`, `Edit Account`, `Delete Account`, `Approve Registration`, `Decline Registration` |
 | `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All, the nightly Backup, and the Calculate All after a Fill, Replace or Pull) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed`, `Skipped` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
@@ -625,6 +606,7 @@ Who logs:
 | Backup | one row |
 | Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
 | Cover maintenance (section 7) | one row each |
+| Clean Orphans' delete | one `Clean` / `Clean Orphans` row (section 8.8); the scan logs nothing |
 | An account change on `/users` or Pending Registrations (`app/routers/users.py`) | one `Account` row per change - create, edit (a `PATCH` that changes something, or new access modes), delete, approve, decline - `Manual`, `Success`, written after the change commits; `details_json` holds `account` (its username), `by` (the admin's) and, on an edit, `changed` (which settings, never a value). A refused change logs nothing |
 | checks | nothing |
 
@@ -671,7 +653,7 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | GET | `/calculate/check-cover-image` | query `entry_type` (optional, an Anime `airing_type`) | JSON, see section 7 | cover check |
 | DELETE | `/calculate/delete-orphaned-covers` | — | `{"status", "deleted_count"}` | delete orphaned cover files |
 | POST | `/calculate/set-cover-image-fields` | — | `{"status", "updated_count"}` | link existing files to rows, entities included |
-| POST | `/calculate/download-missing-covers` | body `{"system_ids": [..]}` (optional; default all) | `{"status", "message", "downloaded", "total", "skipped_uploads", "skipped_no_source", "failed"}` | re-download missing covers |
+| POST | `/calculate/download-missing-covers` | body `{"system_ids": [..]}` (optional; default all) | `{"status", "message", "downloaded", "total", "skipped_uploads", "skipped_no_source", "skipped_rate_limit", "failed"}` | re-download missing covers |
 | GET | `/check/uncast-characters` | — | `{"status", "count", "characters"}` | list characters with no casting; read-only, logs nothing |
 | POST | `/calculate/remove-uncast-characters` | body `{"system_ids": [..]}` (required) | `{"status", "message", "removed_count", "skipped_count"}`; logged `Calculate` / `Remove Uncast Characters` | delete the named characters that are still uncast, with their identities and images ([credits-and-tags.md](systems/credits-and-tags.md#mal-a-characters-link-and-a-cast-import)) |
 | GET | `/check/orphan-seasonal-rows` | — | `{"status", "count", "rows": [{"user_id", "username", "seasonal"}]}` | list every seasonal row whose season no anime holds, with all four counts zero and no rating, newest season first; read-only, logs nothing ([D2](business-logic/D2-will-create-reviewable-results.md#seasonal-rows-no-anime-holds)) |
@@ -692,6 +674,10 @@ All routes require `manage.pipelines`, declared on the router; the access mode i
 | GET | `/check/relation-pair-rules` | — | JSON `{count, pairs, dlc}`, see section 9 | the stored relations breaking one relation per pair or DLC only between games; read-only, logs nothing |
 | GET | `/check/completeness` | query `media_type`, `tier`, `page` | JSON `{media_type, page_size, counts, sections}`, see section 9; 422 unknown tier or type | every media entry by its data completeness tier; read-only, logs nothing |
 | GET | `/check/completeness/{media_type}/{entry_id}` | - | JSON one row, see section 9; 404, 422 | one media entry's row of that list; read-only, logs nothing |
+| GET | `/check/companies-without-igdb-link` | — | JSON `{count, companies}`, see section 9 | studios and publishers with no IGDB id credited on a game or h-game that has one; read-only, logs nothing |
+| GET | `/check/mal-names-not-matched` | — | JSON `{count, none_found, several_found}`, see section 9 | the names a MAL fill held instead of creating; read-only, logs nothing |
+| POST | `/mal-names-not-matched/{row_id}/link` | body `{"target_id"}` | JSON; 404 for a row gone or of a type the caller cannot see, 409 on a conflict | give an existing studio or person the row's MAL id and credit it; unlogged |
+| POST | `/mal-names-not-matched/{row_id}/create` | — | JSON; 404, 409 as above | create the studio or person and credit it; unlogged |
 | GET | `/check/music` | — | JSON, see section 9 | anime with music waiting |
 | GET | `/check/alone-groups` | — | JSON, see section 9 | Single-Entry Groups: franchises, series and collections with one member |
 | POST | `/check/alone-groups/{kind}/{system_id}/reviewed` | path `kind` = `franchise`, `series` or `collection` | `{system_id, reviewed_id}`; 404 unknown group, 409 when it no longer holds exactly one media entry (a collection: one franchise), 422 any other kind | mark the group's lone member reviewed |
