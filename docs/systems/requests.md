@@ -1,6 +1,6 @@
 # Requests and reports
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
@@ -9,8 +9,7 @@ catalogue by filing a **request**: a missing entry, wrong data, incomplete
 data, a bug in the site, or anything else. Each is one row in `user_request`.
 Its author reads it and edits it while it waits; a handler works through the
 **inbox**, marking each one done or declined with an optional response, and
-deletes what is no longer worth keeping. This page walks through the table,
-the rules, the gates and the API, with the file that owns each.
+deletes what is no longer worth keeping.
 
 ## Model
 
