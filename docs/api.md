@@ -1,8 +1,8 @@
 # API Reference
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-**What this is for.** Every HTTP endpoint the app exposes, grouped by router, with its method, path, who may call it, the parameters and body it takes, and what it answers. Read it when wiring a frontend call, checking an error code, or verifying a route still exists. The tables were checked against the live route table (`venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`); if a doc row and that dump disagree, the dump wins.
+Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
 All endpoints are prefixed under `/api/`. The app is a SPA — all non-API routes are caught by a FastAPI catch-all that serves `index.html`.
 
@@ -36,12 +36,13 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 | Every media entry names its franchise | all twelve media types: `POST`, `PUT` | A body whose **result** leaves the media entry with no franchise - `franchise_id` missing on `POST`, or `null` / blank on either - is **422** `{"detail": "Franchise is required."}` before anything is written. The route never makes a franchise from the media entry's names; a typed franchise is created first by the Add and Modify pages' dialog. The Google Sheets Pull keeps its name search (`app/services/domain/hierarchy.py`). `PATCH` keeps the stored franchise when it names none. |
 | Delete returning `204` | notes, content labels, users, roles | No body. Every other delete returns a JSON `{status, message}` or the deleted row. |
 | Hidden = missing | every public read | An entry the viewer may not see answers **404** with the router's normal not-found message. |
-| Detail GET takes a `public_id` **or** a UUID | the single-entry GET on all twenty entity endpoints: the twelve media types plus collection, franchise, series, person, studio, publisher, character and `/api/order/lists/{ref}` | One resolver, `find_entity` in `app/utils/entity_ref.py`, decides which form the segment is: a positive decimal integer with no sign or separators is a `public_id`, anything else is parsed as a UUID. **Everything else still takes the UUID** - every write, and the nested `/entries`, credits, relations, sources and cover routes. A reference that parses as neither, or that resolves to no row, is a **404** with the router's normal not-found message - never a 422, because a hand-mangled detail URL is a missing page rather than a bad request. |
+| Detail GET takes a `public_id` **or** a UUID | the single-record GET of the twelve media types, collection, franchise, series, person, studio, publisher, character, character identity (and its `/entries`) and `/api/order/lists/{ref}`; also the related-records routes, a person's clubs, members and work images, and `PUT /api/me/ratings/{owner_type}/{owner_id}` | One parser, `parse_entity_ref` in `app/utils/entity_ref.py` (through `find_entity`, or `media_entity_ref_filter` on the media types), decides which form the segment is: a positive decimal integer with no sign or separators is a `public_id`, anything else is parsed as a UUID. **Every other route takes the UUID** - every catalogue write, and the nested person, studio and publisher `/entries`, credits, relations, sources and cover routes. A reference that parses as neither, or that resolves to no row, is a **404** with the router's normal not-found message - never a 422, because a hand-mangled detail URL is a missing page rather than a bad request. |
 
 ---
 
 ## Table of Contents
 
+- [Health — `/api/health`](#health--apihealth)
 - [Auth — `/api/auth`](#auth--apiauth)
 - [Collection — `/api/collection`](#collection--apicollection)
 - [Franchise — `/api/franchise`](#franchise--apifranchise)
@@ -94,11 +95,21 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [My List — `/api/me`](#my-list--apime)
 - [My Copies — `/api/me`](#my-copies--apime)
 - [My Ratings — `/api/me`](#my-ratings--apime)
+- [My Favourites — `/api/me`](#my-favourites--apime)
 - [My Highlight Group Order — `/api/me`](#my-highlight-group-order--apime)
 - [Account — `/api/account`](#account--apiaccount)
 - [Requests — `/api/requests`](#requests--apirequests)
 - [Needs Work — `/api/needs-work`](#needs-work--apineeds-work)
 - [Authorization](#authorization) — `/api/roles`, `/api/users`, `/api/content-labels`
+
+---
+
+## Health — `/api/health`
+
+| Method | Path      | Auth   | Description |
+| ------ | --------- | ------ | ----------- |
+| `GET`  | `/api/health` | Public | `{status: "ok"}` when the database answers and its `alembic_version` matches the single head the running code ships; **503** `{status: "unavailable"}` otherwise. The deploy and the container's healthcheck probe it ([deployment-selfhost.md](deployment-selfhost.md)). |
+| `GET`  | `/api/health/detail` | `manage.pipelines` | `{status, alembic_revision, expected_revision}` - the revision the database holds (`null` when it cannot be read) and the head the code expects (`null` when the chain has more than one). Always 200. |
 
 ---
 
@@ -142,7 +153,7 @@ The optional umbrella tier above Franchise (e.g. Marvel, Type-Moon).
 | Method   | Path           | Auth   | Description                                                                                                                                    |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/`            | Public | List all collections, by sort name (EN, Romaji, CN, Alt, JP - the first filled; [R5](business-logic/R05-names-shown.md)). Optional query params: `search_query` (searches all five name fields), `limit` (≤2000), `offset`. |
-| `GET`    | `/{system_id}` | Public | Get a single collection by UUID.                                                                                                               |
+| `GET`    | `/{system_id}` | Public | Get a single collection by public_id or UUID.                                                                                                               |
 | `POST`   | `/name-matches` | Admin | The Add and Modify duplicate warning: `{names, exclude_id?}` as a media entry's [`POST /name-matches`](#anime--apianime), answering the visible collections sharing a name (`[{system_id, public_id, name, franchise: null, season: null}]`). Read-only. |
 | `POST`   | `/`            | Admin  | Create a collection. Body: `CollectionCreate` plus `rating`, `needs_work` and `content_labels`, saved in the same commit (see "An Add or Modify save is one request"). A refusal is a **422** with a plain message. |
 | `PUT`    | `/{system_id}` | Admin  | Full update - Modify's Save. Body: `CollectionUpdate` plus `rating`, `needs_work` and `content_labels`. A changed `no_built_in_orders` rebuilds the built-in orders under it in the same save. |
@@ -169,7 +180,7 @@ To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 | Method   | Path           | Auth   | Description                                                                                                                                                                   |
 | -------- | -------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/`            | Public | List all franchises, by sort name, as collections are. Optional query params: `collection_id` (UUID — filters to one collection's members), `search_query` (searches across all name fields), `limit`, `offset`. |
-| `GET`    | `/{system_id}` | Public | Get a single franchise by UUID.                                                                                                                                               |
+| `GET`    | `/{system_id}` | Public | Get a single franchise by public_id or UUID.                                                                                                                                               |
 | `GET`    | `/{system_id}/related` | Public | The related franchises the viewer may see, by display name: `PeerRelationRef[]` - `system_id`, `public_id`, `display_name` and `remark`, the remark this franchise's side gives the relation (null when none), and `related_to`, the other franchises on this list it is related to (`[{"kind", "id"}]`). 404 if the franchise is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related franchises - the detail page's Related box; Modify sends the list as `related` in the franchise's own `PUT` instead. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The studio route's rules: a new relation also appears on the other franchise with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this franchise itself or one absent or hidden from the writer, relations to franchises the writer cannot see are kept, `also_related_to` relates an item to other franchises on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
 | `POST`   | `/name-matches` | Admin | The Add and Modify duplicate warning, as collection's. |
@@ -217,9 +228,15 @@ The franchise library's Relation filter reads it.
 | Method   | Path           | Auth   | Description                                                                        |
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------- |
 | `GET`    | `/`            | Public | List all series, by sort name, as collections are. Optional params: `franchise_id` (UUID), `search_query`. Each row carries a viewer-filtered `entry_count`, as the franchise list does. |
-| `GET`    | `/{system_id}` | Public | Get a single series by UUID.                                                       |
+| `GET`    | `/{system_id}` | Public | Get a single series by public_id or UUID.                                                       |
 | `GET`    | `/{system_id}/related` | Public | The related series the viewer may see, by display name: `PeerRelationRef[]` - `kind` (`"series"`), `system_id`, `public_id`, `display_name` and `remark`, the remark this series' side gives the relation (null when none), and `related_to`, the other series on this list it is related to. 404 if the series is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related` | Admin  | Replace this side's related series - the detail page's Related box; Modify sends the list as `related` in the series' own `PUT` instead. Body `PeerRelationsReplace`: `{"relations": [{"id", "remark", "also_related_to", "not_related_to"}]}`. The franchise route's rules: a new relation also appears on the other series with no remark there, one left out is removed from both sides, a blank remark is null, 422 for this series itself or one absent or hidden from the writer, relations to series the writer cannot see are kept, `also_related_to` relates an item to other series on the list as well, and `not_related_to` unrelates it from them. Answers as `GET`. |
+| `POST`   | `/name-matches` | Admin | The Add and Modify duplicate warning, as collection's; each match names its franchise. |
+| `POST`   | `/`            | Admin  | Create a series under the franchise named by `franchise_id` (required; **422** "A series needs a franchise."). Body: `SeriesCreate` plus `rating`, `needs_work` and `content_labels`, saved in the same commit. |
+| `PUT`    | `/{system_id}` | Admin  | Full update - Modify's Save; stamps `updated_at`, as `PATCH` does. Body: `SeriesUpdate` plus `rating`, `needs_work` and `content_labels`. It may also carry `related`, the whole related list as `PUT /{system_id}/related` takes its `relations` (the same items and rules), written in the same commit; left out, the relations stay as they are, and a refused save writes none. |
+| `PATCH`  | `/{system_id}` | Admin  | Partial update. Body: raw JSON dict. A body naming `franchise_id` is resolved as `PUT` resolves it - a UUID string is the id, any other string a franchise name - and a body not naming it leaves the franchise alone. The viewer's rating and expectation go through `PUT /api/me/ratings/series/{id}`. |
+| `DELETE` | `/{system_id}?cascade=` | Admin  | Delete a series. Without `cascade`, its media entries keep existing with `series_id` set to `NULL`. With `cascade=true`, every media entry of the series the editor can see is deleted too, in one commit, all or nothing (as for a franchise). Logs to `deleted_record`. |
+| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge series `source_id` into this one: its media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [R11](business-logic/R11-people-characters-credits.md#merging-two-duplicate-records). Body: `MergeRequest`. 400 into itself; 404 either series missing or hidden from the caller; 422 a series of another franchise, nothing changed. A name of the source another series of the franchise holds is not filled. Returns `{status, system_id}`. |
 
 **A series is hidden by its own labels and by every group above it.** A
 series carrying a label the viewer's mode lacks, or whose franchise is hidden
@@ -228,12 +245,6 @@ from search, and its detail, `PUT`, `PATCH` and `DELETE` answer **404 "Series
 not found."**, exactly as for a series that does not exist. The join is
 read-time through `series.franchise_id`. A series' labels hide its entries,
 not its franchise or its sibling series.
-| `POST`   | `/name-matches` | Admin | The Add and Modify duplicate warning, as collection's; each match names its franchise. |
-| `POST`   | `/`            | Admin  | Create a series under the franchise named by `franchise_id` (required; **422** "A series needs a franchise."). Body: `SeriesCreate` plus `rating`, `needs_work` and `content_labels`, saved in the same commit. |
-| `PUT`    | `/{system_id}` | Admin  | Full update - Modify's Save; stamps `updated_at`, as `PATCH` does. Body: `SeriesUpdate` plus `rating`, `needs_work` and `content_labels`. It may also carry `related`, the whole related list as `PUT /{system_id}/related` takes its `relations` (the same items and rules), written in the same commit; left out, the relations stay as they are, and a refused save writes none. |
-| `PATCH`  | `/{system_id}` | Admin  | Partial update. Body: raw JSON dict. A body naming `franchise_id` is resolved as `PUT` resolves it - a UUID string is the id, any other string a franchise name - and a body not naming it leaves the franchise alone. The viewer's rating and expectation go through `PUT /api/me/ratings/series/{id}`. |
-| `DELETE` | `/{system_id}?cascade=` | Admin  | Delete a series. Without `cascade`, its media entries keep existing with `series_id` set to `NULL`. With `cascade=true`, every media entry of the series the editor can see is deleted too, in one commit, all or nothing (as for a franchise). Logs to `deleted_record`. |
-| `POST`   | `/{system_id}/merge` | `manage.catalog` | Merge series `source_id` into this one: its media entries and everything else it holds move here, its blank fields fill this one's, and it is deleted and logged to `deleted_record` - see [R11](business-logic/R11-people-characters-credits.md#merging-two-duplicate-records). Body: `MergeRequest`. 400 into itself; 404 either series missing or hidden from the caller; 422 a series of another franchise, nothing changed. A name of the source another series of the franchise holds is not filled. Returns `{status, system_id}`. |
 
 **`has_relations`.** The list and `GET /{system_id}` set it on every series:
 `true` when it relates to at least one series the viewer may see
@@ -254,10 +265,10 @@ library's Relation filter reads it.
 
 | Method   | Path           | Auth   | Description                                                                                                    |
 | -------- | -------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`            | Public | List anime. Optional params: `franchise_id`, `series_id`, `search_query`, `airing_season` (e.g. `"WIN 2026"`; a `WIN` anime dated December matches the next year), `limit`, `offset`. |
+| `GET`    | `/`            | Public | List anime. Optional params: `franchise_id`, `series_id`, `watching_status`, `search_query`, `airing_season` (e.g. `"WIN 2026"`; a `WIN` anime dated December matches the next year), `limit`, `offset`. |
 | `GET`    | `/search-mal`  | `manage.catalog` | `?q=` (required), `limit` (1-50, default 10). Searches MAL anime of every type. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL anime record — see [MAL prefill](#mal-prefill). 404 for an id MAL does not have, 502 when Tenrai fails. Read-only. |
-| `GET`    | `/{entry_id}` | Public | Get a single anime entry by UUID.                                                                              |
+| `GET`    | `/{entry_id}` | Public | Get a single anime entry by public_id or UUID.                                                                              |
 | `POST`   | `/`            | Admin  | Create an anime entry. Runs episode math and domain rules. Body: `AnimeCreate`.                                |
 | `PUT`    | `/{entry_id}` | Admin  | Full update. Runs episode math and domain rules. Body: `AnimeUpdate`. `is_remake` is a boolean that is never empty: a save sending anything else, `null` included, is 422; a create that omits it is `false`. Both write `ep_special` as text, a plain number in its shortest form (`17.0` or the JSON number `17.0` -> `"17"`) and anything else as typed (`"17.5A"`). |
 | `PATCH`  | `/{entry_id}` | Admin  | Partial update (e.g. +1 episode). Body: raw JSON dict — see the shared PATCH semantics above.    |
@@ -275,7 +286,7 @@ library's Relation filter reads it.
 | `GET`    | `/`            | Public | List all anime movies. Optional params: `franchise_id`, `watching_status`, `search_query`, `limit`, `offset`. |
 | `GET`    | `/search-mal`  | `manage.catalog` | `?q=`, `limit`. Searches MAL anime of the Movie and ONA types, one request each, interleaved. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL anime record — see [MAL prefill](#mal-prefill). 404 / 502 as anime's. Read-only. |
-| `GET`    | `/{entry_id}` | Public | Get a single anime movie entry by UUID.                                                    |
+| `GET`    | `/{entry_id}` | Public | Get a single anime movie entry by public_id or UUID.                                                    |
 | `POST`   | `/`            | Admin  | Create an anime movie entry. Body: `AnimeMovieCreate`: `release_status` defaults to `Not Released` and `release_type` to `Cinema` (a required fixed choice: 422 on a change to anything but `Cinema` / `ONA` / `Other`). On an ONA, create, `PUT` and `PATCH` all keep `release_date_jp` and `release_date_tw` equal - the date the body changed wins, otherwise JP. |
 | `PUT`    | `/{entry_id}` | Admin  | Full update. Body: `AnimeMovieUpdate`.                                                     |
 | `PATCH`  | `/{entry_id}` | Admin  | Partial update (e.g. watching status, rating). Body: raw JSON dict.                        |
@@ -290,10 +301,10 @@ library's Relation filter reads it.
 
 | Method   | Path                   | Auth   | Description                                                                                                             |
 | -------- | ---------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`                    | Public | List all movie entries. Optional params: `franchise_id`, `series_id`, `watching_status`, `release_status`, `movie_type`. |
+| `GET`    | `/`                    | Public | List all movie entries. Optional params: `franchise_id`, `series_id`, `watching_status`, `release_status`, `movie_type`, `search_query`. |
 | `GET`    | `/search-tmdb`         | `manage.catalog` | `?q=`, `limit`. Searches TMDB movies; `external_id` is a TMDB ref such as `movie/603`. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`        | `manage.catalog` | `?ref=movie/603`. Resolves a picked TMDB ref to `{imdb_id, imdb_link}`. 422 on a malformed ref, 404 when TMDB has no IMDb id, 502 when TMDB fails. |
-| `GET`    | `/{entry_id}`          | Public | Get a single movie entry by UUID.                                                                                       |
+| `GET`    | `/{entry_id}`          | Public | Get a single movie entry by public_id or UUID.                                                                                       |
 | `POST`   | `/`                    | Admin  | Create a movie entry. Body: `MovieCreate`; `release_status` defaults to `Not Released`. |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a movie entry. Body: `MovieUpdate`. |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update (e.g. watching status, rating). Does not re-run pipeline. Body: raw JSON dict.                           |
@@ -313,7 +324,7 @@ library's Relation filter reads it.
 | `GET`    | `/`                     | Public | List all TV shows. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `region`, `search_query`. |
 | `GET`    | `/search-tmdb`          | `manage.catalog` | `?q=`, `limit`. Searches TMDB TV series; `external_id` is a ref such as `tv/1399`. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`         | `manage.catalog` | `?ref=tv/1399`. As on Movie. |
-| `GET`    | `/{entry_id}`         | Public | Get a single TV show entry by UUID.                                                                                            |
+| `GET`    | `/{entry_id}`         | Public | Get a single TV show entry by public_id or UUID.                                                                                            |
 | `POST`   | `/`                     | Admin  | Create a TV show entry. Body: `TVShowCreate`.                       |
 | `PUT`    | `/{entry_id}`         | Admin  | Full update of a TV show entry. Body: `TVShowUpdate`. |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update (e.g. inline ratings). Does not re-run pipeline. Body: raw JSON dict.                                           |
@@ -328,10 +339,10 @@ library's Relation filter reads it.
 
 | Method   | Path                    | Auth   | Description                                                                                                                        |
 | -------- | ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`                     | Public | List all cartoons. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `search_query`. No `to_rewatch` filter: the flag is on the response and on the writes, but the list does not filter by it, and passing it is silently ignored like any unknown filter. |
+| `GET`    | `/`                     | Public | List all cartoons. Optional params: `franchise_id`, `series_id`, `watching_status`, `airing_status`, `search_query`. |
 | `GET`    | `/search-tmdb`          | `manage.catalog` | `?q=`, `limit`. Searches TMDB movies and TV series together (`/search/multi`). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/tmdb-imdb-id`         | `manage.catalog` | `?ref=movie/…` or `tv/…`. As on Movie. |
-| `GET`    | `/{entry_id}`         | Public | Get a single cartoon entry by UUID.                                                                                                |
+| `GET`    | `/{entry_id}`         | Public | Get a single cartoon entry by public_id or UUID.                                                                                                |
 | `POST`   | `/`                     | Admin  | Create a cartoon entry. Body: `CartoonCreate`.                          |
 | `PUT`    | `/{entry_id}`         | Admin  | Full update of a cartoon entry. Body: `CartoonUpdate`.                    |
 | `PATCH`  | `/{entry_id}`         | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                     |
@@ -346,10 +357,10 @@ library's Relation filter reads it.
 
 | Method   | Path                   | Auth   | Description                                                                                                                          |
 | -------- | ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`    | `/`                    | Public | List all manga. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. No `to_reread` filter — dropped along with the column; passing it is silently ignored like any unknown filter. |
+| `GET`    | `/`                    | Public | List all manga. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. |
 | `GET`    | `/search-mal`          | `manage.catalog` | `?q=`, `limit`. Searches MAL manga, excluding light novels and novels. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL manga record — see [MAL prefill](#mal-prefill). 404 / 502 as anime's. Read-only. |
-| `GET`    | `/{entry_id}`          | Public | Get a single manga entry by UUID.                                                                                                    |
+| `GET`    | `/{entry_id}`          | Public | Get a single manga entry by public_id or UUID.                                                                                                    |
 | `POST`   | `/`                    | Admin  | Create a manga entry. Body: `MangaCreate`.                                  |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a manga entry. Body: `MangaUpdate`.                            |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                       |
@@ -370,11 +381,11 @@ response, in the partial-ISO release format and validated by the same
 
 | Method   | Path                   | Auth   | Description                                                                                                                           |
 | -------- | ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`                    | Public | List all books. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. No `to_reread` filter — dropped along with the column; passing it is silently ignored like any unknown filter. `units` are eagerly loaded (`selectinload`) on every row. |
+| `GET`    | `/`                    | Public | List all books. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. `units` are eagerly loaded (`selectinload`) on every row. |
 | `GET`    | `/search-mal`          | `manage.catalog` | `?q=`, `limit`. Searches MAL light novels and novels. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/mal-prefill/{mal_id}` | `manage.catalog` | The Add form's fields from one MAL manga record (MAL files novels as manga) — see [MAL prefill](#mal-prefill). 404 / 502 as anime's. Read-only. |
 | `GET`    | `/search-openlibrary`  | `manage.catalog` | `?q=`, `limit`. Searches Open Library works; `external_id` is the `OL…W` id. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
-| `GET`    | `/{entry_id}`          | Public | Get a single book entry by UUID.                                                                                                      |
+| `GET`    | `/{entry_id}`          | Public | Get a single book entry by public_id or UUID.                                                                                                      |
 | `POST`   | `/`                    | Admin  | Create a book entry. Body: `BookCreate`.                                      |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a book entry. Body: `BookUpdate`.                                |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
@@ -451,8 +462,8 @@ Fill/Replace notes under Data Control below.
 
 | Method   | Path                   | Auth   | Description                                                                                                                           |
 | -------- | ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/`                    | Public | List all comics. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. No `to_reread` filter — dropped along with the column; passing it is silently ignored like any unknown filter. |
-| `GET`    | `/{entry_id}`          | Public | Get a single comic entry by UUID.                                                                                                     |
+| `GET`    | `/`                    | Public | List all comics. Optional params: `franchise_id`, `series_id`, `reading_status`, `serialization_status`, `search_query`. |
+| `GET`    | `/{entry_id}`          | Public | Get a single comic entry by public_id or UUID.                                                                                                     |
 | `POST`   | `/`                    | Admin  | Create a comic entry. Body: `ComicCreate`. |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update of a comic entry. Body: `ComicUpdate`.        |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update. Does not re-run pipeline. Body: raw JSON dict.                                                                        |
@@ -477,7 +488,7 @@ nested `copies` collection.
 | `GET`    | `/`                    | Public | List all games. Optional params: `franchise_id`, `series_id`, `playing_status`, `release_status`, `game_type`, `search_query`, plus **`ownership`** (see below). |
 | `GET`    | `/search-igdb`         | `manage.catalog` | `?q=`, `limit`. Searches IGDB; `external_id` is the numeric IGDB id, `link` the public slug page (which `extract_igdb_id` cannot parse, so the form writes `igdb_id` itself). Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
 | `GET`    | `/igdb-names/{igdb_id}` | `manage.catalog` | The CN and JP names IGDB holds for a picked game, for the Add form: `{"name_cn": str \| null, "name_jp": str \| null}` (see [IGDB names](#igdb-names)). `igdb_id` must be ≥ 1 (422 otherwise); 404 when IGDB has no game with the id; 502 with a `detail` when IGDB fails. |
-| `GET`    | `/{entry_id}`          | Public | One game by UUID. |
+| `GET`    | `/{entry_id}`          | Public | One game by public_id or UUID. |
 | `POST`   | `/`                    | Admin  | Create. Body: `GameCreate` — every `games` column plus `copies` and the shared source-write fields. Fetches nothing: IGDB, Steam and HowLongToBeat are the single-entry Replace's (`/replace/game/{entry_id}`). |
 | `PUT`    | `/{entry_id}`          | Admin  | Full update. Body: `GameUpdate`. Fetches nothing. `is_main` is a fixed choice (`GAME_IS_MAIN`), checked on change (422). |
 | `PATCH`  | `/{entry_id}`          | Admin  | Partial update, raw JSON dict. `copies` is honoured here too — the nested writer coerces a copy's `system_id` from a JSON string, since a PATCH body never passes through the schema. |
@@ -731,8 +742,7 @@ endpoint under the same keys and never filled by a pipeline.
 
 Named, ordered, cross-media-type viewing guides owned by a franchise or a
 collection. Reads are public; every write to an order is admin-only, and a
-member's own follows are written under `self.list`. These replaced the
-per-entry `watch_order` Float column, which has been dropped.
+member's own follows are written under `self.list`.
 
 | Method   | Path                          | Auth   | Description                                                                                                                                        |
 | -------- | ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -829,8 +839,9 @@ or the franchise above a series, keeps its own. Listing sorts most-recommended f
 then name.
 
 **Derived scope.** Every list response carries `media_types` — the distinct
-media types among its steps, in a fixed canonical order (anime, anime-movie,
-movie, tv-show, cartoon, manga, book, comic). One entry means a single-type order,
+media types among its steps, in the fixed order of `MEDIA_TYPE_MODELS`
+(`app/services/domain/order.py`: anime, anime-movie, movie, tv-show, cartoon,
+manga, book, comic, game, h-comic, hentai, h-game). One entry means a single-type order,
 several mean a cross-type one, and an empty list has none yet. It is computed
 from the items rather than stored, so it cannot drift from them; the listing
 endpoint gets it and `item_count` for every row in one grouped query.
@@ -978,7 +989,7 @@ anybody's queue. The gate is `require_permission(PERM_SELF_LIST)` at the
 router, so an **administrative** account is refused too — `self.*` is
 ownership rather than privilege and an admin keeps no queue; see
 authorization.md, "The admin account holds no user data". The wire format
-still sends and accepts `scope` and `target_id`, derived from the row's owner
+sends and accepts `scope` and `target_id`, derived from the row's owner
 foreign key.
 
 Rules: [R12](business-logic/R12-personal-tracking.md#plan-marks-next--redo).
@@ -1090,8 +1101,7 @@ which only the `admin` and `super` roles hold: a guest and a `user` get
 
 `/reorder` is declared before `/{system_id}`, because FastAPI matches in
 declaration order and the dynamic route would otherwise take "reorder" as an
-id. A caller without `manage.catalog` gets the usual **401** from
-`require_permission`.
+id.
 
 ---
 
@@ -1376,7 +1386,7 @@ leaves `sort_index` ascending in the order the page draws.
 | `GET`   | `/{seasonal_id}`  | `self.list` | Get the caller's own record for one season (e.g. `"WIN 2026"`). `404` when they have none.          |
 | `PATCH` | `/{seasonal_id}`  | `self.list` | Update `my_rating` on the caller's own row. Any real account, not just an admin - the rating is theirs. Body: `SeasonalUpdate`. When the caller has no row for the season, it is created if `seasonal_id` is a `"<CODE> <YEAR>"` some anime holds (the anime's season year: a `WIN` anime dated December holds next year's winter); any other value is a `404` and creates nothing. |
 
-**Response model:** `SeasonalResponse` (unchanged).
+**Response model:** `SeasonalResponse`.
 
 **Per user, and behind `self.list`, except the two catalogue reads.** A
 seasonal row is keyed `(user_id, seasonal)`, its four counters are aggregates
@@ -1386,18 +1396,16 @@ than somebody else's numbers. `/current-season` and `/catalogue` are about the
 catalogue, not an account, and sit on a separate router
 (`seasonal.catalogue_router`, included first so `/catalogue` is not taken for a
 `{seasonal_id}`). The Control Center writes the season value through
-`/api/system/config/current_season`, which stays `manage.pipelines`.
+`/api/system/config/current_season`, which needs `manage.pipelines`. The
+`seasonal` bucket of `/api/search` holds the caller's own rows, and is empty
+for a searcher with no account.
 
 ## Statistics — `/api/statistics`
 
 | Method | Path | Auth | Description |
 | ------ | ---- | ---- | ----------- |
 | `GET`  | `/catalogue` | `view.statistics` | `CatalogueStatistics` — `by_type` (`{media_type, entry_count, franchise_count}[]`, a type with no visible entry absent; `franchise_count` is the distinct franchises holding at least one visible entry of the type, through `media.franchise_id`), `by_season` (as `/api/seasonal/catalogue`), and `scores` — `mal`, `anilist`, `imdb` and `metacritic`, each `{media_type, bucket, entry_count}[]` over every type carrying that column (MAL and AniList: anime, anime movie, manga, book; IMDb: movie, TV show, cartoon; Metacritic: game, its critic score). `bucket` is the lower bound: MAL and IMDb in one-point buckets 0-9, AniList and Metacritic in ten-point buckets 0-90, a perfect score folded into the top one; an unscored entry is in none, and an `imdb_rating` that is not a plain number (`N/A`) counts as unscored. Every count is narrowed to the media types the role holds and the labels its mode shows (`services/domain/catalogue_stats.py`). **401** for a guest or the admin. |
-`/api/search` stays public, but its `seasonal` bucket holds the caller's own
-rows and is empty for an anonymous searcher.
-
 ---
-
 
 ## Dashboard — `/api/dashboard`
 
@@ -1407,6 +1415,9 @@ What the dashboard needs beyond the routes it links to (`app/routers/dashboard.p
 | ------ | ---- | ---- | ----------- |
 | `GET`  | `/summary` | `manage.requests` | `DashboardSummary` — `{pending_registrations, open_requests}`: how many accounts wait for approval and how many requests and reports are open. Counts only. Any other viewer gets **401**. |
 | `GET`  | `/recent` | Public | `RecentEntry[]` — `{system_id, media_type, public_id, display_name, cover_image_file, cover_image_focus, created_at}`: the newest `per_type` entries **of each** media type the viewer may see, newest first, in one query (a `row_number()` over `media_type`). `per_type` 1–24, default 6. A type the role lacks and an entry its mode hides are left out, and a type with nothing visible has no rows. |
+
+---
+
 ## Add-tab picker searches
 
 Each Add tab can identify a new entry against the outside database Fill reads
@@ -1643,8 +1654,8 @@ date is honest in a way a stale cached fetch is not.
 | `PUT`  | `/`  | `manage.pipelines` | Replace the whole table. Body: `{base, as_of, rates: {CODE: number}}`.           |
 
 Not part of `/api/system` deliberately, and the reason is the gate: every
-route there sits behind `manage.pipelines`, but `/statistics` only asks for
-`self.list`. A member who can see the spend block has to be able to read the
+route there sits behind `manage.pipelines`, but `/statistics` asks only for
+`view.statistics`. A viewer who can see the spend block has to be able to read the
 rates it converts with, so the read is open and only the write is gated.
 
 An unset table and an unparseable stored row answer the same way — no rates
@@ -1663,10 +1674,8 @@ its own subtotal and is left out of the converted totals.
 ## Constants — `/api/constants`
 
 Read-only. Serves the Tier 1 closed enums from `app/utils/constants.py` (and
-`ITEM_IMPORTANCE` from `order.py`) so the frontend stops keeping its
-own copies of `frontend/src/config/weekdays.js` and the hardcoded status
-lists. `docs/options.md` remains the canonical documentation of what each
-value means; this endpoint just serves them.
+`ITEM_IMPORTANCE` from `order.py`), so the frontend keeps no copy of its own.
+`docs/options.md` documents what each value means; this endpoint serves them.
 
 | Method | Path             | Auth   | Description                                                                 |
 | ------ | ---------------- | ------ | --------------------------------------------------------------------------- |
@@ -1674,14 +1683,15 @@ value means; this endpoint just serves them.
 | `GET`  | `/external-apis` | Admin  | Which external API writes which field, and whether it fills or replaces it.  |
 
 Keys served: `watching_status`, `reading_status`, `airing_status`,
-`film_release_status`, `anime_movie_release_type`,
+`film_release_status`, `anime_movie_release_type`, `movie_type`, `tv_region`,
 `anime_airing_type`, `cartoon_airing_type`, `tv_show_airing_type`, `franchise_type`,
 `franchise_expectation`, `my_rating`, `gender`, `person_gender`, `content_rating` (`["normal", "borderline", "unrestricted"]`, narrowest first), `content_rating_label` (`["Normal", "Borderline (15+)", "Unrestricted (18+)"]`, in `content_rating`'s order), `character_role`, `is_main`, `game_is_main`, `movie_type`, `tv_region`,
 `manga_region`, `book_region`, `book_type`, `comic_type`,
 `playing_status`, `game_type`, `completion_level`, `game_completion_flag`,
 `game_achievement_flag`, `game_release_status`, `game_storefront`,
 `game_ownership`, `game_copy_format`, `game_acquisition`,
-`manga_serialization_status`, `book_serialization_status`, `day_of_week`,
+`manga_serialization_status`, `book_serialization_status`,
+`h_comic_serialization_status`, `day_of_week`,
 `music_status`, `music_type_status`, `order_importance`, `h_comic_region`,
 `h_comic_originality`, `h_comic_animation_status`, `h_comic_usefulness`,
 `hentai_source_material`, `h_game_playstyle`, `h_game_language_availability`,
@@ -1693,7 +1703,7 @@ payload is viewer-scoped on the gated types: a key that serves gated types
 only (`TYPE_ONLY_VOCABULARIES`) is served while at least one of its types is
 seeable - `h_comic_originality` serves h-comic and hentai,
 `h_comic_usefulness` h-comic, h-game and hentai, `hentai_source_material`
-hentai alone, the five `h_game_*` keys h-game alone, the other two
+hentai alone, the seven `h_game_*` keys h-game alone, the other two
 `h_comic_*` keys h-comic alone. `franchise_type` includes `H-Comic`,
 `H-Game` or `Hentai` and `media_type` includes `h-comic`, `h-game` or
 `hentai` only for a session that can see that type; for anyone else the
@@ -1701,14 +1711,14 @@ type's person roles (`club`) and the categories serving gated types only (the
 H Genre categories, once no type they serve is seeable, and `H Game Genre`
 and `H Game Theme` with h-game) are left out of `option_categories` and
 `tag_categories` too
-([authorization.md](authorization.md#what-a-narrow-session-is-not-told)). The last five are for
-the admin forms:
-`person_role` is derived from `CREDIT_ROLES` in `app/utils/credit_roles.py`
-(it replaced a hand-written copy in `OptionsAddTab.jsx`), `media_type` is the
-hyphenated `MEDIA_TABLES` keys the option scope picker offers, which are now
-also what a `person_role` scope holds (the coarser `anime` / `non_anime` split
-is gone; `GET /api/person/role-scopes` says which of these keys each role may
-use) — and
+([authorization.md](authorization.md#what-a-narrow-session-is-not-told)).
+`person_role`, `media_type`, `option_categories`, `tag_categories` and
+`common_option_categories` are for the admin forms:
+`person_role` is derived from `CREDIT_ROLES` in `app/utils/credit_roles.py`,
+`media_type` is the
+hyphenated `MEDIA_TABLES` keys the option scope picker offers, which are
+also what a `person_role` scope holds (`GET /api/person/role-scopes` says
+which of these keys each role may use) — and
 `option_categories` is `OPTION_CATEGORIES`, the Tier 2 category **names** a
 tag field reads (never their values, which stay on `GET /api/options`). The
 Options form needs the declared names because it otherwise derives its
@@ -1724,7 +1734,7 @@ scope on `POST` and `PUT /api/options` (`COMMON_OPTION_SCOPES`). `franchise_type
 and `anime_airing_type` are served from the `FRANCHISE_TYPES` /
 `ANIME_AIRING_TYPES` tuples rather than the `FranchiseType` / `AnimeAiringType`
 Python `Enum` classes, because the frontend dropdown has diverged from those
-enums — see the value-discrepancy note in `docs/options.md`.
+enums — see [options.md](options.md#known-discrepancies).
 
 ### `GET /api/constants/external-apis`
 
@@ -1778,6 +1788,10 @@ Tier 2 open vocabularies (`system_option` / `system_option_scope` /
 | -------- | -------------- | ------ | ---------------------------------------------------------------------------------- |
 | `GET`    | `/`            | Public | List all system options across all categories. `?scope=` filters to values with no scope rows or a matching one. `?limit=&offset=` paginate. |
 | `GET`    | `/{category}`  | Public | List options for a specific category (e.g. `"Genre Main"`, `"Comic Imprint"`). Same `?scope=` filter. |
+| `GET`    | `/entity-records` | `manage.options` | System Options' Entities table: one row per record kind, in page order - `[{record, table, role, scopes, count}]`: Studio, Publisher, each person role (`table: "person"`, `role` its key, `count` distinct people), Character. `record` is the `CREDIT_ROLES` label, `scopes` the media types it is credited or cast in (a person role's legal scopes); a hidden gated type is left out of `scopes`, and a role that exists only for one (`club`) has no row. No record's name. The same tally as `/api/person/role-counts` and the studio, publisher and character lists, counted as the viewer may see them (`app/services/domain/credit_counts.py`), behind the page's own key, because the admin reaches `/options` holding none of the entity view keys. Declared before `/{category}`. |
+| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 (`This option already exists.`) if the category already holds the value, ignoring case and surrounding spaces (`uq_system_option_value_normalised`). A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
+| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. Alias rows are diffed rather than re-inserted: a row whose `(source, value ignoring case)` is still in the body keeps its id - and the provenance of every tag it gave - and takes the body's spelling and types (`sync_option_aliases`). A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 (`This exact option already exists.`) when another value of the category is the same, ignoring case and surrounding spaces; the option's own value may be respelled (`Action` → `ACTION`). |
+| `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Not recorded in Data History.                  |
 
 **Hidden values.** An option is a shared record
 ([authorization.md](authorization.md#shared-records)): both reads leave out a
@@ -1787,10 +1801,6 @@ scoped to no gated type stays. A `?scope=` naming a gated type the viewer
 cannot see answers `[]`, and a visible value's `scopes` omit such types. `PUT`
 and `DELETE` on a hidden value answer 404, and `PUT` keeps the scope rows the
 editor cannot see.
-| `GET`    | `/entity-records` | `manage.options` | System Options' Entities table: one row per record kind, in page order - `[{record, table, role, scopes, count}]`: Studio, Publisher, each person role (`table: "person"`, `role` its key, `count` distinct people), Character. `record` is the `CREDIT_ROLES` label, `scopes` the media types it is credited or cast in (a person role's legal scopes); a hidden gated type is left out of `scopes`, and a role that exists only for one (`club`) has no row. No record's name. The same tally as `/api/person/role-counts` and the studio, publisher and character lists, counted as the viewer may see them (`app/services/domain/credit_counts.py`), behind the page's own key, because the admin reaches `/options` holding none of the entity view keys. Declared before `/{category}`. |
-| `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 (`This option already exists.`) if the category already holds the value, ignoring case and surrounding spaces (`uq_system_option_value_normalised`). A value in a common option category (`COMMON_OPTION_SCOPES`, [options.md](options.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
-| `PUT`    | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`; replaces the option's scope, usage **and alias** rows wholesale — a body omitting a list deletes it. Alias rows are diffed rather than re-inserted: a row whose `(source, value ignoring case)` is still in the body keeps its id - and the provenance of every tag it gave - and takes the body's spelling and types (`sync_option_aliases`). A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope. 400 (`This exact option already exists.`) when another value of the category is the same, ignoring case and surrounding spaces; the option's own value may be respelled (`Action` → `ACTION`). |
-| `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Not recorded in Data History.                  |
 
 **Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](options.md#game-platform-families-and-consoles). A body sending it back is ignored.
 
@@ -1890,7 +1900,7 @@ derived from `(role, media_type)`, never stored.
 | `GET`    | `/tmdb-imdb-id`    | `manage.catalog` | `?ref=person/<id>` (required). The IMDb name id TMDB holds for the picked person: `{imdb_id, imdb_link}`, the link `https://www.imdb.com/name/<nm>/`. 422 on a ref that is not `person/<digits>`, 404 when TMDB holds no `nm` id, 502 when TMDB fails. Declared before `/{system_id}`. |
 | `GET`    | `/role-counts`     | `view.person` | How many distinct people hold each `person_role`, zeros included. Declared before `/{system_id}` so the UUID route does not 422 on the literal path. Counts people, not `person_role` rows — a director scoped both ways is one person. Heads the person list; the `/options` admin page reads the same tally through `/api/options/entity-records`. |
 | `GET`    | `/role-scopes`     | `view.person` | `{role: [legal media types]}` — `legal_scopes(role)`, the role's credited `media_types` then its `extra_scopes`, the same list that validates writes, so the admin form cannot offer a pair the API rejects. A role held with no scope is not in the list; on a write it is `{role, scope: null}`. Declared before `/{system_id}` for the same reason `role-counts` is. |
-| `GET`    | `/{system_id}`     | `view.person` | Get one person by UUID. 404 if absent or hidden.                                     |
+| `GET`    | `/{system_id}`     | `view.person` | Get one person by public_id or UUID. 404 if absent or hidden.                                     |
 | `GET`    | `/{system_id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)`. Each group is `{media_type, role, roles, label, nav_path, entries}`. On a manga, the entries the person is both `author` and `illustrator` on form one group of their own - `role` `author+illustrator`, `roles` `["author", "illustrator"]`, label `原作&作畫` - placed where the 原作 group was; they are left out of the 原作 and 作畫 groups, and either is dropped when nothing else is left in it (`COMBINED_CREDIT_GROUPS`). Every other group's `roles` is `[role]`. 404 if the person is absent or hidden. |
 | `POST`   | `/name-matches`    | Admin  | The Add page's check: body `{names}` (the form's name columns); answers the visible people the first name already belongs to, ignoring case, width and spaces - `[{system_id, public_id, name}]` - for the page to link to. Read-only. |
 | `POST`   | `/`                | Admin  | Create a person. A first name already held by a person (EN, CN, JP, then the first `name_alt` piece; ignoring case, width and spaces) is a **422** `Not saved: a person named "<name>" already exists: <name> (#<public_id>).`, nothing written - a name typed into a media entry's credit field is the find-or-create path (`resolve_person`), not this. Body: `PersonCreate` (`PersonBase` fields + `studio_ids` - the studios the person belongs to, each a visible studio or a 422 - + `roles: [{role, scope}]`, where a `scope` of `null` holds the role in no media type - 422 for `club`; an empty-string scope is a 422 for every role; an unscoped pair sent beside a scoped one for the same role is dropped), carrying either the four labelled name columns or one unslotted `name` that the endpoint places through `name_slot_for` (with `book_type`), plus `rating` and `image_id`, saved in the same commit. A body with no name at all is 422, mirroring `ck_person_has_a_name`. `mal_id` and `imdb_id` are derived from their links; nothing is fetched - the Add page calls `POST /{system_id}/autofill` after the save (see below). |
@@ -1993,8 +2003,8 @@ A failure of either source is swallowed - the create still succeeds - and the
 autofill route reports it in `autofill_warnings`. The bulk
 equivalents are `POST /api/data-control/fill/person-mal` and
 `/fill/person-tmdb`; the field mappings are in
-[external-sources/README.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data)
-and [external-sources/README.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data).
+[external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data)
+and [external-sources/tmdb-omdb.md](external-sources/tmdb-omdb.md#mapping-for-person-tmdb--map_tmdb_to_person_data).
 
 ### `GET /api/person/{system_id}/entries`
 
@@ -2052,7 +2062,7 @@ role/scope filter — studios have no `person_role` concept.
 | Method   | Path                  | Auth   | Description                                                                       |
 | -------- | --------------------- | ------ | ------------------------------------------------------------------------------------ |
 | `GET`    | `/`                   | `view.studio` | List all studios, sorted by `display_name` case-insensitively.                   |
-| `GET`    | `/{system_id}`        | `view.studio` | Get one studio by UUID. 404 if absent or hidden.                                 |
+| `GET`    | `/{system_id}`        | `view.studio` | Get one studio by public_id or UUID. 404 if absent or hidden.                                 |
 | `GET`    | `/{system_id}/entries`| `view.studio` | The entries this studio is credited on, grouped by media type. 404 if the studio is absent or hidden. |
 | `GET`    | `/{system_id}/related`| `view.studio` | The related companies - studios and publishers - the viewer may see, by display name: `PeerRelationRef[]` — `kind` (`studio` or `publisher`), `system_id`, `public_id`, `display_name` and `remark`, the remark this studio's side gives the relation (null when none), and `related_to: [{"kind", "id"}]`, the other companies on this list it is related to - what the editor's ticks start from. 404 if the studio is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related`| Admin  | Replace this side's related companies - the detail page's Related box; Modify sends the list as `related` in the studio's own `PUT` instead. Body `PeerRelationsReplace`: `{"relations": [{"kind", "id", "remark"}]}`, `kind` `studio` or `publisher` and `studio` when omitted. A new relation also appears on the other company's page, with no remark there; one left out is removed from both sides; a blank remark is stored as null; a repeated item keeps its first remark. 422 for this studio itself, for a kind other than the two, and for a company that is absent or hidden from the writer - an id sent under the wrong kind names no such company; relations to companies the writer cannot see are kept. An item may carry `also_related_to: [{"kind", "id"}]`, other companies on the same list to relate it to as well: each pair gets both rows with no remark, a pair already related is left as it is. `not_related_to`, the same shape, removes both rows of a pair on the list that is related, remarks with them; a pair named in neither is left as it is. Naming a company not on the list, or the item itself, or one pair in both lists is a 422. Answers as `GET`. |
@@ -2067,7 +2077,8 @@ role/scope filter — studios have no `person_role` concept.
 
 **Response model:** `StudioResponse` — `StudioBase` fields (the four names,
 `display_name_field`, `logo_file`, `logo_focus`, `founded_date`,
-`defunct_date`, `countries`, `website_url`, `mal_id`, `mal_link`, `anilist_link`) plus
+`defunct_date`, `countries`, `website_url`, `mal_id`, `mal_link`, `anilist_link`,
+`igdb_id`, `igdb_link`, `content_rating`) plus
 `system_id`, the viewer's own `my_rating`, the resolved `display_name`, and these fields resolved **for the
 viewer** from the entries they may see, none of them stored:
 
@@ -2122,7 +2133,7 @@ link, `autofill_company_from_igdb` fills what is still empty: the logo,
 `countries` (one name, only while the studio holds none). A failure is
 reported in `autofill_warnings`, not raised. The bulk equivalent is
 `POST /api/data-control/fill/studio`; the field mappings are in
-[external-sources/README.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data)
+[external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-studio--map_tenrai_to_studio_data)
 and [external-sources/igdb.md](external-sources/igdb.md#a-companys-own-record).
 
 **`credit_count` counts only credits on entries the viewer may see.** A number
@@ -2153,9 +2164,9 @@ same reason but with `label` on each ref: one publisher role reads 台灣代理�
 台灣出版社, 出版商 or 發行商 depending on the type, where a studio is a studio
 everywhere. Both are built inside
 `attach_link_fields` from one batched fetch, so a list endpoint serves them in
-the same fixed five queries it always used. Both belong to the **Credits**
-field group: a viewer without that permission gets `{}` / `[]`, because a
-linkable ref leaks the same name the string does.
+the same fixed number of queries, whatever the number of rows. No field group gates them, nor the
+strings beside them; the pages fall back to the plain string when
+`studio_refs` is empty.
 
 ### `GET /api/studio/{system_id}/entries`
 
@@ -2219,7 +2230,7 @@ uses. `app/routers/publisher.py` mirrors `/api/studio` endpoint for endpoint,
 | Method   | Path                  | Auth   | Description                                                                       |
 | -------- | --------------------- | ------ | ------------------------------------------------------------------------------------ |
 | `GET`    | `/?scope=`            | `view.publisher` | List publishers, sorted by `display_name` case-insensitively (in Python — the display name is a per-row choice among four nullable columns). `scope` is a hyphenated media-type key and narrows the list to publishers offered on that type; omitted, it returns **everything, including publishers holding no scope at all** — the admin list page must be able to see a publisher in order to give it one. There is no `/role-scopes` counterpart to person's: one role means `legal_scopes("publisher")` is a constant the frontend holds. |
-| `GET`    | `/{system_id}`        | `view.publisher` | Get one publisher by UUID. 404 if absent or hidden.                              |
+| `GET`    | `/{system_id}`        | `view.publisher` | Get one publisher by public_id or UUID. 404 if absent or hidden.                              |
 | `GET`    | `/{system_id}/entries`| `view.publisher` | The entries this publisher is credited on, grouped by media type, each a credit card - the shape and rules of [`GET /api/studio/{system_id}/entries`](#get-apistudiosystem_identries) (`company_credit_groups`). 404 if the publisher is absent or hidden. |
 | `GET`    | `/{system_id}/related`| `view.publisher` | The related companies - studios and publishers - the viewer may see, as the studio route answers them (`PeerRelationRef[]`, each with its `kind`), with this publisher's side's remark. 404 if the publisher is absent or hidden. Takes a public_id or UUID. |
 | `PUT`    | `/{system_id}/related`| Admin  | Replace this side's related companies, with the studio route's body and rules; an item's `kind` defaults to `publisher` here. Answers as `GET`. |
@@ -2234,7 +2245,7 @@ uses. `app/routers/publisher.py` mirrors `/api/studio` endpoint for endpoint,
 **Response model:** `PublisherResponse` (`app/schemas/publisher.py`) —
 `PublisherBase` fields (the four names, `display_name_field`,
 `logo_file`, `logo_focus`, `founded_date`, `defunct_date`, `country`,
-`website_url`, `igdb_id`, `igdb_link`, `scopes`) plus `system_id`, the viewer's own `my_rating`, the resolved `display_name`, and
+`website_url`, `igdb_id`, `igdb_link`, `scopes`, `content_rating`) plus `system_id`, the viewer's own `my_rating`, the resolved `display_name`, and
 the viewer-resolved fields `StudioResponse` carries — `credit_count`,
 `media_types`, `restricted`, `display_logo_file` and `display_logo_focus` (the
 publisher's own logo, else the newest visible credited entry's cover) — from
@@ -2270,7 +2281,7 @@ Zero scope rows means offered *nowhere*, not everywhere — the opposite of
 **No MAL enrichment, unlike `/api/studio`.** There are no `mal_id` / `mal_link`
 fields on the schema at all, and neither `POST` nor `PUT` calls an autofill:
 MAL has no record of a games publisher or a Taiwanese distributor, so there is
-nothing to fetch. There is no `POST /api/data-control/fill/publisher` either.
+nothing to fetch from it; the bulk fill is IGDB's, `POST /api/data-control/fill/publisher`.
 
 **`DELETE` removes the logo, as `DELETE /api/studio/{id}` does.** Both release
 the record's images through `image_release.release_owner_images`: its image
@@ -2279,11 +2290,6 @@ one goes), and its downloaded logo file `publisher/<id>.jpg` (or
 `studio/<id>.jpg`) is deleted after the commit - unless another record's image
 column, an attachment or a cast photo still names it, when the file is kept
 (`image_usage.file_in_use`). Both write a Data History row.
-Neither delete takes a `?credits=N` guard, unlike `DELETE /api/person/{id}`.
-
-**`credit_count` counts only credits on entries the viewer may see**, through
-the same `filter_visible_pairs` call `/entries` uses, so the number on the card
-and the list on the page cannot disagree.
 
 **A hidden publisher is absent.** A publisher is a shared record
 ([authorization.md](authorization.md#shared-records)) whose connections are its
@@ -2319,7 +2325,7 @@ none of the three, so a `PUT` naming one there is a 422.
 ### Reading credits: the entry payload, not this endpoint
 
 Every media entry response — list AND detail — carries its credits and tags as
-comma-joined strings under the LEGACY column names the dropped columns used
+comma-joined strings under their legacy sheet column names
 (`anime.studio`, `anime.music` for the composer credit, `comic.era` for the
 `comic_era` tag, and so on; `sheet_column_for()` owns that mapping and the
 Sheets export uses the same one). They are attached by
@@ -2348,25 +2354,18 @@ one exists for that `(media_type, key)` pair, otherwise the key itself. `GET
 /api/credits/{media_type}/{entry_id}`, by contrast, always keys its `tags`
 map by the canonical field key (`field_spec.key`), with no substitution. Most
 of the time these coincide, but `original_source` is the field where they
-diverge on purpose: `movie.original_source` on the entry payload (no legacy
+diverge: `movie.original_source` on the entry payload (no legacy
 pair for `movie`, so the key is used verbatim) versus `tv_show.source_official`
-and `cartoon.source_official` (both kept their pre-rename sheet header when
-the field was renamed from `source_official` to `original_source`) — while
+and `cartoon.source_official` (their sheet header) — while
 `GET /api/credits/tv-show/{id}` and `GET /api/credits/cartoon/{id}` both
 report it as `original_source`. A page must read the right key for the
-endpoint it calls; conflating them shipped a real bug once (`TV.jsx` and
-`Cartoon.jsx` read `original_source` off the entry payload, which is
-`undefined` there) before it was caught. See
+endpoint it calls: `original_source` is `undefined` on a TV show's or a
+cartoon's entry payload. See
 [data-model.md](data-model.md#virtual-fields-on-media-entries) for the full
 table.
 
-Anime, anime-movie, game, h-game and hentai responses also carry
-`studio_refs` — every type whose credit roles include `studio`, derived rather
-than hand-listed: the same studio
-credits as the `studio` string beside them, shaped as
-`[{system_id, display_name}]` so the detail pages can link each studio to
-`/studio/{system_id}` — the comma-joined string has no ids to link with. It is
-built in the same batched pass, so it costs no extra query on a library page.
+The linkable `credit_refs`, `studio_refs` and `publisher_refs` beside these
+strings are under [Studio](#credit_refs-and-studio_refs-on-every-media-payload).
 
 There is deliberately no `cast_refs` alongside `credit_refs` on entry
 payloads. Cast is fetched separately via `/api/casting/...` on the detail
@@ -2464,7 +2463,7 @@ There is no name-collision check, unlike a person: character names are not
 unique. A Tenrai failure is reported in `autofill_warnings`, not raised.
 The bulk equivalent is `POST /api/data-control/fill/character`; the field
 mapping is in
-[external-sources/README.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data).
+[external-sources/tenrai.md](external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data).
 
 **`identities`** — `IdentityResponse[]` in `position` order, `[]` when the
 character has none, always present; the character itself is the main identity
@@ -2477,7 +2476,7 @@ its own `first_mention` / `first_appearance` / `first_encounter`
 `display_photo_focus` (the identity's own photo with its focus, else the
 character's displayed ones) and `position`. This is how the public reads
 identities: the library builds its identity cards from the one list response.
-`GET /api/character/?name=` still matches characters only.
+`GET /api/character/?name=` matches characters only.
 
 A character is a shared record
 ([authorization.md](authorization.md#shared-records)) whose connections are
@@ -2577,8 +2576,6 @@ the entry gives it none; the cast slip shows it as the row's name, with
 has no photo of its own - the identity's, else the character's - whether or
 not it has one: the cast editor draws it, dimmed, in an empty photo cell. Both
 read-only pairs are dropped on the way back in.
-No field group gates a credit field. The pages fall back to the plain string
-when `studio_refs` is empty.
 
 ---
 
@@ -2593,6 +2590,8 @@ Dashboard "Announcement & Notes" board. Each note is one `system_configs` row ke
 | `POST`   | `/`  | `manage.announcements` | Add a note. Body: `AnnouncementCreate` (`{title, body}`). 409 if the title exists.               |
 | `PUT`    | `/`  | `manage.announcements` | Update / rename. Body: `AnnouncementUpdate` (`{original_title, title, body}`). 404 / 409.        |
 | `DELETE` | `/`  | `manage.announcements` | Delete by `?title=` query param. 404 if missing.                                                 |
+
+**Response model:** `AnnouncementResponse` (`{title, body}`)
 
 The writes ask `manage.announcements`, held by the `admin` and `super` roles,
 rather than `manage.catalog`.
@@ -2669,8 +2668,6 @@ The frontend's `resolveDefaults()` drops stored keys it no longer recognizes on 
 Unlike announcements, reads are admin-only: there is no guest surface for form config.
 A row whose JSON fails to parse is logged and treated as unconfigured, never a 500.
 
-**Response model:** `AnnouncementResponse` (`{title, body}`)
-
 ---
 
 ## Random Picker Defaults — `/api/random-picker-defaults`
@@ -2744,9 +2741,9 @@ The answer:
 
 ## Data Control — `/api/data-control`
 
-All endpoints in this router require admin authentication.
+Every route needs `manage.pipelines` ([below](#every-route-on-apidata-control-and-apisystem-needs-one-thing)).
 
-The per-type Fill / Replace routes are **generated** from `PIPELINES` (`app/services/pipelines/specs.py`) by `_register_media_routes` in `app/routers/data_control.py`, so a new media type gets its routes by adding a spec, not a handler. Each spec yields `POST /fill/{key}` and `POST /replace/{key}/{entry_id}` always, and `POST /replace/{key}` (bulk) only when the spec has a `replace_select` — every type except comic.
+The per-type Fill / Replace routes are **generated** from `PIPELINES` (`app/services/pipelines/specs.py`) by `_register_fill_route` and `_register_replace_routes` in `app/routers/data_control.py`, so a new media type gets its routes by adding a spec, not a handler. Each spec yields `POST /fill/{key}` and `POST /replace/{key}/{entry_id}` always, and `POST /replace/{key}` (bulk) only when the spec has a `replace_select` — every type except comic.
 
 **One pipeline lock.** A Fill or bulk Replace of one type, `/fill/all`, `/replace/all`, `/calculate/all` and `/calculate/review` share one PostgreSQL advisory lock (`claim_pipeline` in `app/services/pipelines/worker.py`), across every tab, account and process. Each is **409** before anything starts while another of them, a Pull or a Backup runs - `A Fill, Replace or Calculate is already running. …`, `A pull is running. Run this once it has finished.` or `A backup is running. Run this once it has finished.` - and a refused run writes nothing and logs no row. Two started at the same moment may both be refused. A single-entry Replace (`/replace/{key}/{entry_id}`, Autofill) takes no lock. A Backup and a Pull are refused by this lock too (below), except the Backup that ends Fill All / Replace All, which is part of that run.
 
@@ -2781,6 +2778,7 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `POST` | `/fill/manga`       | Fill missing metadata for all manga from Tenrai. Streams SSE progress.        |
 | `POST` | `/fill/book`        | Fill missing metadata for all books from Tenrai, or from Open Library for a book with no MAL link. Streams SSE progress. |
 | `POST` | `/fill/comic`       | Fill missing volume label, release year, issue total, credits and cover for every comic with a `comicvine_id` and a blank column, from Comic Vine; stops when the hourly budget is spent and reports how many were left. Then options extraction. Not part of Fill All. Streams SSE progress. |
+| `POST` | `/fill/game`        | Fill every game with an IGDB or Steam reference and something missing: the IGDB id from a public link's slug, IGDB (columns, credits, tags), Steam (prices, Metacritic score, progress), HowLongToBeat (the three times; a stored miss is not retried), then the cover from IGDB, Steam's library capsule or Steam's header image, each only while it is empty. All fill-only. Streams SSE progress. |
 | `POST` | `/fill/h-comic`     | Fill `serialization_status`, `release_date`, `end_date`, the cover and - on a finished (`完結`) KR entry - `ch_total` from Tenrai's manga record, for every h-comic with a MAL id that is missing one of them. All fill-only, 1 s between entries; then `run_sync_h_comic` (region clears over the whole table) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns and the `studio` credit; no tag - the genre and theme are hand-entered), Steam (prices, achievements; the earned count only where empty) and HowLongToBeat (the link, and the three times only where empty; an entry whose search missed is skipped), then `run_sync_game` and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
 | `POST` | `/fill/hentai`      | Fill `airing_status`, `release_date`, `ep_total` and the cover (plus the Official site / Twitter reference rows) from Tenrai for every hentai with a MAL id that is missing one of the four, fill-only, 1 s between entries; then `run_sync_hentai` (system options) and `run_sync_gated_labels`. Streams SSE progress. Part of Fill All. |
@@ -2881,9 +2879,8 @@ only when the role lacks the permission.
 
 `manage.pipelines` is unscoped on the object axis: no pipeline filters by
 label, field group or media type, so a pipeline reads the whole database and
-writes the same complete sheet whatever mode the caller sits in. A second gate
-requiring an unscoped mode existed, and refused requests without changing a
-byte of output.
+writes the same complete sheet whatever mode the caller sits in, so a gate on
+the mode would refuse requests without changing a byte of output.
 
 The mode is consulted for what a REPORT names, never for whether a route
 runs: the three structure checks (`/check/without-franchise`,
@@ -2895,17 +2892,15 @@ Duplicates and the two game price checks, leave out a gated record the
 caller's mode cannot see, so a list read by a narrowed session does not name
 records it hides everywhere else. Every derivation still runs over the whole database.
 
-Both gates are at **router** level, not per handler, because most of
+The gate is at **router** level on both routers, not per handler, because most of
 `data_control.py`'s routes are registered in a loop over `PIPELINES` rather
-than declared — a per-handler gate would miss them silently, which is how
-`POST /replace/{key}/{entry_id}` kept answering 200 with a hidden entry's
-`display_name` for a year.
+than declared — a per-handler gate would miss them silently.
 
 ---
 
 ## System — `/api/system`
 
-All endpoints in this router require admin authentication.
+Every route needs `manage.pipelines`, as on [Data Control](#every-route-on-apidata-control-and-apisystem-needs-one-thing).
 
 ### Configuration
 
@@ -3167,10 +3162,9 @@ filed under the wrong type (an anime's id as `manga`) is **404**.
 `/<owner_type>/<uuid>`, a series included - `note`, `created_at`,
 `updated_at`.
 
-**No object check.** The routes ask that an owner exists, not that the caller
-may see it, and the list names every marked owner whatever the caller's mode,
-as the inbox names its targets - the admin account, which reaches no catalogue
-object, reads the page in full. See
+**No object check on one owner.** The three one-owner routes ask that the
+owner exists, not that the caller may see it; only the list leaves hidden
+owners out. See
 [authorization.md](authorization.md#accepted-residuals).
 
 ---
@@ -3397,8 +3391,9 @@ Create, a `PATCH` that changes something, `PUT …/access-modes`, delete, approv
 **Labels are defined in code** (`app/services/rbac/labels.py`), with the
 lowest mode that shows each, so there is no route that creates, renames or
 deletes one. What this router serves is the read-only label reference and the
-assignment of labels to entries, to the three grouping tiers —
-collections, franchises and series — and to people. The reference is readable with
+assignment of labels to entries and to the three grouping tiers —
+collections, franchises and series. No other record carries labels: a
+person, studio or publisher has a [content rating](#content-rating) instead. The reference is readable with
 `admin.authz` **or** `manage.catalog` — the admin reads it to see what a mode
 restriction does, `super` because `super` is the one attaching labels, and the
 Add/Modify picker draws from it. Assignment is `manage.catalog`: putting a
@@ -3422,7 +3417,7 @@ cannot see answers 404, so a narrowed editor cannot clear the label that is
 hiding it.
 
 **A label that brings `nsfw` is stored with `nsfw`.** Each label says in the
-code whether it brings it (`brings_nsfw`); today every label but `nsfw`
+code whether it brings it (`brings_nsfw`); every label but `nsfw`
 does. A PUT of an entry's or a group's labels adds `nsfw` beside such a
 label, and answers **422** when it would drop `nsfw` while one stays;
 dropping every label at once is allowed. `also_carries` on the reference states the same rule per
@@ -3440,14 +3435,5 @@ row before serialisation. Group and entity ratings, tier expectations and
 book unit ratings and remarks are the viewer's own, attached per request
 (`docs/authorization.md`).
 
-**Accepted residuals**, documented rather than fixed: `seasonal` counts are
-precomputed over all entries and over-count for a restricted viewer;
-a visible franchise, series or collection hub whose children are all hidden
-renders as an empty shell; `/static/library/<checksum>.jpg` uploads are served by `StaticFiles`
-with no check, though their keys are content hashes and so cannot be derived
-from an entry.
-
-Cover images are **not** in that list. Their key is built from the entry id, so
-the URL is constructible by anyone who learns one — `static/covers/` is
-therefore not mounted, and `GET /api/covers/{owner_type}/{entry_id}.jpg`
-(`routers/covers.py`) applies the same gates before serving the file.
+The gaps accepted rather than closed, and why covers are not among them, are
+[authorization.md](authorization.md#accepted-residuals).
