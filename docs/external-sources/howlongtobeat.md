@@ -1,6 +1,6 @@
 # HowLongToBeat
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 What Fill and Replace write, and when: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
@@ -80,10 +80,6 @@ A wrong link is worse than no link, so only one confident candidate is kept
   often sit a year apart.
 - **One `game_id` left is the answer**, and its first result row is returned,
   because the times are read off it. None, or several, is `None`: a miss.
-
-Checked against the live site: `The Witcher 3: Wild Hunt` (2015) → `10270`;
-`Doom` with no year → none, since 1993's and 2016's are both exact; `Doom`
-with 2016 → one game; an invented title → none.
 
 ### An entry that has a link — `hltb_result_for_id`
 
