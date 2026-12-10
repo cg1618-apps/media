@@ -1,16 +1,14 @@
 # Your account
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-This page is for the people who use the site: what kinds of account there
-are, and how to sign in, get an account, recover one and change a
-password. What belongs to an account and what everyone shares is
-[catalogue.md](catalogue.md). It carries no
-technical detail — how sign-in works underneath is
+What belongs to an account and what everyone shares is
+[catalogue.md](catalogue.md); how sign-in works underneath is
 [authentication.md](authentication.md), and who may see what is
-[authorization.md](authorization.md).
+[authorization.md](authorization.md). The rules are
+[access](business-logic/access.md#accounts).
 
 ## Kinds of visitor
 
@@ -78,8 +76,9 @@ correct password does not skip the wait. A wrong current password when
 changing your own password counts the same way, toward the same limit.
 
 **A disabled account** cannot sign in until the admin turns it back on.
-Nothing in it is lost. You only learn it is disabled after typing the
-right password; a wrong one just says the sign-in failed.
+Nothing in it is lost. **An account waiting for approval** cannot sign in
+either. You only learn either after typing the right password; a wrong one
+just says the sign-in failed.
 
 **Saved usernames.** The sign-in page remembers up to three usernames used on
 this browser, so you can pick one instead of typing it. It never remembers a
@@ -89,9 +88,6 @@ password. Remove one with its **×**.
 much of the collection you see, among the modes up to your account's
 ceiling. A shared account switches like any other: narrowing is free, and
 widening asks for the shared password.
-
-An account waiting for approval is told so after the right password; a
-wrong password just says the sign-in failed.
 
 ## Getting an account
 
@@ -187,7 +183,6 @@ disabling your account. There is no separate "sign out everywhere".
 - **Locked out yourself** — run the reset-link command on the box, as
   given in [authentication.md](authentication.md), and open the link it
   prints.
-
 - **Invite someone** — **Invite link** on `/users` makes a link that
   works once, for 24 hours; hand it over. It is shown once. Several can be
   open at once.

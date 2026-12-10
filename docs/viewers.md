@@ -1,6 +1,6 @@
 # What each viewer sees
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
@@ -19,7 +19,6 @@ catalogue and what is an account's own data is
 
 ## At a glance
 
-The sections below are the detail; this table summarises them.
 "switch" is a per-role setting the admin adjusts, with its default after
 it; "per account" is a per-account feature switch, off by default.
 
@@ -143,26 +142,15 @@ Super without the catalogue work.
 
 ## Search, Track and Explore pages
 
-| Page | guest | shared | user | super |
-| --- | --- | --- | --- | --- |
-| Search | switch, off | switch, off | switch, on | ✓ |
-| Future Releases | ✓ | ✓ | ✓ | ✓ |
-| Seasonal | ✓ | ✓ | ✓ | ✓ |
-| Statistics | — | ✓ | ✓ | ✓ |
-| Random Picker | — | ✓ ¹ | ✓ | ✓ |
-| Plan | — | — | ✓ | ✓ |
-| Completions | — | — | ✓ | ✓ |
-
-The admin has none of them: it reads no catalogue. Search asks
+Who has which is in [At a glance](#at-a-glance). The admin has none of them: it reads no catalogue. Search asks
 `view.search`, a switch on each role: fixed on for super, seeded on for
 user and seeded off for guest and shared. Seasonal and Future Releases ask
 for any ordinary media type, so every viewer that reads the catalogue has
 them; a viewer without a list — guest and shared — gets each in its
 catalogue version. The Random Picker asks `view.random_picker` and
 Statistics asks `view.statistics`, each fixed on for super, user and shared
-and off for guest. Plan and Completions ask `self.list`.
-
-¹ Shared accounts get the Random Picker's shared version; see
+and off for guest. Plan and Completions ask `self.list`. Shared accounts get the Random
+Picker's shared version; see
 [Random Picker and Future Releases](#random-picker-and-future-releases).
 
 ## Guest
@@ -215,7 +203,7 @@ Rules: [R18](business-logic/R18-requests-needs-work-announcements.md#requests-fi
 
 Beyond being shown or hidden, many pages differ by viewer.
 
-### Removed
+### Public profiles
 
 - There are no **public profiles** (`/user/<username>`) and no **community
   card** on entry pages. Everything per user is private to its account, so
@@ -230,10 +218,11 @@ Beyond being shown or hidden, many pages differ by viewer.
 | **Track** | Plan, Completions | — | ✓ | ✓ | — | — |
 | **Explore** | Seasonal, Future Releases, Random Picker, Statistics | — | ✓ | ✓ | Seasonal, Future Releases | ✓ |
 | **Extras** | Quotes, Memes ┃ Relations, Orders | — | Relations, Orders; quotes and memes by switch | quotes and memes by switch | — | — |
-| Entry | catalogue editing, Picker Defaults, Images | Images | ✓ | — | — | — |
+| Entry | Add, Modify, Delete, Form Defaults, Picker Defaults, Images | Images | ✓ | — | — | — |
 | Note | Resources, System Options, Alias Conversion, External APIs, Content Labels, Business Logic | ✓ | ✓ | — | — | — |
-| **System** | Control Center, Data History, Inbox | ✓ | ✓ | — | — | — |
+| **System** | Control Center, Data History, 待補充, Inbox, Alias Review | ✓ | ✓ | — | — | — |
 | Admin | Users, Roles, Access Modes | ✓ | — | — | — | — |
+| Guide | a tab that is itself the link | — | — | ✓ | ✓ | ✓ |
 
 - **Track** holds the account's own progress — Plan and Completions.
   **Explore** holds the browsing pages — Seasonal, Future Releases, Random

@@ -169,7 +169,7 @@ search bucket, and its detail, `PUT`, `PATCH` and `DELETE` answer **404
 "Collection not found."** (`DELETE` without the full stop), exactly as for a
 collection that does not exist. Its franchises, their series and every entry
 under them are hidden with it, read-time — see
-[authorization.md](authorization.md#content-labels).
+[authorization.md](authorization.md#visibility-enforcement-enforcementpy).
 
 To list a collection's members, use `GET /api/franchise/?collection_id=<uuid>`.
 

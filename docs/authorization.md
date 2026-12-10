@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
@@ -162,9 +162,6 @@ never hold. A permission in neither set is a free choice.
   changes anything on it answers **409**, and the boot reconciliation tops
   it up to its seven grants and drops any other. It stores them as grant
   rows, like every role.
-- **`user` never holds the admin's pages.** `manage.announcements`,
-  `manage.options`, `manage.images` and `manage.resources` are locked off,
-  so a member does not read `/resources`.
 - **`guest` can only view.** Every anonymous request resolves to it, so a
   `self.*` grant would hand one shared list to the whole internet, and any
   `manage.*` grant would hand an anonymous visitor the collection.
@@ -189,12 +186,8 @@ never hold. A permission in neither set is a free choice.
   Quotes and memes are not a permission at all but a
   per-account switch, which a shared account can never hold ([Per-account
   feature switches](#per-account-feature-switches)).
-- **The gated types follow the kind of viewer, not the admin's taste.** A
-  member holds all three and a guest or shared role none, on every boot; the
-  nine ordinary types stay a free choice for all three roles.
 - **A name outside the five gets everything locked off.** No such role can
-  exist (migration `f1i2veroles45` removed every other name and no route
-  creates one); should one appear anyway, a lock table must not hand a
+  exist (no route creates one); should one appear anyway, a lock table must not hand a
   stranger the free choices.
 - **One table, three readers.** `RoleResponse` serves `locked_on` /
   `locked_off`, so the editor draws those boxes disabled; `PUT
@@ -377,13 +370,8 @@ this is what showing it means.
 Which fields each group covers is [Field groups](#field-groups); it is not
 restated here, or the two copies drift.
 
-- **Every database shows the same.** The labels and their lowest modes are
-  code, so what a mode shows does not depend on the machine it is asked on.
 - **Withheld fields are absent, not blanked**, in the API and the UI both: no
   `—` placeholder, because a placeholder announces what it conceals.
-- **An account's ceiling is an upper bound, and its denials sit under it.**
-  What a session reaches is the active mode's column above minus that
-  account's denials, in every mode it uses; there is no grant counterpart.
 
 ## Tables
 
@@ -447,14 +435,15 @@ handed the catalogue, or vice versa:
 | `manage.options` | may read **the Note pages** — System Options, Alias Conversion, External APIs: `GET /api/options/entity-records` and `GET /api/constants/external-apis` - and use **the Alias Review page**: every route on `/api/aliases` - the pending source values, their count, the blocked values, and the map, new option, block and unblock actions. Those actions write aliases, option scopes, new options in an alias category and the tags they resolve to, so the admin, who holds no `manage.catalog`, can settle what a source's genres become ([systems/aliases.md](systems/aliases.md)). Every `/api/options` write stays `manage.catalog`'s, the key of the Add and Modify forms where an option is written | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.images` | may use **the image library** — every route on `/api/images` — and **edit a person's gallery of works**: upload, caption, reorder and remove on `/api/person/{id}/work-images` (reading it is `view.person`'s) | `MANAGE_PERMISSION_KEYS` in the same module |
 | `manage.resources` | may **read and edit the site-wide Resources page** — every route on `/api/resources`, reads included | `MANAGE_PERMISSION_KEYS` in the same module |
-
-The last four are `ADMIN_PAGE_PERMISSIONS`: the admin's own pages beyond
-accounts and pipelines, each on its own key rather than `manage.catalog` so
-that reaching them writes no catalogue row. The admin and `super` hold all
-four; no other role can.
 | `media_type.<key>` | may see any entry of that type; keys are hyphenated (`media_type.tv-show`) | `MEDIA_TYPE_KEYS` in `app/utils/media_resolver.py` |
 | `self.<key>` | may **write** your own rows of that kind — `self.list`, `self.personal_notes`, `self.requests` — or change your own password, `self.password` (`PUT /api/account/password`) | `SELF_PERMISSION_KEYS` in `app/services/rbac/permissions.py` |
 | `view.<key>` | may **read** one part of the site beyond the libraries and their detail pages — see the table below | `VIEW_PERMISSION_KEYS` in `app/services/rbac/permissions.py` |
+
+`manage.announcements`, `manage.options`, `manage.images` and
+`manage.resources` are `ADMIN_PAGE_PERMISSIONS`: the admin's own pages beyond
+accounts and pipelines, each on its own key rather than `manage.catalog` so
+that reaching them writes no catalogue row. The admin and `super` hold all
+four; no other role can.
 
 Content labels and field groups are not in this catalog: they are the object
 axis, decided by the session's access mode, and no role holds one.
@@ -487,7 +476,7 @@ closed, say.
 `manage.pipelines` is separate from `manage.catalog` because the two carry
 very different blast radii: an account can fix a typo on an entry without being
 able to rewrite every row the sheet carries with a Pull All. `/api/auth/me`'s
-`is_admin` flag, which 394 call sites across the SPA read as "may this person
+`is_admin` flag, which the SPA's `isAdmin` checks read as "may this person
 edit the catalogue", means `manage.catalog` — so it is true for `super` and
 **false for the admin account**, which holds no `manage.catalog`. A control
 that belongs to the administrator asks the admin's own key through `has()`
@@ -511,8 +500,8 @@ also the only family whose keys are constants rather than derived, because each
 one names a router dependency — a `self.<key>` with no route behind it would be
 an inert grant.
 
-`static_catalog()` is the half knowable without a database; `catalog(db)` adds
-the label half. Writes to `PUT /api/roles/{id}/permissions` validate every
+`catalog(db)` returns `static_catalog()`: the whole vocabulary is knowable
+without a database. Writes to `PUT /api/roles/{id}/permissions` validate every
 name against `catalog(db)` and reject unknown ones with **422**, so a grant
 naming nothing is never stored. `split_perm()` partitions on the first dot so
 hyphenated keys survive.
@@ -551,30 +540,11 @@ reads a guest lacks, write-own-list, write-own-personal-notes. Catalogue writes 
 `require_manage_catalog`, so granting this role adds **no catalogue-write
 surface**.
 
-The same `if not held:` top-up rule applies to every role: the seed
-grants the defaults only to a role holding nothing at all, so a permission an
-admin deliberately removed is never handed back on the next restart.
-
-Migration `m2a1users` seeds the role for a database that already has its
-schema. It copies **this installation's** guest grants rather than recomputing
-the defaults, so an admin who narrowed guest gets a `user` role narrowed the
-same way. Migration `v1i2ewperms34` adds the `view.*` grants of its day to an
-existing `user` role, since the seed's top-up never reaches a role that
-already holds something; `super` gets them from the lock reconciliation on the
-next start.
-Migration `h1i2ghlights3` deletes every `view.personal` grant: the key is
-gone from the vocabulary, so the seed and the lock reconciliation never mint
-it again.
-Migration `s1w2itches345` gives `view.studio`, `view.publisher`,
-`view.person` and `view.character` to every role that held the single
-entity key they replace, so an established database shows the same pages it
-did; it also reconciles the gated types to their locks and grants any of the
-nine ordinary types missing from `guest`, `user`, `shared` or `super` once
-([notes/decisions/2026-11-03-per-role-and-per-account-switches.md](notes/decisions/2026-11-03-per-role-and-per-account-switches.md)). Migration `a1d2minroot45` writes
-the admin role's seven grants as rows and deletes any other it holds, drops
-`role.is_root`, and sets every `admin`-role account's ceiling and default to
-NULL. It moves no data: a personal row owned by an `admin`-role account is
-logged and left.
+Because the seed tops up only a role holding nothing, a grant added to the
+defaults later reaches an established database's free cells only through a
+migration that writes it
+([notes/decisions/2026-11-03-per-role-and-per-account-switches.md](notes/decisions/2026-11-03-per-role-and-per-account-switches.md));
+locked grants arrive by the boot reconciliation.
 
 `self.personal_notes` is what `app/routers/note.py` requires of every
 personal-scope note write - the six highlight sections among them - what
@@ -706,7 +676,7 @@ expects an effect.
 
 #### The entry id
 
-**`system_id` is not gated at all**, and never was. That id is the route
+**`system_id` is not gated at all.** That id is the route
 parameter of the page the viewer is already on (`/anime/<system_id>`), as well
 as the query cache key, the notes owner and every link out, so withholding it
 would break navigation while concealing nothing. This is not a hole — an id is
@@ -724,15 +694,12 @@ Withheld fields are **absent, not blanked**, in the UI as well as the API: the
 
 #### Changing which columns a group hides — code only
 
-> **There is no admin page for this.** `/roles` decides *who holds* a field
-> group; *what a field group contains* is `FIELD_GROUPS` in
-> `app/services/rbac/field_groups.py` and changing it is a commit and a deploy.
-> This is the same rule as the rest of the catalog — permissions live in code,
-> grants live in the database — so a string the code branches on cannot be
-> edited out from under it by an admin editing a row. `PUT
-> /api/roles/{id}/permissions` validates against `catalog(db)` and answers
-> **422** for anything unknown, so a group cannot be invented from the UI
-> either.
+> **There is no admin page for this.** *What a field group contains* is
+> `FIELD_GROUPS` in `app/services/rbac/field_groups.py`, and *which modes show
+> it* is `FIELD_GROUP_LOWEST_MODE`; changing either is a commit and a deploy.
+> No role holds a field group, and `PUT /api/roles/{id}/permissions` answers
+> **422** to a `field_group.*` name, so a group cannot be granted or invented
+> from the UI.
 
 Edit the `columns` mapping on a group. `ALL` (`"*"`) means every media type;
 otherwise key by the **hyphenated** media type. Both forms merge.
@@ -746,18 +713,16 @@ otherwise key by the **hyphenated** media type. Both forms merge.
     columns={"anime": ("mal_rank",), "tv-show": ("imdb_rating",)},
 ```
 
-A new `FieldGroup` entry appears on `/roles` by itself: the editor grid is
-built from `GET /api/roles/catalog`, never mirrored in the SPA. No migration —
-the vocabulary is code, only the grants are rows. Restart to pick it up.
+A new `FieldGroup` entry appears on `/access-modes` by itself, under every
+mode that shows it (`field_group_keys`). No migration — nothing about it is a
+row. Restart to pick it up.
 
 **Three rules before adding a column.**
 
 1. **It must be `Optional` in that media type's Response schema.** The gated
    response is a copy with the column set to `None`, and FastAPI re-validates
    it against the route's `response_model`. A required field means the route
-   answers **500** instead of a blanked entry. `AnimeResponse` was the one
-   schema with required timestamps and had to be widened before they could be
-   gated at all.
+   answers **500** instead of a blanked entry.
 2. **Never gate a column the SPA routes on.** `system_id` is the route
    parameter, the query cache key and the notes owner id; withholding it breaks
    navigation and conceals nothing, since it is the page's own URL.
@@ -775,25 +740,15 @@ mode. Creating a new group needs its entry in `FIELD_GROUP_LOWEST_MODE`;
 without one the group is hidden in every mode, which is the safe direction
 but a group nobody can see.
 
-## Role guards
+## Role seed
 
-What each role is *seeded* with is in [Roles](#roles) above; this is what the
-API refuses to let an admin do to one.
+What the API refuses to let an admin do to a role is [Locked grants](#locked-grants).
 
-| Role | Rules |
-|---|---|
-| `guest` | Has no user rows; every anonymous or unresolvable request becomes this role. Can hold the nine ordinary `media_type.*` and `view.*` but `view.random_picker` and `view.statistics`, and nothing else — the whole of `admin.*`, `manage.*` and `self.*`, the three gated types, `view.random_picker` and `view.statistics` are locked off → **409** ([Locked grants](#locked-grants)), because that would hand any anonymous caller the ability to administer, write the catalogue, run a pipeline, or keep a list every visitor shares. Cannot be deleted or renamed. |
-| `shared` | Held by the two shared accounts only. Files requests and reads; `admin.*`, `manage.*`, `self.list`, `self.personal_notes`, `self.password` and the three gated types are locked off → **409**, `self.requests`, `view.random_picker` and `view.statistics` locked on. Its free cells are the nine ordinary `media_type.*` and the other five `view.*`. Cannot be deleted or renamed. |
-| `user` | Cannot be deleted or renamed. Its free grants *can* be edited, and `view.*` plus `self.list` / `self.personal_notes` are the free cells separating it from `guest`. The three gated types are locked on, and `manage.catalog` and the four admin-page keys locked off → **409**. |
-| `super` | Its grants are ordinary rows, but every one except `admin.authz` is locked on, so there is nothing on it to edit. Cannot be deleted or renamed. |
-| `admin` | Holds exactly `ADMIN_FIXED_PERMISSIONS` as ordinary rows, and every cell of its row is locked — the seven on, the rest off — so a `PUT /permissions` that changes anything on it → **409**. A permission or a media type added later does not reach it. It keeps no list, plan queue, season ratings, game copies or personal notes, and reads no catalogue. Cannot be deleted or renamed. |
-
-Seed: `app/services/rbac/seed.py::ensure_rbac_seed` is idempotent and runs
-from both the `r1b2a3c4c5o6_add_rbac_core` migration and the app lifespan
-(`app/main.py`), because the API tests build the schema with `create_all` and
-never run Alembic. It creates any of the five roles that is missing and
-tops up only a role that has *no* grants, so a grant an admin removed is not
-handed back on restart.
+`app/services/rbac/seed.py::ensure_rbac_seed` is idempotent and runs from the
+app lifespan (`app/main.py`) on every start. It creates any of the five roles
+that is missing, tops up only a role that has *no* grants, so a grant an admin
+removed is not handed back on restart, and reconciles every role's locked
+grants.
 
 ## Viewer resolution
 
@@ -933,15 +888,14 @@ cover route's cache below keys its validity on.
 
 **Who calls `bump()`:** every write in `roles.py`, `access_modes.py`, and
 `users.py` (create, update, delete, and `PUT /{id}/access-modes`);
-`gated_labels.ensure_label` when it inserts or rewrites a label row; and Pull, after every tab it commits,
+`gated_labels.ensure_label` when it inserts a label row; and Pull, after every tab it commits,
 because a restore writes `users` and `content_label` straight to the tables
 where no router runs. Assigning labels to an entry or a group does not
 bump and needs not to: no cache holds which labels an object carries.
 **Single-instance caveat:** the cache is process-local, so it is only
-correct while the app runs as one process - which it does today, local
-development being the only runtime. Self-hosting keeps that shape (one
-container behind the tunnel), but any future second worker would serve stale
-grants until its own restart and would need a short TTL instead.
+correct while the app runs as one process - which it does: the box runs one
+container with one uvicorn process. A second worker would serve stale grants
+until its own restart and would need a short TTL instead.
 
 ### The cover route's viewer cache (`cover_viewer.py`)
 
@@ -1114,8 +1068,7 @@ A connection is one of three kinds:
 - **An appearance** — a row placing the record on an entry. Hidden when the
   entry is **label-hidden**, by its own label or a group's above it. A media-type
   permission gap does **not** hide an appearance: a viewer lacking
-  `media_type.game` still sees a person credited only on games, exactly as
-  before the rule existed.
+  `media_type.game` still sees a person credited only on games.
 - **A scope naming a gated type.** A media type named in
   `REQUIRED_LABEL_FOR_TYPE` (`app/services/rbac/gated_types.py`) is a *gated
   type*: every entry of it carries that label. A viewer can see a gated type
@@ -1242,8 +1195,7 @@ label means a public entry. The mechanics are shared by every gated type
   anything is deleted (`refuse_misplaced_gated_labels`); one already stored
   (older data, a Pull) is removed by `remove_misplaced_gated_labels`, the
   first step of the invariant pass below after `ensure_labels`, and the
-  `nsfw` that came with it stays. The `hentai` label's migration had already
-  removed it from every entry that is not a hentai.
+  `nsfw` that came with it stays.
 - **Stamped on every entry of the type on every write path**: the registry's
   `progress_hook` on create, update and the tracker PATCH; and
   `enforce_gated_label_invariants` after Pull restores the type's own tab
@@ -1372,14 +1324,14 @@ there is nothing for it to test.
 
 `_factory.py::_get_or_404`'s `viewer` parameter **has no default, and must not
 be given one**. `entry_visible` returns `True` for a `None` viewer, so a
-default silently closes the check on every call site that omits it — 36
-routes, including the four per-type write routes across all twelve media types.
+default silently closes the check on every call site that omits it,
+including the four per-type write routes across all twelve media types.
 Required means a write route that forgets it is a `TypeError` rather than a
 silent grant.
 
-That is ten routers, not *every* route in the app.
+That is nine routers, not *every* route in the app.
 `POST /api/data-control/replace/{key}/{entry_id}` is deliberately outside it —
-see the residuals below — so do not read the list of ten as proof of
+see the residuals below — so do not read the list of nine as proof of
 completeness.
 
 Three routers — `quote`, `note`, `meme` — take a `(type, id)` pair from the
@@ -1413,8 +1365,8 @@ whole save unwritten. The SPA writes labels only that way.
 
 - `franchise.py` stores `cover_entry_id` unvalidated. The consequence of a
   mismatched or hidden id is a cover image, not a data leak.
-- `POST /api/data-control/replace/{key}/{entry_id}` (`data_control.py`, ten
-  media types) takes a client-supplied entry id, is gated by
+- `POST /api/data-control/replace/{key}/{entry_id}` (`data_control.py`, every
+  media type) takes a client-supplied entry id, is gated by
   `require_manage_pipelines` alone and never asks `entry_visible`:
   `services/pipelines/runner.py` answers 404 "<label> entry not found" for a
   missing entry and 200 "Successfully updated <display_name>." for a hidden
@@ -1438,8 +1390,10 @@ whole save unwritten. The SPA writes labels only that way.
   count to accounts that keep a library, never to the public. The catalogue
   counts (`/api/seasonal/catalogue`, and `/api/statistics/catalogue` behind
   `view.statistics`) are narrowed to what the viewer may see.
-- Order *list* summaries expose `media_types` and `item_count` including
-  hidden items.
+- A hand-built order's summary on `GET /api/order/lists` - `media_types` and
+  `item_count` - counts its hidden items (`_summarize` takes no viewer). A
+  built-in order's summary is counted over the media entries the viewer may
+  see (`_summarize_generated`).
 - `/static/library/...` files are served without checks. The mount is
   unauthenticated, so anyone holding the URL gets the bytes — but a
   `/static/library/<checksum>.jpg` path is **not constructible**: the key is a
@@ -1648,8 +1602,8 @@ fields come back empty rather than naming whoever happens to sort first.
 
 **A filter over a personal column matches nothing for a guest.** That is not
 cosmetic: `join_list` is a no-op when there is no user, so a reference to
-`user_media_list` in a `WHERE` clause became an implicit **cross join** and
-`?watching_status=Completed` would have matched rows from *every* account.
+`user_media_list` in a `WHERE` clause would be an implicit **cross join** and
+`?watching_status=Completed` would match rows from *every* account.
 `app/routers/_factory.py` short-circuits such a filter to `false()`.
 
 Two rules that are **not** this one:
@@ -1733,15 +1687,11 @@ the flag or a role keeps the two apart:
 | Boot | `ensure_no_admin_installation_owner` (`app/services/rbac/seed.py`) clears the flag from any admin-role account, with a warning, beside `ensure_admin_accounts_modeless`. |
 | `installation_owner_id()` | Passes over an admin-role flag holder, so a hand-edited database still files rows under an eligible account. |
 
-The frozen owner rule inside the revisions that moved personal data onto the
-owner (`u1r2atings3` and the four after it) reads the flag whatever the role;
-with the guards above, no database reaches them in that state.
-
 ## Note scope
 
 Every entry in `NOTE_SECTIONS` (`app/utils/note_sections.py`) declares a
-`scope`, with no default: **`catalog`** (55 sections) holds one shared set of
-rows, **`personal`** (20) holds one set per user, and the two `SHAPE_EXTERNAL`
+`scope`, with no default: **`catalog`** (56 sections) holds one shared set of
+rows, **`personal`** (16) holds one set per user, and the two `SHAPE_EXTERNAL`
 sections - `quotes` and `memes` - declare `None`, because they store no `note`
 row and are universal by design. The distinction lives in the registry rather
 than in the schema, so reclassifying a section stays a registry edit plus a
@@ -2001,8 +1951,7 @@ so a session narrowed on purpose is not widened back behind its owner's back.
 stays on screen. A mode that is not wider publishes `null`: its only end is the
 login's, up to a month away, which is past the ~24.8 days a browser
 `setTimeout` can wait - a longer delay fires at once, and the page would
-reload in a loop. An override minted before the `timed` claim existed carries
-none and is read as timed, which every one of them was.
+reload in a loop. An override with no `timed` claim is read as timed.
 
 **The login cookie is not reissued by a switch.** Minting a fresh month-long
 login on each switch would make toggling between two modes an unlimited
@@ -2126,8 +2075,7 @@ What an admin can change from the browser, and what needs a commit:
 | which media types / field-group families exist | | `permissions.py`, the registry |
 
 Some blocks the SPA hides itself, asking `useAuth().has(...)` for a key
-`/api/auth/me` already carries. The component is named in JSX, not declared anywhere server-side — there is no `ui_block` field and
-never was a mapping behind it.
+`/api/auth/me` already carries. The component is named in JSX, not declared anywhere server-side.
 Where the server already blanks the value there is nothing to ask —
 `ScoreBlock.jsx` drops its "Last updated" figure on a null timestamp, so the
 component stays presentational. Either way this is cosmetic; every gate that
@@ -2193,10 +2141,10 @@ matters is enforced server-side.
 ## Why it is built this way
 
 - **RBAC over tiers.** A fixed ladder (guest < member < admin) cannot express
-  "sees anime but not personal reviews" without a new tier per combination;
+  "sees anime but not the studio pages" without a new tier per combination;
   named permissions, granted per role, can.
-- **401, not 403.** The SPA already redirects on one error shape; and a 403
-  would confirm the resource exists. Hidden data is 404.
+- **401, not 403.** The SPA handles one error shape; and a 403 would confirm
+  the resource exists. Hidden data is 404.
 - **Content labels, not `media_tag`.** Tags are descriptive vocabulary that
   pipelines write; access control must not be something a Fill run can change.
 - **Permissions in code, grants in DB.** Code branches on the exact string, so
@@ -2224,14 +2172,6 @@ permission, and `/api/plan-next` and `/api/seasonal` take it *alongside* their
 `self.list` gate, because they need the id to scope a row and not merely proof
 of a session.
 
-### Two families
-
-- **`field_group.<key>`** answers *may you see this* over the columns, link
-  fields and source buckets of a media type. `field_gate` applies it to a
-  response.
-- **`self.<key>`** answers *may you write your own*, and each key names a
-  router dependency.
-
 ### The rules
 
 - **Permissions live in code, grants in the database.** A permission naming no
@@ -2248,7 +2188,7 @@ of a session.
   change. Keep that property.
 - **One error shape.** **401 means you may not do this kind of thing** — a
   capability failure, which is what `require_permission` answers and the one
-  shape the SPA redirects on. **404 means this object is not yours to see** —
+  shape the SPA handles. **404 means this object is not yours to see** —
   the object axis, answered in the same words a genuinely absent row gets.
   **The one 403 in the app is `POST /api/auth/login`'s**, for a pending or
   disabled account that gave the right password (`app/routers/auth.py`); no
@@ -2256,11 +2196,9 @@ of a session.
   failure this rule exists to prevent: a 403 confirms the row exists exactly
   as surely as a 200 does. `app/routers/note.py` carries the comment saying so
   at the site that most invites one.
-- **Test with two accounts.** Two defects once survived the entire suite
-  because only one user ever existed: `POST /{type}/{id}/complete` wrote to
-  another account's list rather than the caller's, and a guest filtering on a
-  personal column cross-joined `user_media_list` and matched every account's
-  rows. Any per-user surface needs a two-account test.
+- **Test with two accounts.** Any per-user surface needs a two-account test:
+  with one account, a write landing on another account's list and a filter
+  that cross-joins `user_media_list` across every account both pass.
 - **"Nobody is asking" is not "asked, and has nothing."** `attach_list_fields`
   returns early for a `user_id` of `None` rather than filling in the type's
   default status, because a default status is a claim about a person.
@@ -2273,13 +2211,3 @@ of a session.
 - **Per-user data has to cross machines.** A new per-user table needs a
   `username` column on its sheet tab, and Pull's header filter drops any
   parsed key the sheet's header row did not carry.
-- **Migrations must not import ORM models**, which is enforced rather than
-  advised: `tests/unit/test_migration_imports.py` fails any revision under
-  `alembic/versions/` that imports from `app`. A revision has to be
-  self-contained, because a query through a live model selects every column
-  that model declares *today* and breaks the moment a later migration adds one.
-
-## What is not built
-
-- **Seasonal counts include hidden entries.** In [Accepted
-  residuals](#accepted-residuals) with its blast radius.
