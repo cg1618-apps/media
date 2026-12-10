@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../business-logic/R08-fixed-choices-and-options.md).
 
@@ -11,14 +11,12 @@ alternative — `anime.studio = "MAPPA, Studio 4°C"` — makes two spellings of
 studio into two studios, makes renaming an edit of every row, and gives a
 studio nowhere to hold a profile.
 
-Three entity tables (`person`, `person_role`, `studio`, `publisher`,
+The entity tables (`person`, `person_role`, `studio`, `publisher`,
 `publisher_scope`) and two link tables (`media_credit`, `media_tag`, both
 addressing an entry through a real `media_id` foreign key) hold it, while every
 public page, the Add/Modify forms and the Google Sheets tabs read the **same
 legacy column names** — so `studio` is still a header and still a field on a
-form. If you need to know where a name on an entry comes from, how it is
-matched to an existing row, or why the sheet header is `music` but the role is
-`composer`, this is the file.
+form.
 
 Related: [options.md](../options.md) (the Tier 2 `system_option` vocabulary
 `media_tag` points at), [data-model.md](../data-model.md),
@@ -27,26 +25,10 @@ Related: [options.md](../options.md) (the Tier 2 `system_option` vocabulary
 
 ## Tables
 
-| Table | Purpose | Key constraints |
-|---|---|---|
-| `person` | One human credited anywhere, and a public entity: four optional names (`name_en`, `name_cn`, `name_jp`, `name_alt`) with `display_name_field` choosing which is shown, plus `gender` (`PERSON_GENDERS`: `男`, `女` or NULL), `photo_file` (storage key), `photo_fallback_entry_id` (see [Photo fallback](#photo-fallback)), timestamps. Same name shape as `studio`. Its remarks are notes - see [Remarks on an entity](#remarks-on-an-entity). A rating of a person is each viewer's own, on `user_rating` ([data-model.md](../data-model.md#user_rating)), as it is for a studio, publisher or character. `gender` sits on the base table on purpose — it is a fact about the person, not a seiyuu-only attribute. | `ck_person_has_a_name` (at least one name). Names are not unique: Find Duplicates and Merge handle two people sharing them |
-| `person_membership` | One artist belonging to one club (a person holding the `club` role): `member_id`, `club_id` (both FK `person`, cascade), `position` (the member's place in the club's list), `created_at`. That the club end holds the `club` role is checked by the API, not the database. | `uq_person_membership (member_id, club_id)`; `ck_person_membership_not_self` |
-| `person_role` | Which dropdowns a person appears in: `person_id` (FK, cascade), `role` (one of `PERSON_ROLES`), `scope` (a hyphenated media-type key, one of `legal_scopes(role)`, or NULL for a role held in no media type - listed under the role, offered in no dropdown). Explicit, not derived from credits, so a new director can be offered before their first credit. A person's visibility is the union of their rows; there is no "offered everywhere" state — see [options.md](../options.md) for why this differs from option scope. Per role, one unscoped row or only scoped ones (`person_roles.py`). | `uq_person_role (person_id, role, scope)` NULLS NOT DISTINCT |
-| `studio` | One **anime** production studio only, and a public entity: four optional names (`name_en`, `name_cn`, `name_jp`, `name_alt`) with `display_name_field` choosing which is shown, plus `logo_file`, `founded_date`, `defunct_date`, `countries` (a list), `website_url`, `mal_id`, `mal_link`, `igdb_id`, `igdb_link`. Publishers and distributors are **not** here — they are their own `publisher` table (next row), not a vocabulary. Studios deliberately carry **no** scope table, unlike publishers. | `ck_studio_has_a_name` (at least one name); ISO-8601 CHECKs on both dates. Names are not unique |
-| `publisher` | One publisher or distributor — a games publisher, or a TW licensor — and a public entity. Deliberately shaped after `studio`: the same four optional names with `display_name_field`, plus `logo_file`, `founded_date`, `defunct_date`, `country`, `website_url`. `igdb_id`, `igdb_link`. **No `mal_id` / `mal_link`**: MAL has no record of a games publisher or a Taiwanese distributor; IGDB's company record is a publisher's one source. A separate table rather than a `publisher` role pointing at `studio`, because most publisher/distributor values are distributors (木棉花, 曼迪) that never developed anything, and listing them on `/library/studio` would blur what that page means. Bandai Namco and Kadokawa, which do both, exist as two unlinked rows — accepted cost. | `ck_publisher_has_a_name` (at least one name); `ck_publisher_founded_date` / `ck_publisher_defunct_date` ISO-8601. Names are not unique |
-| `publisher_scope` | Which media types a publisher is offered on: `publisher_id` (FK, cascade), `scope` (**NOT NULL**, a hyphenated media-type key, one of `legal_scopes("publisher")`). Explicit rather than derived from credits, for `person_role`'s reason — a distributor added today must appear in the anime picker before its first credit exists. **No `role` column**: a publisher holds exactly one role, so a column whose value is the constant `publisher` on every row would encode nothing. Zero rows means offered *nowhere*, which is what makes auto-scoping on write purely additive. `studio` has no counterpart — a studio list offering every studio is not wrong the way a distributor list offering 木棉花 on a game would be. | `uq_publisher_scope (publisher_id, scope)` — plain, not NULLS NOT DISTINCT: `scope` is NOT NULL, so nothing in the key is nullable |
-| `media_credit` | One person, studio **or** publisher on one entry: `media_id` FK → `media.system_id` (cascade), `role` (one of `CREDIT_ROLE_KEYS`), `person_id` / `studio_id` / `publisher_id` (all three FK, cascade on delete), `position` (order of the original comma list), `remark`. Exactly one of the three is set. | `ck_media_credit_one_target` CHECK `num_nonnulls(person_id, studio_id, publisher_id) = 1`; `uq_media_credit_row (media_id, role, person_id, studio_id, publisher_id)` NULLS NOT DISTINCT; index on `media_id` |
-| `media_tag` | One vocabulary value on one entry: `media_id` FK → `media.system_id` (cascade), `field` (one of `TAG_FIELD_KEYS`), `option_id` → `system_option` (cascade), `position`. Column is `field`, not `category`: one category can back several fields, one field maps to exactly one category. | `uq_media_tag_row (media_id, field, option_id)`; index on `media_id` |
-| `character` | One fictional character, shaped like `person`: four optional names, `display_name_field`, `gender`, `photo_file`, `photo_fallback_entry_id`, `role` (overall, `CHARACTER_ROLES`; a NULL one is filled from the castings' highest-ranked role), `first_mention` / `first_appearance` / `first_encounter` (free text: first named, first shown, first met by the main character), timestamps. No owning franchise — see [Character and character_casting](#character-and-character_casting). | `ck_character_has_a_name` (at least one name). **No unique constraint on the names** — deliberately, see below. |
-| `character_tag` | One vocabulary value on one character, `media_tag`'s twin: `character_id` FK → `character.system_id` (cascade), `field` (`appearance` or `trait`, one of `CHARACTER_TAG_FIELD_KEYS`), `option_id` → `system_option` (cascade), `position`. See [Character tags](#character-tags). | `uq_character_tag_row (character_id, field, option_id)`; index on `character_id` |
-| `character_identity` | One of a character's other identities (the `character` row is the main one): `character_id` (FK, cascade), four optional names, `display_name_field`, `gender` (NULL inherits the character's), its own `first_mention` / `first_appearance` / `first_encounter` (never inherited), `photo_file`, `position`, `public_id` (its page's URL id, own sequence). No tags, rating, role or MAL fields. | `ck_character_identity_has_a_name`; `uq_character_identity_owner (system_id, character_id)`, the composite FK's target; `uq_character_identity_public_id`, deferred |
-| `character_casting` | THE cast record for one character, in one entry: `(media_type, entry_id)` pair, a composite FK onto `media` (`fk_casting_media`, ON DELETE CASCADE: deleting a media entry deletes its cast rows and their voices), `character_id` (FK, cascade), `identity_id` (NULL = main identity), `role` (optional; `CHARACTER_ROLES` or NULL), `position`, `photo_file`, `credited_name` (the name the character goes by in that entry; NULL is none), `remark`. Its seiyuu are `character_casting_voice` rows. No `media_credit` row for `seiyuu` ever exists alongside it. | `uq_character_casting (character_id, identity_id, media_type, entry_id)` **NULLS NOT DISTINCT**; `fk_casting_identity (identity_id, character_id)` -> `character_identity`, deferred; `uq_character_casting_entry (system_id, media_type, entry_id)`, the composite FK's target; `fk_casting_media (entry_id, media_type)` -> `media`, cascade; index on `(media_type, entry_id)` |
-| `character_casting_voice` | One seiyuu voicing one casting: `casting_id`, the casting's `media_type` and `entry_id` repeated, `person_id` (FK, **cascade**), `position`, `remark` (free text: `child`, `ep 13-`). A casting has zero or more. | `fk_casting_voice_casting (casting_id, media_type, entry_id)` → `character_casting (system_id, media_type, entry_id)`, cascade on delete and update; `uq_casting_voice (casting_id, person_id)`; `ck_casting_voice_scope` (only on `anime`/`anime-movie`/`hentai`/`game`); index on `(media_type, entry_id)` |
-
-**Why NULLS NOT DISTINCT.** Postgres treats two NULLs as distinct inside a
-UNIQUE constraint, so a constraint over a nullable column - `uq_person_role`,
-`uq_media_credit_row` - is declared NULLS NOT DISTINCT, or two rows differing
-only in a NULL would commit cleanly. Requires PostgreSQL 15+.
+The columns, constraints and keys of `person`, `person_role`,
+`person_membership`, `studio`, `publisher`, `publisher_scope`, `media_credit`,
+`media_tag` and the character tables are in
+[data-model.md](../data-model.md#people-studios-and-links).
 
 **Names are not unique.** Two people, studios or publishers may hold the same
 four names; no database rule refuses them. The `resolve_*` helpers - what a
@@ -121,9 +103,7 @@ the table and the reasoning.
 keys — six plus `seiyuu`, plus the two company keys `studio`
 and `publisher` — so `media_credit.role` and `person_role.role` (where they
 store rows at all) store the same strings, and `PERSON_ROLES` is `CREDIT_ROLES`
-filtered to `target == "person"`, `seiyuu` included, minus both company keys. This is the one
-place the two lists still hold together despite Decision A/B carving seiyuu's
-storage out of `media_credit` — see the `seiyuu` row above.
+filtered to `target == "person"`, `seiyuu` included, minus both company keys.
 
 **Labels are derived, not stored.** `credit_label(role, media_type)` is the
 single owner of the reader-facing word: the same `author` credit reads 原作 on
@@ -141,19 +121,10 @@ so the role's own `"Publisher"` label is never rendered; it survives only for
 admin tooling that holds no media type. "Publisher / Distributor" names the
 concept in code comments and never reaches a reader.
 
-**Retired keys**, in case you meet them in an old sheet or backup:
-`manga_author_plot` and `manga_author_draw` → `author` / `illustrator` on
-manga; `novel_author` / `novel_illustrator` → `author` / `illustrator` on
-book; `comic_writer` / `comic_artist` → `author` / `illustrator` on comic. The
-person roles `manga_author`, `novel_author`, `novel_illustrator`,
-`comic_writer` and `comic_artist` are gone the same way. Revision
-`r0l1c2o3l4p5` rewrote the stored values.
-
-**Scope is the media type.** `SCOPED_PERSON_ROLES`,
-`DIRECTOR_ANIME_MEDIA_TYPES` and `director_scope_for()` are gone: every role is
-scoped, and the scope is a hyphenated media-type key rather than the old
-`"anime"` / `"non_anime"` pair. `legal_scopes(role)` returns the media types a
-role may be held in, and both `PersonRoleIn` and the admin form read it, so a
+**Scope is the media type.** A person role's scope is a hyphenated
+media-type key, or NULL for a role held in no media type.
+`legal_scopes(role)` returns the media types a role may be held in - its
+credited `media_types`, then its `extra_scopes` - and both `PersonRoleIn` and the admin form read it, so a
 form cannot offer — and the API cannot store — a pair like (composer, manga)
 that names a credit which does not exist.
 
@@ -173,23 +144,17 @@ that names a credit which does not exist.
 | `comic_event` | Events | Comic Event | comic |
 | `game_genre` / `game_theme` | Genre / Theme | Game Genre / Game Theme | game |
 | `game_mode` / `combat_mode` / `game_platform` | Mode / Combat Mode / Platform | Game Mode / Combat Mode / Game Platform | game |
+| `exclusive_platform` | Exclusive Source (single-valued; the one platform family a game is exclusive to) | Exclusive Platform | game |
 | `h_game_genre` / `h_game_theme` | Genre / Theme | H Game Genre / H Game Theme | h-game |
 | `h_genre_plot` | Genre Plot | H Genre Plot | h-comic, h-game, hentai |
 | `h_genre_appearance` | Genre Appearance | H Genre Appearance | h-comic, h-game, hentai |
 | `h_genre_relation` | Genre Relation | H Genre Relation | h-comic, h-game, hentai |
 
 **Three Label values are not ordinary tags.** NSFW, 輕微色情 and 擦邊肉番 are
-the tags of the content labels `nsfw`, `ecchi` and `erotica`, and the two are
-kept in step on an entry both ways - adding the tag attaches the label, and
-the other way round - so these three decide who can see the entry. Each is
-scoped to all nine Label-field types. 很多福利 and the rest are ordinary
-tags. See `app/services/domain/label_tags.py` and authorization.md.
-
-**A Game Platform console brings its family.** `game_platform` holds families
-(`Nintendo`) and consoles (`Switch`), and every write stores a console's
-family with it and every family ahead of every console, in the fixed
-main-platform order; a family stays while any of its consoles does. See
-[options.md](../options.md#game-platform-families-and-consoles).
+kept in step with the content labels `nsfw`, `ecchi` and `erotica`
+([R9](../business-logic/R09-labels-and-gated-types.md#labels-and-their-matching-tags-kept-in-step));
+the code is `app/services/domain/label_tags.py`. Each is scoped to all nine
+Label-field types. 很多福利 and the rest are ordinary tags.
 
 The three H genre vocabularies are admin-managed and shared by the gated
 types - one vocabulary per axis, not one per type; they serve gated types
@@ -215,8 +180,7 @@ No h-comic, h-game or hentai credit or tag has a legacy sheet header, so
 each travels under its own key, in the sheet and the API alike
 (`illustrator`, `author`, `club`, `original_source`, `studio`, `director`,
 `h_game_genre`, `h_game_theme`, `h_genre_*`). Pull alone also reads an older
-H-Game tab's `game_genre` and `game_theme` columns - written while h-game
-still used game's vocabularies - into `h_game_genre` and `h_game_theme`,
+H-Game tab's `game_genre` and `game_theme` columns into `h_game_genre` and `h_game_theme`,
 when the sheet carries no column under the current key
 (`OLDER_SHEET_HEADERS` and `older_sheet_headers` in
 `app/utils/credit_roles.py`). Backup never writes them.
@@ -251,17 +215,12 @@ Helpers: `credit_roles_for(media_type)`, `tag_fields_for(media_type)`.
 Keyed by `(media_type, key)`, **not** by key alone, because the same key can
 have a different legacy header per type: the one `publisher` credit writes
 under `distributor_tw` on anime and anime-movie, `publisher_tw` on manga and
-book, and `publisher` on comic and game — the headers the retired
-`publisher_tw` / `comic_publisher` tags used, kept byte-identical so the sheet
-never noticed the move. anime-movie's `distributor_tw` is the one genuinely new
-column: that tab never carried a distributor. Other renames:
+book, and `publisher` on comic and game. Other renames:
 `composer → music`, manga's `author → author_plot` and `illustrator →
 author_draw`, book's `author → author` and `illustrator → illustrator`,
 comic's `author → writer` and `illustrator → artist`, `comic_* → publisher /
-imprint / continuity / era / events`. Because the map was already keyed by
-`(media_type, key)`, the role collapse only renamed its keys: **every sheet
-header is byte-identical to what it was before**, which `tests/unit/
-test_credit_roles.py` asserts against a hand-written table. A pair absent from the map (movie
+imprint / continuity / era / events`. `tests/unit/test_credit_roles.py`
+asserts every header against a hand-written table. A pair absent from the map (movie
 `original_source`, `label` on every type, `genre_main` / `genre_sub` on every
 type but anime) uses the key itself as header.
 `sheet_column_for(media_type, key)` is the single accessor; the same names are
@@ -271,12 +230,8 @@ and the sheets share one vocabulary.
 ## Name matching: `app/utils/name_normalize.py`
 
 `name_slot_for(name, role=, scope=, book_type=None)` decides **which** of a
-person's four name columns an automatically created name lands in: `"en"` for a
-name with no CJK; `"cn"` for anime director (Anime and Anime Movie), producer
-and composer; for a book author, `"jp"` when the book being saved is a
-`輕小說` and `"cn"` for every other type — `網路小說` and an unknown type
-included; `"jp"` for everyone else, the book illustrator included. It places a
-new person only: a person already stored keeps the column it was given. The
+person's four name columns an automatically created name lands in - the rule
+is [R11](../business-logic/R11-people-characters-credits.md#names-given-to-a-person-studio-or-publisher-created-from-a-credit). The
 book type reaches it from every writer that creates an author:
 `replace_credits`, `fill_credits_by_name` and the MAL names not matched
 review's Create (`mal_unmatched.create_from`) read the
@@ -284,10 +239,9 @@ book's stored `type` (`book_type_of` — each runs after the book is saved,
 a book's own save included, which writes its credits after the book), and
 `POST /api/person/` takes a `book_type` beside one unslotted `name`. It never returns `"alt"` — that slot means "a name
 that is none of these three", which only a human can assert. The rule lives in
-one place because the reshape migration is not its only caller: `resolve_person`
-mints a person whenever Fill/Pull, the Sheets restore or a media entry's
-credit field names somebody unknown, and a name must not land in one column during the
-migration and another the next day. Resolution and display do not depend on the
+one place because `resolve_person` mints a person whenever Fill/Pull, the
+Sheets restore or a media entry's credit field names somebody unknown, and
+`POST /api/person/` places an unslotted name with it too. Resolution and display do not depend on the
 choice — `_find_by_name` matches on all four columns and `display_name` falls
 back through all four — so only the label is at stake. `name_alt` is a
 comma-separated list, and `_find_by_name` matches each of its fragments as a
@@ -301,8 +255,8 @@ fragments and de-duplicates on the normalized key, keeping the first spelling.
 
 ## Service layer: `app/services/domain/credits.py`
 
-Every writer goes through this module — migration, `/api/credits`, Fill/Pull,
-Sheets restore — so a Tenrai name and a hand-typed name land on the same row.
+Every writer goes through this module — `/api/credits`, a media entry's
+save, Fill/Pull, Sheets restore — so a Tenrai name and a hand-typed name land on the same row.
 
 | Function | What it does |
 |---|---|
@@ -311,18 +265,17 @@ Sheets restore — so a Tenrai name and a hand-typed name land on the same row.
 | `resolve_studio(db, name)` | Find-or-create. |
 | `resolve_publisher(db, name, *, scope=None)` | Find-or-create, under `name_en` when new, and — when a scope is given — make sure the publisher holds a `publisher_scope` row for that media type. Additive, never subtractive, exactly like `resolve_person`: crediting a publisher on a manga can only widen where it is offered. Safe precisely because zero scope rows means "offered nowhere". `replace_credits` dispatches to it by name rather than through `_RESOLVERS`, since it takes a scope and `resolve_studio` does not. |
 | `resolve_option(db, category, value, scope=None)` | Find-or-create the `system_option`; adds a scope row only when `scope` is passed explicitly (backfill seeding, admin edits) — never derived from the caller's media type. |
-| `replace_credits(db, media_type, entry_id, role, names)` | Whole-set replace for one role, preserving order in `position`. The person role is scoped to the entry's own media type. Dispatches on `spec.target` through `_RESOLVERS` / `_TARGET_COLUMNS` — three explicit entries, no `else` meaning person. |
+| `replace_credits(db, media_type, media_id, role, names)` | Whole-set replace for one role, preserving order in `position`. The person role is scoped to the entry's own media type. Dispatches on `spec.target` through `_RESOLVERS` / `_TARGET_COLUMNS` — three explicit entries, no `else` meaning person. |
 | `replace_tags(...)` | Whole-set replace for one field. Deliberately does **not** auto-scope the option to the media type: doing so once silently narrowed an unscoped "Disney+" to TV-only after one TV use. On `game_platform` alone it first adds each console's family and moves the families ahead of the consoles (`with_platform_families`), so `Switch` is stored as `Nintendo, Switch` - see [options.md](../options.md#game-platform-families-and-consoles). Keeps `media_tag.alias_id` on every option the field already held, and takes an `alias_ids` map for the options it adds - the alias tagger's provenance ([aliases.md](aliases.md#provenance)). |
 | `credit_names` / `tag_values` | One entry, one role/field, stored order. |
-| `credits_to_sheet_value` / `tags_to_sheet_value` | `", ".join(...)` of the above. |
 | `link_values_for_entries(db, media_type, ids)` | Batch read: `{entry_id: {key: [names]}}` in a **fixed five queries** regardless of entry count (the N+1 avoider). |
 | `credit_usage(db, viewer)` | Per media type, how many visible entries use each studio, publisher, person (per role) and vocabulary value, keyed by `system_id` — the Add/Modify suggestion order. Two `GROUP BY` queries (`media_credit`, `media_tag`) plus the hidden-label lookup; label-hidden entries and types the viewer lacks are not counted. Served by `GET /api/credits/usage` ([api.md](../api.md#credits--apicredits)). |
 | `legacy_link_fields(media_type)` | `(payload_attr, "credit"/"tag", key)` triples using the legacy names. |
-| `attach_link_fields(db, media_type, entries)` | Sets the legacy-named, comma-joined attributes (`studio`, `director`, `music`, `distributor_tw`, `era` …) on ORM entries in place, like `attach_plan_flag`, plus the three linkable shapes: `credit_refs` (`{role: [{system_id, display_name, label}]}`, every type), `studio_refs` (anime and anime-movie) and `publisher_refs` (any media type whose `credit_roles_for` includes `publisher` — derived, not hand-listed). Both come out of the same batched fetch, so they cost no extra query. Called from `_factory.py` on detail (one entry) and list (many) so public pages keep reading one response. These live on `*Response` schemas only, never on Create/Update bases — a write naming them is rejected, not silently stored. |
+| `attach_link_fields(db, media_type, entries)` | Sets the legacy-named, comma-joined attributes (`studio`, `director`, `music`, `distributor_tw`, `era` …) on ORM entries in place, like `attach_plan_flag`, plus the three linkable shapes: `credit_refs` (`{role: [{system_id, display_name, label}]}`, every type), `studio_refs` (every type with a `studio` role: anime, anime-movie, game, h-game, hentai) and `publisher_refs` (any media type whose `credit_roles_for` includes `publisher` — derived, not hand-listed). Both come out of the same batched fetch, so they cost no extra query. Called from `_factory.py` on detail (one entry) and list (many) so public pages keep reading one response. These live on `*Response` schemas only, never on Create/Update bases — a write naming them is rejected, not silently stored. |
 | `sheet_link_headers(media_type)` / `sheet_link_values` / `sheet_link_rows` | Sheets export: headers via `sheet_column_for`, appended at the **end** of each entry tab (restore matches by header name, not position). `sheet_link_rows` is the batched form Backup uses. |
-| `names_from_sheet_value` | `split_names` alias for Pull. |
+| `names_from_sheet_value` | The names in one credit or tag cell, a JSON list or comma-joined (`names_from_cell`), for Pull. |
 | `backfill_credits(db)` | One-time, idempotent migration body over `BACKFILL_MAP` (26 legacy columns). Reads each legacy column through `information_schema` + raw SQL, not the ORM — the models no longer define these columns, so an attribute read makes the whole backfill a silent no-op. Reports counts and an `unplaced` list rather than guessing; then runs `extract_system_options`. `manga.anime_studio` is deliberately excluded (it names the adaptation's studio — belongs in relations). |
-| `verify_backfill_lossless(db)` | Compares legacy raw columns (via `information_schema`, not the ORM) against link tables as normalized sets; only names *missing* on the link side count as mismatches. The drop migration aborts on any. |
+| `verify_backfill_lossless(db)` | Compares legacy raw columns (via `information_schema`, not the ORM) against link tables as normalized sets; only names *missing* on the link side count as mismatches. |
 
 ### `extract_system_options` (`app/services/domain/options_extraction.py`)
 
@@ -336,45 +289,13 @@ All.
 
 ## Endpoints
 
-| Method / path | Auth | Notes |
-|---|---|---|
-| `GET /api/credits/{media_type}/{entry_id}` | public (viewer) | `{"credits": {role: [names]}, "tags": {field: [values]}}`, only keys with rows. Unknown type → 400; missing **or hidden** entry → 404 (`entry_visible`). |
-| `PUT /api/credits/{media_type}/{entry_id}` | admin | Body `{credits: {role: [..]}, tags: {field: [..]}}`. Touches only the named roles/fields; an absent key is left alone, an empty list clears. Role/field not valid for the type → 422. A media entry's Add and Modify carry the same two maps under `credits` and `tags` and write them the same way (`write_credits_and_tags`, `app/services/domain/record_save.py`), inside the media entry's commit. |
-| `GET /api/person/?role=&scope=` | `view.person` | Sorted by resolved `display_name`; both filters are exact, and a query without `scope` means "holds this role in any media type". `credit_count`, `display_photo_file`, `media_types` and `restricted` are resolved from only the entries the viewer may see (`filter_visible_pairs`), for the whole list in one pass - see [Photo fallback](#photo-fallback). Each row carries every `(role, scope)` the person holds, so the admin form can load the whole set in one request. |
-| `GET /api/person/role-counts` | `view.person` | `{person_role: distinct people}` incl. zeros; declared before `/{system_id}`. System Options reads the same tally, with the studio, publisher and character counts and each kind's scopes, from `GET /api/options/entity-records` (`manage.options`). |
-| `GET /api/person/role-scopes` | `view.person` | `{role: [legal media types]}`, derived from the same `CreditRole.media_types` that validates writes, so the admin form and the validator cannot drift. Declared before `/{system_id}`. |
-| `GET /api/person/{id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)` with the derived label, filtered through the same `filter_visible_pairs` as `credit_count`. 404 when the person is hidden — every connection hidden, or rated above the viewer's access mode, see [authorization.md](../authorization.md#shared-records); a visible person's credits on label-hidden entries are omitted, group and all. |
-| `GET /api/person/{id}` | `view.person` | 404 if absent or hidden. |
-| `POST /api/person/` | admin | The Add page's create. A first name (EN, CN, JP, then the first Alt piece) a person already answers to, ignoring case, width and spacing, is a **422** naming that person, and nothing is written - the find-or-create path is a media entry's credit field (`resolve_person`), not this route. The body carries either the four labelled name columns (the admin form) or one unslotted `name`, which the endpoint places through `name_slot_for` (with `book_type`) — a caller holding one typed string cannot know its column, and copying the rule into the frontend would give one name two homes. `rating` and `image_id` (the photo) ride in the same request and commit. |
-| `PUT /api/person/{id}` | admin | Full metadata update; replaces the role set. The editor's `rating` rides in the same request and commit. `photo_fallback_entry_id` must name an entry the person is linked to and the editor can see (422); a null keeps a stored choice the editor cannot see. `mal_id` and `imdb_id` are derived from their links; nothing is fetched. `POST /` fetches nothing either; `POST /{id}/autofill` (the detail page's Autofill & update, the Add page after its save, the Modify tab's Save & Replace) fills the person - whatever role they hold - from MAL, then from TMDB, empty columns only - see [../external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data). |
-| `PATCH /api/person/{id}` | admin | Partial update of the person's own columns (not roles), for the detail page's inline edits; the viewer's rating goes through `PUT /api/me/ratings/person/{id}`. The `PUT` rules - vocabularies, at least one name, the fallback check - are checked first; server columns are a 422. A `mal_link` or `imdb_link` re-derives its id; no MAL or TMDB fetch. |
-| `DELETE /api/person/{id}?credits=N` | admin | Credits and voice rows cascade away — wrong fix for a duplicate; the castings those voices sat on stay (Decision H). `credits` is **required** and is the count the confirmation dialog showed — `media_credit` rows plus `character_casting_voice` rows; a mismatch is a 409, because an admin who agreed to destroy three credits did not agree to destroy the five that exist now. |
-| `POST /api/person/{id}/merge` `{source_id}` | admin | Repoints every credit from source onto target (drops ones that would collide on `(media_type, entry_id, role)`), repoints every voice row (drops one on a casting the target already voices), unions `person_role` rows, moves both ends of every club membership (dropping a duplicate or a self-membership), deletes the source, then fills every column the target leaves blank from the source's (see **Merging fills blanks** below). 400 on self-merge. Returns `credits_moved`, which counts moved voices too. |
-| `GET /api/person/{id}/clubs` | `view.person` | The clubs this person belongs to, as `MembershipRef` (`system_id`, `public_id`, `display_name`, `position`), ordered by name. Hidden clubs are omitted; 404 when the person is hidden. |
-| `PUT /api/person/{id}/clubs` `{club_ids}` | admin | Whole-list replace. Each id must be a person the writer may see (422 otherwise) holding the `club` role (422), and not the person itself (422). A new membership joins the end of its club's list. Memberships of clubs the writer cannot see are kept. Returns the new list. |
-| `GET /api/person/{id}/members` | `view.person` | A club's members in `position` order, as `MembershipRef`; hidden members are omitted, and a person who is not a club answers `[]`. 404 when the club is hidden. |
-| `PUT /api/person/{id}/members` `{member_ids}` | admin | Whole-list replace, in display order (`position` = index). The person must hold the `club` role (422); each id must be a visible person and not the club (422). Members the writer cannot see keep their rows, after the visible ones. |
-| `GET /api/studio/`, `GET /{id}`, `POST /`, `PUT /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/merge` | reads `view.studio`, writes admin | Same shape minus roles, and `POST /` refuses a known name the same way, carrying `rating` and `image_id` (the logo). The list is sorted by resolved `display_name`, and both reads carry it. `credit_count`, `media_types`, `restricted` and `display_logo_file` / `display_logo_focus` (see [Logo fallback](#logo-fallback)) are resolved from only the credited entries the viewer may see, from one `credits.credit_summaries` pass for the whole list. `PATCH` is a partial update under the `PUT` rules (`_entity_patch.prepare_patch`). Renaming a studio changes what every credited entry shows — no propagation step. |
-| `GET /api/studio/{id}/entries` | `view.studio` | The reverse of `GET /api/credits/...`: the entries this studio is credited on, grouped by media type, filtered through the same `filter_visible_pairs` as `credit_count` so the two can never disagree. 404 when the studio is hidden — every credit on a label-hidden entry. |
-| `GET /api/publisher/?scope=`, `GET /{id}`, `GET /{id}/entries`, `POST /`, `PUT /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/merge` | reads `view.publisher`, writes admin | `app/routers/publisher.py` mirrors `app/routers/studio.py` endpoint for endpoint, minus the MAL derivation and autofill (there is no MAL record to enrich a publisher from) — and minus the delete guard: `DELETE` takes no `?credits=N`, exactly as studio's does not. One deliberate divergence, below. Studio has no counterpart for the `scopes` list every publisher payload carries: `?scope=<media-type>` narrows the list to publishers offered on one type (omitted, it returns everything, including publishers holding no scope at all — the admin list page must be able to see a publisher in order to give it one); `POST` inserts scopes additively, `PUT` replaces the whole set, and merge unions both sides'. There is no `/api/publisher/role-scopes` counterpart to person's: one role means `legal_scopes("publisher")` is a constant the frontend holds. |
-| `GET/POST/PUT/DELETE /api/options/...` | read public, write admin | The Tier 2 vocabulary `media_tag` points at; see [options.md](../options.md). |
-| `GET /api/character/?name=` | `view.character` | Substring match, case-insensitive, across all four name columns. Sorted by resolved `display_name`. Exists so the cast editor's character combobox never downloads the whole table. |
-| `GET /api/character/{id}`, `GET /{id}/entries` | `view.character` | As person/studio, but `/entries` groups only by media type (a character holds no role) and each entry carries `seiyuu`: everyone who voiced them there, in voice order, each as `{display_name, system_id, public_id, remark}` (empty when nobody did), `credited_name`, the name that casting gives the character there (null for none), and `remark`, the casting's own remark (null for none). |
-| `POST /api/character/` | admin | **Plain create**: no name is refused or matched, unlike `POST /api/person/` and `POST /api/studio/`, which refuse a known name. See [Character and character_casting](#character-and-character_casting) for why. |
-| `PUT /api/character/{id}` | admin | Full metadata update. `photo_fallback_entry_id` must name an entry the character is cast on and the editor can see (422); a null keeps a stored choice the editor cannot see. |
-| `PATCH /api/character/{id}` | admin | Partial update, for the detail page's inline edits (the viewer's rating goes through `PUT /api/me/ratings/character/{id}`); the `PUT` rules are checked first and server columns are a 422. |
-| `DELETE /api/character/{id}?castings=N` | admin | Same count-guard shape as `DELETE /api/person?credits=N`: castings cascade away, and a count that moved underneath the admin is a 409. |
-| `POST /api/character/{id}/merge` `{source_id}` | admin | Repoints every casting from source onto target, deletes the source. Where both are cast on the same entry (which would collide on `uq_character_casting`), the source's casting is dropped, its voices the target's casting lacks are appended to the target's, and the target's casting fills its blank role, credited name, remark and photo from it. Then fills the target's blank columns, as person does. The correct fix for a duplicate, since a delete would cascade the castings away. |
-| `GET /api/casting/{media_type}/{entry_id}` | public (viewer) | The entry's cast, ordered by `position`; each row carries `voices: [{person_id, person_public_id, person_name, remark}]` in voice order, `credited_name` and `remark`. Missing or hidden entry → 404 (`entry_visible`), exactly as `/api/credits` behaves. |
-| `PUT /api/casting/{media_type}/{entry_id}` | admin | Replaces the whole cast in submitted order, each row with its `voices: [{person_id, remark?}]` in order. A row may name a character, identity or seiyuu not created yet - `new_character`, `new_identity`, a voice's `new_person` - and it is created here, in the same commit (`app/services/domain/cast_save.py`). A media entry's Add and Modify carry the same rows under `cast` and write them the same way inside the media entry's commit; the SPA saves a cast only that way. `media_type` is one of `CASTING_MEDIA_TYPES` (anime, anime-movie, manga, book, h-comic, hentai, game). `role` is optional - null or blank stores no role. `credited_name` is trimmed, and null or blank stores none. Rejects (422) voices on a non-voiced media type - h-comic included - one person twice in a row's voices, or a non-blank role outside `CHARACTER_ROLES`, before a row ever reaches `ck_casting_voice_scope` or `uq_casting_voice`. |
-
-**Deleting a studio or a publisher removes its logo.** Both delete paths
-release the record's images (`app/services/domain/image_release.py`): its
-attachments are deleted, an uploaded logo staying in the library and a
-downloaded one going with its file, and its downloaded logo file is deleted
-after the commit. A file another record still names - its image column, an
-attachment, a cast photo - is kept (`image_usage.file_in_use`).
-`tests/api/test_image_files_kept_while_used.py` pins both cases.
+The routes are in [api.md](../api.md): [Person](../api.md#person--apiperson),
+[Studio](../api.md#studio--apistudio),
+[Publisher](../api.md#publisher--apipublisher),
+[Credits](../api.md#credits--apicredits),
+[Character](../api.md#character--apicharacter),
+[Character Identity](../api.md#character-identity--apicharacter-identity) and
+[Casting](../api.md#casting--apicasting).
 
 ## Duplicate entity check
 
@@ -391,7 +312,7 @@ The fix it points at is the merge endpoint, never delete.
 | Writer | Path |
 |---|---|
 | Add / Modify forms | The media entry's one request carries the form's `credits` and `tags`; inside its commit, after the media entry, a typed vocabulary value the category lacks is created (scoped to the type, a common option to its category's types, a platform value unscoped) and one scoped to other types only is widened to this one (`add_new_tag_values`), and each typed person, studio or publisher is found or created through `resolve_*` with the field's role and the media type as scope. A game's developer and publisher are among them, as Anime's studio is. A typed name several records answer to is a 422 naming the clash, and nothing in the save is written. |
-| Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist/publisher from Comic Vine, book author from Open Library — only when the role has no credits yet (`credit_names` empty). Comic Vine and Open Library go through `fill_credits_by_name`: a name several rows answer to is skipped with a warning and the others are credited, and a person found who held the role in no scope is given it and named in a warning. Anime studio/director/producer/composer via the Tenrai fill path. A game's and an h-game's developers and publishers from IGDB (`fill_igdb_company_credits`): an empty role is written, each company found by IGDB id, then by name, and created when none matches; a role with credits keeps them, its companies IGDB names only given IGDB's id. A name several companies answer to, or an id another company holds, is skipped with a warning - see [external-sources/igdb.md](../external-sources/igdb.md#companies). |
+| Fill (autofill, `app/services/domain/autofill.py`) | Movie director from TMDB, comic writer/artist/publisher from Comic Vine, book author from Open Library — only when the role has no credits yet (`credit_names` empty). Comic Vine and Open Library go through `fill_credits_by_name`: a name several rows answer to is skipped with a warning and the others are credited, and a person found who held the role in no scope is given it and named in a warning. Anime and anime-movie studios, and manga and book authors and illustrators, from MAL through Tenrai (`fill_mal_credits`, matched by MAL id then by name; a name not matched is held for review). An h-game's studio from DLsite, by name, only while it has none. A game's and an h-game's developers and publishers from IGDB (`fill_igdb_company_credits`): an empty role is written, each company found by IGDB id, then by name, and created when none matches; a role with credits keeps them, its companies IGDB names only given IGDB's id. A name several companies answer to, or an id another company holds, is skipped with a warning - see [external-sources/igdb.md](../external-sources/igdb.md#companies). |
 | Pull (`app/services/pipelines/pull.py`) | Legacy headers are popped from the parsed row into `pending_credits` / `pending_tags` and applied via `replace_credits` / `replace_tags` after the entry row is upserted. |
 | Alias tagging (`app/services/domain/aliases.py`) | The genres, themes, modes and platforms MAL, TMDB and IGDB return, resolved through `system_option_alias` for the entry's type and added by `add_alias_tags` with the alias recorded in `media_tag.alias_id` - only into a blank field in Fill, beside what is there in Replace; the Alias Review page's Map and New option tag the recorded entries the same way, and Block removes the tags its aliases gave. See [aliases.md](aliases.md). |
 | Backup (`app/services/pipelines/backup.py`) | Appends `sheet_link_headers` + `sheet_link_rows` to every entry tab. |
@@ -399,59 +320,17 @@ The fix it points at is the merge endpoint, never delete.
 
 ## Admin UI
 
-The "System Options" nav entry has **three** sub-tabs on all three admin pages
-(Add / Modify / Delete), rendered by the shared `OptionSubTabBar`: **Options**,
-**Tags** and **Common Options**. All three are the same form over the same
-rows — vocabulary value plus `ScopePicker`, one endpoint — split only so the
-category list is shorter; `TAG_CATEGORIES` and `COMMON_OPTION_CATEGORIES`
-decide which a category falls under, and Options takes the rest, see
-[../options.md](../options.md). Each page filters its category `<select>`
-through `categoriesForSubTab` (`frontend/src/lib/optionCategoryGroups.js`),
-clearing the selected category when the sub-tab changes; Delete lists only
-categories that actually hold values.
-
-People and studios were once sub-tabs here. Both moved out to the **Entity**
-tab group on Add / Modify / Delete when each became a public entity rather than
-a closed vocabulary — see
-[../frontend/admin-pages.md](../frontend/admin-pages.md). The Person tab adds a
-`PersonSubTabBar` of the five types, which filters the list and preselects the
-type for a new person but never narrows what the form edits: a person is one
-row that may hold several types, so `PersonFields` always shows the full
-role × scope matrix, with each type's legal media types read from
-`GET /api/person/role-scopes`.
-
-The person/studio pickers on entry forms are the standard "tags" fields whose
-`source.kind` is `person` / `studio`. Both entities now have public pages —
-`/library/person` and `/person/:system_id`, `/library/studio` and
-`/studio/:system_id` — and every credit on a detail page links to them:
-`credit_refs` through `PersonLinks.jsx`, `studio_refs` through
-`StudioLinks.jsx`, each falling back to the legacy comma-joined string when the
-entry carries no refs or the viewer lacks the Credits permission.
-
-The publisher picker is the same shape (`source.kind` `publisher`) on all six
-types that credit one, and its suggestion list is fetched **per media type**:
-`frontend/src/lib/sources.js` requests `/api/publisher/?scope=<media-type>`
-once per scope rather than one flat list, so a games publisher is never
-suggested as an anime distributor. A media entry's save resolves a typed-in
-publisher with the entry's type as its scope (`resolve_publisher`) — additive,
-so it can only widen a publisher that already exists, and without it the new
-publisher would be missing from the very picker that named it. The Publisher Add and Modify
-tabs carry `PublisherScopePills`, a single row of media-type pills (the
-`PersonRoleMatrix` shape with no role axis to cross), which is where an admin
-takes a scope away. `publisher_refs` render through `publisherValue` /
-`publisherLabel` in `StudioLinks.jsx`; the label comes off the ref, so no page
-hard-codes 台灣代理商 or 發行商.
+The System Options sub-tabs, the Entity tabs (Person, Studio, Publisher with
+`PublisherScopePills`) and the credit pickers are in
+[../frontend/admin-pages.md](../frontend/admin-pages.md); the linked credit
+rows (`PersonLinks.jsx`, `StudioLinks.jsx`) are in
+[../frontend/components.md](../frontend/components.md).
 
 ## Migrations
 
 The revision-by-revision account of how these tables were built lives in
 [notes/migrations-history.md](../notes/migrations-history.md); `alembic
 history` is the authoritative chain.
-
-One consequence is worth knowing here: a Sheets backup taken before the role
-vocabulary was collapsed cannot be restored directly, because its `Person
-Role` tab carries empty scopes and retired role names. The route back is
-`alembic downgrade s1t2u3d4i5o6`, Pull, then `alembic upgrade head`.
 
 ## Character and character_casting
 
@@ -532,44 +411,12 @@ Four tables, and the shape is deliberate on the points recorded below.
   shared-record visibility rule and the photo fallback all do - and so
   `ck_casting_voice_scope` can be a CHECK.
 
-Three shapes **deliberately rejected**, each a considered decision rather than
-an oversight:
-
-- **No franchise owner.** A nullable `character.franchise_id` is the obvious
-  shape and the wrong one. A character can appear in several entries that
-  need not share a franchise, and ownership cannot express that, so
-  `character` is a top-level row (like `person`) and `character_casting` is
-  the many-to-many (like `media_credit`).
-- **No `language` column.** It would mark a voice as the JP original or a
-  CN/EN dub. Deliberately deferred: the column would read "Japanese" on
-  every row until the first dub is entered. A dub actor can already be
-  recorded as a further voice on the casting, its remark saying so; a
-  `language` column on `character_casting_voice` is a later, additive
-  widening, not part of this shape.
-- **`character_casting`, not `character_appearance`.**
-  "Appearance" reads two ways — "appears in this anime" and "how she looks" —
-  and the moment the row carries a `photo_file`, the second reading wins. Same
-  ambiguity `feedback_label_vs_content_label` already tracks for "label"; the
-  table name says what the row is instead: this character, in this entry,
-  looking like this - and, through its voices, voiced by these people.
-
-Two further, related design points worth knowing here:
-
-- **No unique constraint on character names (Decision G).** Character names
-  recur across unrelated works — "Yuki" and "Ichika" — and Decision C leaves
-  no owning franchise to scope a constraint to. Duplicates are caught by the cast editor's name-match search
-  and fixed by `POST /api/character/{id}/merge`, not by a database
-  constraint. Consequence: `POST /api/character` is a **plain create** that
-  neither matches nor refuses a name, and a cast's new character is always
-  created, never matched — silently matching by name here would fuse two
-  unrelated characters who happen to share one.
-- **Deleting a seiyuu never deletes a casting (Decision H).**
-  `character_casting_voice.person_id` is `CASCADE`, as
-  `media_credit.person_id` is, because a voice row IS the person's link to
-  the work. The casting above it is the *character's* link to the work, so
-  it stays, with whatever other voices it has; the casting's `character_id`
-  remains `CASCADE`. `POST /api/person/{id}/merge` repoints voice rows, so a
-  duplicate seiyuu is merged without losing any.
+No owning franchise, no `language` column, the name `character_casting`, no
+unique constraint on character names (so `POST /api/character` and a cast's
+new character are plain creates) and a seiyuu delete that never deletes a
+casting are decisions, recorded with their rejected alternatives in
+[2026-09-05-casting-is-the-only-cast-record.md](../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md);
+the constraints are in [data-model.md](../data-model.md#character).
 
 ### Character tags
 
@@ -615,9 +462,8 @@ value `resolve_option` created, because the Character cells were written from
 the stored spelling and `System Options` matches on `(category, value)`,
 ignoring case and surrounding spaces as the index does.
 
-Deferred, deliberately, past this shape: a `language` column / dub casts, a
-`field_group` gating cast per role, and characters on the four non-AniManga media
-types.
+Deferred, deliberately, past this shape: a `language` column / dub casts and a
+`field_group` gating cast per role.
 
 ### Identities
 
@@ -680,14 +526,14 @@ chose to keep - and the ids and timestamps are never copied.
   loser's image attachments move to the survivor.
 - **A casting both hold fills too.** When both characters are cast in one
   entry under the same identity, the survivor's casting keeps its own values and
-  fills a blank role, remark, or photo with its focus, from the loser's (see
+  fills a blank role, credited name, remark, or photo with its focus, from the loser's (see
   [Identities](#identities)).
 - **The loser goes before the fill.** It is deleted and flushed first; its
   columns stay readable until the commit. Names are not unique, so filled
   names that equal another record's are no clash: Find Duplicates lists the
   pair.
 - **Notes move with the record.** Before the loser is deleted, its notes -
-  its Remark rows and every account's personal notes - move onto the
+  its Remark and Resources rows and every account's personal notes - move onto the
   survivor, after the survivor's own rows in each section
   (`move_entity_notes`, `app/services/domain/entity_remarks.py`).
 
@@ -822,32 +668,24 @@ Three ways the two are brought together:
   remark to the original's Remark list, written as the admin syncing - never
   twice: a row with the same trimmed text already there is not added again.
   A value the row does not hold leaves the original's alone.
-- **Sync Cast** (System page, and a step of Calculate All's `run_sync`) is
-  fill-only and never overwrites; role, photo and seiyuu go both ways, a
-  remark only up. First the originals: an empty
-  character role takes the highest-ranked role of its rows
-  (`fill_character_roles`), an empty photo on a character or an identity
-  takes the value of its own rows' highest-ranked one that has it
-  (`CHARACTER_ROLES` order, then oldest), and an original whose Remark list
-  is empty takes the remark of its highest-ranked row that has one as its
-  first Remark row
-  (counted as `character_remark` / `identity_remark`) - an identity's rows
-  fill the identity, the main identity's fill the character. Then the cast rows: an
-  empty role takes the character's, and a voiced row with no seiyuu takes
-  the original seiyuu. Cast remarks, credited names and cast photos are not
-  filled. Because the
-  originals fill first, one run converges and a second changes nothing.
+- **Sync Cast** (System page, and a step of Calculate All, `run_sync_cast`)
+  fills what [R11](../business-logic/R11-people-characters-credits.md#sync-cast-calculate-all-what-it-fills)
+  lists, originals first (`fill_character_roles` for the role; a remark
+  counted as `character_remark` / `identity_remark`), then the cast rows - an
+  identity's rows fill the identity, the main identity's fill the character.
+  Cast credited names are not filled either. Because the originals fill
+  first, one run converges and a second changes nothing.
 
 ## Remarks on an entity
 
 A studio, publisher, person, character or identity has no `remark` column. Its
 備註 remarks are `note` rows of the `remark` section owned by that entity, a
-list of text rows with links, beside each account's 個人筆記 Personal Notes -
-the only two note sections an entity owns ([notes.md](notes.md)). Each detail
+list of text rows with links, beside its 資源 Resources and each account's
+個人筆記 Personal Notes - the three note sections an entity owns
+([notes.md](notes.md)). Each detail
 page draws them in its Notes card, and nothing else on the page or in the Add
 and Modify forms carries a remark. The cast rows' and voices' own `remark`
-columns, and a company relation's, a person affiliation's and a membership's,
-are columns: they say something about that one link, not about the
+columns, and a company relation's, are columns: they say something about that one link, not about the
 entity.
 
 ## Photo fallback
@@ -941,7 +779,7 @@ and as the owner, and counts the list's queries.
 ## Tests
 
 `tests/unit/test_credit_roles.py`, `test_name_normalize.py`;
-`tests/services/test_credits_service.py`, `test_credits_sheets.py`,
+`tests/api/test_credits_service.py`, `test_credits_sheets.py`,
 `test_fill_credit_resolution.py`, `test_movie_autofill_credits.py`,
 `test_options_extraction.py`, `test_media_credit_model.py`,
 `test_person_model.py`, `test_studio_model.py`,

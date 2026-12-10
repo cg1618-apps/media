@@ -77,11 +77,8 @@ code is right and the doc needs the fix.
 
 `notes/` holds material that explains the past rather than the present:
 [decisions/](notes/decisions/README.md) (design rationales that still bind, one file per decision), [migrations-history.md](notes/migrations-history.md)
-(what each notable Alembic revision did), [comicvine-link-conflicts.md](notes/comicvine-link-conflicts.md)
-(a one-off data reconciliation), [pytest-lock-contention.md](notes/pytest-lock-contention.md)
-(why an unbounded wait on the shared pytest lock strands it) and
-[autofill-tv-show-example.md](notes/autofill-tv-show-example.md) (a worked
-example of one TV show's autofill).
+(what each notable Alembic revision did) and [comicvine-link-conflicts.md](notes/comicvine-link-conflicts.md)
+(a one-off data reconciliation).
 
 ## Conventions
 

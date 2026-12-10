@@ -1,6 +1,6 @@
 # Resources
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 The page: [P4](../business-logic/P4-reading-pages.md#resources-page).
 
@@ -9,24 +9,17 @@ The page: [P4](../business-logic/P4-reading-pages.md#resources-page).
 The Resources page is one site-wide page of notes: links, plain text, and
 text with links in it, organised into groups that nest to any depth. It
 belongs to no entry, franchise or user - there is exactly one page, and
-everyone who can read it reads the same tree. This doc covers the table, the
-rules a node obeys, the endpoints, who may read and write, and the Google
-Sheets tab. The page itself is described in `docs/frontend/pages.md`.
+everyone who can read it reads the same tree. The page itself is described in `docs/frontend/pages.md`.
 
 ## Model
 
 One table, `resource_node` (`app/models/resource.py`, `ResourceNode`). Every
 node is a row; the tree is the `parent_id` column.
 
-| Column | Type | Notes |
-|---|---|---|
-| `system_id` | UUID PK | |
-| `parent_id` | UUID, indexed | FK → `resource_node.system_id`, `ON DELETE CASCADE`, `DEFERRABLE INITIALLY DEFERRED`. NULL is the top level |
-| `kind` | text, NOT NULL | `group` or `item` |
-| `title` | text | a group's name; an item's optional heading |
-| `content` | text | an item's plain-text body; always NULL on a group |
-| `sort_index` | float | order among the siblings of one parent |
-| `created_at` / `updated_at` | datetime | Taipei time |
+Every column and constraint is in
+[data-model.md](../data-model.md#resource_node). `parent_id` is
+`ON DELETE CASCADE` and `DEFERRABLE INITIALLY DEFERRED`; NULL is the top
+level.
 
 Groups and items are one table rather than two because they share one order:
 inside a group, a sub-group can sit between two items, and two tables would
@@ -118,12 +111,13 @@ the whole page:
   is an item - and every row beneath one of those, which would otherwise name
   a parent that never lands.
 
-Details of the tab registry and Pull are in `docs/data-actions.md`.
+Details of the tab registry and Pull are in
+[google-sheets.md](../external-sources/google-sheets.md).
 
 ## Related
 
 - `docs/data-model.md` — `resource_node`
 - `docs/api.md` — Resources
 - `docs/authorization.md` — `manage.resources`
-- `docs/data-actions.md` — the `Resources` tab
+- `docs/external-sources/google-sheets.md` — the `Resources` tab
 - `tests/api/test_resources.py`, `tests/api/test_resources_sheets.py`

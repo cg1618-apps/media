@@ -1,8 +1,8 @@
-# Following a watch order: the owner is copied, so the owner cannot move
+# Following an order: the owner is copied, so the owner cannot move
 
-A member follows at most one watch order per group. The rule lives in the
-database: `watch_order_follow` copies the order's owner onto the row and
-`uq_watch_order_follow_group` is UNIQUE NULLS NOT DISTINCT over the user and the
+A member follows at most one order per group. The rule lives in the
+database: `order_follow` copies the order's owner onto the row and
+`uq_order_follow_group` is UNIQUE NULLS NOT DISTINCT over the user and the
 three owner columns, the shape `plan_next` uses. A copy is only sound if the
 original cannot change, so a list's owner is fixed at creation; `PUT` and
 `PATCH` answer 400 when a body names a different owner.

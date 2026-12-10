@@ -1,14 +1,12 @@
 # The catalogue and your data
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
 ## What this is for
 
-This page is for the people who use the site. The site holds two kinds of
-information: **the catalogue**, one copy everyone shares — what a work is —
-and **your data**, one copy per account — what you think of it and how far
-you are. This page says which is which, down to each section of the Notes
-card. It carries no technical detail; the tables behind it are
+The site holds two kinds of information: **the catalogue**, one copy
+everyone shares — what a work is — and **your data**, one copy per account
+— what you think of it and how far you are. The tables behind it are
 [data-model.md](data-model.md), and who may see what is
 [authorization.md](authorization.md). Signing in and accounts are
 [account.md](account.md).
@@ -46,29 +44,10 @@ sections marked **shared** in [Notes](#notes-yours-or-shared).
 Only accounts allowed to edit the catalogue can change it, and everyone
 sees the same version.
 
-Two things hold for every entry in the catalogue, of every type:
-
-- **It has at least one title.** Which language it is in does not matter -
-  an English, Chinese, Japanese, romanised, Korean (H-Comic) or alternative
-  title all count - but an entry with none cannot be saved. (The form for
-  adding an entry asks for more: a Chinese or English title on most types.) So every entry you see has a name
-  of its own; none is shown as "Unknown Title".
-- **It belongs to a franchise.** Adding or saving an entry always places it
-  in one, picking an existing franchise by name or creating it. The one way
-  an entry is left without a franchise is when its franchise is deleted and
-  the editor chooses to keep its entries; the editor then finds those
-  entries in one list on the Control Center ("Media Entries and Series
-  Without a Franchise")
-  and gives each a franchise again.
-
-A collection, franchise or series has at least one name too, in any of its
-five languages; one with none cannot be saved.
-
-Where a page shows one name for a media entry or a group, it is the first
-filled of Chinese, English, romanised, alternative, Japanese, Korean - except
-a Comic, which shows its English title first. Where a list is sorted by
-title, it sorts by the first filled of English, romanised, Chinese,
-alternative, Japanese, Korean, so Latin titles come first.
+Every media entry and every group has at least one name, and every media
+entry belongs to a franchise; which name a page shows and how lists sort
+are [R5](business-logic/R05-names-shown.md), and where a media entry is
+filed is [R1](business-logic/R01-catalogue-structure.md#which-franchise-an-entry-is-saved-into).
 
 ## Notes: yours or shared
 

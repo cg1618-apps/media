@@ -1,12 +1,8 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-09
+Last verified: 2026-12-10
 
-**What this is for.** The building blocks under `frontend/src/` that pages are
-assembled from: how data is fetched and cached, how auth and theme reach
-components, the colour tokens that make light and dark mode work, the config
-tables, the shared components by folder, the `lib/` utilities, and a checklist
-for adding a media type. Page-by-page construction is in [pages.md](pages.md)
+Page-by-page construction is in [pages.md](pages.md)
 and [admin-pages.md](admin-pages.md); what each screen does is in
 [../business-logic/](../business-logic/README.md).
 
@@ -19,11 +15,14 @@ src/
   index.css           Tailwind v4 import, theme tokens, light/dark palettes
   api/                client.js (fetchJson), endpoints.js (every URL)
   hooks/              react-query and UI hooks
-  contexts/           AuthContext, ThemeContext, RestrictedPrefillContext
+  contexts/           AuthContext, ThemeContext, PageTitleContext, CompletenessContext,
+                      RestrictedPrefillContext
   config/             registries and vocab tables (see "Config catalog")
   lib/                pure helpers (naming, dates, layout, payloads…)
   utils/              media.js barrel, planNext.js, statsUtils.js
-  components/         cards, hub, layout, forms, modals, plan, relations, game-choices, tracker, dashboard, seasonal, info, charts, requests
+  components/         cards, charts, dashboard, forms, game-choices, hub, info, layout, modals,
+                      needs-work, picker, plan, relations, requests, resources, review,
+                      seasonal, tracker, ui
   pages/              public, detail, library (+configs), admin, add-tabs, modify-tabs,
                       defaults-tabs, notes (+sections), plan, statistics
   theme-tokens.test.js  guard against hard-coded greys
@@ -62,7 +61,7 @@ focus. Query keys in use: `["media-list", type(, params)]`, media item keys,
 `["plan-next"]`, `["quotes-grouped"]`, `["memes-grouped"]`, `["resources"]`, `["game-choice-graph", gameId]`, `["announcements"]`,
 `["api","search",{q,scope}]`.
 
-Two data idioms still coexist: react-query hooks (libraries, detail pages,
+Two data idioms coexist: react-query hooks (libraries, detail pages,
 statistics, plan, quotes/memes, resources, search) and raw `fetch` in `useEffect`
 (hub pages, Collection/Franchise libraries, seasonal pages, most admin
 pages). Writes in the raw-fetch pages update local state only, so a status
@@ -152,30 +151,26 @@ Colours are **semantic tokens** defined in `src/index.css` as Tailwind v4
 `@theme` entries that reference runtime variables. Components use the token
 utilities; the palette flips by `data-theme`.
 
-**The hex values in the table below are the original pre-archive palette and
-are no longer what `index.css` holds** — the archive redesign repainted every
-token (bone paper, wisteria accent) without changing a single token *name*.
-[design-system.md](design-system.md) is authoritative for the values; the table
-here is still the right map of which token plays which role, and the conversion
-table under it is still the rule for new code.
+The values each token takes in light and dark are in
+[design-system.md](design-system.md); this table maps each token to its role.
 
-| Token (utility) | Role | Light | Dark |
-|---|---|---|---|
-| `canvas` (`bg-canvas`) | page background | `#f9fafb` | `#0b0f19` |
-| `surface` | cards, tables, panels | `#ffffff` | `#111827` |
-| `surface-2` | inset, hover, stripes, sticky sub-headers | `#f3f4f6` | `#1f2937` |
-| `surface-3` | pressed / active pills | `#e5e7eb` | `#374151` |
-| `text` | primary text | `#111827` | `#f3f4f6` |
-| `text-muted` | secondary text | `#4b5563` | `#9ca3af` |
-| `text-faint` | placeholders, icons, "None" | `#9ca3af` | `#6b7280` |
-| `border` / `border-strong` | hairlines / inputs | `#e5e7eb` / `#d1d5db` | `#1f2937` / `#374151` |
-| `brand`, `brand-hover`, `brand-soft` | accent | `#2563eb`, `#1d4ed8`, 6 % tint | same, 12 % tint |
-| `ink`, `ink-text` | the nav bar (dark in both themes) | `#0f172a`, white | `#020617`, `#f8fafc` |
-| `danger`, `success`, `warning`, `info` | state hues; tint with `/15` etc. | fixed | fixed |
+| Token (utility) | Role |
+|---|---|
+| `canvas` (`bg-canvas`) | page background |
+| `surface` | cards, tables, panels |
+| `surface-2` | inset, hover, stripes, sticky sub-headers |
+| `surface-3` | pressed / active pills |
+| `text` | primary text |
+| `text-muted` | secondary text |
+| `text-faint` | placeholders, icons, "None" |
+| `border` / `border-strong` | hairlines / inputs |
+| `brand`, `brand-hover`, `brand-soft` | accent |
+| `ink`, `ink-text` | the nav bar (dark in both themes) |
+| `danger`, `success`, `warning`, `info` | state hues; tint with `/15` etc. |
 
-Mapping used when converting existing markup (and the rule for new code):
+In place of a grey or white utility, use:
 
-| Old utility | Use instead |
+| Instead of | Use |
 |---|---|
 | `bg-white` | `bg-surface` |
 | `bg-gray-50` | `bg-canvas` on sticky headers that mask scroll-under; `bg-surface-2` elsewhere |
@@ -199,7 +194,7 @@ is Noto Sans TC / Roboto, `--font-mono` Fira Code.
 | File | Holds |
 |---|---|
 | `mediaRegistry.js` | `MEDIA_CONFIG`: per type `statusField`, `apiEndpoint`, `navPath`, `statusType` (incl. collection/franchise/series). `statusType` is the status axis — `watch`, `read` or, for `game` and `h-game`, `play` (`statusField: "playing_status"`). `h-comic` (`read` axis), `h-game` (`play` axis) and `hentai` (`watch` axis) are registered like any other type; where they are drawn is decided by the gate below. Source for `endpoints.resource`. `MEDIA_TYPE_LABELS` / `mediaTypeLabel(type)` name a bare type key for display (the character page's groups, the entity libraries' Entry type chips). |
-| `navigation.js` | `LIBRARY_MEDIA_TYPE_PERMISSIONS` (the nine ordinary `media_type.*` keys) and `NAV_SECTIONS` (Library mega-panel, `requires` any of that list, its columns Groups, ACG, Reality - Movie, TV Show, Cartoon, Comic - and Entities - Studio, Publisher, Person, Character - left to right; Restricted; Track — Plan and Completions, each `self.list`; Explore — Statistics, `view.statistics`, Seasonal and Future Releases, each any of `LIBRARY_MEDIA_TYPE_PERMISSIONS`, and Random Picker, `view.random_picker`; Extras — Relations and Orders, then Quotes and Memes; then Entry — any of `manage.catalog` / `manage.images` —, Note — any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines`; Resources, System Options, Content Labels, Business Logic, External APIs, Alias Conversion —, System — `manage.pipelines`; the four pipeline pages, then a rule and Needs Work and Inbox, all three on `manage.requests` — and Admin — `admin.authz`), `activeItem`, `meets(has, needed)` (one permission, or any of a list), `visibleSections(sections, has, canSeeType, hasFeature)` (filters rows as well as sections — Extras carries Quotes and Memes on `feature: "quotes_memes"` and two `requires: "manage.catalog"` rows, Entry's rows each ask their own key, Note's Resources row asks `manage.resources`, its three inventories (System Options, External APIs, Alias Conversion) ask `manage.options` and its Content Labels row carries `requires: ["admin.authz", "manage.catalog"]`, and the Restricted section's H-Comic, H-Game and Hentai rows carry `gatedType: "h-comic"` / `"h-game"` / `"hentai"`, each dropped unless `canSeeType` says yes for its own type; left out, every gated row is dropped, and with them the Restricted tab, which holds nothing else). |
+| `navigation.js` | `LIBRARY_MEDIA_TYPE_PERMISSIONS` (the nine ordinary `media_type.*` keys) and `NAV_SECTIONS` (Library mega-panel, `requires` any of that list, its columns Groups, ACG, Reality - Movie, TV Show, Cartoon, Comic - and Entities - Studio, Publisher, Person, Character - left to right; Restricted; Track — Plan and Completions, each `self.list`; Explore — Statistics, `view.statistics`, Seasonal and Future Releases, each any of `LIBRARY_MEDIA_TYPE_PERMISSIONS`, and Random Picker, `view.random_picker`; Extras — Relations and Orders, then Quotes and Memes; then Entry — any of `manage.catalog` / `manage.images` —, Note — any of `manage.resources` / `manage.options` / `admin.authz` / `manage.catalog` / `manage.pipelines`; Resources, System Options, Content Labels, Business Logic, External APIs, Alias Conversion —, System — `manage.pipelines`; Control Center and Data History, then a rule and 待補充 Needs Work and Inbox on `manage.requests`, then a rule and Alias Review on `manage.options` —, Admin — `admin.authz`; Users, Roles and Access Modes, none with a `requires` of its own — and Guide, a tab that is itself the link, dropped for a holder of `manage.catalog` or `admin.authz` (`excludes`)), `activeItem`, `meets(has, needed)` (one permission, or any of a list), `visibleSections(sections, has, canSeeType, hasFeature)` (filters rows as well as sections — Extras carries Quotes and Memes on `feature: "quotes_memes"` and two `requires: "manage.catalog"` rows, Entry's rows each ask their own key, Note's Resources row asks `manage.resources`, its three inventories (System Options, External APIs, Alias Conversion) ask `manage.options` and its Content Labels row carries `requires: ["admin.authz", "manage.catalog"]`, and the Restricted section's H-Comic, H-Game and Hentai rows carry `gatedType: "h-comic"` / `"h-game"` / `"hentai"`, each dropped unless `canSeeType` says yes for its own type; left out, every gated row is dropped, and with them the Restricted tab, which holds nothing else). |
 | `statusGroups.js` | `WATCHING_STATUS_GROUP`, `READING_STATUS_GROUP`, `PLAYING_STATUS_GROUP` (Paused and Temp Dropped are Stopped on all three), `AIRING_STATUS_CLS`; plus the picker groups (`STATUS_PICKER_GROUP`, `groupStatusOptions()`) that `components/ui/StatusOptions.jsx` renders as `<optgroup>`s. Filter buckets and picker groups are separate splits of the same vocabulary — and one `STATUS_PICKER_GROUP` map covers all three status axes, because no value means something different between them (Paused is Paused whether you watch, read or play). |
 | `entryFlags.js` | The flags each media type's Add and Modify form offers in the marks section: `ENTRY_FLAGS` (type → form keys, in order; every type has its Plan Next and Redo flag, the gated types no `is_pinged`), `ENTRY_FLAG_LABELS` (`is_pinged` **Pin to dashboard**, the three plan-next columns **Plan Next**, the three redo columns **Redo**) and `entryFlagsFor(type)`. |
 | `planNextGroups.js` | Size buckets and labels — a hand-kept copy of `app/utils/plan_next_kinds.py`; keep them in sync. `game` and `h-game` have **no** `SIZE_GROUPS` entry (as `anime-movie` has an empty one): there is no count a game groups by, so each Plan tab renders one ungrouped list. Their `ALLOWED_SCOPES` are entry/series/franchise for both `next` and `rewatch`. `h-comic` and `hentai` are absent from `SIZE_GROUPS` the same way, and are queued at entry scope only for both kinds. |
@@ -342,7 +337,7 @@ columns.
   a `start` group at the left end and an optional `end` group at the right
   end, which wraps to its own line on a narrow screen and stays
   right-aligned; no caption; `className` sets its outer spacing, `mb-8` by
-  default - see [pages.md](pages.md#detail-pages--typesystem_id)),
+  default - see [pages.md](pages.md#detail-pages--typepublicid)),
   `FittedName`, `TierBadge`, and the in-page contents:
   `TableOfContents`, `ContentsBar` and `DetailContents` (see
   [In-page table of contents](#in-page-table-of-contents)).
@@ -406,7 +401,7 @@ columns.
   publisher is credited on: it reads the credit payload
   (`app/services/domain/credit_cards.py`), titles itself by `display_name`,
   and per type (`CREDIT_META`, `CREDIT_CORNER`) shows the cover-corner label
-  and the meta line [pages.md](pages.md#studio--studiosystem_id) tables; a
+  and the meta line [pages.md](pages.md#studio--studiopublicid) tables; a
   type not listed there reads the library card's meta line),
   `PlatformIcons` (an entry's available `main` access platforms — 動畫瘋,
   Netflix, Disney+ and the rest — drawn as their `lib/sourceIcons.js` icons on
@@ -653,7 +648,7 @@ columns.
   marked "週刊少年Jump (連載平台)" - the matching `main` row (its main sources
   draw from the Serialization Platform vocabulary, so a platform normally has
   one) or a row of its own; an entry may name several — one
-  component composing from both the `media_source` table and the surviving
+  component composing from both the `media_source` table and the
   columns/tag fields. The split follows one rule (`app/services/domain/sources.py`):
   a link the system acts on (`mal_link`, `imdb_link`, `comicvine_link`,
   `openlibrary_link`) is a column, and a link that is only ever displayed is a
@@ -732,8 +727,7 @@ columns.
   `GROUP_SCOPE_NOTES` holds each group tier's footnote - an entry's picker
   passes no `scopeNote` and draws none - and `GROUP_HIDES` the
   wording of Modify's confirm; `LABELLABLE_TABS` exported beside it is the one list of tabs
-  that carry labels, which is what closed the gap where `game` was missing
-  from Add's list while Add's submit wrote labels anyway. Its `required` prop
+  that carry labels. Its `required` prop
   draws a gated type's required label checked and locked, and
   `entryLabelKeys(mediaType, keys)` / `groupLabelKeys(kind, keys,
   franchiseType)` - the `content_labels` a save's one request carries - add
@@ -743,8 +737,7 @@ columns.
   `entryHiddenFromSession(type, id)` are what Modify's Save uses to confirm an
   added label and to report one that hid the entry — see `admin-pages.md`),
   `SourcesEditor` (the one shared editor for every Add
-  and Modify tab's `sources` field, replacing eight copy-pasted
-  `source_other` editors; produces `access` rows for `main`/`other`/
+  and Modify tab's `sources` field; produces `access` rows for `main`/`other`/
   `restricted` platform pickers and always-`{kind:"reference", bucket:"main"}`
   rows for the Reference Source dropdown - which never takes a `usage` filter,
   since `usage` is Platform-only; `showAccess={false}` drops the access group
@@ -1421,13 +1414,13 @@ too rather than drawing its own.
 
 ## The access-mode admin pages (`pages/admin/`)
 
-`AccessModes.jsx` and the panel inside `Users.jsx` edit the **object axis** -
-which entries and fields a session can reach. The four modes and what each
-shows are code, so `AccessModes.jsx` draws one card per mode, narrowest first
-(its own `MODE_ORDER`, since the API orders by `sort_order`, which runs the
-other way), with the derived labels and field groups read-only and only the
-name and description editable. Each page carries one control whose shape is a
-guarantee rather than a style choice.
+`AccessModes.jsx` and the access-mode part of `Users.jsx`'s edit dialog edit
+the **object axis** - which entries and fields a session can reach (what each
+page shows: [admin-pages.md](admin-pages.md#roles-users-access-modes-content-labels)).
+`AccessModes.jsx` orders its cards by its own `MODE_ORDER`, narrowest first,
+mirroring `app/services/rbac/seed_modes.py`, since the API orders by
+`sort_order`, which runs the other way. Each page carries one control whose
+shape is a guarantee rather than a style choice.
 
 | Control | Shape | Why it cannot be a checkbox / free field |
 |---|---|---|
@@ -1442,14 +1435,14 @@ broken site.
 Both pages sit behind `admin.authz` on **both** SPA permission surfaces -
 `App.jsx`'s route gate and `navigation.js` - and the Access Modes nav link
 inherits the admin section's `requires` rather than declaring its own.
+`navigation.test.js` asserts that inheritance, because a second declaration
+is a second place to keep in step.
 
-`ContentLabels.jsx`, the read-only label reference, is the one page here read
-by two capabilities: `admin.authz` and `manage.catalog`. Its route sits in
+`ContentLabels.jsx` is read by either of `admin.authz` and `manage.catalog`:
+its route sits in
 `<ProtectedRoute anyPermission={["admin.authz", "manage.catalog"]}>` and its
 nav row, under Note, carries the same list as `requires`, the either-of
 `GET /api/content-labels/` asks on the server.
-`navigation.test.js` asserts that inheritance, because a second declaration
-is a second place to keep in step.
 
 ## `lib/` utilities
 
@@ -1482,9 +1475,9 @@ server puts through the same rule anyway.
 | `suggestionOrder.js` | How an Add/Modify tags field orders its values: `usageCounts(sources, source)` reads `sources.usage` (`GET /api/credits/usage`) for the descriptor's media type — its own `scope`, else `sources.mediaType` — and kind: studios, publishers, people per role, and the vocabularies in `APPEARANCE_ORDERED_CATEGORIES` (Genre Main, Genre Sub, Label, Game Genre, H Game Genre and the three H genres); `null` for every other vocabulary, which keeps its admin `sort_order`. `byAppearances(items, counts)` sorts most-used first, ties by name case-insensitively. `withMediaType(sources, type)` is the bag Add and Modify hand the open tab. See [Admin Pages](admin-pages.md#suggestion-order) |
 | `payloads.js` | form state → request body for every media type, including mapping the `SourcesEditor` array into the `sources` write-payload key. Add's create and Modify's save build each entry body through the same function - `buildAnimePayload`, `buildAnimeMoviePayload`, and `<type>FieldsPayload` for the other ten (`movie`, `tvShow`, `cartoon`, `manga`, `book`, `comic`, `game`, `hComic`, `hGame`, `hentai`). A `<type>FieldsPayload` returns the entry's own fields only: the page resolves (and may create) the franchise and series and spreads `franchise_id` / `series_id` over the result. `movie` through `comic` take the status default as `{ defaultStatus }` - the page's `/defaults`-resolved value, since this module holds no page state - and fall back to the type's built-in one. A blank finished count is sent as `null`, never `0`, by every builder here: `ep_fin` (`buildAnimePayload` and the watching types), manga `vol_fin` / `vol_fin_page` / `ch_fin`, book `vol_fin` / `arc_fin` / `ch_fin`, comic `issue_fin`, and h-comic `page_fin` / `ch_fin` (`hComicFieldsPayload`). Every progress count and total is sent as a float (`parseFloat`), a fraction kept; `vol_fin_page` stays a whole number. `hComicFieldsPayload` and `hGameFieldsPayload` never send `highlight_group_order`: it is each viewer's own, written through `PUT /api/me/highlight-group-order/{media_id}`. `hGameFieldsPayload` sends a multi-choice list through `choiceList(value, vocabulary)` - `null` stays `null`, a list (`[]` included) goes in vocabulary order. `hComicFieldsPayload` leaves `animation_status` out while `animation_status_source` is `"derived"`, since the server refuses (422) any value but the served one. `hentaiFieldsPayload` and `hComicFieldsPayload` send `mal_id` only beside a `mal_link` - the single-entry Replace, Fill and Replace derive the id from the link. Every entry body's `sources` goes through the one `sourcesPayload` |
 | `autofill.js` | fill a form from a picked row |
-| `covers.js` | `getCoverUrl`, `FALLBACK_SVG` (`/api/covers/<key>` on every host — the route applies the same visibility gates the API does — except a `library/`-prefixed key — an uploaded image — which resolves to `/static/<key>` instead, since a library file's content-hash name says nothing about an entry. The app serves its own images off local disk, so there is no hostname switch and no bucket URL). `withMediaType` for tagging a fetched list so the convention-filename fallback knows which folder to look in — an untagged entry falls back to the placeholder rather than a broken URL plus the grouping-tier resolvers `getFranchiseCover` / `getSeriesCover` / `getCollectionCover`, which return `{ url, focus }` (`NO_COVER` is the centred placeholder): a borrowed cover keeps the focal point of the entry it came from, and a convention-filename cover is centred. The focal-point helpers: `focusStyle(focus)` (the `objectPosition` style a cropped `<img>` takes, undefined when centred), `entryCover(entry)` (an entry's own `{ url, focus }`), and `parseFocus` / `formatFocus` (`"X% Y%"` to `{ x, y }` and back, whole percentages clamped to 0..100, the centre stored as null). `getSeriesCover` takes one flat combined list and its caller must pass **every** entry list the page loaded: a series whose `cover_entry_id` points at a type left out silently falls back to the placeholder. Passing fewer lists than the page loaded is the standing bug here, and it fails silently. Also `isLocalHost` and `getQuoteImageUrl`: quote images live under `static/quotes/`, and a `library/`-prefixed key (an uploaded quote or meme image) resolves the same way `getCoverUrl` resolves one — off the localhost hold, which only ever existed because there was no way to get a file onto the machine at all |
-| `status.js` | status button configs (`getStatusButtonConfig`, `getReadingButtonConfig`, `getPlayingButtonConfig`) and `getCardStatusConfig(type, status)`, which picks between them from two `Set`s (`READ_TYPES`, `PLAY_TYPES`) rather than a chain of `||` — a tenth media type is one entry, not another ternary arm |
-| `sources.js` | **not** related to `media_source`/`SourcesCard` despite the name — `fetchAllSources()` is the generic `{options, studios, publishers, people, usage}` suggestion bag every Add/Modify dropdown (`ComboBox`, `SourcesEditor` included) draws from. `usage` is `GET /api/credits/usage`, one request beside the lists — the per-type counts `suggestionOrder.js` orders by — and `null` when it cannot be read, which leaves every list in its own order. `people` and `publishers` are **maps**, not flat lists: people fan out by `{role, scope}` and publishers by media type, one `/api/publisher/?scope=` request per scope, because a publisher is offered only where its `publisher_scope` rows say — a games publisher must not be suggested as an anime distributor. Studios stay a single flat list; a studio has no declared scope, so a studio field narrows only its empty box, client-side, on `usage` (`getIdleSourceValues`). Same naming collision as "label" - see [`CLAUDE.md`](../../CLAUDE.md) |
+| `covers.js` | `getCoverUrl`, `FALLBACK_SVG` (`/api/covers/<key>` on every host — the route applies the same visibility gates the API does — except a `library/`-prefixed key — an uploaded image — which resolves to `/static/<key>` instead, since a library file's content-hash name says nothing about an entry. The app serves its own images off local disk, so there is no hostname switch and no bucket URL). `withMediaType` for tagging a fetched list so the convention-filename fallback knows which folder to look in — an untagged entry falls back to the placeholder rather than a broken URL plus the grouping-tier resolvers `getFranchiseCover` / `getSeriesCover` / `getCollectionCover`, which return `{ url, focus }` (`NO_COVER` is the centred placeholder): a borrowed cover keeps the focal point of the entry it came from, and a convention-filename cover is centred. The focal-point helpers: `focusStyle(focus)` (the `objectPosition` style a cropped `<img>` takes, undefined when centred), `entryCover(entry)` (an entry's own `{ url, focus }`), and `parseFocus` / `formatFocus` (`"X% Y%"` to `{ x, y }` and back, whole percentages clamped to 0..100, the centre stored as null). `getSeriesCover` takes one flat combined list and its caller must pass **every** entry list the page loaded: a series whose `cover_entry_id` points at a type left out silently falls back to the placeholder. Passing fewer lists than the page loaded is the standing bug here, and it fails silently. Also `isLocalHost` and `getQuoteImageUrl`: quote images live under `static/quotes/`, and a `library/`-prefixed key (an uploaded quote or meme image) resolves the same way `getCoverUrl` resolves one |
+| `status.js` | status button configs (`getStatusButtonConfig`, `getReadingButtonConfig`, `getPlayingButtonConfig`) and `getCardStatusConfig(type, status)`, which picks between them from two `Set`s (`READ_TYPES`, `PLAY_TYPES`) rather than a chain of `||` — a new media type is one entry, not another ternary arm |
+| `sources.js` | **not** related to `media_source`/`SourcesCard` despite the name — `fetchAllSources()` is the generic `{options, studios, publishers, people, usage}` suggestion bag every Add/Modify dropdown (`ComboBox`, `SourcesEditor` included) draws from. `usage` is `GET /api/credits/usage`, one request beside the lists — the per-type counts `suggestionOrder.js` orders by — and `null` when it cannot be read, which leaves every list in its own order. `people` and `publishers` are **maps**, not flat lists: people fan out by `{role, scope}` and publishers by media type, one `/api/publisher/?scope=` request per scope, because a publisher is offered only where its `publisher_scope` rows say — a games publisher must not be suggested as an anime distributor. Studios stay a single flat list; a studio has no declared scope, so a studio field narrows only its empty box, client-side, on `usage` (`getIdleSourceValues`). |
 | `enrich.js` | The single-entry Replace (`POST /api/data-control/replace/<type>/<id>`) and what a page says about it. `runAutofill(type, id)` POSTs it and resolves `{status: "success" \| "warning" \| "error", message}` (plus the server's `warnings` on a warning), never rejecting: a 200 with `status: "warning"` is a warning, any non-2xx an error carrying the server's `detail`. `enrichEntry(type, id)` runs it and re-reads the entry, resolving `{entry, status, message}` with `entry` null when the Replace or the re-read failed. `showEnrichToast(showToast, result, successMessage)` toasts green on success, the server's message in yellow on a warning, and "Saved, but autofill failed: <message> - run Autofill later." in yellow on an error. Used by Add after every create and by Modify's Save & Replace. |
 | `entrySave.js` | The one request of an Add or Modify save. `entrySaveBody(mediaType, payload, form, {cast, contentLabels, needsWork})`: a media entry's columns plus `credits` and `tags` (`buildCreditsPayload`), `cast` (`castSavePayload`; left out when `cast` is undefined), `cover_image_id` (the form's `pending_image_id`), `needs_work` and `content_labels` (`entryLabelKeys`), each left out when not given. `groupSaveBody(kind, payload, {rating, needsWork, contentLabels, franchiseType})` and `entitySaveBody(payload, {rating, imageId})` the same for a collection, franchise or series and for a studio, publisher, person or character. `saveToast(type, kind)`: "<Type> added successfully.", "<Type> updated successfully." or "<Type> updated and enriched successfully." `franchiseMissing(form)`: the form names no franchise, picked or typed. |
 | `recordRating.js` | `ratingSaveExtra(ownerType, form, loaded, ownData)`: `{rating}` - what the form changed of the editor's own rating against `loaded` (`myRatingChanges`) - for a record's save body, or `{}` when nothing changed or the viewer keeps no list. `invalidateRatingReads(queryClient, ownerType)` refetches the lists and searches that sort or filter on a rating. |
@@ -1666,7 +1659,7 @@ another:
 | Nav rows (Restricted → H-Comic, H-Game, Hentai) | `gatedType` on each item in `config/navigation.js`; `visibleSections(sections, has, canSeeType)` drops it, and drops the Restricted tab once no gated row is left in it. Both permission surfaces ask the same helper, and `navigation.test.js` pins the pair |
 | Add / Modify / Delete / Form Defaults tab | `AdminTabBar` filters every tab list through `visibleByType` |
 | Nav search scope | `canSearchScope` in `NavSearch.jsx`: `canSeeGatedType` and the role's `media_type.<type>` key, the rule the server picks its search buckets by |
-| Plan tabs, Completions tabs, Random Picker mode strip and media-type chips, Quotes filter, image owner-type filter, order type filter, Control Center Fill (and, for h-game and hentai, Replace) button, `PersonSubTabBar` Club tab, Franchise Library filter chip | `visibleByType` / `canSeeGatedType` at the list |
+| Plan tabs, Completions tabs, Random Picker mode strip and media-type chips, Quotes filter, image owner-type filter, order type filter, Control Center Fill and Replace buttons, `PersonSubTabBar` Club tab, Franchise Library filter chip | `visibleByType` / `canSeeGatedType` at the list |
 | Favourite grids (the h-game franchise and entry grids) | `gatedType` on the grid in `config/favoriteGrids.js`; `visibleFavoriteGrids(auth)` filters them for the statistics page and the admin 3x3 editor, and the statistics contents drop their rows the same way |
 | Options scope picker (`ScopePicker`, both Options tabs) | `visibleMediaTypes` over the list it is handed, so the `MEDIA_TYPES` fallback drawn before `/api/constants` answers does not name a hidden gated type either |
 | Lists fetched only when visible | `usePlanData`, `Completions`, `RandomPicker`, `useStatisticsData` (the h-comic, h-game and hentai rating cards and the h-game favourite grids), `SeriesPage` (h-games and hentai only under a parent franchise of the restricted family) and `FranchiseLibrary` (which waits for `/api/auth/me`) |
@@ -1700,7 +1693,7 @@ three.
 3. `pages/library/configs/<type>.jsx` + register in `configs/index.js` — filters, sorts, columns (reuse `libraryColumns`).
 4. `pages/detail/<Type>.jsx` (+ `<Type>Notes.jsx`) and the two routes in `App.jsx` (the detail one is `/<type>/:publicId/:slug?`); note sections in `app/utils/note_sections.py`. Give the model a `public_id` and its sequence, add it to the response schema, read the route's `publicId` for the initial fetch only, call `useCanonicalPath(type, data)`, and link to the new type through `entityPath` — the `noUuidLinks` guard fails the build otherwise.
 5. `pages/add-tabs/<Type>AddTab.jsx`, `pages/modify-tabs/<Type>ModifyTab.jsx`, entries in `config/adminTabs.js`, `formFactories.js`, `formFields/fieldMeta.js`, `lib/payloads.js`, and the submit/save handlers in `Add.jsx` / `Modify.jsx`. Export `<Type>FormBody` and `<Type>LineageFields` from the Add tab and render both from the Modify tab, as every media type does, in the canonical section order — see "Entry form layout" in [Admin Pages](admin-pages.md#entry-form-layout) — and add the type to `pages/add-tabs/FormLayout.test.jsx`.
-6. `Delete.jsx` `MEDIA_KEYS`, `pages/plan/usePlanData.js`, `pages/statistics/useStatisticsData.js` (+ `StatsCompletions.jsx` and `completionGroups.js`, `utils/statsUtils.js`), `Index.jsx` divisions, `Completions.jsx`, `Search.jsx`, `NavSearch.jsx` scopes and quotas, `GroupedEntryPage.jsx` `MEDIA_TYPE_FILTERS`, `navigation.js`, `lib/status.js`, `lib/randomPicker.js` `PICKER_TYPES`, `libraryColumns.jsx`, `planNextGroups.js`, `mediaTypeColors.js`, and `scopeColors.js` plus the three `--c-scope-*` palettes in `index.css`.
+6. `hooks/useEntryLists.js` `MEDIA_LIST_TYPES` (Add, Modify and Delete read it), `pages/plan/usePlanData.js`, `pages/statistics/useStatisticsData.js` (+ `StatsCompletions.jsx` and `completionGroups.js`, `utils/statsUtils.js`), `Index.jsx` divisions, `Completions.jsx`, `Search.jsx`, `NavSearch.jsx` scopes and quotas, `GroupedEntryPage.jsx` `MEDIA_TYPE_FILTERS`, `navigation.js`, `lib/status.js`, `lib/randomPicker.js` `PICKER_TYPES`, `libraryColumns.jsx`, `planNextGroups.js`, `mediaTypeColors.js`, and `scopeColors.js` plus the three `--c-scope-*` palettes in `index.css`.
 7. Backend first: registry spec, pipeline spec, sheet tab — see [../entry-types.md](../entry-types.md).
 8. A **gated** type (one naming a required label) also needs its key in `GATED_TYPES` (and a franchise type stamped only for it in `GATED_FRANCHISE_TYPES`) in `lib/gatedTypes.js`, its nav row given `gatedType`, its library, detail and `/random/<type>` routes wrapped in `<ProtectedRoute gatedType>`, and every list above that names it rendered through the helper - see [Gated media types](#gated-media-types). `h-comic` is the worked example, and `h-game` the second: a gated type that is another type's copy (Game's) reuses that type's components - `ExternalSearchBox` takes a `searchUrl`, `GameCompletionBlock` takes `axes`, `SourcesCard` takes the extra storefront links - rather than forking them. `hentai` is the third. All three share the restricted franchise family: a gated type whose franchise may hold another family member's entries lists its franchise type in `FRANCHISE_FAMILY_FOR_TYPE`, uses `FamilyLineageFields` for its pickers, and has the hubs ask `inFranchiseFamily` rather than test the franchise type.
 
@@ -1712,8 +1705,8 @@ three.
 | `forms/SubTabBar.jsx` | The underlined tab strip that splits an admin entity list by type: `PersonSubTabBar` renders through it, and the character Modify / Delete pickers pass it `characterRoleTabs(CHARACTER_ROLES)`. Filters what is listed, never the editor. |
 | `forms/RecordMerge.jsx` | The Delete page's **Merge Into Another …** for a media entry, collection, franchise or series: a picker over `mergeCandidates(type, record, items)` - never the record itself, a franchise only franchises of its family (`franchiseFamilies`), a series only series of its franchise - the target's `RecordSummaryCard` captioned "Survives", and Confirm Merge - naming the one-per-record sets the survivor keeps (`onePerRecord(type)`) - which posts `resource(type).merge(target)` with the record as `source_id`. The page passes its own search box as `renderPicker`. The entity tabs keep their own merge panels. |
 | `forms/ScopeChips.jsx` | The media-type chip row over the person, studio, publisher and character pickers on Modify and Delete. OR match, none ticked means any scope, and fewer than two choices draws nothing. What a record's scopes are lives in `lib/entityScopes.js`: a person's (role, scope) rows, a publisher's stored `scopes`, a studio's or character's credited `media_types`; the choices are read off the list in `MEDIA_TYPES` order, so a type the server withheld is never offered. |
-| `forms/OptionSubTabBar.jsx` | The Options / Tags halves of the System Option tab. People and studios were once entries here. |
-| `forms/OptionCategorySelect.jsx` | The Tier 2 category dropdown on all three admin pages — Add's Category field, Modify's and Delete's "select a category" filter. A closed `<select>`, so Add can no longer coin a category by typing one; its `<optgroup>`s come from `groupTier2Categories` (`lib/optionsPageGroups.js`), the same arrangement `/options` reads, and a list yielding one section renders flat. |
+| `forms/OptionSubTabBar.jsx` | The Options, Tags and Common Options sub-tabs of the System Option tab (`OPTION_SUB_TABS`). |
+| `forms/OptionCategorySelect.jsx` | The Tier 2 category dropdown on all three admin pages — Add's Category field, Modify's and Delete's "select a category" filter. A closed `<select>`, so Add cannot coin a category by typing one; its `<optgroup>`s come from `groupTier2Categories` (`lib/optionsPageGroups.js`), the same arrangement `/options` reads, and a list yielding one section renders flat. |
 | `add-tabs/PersonAddTab.jsx` | Exports `PersonFields` (the editor) and `useRoleScopes` (the legal role → media-type map from `GET /api/person/role-scopes`), both reused by `modify-tabs/PersonModifyTab.jsx`. |
 | `forms/WorkImagesEditor.jsx` | A person's gallery of works in `PersonFields`, offered on Modify only (it needs a saved person) and only while the form's roles hold `author` or `illustrator` (`holdsGalleryRole`, `lib/workImages.js`). Every action saves at once over `/api/person/{id}/work-images`: **Upload pictures** POSTs every chosen file in one multipart request (field `files`) and appends them; a caption PATCHes `{caption}` on blur when it changed, and the row's **Content rating** select (Normal / Borderline (15+) / Unrestricted (18+), Normal for a picture carrying none) PATCHes `{content_rating}` as soon as it changes - the server then withholds the picture from a viewer whose mode is narrower; a drag or ArrowUp / ArrowDown on a row's grip PUTs the whole `attachment_ids` order, shows it at once, freezes the grips until it settles and puts the old order back if it fails; the × DELETEs the picture. Each row is the library thumbnail (`data-focus="none"`), the caption input, the content rating select and the ×. "Loading works…" while it reads, "No works yet." with what to do when empty, and the server's `detail` - the 422 for a role ticked but not yet saved, say - in `danger` under the list. |
 | `forms/CharacterFirstsFields.jsx` | A **First Appearances** section header and three text inputs — **First Mention**, **First Appearance**, **First Encounter** — each with the `CHARACTER_FIRST_PLACEHOLDER` notation and a one-line hint saying what it records. Rendered last by both `CharacterFields` and `IdentityFields`, so a character and an identity edit their firsts the same way. |
@@ -1725,7 +1718,7 @@ three.
 | `lib/sortDirection.js` | `directed(compare, reversed)`: the comparator, run backwards when reversed, extra arguments passed through; `effectiveDirection(descending, reversed)`: "asc" or "desc", what `SortControl` shows. |
 | `lib/groupSort.js` (sort options) | `groupSortOptions(ownData)`: Title, then for a viewer with a list My rating and Expectation (both best first) - the sorts of the three group libraries and the collection hub's members, as `SortControl` options. |
 | `info/PersonLinks.jsx` | `creditValue(item, role, legacyValue)` for an InfoCard credit row: links built from `credit_refs` when the entry has them (plain names for a viewer without `view.person`, through `useEntityHref`), the legacy comma-joined string when it does not — which is also what a viewer without the Credits permission sees. `creditLabel(item, role, fallback)` takes the heading from the ref, so 原作 / Author / Writer stays owned by `credit_label()` on the backend. |
-| `info/StudioLinks.jsx` | The same pair for `studio_refs`, without a role key, and the same plain-text rule without `view.studio` (studios and developers) or `view.publisher` (publishers). Generalised over its detail route rather than copied for the third entity: `StudioLinks` takes a `base` prop (default `/studio`), `studioValue(item)` reads `studio_refs`, and `publisherValue(item)` reads `publisher_refs` with `base="/publisher"`. A game's Production & Release card uses both — Developer through `studioValue` (a developer *is* a studio), the publisher row through `publisherValue`, and the same publisher row now appears on Anime, AnimeMovie, Manga, Book and Comic. `publisherLabel(item, fallback)` beside them returns `publisher_refs[0].label` — the backend's `credit_label("publisher", media_type)` — so no page hard-codes 台灣代理商 or 發行商; the fallback literal is only reached on an entry with no publisher credited yet. The duplicate `info/PublisherLinks.jsx` was **deleted**: nothing imported it, and a second label mechanism beside this one is how the two drift apart. |
+| `info/StudioLinks.jsx` | The same pair for `studio_refs`, without a role key, and the same plain-text rule without `view.studio` (studios and developers) or `view.publisher` (publishers). `StudioLinks` takes a `base` prop (default `/studio`), `studioValue(item)` reads `studio_refs`, and `publisherValue(item)` reads `publisher_refs` with `base="/publisher"`. A game's Production & Release card uses both — Developer through `studioValue` (a developer *is* a studio), the publisher row through `publisherValue`, and the same publisher row appears on Anime, AnimeMovie, Manga, Book and Comic. `publisherLabel(item, fallback)` beside them returns `publisher_refs[0].label` — the backend's `credit_label("publisher", media_type)` — so no page hard-codes 台灣代理商 or 發行商; the fallback literal is only reached on an entry with no publisher credited yet. |
 | `forms/PublisherScopePills.jsx` | One row of media-type pills (Anime, Anime Movie, Manga, Book, Comic, Game) on the Publisher Add and Modify tabs, writing the `scopes` list the POST/PUT body carries. `PersonRoleMatrix`'s shape with no role axis to cross it against — a publisher holds exactly one role. Clicking a held pill removes it; this is the only path that *narrows* a publisher, since credit writes and `POST /api/publisher` are additive. The toggle rebuilds the list in the component's own order rather than appending, so the value posted does not depend on click order. Mirrors `legal_scopes("publisher")` in `app/utils/credit_roles.py`: a seventh media type added there must be added here. |
 | `forms/EntryAutofillSearch.jsx` | The Add tab's "Auto-fill from existing entry" box, at the top of every media Add tab: filters `items` client-side on the names `names(item)` returns (up to ten hits, each titled by `title(item)`, badged by `badge(item)` and subtitled with its franchise from `franchises`), and hands the picked entry to `onPick`, clearing itself. Owns its query, dropdown and click-outside; which fields a pick copies is the caller's (`buildAutofillPatch`), and the copy is fill-only - it never overwrites or clears a field the form already holds (`fillOnlyAutofillPatch`). `loading` disables it while the tab's list is still arriving. |
 | `forms/ExternalSearchBox.jsx` | The Add tab's external search, under the auto-fill box on every media tab, MAL then IMDb on person, and alone on character: searches `searchUrl(q, limit)` (an `api/endpoints.js` builder) on MAL, TMDB, Open Library, Comic Vine or IGDB, all of which answer the same `ExternalSearchResult` rows, and hands the picked row to `onPick`, clearing itself. `source` names the source in the placeholder, the aria label (`Search <source>`) and the notes. As-you-type by default (350 ms debounce, two characters minimum, stale answers dropped); `submitOnEnter` searches only on Enter, for Comic Vine's 200-an-hour budget; until then the list holds one `Search <source> for "<text>"` row that searches the same way, for a phone (see "Typed text and Enter on a phone" under [Dropdown lists](#dropdown-lists)). Enter never submits the surrounding form, nor does a phone keyboard's unreadable Enter. A failed search shows the server's `detail` (a 502) or a generic line for a network failure, never "No matches". Rows show the cover (`data-focus="none"`) or a placeholder block, title, `title_alt`, year and `detail`. `hint` puts a line under the box. Which form fields a pick writes is the caller's (`lib/externalPick.js`: `makeExternalPick`, which writes the id, the link and a name only where the form holds none, and writes nothing - a yellow "Already linked to <source> <held> - clear it first to link another." toast - on a form linked to a different record of that source (`pickConflict`); `makeTmdbPick`, which resolves a TMDB ref to the IMDb id before writing - `idField: null` writes the link alone, for the person tab's IMDb box; and `makeMalPick`, which then fills a MAL record's prefill into the fields still blank or at their starting value, and fetches nothing on a form linked to a different MAL record; and `makeIgdbPick`, for game and h-game, which after the id, link and English name fetches the CN and JP names IGDB holds and fills each only where blank, dropping an answer that arrives after another pick). |
@@ -1749,7 +1742,7 @@ three.
 | `info/CompanyCredits.jsx` | A studio's or publisher's credits: the credit sort, then one section per `/entries` group, each entry a `MediaCard variant="credit"`; "No credited entries" for no groups. Its named export `CreditSortControl({ creditSort })` is the `SortControl` for a `useCreditSort()` state, which the person page draws above its own groups too. |
 | `hooks/useCreditSort.js` | The credit lists' one sort and direction (`useSortState`), with `options` (`creditSortOptions(ownData)`) and `sorted(entries, mediaType)`. |
 | `lib/creditSorts.js` | `creditSortOptions(ownData)`: Release date (the default, newest first), My rating (best first, only with `ownData`), Public rating (highest first). `publicRating(type, entry)`: Metacritic on a game and an h-game, MAL on every other type. `sortCredits(entries, type, sort, reversed)`: a sorted copy, an entry with no value for the sort last in both directions - so not `directed`, which would bring the blanks to the top - and a tie by release date, newest first. |
-| `info/GenresCard.jsx` | `GenresCard({ item })`: the **Genres** `InfoCard` of the anime, anime movie, movie, TV, cartoon, manga, book and comic detail pages - directly below Information, on manga and book below Production, and on comic after its Events card - Genre (Main) and Genre (Sub) side by side, Label below, the same card shape the game page uses for its Genre / Theme / Label. Each page renders it directly after its Information card, which no longer carries the three. Renders nothing when none of `genre_main`, `genre_sub` or `label` holds a value (`hasGenreTags(item)`); one set and another not gives the unset one the card's "—". Content labels are not these and stay with `ContentLabelChips`. |
+| `info/GenresCard.jsx` | `GenresCard({ item })`: the **Genres** `InfoCard` of the anime, anime movie, movie, TV, cartoon, manga, book and comic detail pages - directly below Information, on manga and book below Production, and on comic after its Events card - Genre (Main) and Genre (Sub) side by side, Label below, the same card shape the game page uses for its Genre / Theme / Label. Renders nothing when none of `genre_main`, `genre_sub` or `label` holds a value (`hasGenreTags(item)`); one set and another not gives the unset one the card's "—". Content labels are not these and stay with `ContentLabelChips`. |
 | `info/BookUnitParts.jsx` | How a book unit is drawn wherever units are listed - the book detail page's Units slip and Future Releases' Books tab: `unitName(unit)` (`name_cn` / `name_en` joined, else `display_key`), `UnitCoverThumb` (the unit's `cover_image_file` at thumbnail size through `LazyImage`, alt "Cover of <display_key>"; nothing without a cover) and `UnitReleaseDates` ("JP 2027-03 · TW 2027-09-15", leaving out an unset date; nothing with neither). |
 | `info/tagChips.jsx` | `tagChips(values)`: an appearance or trait list as a row of `Chip`s, or null for an empty list so the `InfoCard` row shows its "—". Used by the character and identity pages. |
 | `info/CastSection.jsx` | The read-only **Cast** slip every AniManga detail page draws — Anime, AnimeMovie, Manga, Book, HComic and Hentai — from the `useCasting` rows; renders nothing for an empty cast. Rows sort by `sortCast` (`lib/castOrder.js`: Main, Core, Important Supporting, Supporting, Other, then no role, then `position`). Each row is a thumbnail (the row's `display_photo_file` / `display_photo_focus`, the resolved pair), a role chip, the character link - for a row that names an identity, a dashed frame on the thumbnail (`data-identity-thumb`) and a dashed **Identity** chip (`Chip dashed`) after the role chip, then the identity's name as the headline linking to the identity's page (`/identity/<identity_public_id>/<slug>`), then "identity of <character>" with the character's name as a sibling link to its page - and, when the casting has a `credited_name` (what this entry calls the character), that name as the link's text, with the identity's (else the character's) own name in small faint text beneath it (`data-real-name`) - and, when the casting has voices, "voiced by" and every seiyuu as a person link, separated by "·", each with its voice remark in brackets - and, when the casting has a `remark`, that remark on a line of its own beneath (`data-cast-remark`). Every character, identity and seiyuu name goes through `EntityName`: a link when `useEntityHref` gives a path, a plain `<span>` when it does not, as for a viewer without `view.character` (characters and identities) or `view.person` (seiyuu). Collapsed it shows every Main character; **Show core cast (+N)** expands to Main and Core and **Show main cast only** collapses back; **Show full cast (N)** opens a dialog (`FullCastModal`, closed by Escape, Close or a press that starts on the backdrop) listing every row. With no Main character the collapsed view starts at Core; a cast with no Main or Core character is shown whole, with no tier controls. Identity rows of a character that also has a main row in the cast are **hidden by default** (`hideableIdentities`); **Show identities (N)** / **Hide identities** (`IdentityToggle`) toggles them, one state shared by the slip and the dialog, not persisted. An identity row whose character has no main row is always shown and not counted in N, and the tiers and their counts are worked out over the rows the toggle leaves visible. |

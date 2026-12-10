@@ -1,11 +1,9 @@
 # Design system — "the archive"
 
-Last verified: 2026-12-01
+Last verified: 2026-12-10
 
 The UI is styled as a physical media archive: paper, ink, index slips,
-spine labels and a rating stamp. It replaced the generic dashboard look
-(grey canvas, white rounded cards, drop shadows, blue accent, rainbow
-badges). This document is the rulebook; the code lives in
+spine labels and a rating stamp. The code lives in
 `frontend/src/index.css` (tokens) and
 `frontend/src/components/ui/primitives.jsx` (components).
 
@@ -22,7 +20,7 @@ badges). This document is the rulebook; the code lives in
 | `brand` / `brand-hover` | `#7a4c9e` wisteria | `#c2a0e6` | the one accent |
 | `on-brand` | white | charcoal | text on a brand fill |
 | `brand-soft` | 8 % tint | 14 % tint | selected rows, active tab |
-| `ink` / `ink-text` | dark in both themes | | nav drawer front, the dashboard cards' spine strips |
+| `ink` / `ink-text` | dark in both themes | | the nav's ink row and its phone search sheet, the quotes and memes pages' tier labels |
 | `danger` / `success` / `warning` / `info` | fixed hues | | state only, never decoration |
 
 Geometry: Tailwind's `--radius-*` scale is capped at 6 px and `shadow-sm` /
@@ -297,7 +295,7 @@ Detail page (`pages/detail/*.jsx`):
 
 ```
 Anime  /  <title>                Report a problem  ← Eyebrow breadcrumb; the report link for self.requests (provisional)
-[ Admin .... Edit  Mark completed  Mark airing  Autofill ]   ← dashed strip, admin only
+[ Edit  Autofill & update ....... Mark airing  Mark completed ]   ← dashed strip, admin only
 ┌─────────┐  <Title in display face>                   ← nothing above it
 │  cover  │  subtitle (muted)
 │   [A]   │

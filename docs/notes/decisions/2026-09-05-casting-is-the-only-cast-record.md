@@ -24,8 +24,9 @@
   `studio`. "Yuki" recurs across unrelated works and with no owning franchise
   there is nothing to scope a constraint to. The model comments the divergence
   so nobody "restores" the constraint.
-- **So `POST /api/character` is a plain create, not find-or-create.** The same
-  rule as people would unify unrelated characters who share a name.
+- **So `POST /api/character` is a plain create, not find-or-create.**
+  Find-or-create, which a person's credit field uses, would unify unrelated
+  characters who share a name.
   Disambiguation is in the UI: the combobox lists matches with the entries they
   appear in, and minting a new row is an explicit choice.
 - **Deleting a seiyuu never deletes the casting.** A credit *is* the person's
