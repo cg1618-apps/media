@@ -116,7 +116,7 @@
 
 - Each row: Fill picks the media or entity entry when it has what "Fill needs" says and any one field of the row is empty; Replace picks every media entry with the id or link in its column, whatever is empty
 - Replace overwrites only what its column names, with the source's value; every other field is written only when empty, by Fill and Replace alike (full list per source: tab A)
-- Genre tags: Fill writes them only into an empty field; Replace adds them beside what each field holds
+- Genre tags: Fill and Replace alike write them only to a media entry whose tag fields are all empty; one tag in any field, set by hand or by a source, and no source writes a tag to any field
 - Empty: blank, an empty list, or a date short of a day; 0 is a value
 - Not counted as empty:
     - A date short of a day on a Comic, or a Book on the Open Library row (both sources give only a year)
@@ -126,10 +126,9 @@
     - Manga, Book volume and chapter totals, until 完結
     - H-Comic chapter total, unless KR and 完結
     - Anime previous-episode count, unless a TV or ONA with a season part and no special episode
-    - A genre field, unless every genre field of the media entry is empty and it has no source values
-    - Label, on Game (H-Game counts no genre field)
+    - A tag field, unless every tag field of the media entry is empty and it has no source values (H-Game counts none)
     - Alt name (people, characters)
-- Genres (Genre Main, Genre Sub, Label; Game: Game Genre, Game Theme, Game Mode, Game Platform): at the start of each run, a media entry with no pending source value loses all its source values; one whose source returns nothing or only blocked values is picked again each run
+- Genres (Genre Main, Genre Sub, Label; Game: Game Genre, Game Theme, Game Mode, Game Platform, Label): at the start of each run, a media entry with no pending source value loses all its source values; one whose source returns nothing or only blocked values is picked again each run
 - Picked every run, nothing new to fetch: a person TMDB has no gender for
 - Fill's own rule, never mixed with the completeness tier (R3)
 - Rate limits: Comic stops when Comic Vine's hourly limit is used up; Game, H-Game when the Steam store window is (When a source's rate limit is used up, below)
@@ -138,19 +137,19 @@
 | --- | --- | --- | --- | --- |
 | Anime | MAL id | type, airing status, JP release date, TW release date, release season, MAL rating, MAL rank, episodes, runtime, studio, cover | MAL rating, MAL rank | MAL id or link |
 |  | MAL id | AniList rating, AniList rank, AniList popularity rank, AniList link | AniList rating, AniList rank, AniList popularity rank |  |
-|  | MAL id | genres (MAL) | genre tags added beside |  |
+|  | MAL id | genres (MAL) | genre tags, only when every tag field is empty |  |
 |  | MAL id; TV or ONA with a season part, no special episode | previous-episode count | — |  |
 | Anime Movie | MAL id | release status, JP release date, length, MAL rating, MAL rank, studio, cover | MAL rating, MAL rank | MAL id or link |
 |  | MAL id | AniList and genres, as Anime | as Anime |  |
 | Movie | IMDb id | length, release status, US release date, IMDb rating, cover, director | IMDb rating | IMDb id or link |
-|  | IMDb id | genres (TMDB) | genre tags added beside |  |
+|  | IMDb id | genres (TMDB) | genre tags, only when every tag field is empty |  |
 | TV Show | IMDb id; TV or no airing type | airing status, release date, IMDb rating, IMDb series rating, episodes, runtime, cover | IMDb rating, IMDb series rating | IMDb id or link |
 |  | IMDb id; any other airing type (Special) | release date, IMDb rating, cover | IMDb rating |  |
-|  | IMDb id | genres (TMDB) | genre tags added beside |  |
+|  | IMDb id | genres (TMDB) | genre tags, only when every tag field is empty |  |
 | Cartoon | IMDb id; TV | as TV Show, TV | as TV Show, TV | Movie / TV + IMDb id or link |
 |  | IMDb id; Movie | airing status, release date, IMDb rating, runtime, cover | IMDb rating |  |
 |  | IMDb id; any other airing type | as TV Show, Special | as TV Show, Special |  |
-|  | IMDb id | genres (TMDB) | genre tags added beside |  |
+|  | IMDb id | genres (TMDB) | genre tags, only when every tag field is empty |  |
 | Manga | MAL id | serialization status, release date, end date, MAL rating, MAL rank, author, illustrator, cover | MAL rating, MAL rank | MAL id or link |
 |  | MAL id; 完結 | volume total, chapter total | — |  |
 |  | MAL id | AniList and genres, as Anime | as Anime |  |
@@ -160,7 +159,7 @@
 |  | Open Library id, no MAL link | JP release date, TW release date, cover, author | — |  |
 | Comic | Comic Vine id | release date, issue total, cover, author, illustrator, publisher | — (no Replace) | — |
 | Game | IGDB id | IGDB link, release date, studio, 發行商, cover | — | Steam or IGDB id or link |
-|  | IGDB id | genres (IGDB) | genre tags added beside |  |
+|  | IGDB id | genres (IGDB) | genre tags, only when every tag field is empty |  |
 |  | IGDB link, no IGDB id | always picked, to look the id up | — |  |
 |  | Steam appid | Metacritic score, US price and achievement total, all three | Metacritic score, hours played, achievements earned |  |
 |  | IGDB id | IGDB id of a credited studio or 發行商 | — |  |

@@ -109,20 +109,6 @@ KIND_ONLY_CATEGORIES: dict[str, tuple[str, ...]] = {
 }
 
 
-# The categories whose fields Fill reads before it asks a source for a media
-# entry's genres (needs_source_values in app/services/domain/aliases.py): a
-# game's four IGDB fields, and every other type's three. Label is on a game
-# too, but a game's labels (3A, GOTY, indie) are hand-set rather than what
-# IGDB returns, so they do not count there.
-SOURCE_VALUE_FILL_CATEGORIES: tuple[str, ...] = ("Genre Main", "Genre Sub", "Label")
-GAME_SOURCE_VALUE_FILL_CATEGORIES: tuple[str, ...] = (
-    "Game Genre",
-    "Game Theme",
-    "Game Mode",
-    "Game Platform",
-)
-
-
 def alias_categories_for_kind(kind: str) -> tuple[str, ...]:
     """The alias categories a source value of `kind` may resolve into."""
     if kind in KIND_ONLY_CATEGORIES:

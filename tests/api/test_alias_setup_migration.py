@@ -53,7 +53,7 @@ def _entry(db, model, **fields):
 
 
 def _record(db, entry, media_type, source, values):
-    record_source_values(db, entry, media_type, source, values, additive=True)
+    record_source_values(db, entry, media_type, source, values)
 
 
 def _run(db, revision):

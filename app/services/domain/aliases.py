@@ -8,7 +8,8 @@ platforms to `record_source_values`. Each value is
   1. recorded against the entry (`source_value`), first seen / last seen;
   2. resolved through `system_option_alias` (`resolve_source_value`) - for the
      entry's own media type, ignoring case and surrounding spaces;
-  3. tagged into the entry's field for each option it resolves to.
+  3. tagged into the entry's field for each option it resolves to - only
+     when every tag field a source writes is empty (holds_any_tag).
 
 A value that resolves to nothing and is not blocked is PENDING: no option is
 created and nothing is tagged. It waits on the Alias Review page
@@ -35,8 +36,6 @@ from app.utils.source_fields import (
     ALIAS_CATEGORIES,
     ALIAS_CATEGORY_SOURCES,
     ALL_SOURCE,
-    GAME_SOURCE_VALUE_FILL_CATEGORIES,
-    SOURCE_VALUE_FILL_CATEGORIES,
     alias_categories_for_kind,
 )
 
@@ -257,8 +256,6 @@ def record_source_values(
     media_type: str,
     source: str,
     values_by_kind: dict[str, Optional[Iterable[str]]],
-    *,
-    additive: bool,
 ) -> None:
     """
     Record what `source` returned for one entry, and tag what it resolves to.
@@ -267,13 +264,13 @@ def record_source_values(
     "platform". Blank values are skipped, and two spellings of one value
     within a kind are one.
 
-    `additive` is the tagging rule. False is Fill's: a field the entry
-    already holds any tag in is left alone, and a blank one takes every
-    option the fetch resolved into it. True is Replace's (the bulk Replace,
-    the Autofill button, the Add page's save and Save & Replace): each
-    resolved option is added to the field beside what it holds, and nothing
-    is removed. Blankness is read before this fetch writes anything, so a
-    genre and a theme resolving into one blank field both land in Fill.
+    The tagging rule is one for Fill and Replace alike (the bulk Replace, the
+    Autofill button, the Add page's save and Save & Replace): an entry that
+    holds a tag in any field a source writes (holds_any_tag) takes no tag at
+    all, and one whose fields are all empty takes every option the fetch
+    resolved, into every field. Blankness is read before this fetch writes
+    anything. The values are recorded either way, so one waiting on review
+    still shows.
 
     A gated entry records nothing and is tagged with nothing. No session
     (the pure mapping tests call the autofills without one) does nothing.
@@ -281,6 +278,7 @@ def record_source_values(
     if db is None or not records_source_values(media_type):
         return
     media_id = entry.system_id
+    takes_tags = not holds_any_tag(db, media_id, media_type)
     now = get_taipei_now()
     fields = alias_fields(media_type)
     targets: dict[str, list] = {}
@@ -301,19 +299,26 @@ def record_source_values(
                 targets.setdefault(fields[option.category], []).append((option, alias))
     db.flush()
 
-    blank = {
-        key: not tag_values(db, media_id, key) for key in targets
-    }
-    for key, hits in targets.items():
-        if not additive and not blank[key]:
-            continue
-        add_alias_tags(db, media_id, key, hits)
+    if takes_tags:
+        for key, hits in targets.items():
+            add_alias_tags(db, media_id, key, hits)
 
     if pending:
         logger.info(
             "%s values pending review for %s %s: %s",
             source, media_type, media_id, ", ".join(pending),
         )
+
+
+def holds_any_tag(db: Session, media_id: UUID, media_type: str) -> bool:
+    """
+    Whether the media entry holds a tag in any field a source writes
+    (alias_fields): Genre Main, Genre Sub and Label on the mainstream types;
+    Game Genre, Game Theme, Game Mode, Game Platform and Label on a game.
+    One tag - set by hand or by an alias - means the entry has its tags, and
+    no source writes another.
+    """
+    return any(tag_values(db, media_id, key) for key in alias_fields(media_type).values())
 
 
 def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
@@ -329,33 +334,20 @@ def has_source_values(db: Session, media_id: UUID, source: str) -> bool:
     )
 
 
-def source_value_fields(media_type: str) -> list[str]:
-    """The tag fields Fill reads before asking a source for a media entry's
-    genres: a game's four IGDB fields, every other type's Genre Main, Genre
-    Sub and Label - those of them the type has."""
-    categories = (
-        GAME_SOURCE_VALUE_FILL_CATEGORIES
-        if media_type == "game"
-        else SOURCE_VALUE_FILL_CATEGORIES
-    )
-    fields = alias_fields(media_type)
-    return [fields[c] for c in categories if c in fields]
-
-
 def needs_source_values(db: Session, media_id: UUID, media_type: str, source: str) -> bool:
     """
-    Fill's reason to ask `source` for a media entry's genres: every field
-    source values fill is empty (source_value_fields) AND no value of the
-    source is recorded for it.
+    Fill's reason to ask `source` for a media entry's genres: every field a
+    source writes is empty (holds_any_tag) AND no value of the source is
+    recorded for it.
 
-    A field holding any tag - set by hand or by an alias - means the media
-    entry has its genres. A recorded value means the source has been asked
-    and something is waiting on review; once every one is mapped or blocked,
+    A field holding any tag means the media entry has its tags, and the
+    fetch would write none (record_source_values). A recorded value means
+    the source has been asked and something is waiting on review; once every one is mapped or blocked,
     Fill clears them (clear_settled_source_values), and the fields decide
     alone. So a media entry whose source returns nothing, or only blocked
     values, is asked again on every Fill.
     """
-    if any(tag_values(db, media_id, key) for key in source_value_fields(media_type)):
+    if holds_any_tag(db, media_id, media_type):
         return False
     return not has_source_values(db, media_id, source)
 

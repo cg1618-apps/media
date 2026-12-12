@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
@@ -1765,8 +1765,8 @@ only into an empty column, by Fill and Replace alike), `overwrite` (rewritten
 by Replace, written only when empty by Fill), `conditional` (fill-only behind
 a further gate), `if-absent` (a credit or source row added only when none
 exists), `if-empty` (an image downloaded only when there is none),
-`alias-tag` (a tag resolved through the alias layer: Fill tags a blank field,
-Replace adds beside what is there) and `never` (mapped but deliberately not
+`alias-tag` (a tag resolved through the alias layer, written by Fill and
+Replace alike only to an entry whose tag fields are all empty) and `never` (mapped but deliberately not
 stored). Only `overwrite` can change something already there, and ten
 fields carry it: the ratings and ranks `mal_rating`, `mal_rank`,
 `imdb_rating`, `imdb_series_rating`, `anilist_rating`, `anilist_rank` and

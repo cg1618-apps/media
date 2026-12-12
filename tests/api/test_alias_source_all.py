@@ -116,7 +116,7 @@ def test_an_all_alias_tags_a_fetched_media_entry(db_session):
     option = _option(db_session, "Genre Main", "動作")
     _alias(db_session, option, "all", "Action")
     anime = _entry(db_session, models.Anime, anime_name_en="A", mal_id=1)
-    record_source_values(db_session, anime, "anime", "mal", {"genre": ["Action"]}, additive=False)
+    record_source_values(db_session, anime, "anime", "mal", {"genre": ["Action"]})
     alias = db_session.query(models.SystemOptionAlias).filter_by(source="all").one()
     tag = db_session.query(models.MediaTag).filter_by(media_id=anime.system_id).one()
     assert tag_values(db_session, anime.system_id, "genre_main") == ["動作"]
@@ -227,8 +227,8 @@ def recorded(db_session):
     """Action recorded by MAL on an anime and by TMDB on a movie."""
     anime = _entry(db_session, models.Anime, anime_name_en="Frieren", mal_id=1)
     movie = _entry(db_session, models.Movies, movie_name_en="Heat", imdb_id="tt1")
-    record_source_values(db_session, anime, "anime", "mal", {"genre": ["Action"]}, additive=False)
-    record_source_values(db_session, movie, "movie", "tmdb", {"genre": ["action"]}, additive=False)
+    record_source_values(db_session, anime, "anime", "mal", {"genre": ["Action"]})
+    record_source_values(db_session, movie, "movie", "tmdb", {"genre": ["action"]})
     db_session.commit()
     return anime, movie
 
