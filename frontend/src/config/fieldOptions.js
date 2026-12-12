@@ -154,7 +154,7 @@ export const PRICE_CURRENCIES = ["USD", "JPY", "TWD", "EUR", "GBP", "KRW", "CNY"
 // left out of the converted totals, as a currency with no rate always is.
 export const FX_CURRENCIES = ["USD", "TWD", "JPY"];
 
-export const IS_MAIN = ["本傳", "外傳", "前傳", "後傳", "總集篇"];
+export const IS_MAIN = ["本傳", "外傳", "前傳", "後傳", "總集篇", "其他"];
 
 export const MY_RATINGS = ["S", "A+", "A", "B", "C", "D", "E", "F"];
 

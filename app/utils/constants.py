@@ -159,7 +159,7 @@ PERSON_GENDERS: tuple[str, ...] = ("男", "女")
 FRANCHISE_EXPECTATIONS: tuple[str, ...] = ("Highest", "High", "Medium", "Low")
 
 # Formerly the "Main / Spinoff" system option category.
-IS_MAIN: tuple[str, ...] = ("本傳", "外傳", "前傳", "後傳", "總集篇")
+IS_MAIN: tuple[str, ...] = ("本傳", "外傳", "前傳", "後傳", "總集篇", "其他")
 
 MOVIE_TYPES: tuple[str, ...] = ("Reality", "Animation")
 

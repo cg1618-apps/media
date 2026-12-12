@@ -203,7 +203,7 @@ describe("admin-form vocabularies served from /api/constants", () => {
 
   it("carries the game-only is_main vocabulary beside the shared one", () => {
     expect(CONSTANTS_FALLBACK.game_is_main).toEqual(["Main", "Remake", "Remaster"]);
-    expect(CONSTANTS_FALLBACK.is_main).toEqual(["本傳", "外傳", "前傳", "後傳", "總集篇"]);
+    expect(CONSTANTS_FALLBACK.is_main).toEqual(["本傳", "外傳", "前傳", "後傳", "總集篇", "其他"]);
   });
 
   it("uses the hyphenated media type keys, not person-role scopes", () => {
