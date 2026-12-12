@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -65,9 +65,9 @@ are hand-entered.
 
 Each value is recorded against the entry and resolved through the aliases for
 the entry's type; what it resolves to is tagged - into Genre Main, Genre Sub
-or Label, wherever its alias points - only into a blank field under Fill
-(`additive_tags=False`), beside what the field holds under Replace (the bulk
-Replace, the Autofill button, the Add page's save, Save & Replace). A value
+or Label, wherever its alias points - only when all three are empty, under
+Fill and every Replace alike (the bulk Replace, the Autofill button, the Add
+page's save, Save & Replace). A value
 no alias resolves is pending on the Alias Review page; none is stored raw.
 Fill also selects a MAL-linked anime, anime movie, manga or book whose MAL
 values were never recorded, so the first Fill records every one of them.

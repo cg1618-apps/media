@@ -1,8 +1,9 @@
 """
 Source values: what an external source returned for an entry is recorded,
-resolved through the alias table for the entry's type, and tagged - into
-blank fields in Fill, beside what is there in Replace. A value no alias
-resolves is pending; a blocked one is dropped; a gated entry records nothing.
+resolved through the alias table for the entry's type, and tagged - only on
+an entry whose tag fields are all empty, in Fill and Replace alike. A value no
+alias resolves is pending; a blocked one is dropped; a gated entry records
+nothing.
 
 The fetchers are patched out: these lock down app/services/domain/aliases.py
 and the autofills' use of it, not the network layer.
@@ -83,8 +84,8 @@ def _recorded(db, entry):
     )
 
 
-def _record(db, entry, media_type, values, additive=False, source="mal"):
-    record_source_values(db, entry, media_type, source, values, additive=additive)
+def _record(db, entry, media_type, values, source="mal"):
+    record_source_values(db, entry, media_type, source, values)
 
 
 # ------------------------------------------------------------- recording
@@ -204,25 +205,26 @@ def test_a_mode_value_lands_only_in_game_mode(db_session):
     assert tag_values(db_session, game.system_id, "label") == []
 
 
-# ------------------------------------------------------------- Fill vs Replace
+# ------------------------------------------------------------- the tagging rule
 
 
-def test_fill_leaves_a_field_that_holds_a_tag(db_session, anime, fantasy):
+def test_a_field_that_holds_a_tag_takes_nothing_more(db_session, anime, fantasy):
     replace_tags(db_session, anime.system_id, "genre_main", ["科幻"])
-    _record(db_session, anime, "anime", {"genre": ["Fantasy"]}, additive=False)
+    _record(db_session, anime, "anime", {"genre": ["Fantasy"]})
     assert tag_values(db_session, anime.system_id, "genre_main") == ["科幻"]
+    assert _recorded(db_session, anime) == [("mal", "genre", "Fantasy")]
 
 
-def test_replace_adds_beside_a_hand_set_tag(db_session, anime, fantasy):
-    replace_tags(db_session, anime.system_id, "genre_main", ["科幻"])
-    _record(db_session, anime, "anime", {"genre": ["Fantasy"]}, additive=True)
-    assert tag_values(db_session, anime.system_id, "genre_main") == ["科幻", "奇幻"]
-    by_value = {
-        db_session.get(models.SystemOption, t.option_id).value: t.alias_id
-        for t in db_session.query(models.MediaTag).filter_by(media_id=anime.system_id)
-    }
-    assert by_value["科幻"] is None
-    assert by_value["奇幻"] is not None
+def test_a_second_fetch_adds_nothing_to_what_the_first_tagged(
+    db_session, anime, fantasy
+):
+    """The first fetch found the fields empty and tagged them; the second
+    finds them holding its own tags, and a value mapped since stays out."""
+    _record(db_session, anime, "anime", {"genre": ["Fantasy"]})
+    gore = _option(db_session, "Genre Main", "血腥")
+    _alias(db_session, gore, "mal", "Gore")
+    _record(db_session, anime, "anime", {"genre": ["Fantasy"], "theme": ["Gore"]})
+    assert tag_values(db_session, anime.system_id, "genre_main") == ["奇幻"]
 
 
 def test_fill_lands_a_genre_and_a_theme_in_one_blank_field(db_session, anime, fantasy):
@@ -258,7 +260,7 @@ def test_mal_genres_explicit_genres_and_themes_are_recorded(db_session, anime, m
         "demographics": [{"mal_id": 27, "name": "Shounen"}],
     }
     monkeypatch.setattr(autofill_module, "fetch_tenrai_anime_data", lambda mal_id: raw)
-    autofill_anime_from_mal(anime, db=db_session, additive_tags=False)
+    autofill_anime_from_mal(anime, db=db_session)
     assert _recorded(db_session, anime) == [
         ("mal", "genre", "Ecchi"),
         ("mal", "genre", "Fantasy"),
@@ -271,7 +273,7 @@ def test_tmdb_genres_are_recorded_on_a_movie(db_session, monkeypatch):
     raw = {"_media_type": "movie", "id": 5, "genres": [{"id": 18, "name": "Drama"}]}
     monkeypatch.setattr(autofill_module, "fetch_tmdb_title", lambda imdb_id: raw)
     monkeypatch.setattr(autofill_module, "fetch_omdb_title", lambda imdb_id: None)
-    autofill_movie_from_imdb(movie, db_session, additive_tags=False)
+    autofill_movie_from_imdb(movie, db_session)
     assert _recorded(db_session, movie) == [("tmdb", "genre", "Drama")]
 
 
@@ -287,3 +289,76 @@ def test_fill_selects_an_entry_whose_values_were_never_recorded(
     assert eligible(db_session, anime)
     _record(db_session, anime, "anime", {"genre": ["Fantasy"]})
     assert not eligible(db_session, anime)
+
+
+# ------------------------------------------------------------- any tag holds them all
+
+
+_MAL_FANTASY = {
+    "type": "TV",
+    "images": {},
+    "genres": [{"mal_id": 10, "name": "Fantasy"}],
+    "themes": [],
+}
+
+
+@pytest.fixture
+def mal_answers_fantasy(monkeypatch):
+    """MAL answers Fantasy for every anime; AniList and the post-processing
+    are out of the way, so the tag writes are the alias layer's alone."""
+    from app.services.domain import post_processing as post_module
+
+    monkeypatch.setattr(
+        autofill_module, "fetch_tenrai_anime_data", lambda mal_id: dict(_MAL_FANTASY)
+    )
+    monkeypatch.setattr(specs_module, "autofill_from_anilist", lambda *a, **k: None)
+    monkeypatch.setattr(post_module, "autofill_from_anilist", lambda *a, **k: None)
+    monkeypatch.setattr(post_module, "anime_post_processing", lambda *a, **k: None)
+
+
+def _run(db, action, entry):
+    if action == "fill":
+        specs_module.PIPELINES["anime"].fill(db, entry)
+    else:
+        from app.services.domain.post_processing import apply_single_replace_anime
+
+        apply_single_replace_anime(db, entry, bulk=action == "bulk replace")
+    db.flush()
+
+
+@pytest.mark.parametrize("action", ["fill", "replace", "bulk replace"])
+def test_a_label_alone_keeps_every_genre_out(
+    db_session, anime, fantasy, mal_answers_fantasy, action
+):
+    """Genre Main and Genre Sub are empty; the hand-set Label is the only tag,
+    and it is enough. The value is still recorded, so it shows on review."""
+    replace_tags(db_session, anime.system_id, "label", ["會跳OP"])
+    _run(db_session, action, anime)
+    assert tag_values(db_session, anime.system_id, "genre_main") == []
+    assert tag_values(db_session, anime.system_id, "genre_sub") == []
+    assert tag_values(db_session, anime.system_id, "label") == ["會跳OP"]
+    assert _recorded(db_session, anime) == [("mal", "genre", "Fantasy")]
+
+
+@pytest.mark.parametrize("action", ["fill", "replace", "bulk replace"])
+def test_an_entry_with_every_tag_field_empty_takes_the_genres(
+    db_session, anime, fantasy, mal_answers_fantasy, action
+):
+    """The mirror: the same fetch on the same entry without the Label tags it,
+    so the refusal above is the Label's doing."""
+    _run(db_session, action, anime)
+    assert tag_values(db_session, anime.system_id, "genre_main") == ["奇幻"]
+
+
+@pytest.mark.parametrize("action", ["fill", "replace", "bulk replace"])
+def test_a_tag_in_one_genre_field_keeps_the_other_blank(
+    db_session, anime, mal_answers_fantasy, action
+):
+    """Fantasy resolves into Genre Sub; a hand-set Genre Main is enough to
+    keep it out, in Fill as in Replace."""
+    sub = _option(db_session, "Genre Sub", "奇幻")
+    _alias(db_session, sub, "mal", "Fantasy")
+    replace_tags(db_session, anime.system_id, "genre_main", ["科幻"])
+    _run(db_session, action, anime)
+    assert tag_values(db_session, anime.system_id, "genre_main") == ["科幻"]
+    assert tag_values(db_session, anime.system_id, "genre_sub") == []

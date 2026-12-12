@@ -193,15 +193,14 @@ def _write_tenrai_reference_rows(db, media_type: str, entry, j_data) -> None:
         )
 
 
-def _record_mal_values(db, media_type: str, entry, raw_data, additive: bool) -> None:
+def _record_mal_values(db, media_type: str, entry, raw_data) -> None:
     """
     MAL's genres, explicit genres and themes, recorded against the entry and
-    tagged through the alias layer (record_source_values): only blank fields
-    in Fill (`additive` False), added beside what is there in Replace.
+    tagged through the alias layer (record_source_values) - only on an entry
+    whose tag fields are all empty.
     """
     record_source_values(
-        db, entry, media_type, "mal", map_tenrai_source_values(raw_data),
-        additive=additive,
+        db, entry, media_type, "mal", map_tenrai_source_values(raw_data)
     )
 
 
@@ -291,13 +290,11 @@ def autofill_anime_from_mal(
     anime: Anime,
     force_replace_ratings: bool = True,
     db: Session = None,
-    additive_tags: bool = True,
 ) -> None:
     """
     Dedicated logic to fetch MAL data via Tenrai and enrich a single Anime entry.
     Fills empty fields and overwrites ratings/rankings if instructed.
-    MAL's genres and themes go through the alias layer (_record_mal_values):
-    `additive_tags` False is Fill's blank-fields-only rule.
+    MAL's genres and themes go through the alias layer (_record_mal_values).
     """
     mal_id = anime.mal_id
     if not mal_id:
@@ -337,7 +334,7 @@ def autofill_anime_from_mal(
             )
         _write_tenrai_reference_rows(db, "anime", anime, j_data)
         _write_mal_credits(db, "anime", anime, raw_data)
-        _record_mal_values(db, "anime", anime, raw_data, additive_tags)
+        _record_mal_values(db, "anime", anime, raw_data)
 
         # Overwrite Ratings
         if force_replace_ratings or anime.mal_rating is None:
@@ -472,7 +469,6 @@ def autofill_anime_movie_from_mal(
     force_replace_ratings: bool = True,
     db: Session = None,
     write_release_type: bool = True,
-    additive_tags: bool = True,
 ) -> None:
     """
     Fetches Tenrai data for a single AnimeMovies entry and fills/overwrites fields.
@@ -519,7 +515,7 @@ def autofill_anime_movie_from_mal(
             sync_ona_release_date(db, anime_movie)
         _write_tenrai_reference_rows(db, "anime-movie", anime_movie, j_data)
         _write_mal_credits(db, "anime-movie", anime_movie, raw_data)
-        _record_mal_values(db, "anime-movie", anime_movie, raw_data, additive_tags)
+        _record_mal_values(db, "anime-movie", anime_movie, raw_data)
 
         if force_replace_ratings or anime_movie.mal_rating is None:
             anime_movie.mal_rating = j_data.get("mal_rating") or anime_movie.mal_rating
@@ -552,7 +548,6 @@ def autofill_manga_from_mal(
     manga: Manga,
     force_replace_ratings: bool = True,
     db: Session = None,
-    additive_tags: bool = True,
 ) -> None:
     """
     Enriches a single Manga entry with Tenrai API data. Does not commit — caller is responsible.
@@ -580,7 +575,7 @@ def autofill_manga_from_mal(
         fill_date(manga, "end_date", j_data.get("end_date"))
         _write_tenrai_reference_rows(db, "manga", manga, j_data)
         _write_mal_credits(db, "manga", manga, raw_data)
-        _record_mal_values(db, "manga", manga, raw_data, additive_tags)
+        _record_mal_values(db, "manga", manga, raw_data)
 
         if manga.serialization_status == "完結":
             if manga.vol_total is None:
@@ -614,7 +609,6 @@ def autofill_book_from_mal(
     book: Book,
     force_replace_ratings: bool = True,
     db: Session = None,
-    additive_tags: bool = True,
 ) -> None:
     """
     Enriches a single Book entry with Tenrai API data. Does not commit — caller is responsible.
@@ -642,7 +636,7 @@ def autofill_book_from_mal(
         fill_date(book, "end_date", j_data.get("end_date"))
         _write_tenrai_reference_rows(db, "book", book, j_data)
         _write_mal_credits(db, "book", book, raw_data)
-        _record_mal_values(db, "book", book, raw_data, additive_tags)
+        _record_mal_values(db, "book", book, raw_data)
 
         if book.serialization_status == "完結":
             if book.vol_total_original is None:
@@ -948,7 +942,6 @@ def _autofill_season_entry(
     force: bool,
     always_fetch: bool,
     db: Optional[Session] = None,
-    additive_tags: bool = True,
 ) -> None:
     """
     One TV show or cartoon. `path` is "tv" or "movie" when the airing type
@@ -977,7 +970,7 @@ def _autofill_season_entry(
             writer = _TMDB_WRITERS.get(kind)
             if writer is not None:
                 writer(entry, owner_type, tmdb_raw)
-            _record_tmdb_values(db, owner_type, entry, tmdb_raw, additive_tags)
+            _record_tmdb_values(db, owner_type, entry, tmdb_raw)
 
     rating_fields = SEASON_RATING_FIELDS if kind == "tv" else ("imdb_rating",)
     if not (always_fetch or _any_blank(entry, rating_fields)):
@@ -1008,13 +1001,12 @@ def _movie_needs_tmdb(db, movie: Movies) -> bool:
     )
 
 
-def _record_tmdb_values(db, media_type: str, entry, tmdb_raw, additive: bool) -> None:
+def _record_tmdb_values(db, media_type: str, entry, tmdb_raw) -> None:
     """TMDB's genres, recorded against the entry and tagged through the alias
-    layer (record_source_values): only blank fields in Fill, added beside what
-    is there in Replace."""
+    layer (record_source_values) - only on an entry whose tag fields are all
+    empty."""
     record_source_values(
-        db, entry, media_type, "tmdb", map_tmdb_source_values(tmdb_raw),
-        additive=additive,
+        db, entry, media_type, "tmdb", map_tmdb_source_values(tmdb_raw)
     )
 
 
@@ -1023,11 +1015,10 @@ def autofill_movie_from_imdb(
     db: Session,
     force_replace_ratings: bool = True,
     always_fetch: bool = False,
-    additive_tags: bool = True,
 ) -> None:
     """
     TMDB (length, US release date, director, status, cover - fill-only; its
-    genres through the alias layer, `additive_tags` False being Fill's rule)
+    genres through the alias layer)
     and OMDb (imdb_rating) for one Movies entry, each asked only when it has
     something to fill unless `always_fetch` (the bulk Replace). Does not
     commit — caller is responsible.
@@ -1041,7 +1032,7 @@ def autofill_movie_from_imdb(
             if tmdb_raw is not None:
                 mapped = map_tmdb_to_movie_data(tmdb_raw)
                 _fill(movie, "length_min", mapped.get("length_min"))
-                _record_tmdb_values(db, "movie", movie, tmdb_raw, additive_tags)
+                _record_tmdb_values(db, "movie", movie, tmdb_raw)
                 if not credit_names(db, movie.system_id, "director"):
                     replace_credits(
                         db, "movie", movie.system_id, "director",
@@ -1076,7 +1067,6 @@ def autofill_tv_show_from_imdb(
     db: Session,
     force_replace_ratings: bool = True,
     always_fetch: bool = False,
-    additive_tags: bool = True,
 ) -> None:
     """
     TMDB and OMDb for one TVShows entry (_autofill_season_entry). An entry on
@@ -1090,7 +1080,7 @@ def autofill_tv_show_from_imdb(
     try:
         _autofill_season_entry(
             tv_show, "tv-show", path, force_replace_ratings, always_fetch,
-            db=db, additive_tags=additive_tags,
+            db=db,
         )
     except Exception as e:
         logger.error(
@@ -1107,7 +1097,6 @@ def autofill_cartoon_from_imdb(
     db: Session,
     force_replace_ratings: bool = True,
     always_fetch: bool = False,
-    additive_tags: bool = True,
 ) -> None:
     """
     TMDB and OMDb for one Cartoon entry, of any airing type
@@ -1121,7 +1110,7 @@ def autofill_cartoon_from_imdb(
     try:
         _autofill_season_entry(
             cartoon, "cartoon", path, force_replace_ratings, always_fetch,
-            db=db, additive_tags=additive_tags,
+            db=db,
         )
     except Exception as e:
         logger.error(
@@ -1561,7 +1550,7 @@ def _fill_game_cover(game, image_url) -> None:
 
 
 def autofill_game_from_igdb(
-    game, db: Session, *, cover: bool = True, additive_tags: bool = True
+    game, db: Session, *, cover: bool = True
 ) -> None:
     """
     Enriches a single Game or HGame entry with IGDB data. Does not commit —
@@ -1576,7 +1565,8 @@ def autofill_game_from_igdb(
     the DLC parent is looked up in the entry's own table.
 
     Nothing already set by the admin is replaced: the columns, credits and
-    cover are fill-only, and the tags (below) are only ever added. That
+    cover are fill-only, and the tags (below) are written only to a game
+    that holds none. That
     includes game_name_en, which is the entry's identity and often a deliberate
     shorthand, so it is never touched at all. IGDB writes no completion time:
     the three `hltb_*` columns are typed by hand.
@@ -1591,9 +1581,8 @@ def autofill_game_from_igdb(
     column by design — a synopsis lives in the entry's notes, written by hand.
 
     IGDB's genres, themes, modes and platforms are recorded against a game
-    and tagged through the alias layer (record_source_values): into blank
-    fields only in Fill (`additive_tags` False), added beside what is there
-    in Replace. A value no alias resolves is pending review, never stored
+    and tagged through the alias layer (record_source_values) - only when
+    every tag field the game has, its Label included, is empty. A value no alias resolves is pending review, never stored
     raw. An h-game records and tags none of them.
 
     `cover=False` leaves the cover alone. The h-game fill passes it because
@@ -1667,7 +1656,6 @@ def autofill_game_from_igdb(
                 "mode": g_data.get("game_modes"),
                 "platform": g_data.get("platforms"),
             },
-            additive=additive_tags,
         )
 
         # parent_game is why IGDB was chosen over RAWG: it resolves the DLC

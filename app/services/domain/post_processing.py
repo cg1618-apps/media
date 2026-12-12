@@ -238,8 +238,9 @@ def apply_single_replace_game(db: Session, game, bulk: bool = False) -> None:
     link's slug first (autofill_igdb_id_from_link). IGDB's columns stay
     fill-only here as they are in Fill: nothing it carries drifts, so Replace
     keeps what is already set, the same bargain the MAL Replace makes with
-    everything but its scores. Its alias-resolved tags are added beside what
-    each field holds, the alias layer's Replace rule. Steam's Metacritic score and the two progress columns are what Replace
+    everything but its scores. Its alias-resolved tags are written only to a
+    game whose tag fields are all empty, the alias layer's rule. Steam's
+    Metacritic score and the two progress columns are what Replace
     overwrites.
 
     `bulk` is False for a single action and True inside a bulk Replace; it

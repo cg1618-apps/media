@@ -1,6 +1,6 @@
 # External sources
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 ## What this is for
 
@@ -111,8 +111,8 @@ themes, game modes and platforms on a game ([IGDB](igdb.md)). Each value is
 recorded against the entry (`source_value`) and resolved through
 `system_option_alias` for the entry's own type - the source's own aliases
 first, then the All aliases, which serve every source; what it resolves to is
-tagged - only into a blank field in Fill, beside what is there in Replace -
-and a value nothing resolves is pending on the Alias Review page. The gated
+tagged - by Fill and Replace alike, only on an entry whose tag fields are
+all empty - and a value nothing resolves is pending on the Alias Review page. The gated
 types record and tag nothing. No other source is read for these: Comic
 Vine's volume has no genre field, Open Library's subjects are free-form
 headings rather than genres, Steam's genres are left to IGDB, AniList's are

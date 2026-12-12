@@ -25,8 +25,8 @@ def _entry(db, model, **fields):
     return entry
 
 
-def _record(db, entry, media_type, values, source="mal", additive=False):
-    record_source_values(db, entry, media_type, source, values, additive=additive)
+def _record(db, entry, media_type, values, source="mal"):
+    record_source_values(db, entry, media_type, source, values)
 
 
 def _option(db, category, value, scopes=()):
@@ -294,7 +294,7 @@ def test_block_removes_only_the_tags_its_aliases_gave(owner_client, db_session, 
     ]
     # Blocked is not pending, and a later fetch drops it on the anime.
     assert ("mal", "genre", "Fantasy") not in _pending(owner_client)
-    _record(db_session, anime, "anime", {"genre": ["Fantasy"]}, additive=True)
+    _record(db_session, anime, "anime", {"genre": ["Fantasy"]})
     assert tag_values(db_session, anime.system_id, "genre_main") == []
 
 

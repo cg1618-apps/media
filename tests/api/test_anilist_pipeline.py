@@ -60,7 +60,7 @@ def _complete_anime(db_session, anime, *, link=True):
     # MAL's genres already recorded, so the source-value clause admits
     # nothing and these tests see the AniList clause they are about.
     record_source_values(
-        db_session, anime, "anime", "mal", {"genre": ["Drama"]}, additive=False
+        db_session, anime, "anime", "mal", {"genre": ["Drama"]}
     )
     # A studio credited, so the credit clause admits nothing either.
     replace_credits(db_session, "anime", anime.system_id, "studio", ["Studio"])
@@ -148,7 +148,7 @@ def test_fill_calls_both_sources_for_anime(monkeypatch, db_session, sample_anime
     called = []
     monkeypatch.setattr(
         specs_module, "autofill_anime_from_mal",
-        lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
+        lambda e, force_replace_ratings=True, db=None: called.append("mal"),
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",
@@ -170,7 +170,7 @@ def test_manga_fill_gives_anilist_the_session(monkeypatch, db_session, sample_ma
     seen = {}
     monkeypatch.setattr(
         specs_module, "autofill_manga_from_mal",
-        lambda e, force_replace_ratings=True, db=None, additive_tags=True: None,
+        lambda e, force_replace_ratings=True, db=None: None,
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",
@@ -212,7 +212,7 @@ def test_book_with_no_mal_link_uses_openlibrary_not_anilist(
     )
     monkeypatch.setattr(
         specs_module, "autofill_book_from_mal",
-        lambda e, force_replace_ratings=True, db=None, additive_tags=True: called.append("mal"),
+        lambda e, force_replace_ratings=True, db=None: called.append("mal"),
     )
     monkeypatch.setattr(
         specs_module, "autofill_from_anilist",

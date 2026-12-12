@@ -18,9 +18,9 @@ the pipeline at Tenrai, so what did it just change? Two answers, kept apart:
 Replace is not a different set of writes: `apply_single_replace_*` in
 post_processing.py calls the same `autofill_*` function Fill calls. The two
 differ in which entries they select (Fill: something missing; Replace: every
-entry carrying an external id or link), in the overwrite rule above, and in
-the alias-resolved tags (alias-tag: Fill tags only a blank field, Replace adds
-beside what is there). The remaining exceptions sit in a write's note or a
+entry carrying an external id or link) and in the overwrite rule above. The
+alias-resolved tags follow one rule in both (alias-tag: only an entry whose
+tag fields are all empty is tagged). The remaining exceptions sit in a write's note or a
 media type's note: an anime movie's release_type is never written by the bulk
 Replace, and outside the bulk Replace TMDB and OMDb are asked only while they
 have an empty field to fill (as-needed). When each action asks a source is
@@ -63,9 +63,10 @@ WRITE_RULES: dict[str, str] = {
     ),
     "alias-tag": (
         "A tag resolved through the alias layer, for the entry's own media "
-        "type, from the source value recorded against the entry. Fill adds it "
-        "only to a field holding no tag; Replace adds it beside what is there "
-        "and never removes one. A value no alias resolves is pending on Alias "
+        "type, from the source value recorded against the entry. Fill and "
+        "Replace alike tag only an entry whose tag fields are all empty; one "
+        "tag in any of them, set by hand or by a source, and no source writes "
+        "another. A value no alias resolves is pending on Alias "
         "Review, a blocked one is dropped, and neither tags anything."
     ),
     "never": "Fetched and mapped, but deliberately not stored. The note says why.",

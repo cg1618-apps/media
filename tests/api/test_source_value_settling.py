@@ -52,7 +52,7 @@ def _entry(db, model, **fields):
 
 
 def _record(db, entry, media_type, values, source="mal"):
-    record_source_values(db, entry, media_type, source, values, additive=False)
+    record_source_values(db, entry, media_type, source, values)
 
 
 def _rows(db, entry):
@@ -98,7 +98,14 @@ def test_fill_skips_a_media_entry_with_pending_values(db_session, anime, anime_e
     assert not anime_eligible(db_session, anime)
 
 
-def test_a_game_is_checked_on_its_four_game_fields(db_session, monkeypatch):
+@pytest.mark.parametrize(
+    "field,value", [("label", "indie"), ("game_platform", "PC")]
+)
+def test_a_game_is_checked_on_its_four_game_fields_and_its_label(
+    db_session, monkeypatch, field, value
+):
+    """Label counts on a game too: a game holding any tag takes none from
+    IGDB, so asking IGDB for its genres would be a request for nothing."""
     monkeypatch.setattr(specs_module, "has_missing_values_game", lambda e: False)
     monkeypatch.setattr(specs_module, "needs_igdb_id_lookup", lambda e: False)
     monkeypatch.setattr(specs_module, "has_missing_values_game_steam", lambda e: False)
@@ -106,10 +113,7 @@ def test_a_game_is_checked_on_its_four_game_fields(db_session, monkeypatch):
     eligible = specs_module.PIPELINES["game"].fill_eligible
     game = _entry(db_session, models.Game, game_name_en="G", igdb_id=7)
     assert eligible(db_session, game)
-    # Label is not one of a game's four: a hand-set Label leaves it fetched.
-    replace_tags(db_session, game.system_id, "label", ["indie"])
-    assert eligible(db_session, game)
-    replace_tags(db_session, game.system_id, "game_platform", ["PC"])
+    replace_tags(db_session, game.system_id, field, [value])
     assert not eligible(db_session, game)
 
 

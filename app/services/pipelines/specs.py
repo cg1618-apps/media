@@ -190,23 +190,17 @@ def _imdb_linked(model):
 
 def _fill_anime(db, entry) -> None:
     """Tenrai first, then AniList: two sources, one pass, like _fill_game."""
-    autofill_anime_from_mal(
-        entry, force_replace_ratings=False, db=db, additive_tags=False
-    )
+    autofill_anime_from_mal(entry, force_replace_ratings=False, db=db)
     autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_anime_movie(db, entry) -> None:
-    autofill_anime_movie_from_mal(
-        entry, force_replace_ratings=False, db=db, additive_tags=False
-    )
+    autofill_anime_movie_from_mal(entry, force_replace_ratings=False, db=db)
     autofill_from_anilist(entry, ANIME, db, overwrite=False)
 
 
 def _fill_manga(db, entry) -> None:
-    autofill_manga_from_mal(
-        entry, force_replace_ratings=False, db=db, additive_tags=False
-    )
+    autofill_manga_from_mal(entry, force_replace_ratings=False, db=db)
     autofill_from_anilist(entry, MANGA, db, overwrite=False)
 
 
@@ -215,9 +209,7 @@ def _fill_book(db, entry) -> None:
     # Open Library. AniList applies to the Tenrai branch only - an entry with
     # no mal_id has nothing for AniList to key on either.
     if entry.mal_link:
-        autofill_book_from_mal(
-            entry, force_replace_ratings=False, db=db, additive_tags=False
-        )
+        autofill_book_from_mal(entry, force_replace_ratings=False, db=db)
         autofill_from_anilist(entry, MANGA, db, overwrite=False)
     else:
         autofill_book_from_openlibrary(entry, db)
@@ -240,7 +232,7 @@ def _fill_game(db, entry) -> None:
     The Metacritic row rides on Steam's answer, inside
     autofill_game_from_steam."""
     autofill_igdb_id_from_link(entry)
-    autofill_game_from_igdb(entry, db, additive_tags=False)
+    autofill_game_from_igdb(entry, db)
     autofill_game_from_steam(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_cover_from_steam_header(entry)
@@ -259,7 +251,7 @@ def _fill_h_game(db, entry) -> None:
     resort. The Metacritic write is made as _fill_game makes it."""
     autofill_h_game_from_dlsite(entry, db)
     autofill_igdb_id_from_link(entry)
-    autofill_game_from_igdb(entry, db, cover=False, additive_tags=False)
+    autofill_game_from_igdb(entry, db, cover=False)
     autofill_game_from_steam(entry, db, overwrite=False)
     autofill_cover_from_steam(entry)
     autofill_game_cover_from_igdb(entry)
@@ -359,7 +351,7 @@ PIPELINES: dict[str, PipelineSpec] = {
             or needs_source_values(db, e.system_id, "movie", "tmdb")
         ),
         fill=lambda db, e: autofill_movie_from_imdb(
-            e, db, force_replace_ratings=False, additive_tags=False
+            e, db, force_replace_ratings=False
         ),
         post_process=movie_post_processing,
         fill_after=(("Sync: Movie...", run_sync_movie),),
@@ -377,7 +369,7 @@ PIPELINES: dict[str, PipelineSpec] = {
             or needs_source_values(db, e.system_id, "tv-show", "tmdb")
         ),
         fill=lambda db, e: autofill_tv_show_from_imdb(
-            e, db, force_replace_ratings=False, additive_tags=False
+            e, db, force_replace_ratings=False
         ),
         post_process=tv_show_post_processing,
         fill_after=(("Sync: TV Show...", run_sync_tv_show),),
@@ -397,7 +389,7 @@ PIPELINES: dict[str, PipelineSpec] = {
             or needs_source_values(db, e.system_id, "cartoon", "tmdb")
         ),
         fill=lambda db, e: autofill_cartoon_from_imdb(
-            e, db, force_replace_ratings=False, additive_tags=False
+            e, db, force_replace_ratings=False
         ),
         post_process=cartoon_post_processing,
         fill_after=(("Sync: Cartoon...", run_sync_cartoon),),
@@ -509,8 +501,9 @@ PIPELINES: dict[str, PipelineSpec] = {
         # has_missing_values_game reads columns only, and gating IGDB on it
         # would also skip the credit/tag/Steam-pair writes that legitimately
         # still run once the columns are full. A fourth reason: its four
-        # IGDB tag fields are empty and no IGDB value is recorded for it
-        # (needs_source_values), so a game without genres is asked once.
+        # IGDB tag fields and its Label are empty and no IGDB value is
+        # recorded for it (needs_source_values), so a game without tags is
+        # asked once.
         fill_eligible=lambda db, e: (
             (
                 e.igdb_id is not None

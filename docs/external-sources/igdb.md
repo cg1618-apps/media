@@ -1,6 +1,6 @@
 # IGDB
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 IGDB fills `games` and `h_game`. It is the only integration here whose credentials belong to
 a **different company**: IGDB authenticates through Twitch, so the two secrets
@@ -246,11 +246,11 @@ IGDB's cover still comes before Steam's header image on both tables, because
 that one is landscape. See [DLsite](dlsite.md) for the whole h-game order.
 
 **Fill-only for its columns, credits and cover**, the tags following the
-alias layer's own rule: under Fill (`additive_tags=False`, what `_fill_game`
-and `_fill_h_game` pass) a tag field that holds any tag is left alone, and
-under Replace - the bulk Replace, the Autofill button, the Add page's save,
-Save & Replace - each resolved option is added beside what the field holds
-and nothing is removed. The whole body sits in one `try` whose
+alias layer's own rule, one for Fill and every Replace (the bulk Replace,
+the Autofill button, the Add page's save, Save & Replace): a game holding a
+tag in Game Genre, Game Theme, Game Mode, Game Platform or Label takes no tag
+from IGDB, and one whose five fields are all empty takes every option the
+fetch resolved. The whole body sits in one `try` whose
 handlers log the failure and report it with `fetch_failed`, as every other
 autofill does, so Steam still runs and the entry is reported - see
 [A failed fetch](README.md#a-failed-fetch). It runs only for an entry with an
