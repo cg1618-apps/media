@@ -684,8 +684,8 @@ factory from `MEDIA_REGISTRY["h_game"]`, plus Game's IGDB picker.
 
 | Method   | Path                   | Auth   | Description |
 | -------- | ---------------------- | ------ | ----------- |
-| `GET`    | `/search-igdb`         | `manage.catalog` | `?q=`, `limit`. Searches IGDB so the admin can pick the entry and store its `igdb_id` - Game's search, under this route. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. |
-| `GET`    | `/igdb-names/{igdb_id}` | `manage.catalog` | Game's `/igdb-names/{igdb_id}`, under this route: the CN and JP names IGDB holds for the picked game (see [IGDB names](#igdb-names)). |
+| `GET`    | `/search-igdb`         | `manage.catalog`, and a mode that shows h-game | `?q=`, `limit`. Searches IGDB so the admin can pick the entry and store its `igdb_id` - Game's search, under this route. Returns `ExternalSearchResult[]` (see [Add-tab picker searches](#add-tab-picker-searches)); 502 with a `detail` when the source fails. **404** to a session whose mode hides h-game, as a route that does not exist. |
+| `GET`    | `/igdb-names/{igdb_id}` | `manage.catalog`, and a mode that shows h-game | Game's `/igdb-names/{igdb_id}`, under this route, and **404** to a session whose mode hides h-game: the CN and JP names IGDB holds for the picked game (see [IGDB names](#igdb-names)). |
 | `GET`    | `/`                    | Public | List. Optional params: `franchise_id`, `series_id`, `playing_status`, `release_status`, `game_type`, `playstyle`, `language_availability`, `ownership` (the acting user's copies, as for game), `search_query` (all five name columns). |
 | `GET`    | `/{entry_id}`          | Public | One entry, by `public_id` or UUID. |
 | `POST`   | `/`                    | Admin  | Create. Body: `HGameCreate`. Fetches nothing: DLsite, IGDB and Steam are the single-entry Replace's (`/replace/h-game/{entry_id}`). |
