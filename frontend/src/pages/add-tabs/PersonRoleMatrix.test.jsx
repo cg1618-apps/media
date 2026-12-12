@@ -68,3 +68,11 @@ it("draws the club when offered, and ticking it selects its scope", async () => 
   // Its only scope cannot be unticked: an unscoped club would hide from nobody.
   expect(screen.getByRole("button", { name: "h-comic" })).toBeDisabled();
 });
+
+it("draws a type with no legal scope, held unscoped with no scope pills", async () => {
+  const onChange = mount({ ...ILLUSTRATOR_ONLY, cosplayer: [] });
+  await userEvent.click(screen.getByRole("checkbox", { name: /Cosplayer/ }));
+  expect(last(onChange)).toEqual([{ role: "cosplayer", scope: null }]);
+  // The illustrator row is not held, so no scope pill is drawn anywhere.
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
+});

@@ -16,6 +16,8 @@
 | H-Game | Yes | — | — |
 | Hentai | Yes | — | Director, Author |
 
+- Cosplayer: a person type no entry type credits; a person is filed as one with no media type, and a media type given for it → refused (422)
+
 - Typed name matched against every name of existing people / companies (each Alt piece too), ignoring full / half width, case, spaces; several matches → refused as ambiguous (422; Anime and Game studio and 發行商 too); none → new record created
 - Crediting a person adds that role, for that media type, to the person's roles, on the credit save and by Sync Cast (D1); never removes one; the role held for a type replaces the same role held for no type
 - Credits naming a person or company the editor cannot see → kept in place on save

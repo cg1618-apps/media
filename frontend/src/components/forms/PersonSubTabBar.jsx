@@ -1,4 +1,4 @@
-// The seven person types, shared by the admin Modify / Delete pages and the
+// The eight person types, shared by the admin Modify / Delete pages and the
 // person library so they cannot drift apart — the same job OptionSubTabBar
 // does for the System Option tab.
 //
@@ -19,7 +19,8 @@ import SubTabBar from "./SubTabBar";
 
 // The Chinese name each person type is called by outside the admin tabs: the
 // person library's Type filter and list column, and the credit section
-// titles of a person page. A type with none (Club) reads its `label`.
+// titles of a person page. A type with none (Club, Cosplayer) reads its
+// `label`.
 export const PERSON_TYPE_LABELS_ZH = {
   seiyuu: "聲優",
   author: "作家",
@@ -50,6 +51,9 @@ export const PERSON_SUB_TABS = [
   // Seiyuu hold no media_credit rows - their work lives in character_casting -
   // but they are people like any other, so they get a sub-tab like any other.
   { key: "seiyuu", label: "Seiyuu 聲優", icon: "fa-microphone" },
+  // Credited on no media type: a person is filed as a cosplayer and offered
+  // in no dropdown, so the person form draws the type with no scope pills.
+  { key: "cosplayer", label: "Cosplayer", icon: "fa-masks-theater" },
 ];
 
 // Not a person type: the admin Modify / Delete pages put it first so a

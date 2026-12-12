@@ -9,7 +9,7 @@ const auth = { visibleGatedTypes: [] };
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => auth }));
 
 describe("PersonSubTabBar", () => {
-  it("offers exactly the seven person types", () => {
+  it("offers exactly the eight person types", () => {
     expect(PERSON_SUB_TABS.map((t) => t.key)).toEqual([
       "director",
       "producer",
@@ -18,10 +18,11 @@ describe("PersonSubTabBar", () => {
       "illustrator",
       "club",
       "seiyuu",
+      "cosplayer",
     ]);
   });
 
-  it("names every person type in Chinese for readers, Club as it reads", () => {
+  it("names every person type in Chinese for readers, Club and Cosplayer as they read", () => {
     expect(PERSON_SUB_TABS.map((t) => personTypeLabel(t.key))).toEqual([
       "導演",
       "製片",
@@ -30,6 +31,7 @@ describe("PersonSubTabBar", () => {
       "畫家",
       "Club",
       "聲優",
+      "Cosplayer",
     ]);
   });
 

@@ -5,7 +5,7 @@ Deliberately shaped like app/utils/relation_kinds.py and MEDIA_TABLES in
 app/utils/media_resolver.py: a frozen dataclass per entry, a dict keyed by the
 value stored in the column, and a tuple of keys for validation.
 
-ONE vocabulary. `media_credit.role` and `person_role.role` store the same six
+ONE vocabulary. `media_credit.role` and `person_role.role` store the same
 person keys plus the two company keys, `studio` and `publisher`; the key a
 credit stores IS the person role it implies. Before the collapse these were two
 lists that disagreed - 原作 and 作画 were separate credit keys sharing one
@@ -21,8 +21,9 @@ rows are gone: the migration moved those rows onto `media_credit` and deleted
 both vocabularies. Only the sheet headers survive them, through
 LEGACY_SHEET_COLUMN below.
 
-One of the six, `seiyuu`, is a person role whose credits are NOT stored in
-`media_credit`: see `CreditRole.credited_via` below.
+One person role, `seiyuu`, has credits that are NOT stored in `media_credit`:
+see `CreditRole.credited_via` below. Another, `cosplayer`, is credited on no
+media type at all: a person is filed under it and nothing else.
 
 What varies by media type is the LABEL, not the key: `author` reads 原作 on a
 manga, Author on a book and Writer on a comic. credit_label() owns that.
@@ -62,7 +63,7 @@ class CreditRole:
     # walk it (credit_roles_for). For a person role these are legal
     # person_role.scope values too, because the scope IS the media type.
     media_types: tuple[str, ...]
-    # Where this role's credits are STORED. "media_credit" for the six roles
+    # Where this role's credits are STORED. "media_credit" for every role
     # whose rows live there; "character_casting" for seiyuu, whose casting is
     # a character-first fact - who voiced WHOM - and so cannot be a flat
     # person->entry link. See the design spec's Decision A and B.
@@ -134,6 +135,12 @@ CREDIT_ROLES: dict[str, CreditRole] = {
         "seiyuu", "Seiyuu 聲優", "person", ("anime", "anime-movie", "hentai", "game"),
         credited_via="character_casting",
     ),
+    # A person filed as a cosplayer, credited on NO media type: no entry form
+    # carries the field and no sheet tab the column, and its only legal scope
+    # is none (person_role.scope NULL). An empty scope list is not "every
+    # scope hidden" (gated_types.only_for), so the role hides from nobody,
+    # which is right for a role naming no gated type.
+    "cosplayer": CreditRole("cosplayer", "Cosplayer", "person", ()),
 }
 
 CREDIT_ROLE_KEYS: tuple[str, ...] = tuple(CREDIT_ROLES.keys())

@@ -548,13 +548,17 @@ vocabulary of `person_role.role` - one list, not two.
 | `illustrator` | Illustrator | person | manga, book, comic, h-comic |
 | `club` | Club | person | h-comic |
 | `seiyuu` | Seiyuu 聲優 | person | anime, anime-movie, hentai, game |
+| `cosplayer` | Cosplayer | person | none |
 
 `PERSON_ROLES` (derived, served as `/api/constants` `person_role`): `director`,
-`producer`, `composer`, `author`, `illustrator`, `club`, `seiyuu` -
+`producer`, `composer`, `author`, `illustrator`, `club`, `seiyuu`,
+`cosplayer` -
 `CREDIT_ROLES` filtered to `target == "person"`, which excludes both company
 keys. `club` is the circle an h-comic comes out of: a person row, so artists
 can belong to it through `person_membership`; its only scope is the gated
-h-comic type.
+h-comic type. `cosplayer` is credited on no media type: it is held only
+unscoped (`person_role.scope` NULL), offered in no entry form or sheet column,
+and hidden from nobody.
 
 **`target` is a three-value axis**: `"person"`, `"studio"` or `"publisher"`,
 the last pointing at the `publisher` table (see
@@ -593,8 +597,8 @@ way a studio list is not. `system_option_scope`'s opposite rule (zero rows =
 everywhere) is what makes the two tables read differently.
 
 `seiyuu` is the one row whose credits are **not** stored in `media_credit`:
-`CreditRole` carries a `credited_via` field, `"media_credit"` for the other
-five and `"character_casting"` for `seiyuu`, and `credit_roles_for(media_type)`
+`CreditRole` carries a `credited_via` field, `"media_credit"` for every
+other role and `"character_casting"` for `seiyuu`, and `credit_roles_for(media_type)`
 filters to `credited_via == "media_credit"` so `/api/credits` and the sheet
 link-column builder never go looking for seiyuu rows there. A seiyuu still
 gets a `person_role` row (so they appear in dropdowns and under the person library's 聲優 type

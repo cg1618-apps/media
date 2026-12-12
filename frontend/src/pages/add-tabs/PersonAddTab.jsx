@@ -72,6 +72,9 @@ export function useRoleScopes() {
  * exists. And a type that exists only for a gated type (`gatedType`, the
  * club) must keep that scope, since an unscoped club would hide from nobody,
  * so ticking it selects its scope and the scope cannot be unticked.
+ *
+ * A type with no legal scope at all (`cosplayer`, credited on no media type)
+ * is drawn with no scope pills: ticking it is the whole choice.
  */
 export function PersonRoleMatrix({ roles, setRoles, legalScopes }) {
   const held = new Set((roles || []).map((r) => r.role));
@@ -135,7 +138,7 @@ export function PersonRoleMatrix({ roles, setRoles, legalScopes }) {
               <i className={`fas ${t.icon} text-text-faint`}></i>
               {t.label}
             </label>
-            {held.has(t.key) && (
+            {held.has(t.key) && legal.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {legal.map((scope) => {
                   const on = selected.includes(scope);

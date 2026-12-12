@@ -457,6 +457,7 @@ export const PERSON_ROLES = [
   "illustrator",
   "club",
   "seiyuu",
+  "cosplayer",
 ];
 
 // Hyphenated media type keys (MEDIA_TABLES in app/utils/media_resolver.py),
