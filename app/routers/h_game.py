@@ -8,7 +8,7 @@ picker, so the admin can pick the right entry and store its ID, which is
 Fill's only handle on it. It answers in the shared ``ExternalSearchResult``
 shape and turns an unreachable or unconfigured IGDB into a 502. The pick then asks
 ``/igdb-names/{igdb_id}`` for the CN and JP names IGDB holds, which the form
-takes only where blank.
+takes only where blank. Both answer 404 to a session whose mode hides h-game.
 """
 
 from typing import Dict, List, Optional
@@ -24,9 +24,14 @@ from app.routers._external_search import (
     run_search,
 )
 from app.routers._factory import make_media_router
+from app.routers._gated_type import require_manage_catalog_on
 from app.schemas.external_search import ExternalSearchResult
 from app.services.integrations.igdb import fetch_igdb_names, search_igdb_games
-from app.services.rbac.resolver import Viewer, require_manage_catalog
+from app.services.rbac.resolver import Viewer
+
+# A session whose mode hides h-game is answered 404, as the hentai and h-comic
+# pickers are, so it is not told the type exists.
+require_h_game_editor = require_manage_catalog_on("h-game")
 
 # Declared before the factory routes are merged in: the factory registers
 # GET /{entry_id}, which would otherwise swallow this literal path.
@@ -37,7 +42,7 @@ router = APIRouter(tags=["H-Game"])
 def search_igdb(
     q: str = SEARCH_QUERY,
     limit: int = SEARCH_LIMIT,
-    admin: Viewer = Depends(require_manage_catalog),
+    admin: Viewer = Depends(require_h_game_editor),
 ) -> List[ExternalSearchResult]:
     """Searches IGDB games by name so the admin can identify the right entry."""
     return run_search(search_igdb_games, q, limit)
@@ -46,7 +51,7 @@ def search_igdb(
 @router.get("/api/h-game/igdb-names/{igdb_id}", response_model=Dict[str, Optional[str]])
 def igdb_names(
     igdb_id: int = IGDB_ID,
-    admin: Viewer = Depends(require_manage_catalog),
+    admin: Viewer = Depends(require_h_game_editor),
 ) -> Dict[str, Optional[str]]:
     """The CN and JP names IGDB holds for a picked game, for the Add form."""
     return run_igdb_names(fetch_igdb_names, igdb_id)

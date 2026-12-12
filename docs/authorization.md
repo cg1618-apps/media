@@ -1253,7 +1253,7 @@ a second gated type needs no edit to them:
 | `GET /api/auth/me` | the type from `visible_gated_types` |
 | `GET /api/constants/external-apis` | the type's row in `media`, the type from every service's `feeds`, and a service feeding only hidden types (DLsite with h-game) entirely |
 | `GET /api/search` | the type's bucket key from `results` - absent, not empty |
-| `GET /api/hentai/search-mal`, `/api/hentai/mal-prefill/{mal_id}`, `/api/h-comic/search-mal`, `/api/h-comic/mal-prefill/{mal_id}` | the whole answer: 404, as for a route that does not exist, after `manage.catalog` (`require_manage_catalog_on` in `app/routers/_gated_type.py`, through `can_see_gated_type`). These Add-tab routes name no entry, so the entry gate has nothing to hide; they ask of the type |
+| `GET /api/hentai/search-mal`, `/api/hentai/mal-prefill/{mal_id}`, `/api/h-comic/search-mal`, `/api/h-comic/mal-prefill/{mal_id}`, `/api/h-game/search-igdb`, `/api/h-game/igdb-names/{igdb_id}` | the whole answer: 404, as for a route that does not exist, after `manage.catalog` (`require_manage_catalog_on` in `app/routers/_gated_type.py`, through `can_see_gated_type`). These Add-tab routes name no entry, so the entry gate has nothing to hide; they ask of the type |
 
 The mirror is `unrestricted`, which is told everything. The SPA adds nothing
 to this list - it draws what the server tells it - but it does leave the
