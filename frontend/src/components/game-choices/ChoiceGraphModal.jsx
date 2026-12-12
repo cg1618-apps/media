@@ -23,16 +23,23 @@
 //   - a catalogue admin (`isAdmin`, i.e. manage.catalog) edits the graph: adds
 //     blocks, adds choices and conditions out of a block, gives a branch its
 //     next part (a new block, or an existing one), links blocks, and edits or
-//     deletes any of it. Dragging works too: from a block's bottom handle to
-//     another block links them; from a branch's to a block sets its next part.
+//     deletes any of it. A block can be moved under another block or an open
+//     branch - alone, its old neighbours joined, or with what follows it -
+//     taken out of the story, or deleted alone or with what follows it.
+//     Dragging works too: from a block's bottom handle to another block links
+//     them; from a branch's to a block sets its next part.
 import { useEffect, useRef, useState } from "react";
 
 import {
+  useChoiceTree,
   useCreateChoiceEdge,
   useCreateChoiceNode,
   useCreateNextPart,
   useDeleteChoiceEdge,
   useDeleteChoiceNode,
+  useDeleteChoiceTree,
+  useDetachChoiceNode,
+  useMoveChoiceNode,
   usePatchChoiceEdge,
   usePatchChoiceNode,
   useSetChoiceMark,
@@ -183,6 +190,79 @@ function PickBlockForm({ label, submitLabel, nodes, exclude, busy, error, onSubm
   );
 }
 
+// Where a block moves: under another block, or under a branch with no next
+// part. With what follows it, nothing in its own tree is offered - the server
+// refuses those, as the moved part would have no way in.
+function MoveBlockForm({ gameId, node, graph, busy, error, onSubmit, onCancel }) {
+  const [withTree, setWithTree] = useState(false);
+  const [target, setTarget] = useState("");
+  const tree = useChoiceTree(gameId, node.id, withTree);
+  const inTree = new Set(withTree ? tree.data?.node_ids || [] : [node.id]);
+  const blocks = graph.nodes.filter((n) => n.id !== node.id && !inTree.has(n.id));
+  const titleOf = (id) => graph.nodes.find((n) => n.id === id)?.title || "a missing block";
+  const openBranches = graph.edges.filter(
+    (e) =>
+      isBranchEdge(e) && !e.to_node_id && e.from_node_id !== node.id && !inTree.has(e.from_node_id),
+  );
+  const loading = withTree && !tree.data;
+  const submit = (e) => {
+    e.preventDefault();
+    const [type, id] = target.split(":");
+    if (!id) return;
+    onSubmit({ [type === "edge" ? "to_edge_id" : "to_node_id"]: id, with_tree: withTree });
+  };
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <Eyebrow>Move block</Eyebrow>
+      <label className="block space-y-1">
+        <span className={labelCls}>Move</span>
+        <select
+          value={withTree ? "tree" : "alone"}
+          onChange={(e) => {
+            setWithTree(e.target.value === "tree");
+            setTarget("");
+          }}
+          className={inputCls}
+        >
+          <option value="alone">This block alone</option>
+          <option value="tree">With what follows</option>
+        </select>
+      </label>
+      <label className="block space-y-1">
+        <span className={labelCls}>Under</span>
+        <select
+          value={target}
+          disabled={loading}
+          onChange={(e) => setTarget(e.target.value)}
+          className={inputCls}
+        >
+          <option value="">Pick a block or a branch</option>
+          {nodesByKind(blocks).map((group) => (
+            <optgroup key={group.key} label={group.label}>
+              {group.nodes.map((n) => (
+                <option key={n.id} value={`node:${n.id}`}>
+                  {n.title}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          {openBranches.length ? (
+            <optgroup label="Branches with no next part">
+              {openBranches.map((e) => (
+                <option key={e.id} value={`edge:${e.id}`}>
+                  {titleOf(e.from_node_id)} · {e.title}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+        </select>
+      </label>
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <FormButtons busy={busy || loading} disabled={!target} submitLabel="Move" onCancel={onCancel} />
+    </form>
+  );
+}
+
 // The viewer's own done box and note on one block or branch. The box saves as
 // it is ticked; the note saves on blur, like the remark box on the person,
 // studio, publisher and character pages. Keyed by the caller on the saved
@@ -230,7 +310,7 @@ function MarkEditor({ target, id, mark, gameId }) {
 
 // A destructive button that asks once more in place. Not ConfirmModal: its
 // own Escape listener would close this popup along with itself.
-function DeleteButton({ label, busy, onConfirm }) {
+function DeleteButton({ label, confirmLabel = "Confirm delete", busy, onConfirm }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
@@ -241,8 +321,42 @@ function DeleteButton({ label, busy, onConfirm }) {
   }
   return (
     <span className="inline-flex items-center gap-1">
-      <Button type="button" size="sm" kind="danger" disabled={busy} onClick={onConfirm}>
-        Confirm delete
+      <Button
+        type="button"
+        size="sm"
+        kind="danger"
+        disabled={busy}
+        onClick={async () => {
+          await onConfirm();
+          setAsking(false);
+        }}
+      >
+        {confirmLabel}
+      </Button>
+      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(false)}>
+        Keep
+      </Button>
+    </span>
+  );
+}
+
+// Deletes a block and what follows it. Asking reads the tree first, so the
+// confirmation says how many blocks go.
+function DeleteTreeButton({ gameId, nodeId, busy, onConfirm }) {
+  const [asking, setAsking] = useState(false);
+  const tree = useChoiceTree(gameId, nodeId, asking);
+  if (!asking) {
+    return (
+      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(true)}>
+        Delete block and what follows
+      </Button>
+    );
+  }
+  const count = tree.data?.node_ids?.length;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Button type="button" size="sm" kind="danger" disabled={busy || !count} onClick={onConfirm}>
+        {count ? `Delete ${count} ${count === 1 ? "block" : "blocks"}` : "Counting…"}
       </Button>
       <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(false)}>
         Keep
@@ -266,9 +380,12 @@ const linkCls = "text-left text-sm text-text-muted hover:text-brand";
 function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen, onDeleted }) {
   const patch = usePatchChoiceNode(gameId);
   const remove = useDeleteChoiceNode(gameId);
+  const removeTree = useDeleteChoiceTree(gameId);
+  const detach = useDetachChoiceNode(gameId);
+  const move = useMoveChoiceNode(gameId);
   const createEdge = useCreateChoiceEdge(gameId);
   const { error, setError, run } = useAction();
-  // null, "edit", "choice", "condition" or "link".
+  // null, "edit", "choice", "condition", "link" or "move".
   const [mode, setMode] = useState(null);
   const switchMode = (next) => {
     setError(null);
@@ -318,6 +435,20 @@ function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen
             }),
           );
           if (ok) setMode(null);
+        }}
+      />
+    );
+  } else if (mode === "move") {
+    form = (
+      <MoveBlockForm
+        gameId={gameId}
+        node={node}
+        graph={graph}
+        busy={move.isPending}
+        error={error}
+        onCancel={() => switchMode(null)}
+        onSubmit={async (body) => {
+          if (await run(() => move.mutateAsync({ id: node.id, ...body }))) setMode(null);
         }}
       />
     );
@@ -432,11 +563,30 @@ function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen
             <Button type="button" size="sm" onClick={() => switchMode("edit")}>
               Edit block
             </Button>
+            <Button type="button" size="sm" onClick={() => switchMode("move")}>
+              Move block
+            </Button>
+            <DeleteButton
+              label="Remove from story"
+              confirmLabel="Confirm remove"
+              busy={detach.isPending}
+              onConfirm={() => run(() => detach.mutateAsync(node.id))}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <DeleteButton
               label="Delete block"
               busy={remove.isPending}
               onConfirm={async () => {
                 if (await run(() => remove.mutateAsync(node.id))) onDeleted();
+              }}
+            />
+            <DeleteTreeButton
+              gameId={gameId}
+              nodeId={node.id}
+              busy={removeTree.isPending}
+              onConfirm={async () => {
+                if (await run(() => removeTree.mutateAsync(node.id))) onDeleted();
               }}
             />
           </div>
@@ -835,7 +985,7 @@ export default function ChoiceGraphModal({
         onOpen={open}
         onDeleted={() => {
           open(null);
-          // Deleting a block clears every save's link to it server-side.
+          // Deleting blocks clears every save's link to them server-side.
           reloadNotes?.();
         }}
       />

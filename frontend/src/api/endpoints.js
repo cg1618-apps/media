@@ -231,6 +231,9 @@ export const endpoints = {
     createNode: () => "/api/game-choice/nodes",
     patchNode: (id) => `/api/game-choice/nodes/${id}`,
     removeNode: (id) => `/api/game-choice/nodes/${id}`,
+    detachNode: (id) => `/api/game-choice/nodes/${id}/detach`,
+    moveNode: (id) => `/api/game-choice/nodes/${id}/move`,
+    nodeTree: (id) => `/api/game-choice/nodes/${id}/tree`,
     markNode: (id) => `/api/game-choice/nodes/${id}/mark`,
     createEdge: () => "/api/game-choice/edges",
     patchEdge: (id) => `/api/game-choice/edges/${id}`,
@@ -532,6 +535,20 @@ export const endpoints = {
     searchMal: (q, limit = 10) =>
       `/api/manga/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,
     malPrefill: (id) => `/api/manga/mal-prefill/${encodeURIComponent(id)}`,
+  },
+
+  // The gated types' pickers: MAL's Rx anime for hentai, its Hentai-genre
+  // manga for h-comic. Both 404 to a session whose mode hides the type.
+  hentai: {
+    searchMal: (q, limit = 10) =>
+      `/api/hentai/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,
+    malPrefill: (id) => `/api/hentai/mal-prefill/${encodeURIComponent(id)}`,
+  },
+
+  hComic: {
+    searchMal: (q, limit = 10) =>
+      `/api/h-comic/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,
+    malPrefill: (id) => `/api/h-comic/mal-prefill/${encodeURIComponent(id)}`,
   },
 
   book: {

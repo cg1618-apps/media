@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Admin routes live in [admin-pages.md](admin-pages.md); shared components,
 hooks and theming in [components.md](components.md). What each screen shows
@@ -1175,7 +1175,8 @@ AND across groups:
 - **Type** — the `PERSON_SUB_TABS` roles, matched against `roles`, each
   named in Chinese by `personTypeLabel` (`components/forms/PersonSubTabBar.jsx`,
   `PERSON_TYPE_LABELS_ZH`): 導演 director, 製片 producer, 作曲 composer, 作家
-  author, 畫家 illustrator, 聲優 seiyuu, and Club, which has no Chinese name;
+  author, 畫家 illustrator, 聲優 seiyuu, and Club and Cosplayer, which have no
+  Chinese name;
   the Club chip only for a session that can see h-comic. The admin sub-tabs
   keep their English labels.
 - **Gender** — `PERSON_GENDERS` (男, 女) plus Not set (null).

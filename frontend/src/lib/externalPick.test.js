@@ -489,6 +489,20 @@ describe("makeMalPick", () => {
       "Linked to MAL: Sousou no Frieren (no blank field to fill)",
     );
   });
+
+  it("writes no name without a nameField - h-comic has no Romaji column", async () => {
+    answer({ anime_name_jp: "葬送のフリーレン" });
+    const { setter, read } = applyTo(blank());
+
+    await makeMalPick(setter, vi.fn(), { prefillUrl })(FRIEREN);
+
+    expect(read()).toMatchObject({
+      mal_id: 52991,
+      mal_link: FRIEREN.link,
+      anime_name_roman: "",
+      anime_name_jp: "葬送のフリーレン",
+    });
+  });
 });
 
 

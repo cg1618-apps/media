@@ -1,11 +1,17 @@
 """The admin's MyAnimeList pickers on the Add tab: anime, anime movie, manga,
-person and character, each a GET /api/<type>/search-mal."""
+hentai, h-comic, person and character, each a GET /api/<type>/search-mal.
+
+Hentai and h-comic are gated types: their pickers answer 404, as a route that
+does not exist, to a catalogue editor whose mode hides the type. Every such
+refusal first asserts the type's content label exists, so the mode has a
+label to hide, and pairs with the same editor in `unrestricted`."""
 
 import re
 
 import pytest
 
-from app.routers import anime, anime_movie, character, manga, person
+from app import models
+from app.routers import anime, anime_movie, character, h_comic, hentai, manga, person
 from app.services.integrations.external_search import ExternalSearchError
 
 # (path, router module, name of the search function the route calls)
@@ -13,6 +19,8 @@ ROUTES = [
     ("/api/anime/search-mal", anime, "search_mal_anime"),
     ("/api/anime-movie/search-mal", anime_movie, "search_mal_anime_movie"),
     ("/api/manga/search-mal", manga, "search_mal_manga"),
+    ("/api/hentai/search-mal", hentai, "search_mal_hentai"),
+    ("/api/h-comic/search-mal", h_comic, "search_mal_h_comic"),
     ("/api/person/search-mal", person, "search_mal_people"),
     ("/api/character/search-mal", character, "search_mal_characters"),
 ]
@@ -117,3 +125,35 @@ def test_the_path_is_not_swallowed_by_the_id_route(owner_client, stub_searches, 
     ]
     assert catch_all, "expected the router to have a GET /{id} route"
     assert literal < min(catch_all)
+
+
+# (path, the content label every entry of the type carries)
+GATED = [
+    ("/api/hentai/search-mal", "hentai"),
+    ("/api/h-comic/search-mal", "h-comic"),
+]
+
+
+@pytest.mark.parametrize("mode_key", ["safe", "normal", "borderline"])
+@pytest.mark.parametrize("path, label", GATED)
+def test_a_gated_picker_is_404_to_an_editor_whose_mode_hides_the_type(
+    db_session, mode_client, stub_searches, path, label, mode_key
+):
+    # Load-bearing: with no label row there is nothing for the mode to hide,
+    # and the refusal below would pass for the wrong reason - or not at all.
+    assert db_session.query(models.ContentLabel).filter_by(key=label).count() == 1
+    editor = mode_client(mode_key)
+    assert editor.get(f"{path}?q=frieren").status_code == 404
+    assert stub_searches == []
+
+
+@pytest.mark.parametrize("path, label", GATED)
+def test_a_gated_picker_answers_the_same_editor_in_unrestricted(
+    db_session, mode_client, stub_searches, path, label
+):
+    """The mirror: the same account and stub, in the one mode that shows the type."""
+    assert db_session.query(models.ContentLabel).filter_by(key=label).count() == 1
+    editor = mode_client("unrestricted")
+    response = editor.get(f"{path}?q=frieren")
+    assert response.status_code == 200
+    assert response.json() == [ROW]

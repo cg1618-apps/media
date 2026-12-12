@@ -48,7 +48,8 @@
 | Resource group | Everything under it |
 | Order | Steps and parts |
 | Order part | Nothing; its steps left unfiled |
-| Game choice graph block | Outgoing edges and their marks, links into it; branches into it lead nowhere; every game save (存檔) naming it loses its At node |
+| Game choice graph block | Outgoing edges and their marks; what led into it leads on to its one next block, else branches into it lead nowhere and links into it go; every game save (存檔) naming it loses its At node |
+| Game choice graph block and what follows | Every block of it, as above, but nothing is joined: branches into it lead nowhere, links into it go; a block shared with another path is kept |
 
 - Roles: no delete
 

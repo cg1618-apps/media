@@ -1,6 +1,6 @@
 # TMDB and OMDb
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Movies, TV shows and cartoons are keyed by their IMDb id (`imdb_id`, the string `"tt…"`). IMDb itself offers no API, so two sources stand in for it: **TMDB** supplies the dates, runtimes, episode counts, statuses and posters, and **OMDb** supplies the IMDb ratings, which TMDB does not carry. Both are reached by the IMDb id.
 
@@ -207,10 +207,9 @@ source `tmdb`, kind `genre`, against the entry. TMDB has no themes, and OMDb
 contributes nothing here.
 
 Each value is resolved through the aliases for the entry's type and tagged -
-into Genre Main, Genre Sub or Label, wherever its alias points - only into a
-blank field under Fill (`additive_tags=False`), beside what the field holds
-under Replace (the bulk Replace, the Autofill button, the Add page's save,
-Save & Replace). A value no alias resolves is pending on the Alias Review
+into Genre Main, Genre Sub or Label, wherever its alias points - only when all
+three are empty, under Fill and every Replace alike (the bulk Replace, the
+Autofill button, the Add page's save, Save & Replace). A value no alias resolves is pending on the Alias Review
 page; none is stored raw.
 
 **TMDB is asked for a media entry without genres.** Outside the bulk

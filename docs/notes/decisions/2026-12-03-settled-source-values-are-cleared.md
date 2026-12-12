@@ -9,17 +9,14 @@ they stand are [systems/aliases.md](../../systems/aliases.md#tagging-fill-and-re
 
 ## The fields decide first, the source values second
 
-Fill asks a source for a media entry's genres only while every field source
-values fill is empty - Genre Main, Genre Sub and Label; on a game Game Genre,
-Game Theme, Game Mode and Game Platform - and no value of that source is
-recorded. A tag in any of the fields means the media entry has its genres,
-however it got them. A recorded value means the source was asked and
+Fill asks a source for a media entry's genres only while every field a
+source writes is empty - Genre Main, Genre Sub and Label; on a game Game
+Genre, Game Theme, Game Mode, Game Platform and Label - and no value of that
+source is recorded. A tag in any of the fields means the media entry has its
+tags, however it got them, and a fetch would write none (see
+[2026-12-12](2026-12-12-a-source-tags-only-an-untagged-entry.md)). A recorded value means the source was asked and
 something is waiting on review, so asking again would only bump
 `last_seen_at`.
-
-A game's Label is not among its four: its labels (3A, GOTY, indie) are
-hand-set judgements IGDB does not return, so a game holding only a label
-still has no genres.
 
 Rejected:
 
@@ -60,4 +57,5 @@ Rejected:
 Accepted consequences, as the owner decided them: a media entry whose source
 returns nothing, or only blocked values, is asked again on every Fill; and a
 value remapped or unblocked after its media entry was cleared reaches it only
-through Replace, which records and resolves again.
+through Replace, which records and resolves again, and tags it only while the
+media entry still holds no tag.

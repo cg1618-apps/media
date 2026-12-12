@@ -18,7 +18,7 @@ vi.mock("../../contexts/AuthContext", () => ({
 
 const SOURCES = { options: [], studios: [], publishers: {}, people: {} };
 
-function Harness({ franchises = [], entries = [], onPick = () => {} }) {
+function Harness({ franchises = [], entries = [], onPick = () => {}, onMalPick = () => {} }) {
   const [form, setForm] = useState(defaultHentai());
   return (
     <HentaiAddTab
@@ -28,6 +28,7 @@ function Harness({ franchises = [], entries = [], onPick = () => {} }) {
       allFranchises={franchises}
       allHentai={entries}
       applyHentaiEntryAutofill={onPick}
+      applyMalPick={onMalPick}
       seriesItemsForHentai={[]}
       sources={SOURCES}
     />
@@ -227,5 +228,26 @@ describe("HentaiAddTab layout", () => {
       "Originality",
       "Series Number",
     ]);
+  });
+});
+
+describe("HentaiAddTab MAL search", () => {
+  it("asks /api/hentai/search-mal and hands the pick to applyMalPick", async () => {
+    const row = { external_id: "368", link: "https://myanimelist.net/anime/368", title: "Bible Black" };
+    global.fetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([row]) }),
+    );
+    const onMalPick = vi.fn();
+    const user = userEvent.setup();
+    renderTab({ onMalPick });
+
+    await user.type(screen.getByRole("textbox", { name: "Search MAL" }), "bible");
+    await user.click(await screen.findByRole("option", { name: /Bible Black/ }));
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/hentai/search-mal?q=bible&limit=10",
+      expect.anything(),
+    );
+    expect(onMalPick).toHaveBeenCalledWith(row);
   });
 });

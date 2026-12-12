@@ -77,6 +77,10 @@
 - Block and branch need a title; a link needs a target block, has no title, never points to its own block; both ends must be blocks of the same game
 - Next part added only to a branch, and only one not yet leading somewhere
 - A branch's kind switches only between choice and condition; never to or from a link
+- Removing a block from the story (also before a single delete or a move alone): what led to it leads on to its one next block (A → B → C becomes A → C); a block leading to none or several leaves a branch into it leading nowhere and deletes a link into it; a link never becomes a self-loop or a duplicate. Its own branches stay, leading nowhere
+- What follows a block: the block and every block reachable from it that no start (else no block nothing leads to) reaches without passing through it; a shared block and a loop back to an ancestor are not part of it
+- Moving with what follows: the ways into the block from outside are closed; under a block in what follows it → refused
+- Moving under a branch that already leads somewhere → refused; under the block itself or its own branch → refused
 - Game saves (存檔) may name a block of this game as their At node; a block of another game → refused
 
 ## Plan marks (Next / Redo)

@@ -101,6 +101,25 @@ class GameChoiceNextResponse(BaseModel):
     edge: GameChoiceEdgeResponse
 
 
+class GameChoiceMove(BaseModel):
+    """
+    Where a block moves to: under one block (a new link from it) or under one
+    branch that leads nowhere (as its next part) - exactly one of the two.
+    `with_tree` moves the block with what follows it; without it the block
+    moves alone and its old neighbours are joined.
+    """
+
+    to_node_id: Optional[UUID] = None
+    to_edge_id: Optional[UUID] = None
+    with_tree: bool = False
+
+
+class GameChoiceTreeResponse(BaseModel):
+    """The blocks a block's tree holds - itself first - in graph order."""
+
+    node_ids: List[UUID]
+
+
 class GameChoiceMarkWrite(BaseModel):
     """The whole of the viewer's mark on one block or edge."""
 

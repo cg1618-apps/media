@@ -54,13 +54,7 @@ EXPECTED_HEADERS = {
 # ---------------------------------------------------------------------------
 
 
-def test_the_vocabulary_is_nine_entries():
-    """
-    Was six before the seiyuu role was added (Task 1 of the seiyuu/character
-    work), seven before `publisher` became the third entity target, and eight
-    before h-comic added `club`. Renamed from
-    test_the_vocabulary_is_eight_entries.
-    """
+def test_the_vocabulary_is_ten_entries():
     assert set(cr.CREDIT_ROLES) == {
         "studio",
         "publisher",
@@ -71,6 +65,7 @@ def test_the_vocabulary_is_nine_entries():
         "illustrator",
         "club",
         "seiyuu",
+        "cosplayer",
     }
 
 
@@ -83,6 +78,7 @@ def test_person_roles_are_every_role_targeting_a_person():
         "illustrator",
         "club",
         "seiyuu",
+        "cosplayer",
     }
     assert "studio" not in cr.PERSON_ROLES
 
@@ -276,6 +272,40 @@ def test_an_extra_scope_gives_the_entry_type_no_credit_field(media_type):
     assert "producer" not in keys
     if media_type != "movie":
         assert "director" not in keys
+
+
+def test_cosplayer_is_a_person_role_credited_on_no_media_type():
+    """
+    A person may be filed as a cosplayer, held with no scope; no entry type
+    carries the credit, so no form field and no sheet column exists for it.
+    """
+    cosplayer = cr.CREDIT_ROLES["cosplayer"]
+    assert cosplayer.target == "person"
+    assert cosplayer.label == "Cosplayer"
+    assert cosplayer.media_types == ()
+    assert cosplayer.extra_scopes == ()
+    assert cr.legal_scopes("cosplayer") == ()
+    assert not cosplayer.scope_required
+
+
+@pytest.mark.parametrize("media_type", MEDIA_TYPE_KEYS)
+def test_no_entry_type_offers_a_cosplayer_credit(media_type):
+    assert "cosplayer" not in {r.key for r in cr.credit_roles_for(media_type)}
+
+
+def test_a_role_with_no_scopes_is_hidden_from_nobody():
+    """
+    hidden_person_roles hides a role whose every scope is hidden; an empty
+    scope list must not count as "every scope hidden". The non-empty hidden
+    set is what makes this bite: with nothing hidden, nothing could be.
+    """
+    from app.services.rbac.gated_types import gated_types, hidden_person_roles
+
+    hidden = frozenset(gated_types())
+    assert hidden
+    gone = hidden_person_roles(hidden)
+    assert "club" in gone
+    assert "cosplayer" not in gone
 
 
 def test_only_club_needs_a_scope():

@@ -54,6 +54,7 @@
 
 - Shows: counts of parts, choices, endings; viewers who can mark also see "x / y endings done"; rail of Starts and Endings
 - Editors: add a block (Start on an empty graph, else Part), choice, condition, link, next part; edit; delete
+- Block: move under another block or a branch with no next part, alone or with what follows; remove from story; delete alone; delete with what follows, the confirmation naming how many blocks go
 
 ### Notes editing UI
 

@@ -744,3 +744,49 @@ def test_an_igdb_search_failure_is_a_502(owner_client, monkeypatch):
     response = owner_client.get(f"{ROUTE}/search-igdb", params={"q": "x"})
     assert response.status_code == 502
     assert response.json()["detail"] == "IGDB could not be reached."
+
+
+@pytest.fixture
+def stub_igdb(monkeypatch):
+    """Both IGDB picker calls, recording each one so a refusal can prove it
+    stopped before IGDB was asked."""
+    from app.routers import h_game as h_game_router
+
+    calls = []
+
+    def search(q, limit):
+        calls.append(("search", q))
+        return [{"external_id": "1", "title": q}]
+
+    def names(igdb_id):
+        calls.append(("names", igdb_id))
+        return {"name_cn": None, "name_jp": None}
+
+    monkeypatch.setattr(h_game_router, "search_igdb_games", search)
+    monkeypatch.setattr(h_game_router, "fetch_igdb_names", names)
+    return calls
+
+
+IGDB_PICKER_PATHS = [f"{ROUTE}/search-igdb?q=x", f"{ROUTE}/igdb-names/1"]
+
+
+@pytest.mark.parametrize("mode_key", ["safe", "normal", "borderline"])
+@pytest.mark.parametrize("path", IGDB_PICKER_PATHS)
+def test_the_igdb_picker_is_404_to_an_editor_whose_mode_hides_h_game(
+    db_session, mode_client, stub_igdb, path, mode_key
+):
+    # Load-bearing: with no h-game label row there is nothing for the mode to
+    # hide, and the refusal would pass for the wrong reason.
+    assert db_session.query(models.ContentLabel).filter_by(key="h-game").count() == 1
+    assert mode_client(mode_key).get(path).status_code == 404
+    assert stub_igdb == []
+
+
+@pytest.mark.parametrize("path", IGDB_PICKER_PATHS)
+def test_the_igdb_picker_answers_the_same_editor_in_unrestricted(
+    db_session, mode_client, stub_igdb, path
+):
+    """The mirror: the same account and stubs, in the one mode that shows h-game."""
+    assert db_session.query(models.ContentLabel).filter_by(key="h-game").count() == 1
+    assert mode_client("unrestricted").get(path).status_code == 200
+    assert len(stub_igdb) == 1

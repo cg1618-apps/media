@@ -2,6 +2,8 @@
 
 import uuid
 
+import pytest
+
 from app import models
 
 
@@ -256,6 +258,30 @@ def test_an_unscoped_role_is_counted(owner_client, guest_reader):
 def test_a_club_needs_a_scope(owner_client):
     r = owner_client.post(
         "/api/person/", json={"name": "Circle", "roles": [{"role": "club"}]}
+    )
+    assert r.status_code == 422
+
+
+def test_a_cosplayer_is_held_with_no_scope_and_shows_on_the_person(
+    owner_client, guest_reader
+):
+    created = _create(owner_client, "Cosplayer A", [{"role": "cosplayer"}])
+    assert created["roles"] == [{"role": "cosplayer", "scope": None}]
+    shown = guest_reader.get(f"/api/person/{created['system_id']}").json()
+    assert shown["roles"] == [{"role": "cosplayer", "scope": None}]
+    listed = {
+        p["display_name"] for p in guest_reader.get("/api/person/?role=cosplayer").json()
+    }
+    assert listed == {"Cosplayer A"}
+    assert guest_reader.get("/api/person/role-counts").json()["cosplayer"] == 1
+
+
+@pytest.mark.parametrize("scope", ["anime", "manga", "movie", "h-comic"])
+def test_a_cosplayer_is_refused_a_media_scope(owner_client, scope):
+    """Cosplayer is credited on no media type, so every scope is illegal."""
+    r = owner_client.post(
+        "/api/person/",
+        json={"name": "Cosplayer B", "roles": [{"role": "cosplayer", "scope": scope}]},
     )
     assert r.status_code == 422
 

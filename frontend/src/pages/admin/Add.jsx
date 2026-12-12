@@ -498,8 +498,9 @@ export default function Add() {
   // A pick writes the id, the link and a name only where the form holds none,
   // and refuses a form already linked to another record of that source
   // (lib/externalPick.js). A name goes only into the column it actually is:
-  //   - MAL's title is the romaji one, so anime, anime movie, manga and book
-  //     get it in their Romaji column. Their pick then fetches the type's
+  //   - MAL's title is the romaji one, so anime, anime movie, manga, book and
+  //     hentai get it in their Romaji column; h-comic has none, so its pick
+  //     writes no name from it. Their pick then fetches the type's
   //     mal-prefill (makeMalPick) and fills every field still blank with what
   //     the save's MAL autofill would write - plus the English and Japanese
   //     titles, the synonyms as the alternative name, and the studio or
@@ -532,6 +533,15 @@ export default function Add() {
     nameField: "book_name_roman",
     prefillUrl: endpoints.book.malPrefill,
     defaults: freshForm("book"),
+  });
+  const applyHentaiMalPick = makeMalPick(setHtf, showToast, {
+    nameField: "hentai_name_roman",
+    prefillUrl: endpoints.hentai.malPrefill,
+    defaults: freshForm("hentai"),
+  });
+  const applyHComicMalPick = makeMalPick(setHcf, showToast, {
+    prefillUrl: endpoints.hComic.malPrefill,
+    defaults: freshForm("h-comic"),
   });
   const applyBookOpenLibraryPick = makeExternalPick(setNvf, showToast, {
     source: "Open Library",
@@ -2171,6 +2181,7 @@ export default function Add() {
             allHComics={allHComics}
             hComicsLoading={isLoading("h-comic")}
             applyHComicEntryAutofill={applyHComicEntryAutofill}
+            applyMalPick={applyHComicMalPick}
             seriesItemsForHComic={seriesItems}
             sources={formSources}
           />
@@ -2202,6 +2213,7 @@ export default function Add() {
             allHentai={allHentai}
             hentaiLoading={isLoading("hentai")}
             applyHentaiEntryAutofill={applyHentaiEntryAutofill}
+            applyMalPick={applyHentaiMalPick}
             seriesItemsForHentai={seriesItems}
             sources={formSources}
           />

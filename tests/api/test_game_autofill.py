@@ -13,7 +13,12 @@ from tenacity import RetryError
 from app import models
 from app.services.domain import autofill as autofill_module
 from app.services.domain.autofill import autofill_game_from_igdb, autofill_igdb_id_from_link
-from app.services.domain.credits import credit_names, replace_credit_targets, tag_values
+from app.services.domain.credits import (
+    credit_names,
+    replace_credit_targets,
+    replace_tags,
+    tag_values,
+)
 from app.services.fetch_report import collecting
 from app.services.integrations.igdb import RecordNotFound
 from app.utils.game_vocabulary import seed_game_vocabulary
@@ -582,3 +587,83 @@ class TestIdFromLink:
         with collecting() as report:
             autofill_igdb_id_from_link(game)
         assert report.failures == ["IGDB: fetch failed (unavailable)"]
+
+
+# ------------------------------------------------------------- any tag holds them all
+
+
+@pytest.fixture
+def replace_game(monkeypatch):
+    """The single Replace (Autofill, the Add save, Save & Replace) with Steam
+    and the post-processing out of the way: IGDB is the only tag writer."""
+    from app.services.domain import post_processing as post_module
+
+    for name in (
+        "autofill_game_from_steam",
+        "autofill_cover_from_steam",
+        "autofill_cover_from_steam_header",
+        "derive_steamdb_source",
+        "game_post_processing",
+    ):
+        monkeypatch.setattr(post_module, name, lambda *a, **k: None)
+
+    def run(db, game, bulk=False):
+        post_module.apply_single_replace_game(db, game, bulk=bulk)
+        db.flush()
+
+    return run
+
+
+IGDB_FIELDS = ("game_genre", "game_theme", "game_mode", "game_platform")
+
+
+def _game_tags(db_session, game):
+    return {f: tag_values(db_session, game.system_id, f) for f in IGDB_FIELDS + ("label",)}
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_replace_brings_back_no_igdb_tag_the_owner_removed(
+    db_session, patched, replace_game, bulk
+):
+    """The owner's case: IGDB tagged an empty game; some of its tags were
+    removed by hand and one added; Replace must leave exactly that."""
+    game = make_game(db_session)
+    replace_game(db_session, game, bulk)
+    first = _game_tags(db_session, game)
+    assert first["game_theme"] == ["奇幻"]
+    assert "PS5" in first["game_platform"]
+
+    replace_tags(db_session, game.system_id, "game_theme", [])
+    replace_tags(db_session, game.system_id, "game_platform", ["PC", "Windows"])
+    replace_tags(db_session, game.system_id, "game_mode", ["單人", "多人"])
+    edited = _game_tags(db_session, game)
+
+    replace_game(db_session, game, bulk)
+    assert _game_tags(db_session, game) == edited
+
+
+@pytest.mark.parametrize("field,value", [("label", "3A"), ("game_platform", "PC")])
+def test_one_tag_in_any_game_field_keeps_every_igdb_tag_out(
+    db_session, patched, replace_game, field, value
+):
+    """A hand-set Label counts like the four IGDB fields."""
+    game = make_game(db_session)
+    replace_tags(db_session, game.system_id, field, [value])
+    replace_game(db_session, game)
+    tags = _game_tags(db_session, game)
+    assert tags.pop(field) == [value]
+    assert all(v == [] for v in tags.values())
+
+
+def test_a_game_with_every_tag_field_empty_takes_every_igdb_tag(
+    db_session, patched, replace_game
+):
+    """The mirror: the same Replace with nothing set fills all four fields,
+    PlayStation's family beside its consoles."""
+    game = make_game(db_session)
+    replace_game(db_session, game)
+    tags = _game_tags(db_session, game)
+    assert tags["game_genre"] == ["角色扮演"]
+    assert tags["game_theme"] == ["奇幻"]
+    assert tags["game_mode"]
+    assert tags["game_platform"] == ["PC", "PlayStation", "PS4", "PS5", "Windows"]

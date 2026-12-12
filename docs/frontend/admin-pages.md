@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 What each page shows and does is in
 [../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
@@ -859,6 +859,8 @@ searches, and what a pick writes:
 | Anime | MAL | `anime.searchMal` | `mal_id`, `mal_link`, blank `anime_name_roman`, then the MAL prefill (below) |
 | Anime Movie | MAL (Movie and ONA) | `animeMovie.searchMal` | `mal_id`, `mal_link`, blank `anime_movie_name_roman`, then the MAL prefill |
 | Manga | MAL (no novels) | `manga.searchMal` | `mal_id`, `mal_link`, blank `manga_name_roman`, then the MAL prefill |
+| Hentai | MAL (Rx only) | `hentai.searchMal` | `mal_id`, `mal_link`, blank `hentai_name_roman`, then the MAL prefill |
+| H-Comic | MAL (Hentai genre, no novels) | `hComic.searchMal` | `mal_id`, `mal_link` - no name, as h-comic has no Romaji column - then the MAL prefill |
 | Book | MAL (light novels and novels) **and** Open Library, two boxes | `book.searchMal`, `book.searchOpenLibrary` | MAL: `mal_id`, `mal_link`, blank `book_name_roman`, then the MAL prefill; Open Library: `openlibrary_id` (a string), `openlibrary_link`, blank `book_name_en` |
 | Movie / TV Show / Cartoon | TMDB | `movie` / `tvShow` / `cartoon` `.searchTmdb` | `imdb_id`, `imdb_link`, blank `*_name_en`, after a resolve (below) |
 | Comic | Comic Vine, **on Enter** | `comic.searchComicVine` | `comicvine_id`, `comicvine_link`, blank `comic_name_en` |
@@ -904,7 +906,7 @@ carries an **IMDb Link** field under **MAL Link** (`imdb_link`, placeholder
 from it and, after MAL, fills what is still blank — the English name, the
 photo, and the gender when TMDB says male or female — from TMDB.
 
-**A MAL pick on anime, anime movie, manga and book prefills the form.**
+**A MAL pick on anime, anime movie, manga, book, hentai and h-comic prefills the form.**
 On a form already linked to a different MAL record it writes nothing, fetches
 nothing and shows the "Already linked" toast. Otherwise
 `makeMalPick` writes the id, link and romaji name at once, as above, then
@@ -917,7 +919,7 @@ the type's MAL autofill would write (dates, status, totals, ratings, airing
 type and season; an anime movie's length and release type, which replaces only
 the form's untouched `Cinema` - MAL's ONA is `ONA`, any type but Movie
 `Other`), MAL's English and Japanese titles, its synonyms as the
-alternative name, and the studio or author
+alternative name, and - not on hentai or h-comic - the studio or author
 credits as comma-joined names; the field list per type is in
 [api.md](../api.md#mal-prefill). An answer that arrives after the admin picked
 another result - the form's `mal_id` has moved on - is dropped. On success the
@@ -1222,7 +1224,9 @@ Developer and Publisher included), then the enrichment every Add tab runs
 
 **H-Comic tab.** `HComicAddTab.jsx`, offered only to a session that can see
 the gated type (`AdminTabBar` filters every tab list through `visibleByType`,
-so Add, Modify, Delete and Form Defaults agree). **Region comes first**: until
+so Add, Modify, Delete and Form Defaults agree). Manga's two boxes sit at the
+top: `EntryAutofillSearch` over the loaded h-comics, then the MAL
+`ExternalSearchBox` pointed at `/api/h-comic/search-mal` (above). **Region comes first**: until
 JP or KR is chosen only the fields both regions share are offered, and choosing
 one reveals its own (`lib/hComicRegion.js`) - JP the originality, animation
 status, series number, page total and pages read; KR the chapter total,
@@ -1293,7 +1297,9 @@ labels (the developer and tag values typed are created inside it), then the
 enrichment (DLsite, IGDB, Steam); the `h-game` label is checked and locked in the
 picker.
 
-**Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. It exports
+**Hentai tab.** `HentaiAddTab.jsx`, gated like the H-Comic tab. Anime's two
+boxes sit at the top: `EntryAutofillSearch` over the loaded hentai, then the
+MAL `ExternalSearchBox` pointed at `/api/hentai/search-mal` (above). It exports
 `HentaiLineageFields` and `HentaiFormBody`, which the Modify tab renders too,
 and it is simpler than h-comic's: no region, and cartoon's episode pair for
 progress (**Total Episodes** and **Episodes Finished**, no previous or special
@@ -1310,7 +1316,7 @@ release date; watching status, rating and **usefulness**; total and
 finished episodes and **Paused at**; the **MAL link** -
 there is no MAL id input, since the single-entry Replace, Fill and Replace
 derive `mal_id` from the link and `hentaiFieldsPayload` sends an id only
-beside one; sources, Watch Next /
+beside one (a MAL pick sets both); sources, Watch Next /
 To Rewatch and cover. Submit sends the one `POST /api/hentai/` carrying the
 credits, tags, cast and labels (the studio, director, author and genre values
 typed are created inside it), then the enrichment (Tenrai; the AniDB Link is kept as typed and nothing fetches from
@@ -1383,7 +1389,9 @@ rejects, and a type that endpoint leaves out is **not drawn**: `club`, for a
 session that cannot see h-comic, whose checkbox would otherwise have nothing
 to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
-scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
+scope cannot be unticked, because the API refuses an unscoped club. A type
+with no legal scope at all (`cosplayer`, credited on no media type) draws no
+scope pills: ticking it is the whole choice. Submit is blocked until at least one name is filled, matching
 `ck_person_has_a_name`. `POST /api/person/` refuses a name a person already
 holds, as studio's does (**Studio, Publisher and Person tabs: a known name is
 refused**, above), and carries the rating and the photo in the same request.

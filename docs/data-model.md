@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
@@ -817,11 +817,13 @@ A mark that is neither done nor carries a note is deleted rather than stored.
 
 **Deletes.** Deleting a game takes all three tables' rows. Deleting a block
 takes the edges out of it and every mark on the block or on those edges, by
-foreign key; the router deletes the **links** into it first (a link cannot
-lead nowhere), and every **branch** into it is kept, leading nowhere again
-(`SET NULL`). The router also strips `fields.choice_node` from every `note`
-naming the block - the one place the graph reaches into `note`, which has no
-foreign key to it. Deleting an edge takes its marks.
+foreign key. Before that, the router either joins the block's neighbours
+(a single delete: the edges into it are repointed at its one next block) or
+deletes the **links** into it (a link cannot lead nowhere), leaving every
+**branch** into it leading nowhere again (`SET NULL`). The router also strips
+`fields.choice_node` from every `note` naming a deleted block - the one place
+the graph reaches into `note`, which has no foreign key to it. Deleting an
+edge takes its marks.
 
 ### `h_comic`
 
@@ -1273,7 +1275,8 @@ unscoped row or only scoped ones: a role that gains a scope, from the form or
 from a credit, loses its unscoped row (`app/services/domain/person_roles.py`).
 `club` is the one role that cannot be unscoped (`CreditRole.scope_required`):
 its only scope is the gated `h-comic`, and an unscoped row names no type to
-hide behind.
+hide behind. `cosplayer` is the opposite: it is credited on no media type, so
+an unscoped row is the only way to hold it and any scope is refused.
 
 ### `person_membership`
 
@@ -1730,7 +1733,7 @@ cast. `POST /api/person/{id}/merge` repoints voice rows onto the survivor, so
 merging a duplicate loses none.
 
 `person_role.role` carries no database enum or CHECK, so a new
-`PERSON_ROLES` value such as `seiyuu` needs no migration - see
+`PERSON_ROLES` value such as `seiyuu` or `cosplayer` needs no migration - see
 [options.md](options.md) and
 [systems/credits-and-tags.md](systems/credits-and-tags.md).
 

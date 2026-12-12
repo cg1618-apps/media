@@ -1,6 +1,6 @@
 # Aliases and source values
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Rules: [R8](../business-logic/R08-fixed-choices-and-options.md#adding-options-and-aliases); genre tags in Fill and Replace: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
@@ -63,8 +63,8 @@ field; Open Library's `subjects` are free-form subject headings rather than
 genres; Steam's genres and categories are left to IGDB, which owns the game
 vocabulary; AniList's genres are not read; DLsite only serves h-game.
 
-`record_source_values(db, entry, media_type, source, values_by_kind,
-additive=...)` does, for every value of every kind:
+`record_source_values(db, entry, media_type, source, values_by_kind)` does,
+for every value of every kind:
 
 1. **Skips** a blank value, and a second spelling of a value it has already
    seen in the same kind of the same fetch (`Action` and ` action ` are one).
@@ -75,7 +75,7 @@ additive=...)` does, for every value of every kind:
    returns is kept until its media entry's values are cleared
    ([Settled values are cleared](#settled-values-are-cleared)).
 3. **Resolves** it for the entry's media type (below).
-4. **Tags** what it resolved to, under the Fill or Replace rule (below).
+4. **Tags** what it resolved to, when the entry holds no tag (below).
 
 A value that resolves to nothing and is not blocked is logged at info level
 and left pending. No option is ever created from a source value, and nothing
@@ -158,22 +158,26 @@ Genre Main one limited to the others. Each resolves on its own types only.
 
 ## Tagging: Fill and Replace
 
-The resolved options are tagged into the entry's field for each option's
-category, by `add_alias_tags`, which adds an option after what the field
-holds, never removes a tag, and records the alias that gave it in
-`media_tag.alias_id`. Which fields take them depends on the run:
+**A source tags only an entry that holds no tag.** The rule is one for Fill
+and every Replace - the bulk Replace, the detail page's Autofill button, the
+Add page's save and Save & Replace. `holds_any_tag(db, media_id, media_type)`
+reads every field a source writes (`alias_fields`): Genre Main, Genre Sub and
+Label on the mainstream types; Game Genre, Game Theme, Game Mode, Game
+Platform and Label on a game, its hand-set Label included.
 
-- **Fill** (`additive=False`; the specs' `fill` functions pass
-  `additive_tags=False`): a field that already holds **any** tag is left
-  alone, and a blank field takes every option this fetch resolved into it.
-  Blankness is read before the fetch writes anything, so a MAL genre and a MAL
-  theme that both resolve into Genre Main both land in a blank Genre Main.
-- **Replace** - the bulk Replace, the detail page's Autofill button, the Add
-  page's save and Save & Replace (`additive=True`, every autofill's default):
-  each resolved option is added to its field beside what is there. Nothing is
-  ever removed, so a tag set by hand stays.
+- **One tag in any of them** - set by hand or by an earlier fetch - and the
+  fetch writes no tag to any field. A tag removed by hand stays removed, and
+  an empty field beside a filled one stays empty.
+- **Every one empty**: every option the fetch resolved is tagged into the
+  field of its category, by `add_alias_tags`, which records the alias that
+  gave it in `media_tag.alias_id`.
 
-Game Platform keeps its family rule: the field is rewritten through
+Blankness is read before the fetch writes anything, so a MAL genre and a MAL
+theme that both resolve into Genre Main both land in a blank Genre Main. The
+values are recorded either way, so a value waiting on review shows on the
+Alias Review page whether or not the entry took tags.
+
+Game Platform keeps its family rule: the field is written through
 `replace_tags`, which adds a console's family whenever the console is there.
 
 **Fill asks for genres only where there are none.** Fill selects a media
@@ -184,11 +188,11 @@ an `igdb_id` are selected while `needs_source_values(db, media_id, media_type,
 source)` holds, and TMDB is asked for a movie, TV show or cartoon in the same
 case even when its columns are complete. It holds when
 
-1. **every field source values fill is empty** (`source_value_fields`): Genre
-   Main, Genre Sub and Label, or on a game Game Genre, Game Theme, Game Mode
-   and Game Platform - a game's Label is hand-set and does not count. A tag
-   in any of them, set by hand or by an alias, means the media entry has its
-   genres; **and**
+1. **every field a source writes is empty** (`holds_any_tag`): Genre Main,
+   Genre Sub and Label, or on a game Game Genre, Game Theme, Game Mode, Game
+   Platform and Label. A tag in any of them, set by hand or by an alias,
+   means the media entry has its tags and the fetch would write none - the
+   same fields the tagging rule reads; **and**
 2. **no value of the source is recorded** for it. A recorded value means the
    source has been asked and something waits on review.
 
@@ -216,12 +220,13 @@ hold its genres. Two consequences are accepted:
 - a media entry whose source returns no genre, or only blocked ones, keeps
   nothing and has empty fields, so it is asked again on every Fill;
 - a value remapped or unblocked after its media entry was cleared reaches
-  that media entry only through Replace, which records and resolves again.
+  that media entry only through Replace, which records and resolves again,
+  and tags it only while the entry still holds no tag.
 
-**The backfill is Fill.** Fill tags only blank fields; Replace would add the
-resolved options to fields an editor has already filled. The reviewed MAL and
-TMDB aliases themselves are data, set up by revision `a1l2iasetup3`, which
-tags the media entries that had recorded them as Map does
+**The backfill is Fill**, which selects exactly the media entries with no
+tag (above). The reviewed MAL and TMDB aliases themselves are data, set up by
+revision `a1l2iasetup3`, which tags the media entries that had recorded them
+as Map does
 ([options.md](../options.md#tier-2-system-options)).
 
 ## Pending
@@ -292,8 +297,8 @@ only the media entries that source recorded it on.
   no scope rows is offered everywhere already and gains none.
 - **Tags**: every entry that recorded the value - in a kind allowed into the
   option's category, of a covered type that has a field for it - is tagged
-  with the option, beside what it holds (the Replace rule: the review is a
-  decision, and a hand-set tag is never touched). The preview counts the
+  with the option, beside what it holds - whatever else the entry holds: the
+  review is a decision, not a fetch, and a hand-set tag is never touched. The preview counts the
   tags it adds and the entries.
 
 ### New option

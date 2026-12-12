@@ -13,7 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ChoiceGraphCard from "./ChoiceGraphCard";
 import ChoiceGraphModal from "./ChoiceGraphModal";
-import { GAME_ID, GRAPH, findCall, renderWithQuery, stubFetch, stubFlowDom } from "./testGraph";
+import {
+  GAME_ID,
+  GRAPH,
+  branch,
+  findCall,
+  renderWithQuery,
+  stubFetch,
+  stubFlowDom,
+} from "./testGraph";
 
 let auth;
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => auth }));
@@ -125,7 +133,10 @@ describe("ChoiceGraphModal", () => {
     for (const name of [
       "Add block",
       "Edit block",
+      "Move block",
+      "Remove from story",
       "Delete block",
+      "Delete block and what follows",
       "+ Add choice",
       "+ Add condition",
       "+ Link to block",
@@ -322,6 +333,87 @@ describe("ChoiceGraphModal", () => {
     await waitFor(() =>
       expect(findCall(fetchMock, "DELETE", "/api/game-choice/edges/b-back")).toBeTruthy(),
     );
+  });
+
+  it("moves a block alone under another block", async () => {
+    const fetchMock = stubFetch(GRAPH);
+    renderModal({ isAdmin: true });
+    await openBlock("n-bridge");
+    fireEvent.click(screen.getByRole("button", { name: "Move block" }));
+    const under = within(drawer()).getByLabelText("Under");
+    // Alone, the block cannot go under itself; everything else is offered.
+    expect(within(under).queryByRole("option", { name: "The bridge" })).toBeNull();
+    expect(within(under).getByRole("option", { name: "Good end" })).toBeInTheDocument();
+    fireEvent.change(under, { target: { value: "node:n-good" } });
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Move" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/move")?.body).toEqual({
+        to_node_id: "n-good",
+        with_tree: false,
+      }),
+    );
+  });
+
+  it("moves a block with what follows under an open branch, offering nothing in its tree", async () => {
+    // A second open branch, out of the start, which is outside the bridge's tree.
+    const graph = {
+      ...GRAPH,
+      edges: [...GRAPH.edges, branch("b-wait", "condition", "n-start", null, "Wait", 1)],
+    };
+    const fetchMock = stubFetch(graph, null, {
+      "/api/game-choice/nodes/n-bridge/tree": { node_ids: ["n-bridge", "n-good", "n-bad"] },
+    });
+    renderModal({ isAdmin: true });
+    await openBlock("n-bridge");
+    fireEvent.click(screen.getByRole("button", { name: "Move block" }));
+    fireEvent.change(within(drawer()).getByLabelText("Move"), { target: { value: "tree" } });
+
+    const under = within(drawer()).getByLabelText("Under");
+    await waitFor(() => expect(under).not.toBeDisabled());
+    expect(within(under).queryByRole("option", { name: "Good end" })).toBeNull();
+    expect(within(under).queryByRole("option", { name: "Bad end" })).toBeNull();
+    // The bridge's own open branch is in its tree too; the start's is not.
+    expect(within(under).queryByRole("option", { name: "The bridge · Luck ≥ 5" })).toBeNull();
+    expect(within(under).getByRole("option", { name: "Prologue" })).toBeInTheDocument();
+    fireEvent.change(under, { target: { value: "edge:b-wait" } });
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Move" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/move")?.body).toEqual({
+        to_edge_id: "b-wait",
+        with_tree: true,
+      }),
+    );
+  });
+
+  it("removes a block from the story after asking once more, and keeps it open", async () => {
+    const fetchMock = stubFetch(GRAPH);
+    renderModal({ isAdmin: true });
+    await openBlock("n-bridge");
+    fireEvent.click(screen.getByRole("button", { name: "Remove from story" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm remove" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/detach")).toBeTruthy(),
+    );
+    expect(within(drawer()).getByText("The bridge")).toBeInTheDocument();
+    expect(notesContext.reloadNotes).not.toHaveBeenCalled();
+  });
+
+  it("deletes a block and what follows, saying how many blocks go", async () => {
+    const fetchMock = stubFetch(GRAPH, null, {
+      "/api/game-choice/nodes/n-bridge/tree": { node_ids: ["n-bridge", "n-good", "n-bad"] },
+    });
+    renderModal({ isAdmin: true });
+    await openBlock("n-bridge");
+    fireEvent.click(screen.getByRole("button", { name: "Delete block and what follows" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete 3 blocks" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "DELETE", "/api/game-choice/nodes/n-bridge/tree")).toBeTruthy(),
+    );
+    await waitFor(() => expect(notesContext.reloadNotes).toHaveBeenCalled());
   });
 
   it("marks a block done through its own endpoint, keeping the note", async () => {

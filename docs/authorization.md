@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 ## What this is for
 
@@ -1253,6 +1253,7 @@ a second gated type needs no edit to them:
 | `GET /api/auth/me` | the type from `visible_gated_types` |
 | `GET /api/constants/external-apis` | the type's row in `media`, the type from every service's `feeds`, and a service feeding only hidden types (DLsite with h-game) entirely |
 | `GET /api/search` | the type's bucket key from `results` - absent, not empty |
+| `GET /api/hentai/search-mal`, `/api/hentai/mal-prefill/{mal_id}`, `/api/h-comic/search-mal`, `/api/h-comic/mal-prefill/{mal_id}`, `/api/h-game/search-igdb`, `/api/h-game/igdb-names/{igdb_id}` | the whole answer: 404, as for a route that does not exist, after `manage.catalog` (`require_manage_catalog_on` in `app/routers/_gated_type.py`, through `can_see_gated_type`). These Add-tab routes name no entry, so the entry gate has nothing to hide; they ask of the type |
 
 The mirror is `unrestricted`, which is told everything. The SPA adds nothing
 to this list - it draws what the server tells it - but it does leave the
@@ -2115,6 +2116,7 @@ matters is enforced server-side.
 | `tests/api/test_shared_record_visibility.py` | the shared-record rule: a person, seiyuu, character, studio, publisher or vocabulary value connected only to label-hidden entries is hidden, one visible connection keeps it visible with the hidden one omitted, no connections stays visible, a type gap hides nothing; series under a hidden franchise; entity photos; notes on a hidden series; and scope connections through a gated type registered for the test (`manga` pointed at `nsfw`), independent of h-comic. Every refusal pairs with `owner_client` seeing the same record |
 | `tests/api/test_h_comic_entries.py` | h-comic: the label stamped on every router write path and refused removal (422) and deletion (no route), guest / `normal` / `borderline` 404 and absent from list and search while `unrestricted` sees it, only `unrestricted` shows the label, `visible_gated_types`, no `h-comic` search bucket for a narrow session, `PUT /api/me/list` running the list hook, H-Comic franchises labelled and segregated from mainstream ones |
 | `tests/api/test_hentai_entries.py` | hentai: the same set as h-comic's - label stamped, refused removal and deletion, narrow modes 404 while `unrestricted` sees it, only `unrestricted` shows the label - plus its franchise family |
+| `tests/api/test_mal_search_routes.py`, `tests/api/test_mal_prefill_routes.py` | the hentai and h-comic MAL picker and prefill: 404 in `safe`, `normal` and `borderline` for a `manage.catalog` account, with no call reaching Tenrai, and 200 for the same account in `unrestricted`. Each refusal first asserts the type's label row exists, so the mode has a label to hide |
 | `tests/api/test_hentai_shared_records.py` | a studio, director or author credited only on hentai is hidden (the author from guest and from an h-comic-only session alike), one also on an anime is not, and an author also on the h-comic the hentai adapts is seen through the h-comic alone by an h-comic-only session and through both by `unrestricted`; an H Genre value used only by hentai is hidden; `/api/constants` for a session seeing neither gated type and for one seeing h-comic only (`unrestricted` with `hentai` denied, both labels present) |
 | `tests/api/test_franchise_family.py` | franchise families: a `franchise_id` of another family refused on create, `PUT` and `PATCH`, in both directions, a franchise type spanning two families refused, a franchise holding mainstream entries not retyped into the gated family - each with its accepted mirror |
 | `tests/api/test_franchise_families.py` | the restricted family: `"Anime, Hentai"` and `"Anime, H-Game"` refused on every write path and `"H-Comic, Hentai"` and `"H-Comic, Hentai, H-Game"` accepted, a franchise holding a hentai not retyped mainstream, both gated labels on an `H-Comic, Hentai` franchise and neither removable, all three on an `H-Comic, Hentai, H-Game` one, an h-comic and its hentai resolving to one franchise, a mainstream entry matching no restricted franchise |

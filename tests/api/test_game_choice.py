@@ -462,6 +462,365 @@ def test_deleting_a_missing_node_is_404(owner_client):
 
 
 # ---------------------------------------------------------------------------
+# Moving, removing and deleting a block with its connections
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def chain(db, a_game):
+    """A -> B -> C: a link from the start into B, a choice into B from the
+    start as well, and B's one choice on to C. D stands apart."""
+    a = _node(db, a_game, kind="start", title="A")
+    b = _node(db, a_game, title="B", sort_index=1)
+    c = _node(db, a_game, title="C", sort_index=2)
+    d = _node(db, a_game, title="D", sort_index=3)
+    return {
+        "a": a,
+        "b": b,
+        "c": c,
+        "d": d,
+        "a_link_b": _edge(db, a_game, a, b),
+        "a_choice_b": _edge(db, a_game, a, b, kind="choice", title="Go on", sort_index=1),
+        "b_choice_c": _edge(db, a_game, b, c, kind="choice", title="Onward"),
+    }
+
+
+def _reload(db, row):
+    db.expire_all()
+    return db.get(type(row), row.system_id)
+
+
+def _edges_from(db, node):
+    db.expire_all()
+    return (
+        db.query(models.GameChoiceEdge)
+        .filter_by(from_node_id=node.system_id)
+        .order_by(models.GameChoiceEdge.sort_index)
+        .all()
+    )
+
+
+def test_removing_a_block_with_one_next_block_joins_its_neighbours(
+    owner_client, db, chain
+):
+    """A -> B -> C becomes A -> C, and B keeps its branch, leading nowhere."""
+    res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/detach")
+    assert res.status_code == 204, res.text
+
+    c_id = chain["c"].system_id
+    assert _reload(db, chain["a_link_b"]).to_node_id == c_id
+    assert _reload(db, chain["a_choice_b"]).to_node_id == c_id
+    kept = _reload(db, chain["b_choice_c"])
+    assert (kept.from_node_id, kept.to_node_id, kept.title) == (
+        chain["b"].system_id, None, "Onward",
+    )
+    assert _reload(db, chain["b"]) is not None
+
+
+def test_removing_a_block_with_two_next_blocks_leaves_its_entrances_open(
+    owner_client, db, a_game, chain
+):
+    """Nothing says which of two ways A should go on, so a branch into B
+    leads nowhere and a link into B, which cannot, is deleted."""
+    b_link_d = _edge(db, a_game, chain["b"], chain["d"], sort_index=1)
+    link_id = chain["a_link_b"].system_id
+
+    res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/detach")
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    assert db.get(models.GameChoiceEdge, link_id) is None
+    assert _reload(db, chain["a_choice_b"]).to_node_id is None
+    # B's own link goes; its branch stays, leading nowhere.
+    assert db.get(models.GameChoiceEdge, b_link_d.system_id) is None
+    assert _reload(db, chain["b_choice_c"]).to_node_id is None
+
+
+def test_removing_a_block_never_turns_a_link_into_a_self_loop(
+    owner_client, db, a_game, chain
+):
+    """C -> B -> C: the link from C would lead back to C, so it goes; a branch
+    from C may lead back to its own block, so it is kept, pointing at C."""
+    c_link_b = _edge(db, a_game, chain["c"], chain["b"])
+    c_choice_b = _edge(db, a_game, chain["c"], chain["b"], kind="choice", title="Again")
+
+    res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/detach")
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    assert db.get(models.GameChoiceEdge, c_link_b.system_id) is None
+    assert _reload(db, c_choice_b).to_node_id == chain["c"].system_id
+
+
+def test_removing_a_block_does_not_duplicate_a_link(owner_client, db, a_game, chain):
+    """A already links to C, so its link to B goes rather than doubling it."""
+    a_link_c = _edge(db, a_game, chain["a"], chain["c"], sort_index=2)
+    link_id = chain["a_link_b"].system_id
+
+    res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/detach")
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    assert db.get(models.GameChoiceEdge, link_id) is None
+    assert _reload(db, a_link_c).to_node_id == chain["c"].system_id
+    links_to_c = (
+        db.query(models.GameChoiceEdge)
+        .filter_by(kind="link", from_node_id=chain["a"].system_id, to_node_id=chain["c"].system_id)
+        .count()
+    )
+    assert links_to_c == 1
+
+
+def test_moving_a_block_alone_under_another_block(owner_client, db, chain):
+    """D -> B, and A -> C where A -> B was."""
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_node_id": str(chain["d"].system_id)},
+    )
+    assert res.status_code == 204, res.text
+
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["c"].system_id
+    assert _reload(db, chain["a_choice_b"]).to_node_id == chain["c"].system_id
+    assert _reload(db, chain["b_choice_c"]).to_node_id is None
+    (new_link,) = _edges_from(db, chain["d"])
+    assert (new_link.kind, new_link.to_node_id) == ("link", chain["b"].system_id)
+
+
+def test_moving_a_block_alone_under_a_branch(owner_client, db, a_game, chain):
+    open_d = _edge(db, a_game, chain["d"], None, kind="condition", title="Lucky")
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_edge_id": str(open_d.system_id)},
+    )
+    assert res.status_code == 204, res.text
+    assert _reload(db, open_d).to_node_id == chain["b"].system_id
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["c"].system_id
+
+
+def test_moving_a_block_with_what_follows(owner_client, db, chain):
+    """D -> B -> C; A no longer leads to B."""
+    link_id = chain["a_link_b"].system_id
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_node_id": str(chain["d"].system_id), "with_tree": True},
+    )
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    assert db.get(models.GameChoiceEdge, link_id) is None
+    assert _reload(db, chain["a_choice_b"]).to_node_id is None
+    assert _reload(db, chain["b_choice_c"]).to_node_id == chain["c"].system_id
+    (new_link,) = _edges_from(db, chain["d"])
+    assert new_link.to_node_id == chain["b"].system_id
+
+
+def test_moving_with_what_follows_keeps_a_loop_back_into_the_block(
+    owner_client, db, a_game, chain
+):
+    """C -> B returns from inside B's tree, so it moves with it."""
+    c_link_b = _edge(db, a_game, chain["c"], chain["b"])
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_node_id": str(chain["d"].system_id), "with_tree": True},
+    )
+    assert res.status_code == 204, res.text
+    assert _reload(db, c_link_b).to_node_id == chain["b"].system_id
+
+
+def test_moving_with_what_follows_under_its_own_tree_is_refused(
+    owner_client, db, a_game, chain
+):
+    """C follows B, so B under C would leave the pair with no way in. A block
+    shared with another path is not B's to take, so moving under it is
+    allowed - the mirror case, on the same graph."""
+    open_c = _edge(db, a_game, chain["c"], None, kind="choice", title="Then")
+    for body in (
+        {"to_node_id": str(chain["c"].system_id), "with_tree": True},
+        {"to_edge_id": str(open_c.system_id), "with_tree": True},
+    ):
+        res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/move", json=body)
+        assert res.status_code == 422, res.text
+        assert res.json()["detail"] == "A block cannot move under what follows it."
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["b"].system_id
+    assert _reload(db, open_c).to_node_id is None
+
+    # Alone, B may go under C: A -> C -> B.
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_node_id": str(chain["c"].system_id)},
+    )
+    assert res.status_code == 204, res.text
+
+
+def test_moving_with_what_follows_under_a_shared_block_is_allowed(
+    owner_client, db, a_game, chain
+):
+    _edge(db, a_game, chain["a"], chain["c"], sort_index=2)
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_node_id": str(chain["c"].system_id), "with_tree": True},
+    )
+    assert res.status_code == 204, res.text
+    assert _reload(db, chain["b_choice_c"]).to_node_id == chain["c"].system_id
+
+
+@pytest.mark.parametrize("with_tree", [False, True])
+def test_moving_a_block_under_itself_is_refused(owner_client, db, chain, with_tree):
+    for body in (
+        {"to_node_id": str(chain["b"].system_id)},
+        {"to_edge_id": str(chain["b_choice_c"].system_id)},
+    ):
+        res = owner_client.post(
+            f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+            json={**body, "with_tree": with_tree},
+        )
+        assert res.status_code == 422, res.text
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["b"].system_id
+
+
+def test_moving_under_a_branch_that_already_leads_somewhere_is_409(
+    owner_client, db, a_game, chain
+):
+    d_choice_a = _edge(db, a_game, chain["d"], chain["a"], kind="choice", title="Back")
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_edge_id": str(d_choice_a.system_id)},
+    )
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == "This branch already leads to a block."
+    # Nothing moved: the refusal comes before the splice.
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["b"].system_id
+    assert _reload(db, d_choice_a).to_node_id == chain["a"].system_id
+
+
+def test_moving_under_a_link_is_refused(owner_client, db, a_game, chain):
+    d_link_a = _edge(db, a_game, chain["d"], chain["a"])
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{chain['b'].system_id}/move",
+        json={"to_edge_id": str(d_link_a.system_id)},
+    )
+    assert res.status_code == 422, res.text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, "both", "other_node", "other_edge", "missing_node"],
+)
+def test_a_move_names_one_target_of_the_same_game(
+    owner_client, db, other_game, chain, body
+):
+    foreign = _node(db, other_game, title="Elsewhere")
+    foreign_branch = _edge(db, other_game, foreign, None, kind="choice", title="X")
+    bodies = {
+        "both": {
+            "to_node_id": str(chain["d"].system_id),
+            "to_edge_id": str(chain["b_choice_c"].system_id),
+        },
+        "other_node": {"to_node_id": str(foreign.system_id)},
+        "other_edge": {"to_edge_id": str(foreign_branch.system_id)},
+        "missing_node": {"to_node_id": str(uuid.uuid4())},
+    }
+    payload = bodies.get(body, {}) if isinstance(body, str) else body
+    res = owner_client.post(f"{ROUTE}/nodes/{chain['b'].system_id}/move", json=payload)
+    assert res.status_code == 422, res.text
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["b"].system_id
+
+
+def test_moving_or_removing_a_missing_block_is_404(owner_client, chain):
+    missing = uuid.uuid4()
+    body = {"to_node_id": str(chain["d"].system_id)}
+    assert owner_client.post(f"{ROUTE}/nodes/{missing}/move", json=body).status_code == 404
+    assert owner_client.post(f"{ROUTE}/nodes/{missing}/detach").status_code == 404
+    assert owner_client.delete(f"{ROUTE}/nodes/{missing}/tree").status_code == 404
+    assert owner_client.get(f"{ROUTE}/nodes/{missing}/tree").status_code == 404
+
+
+def test_deleting_a_block_joins_its_neighbours(owner_client, db, owner_user, a_game, chain):
+    """Delete B of A -> B -> C: A -> C, and the saves on B lose their link."""
+    on_b = models.Note(
+        system_id=uuid.uuid4(),
+        media_id=a_game.system_id,
+        author_id=owner_user.id,
+        section="saves",
+        locator="1",
+        kind="regular",
+        fields={"choice_node": str(chain["b"].system_id)},
+    )
+    db.add(on_b)
+    db.flush()
+    gone = chain["b_choice_c"].system_id
+
+    res = owner_client.delete(f"{ROUTE}/nodes/{chain['b'].system_id}")
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    assert db.get(models.GameChoiceNode, chain["b"].system_id) is None
+    assert db.get(models.GameChoiceEdge, gone) is None
+    assert _reload(db, chain["a_link_b"]).to_node_id == chain["c"].system_id
+    assert _reload(db, chain["a_choice_b"]).to_node_id == chain["c"].system_id
+    assert "choice_node" not in (db.get(models.Note, on_b.system_id).fields or {})
+
+
+@pytest.fixture
+def shared(db, a_game, chain):
+    """A -> B -> C -> E, and S reached both from B and straight from A."""
+    s = _node(db, a_game, title="S", sort_index=4)
+    e = _node(db, a_game, title="E", kind="ending", sort_index=5)
+    _edge(db, a_game, chain["c"], e)
+    _edge(db, a_game, chain["b"], s, kind="choice", title="Aside", sort_index=1)
+    a_link_s = _edge(db, a_game, chain["a"], s, sort_index=2)
+    # A loop from the end of B's tree back to the start.
+    _edge(db, a_game, e, chain["a"], kind="choice", title="Again")
+    return {"s": s, "e": e, "a_link_s": a_link_s}
+
+
+def test_the_tree_of_a_block_is_read_before_it_is_deleted(
+    user_client, chain, shared
+):
+    res = user_client.get(f"{ROUTE}/nodes/{chain['b'].system_id}/tree")
+    assert res.status_code == 200, res.text
+    assert set(res.json()["node_ids"]) == {
+        str(chain["b"].system_id),
+        str(chain["c"].system_id),
+        str(shared["e"].system_id),
+    }
+
+
+def test_deleting_a_tree_keeps_a_shared_block_and_the_ancestors(
+    owner_client, db, owner_user, a_game, chain, shared
+):
+    on_e = models.Note(
+        system_id=uuid.uuid4(),
+        media_id=a_game.system_id,
+        author_id=owner_user.id,
+        section="saves",
+        locator="9",
+        kind="regular",
+        fields={"choice_node": str(shared["e"].system_id)},
+    )
+    db.add(on_e)
+    db.flush()
+    link_id = chain["a_link_b"].system_id
+
+    res = owner_client.delete(f"{ROUTE}/nodes/{chain['b'].system_id}/tree")
+    assert res.status_code == 204, res.text
+
+    db.expire_all()
+    for gone in ("b", "c"):
+        assert db.get(models.GameChoiceNode, chain[gone].system_id) is None
+    assert db.get(models.GameChoiceNode, shared["e"].system_id) is None
+    for kept in (chain["a"], chain["d"], shared["s"]):
+        assert db.get(models.GameChoiceNode, kept.system_id) is not None
+    # Into the tree: the link goes, the branch leads nowhere.
+    assert db.get(models.GameChoiceEdge, link_id) is None
+    assert _reload(db, chain["a_choice_b"]).to_node_id is None
+    assert _reload(db, shared["a_link_s"]).to_node_id == shared["s"].system_id
+    # Out of the tree into S: gone with B.
+    assert db.query(models.GameChoiceEdge).filter_by(to_node_id=shared["s"].system_id).count() == 1
+    assert "choice_node" not in (db.get(models.Note, on_e.system_id).fields or {})
+
+
+# ---------------------------------------------------------------------------
 # Edges: branches (choice, condition) and links
 # ---------------------------------------------------------------------------
 
@@ -935,12 +1294,19 @@ def _every_write(game, start_node, ending_node, edge, open_branch, link):
         ("patch", f"{ROUTE}/edges/{edge.system_id}", {"to_node_id": None}),
         ("patch", f"{ROUTE}/edges/{link.system_id}", {"sort_index": 3}),
         ("post", f"{ROUTE}/edges/{open_branch.system_id}/next", {"title": "Then"}),
+        (
+            "post",
+            f"{ROUTE}/nodes/{ending_node.system_id}/move",
+            {"to_node_id": str(start_node.system_id), "with_tree": True},
+        ),
+        ("post", f"{ROUTE}/nodes/{ending_node.system_id}/detach", None),
         ("delete", f"{ROUTE}/edges/{edge.system_id}", None),
         ("delete", f"{ROUTE}/nodes/{ending_node.system_id}", None),
+        ("delete", f"{ROUTE}/nodes/{start_node.system_id}/tree", None),
     ]
 
 
-EXPECTED_ALLOWED = [201, 200, 201, 201, 200, 200, 200, 200, 201, 204, 204]
+EXPECTED_ALLOWED = [201, 200, 201, 201, 200, 200, 200, 200, 201, 204, 204, 204, 204, 204]
 
 
 def _call(http, method, url, body):

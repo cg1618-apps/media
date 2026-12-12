@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Every dropdown, status, kind and category in the app, and where each list
 lives. Lists sit in one of three tiers, chosen by a single
@@ -166,7 +166,7 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `MY_RATINGS` | `S`, `A+`, `A`, `B`, `C`, `D`, `E`, `F` | `my_rating` on `user_media_list` (entries), `seasonal`, `user_book_unit_rating` and `user_rating` (collection, franchise, series, person, character, studio, publisher). **Enforced** on every `user_rating` and unit write through `PUT /api/me/ratings` and `PUT /api/me/book-units`: a write naming anything else is a 422 and `""` is NULL (`check_my_rating`, `app/utils/entity_vocab.py`). On an entry's list row it is a fixed choice, checked on change | `my_rating` |
 | `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. A fixed choice, checked on change: a save changing it to anything else is a 422, and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing | `gender` |
 | `PERSON_GENDERS` | `男`, `女` | `gender` on `person`, seiyuu included; a studio or publisher has no gender. NULL means not set. **Enforced** the same way as `GENDERS`, and a Pull restores a character-only value (`中性/無性`, `雙性混和`, `其他`) on a person as NULL | `person_gender` |
-| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
+| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇`, `其他` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
 | `MOVIE_TYPES` | `Reality`, `Animation` | movie type | `movie_type` |
 | `TV_REGIONS` | `歐美劇`, `韓劇`, `日劇`, `陸劇`, `台劇`, `動畫` | `tv_shows.region` | `tv_region` |
 | `MANGA_REGIONS` | `日漫`, `韓漫`, `國漫`, `台漫`, `其他` | `manga.region` | `manga_region` |
@@ -548,13 +548,17 @@ vocabulary of `person_role.role` - one list, not two.
 | `illustrator` | Illustrator | person | manga, book, comic, h-comic |
 | `club` | Club | person | h-comic |
 | `seiyuu` | Seiyuu 聲優 | person | anime, anime-movie, hentai, game |
+| `cosplayer` | Cosplayer | person | none |
 
 `PERSON_ROLES` (derived, served as `/api/constants` `person_role`): `director`,
-`producer`, `composer`, `author`, `illustrator`, `club`, `seiyuu` -
+`producer`, `composer`, `author`, `illustrator`, `club`, `seiyuu`,
+`cosplayer` -
 `CREDIT_ROLES` filtered to `target == "person"`, which excludes both company
 keys. `club` is the circle an h-comic comes out of: a person row, so artists
 can belong to it through `person_membership`; its only scope is the gated
-h-comic type.
+h-comic type. `cosplayer` is credited on no media type: it is held only
+unscoped (`person_role.scope` NULL), offered in no entry form or sheet column,
+and hidden from nobody.
 
 **`target` is a three-value axis**: `"person"`, `"studio"` or `"publisher"`,
 the last pointing at the `publisher` table (see
@@ -593,8 +597,8 @@ way a studio list is not. `system_option_scope`'s opposite rule (zero rows =
 everywhere) is what makes the two tables read differently.
 
 `seiyuu` is the one row whose credits are **not** stored in `media_credit`:
-`CreditRole` carries a `credited_via` field, `"media_credit"` for the other
-five and `"character_casting"` for `seiyuu`, and `credit_roles_for(media_type)`
+`CreditRole` carries a `credited_via` field, `"media_credit"` for every
+other role and `"character_casting"` for `seiyuu`, and `credit_roles_for(media_type)`
 filters to `credited_via == "media_credit"` so `/api/credits` and the sheet
 link-column builder never go looking for seiyuu rows there. A seiyuu still
 gets a `person_role` row (so they appear in dropdowns and under the person library's 聲優 type
