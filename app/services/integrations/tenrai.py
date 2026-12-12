@@ -307,12 +307,12 @@ def _lookup_tenrai(resource: str, mal_id: int) -> Optional[Dict[str, Any]]:
 
 
 def lookup_mal_anime(mal_id: int) -> Optional[Dict[str, Any]]:
-    """One MAL anime record (anime and anime movie), for the Add page's prefill."""
+    """One MAL anime record (anime, anime movie and hentai), for the Add page's prefill."""
     return _lookup_tenrai("anime", mal_id)
 
 
 def lookup_mal_manga(mal_id: int) -> Optional[Dict[str, Any]]:
-    """One MAL manga record (manga and book), for the Add page's prefill."""
+    """One MAL manga record (manga, book and h-comic), for the Add page's prefill."""
     return _lookup_tenrai("manga", mal_id)
 
 
@@ -444,18 +444,45 @@ def search_mal_anime_movie(q: str, limit: int) -> List[Dict[str, Any]]:
     return [_map_anime(item) for item in _interleave(per_type, limit)]
 
 
-@cached_search
-def search_mal_manga(q: str, limit: int) -> List[Dict[str, Any]]:
-    """Searches MAL manga by title, leaving out novels and light novels.
+def _search_comics(q: str, limit: int, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """MAL manga by title with `params`, leaving out novels and light novels.
 
-    MAL's `type` filter takes one value and the manga picker wants five
+    MAL's `type` filter takes one value and a comics picker wants five
     (manga, one-shot, doujinshi, manhwa, manhua), so this asks once with no
-    filter, over-fetching to make up for the novels it then drops.
+    type filter, over-fetching to make up for the novels it then drops.
     """
     fetch = max(limit, min(limit * 2, _TENRAI_SEARCH_MAX_LIMIT))
-    items = _search_tenrai("manga", {"q": q, "limit": fetch, "sfw": "true"})
+    items = _search_tenrai("manga", {"q": q, "limit": fetch, **params})
     kept = [i for i in items if i.get("type") not in _NOVEL_TYPE_LABELS]
     return [_map_manga(item) for item in kept[:limit]]
+
+
+@cached_search
+def search_mal_manga(q: str, limit: int) -> List[Dict[str, Any]]:
+    """Searches MAL manga by title, leaving out novels and light novels."""
+    return _search_comics(q, limit, {"sfw": "true"})
+
+
+# The gated pickers. `sfw=true`, which every other picker sends, hides exactly
+# the titles these exist for, so they send a filter of their own instead:
+# MAL's Rx rating for anime, and its Hentai genre for manga, which has no
+# rating.
+_RATING_HENTAI = "rx"
+_GENRE_HENTAI = "12"
+
+
+@cached_search
+def search_mal_hentai(q: str, limit: int) -> List[Dict[str, Any]]:
+    """Searches MAL anime rated Rx (Hentai) by title, for the hentai picker."""
+    items = _search_tenrai("anime", {"q": q, "limit": limit, "rating": _RATING_HENTAI})
+    return [_map_anime(item) for item in items]
+
+
+@cached_search
+def search_mal_h_comic(q: str, limit: int) -> List[Dict[str, Any]]:
+    """Searches MAL manga in the Hentai genre by title, leaving out novels,
+    for the h-comic picker."""
+    return _search_comics(q, limit, {"genres": _GENRE_HENTAI})
 
 
 @cached_search

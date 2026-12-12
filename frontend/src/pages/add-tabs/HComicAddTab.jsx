@@ -8,6 +8,10 @@
 // (lib/hComicRegion.js) - pages and the JP catalogue fields on JP, chapters,
 // an author and an official source on KR - so until a region is chosen only
 // the fields both regions share are offered.
+//
+// The Add wrapper adds manga's two search boxes on top: EntryAutofillSearch
+// copies fields from an h-comic already in the catalogue, the MAL search
+// (MAL's Hentai genre only) links the new entry to its MAL record.
 import CastEditor from "../../components/forms/CastEditor";
 import { MarkableBlock } from "../../components/forms/FieldMark";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
@@ -20,6 +24,7 @@ import {
 } from "../../components/forms/FormField";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryNameFields from "../../components/forms/EntryNameFields";
+import ExternalSearchBox from "../../components/forms/ExternalSearchBox";
 import MultiSelect from "../../components/forms/MultiSelect";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
@@ -38,6 +43,7 @@ import {
 } from "../../config/fieldOptions";
 import { isDerivedAnimationStatus } from "../../lib/hComicAnimation";
 import { RESTRICTED_FAMILY } from "../../lib/gatedTypes";
+import { endpoints } from "../../api/endpoints";
 import { showsField } from "../../lib/hComicRegion";
 import { followRegion, restrictedSourcesFor } from "../../lib/restrictedSources";
 import { usePrefillPicks } from "../../contexts/RestrictedPrefillContext";
@@ -399,6 +405,7 @@ export default function HComicAddTab({
   allHComics,
   hComicsLoading,
   applyHComicEntryAutofill,
+  applyMalPick,
   seriesItemsForHComic,
   sources,
 }) {
@@ -426,6 +433,11 @@ export default function HComicAddTab({
         franchises={allFranchises}
         onPick={applyHComicEntryAutofill}
         loading={hComicsLoading}
+      />
+      <ExternalSearchBox
+        source="MAL"
+        searchUrl={endpoints.hComic.searchMal}
+        onPick={applyMalPick}
       />
       <SectionHeader icon="fa-tag" title="Titles & Naming" />
       <HComicRegionField f={hcf} u={uhc} onRegion={setRegion} />

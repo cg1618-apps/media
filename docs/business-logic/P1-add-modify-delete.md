@@ -26,9 +26,10 @@
     - Franchise / series / collection picker: id and name filled together, only when both are blank
     - Toast says whether anything was filled
 - Result picked from an external search (MAL, TMDB, Open Library, Comic Vine, IGDB)
+    - Hentai's MAL search lists Rx titles only, H-Comic's MAL's Hentai genre only; both are refused (404) to a session whose mode hides the type
     - id and link written only where blank; a form already linked to another record of that source → nothing written, "Already linked to … - clear it first"
-    - Title written into one name field, only when blank
-    - MAL (Anime, Anime Movie, Manga, Book): then MAL's data fetched and written into every field blank or still at its default (prefill); a late answer for an earlier pick is dropped; a failed prefill keeps id and link, warns
+    - Title written into one name field, only when blank; H-Comic none (no Romaji field)
+    - MAL (Anime, Anime Movie, Manga, Book, Hentai, H-Comic): then MAL's data fetched and written into every field blank or still at its default (prefill); a late answer for an earlier pick is dropped; a failed prefill keeps id and link, warns
     - TMDB (Movie, TV Show, Cartoon): resolved to the IMDb id first; no IMDb id → nothing written, "enter the IMDb link by hand"
     - Open Library (Book), Comic Vine (Comic), IGDB (Game, H-Game): id, link, EN name; IGDB also CN / JP names, only where blank
 - Restricted-source rows a new entry starts with, per type (editable on /defaults): Anime, Anime Movie Gimy, Anime1; Movie, TV Show, Cartoon Gimy; Manga 漫畫櫃 (電腦版), 漫畫櫃 (手機版), 漫畫人; Comic BatCave; Book, Game none; H-Comic 禁漫天堂 (JP) or 禁漫天堂 + six KR sources (KR); H-Game none; Hentai Hanime1
@@ -148,9 +149,9 @@
 | Book | Name; franchise | Might Read; 本傳 | MAL + prefill; Open Library |
 | Comic | Name; franchise | Might Read | Comic Vine |
 | Game | Name; franchise | Main; Might Play | IGDB |
-| H-Comic | Region; name; franchise | Might Read; region swaps untouched restricted sources | None |
+| H-Comic | Region; name; franchise | Might Read; region swaps untouched restricted sources | MAL (Hentai genre) + prefill |
 | H-Game | Name; franchise | Main; Might Play | IGDB |
-| Hentai | Name; franchise | Not Yet Aired; Might Watch | None |
+| Hentai | Name; franchise | Not Yet Aired; Might Watch | MAL (Rx) + prefill |
 
 - Name: at least one of EN, CN, Roman, JP, Alt, every type (R5)
 - Modify sends the whole record (PUT), every type (D5)

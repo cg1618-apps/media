@@ -1,6 +1,6 @@
 # Architecture
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Authentication (login, JWT cookie) is in `authentication.md`; permissions,
 roles and content labels are in `authorization.md`; this page only says where
@@ -89,8 +89,8 @@ the catch-all, which is last, and for `seasonal`).
 | `book` | `/api/book` | factory; adds `GET /api/book/search-mal`, `/mal-prefill/{mal_id}` and `/search-openlibrary` |
 | `comic` | `/api/comic` | factory router nested in a prefix-less router that adds `GET /api/comic/search-comicvine` |
 | `game` | `/api/game` | factory router nested in a prefix-less router that adds `GET /api/game/search-igdb` and `GET /api/game/igdb-names/{igdb_id}` |
-| `h_comic` | `/api/h-comic` | factory; a gated type |
-| `hentai` | `/api/hentai` | factory; a gated type |
+| `h_comic` | `/api/h-comic` | factory; adds `GET /api/h-comic/search-mal` and `/mal-prefill/{mal_id}`, 404 to a mode that hides the type (`_gated_type.py`); a gated type |
+| `hentai` | `/api/hentai` | factory; adds `GET /api/hentai/search-mal` and `/mal-prefill/{mal_id}`, 404 to a mode that hides the type (`_gated_type.py`); a gated type |
 | `h_game` | `/api/h-game` | factory router nested in a prefix-less router that adds `GET /api/h-game/search-igdb` and `GET /api/h-game/igdb-names/{igdb_id}`; a gated type |
 | `order` | `/api/order` | |
 | `media_relation` | `/api/media-relation` | |

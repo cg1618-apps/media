@@ -1,6 +1,6 @@
 # Open items
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Known defects, unmade decisions and blocked work. **Everything here is open by
 definition** — there is no status column, no claiming, and no lifecycle. An item
@@ -199,6 +199,14 @@ a media entry's `system_id` for a type the viewer lacks? And the same for a
 label-hidden media entry — that one is demonstrable: the home database carries
 labelled media entries, so the case can be tested against real rows rather
 than argued.
+
+**H-Game's IGDB picker answers a session whose mode hides h-game.**
+`GET /api/h-game/search-igdb` and `/igdb-names/{igdb_id}` need
+`manage.catalog` alone, so a `super` in `borderline` gets a 200 and learns
+the route exists. The hentai and h-comic MAL pickers answer such a session
+404 (`require_manage_catalog_on`, `app/routers/_gated_type.py`); whether
+h-game's should do the same is unmade - the IGDB search itself lists any
+game, not only adult ones.
 
 `collection_content_label` and `series_content_label` are created empty by
 their migration, so the collection and series cascade has not run against

@@ -27,6 +27,8 @@ SEARCHES = (
     tenrai.search_mal_anime_movie,
     tenrai.search_mal_manga,
     tenrai.search_mal_novel,
+    tenrai.search_mal_hentai,
+    tenrai.search_mal_h_comic,
     tenrai.search_mal_people,
     tenrai.search_mal_characters,
 )
@@ -202,6 +204,45 @@ class TestManga:
             match=[matchers.query_param_matcher({"q": "spice", "limit": "50", "sfw": "true"})],
         )
         assert tenrai.search_mal_manga("spice", 40) == []
+
+
+class TestHentai:
+    @responses.activate
+    def test_asks_for_rx_alone_and_never_for_sfw(self):
+        """sfw=true is what every other picker sends, and it hides exactly
+        the Rx titles a hentai is; rating=rx keeps the list to them."""
+        rx = {**FRIEREN, "mal_id": 368, "url": "https://myanimelist.net/anime/368/x", "type": "OVA"}
+        responses.get(
+            f"{BASE}/anime",
+            json=_page(rx),
+            match=[matchers.query_param_matcher({"q": "bible", "limit": "5", "rating": "rx"})],
+        )
+        [row] = tenrai.search_mal_hentai("bible", 5)
+        assert row["external_id"] == "368"
+        assert row["detail"] == "OVA · 28 eps"
+
+
+class TestHComic:
+    @responses.activate
+    def test_asks_for_the_hentai_genre_and_leaves_out_novels(self):
+        """Genre 12 is MAL's Hentai, never with sfw=true; novels are dropped
+        and made up for by over-fetching, as on the manga picker."""
+        responses.get(
+            f"{BASE}/manga",
+            json=_page(
+                _manga(79271, "Manga", chapters=1),
+                _manga(96998, "Light Novel"),
+                _manga(5, "Doujinshi"),
+            ),
+            match=[
+                matchers.query_param_matcher(
+                    {"q": "bible", "limit": "6", "genres": "12"}
+                )
+            ],
+        )
+        rows = tenrai.search_mal_h_comic("bible", 3)
+        assert [r["external_id"] for r in rows] == ["79271", "5"]
+        assert rows[1]["detail"] == "Doujinshi"
 
 
 class TestAnimeMovie:

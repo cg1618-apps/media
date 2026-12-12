@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -14,13 +14,14 @@ Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
 ## MAL prefill
 
-A MAL pick on the anime, anime movie, manga or book tab then asks
+A MAL pick on the anime, anime movie, manga, book, hentai or h-comic tab then asks
 `GET /api/<type>/mal-prefill/{mal_id}` for the rest of the record
 (`app/services/domain/mal_prefill.py`; the field list per type is in
 [api.md](../api.md#mal-prefill)), and the SPA fills only the fields the admin has not
 filled - blank, or still at the form's starting value.
-The record comes from `lookup_mal_anime` (`GET /anime/{id}/full`, anime and
-anime movie) or `lookup_mal_manga` (`GET /manga/{id}/full`, manga and book):
+The record comes from `lookup_mal_anime` (`GET /anime/{id}/full`, anime,
+anime movie and hentai) or `lookup_mal_manga` (`GET /manga/{id}/full`, manga,
+book and h-comic):
 the picker searches' rules rather than the Fill fetchers' — one attempt with
 `SEARCH_TIMEOUT`, through the shared `TenraiRateLimiter`, `None` for a 404
 (the route's 404) and `ExternalSearchError` for anything else (its 502). Not
@@ -29,14 +30,17 @@ cached.
 Its values are the type's mapper output filtered to exactly what that type's
 autofill writes — anime movie's `airing_type` and `ep_total`, which its
 autofill never writes, are left out, and the manga and book totals only come
-when the status maps to `完結` — plus `map_tenrai_titles` and the credits
-below. An anime movie's carry `length_min` and `release_type` (`Cinema`,
-`ONA` or `Other`), which the form takes only over its untouched `Cinema`
+when the status maps to `完結`, and an h-comic's `ch_total` never comes,
+since its autofill fills it on KR alone and the Add form has no region yet —
+plus `map_tenrai_titles` and, on the four ungated types, the credits below.
+An anime movie's carry `length_min` and `release_type` (`Cinema`, `ONA` or
+`Other`), which the form takes only over its untouched `Cinema`
 default. The cover and the Official/Twitter links are not in it.
 
 ## Mapping for titles and credits — `map_tenrai_titles`, `map_tenrai_credits`
 
-Read by the MAL prefill and, for the credits, by the four MAL autofills.
+Read by the MAL prefill and, for the credits, by the four MAL autofills that
+credit (not hentai or h-comic).
 
 | Tenrai field | Becomes | Rule |
 |---|---|---|

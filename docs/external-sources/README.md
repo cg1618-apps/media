@@ -1,6 +1,6 @@
 # External sources
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 ## What this is for
 
@@ -142,6 +142,8 @@ this section is how the searches call out.
 | anime | Tenrai | `search_mal_anime` | `GET /anime?q=&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | anime movie | Tenrai | `search_mal_anime_movie` | `GET /anime?q=&type=movie&sfw=true` and `&type=ona`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | manga | Tenrai | `search_mal_manga` | `GET /manga?q=&sfw=true`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
+| hentai | Tenrai | `search_mal_hentai` | `GET /anime?q=&rating=rx` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
+| h-comic | Tenrai | `search_mal_h_comic` | `GET /manga?q=&genres=12`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link` (no name: h-comic has no Romaji column), then the [MAL prefill](tenrai.md#mal-prefill) |
 | book | Tenrai | `search_mal_novel` | `GET /manga?q=&type=lightnovel` and `&type=novel`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
 | book | Open Library | `search_openlibrary_works` | `GET /search.json?q=&fields=key,title,subtitle,first_publish_year,author_name,cover_i` | `openlibrary_id`, `openlibrary_link` |
 | person | Tenrai | `search_mal_people` | `GET /people?q=` | `mal_link`, MAL's native name into a blank `name_jp`, and its name in western order into a blank `name_en` - skipped with a warning when the person's four names would then be another person's |
@@ -171,10 +173,14 @@ fails helps nobody. Every search function, through
 
 Per source:
 
-- **Tenrai** search is Jikan-compatible. Anime and manga searches send
-  `sfw=true`, so Rx titles — the gated hentai and h-comic types, which have no
-  MAL picker — never appear. MAL's `type` filter takes one value, so the manga
-  picker over-fetches one unfiltered page and drops the two novel types, and
+- **Tenrai** search is Jikan-compatible. The anime, anime movie, manga and
+  book searches send `sfw=true`, so Rx and Hentai-genre titles never appear in
+  them. The two gated pickers send a filter of their own instead, never
+  `sfw`: hentai asks for `rating=rx` (MAL's "Rx - Hentai"), so it lists
+  nothing but hentai; h-comic asks for `genres=12` (MAL's Hentai genre), since
+  MAL rates no manga, and so leaves out adult manga MAL files only under
+  Erotica. MAL's `type` filter takes one value, so the manga and h-comic
+  pickers over-fetch one page and drop the two novel types, and
   the book picker (light novel and novel) and the anime movie picker (Movie
   and ONA) each make two requests and interleave them so neither type crowds
   the other out at a small limit. Each `link` is the record's

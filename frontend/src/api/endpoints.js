@@ -534,6 +534,20 @@ export const endpoints = {
     malPrefill: (id) => `/api/manga/mal-prefill/${encodeURIComponent(id)}`,
   },
 
+  // The gated types' pickers: MAL's Rx anime for hentai, its Hentai-genre
+  // manga for h-comic. Both 404 to a session whose mode hides the type.
+  hentai: {
+    searchMal: (q, limit = 10) =>
+      `/api/hentai/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,
+    malPrefill: (id) => `/api/hentai/mal-prefill/${encodeURIComponent(id)}`,
+  },
+
+  hComic: {
+    searchMal: (q, limit = 10) =>
+      `/api/h-comic/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,
+    malPrefill: (id) => `/api/h-comic/mal-prefill/${encodeURIComponent(id)}`,
+  },
+
   book: {
     searchMal: (q, limit = 10) =>
       `/api/book/search-mal?q=${encodeURIComponent(q)}&limit=${limit}`,

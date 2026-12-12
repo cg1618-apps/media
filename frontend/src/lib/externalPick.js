@@ -4,8 +4,8 @@
 // into form fields. A pick writes the id, the link and a name only where the
 // form holds none. A form already linked to a different record of that source
 // is left alone and the admin is told to clear the link first: a pick never
-// swaps one record for another. A MAL pick on anime, anime movie, manga or
-// book then asks the server for the rest of MAL's record (makeMalPick) and
+// swaps one record for another. A MAL pick on anime, anime movie, manga,
+// book, hentai or h-comic then asks the server for the rest of MAL's record (makeMalPick) and
 // fills only the fields still blank. An IGDB pick on game or h-game asks
 // the server for the CN and JP names IGDB holds (makeIgdbPick) and fills
 // each only where blank. Everything else is the Fill pipeline's job (or,
@@ -194,10 +194,10 @@ export function blankOnlyPatch(form, prefill, defaults = {}) {
 }
 
 /**
- * A MAL pick for anime, anime movie, manga and book. A form already linked to
- * a different MAL record is left alone, nothing is fetched, and the admin is
- * told to clear the link first. Otherwise the id, link and romaji name land
- * at once, exactly as makeExternalPick writes them; then
+ * A MAL pick for anime, anime movie, manga, book, hentai and h-comic. A form
+ * already linked to a different MAL record is left alone, nothing is
+ * fetched, and the admin is told to clear the link first. Otherwise the id,
+ * link and romaji name (none without a `nameField`: h-comic) land at once, exactly as makeExternalPick writes them; then
  * `prefillUrl(id)` (GET /api/<type>/mal-prefill/{id}) is fetched and merged
  * into the fields the admin has not filled (blankOnlyPatch: blank, or still
  * at the type's `defaults` value) - a value the admin typed is never

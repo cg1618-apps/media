@@ -3,6 +3,11 @@ GET /api/<type>/mal-prefill/{mal_id}: what a MAL pick on the Add page fills.
 
 Read-only by contract: the answer names studios and people the form will
 resolve on save, and it never creates or links a row itself.
+
+Hentai and h-comic are gated types: their prefills answer 404, as a route
+that does not exist, to a catalogue editor whose mode hides the type. Each
+refusal first asserts the type's content label exists, so the mode has a label
+to hide, and pairs with the same editor in `unrestricted`.
 """
 
 import re
@@ -10,7 +15,7 @@ import re
 import pytest
 
 from app import models
-from app.routers import anime, anime_movie, book, manga
+from app.routers import anime, anime_movie, book, h_comic, hentai, manga
 from app.services.domain import mal_prefill as prefill_module
 from app.services.integrations.external_search import ExternalSearchError
 
@@ -79,8 +84,17 @@ PATHS = {
     "anime-movie": "/api/anime-movie/mal-prefill",
     "manga": "/api/manga/mal-prefill",
     "book": "/api/book/mal-prefill",
+    "hentai": "/api/hentai/mal-prefill",
+    "h-comic": "/api/h-comic/mal-prefill",
 }
-MODULES = {"anime": anime, "anime-movie": anime_movie, "manga": manga, "book": book}
+MODULES = {
+    "anime": anime,
+    "anime-movie": anime_movie,
+    "manga": manga,
+    "book": book,
+    "hentai": hentai,
+    "h-comic": h_comic,
+}
 ID_ROUTE = re.compile(r"/\{\w+\}$")
 
 
@@ -216,6 +230,39 @@ def test_book(owner_client, tenrai):
     }
 
 
+def test_hentai_takes_only_what_its_autofill_writes(owner_client, tenrai):
+    """No type, season, TW date, runtime, rating, rank or studio: the hentai
+    autofill writes none of them, and the date is the type's one date."""
+    response = owner_client.get(f"{PATHS['hentai']}/52991")
+    assert response.status_code == 200
+    assert response.json() == {
+        "hentai_name_en": "Frieren: Beyond Journey's End",
+        "hentai_name_jp": "葬送のフリーレン",
+        "hentai_name_alt": "Frieren at the Funeral, Frieren The Slayer",
+        "airing_status": "Finished Airing",
+        "release_date": "2023-09-29",
+        "ep_total": 28,
+    }
+    assert tenrai == [("anime", 52991)]
+
+
+def test_h_comic_takes_only_what_its_autofill_writes(owner_client, tenrai):
+    """No totals, rating, rank or authors: the chapter count waits for the
+    save's autofill, which fills it on KR alone, and the form has no region
+    until the admin picks one."""
+    response = owner_client.get(f"{PATHS['h-comic']}/21")
+    assert response.status_code == 200
+    assert response.json() == {
+        "h_comic_name_en": "Death Note",
+        "h_comic_name_jp": "デスノート",
+        "h_comic_name_alt": "DN",
+        "serialization_status": "完結",
+        "release_date": "2003-12-01",
+        "end_date": "2006-05-15",
+    }
+    assert tenrai == [("manga", 21)]
+
+
 def test_totals_only_once_the_serialization_is_finished(owner_client, monkeypatch):
     publishing = {**MANGA_RAW, "status": "Publishing"}
     monkeypatch.setattr(prefill_module, "lookup_mal_manga", lambda mal_id: publishing)
@@ -337,3 +384,30 @@ def test_the_path_is_not_swallowed_by_the_id_route(owner_client, tenrai, media_t
     ]
     assert catch_all
     assert literal < min(catch_all)
+
+
+# (media type, the content label every entry of the type carries)
+GATED = [("hentai", "hentai"), ("h-comic", "h-comic")]
+
+
+@pytest.mark.parametrize("mode_key", ["safe", "normal", "borderline"])
+@pytest.mark.parametrize("media_type, label", GATED)
+def test_a_gated_prefill_is_404_to_an_editor_whose_mode_hides_the_type(
+    db_session, mode_client, tenrai, media_type, label, mode_key
+):
+    # Load-bearing: with no label row there is nothing for the mode to hide.
+    assert db_session.query(models.ContentLabel).filter_by(key=label).count() == 1
+    editor = mode_client(mode_key)
+    assert editor.get(f"{PATHS[media_type]}/1").status_code == 404
+    assert tenrai == []
+
+
+@pytest.mark.parametrize("media_type, label", GATED)
+def test_a_gated_prefill_answers_the_same_editor_in_unrestricted(
+    db_session, mode_client, tenrai, media_type, label
+):
+    """The mirror: the same account and stub, in the one mode that shows the type."""
+    assert db_session.query(models.ContentLabel).filter_by(key=label).count() == 1
+    editor = mode_client("unrestricted")
+    assert editor.get(f"{PATHS[media_type]}/1").status_code == 200
+    assert len(tenrai) == 1

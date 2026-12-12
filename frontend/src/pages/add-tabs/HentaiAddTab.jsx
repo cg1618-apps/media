@@ -8,6 +8,9 @@
 // progress - ep_total and ep_fin, no ep_previous or ep_special. The cast is
 // anime's, seiyuu included, since a hentai is voiced. The `hentai` content label is
 // the page's to lock on (ContentLabelPicker's `required`), not this form's.
+// The Add wrapper adds anime's two search boxes on top: EntryAutofillSearch
+// copies fields from a hentai already in the catalogue, the MAL search (Rx
+// titles only) links the new entry to its MAL record.
 import CastEditor from "../../components/forms/CastEditor";
 import { MarkableBlock } from "../../components/forms/FieldMark";
 import EntryAutofillSearch from "../../components/forms/EntryAutofillSearch";
@@ -15,6 +18,7 @@ import FamilyLineageFields from "../../components/forms/FamilyLineageFields";
 import { Field, SectionHeader, inputCls, selectCls } from "../../components/forms/FormField";
 import CoverFields from "../../components/forms/CoverFields";
 import EntryNameFields from "../../components/forms/EntryNameFields";
+import ExternalSearchBox from "../../components/forms/ExternalSearchBox";
 import MultiSelect from "../../components/forms/MultiSelect";
 import ReleaseDateInput from "../../components/forms/ReleaseDateInput";
 import SourcesEditor from "../../components/forms/SourcesEditor";
@@ -36,6 +40,7 @@ import { getIdleSourceValues } from "../../lib/formatters";
 import { RESTRICTED_FAMILY } from "../../lib/gatedTypes";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
 import OffListOption from "../../components/ui/OffListOption";
+import { endpoints } from "../../api/endpoints";
 
 export { defaultHentai } from "../../config/formFactories";
 
@@ -259,6 +264,7 @@ export default function HentaiAddTab({
   allHentai,
   hentaiLoading,
   applyHentaiEntryAutofill,
+  applyMalPick,
   seriesItemsForHentai,
   sources,
 }) {
@@ -277,6 +283,11 @@ export default function HentaiAddTab({
         franchises={allFranchises}
         onPick={applyHentaiEntryAutofill}
         loading={hentaiLoading}
+      />
+      <ExternalSearchBox
+        source="MAL"
+        searchUrl={endpoints.hentai.searchMal}
+        onPick={applyMalPick}
       />
       <SectionHeader icon="fa-tag" title="Titles & Naming" />
       <HentaiLineageFields
