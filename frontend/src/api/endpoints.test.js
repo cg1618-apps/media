@@ -139,6 +139,10 @@ describe("named endpoint groups", () => {
     );
     expect(endpoints.manga.searchMal("x")).toBe("/api/manga/search-mal?q=x&limit=10");
     expect(endpoints.book.searchMal("x")).toBe("/api/book/search-mal?q=x&limit=10");
+    expect(endpoints.hentai.searchMal("x")).toBe("/api/hentai/search-mal?q=x&limit=10");
+    expect(endpoints.hentai.malPrefill(368)).toBe("/api/hentai/mal-prefill/368");
+    expect(endpoints.hComic.searchMal("x", 5)).toBe("/api/h-comic/search-mal?q=x&limit=5");
+    expect(endpoints.hComic.malPrefill(21)).toBe("/api/h-comic/mal-prefill/21");
     expect(endpoints.book.searchOpenLibrary("dune")).toBe(
       "/api/book/search-openlibrary?q=dune&limit=10",
     );

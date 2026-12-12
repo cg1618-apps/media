@@ -1,12 +1,13 @@
 """
 What a MyAnimeList pick on the Add page fills into an anime, anime movie,
-manga or book form.
+manga, book, hentai or h-comic form.
 
 `mal_prefill` answers GET /api/<type>/mal-prefill/{mal_id}: a flat object of
 FORM field names to values, nulls left out. It carries exactly what that
 type's MAL autofill writes on save and on Fill - under the same conditions -
 plus MAL's English and Japanese titles, its synonyms (comma-joined, as the
-alternative name), and the studio or author credits as comma-joined names.
+alternative name), and - on the four ungated types, which the autofills
+credit - the studio or author credits as comma-joined names.
 The cover and the Official/Twitter reference rows are not in it: the save
 path fetches those itself.
 
@@ -49,11 +50,16 @@ logger = logging.getLogger(__name__)
 _FINISHED = "完結"
 
 
+def _scores(j: dict) -> dict:
+    # The autofills take a rating or rank only when MAL has one.
+    return {"mal_rating": j.get("mal_rating") or None, "mal_rank": j.get("mal_rank") or None}
+
+
 def _anime_fields(j: dict) -> dict:
     return {k: j.get(k) for k in (
         "airing_type", "airing_status", "release_season", "release_date_jp",
         "release_date_tw", "ep_total", "runtime_min",
-    )}
+    )} | _scores(j)
 
 
 def _anime_movie_fields(j: dict) -> dict:
@@ -69,14 +75,33 @@ def _anime_movie_fields(j: dict) -> dict:
     }
     if out["release_type"] == ANIME_MOVIE_ONA:
         out["release_date_tw"] = out["release_date_jp"]
-    return out
+    return out | _scores(j)
 
 
 def _serialized_fields(j: dict, totals: tuple, release: str = "release_date") -> dict:
     out = {k: j.get(k) for k in ("serialization_status", release, "end_date")}
     if j.get("serialization_status") == _FINISHED:
         out.update({k: j.get(k) for k in totals})
-    return out
+    return out | _scores(j)
+
+
+def _hentai_fields(j: dict) -> dict:
+    """autofill_hentai_from_mal's three columns; the anime mapper's JP date
+    is the hentai's one release date."""
+    return {
+        "airing_status": j.get("airing_status"),
+        "release_date": j.get("release_date_jp"),
+        "ep_total": j.get("ep_total"),
+    }
+
+
+def _h_comic_fields(j: dict) -> dict:
+    """
+    autofill_h_comic_from_mal's columns, less ch_total: the autofill fills it
+    on a KR h-comic alone, and the Add form has no region until the admin
+    picks one, so the save's autofill is left to decide.
+    """
+    return {k: j.get(k) for k in ("serialization_status", "release_date", "end_date")}
 
 
 # media type -> (Tenrai lookup, mapper, the columns its autofill fills). The
@@ -95,6 +120,8 @@ _TYPES: Dict[str, tuple[Callable, Callable, Callable]] = {
         lambda i: lookup_mal_manga(i), map_tenrai_to_book_data,
         lambda j: _serialized_fields(j, ("vol_total_original", "ch_total"), "release_date_jp"),
     ),
+    "hentai": (lambda i: lookup_mal_anime(i), map_tenrai_to_anime_data, _hentai_fields),
+    "h-comic": (lambda i: lookup_mal_manga(i), map_tenrai_to_manga_data, _h_comic_fields),
 }
 
 # Form name-field prefix per type ("anime-movie" -> anime_movie_name_en).
@@ -103,6 +130,8 @@ _NAME_PREFIX = {
     "anime-movie": "anime_movie",
     "manga": "manga",
     "book": "book",
+    "hentai": "hentai",
+    "h-comic": "h_comic",
 }
 
 PREFILL_MEDIA_TYPES = tuple(_TYPES)
@@ -182,9 +211,7 @@ def mal_prefill(db: Session, media_type: str, mal_id: int) -> Optional[Dict[str,
         f"{prefix}_name_jp": titles["name_jp"],
         f"{prefix}_name_alt": titles["name_alt"],
         **fields(j_data),
-        # The autofills take a rating or rank only when MAL has one.
-        "mal_rating": j_data.get("mal_rating") or None,
-        "mal_rank": j_data.get("mal_rank") or None,
     }
+    # map_tenrai_credits credits nothing on a gated type.
     out.update(_credit_fields(db, media_type, raw))
     return {k: v for k, v in out.items() if v is not None}

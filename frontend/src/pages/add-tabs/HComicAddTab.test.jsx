@@ -36,7 +36,14 @@ const PLATFORM_SOURCES = {
   ],
 };
 
-function Harness({ franchises = [], initial = {}, sources = SOURCES, entries = [], onPick = () => {} }) {
+function Harness({
+  franchises = [],
+  initial = {},
+  sources = SOURCES,
+  entries = [],
+  onPick = () => {},
+  onMalPick = () => {},
+}) {
   const [form, setForm] = useState({ ...defaultHComic(), ...initial });
   return (
     <HComicAddTab
@@ -46,6 +53,7 @@ function Harness({ franchises = [], initial = {}, sources = SOURCES, entries = [
       allFranchises={franchises}
       allHComics={entries}
       applyHComicEntryAutofill={onPick}
+      applyMalPick={onMalPick}
       seriesItemsForHComic={[]}
       sources={sources}
     />
@@ -339,5 +347,26 @@ describe("HComicAddTab layout", () => {
       "Animation Status",
       "Series Number",
     ]);
+  });
+});
+
+describe("HComicAddTab MAL search", () => {
+  it("asks /api/h-comic/search-mal and hands the pick to applyMalPick", async () => {
+    const row = { external_id: "79271", link: "https://myanimelist.net/manga/79271", title: "Bible Black" };
+    global.fetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([row]) }),
+    );
+    const onMalPick = vi.fn();
+    const user = userEvent.setup();
+    renderTab({ onMalPick });
+
+    await user.type(screen.getByRole("textbox", { name: "Search MAL" }), "bible");
+    await user.click(await screen.findByRole("option", { name: /Bible Black/ }));
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/h-comic/search-mal?q=bible&limit=10",
+      expect.anything(),
+    );
+    expect(onMalPick).toHaveBeenCalledWith(row);
   });
 });
