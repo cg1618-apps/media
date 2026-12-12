@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
@@ -1273,7 +1273,8 @@ unscoped row or only scoped ones: a role that gains a scope, from the form or
 from a credit, loses its unscoped row (`app/services/domain/person_roles.py`).
 `club` is the one role that cannot be unscoped (`CreditRole.scope_required`):
 its only scope is the gated `h-comic`, and an unscoped row names no type to
-hide behind.
+hide behind. `cosplayer` is the opposite: it is credited on no media type, so
+an unscoped row is the only way to hold it and any scope is refused.
 
 ### `person_membership`
 
@@ -1730,7 +1731,7 @@ cast. `POST /api/person/{id}/merge` repoints voice rows onto the survivor, so
 merging a duplicate loses none.
 
 `person_role.role` carries no database enum or CHECK, so a new
-`PERSON_ROLES` value such as `seiyuu` needs no migration - see
+`PERSON_ROLES` value such as `seiyuu` or `cosplayer` needs no migration - see
 [options.md](options.md) and
 [systems/credits-and-tags.md](systems/credits-and-tags.md).
 

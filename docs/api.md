@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
@@ -1890,8 +1890,8 @@ author's or illustrator's gallery of works (the `/work-images` routes, in
 `app/routers/person_work_images.py`; "Images" in the Auth column is
 `manage.images`, as under [Images](#images--apiimages)). One
 vocabulary of person roles — director, producer, composer, author,
-illustrator, club, seiyuu — each scoped to the media types it may be credited
-on; the reader-facing label (原作 / Author / Writer) is
+illustrator, club, seiyuu, cosplayer — each scoped to the media types it may
+be credited on (cosplayer to none: it is only ever held unscoped); the reader-facing label (原作 / Author / Writer) is
 derived from `(role, media_type)`, never stored.
 
 | Method   | Path              | Auth   | Description                                                                          |
@@ -1901,7 +1901,7 @@ derived from `(role, media_type)`, never stored.
 | `GET`    | `/search-imdb`     | `manage.catalog` | `?q=`, `limit`. The Add tab's IMDb picker: IMDb has no public API, so it searches TMDB's people (`search_tmdb_people`). Each row's `external_id` is a TMDB ref (`person/6384`), `detail` the person's `known_for_department`, `cover_url` their TMDB profile picture. Declared before `/{system_id}`. Returns `ExternalSearchResult[]`; 502 with a `detail` when TMDB fails. |
 | `GET`    | `/tmdb-imdb-id`    | `manage.catalog` | `?ref=person/<id>` (required). The IMDb name id TMDB holds for the picked person: `{imdb_id, imdb_link}`, the link `https://www.imdb.com/name/<nm>/`. 422 on a ref that is not `person/<digits>`, 404 when TMDB holds no `nm` id, 502 when TMDB fails. Declared before `/{system_id}`. |
 | `GET`    | `/role-counts`     | `view.person` | How many distinct people hold each `person_role`, zeros included. Declared before `/{system_id}` so the UUID route does not 422 on the literal path. Counts people, not `person_role` rows — a director scoped both ways is one person. Heads the person list; the `/options` admin page reads the same tally through `/api/options/entity-records`. |
-| `GET`    | `/role-scopes`     | `view.person` | `{role: [legal media types]}` — `legal_scopes(role)`, the role's credited `media_types` then its `extra_scopes`, the same list that validates writes, so the admin form cannot offer a pair the API rejects. A role held with no scope is not in the list; on a write it is `{role, scope: null}`. Declared before `/{system_id}` for the same reason `role-counts` is. |
+| `GET`    | `/role-scopes`     | `view.person` | `{role: [legal media types]}` — `legal_scopes(role)`, the role's credited `media_types` then its `extra_scopes`, the same list that validates writes, so the admin form cannot offer a pair the API rejects. A role held with no scope is not in the list; on a write it is `{role, scope: null}`. A role credited on no media type (`cosplayer`) is listed with `[]`, for every session. Declared before `/{system_id}` for the same reason `role-counts` is. |
 | `GET`    | `/{system_id}`     | `view.person` | Get one person by public_id or UUID. 404 if absent or hidden.                                     |
 | `GET`    | `/{system_id}/entries` | `view.person` | The entries this person is credited on, grouped by `(media_type, role)`. Each group is `{media_type, role, roles, label, nav_path, entries}`. On a manga, the entries the person is both `author` and `illustrator` on form one group of their own - `role` `author+illustrator`, `roles` `["author", "illustrator"]`, label `原作&作畫` - placed where the 原作 group was; they are left out of the 原作 and 作畫 groups, and either is dropped when nothing else is left in it (`COMBINED_CREDIT_GROUPS`). Every other group's `roles` is `[role]`. 404 if the person is absent or hidden. |
 | `POST`   | `/name-matches`    | Admin  | The Add page's check: body `{names}` (the form's name columns); answers the visible people the first name already belongs to, ignoring case, width and spaces - `[{system_id, public_id, name}]` - for the page to link to. Read-only. |

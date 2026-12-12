@@ -199,6 +199,8 @@ def test_a_session_that_cannot_see_h_comic_is_not_told_it_exists(client, db_sess
     # Everything else is untouched.
     assert "Game" in body["franchise_type"]
     assert "illustrator" in body["person_role"]
+    # A role with no scopes at all is not a role whose every scope is hidden.
+    assert "cosplayer" in body["person_role"]
 
 
 def test_serves_both_music_status_vocabularies(client):

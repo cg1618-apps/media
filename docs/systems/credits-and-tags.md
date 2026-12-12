@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../business-logic/R08-fixed-choices-and-options.md).
 
@@ -69,6 +69,20 @@ the stored value, tuple of keys for validation.
 | `illustrator` | Illustrator | person | manga, book, comic, h-comic |
 | `club` | Club | person | h-comic |
 | `seiyuu` | Seiyuu 聲優 | person | anime, anime-movie, hentai, game |
+| `cosplayer` | Cosplayer | person | none |
+
+**`cosplayer` is credited on no media type.** A person is filed under it with
+a `person_role` row whose `scope` is NULL, and that is the only way to hold it:
+`legal_scopes("cosplayer")` is empty, so every scope is a 422. No entry form
+carries a cosplayer field, no sheet tab a cosplayer column, and
+`credit_roles_for()` returns it for no type. It is still a person type
+everywhere people are listed: the person library's Type filter, the admin
+Modify / Delete sub-tabs, `/api/person/role-scopes` (as `[]`),
+`/api/person/role-counts` and `/api/constants`' `person_role`. An empty scope
+list is not "every scope hidden" (`only_for` is false on an empty set), so
+the role hides from nobody, as a role naming no gated type should; a
+cosplayer is hidden only by the person's own content rating and credits, like
+any person.
 
 **`club` is the circle an h-comic comes out of.** Studio-like as an idea, an
 author as a schema: a `person` row, so a club and its artists live in one
@@ -100,10 +114,11 @@ filter in `credit_roles_for()` is not assumed to catch every site. See
 the table and the reasoning.
 
 **One vocabulary, not two.** Credit roles and person roles are the same person
-keys — six plus `seiyuu`, plus the two company keys `studio`
+keys — six plus `seiyuu` and `cosplayer`, plus the two company keys `studio`
 and `publisher` — so `media_credit.role` and `person_role.role` (where they
 store rows at all) store the same strings, and `PERSON_ROLES` is `CREDIT_ROLES`
-filtered to `target == "person"`, `seiyuu` included, minus both company keys.
+filtered to `target == "person"`, `seiyuu` and `cosplayer` included, minus
+both company keys.
 
 **Labels are derived, not stored.** `credit_label(role, media_type)` is the
 single owner of the reader-facing word: the same `author` credit reads 原作 on

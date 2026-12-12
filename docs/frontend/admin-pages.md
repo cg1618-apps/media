@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 What each page shows and does is in
 [../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
@@ -1383,7 +1383,9 @@ rejects, and a type that endpoint leaves out is **not drawn**: `club`, for a
 session that cannot see h-comic, whose checkbox would otherwise have nothing
 to select. The club is also the one exception to ticking unscoped: a type with
 a `gatedType` in `PERSON_SUB_TABS` selects that scope when ticked, and its last
-scope cannot be unticked, because the API refuses an unscoped club. Submit is blocked until at least one name is filled, matching
+scope cannot be unticked, because the API refuses an unscoped club. A type
+with no legal scope at all (`cosplayer`, credited on no media type) draws no
+scope pills: ticking it is the whole choice. Submit is blocked until at least one name is filled, matching
 `ck_person_has_a_name`. `POST /api/person/` refuses a name a person already
 holds, as studio's does (**Studio, Publisher and Person tabs: a known name is
 refused**, above), and carries the rating and the photo in the same request.

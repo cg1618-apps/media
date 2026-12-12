@@ -369,6 +369,20 @@ def test_the_role_surfaces_omit_club_for_a_narrow_session(guest_reader, db_sessi
     assert "club" not in guest_reader.get("/api/person/role-counts").json()
 
 
+def test_the_role_surfaces_name_cosplayer_with_no_scopes_for_a_narrow_session(
+    guest_reader, db_session
+):
+    """
+    Cosplayer has no scopes at all, which must not read as "every scope is
+    hidden": the session hiding h-comic (and so club) still sees it.
+    """
+    assert db_session.query(models.ContentLabel).filter_by(key="h-comic").count() == 1
+    scopes = guest_reader.get("/api/person/role-scopes").json()
+    assert "club" not in scopes
+    assert scopes["cosplayer"] == []
+    assert "cosplayer" in guest_reader.get("/api/person/role-counts").json()
+
+
 def test_the_role_surfaces_name_club_for_unrestricted(owner_client):
     """The mirror."""
     scopes = owner_client.get("/api/person/role-scopes").json()

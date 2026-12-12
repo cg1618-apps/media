@@ -329,7 +329,7 @@ describe("the entity libraries' filter order", () => {
 });
 
 describe("personFilterDefs Type labels", () => {
-  it("names each person type in Chinese, keeping Club as it reads", () => {
+  it("names each person type in Chinese, keeping Club and Cosplayer as they read", () => {
     const type = def(personFilterDefs(SEES_ALL), "role");
     expect(Object.fromEntries(type.options.map((k) => [k, type.optionLabel(k)]))).toEqual({
       director: "導演",
@@ -339,6 +339,7 @@ describe("personFilterDefs Type labels", () => {
       illustrator: "畫家",
       club: "Club",
       seiyuu: "聲優",
+      cosplayer: "Cosplayer",
     });
   });
 });
