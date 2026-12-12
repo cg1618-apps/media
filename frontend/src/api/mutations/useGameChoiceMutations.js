@@ -49,13 +49,53 @@ export function usePatchChoiceNode(gameId) {
 }
 
 /**
- * `id` → deletes the node. The server deletes the edges out of it and the links
- * into it, leaves every branch that led to it with no next part, and clears the
- * saves' links to it.
+ * The block and what follows it, `{ node_ids }`, the block first - what
+ * useDeleteChoiceTree deletes and a move `with_tree` carries. Under the
+ * graph's key, so every graph write refetches it too. Idle until `enabled`.
+ */
+export function useChoiceTree(gameId, nodeId, enabled = true) {
+  return useApiQuery(
+    [...choiceGraphQueryKey(gameId), "tree", nodeId],
+    endpoints.gameChoice.nodeTree(nodeId),
+    { enabled: Boolean(gameId && nodeId && enabled) },
+  );
+}
+
+/**
+ * `id` → deletes the node alone. The server first joins its neighbours (what
+ * led to it goes on to the one block it led to, or is left open), then deletes
+ * it with the edges out of it, and clears the saves' links to it.
  */
 export function useDeleteChoiceNode(gameId) {
   return useGraphMutation(gameId, (id) =>
     fetchJson(endpoints.gameChoice.removeNode(id), { method: "DELETE" }),
+  );
+}
+
+/** `id` → deletes the node and what follows it; saves' links to them are cleared. */
+export function useDeleteChoiceTree(gameId) {
+  return useGraphMutation(gameId, (id) =>
+    fetchJson(endpoints.gameChoice.nodeTree(id), { method: "DELETE" }),
+  );
+}
+
+/**
+ * `id` → takes the node out of the story and keeps it: what led to it goes on
+ * to the one block it led to, or is left open.
+ */
+export function useDetachChoiceNode(gameId) {
+  return useGraphMutation(gameId, (id) =>
+    fetchJson(endpoints.gameChoice.detachNode(id), { method: "POST" }),
+  );
+}
+
+/**
+ * `{ id, to_node_id? | to_edge_id?, with_tree }` → moves the node under a block
+ * (a new link) or under a branch with no next part, alone or with what follows.
+ */
+export function useMoveChoiceNode(gameId) {
+  return useGraphMutation(gameId, ({ id, ...body }) =>
+    fetchJson(endpoints.gameChoice.moveNode(id), { method: "POST", ...jsonBody(body) }),
   );
 }
 

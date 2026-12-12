@@ -60,10 +60,14 @@ export const GRAPH = {
 
 export const EMPTY_GRAPH = { nodes: [], edges: [], marks: [] };
 
-/** Answers the graph read with `graph` and every write with `writeBody`. */
-export function stubFetch(graph = GRAPH, writeBody = { id: null }) {
+/**
+ * Answers the graph read with `graph`, every write with `writeBody`, and a
+ * read of a url in `reads` with its own body.
+ */
+export function stubFetch(graph = GRAPH, writeBody = { id: null }, reads = {}) {
   const fetchMock = vi.fn(async (url, init = {}) => {
-    const body = !init.method || init.method === "GET" ? graph : writeBody;
+    const isRead = !init.method || init.method === "GET";
+    const body = isRead ? (reads[url] ?? graph) : writeBody;
     return { ok: true, status: 200, json: async () => body };
   });
   vi.stubGlobal("fetch", fetchMock);

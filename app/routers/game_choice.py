@@ -31,9 +31,14 @@ from app.dependencies import get_db
 from app.models.game_choice import BRANCH_KINDS, EDGE_KINDS, LINK_KIND, NODE_KINDS
 from app.services.domain.game_choice import (
     GRAPH_OWNER_TYPES,
-    clear_save_links,
+    attach_under,
+    cut_entrances,
+    delete_blocks,
+    game_edges,
     graph_for_game,
     node_of_game,
+    splice_out,
+    tree_from,
     write_mark,
 )
 from app.services.rbac.enforcement import require_visible_media
@@ -276,35 +281,172 @@ def delete_node(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Removes the node, in one commit with everything that goes with it:
-
-    - every edge OUT of it, and every mark on the node or those edges, by
-      foreign key;
-    - every LINK into it, deleted here: a link cannot lead nowhere;
-    - every BRANCH into it survives, leading nowhere again (ON DELETE SET
-      NULL), so its title, description and marks are kept;
-    - every save sitting on it loses its `choice_node`.
+    Removes the node alone, in one commit with everything that goes with it.
+    It is first taken out of the graph as /detach does - what led to it goes
+    on to the one block it led to, or is left open - then deleted with the
+    edges out of it, every mark on it, and every save's link to it.
     """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
-    Edge = models.GameChoiceEdge
-    links_in = (
-        db.query(Edge)
-        .filter(
-            Edge.to_node_id == row.system_id,
-            Edge.kind == LINK_KIND,
-            Edge.from_node_id != row.system_id,
+    splice_out(db, row, game_edges(db, row.game_id))
+    delete_blocks(db, [row.system_id])
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/nodes/{node_id}/detach",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove A Node From The Story",
+)
+def detach_node(
+    node_id: str,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Takes the node out of the graph's connections and keeps it. Every edge
+    into it goes on to the block it leads to, when it leads to exactly one;
+    otherwise a branch into it leads nowhere and a link into it is deleted.
+    Its own branches stay on it, leading nowhere; its own links are deleted.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    splice_out(db, row, game_edges(db, row.game_id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _move_target(db: Session, row, payload):
+    """
+    The block or the branch a move names, checked: exactly one of them, of
+    the node's own game, not the node itself nor one of its branches, and a
+    branch that is not a link and leads nowhere yet.
+    """
+    if (payload.to_node_id is None) == (payload.to_edge_id is None):
+        raise HTTPException(
+            status_code=422, detail="Move a block under one block or one branch."
         )
-        .all()
-    )
-    # Nothing below commits until the end, so the save links and the deletes
-    # land together.
-    clear_save_links(db, row.system_id)
-    for link in links_in:
-        db.delete(link)
-    # The links must be gone before the node's SET NULL reaches them.
-    db.flush()
-    db.delete(row)
+    if payload.to_node_id is not None:
+        target = node_of_game(db, payload.to_node_id, row.game_id)
+        if target is None:
+            raise HTTPException(
+                status_code=422, detail="The target must be a block of the same game."
+            )
+        if target.system_id == row.system_id:
+            raise HTTPException(
+                status_code=422, detail="A block cannot move under itself."
+            )
+        return target, None
+    branch = db.get(models.GameChoiceEdge, payload.to_edge_id)
+    if branch is None or branch.game_id != row.game_id:
+        raise HTTPException(
+            status_code=422, detail="The target must be a branch of the same game."
+        )
+    if branch.kind == LINK_KIND:
+        raise HTTPException(
+            status_code=422, detail="Only a branch takes a next block, not a link."
+        )
+    if branch.from_node_id == row.system_id:
+        raise HTTPException(status_code=422, detail="A block cannot move under itself.")
+    if branch.to_node_id is not None:
+        raise HTTPException(
+            status_code=409, detail="This branch already leads to a block."
+        )
+    return None, branch
+
+
+@router.post(
+    "/nodes/{node_id}/move",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Move A Node",
+)
+def move_node(
+    node_id: str,
+    payload: schemas.GameChoiceMove,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Moves the node under another block (a new link from it) or under a
+    branch that leads nowhere (its next part), in one commit.
+
+    Alone, the node is first taken out as /detach does. With `with_tree`, it
+    keeps every edge out of it and what follows it moves along: only the
+    ways into it from outside its tree are closed, and a target inside that
+    tree is refused, since the moved part would have no way in.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    under_node, under_branch = _move_target(db, row, payload)
+    edges = game_edges(db, row.game_id)
+    if payload.with_tree:
+        nodes = graph_for_game(db, row.game_id, None)["nodes"]
+        tree = tree_from(nodes, edges, row.system_id)
+        anchor = under_node.system_id if under_node else under_branch.from_node_id
+        if anchor in tree:
+            raise HTTPException(
+                status_code=422, detail="A block cannot move under what follows it."
+            )
+        cut_entrances(db, row, edges, tree)
+    else:
+        splice_out(db, row, edges)
+    attach_under(db, row, under_node=under_node, under_branch=under_branch)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _tree_ids(db: Session, row) -> list:
+    """The node's tree, the node first and the rest in graph order."""
+    graph = graph_for_game(db, row.game_id, None)
+    tree = tree_from(graph["nodes"], graph["edges"], row.system_id)
+    rest = [
+        n.system_id
+        for n in graph["nodes"]
+        if n.system_id in tree and n.system_id != row.system_id
+    ]
+    return [row.system_id, *rest]
+
+
+@router.get(
+    "/nodes/{node_id}/tree",
+    response_model=schemas.GameChoiceTreeResponse,
+    summary="Get A Node And What Follows It",
+)
+def get_tree(
+    node_id: str,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(get_viewer),
+):
+    """
+    The blocks DELETE /tree would delete and a move with `with_tree` would
+    carry: the node, and every block reachable from it that no root reaches
+    without passing through it. Read like the graph.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, viewer, row.game_id)
+    return {"node_ids": _tree_ids(db, row)}
+
+
+@router.delete(
+    "/nodes/{node_id}/tree",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete A Node And What Follows It",
+)
+def delete_tree(
+    node_id: str,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Deletes the node's tree (as GET /tree reads it) in one commit, each
+    block as a single delete would take it, except that nothing is joined:
+    a branch into the tree from a block that stays leads nowhere, and a link
+    into it is deleted.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    delete_blocks(db, _tree_ids(db, row))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
