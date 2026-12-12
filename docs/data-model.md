@@ -817,11 +817,13 @@ A mark that is neither done nor carries a note is deleted rather than stored.
 
 **Deletes.** Deleting a game takes all three tables' rows. Deleting a block
 takes the edges out of it and every mark on the block or on those edges, by
-foreign key; the router deletes the **links** into it first (a link cannot
-lead nowhere), and every **branch** into it is kept, leading nowhere again
-(`SET NULL`). The router also strips `fields.choice_node` from every `note`
-naming the block - the one place the graph reaches into `note`, which has no
-foreign key to it. Deleting an edge takes its marks.
+foreign key. Before that, the router either joins the block's neighbours
+(a single delete: the edges into it are repointed at its one next block) or
+deletes the **links** into it (a link cannot lead nowhere), leaving every
+**branch** into it leading nowhere again (`SET NULL`). The router also strips
+`fields.choice_node` from every `note` naming a deleted block - the one place
+the graph reaches into `note`, which has no foreign key to it. Deleting an
+edge takes its marks.
 
 ### `h_comic`
 

@@ -1,6 +1,6 @@
 # Game Choices
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Rules: [R12](../business-logic/R12-personal-tracking.md#game-choice-graph-game-h-game-data); the editor: [P2](../business-logic/P2-editors.md#game-choice-graph-game-h-game).
 
@@ -44,11 +44,25 @@ A link takes no mark: `PUT /edges/{edge_id}/mark` on a link answers `422` "Only 
 | Next part | `POST /edges/{id}/next` creates a block (kind `part` unless sent, after every block already in the game by `sort_index`) and points the branch at it, in one commit. A link is `422` "Only a branch takes a next block, not a link."; a branch already leading somewhere is `409` "This branch already leads to a block." | `create_next` |
 | Bad path id | Not a uuid, or names no row → `404` "Node not found." / "Edge not found." | `_uuid_or_404`, `_get_node_or_404`, `_get_edge_or_404` |
 
+### Moving and removing a block — `app/services/domain/game_choice.py`
+
+"A leads to B" means an edge out of A whose `to_node_id` is B: a branch of A, or a link from A. Each operation below is one commit.
+
+**What follows a block** (its **tree**, `tree_from`): the block, and every block reachable from it through branches and links that no root reaches without passing through it. The roots are the layout's (`graph_roots`, mirroring step 1 of `choiceLayout`): the `start` blocks; failing those, the blocks nothing leads to (a branch looping onto its own block is not an entrance); failing those, the first block by `sort_index`. So a block shared with another path is not in the tree, nor is an ancestor a loop returns to; a block no root reaches is in the tree of whatever leads into it.
+
+| Operation | Behaviour | Where |
+| --- | --- | --- |
+| Remove from story (`POST /nodes/{id}/detach`) | The block stays and loses its connections. When it leads to exactly **one** distinct block other than itself, every edge into it from another block now leads there instead (A → B → C becomes A → C). When it leads to none or to several, a branch into it leads nowhere and a link into it is deleted. A link is also deleted rather than retargeted when it would lead back to its own block or duplicate a link its block already has to that target; a branch may end up leading to its own block. The block's own branches stay on it, leading nowhere; its own links are deleted | `splice_out` |
+| Move alone (`POST /nodes/{id}/move`) | Removed from the story as above, then connected under the target: under a **block**, by a new link from it (`sort_index` after that block's other edges); under a **branch**, as its next part | `splice_out`, `attach_under` |
+| Move with what follows (`with_tree: true`) | The block keeps every edge out of it, so its tree comes along. Every edge into it from outside its tree is closed - a branch leads nowhere, a link is deleted; a loop back into it from inside its tree stays. Then connected under the target as above | `tree_from`, `cut_entrances`, `attach_under` |
+| Move target | Exactly one of `to_node_id` / `to_edge_id`, else `422` "Move a block under one block or one branch."; a block of the same game, else `422` "The target must be a block of the same game."; a branch of the same game, else `422` "The target must be a branch of the same game."; a link → `422` "Only a branch takes a next block, not a link."; the block itself or one of its own branches → `422` "A block cannot move under itself."; a branch already leading somewhere → `409` "This branch already leads to a block.", checked before anything changes. With `with_tree`, a target block in the tree, or a branch hanging from one, → `422` "A block cannot move under what follows it.", since the moved part would have no way in; a shared block is not in the tree and is allowed | `_move_target`, `move_node` |
+
 ### Deletes
 
 | Delete | What goes with it |
 | --- | --- |
-| A block | Every edge **out** of it, and every mark on the block or on those edges (foreign keys). Every **link into** it, deleted by the router first, since `SET NULL` would leave a link the CHECK refuses. Every **branch into** it survives, leading nowhere again (`ON DELETE SET NULL`), so its title, description and marks are kept. `choice_node` is removed from the `fields` of every note naming the block (`clear_save_links`). One commit covers all of it; none of it is recorded in Data History. |
+| A block (`DELETE /nodes/{id}`) | First removed from the story as `detach` does, so A → B → C becomes A → C, and a branch into a block that leads to none or several leads nowhere. Then every edge **out** of it, and every mark on the block or on those edges (foreign keys), and `choice_node` is removed from the `fields` of every note naming the block (`clear_save_links`). One commit covers all of it; none of it is recorded in Data History (`splice_out`, `delete_blocks`). |
+| A block and what follows (`DELETE /nodes/{id}/tree`) | Every block of its tree, each with its edges out and its marks. Nothing is joined: every **link into** the tree from a block that stays is deleted first, since `SET NULL` would leave a link the CHECK refuses, and every **branch into** it survives, leading nowhere again (`ON DELETE SET NULL`), keeping its title, description and marks. Edges from the tree into blocks that stay go with their blocks. Every save naming a deleted block loses its `choice_node`. One commit (`delete_blocks`). |
 | An edge | Its marks (foreign key). The blocks it joins are untouched. |
 | A game | All three tables' rows for it (foreign keys onto `media`). |
 | A user | Their marks (foreign key onto `users`). |
@@ -74,7 +88,7 @@ A save (the personal 存檔 Saves note section, `saves` in `app/utils/note_secti
 | It must name a block of the note's **own** game | `_require_choice_nodes` in `app/routers/note.py`, on POST and on the merged row of a PATCH: `422` "At node must be a node of this game's choice graph." |
 | A blank value clears the link and is not checked | same |
 | Many saves may sit in one block; a save sits in at most one | the field is one value |
-| Deleting the block removes the key from every save naming it | `clear_save_links` |
+| Deleting the block, alone or in a tree, removes the key from every save naming it | `clear_save_links` |
 
 The graph endpoint does not send saves. The page already holds the viewer's own `saves` rows through its `NotesProvider`, so the notes router stays the only place that decides whose saves a viewer sees, and the graph overlays them client-side.
 
@@ -87,7 +101,11 @@ Router: `app/routers/game_choice.py`, prefix `/api/game-choice`, kept apart from
 | `GET /graph` | public, viewer-aware | query `game_id` | `GameChoiceGraphResponse` `{nodes, edges, marks}`. Node: `id, game_id, kind, title, content, sort_index`. Edge: `id, game_id, kind, from_node_id, to_node_id, title, content, sort_index`. Mark: `id, node_id, edge_id, done, note`. Nodes and edges ordered by `sort_index`, then creation; marks are the caller's own | `404` game hidden or unknown; `422` not a game |
 | `POST /nodes` | `manage.catalog` | `GameChoiceNodeCreate`: `game_id, kind, title, content?, sort_index?` | `201` node | `404`; `422` kind / title / not a game |
 | `PATCH /nodes/{node_id}` | `manage.catalog` | `GameChoiceNodeUpdate`: any of `kind, title, content, sort_index` | node | `404`; `422` |
-| `DELETE /nodes/{node_id}` | `manage.catalog` | — | `204` | `404` |
+| `DELETE /nodes/{node_id}` | `manage.catalog` | — | `204`; the block's neighbours joined, then the block deleted | `404` |
+| `POST /nodes/{node_id}/detach` | `manage.catalog` | — | `204`; the block kept, out of every connection | `404` |
+| `POST /nodes/{node_id}/move` | `manage.catalog` | `GameChoiceMove`: `to_node_id?`, `to_edge_id?` (exactly one), `with_tree? = false` | `204` | `404`; `409` the target branch already leads somewhere; `422` per the move target rule |
+| `GET /nodes/{node_id}/tree` | public, viewer-aware | — | `GameChoiceTreeResponse` `{node_ids}`: the block first, then the rest of its tree in graph order | `404` |
+| `DELETE /nodes/{node_id}/tree` | `manage.catalog` | — | `204` | `404` |
 | `PUT /nodes/{node_id}/mark` | `self.personal_notes` | `GameChoiceMarkWrite`: `done, note?` | `GameChoiceMarkResponse`; `id: null` when the write removed the mark | `401`; `404` |
 | `POST /edges` | `manage.catalog` | `GameChoiceEdgeCreate`: `game_id, kind, from_node_id, to_node_id?, title?, content?, sort_index?` | `201` edge | `404`; `422` per the rules above |
 | `PATCH /edges/{edge_id}` | `manage.catalog` | `GameChoiceEdgeUpdate`: any of `kind, to_node_id, title, content, sort_index` | edge | `404`; `422` |
@@ -111,9 +129,9 @@ Files: `frontend/src/components/game-choices/`, `frontend/src/lib/choiceLayout.j
 
 ### Data
 
-`useChoiceGraph(gameId)` is the one read, keyed `["game-choice-graph", gameId]`; every write (`useCreateChoiceNode`, `usePatchChoiceNode`, `useDeleteChoiceNode`, `useCreateChoiceEdge`, `usePatchChoiceEdge`, `useDeleteChoiceEdge`, `useCreateNextPart`, `useSetChoiceMark`) invalidates it when it settles. No optimistic update: the graph is small and the layout is a pure function of the rows. The card, the modal and every save's select share that one query, so the page fetches the graph once however many saves it lists.
+`useChoiceGraph(gameId)` is the graph read, keyed `["game-choice-graph", gameId]`; `useChoiceTree(gameId, nodeId, enabled)` reads a block's tree under the same key prefix, so it is refetched with the graph. Every write (`useCreateChoiceNode`, `usePatchChoiceNode`, `useDeleteChoiceNode`, `useDeleteChoiceTree`, `useDetachChoiceNode`, `useMoveChoiceNode`, `useCreateChoiceEdge`, `usePatchChoiceEdge`, `useDeleteChoiceEdge`, `useCreateNextPart`, `useSetChoiceMark`) invalidates that prefix when it settles. No optimistic update: the graph is small and the layout is a pure function of the rows. The card, the modal and every save's select share that one query, so the page fetches the graph once however many saves it lists.
 
-`useChoiceGraphView(gameId)` adds the viewer's saves: it reads `notes` and `reloadNotes` from the page's provider through `useOptionalNotes()`, and `savesByNode` groups the `saves` rows by their `fields.choice_node`. Outside a provider there are simply no save badges. After a block is deleted the modal calls `reloadNotes`, since the server has just cleared every save's link to it. The pure readers of the rows are in `choiceGraphData.js` (`BLOCK_KINDS`, `BRANCH_KINDS`, `branchesFrom`, `linksFrom`, `nextEdgeSortIndex`, `graphCounts`, `blocksOfKind`, `nodesByKind`, `marksByTarget`, `savesByNode`).
+`useChoiceGraphView(gameId)` adds the viewer's saves: it reads `notes` and `reloadNotes` from the page's provider through `useOptionalNotes()`, and `savesByNode` groups the `saves` rows by their `fields.choice_node`. Outside a provider there are simply no save badges. After a block or a tree is deleted the modal calls `reloadNotes`, since the server has just cleared every save's link to the deleted blocks. The pure readers of the rows are in `choiceGraphData.js` (`BLOCK_KINDS`, `BRANCH_KINDS`, `branchesFrom`, `linksFrom`, `nextEdgeSortIndex`, `graphCounts`, `blocksOfKind`, `nodesByKind`, `marksByTarget`, `savesByNode`).
 
 ### Card — `ChoiceGraphCard.jsx`
 
@@ -129,14 +147,14 @@ The `AnnouncementModal` pattern, wider: `w-[95vw] max-w-7xl h-[90vh]`, at `z-[90
 
 | Drawer | Shows | Actions (`isAdmin`) |
 | --- | --- | --- |
-| A block | kind, title, shared description, "My saves here", its branches (each with its next block, or "no next part yet") and its links - each opens that edge | **+ Add choice**, **+ Add condition** (title and description), **+ Link to block** (pick another block), **Edit block**, **Delete block** |
+| A block | kind, title, shared description, "My saves here", its branches (each with its next block, or "no next part yet") and its links - each opens that edge | **+ Add choice**, **+ Add condition** (title and description), **+ Link to block** (pick another block), **Edit block**, **Move block** (Move: "This block alone" or "With what follows"; Under: a block, or a branch with no next part, listed "{block} · {branch}" - with what follows, nothing in the block's tree is offered, read through `useChoiceTree`), **Remove from story**, **Delete block**, **Delete block and what follows** (its confirmation reads "Delete n blocks", counted by `GET /nodes/{id}/tree`) |
 | A branch | kind with its icon, title, description, the block it hangs from and the block it leads to (or "No next part yet.") | **Add next part** (a new block, kind Part, Ending or Start - through `POST /edges/{id}/next`, then the drawer opens the new block), **Link to existing block** (any block, its own included), **Clear next part**, **Edit choice/condition** (kind switch, title, description), **Delete** |
 | A link | "From {a} straight to {b}" | **Delete link** |
 | New block | kind, title, description; **Add block** in the header opens it. The kinds offered start with Start on an empty graph and with Part otherwise | |
 
 For a viewer holding `self.personal_notes` (`canMark`), a block's and a branch's drawer also holds **Mine**: a **Done** checkbox that saves as it is ticked, and **My note**, which saves on blur.
 
-Dragging on the canvas (admin only): from a block's bottom handle onto another block adds a **link**; from a branch's bottom handle onto any block - its own included - sets that block as the branch's **next part** and opens the branch. Nothing is ever dropped onto a branch (`connectionIntent` in `ChoiceGraph.jsx`). On the editable canvas, a branch with no next part also carries a **+ next part** button under its pill, which opens the branch's drawer on the new-block form. A new block takes `sort_index` after every existing block; a new edge the next after the edges already leaving its block (`nextEdgeSortIndex`). Deletes confirm in place rather than through `ConfirmModal`, whose own Escape listener would close the popup with it.
+Dragging on the canvas (admin only): from a block's bottom handle onto another block adds a **link**; from a branch's bottom handle onto any block - its own included - sets that block as the branch's **next part** and opens the branch. Nothing is ever dropped onto a branch (`connectionIntent` in `ChoiceGraph.jsx`). On the editable canvas, a branch with no next part also carries a **+ next part** button under its pill, which opens the branch's drawer on the new-block form. A new block takes `sort_index` after every existing block; a new edge the next after the edges already leaving its block (`nextEdgeSortIndex`). Deletes, and Remove from story, confirm in place rather than through `ConfirmModal`, whose own Escape listener would close the popup with it.
 
 Items are never dragged: positions are not stored, so a hand-placed item would jump back on the next refetch.
 
@@ -179,6 +197,6 @@ The full tab list and its ordering contract are in [../external-sources/google-s
 
 ## Related
 
-- Tests: `tests/api/test_game_choice.py` (gates with both the allow and the refuse case, the branch and link rules, deletes and save links, marks), `tests/api/test_game_choice_sheets.py` (the round trip, an older edge tab, and a whole older graph), `tests/unit/test_game_note_sections.py` (the `choice_node` field); frontend `frontend/src/lib/choiceLayout.test.js`, the `*.test.jsx` files in `frontend/src/components/game-choices/`, and `frontend/src/pages/notes/sections/StructuredSection.choiceNode.test.jsx`.
-- Why the graph has tables of its own, why it is shared while marks are personal, why no positions are stored, why the save link is a note field, why branches are drawn items with nullable targets, and why the revision is irreversible: [../notes/decisions/2026-10-05-game-choice-graph.md](../notes/decisions/2026-10-05-game-choice-graph.md).
+- Tests: `tests/api/test_game_choice.py` (gates with both the allow and the refuse case, the branch and link rules, moving, removing and deleting blocks and trees, deletes and save links, marks), `tests/unit/test_game_choice_tree.py` (roots, trees and next blocks), `tests/api/test_game_choice_sheets.py` (the round trip, an older edge tab, and a whole older graph), `tests/unit/test_game_note_sections.py` (the `choice_node` field); frontend `frontend/src/lib/choiceLayout.test.js`, the `*.test.jsx` files in `frontend/src/components/game-choices/`, and `frontend/src/pages/notes/sections/StructuredSection.choiceNode.test.jsx`.
+- Why the graph has tables of its own, why it is shared while marks are personal, why no positions are stored, why the save link is a note field, why branches are drawn items with nullable targets, and why the revision is irreversible: [../notes/decisions/2026-10-05-game-choice-graph.md](../notes/decisions/2026-10-05-game-choice-graph.md). Why removing a block joins its neighbours only when it leads to one block, why a tree is what only that block reaches, and why its count comes from the server: [../notes/decisions/2026-12-12-moving-choice-blocks.md](../notes/decisions/2026-12-12-moving-choice-blocks.md).
 - The notes registry and the Saves section: [notes.md](notes.md). The relations canvas this is modelled on: [relations.md](relations.md).
