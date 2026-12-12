@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Every dropdown, status, kind and category in the app, and where each list
 lives. Lists sit in one of three tiers, chosen by a single
@@ -166,7 +166,7 @@ Genre` and `H Game Theme`, h-game's alone) goes with that type.
 | `MY_RATINGS` | `S`, `A+`, `A`, `B`, `C`, `D`, `E`, `F` | `my_rating` on `user_media_list` (entries), `seasonal`, `user_book_unit_rating` and `user_rating` (collection, franchise, series, person, character, studio, publisher). **Enforced** on every `user_rating` and unit write through `PUT /api/me/ratings` and `PUT /api/me/book-units`: a write naming anything else is a 422 and `""` is NULL (`check_my_rating`, `app/utils/entity_vocab.py`). On an entry's list row it is a fixed choice, checked on change | `my_rating` |
 | `GENDERS` | `男`, `女`, `中性/無性`, `雙性混和`, `其他` | `gender` on `character` (and `character_identity`). NULL means not set and is not a sixth value. A fixed choice, checked on change: a save changing it to anything else is a 422, and `""` is NULL. A Sheets Pull folds an old free-text cell instead of refusing it - `male` -> `男`, `female` -> `女` (trimmed, any case), anything else unreadable -> NULL - and folds `my_rating` by trimming and upper-casing | `gender` |
 | `PERSON_GENDERS` | `男`, `女` | `gender` on `person`, seiyuu included; a studio or publisher has no gender. NULL means not set. **Enforced** the same way as `GENDERS`, and a Pull restores a character-only value (`中性/無性`, `雙性混和`, `其他`) on a person as NULL | `person_gender` |
-| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
+| `IS_MAIN` | `本傳`, `外傳`, `前傳`, `後傳`, `總集篇`, `其他` | `is_main` on anime, movies, tv_shows, cartoons, manga, book (comic has no `is_main`; games read `GAME_IS_MAIN`) | `is_main` |
 | `MOVIE_TYPES` | `Reality`, `Animation` | movie type | `movie_type` |
 | `TV_REGIONS` | `歐美劇`, `韓劇`, `日劇`, `陸劇`, `台劇`, `動畫` | `tv_shows.region` | `tv_region` |
 | `MANGA_REGIONS` | `日漫`, `韓漫`, `國漫`, `台漫`, `其他` | `manga.region` | `manga_region` |

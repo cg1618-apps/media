@@ -36,6 +36,10 @@ def test_the_vocabulary_is_main_remake_remaster():
     assert "Main" not in c.IS_MAIN
 
 
+def test_the_shared_vocabulary_ends_on_other():
+    assert c.IS_MAIN == ("本傳", "外傳", "前傳", "後傳", "總集篇", "其他")
+
+
 def test_constants_serves_both_vocabularies(client):
     body = client.get("/api/constants").json()
     assert body["game_is_main"] == list(c.GAME_IS_MAIN)
