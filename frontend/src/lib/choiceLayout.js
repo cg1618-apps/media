@@ -3,38 +3,33 @@
 // Pure, no DOM, and no stored positions: the layout is a function of the rows,
 // so the same graph always draws the same way and the function is tested on
 // its own. Layered top to bottom - a start at the top, the endings below the
-// parts that lead to them.
+// items that lead to them. It lays out one story: the main story, or one
+// group, whose connections never leave it.
 //
-// Two kinds of item are laid out. A BLOCK is a story part (a node). A BRANCH
-// is a choice or a condition hanging out of a block (an edge of kind `choice`
-// or `condition`); it is drawn as its own pill under its block, so it takes a
-// place in the layout like a block does. Three kinds of arrow join them:
+// Every ITEM is laid out the same way - a block, a choice or a condition -
+// and every CONNECTION is one arrow. Only the size differs: a block is a
+// rectangle (BLOCK), a choice or a condition a smaller pill (PILL).
 //
-//   block  -> branch      every branch, from the block it hangs out of
-//   branch -> block       a branch's next part, when it has one
-//   block  -> block       a plain link (an edge of kind `link`)
+// Items may rejoin and the story may loop (a hub you come back to, a question
+// asked again), so the graph is not a tree and not necessarily acyclic. The
+// steps:
 //
-// Branches may rejoin and the story may loop (a hub you come back to, a branch
-// that leads back to its own block), so the item graph is not a tree and not
-// necessarily acyclic. The steps:
-//
-//   1. ROOTS. The `start` blocks; failing those, the blocks nothing leads to;
-//      failing those (a graph that is one big loop), the first by sort_index.
+//   1. ROOTS. The `start` blocks; failing those, the items nothing leads to;
+//      failing those (a story that is one big loop), the first by sort_index.
 //   2. BACK ARROWS. A depth-first walk from the roots marks every arrow that
 //      leads back to an item still on the walk's stack. Those are the returns
 //      - drawn as return arrows, and left out of ranking, which is what makes
-//      the rest acyclic. Blocks no root reaches are walked afterwards, in
+//      the rest acyclic. Items no root reaches are walked afterwards, in
 //      sort_index order, so they are still placed and their own loops are
-//      still found. An arrow into a branch is never a return: a branch is
-//      reached only from its own block.
+//      still found.
 //   3. RANKS. Over what is left, an item's rank is its longest path from an
 //      item nothing leads to. Longest rather than shortest, so a rejoin sits
-//      below every branch that rejoins there rather than beside the shortest.
+//      below every path that rejoins there rather than beside the shortest.
 //   4. ORDER WITHIN A RANK. An item under its leftmost parent, in the order
-//      of that parent's arrows (a branch among its block's branches, a next
-//      part under its branch); sort_index only breaks ties, such as between
-//      items nothing leads to. So the order blocks were created in never
-//      crosses two arrows, and a block's branches stay together under it.
+//      of that parent's connections; sort_index only breaks ties, such as
+//      between items nothing leads to. So the order items were created in
+//      never crosses two arrows, and an item's next items stay together
+//      under it.
 //   5. PLACE. Every item has its own size (sizeOf, from its content). A rank
 //      is as tall as its tallest item and the next rank starts a gap below
 //      it; within a rank items sit side by side with a gap between them,
@@ -70,8 +65,8 @@ export const BLOCK = {
   GAP: 4, // between the title and an excerpt (mt-1)
 };
 
-/** Branch (a choice or a condition): a pill. */
-export const BRANCH = {
+/** A choice or a condition: a pill. */
+export const PILL = {
   MIN_WIDTH: 72,
   MAX_WIDTH: 180,
   PAD_X: 10, // px-2.5
@@ -110,26 +105,27 @@ const lineCount = (width, inner, max) => clamp(Math.ceil(width / inner), 1, max)
 /**
  * The drawn size of one item, `{ width, height }`, from its content alone.
  *
- * `item` is `{ type: "block", node, note }` or `{ type: "branch", edge, note }`,
- * where `note` is the viewer's own note on it (or nothing). A title-only item
- * is compact: as wide as its title within the clamp, one or two lines tall. A
- * shared description takes the full width and adds a clamped excerpt; the
- * viewer's note takes the full width and adds one line.
+ * `item` is a graph item (a block, a choice or a condition) and `note` the
+ * viewer's own note on it (or nothing). A title-only item is compact: as wide
+ * as its title within the clamp, one or two lines tall. A shared description
+ * takes the full width and adds a clamped excerpt; the viewer's note takes the
+ * full width and adds one line.
  */
-export function sizeOf(item) {
-  const isBlock = item.type === "block";
-  const S = isBlock ? BLOCK : BRANCH;
-  const row = isBlock ? item.node : item.edge;
-  const title = row?.title || "";
-  const content = (row?.content || "").trim();
-  const note = (item.note || "").trim();
-  // A block shows an icon only for a start or an ending; a branch always does.
-  const icon = !isBlock || row?.kind === "start" || row?.kind === "ending" ? S.ICON : 0;
+export function sizeOf(item, note) {
+  const isBlock = item?.type === "block";
+  const S = isBlock ? BLOCK : PILL;
+  const title = item?.title || "";
+  const content = (item?.content || "").trim();
+  const ownNote = (note || "").trim();
+  // A block shows an icon only for a start or an ending; a pill always does.
+  const icon = !isBlock || item?.kind === "start" || item?.kind === "ending" ? S.ICON : 0;
   const titleWidth = textWidth(title, S.CHAR) + icon;
 
   const chrome = 2 * S.PAD_X + S.BORDER;
   const width =
-    content || note ? S.MAX_WIDTH : clamp(Math.ceil(titleWidth + chrome), S.MIN_WIDTH, S.MAX_WIDTH);
+    content || ownNote
+      ? S.MAX_WIDTH
+      : clamp(Math.ceil(titleWidth + chrome), S.MIN_WIDTH, S.MAX_WIDTH);
   const inner = width - chrome;
 
   let height = 2 * S.PAD_Y + S.BORDER + lineCount(titleWidth, inner, S.TITLE_LINES) * S.TITLE_LINE;
@@ -137,131 +133,55 @@ export function sizeOf(item) {
     height +=
       S.GAP + lineCount(textWidth(content, S.EXCERPT_CHAR), inner, S.EXCERPT_LINES) * S.EXCERPT_LINE;
   }
-  if (note) height += S.GAP + S.EXCERPT_LINE;
+  if (ownNote) height += S.GAP + S.EXCERPT_LINE;
   return { width, height };
 }
 
 // --- Layout -----------------------------------------------------------------
 
-/** Edge kinds that are branches; the other kind is a plain `link`. */
-export const BRANCH_KINDS = ["choice", "condition"];
-export const isBranch = (edge) => BRANCH_KINDS.includes(edge?.kind);
-
-const blockKey = (id) => `n:${id}`;
-const branchKey = (id) => `e:${id}`;
-
-const NO_MARKS = { nodes: new Map(), edges: new Map() };
+const NO_MARKS = new Map();
 
 /**
- * @param nodes the graph's blocks
- * @param edges the graph's branches and links
- * @param marks the viewer's marks, `{ nodes, edges }` id → mark (marksByTarget);
- *   only a note's presence matters here, since it adds a line to the item
+ * @param nodes one story's items
+ * @param edges the connections between them
+ * @param marks the viewer's marks, item id → mark (marksByNode); only a
+ *   note's presence matters here, since it adds a line to the item
  * @returns {{
- *   blocks: Object<string, {x, y, width, height, rank}>,
- *   branches: Object<string, {x, y, width, height, rank}>,
- *   arrows: Array<{id, kind, edgeId, from: {type, id}, to: {type, id}, isReturn}>,
- * }} positions are top-left corners; an arrow's `kind` is "branch-in"
- *   (block to branch), "branch-out" (branch to its next part) or "link"
+ *   items: Object<string, {x, y, width, height, rank}>,
+ *   arrows: Array<{id, from, to, isReturn}>,
+ * }} positions are top-left corners; an arrow's id is its connection's
  */
 export function choiceLayout(nodes = [], edges = [], marks = NO_MARKS) {
   // Input order breaks every tie, so equal sort_index values stay stable.
-  const nodeOrder = new Map(nodes.map((n, i) => [n.id, i]));
-  const edgeOrder = new Map(edges.map((e, i) => [e.id, i]));
-  const bySortIndex = (order) => (a, b) =>
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  const bySortIndex = (a, b) =>
     (a.sort_index ?? 0) - (b.sort_index ?? 0) || order.get(a.id) - order.get(b.id);
-  const sortedNodes = [...nodes].sort(bySortIndex(nodeOrder));
-  const known = new Set(nodeOrder.keys());
+  const sorted = [...nodes].sort(bySortIndex);
+  const edgeOrder = new Map(edges.map((e, i) => [e.id, i]));
 
-  // An edge out of a block the graph does not hold has nowhere to hang. A
-  // branch whose next part is missing is still drawn, as a branch with none.
-  const branches = edges
-    .filter((e) => isBranch(e) && known.has(e.from_node_id))
-    .sort(bySortIndex(edgeOrder));
-  const links = edges
+  // A connection whose end the story does not hold has nothing to join.
+  const arrows = edges
     .filter(
-      (e) =>
-        e.kind === "link" &&
-        known.has(e.from_node_id) &&
-        known.has(e.to_node_id) &&
-        e.from_node_id !== e.to_node_id,
+      (e) => order.has(e.from_node_id) && order.has(e.to_node_id) && e.from_node_id !== e.to_node_id,
     )
-    .sort(bySortIndex(edgeOrder));
+    .sort(
+      (a, b) =>
+        (a.sort_index ?? 0) - (b.sort_index ?? 0) || edgeOrder.get(a.id) - edgeOrder.get(b.id),
+    )
+    .map((e) => ({ id: e.id, from: e.from_node_id, to: e.to_node_id, sort: e.sort_index ?? 0 }));
 
-  // Items, keyed so a block and a branch can never collide.
-  const items = new Map();
-  for (const n of sortedNodes) {
-    items.set(blockKey(n.id), {
-      key: blockKey(n.id),
-      type: "block",
-      id: n.id,
-      row: n,
-      size: sizeOf({ type: "block", node: n, note: marks.nodes.get(n.id)?.note }),
-    });
-  }
-  for (const e of branches) {
-    items.set(branchKey(e.id), {
-      key: branchKey(e.id),
-      type: "branch",
-      id: e.id,
-      row: e,
-      size: sizeOf({ type: "branch", edge: e, note: marks.edges.get(e.id)?.note }),
-    });
-  }
-
-  // Arrows. Out of a block, its branches come first and its links after, each
-  // in sort_index order - the order the walk takes them.
-  const arrows = [];
-  const outgoing = new Map([...items.keys()].map((k) => [k, []]));
-  const add = (arrow) => {
-    arrows.push(arrow);
-    outgoing.get(arrow.fromKey).push(arrow);
-  };
-  for (const e of branches) {
-    add({
-      id: `${e.id}:in`,
-      kind: "branch-in",
-      edgeId: e.id,
-      fromKey: blockKey(e.from_node_id),
-      toKey: branchKey(e.id),
-      sort: e.sort_index ?? 0,
-    });
-    if (e.to_node_id && known.has(e.to_node_id)) {
-      add({
-        id: `${e.id}:out`,
-        kind: "branch-out",
-        edgeId: e.id,
-        fromKey: branchKey(e.id),
-        toKey: blockKey(e.to_node_id),
-        sort: 0,
-      });
-    }
-  }
-  for (const e of links) {
-    add({
-      id: e.id,
-      kind: "link",
-      edgeId: e.id,
-      fromKey: blockKey(e.from_node_id),
-      toKey: blockKey(e.to_node_id),
-      sort: e.sort_index ?? 0,
-    });
-  }
-
-  // Whether a block has something leading into it from elsewhere. A branch
-  // that leads back to its own block is a loop, not an entrance.
+  const size = new Map(sorted.map((n) => [n.id, sizeOf(n, marks.get(n.id)?.note)]));
+  const outgoing = new Map(sorted.map((n) => [n.id, []]));
   const hasIncoming = new Set();
   for (const a of arrows) {
-    if (a.kind === "branch-in") continue;
-    const from = items.get(a.fromKey);
-    const fromBlock = from.type === "block" ? from.id : from.row.from_node_id;
-    if (blockKey(fromBlock) !== a.toKey) hasIncoming.add(a.toKey);
+    outgoing.get(a.from).push(a);
+    hasIncoming.add(a.to);
   }
 
   // 1. Roots.
-  let roots = sortedNodes.filter((n) => n.kind === "start");
-  if (!roots.length) roots = sortedNodes.filter((n) => !hasIncoming.has(blockKey(n.id)));
-  if (!roots.length && sortedNodes.length) roots = [sortedNodes[0]];
+  let roots = sorted.filter((n) => n.type === "block" && n.kind === "start");
+  if (!roots.length) roots = sorted.filter((n) => !hasIncoming.has(n.id));
+  if (!roots.length && sorted.length) roots = [sorted[0]];
 
   // 2. Back arrows, by an iterative DFS (a long story is a deep walk).
   const ON_STACK = 1;
@@ -271,67 +191,60 @@ export function choiceLayout(nodes = [], edges = [], marks = NO_MARKS) {
   const walk = (start) => {
     if (state.has(start)) return;
     state.set(start, ON_STACK);
-    const stack = [{ key: start, next: 0 }];
+    const stack = [{ id: start, next: 0 }];
     while (stack.length) {
       const frame = stack[stack.length - 1];
-      const out = outgoing.get(frame.key);
+      const out = outgoing.get(frame.id);
       if (frame.next >= out.length) {
-        state.set(frame.key, DONE);
+        state.set(frame.id, DONE);
         stack.pop();
         continue;
       }
       const arrow = out[frame.next++];
-      const seen = state.get(arrow.toKey);
+      const seen = state.get(arrow.to);
       if (seen === ON_STACK) back.add(arrow.id);
       else if (!seen) {
-        state.set(arrow.toKey, ON_STACK);
-        stack.push({ key: arrow.toKey, next: 0 });
+        state.set(arrow.to, ON_STACK);
+        stack.push({ id: arrow.to, next: 0 });
       }
     }
   };
-  roots.forEach((n) => walk(blockKey(n.id)));
-  sortedNodes.forEach((n) => walk(blockKey(n.id)));
+  roots.forEach((n) => walk(n.id));
+  sorted.forEach((n) => walk(n.id));
 
   // 3. Ranks: longest path over the forward arrows, in topological order.
-  const parents = new Map([...items.keys()].map((k) => [k, []]));
-  const indegree = new Map([...items.keys()].map((k) => [k, 0]));
+  const parents = new Map(sorted.map((n) => [n.id, []]));
+  const indegree = new Map(sorted.map((n) => [n.id, 0]));
   for (const a of arrows) {
     if (back.has(a.id)) continue;
-    parents.get(a.toKey).push(a);
-    indegree.set(a.toKey, indegree.get(a.toKey) + 1);
+    parents.get(a.to).push(a);
+    indegree.set(a.to, indegree.get(a.to) + 1);
   }
-  const rank = new Map([...items.keys()].map((k) => [k, 0]));
-  const queue = [...items.keys()].filter((k) => indegree.get(k) === 0);
+  const rank = new Map(sorted.map((n) => [n.id, 0]));
+  const queue = sorted.map((n) => n.id).filter((id) => indegree.get(id) === 0);
   for (let i = 0; i < queue.length; i++) {
-    const key = queue[i];
-    for (const a of outgoing.get(key)) {
+    const id = queue[i];
+    for (const a of outgoing.get(id)) {
       if (back.has(a.id)) continue;
-      rank.set(a.toKey, Math.max(rank.get(a.toKey), rank.get(key) + 1));
-      indegree.set(a.toKey, indegree.get(a.toKey) - 1);
-      if (indegree.get(a.toKey) === 0) queue.push(a.toKey);
+      rank.set(a.to, Math.max(rank.get(a.to), rank.get(id) + 1));
+      indegree.set(a.to, indegree.get(a.to) - 1);
+      if (indegree.get(a.to) === 0) queue.push(a.to);
     }
   }
 
   // 4 and 5. Order and place, rank by rank, so every parent is placed first.
   const layers = [];
-  for (const item of items.values()) (layers[rank.get(item.key)] ||= []).push(item);
+  for (const n of sorted) (layers[rank.get(n.id)] ||= []).push(n);
   const centreX = new Map();
   const placed = {};
-  const nodeSort = new Map(nodes.map((n) => [n.id, n.sort_index ?? 0]));
-  // The last tie-break: blocks before branches, then input order.
-  const tie = (item) =>
-    item.type === "block" ? nodeOrder.get(item.id) : nodes.length + edgeOrder.get(item.id);
-  const sortKey = (item) => {
-    // [leftmost parent's x, place among that parent's arrows, sort_index, tie]
+  const sortKey = (n) => {
+    // [leftmost parent's x, place among that parent's connections, sort_index, input order]
     let parent = [Infinity, 0];
-    for (const a of parents.get(item.key)) {
-      const k = [centreX.get(a.fromKey) ?? Infinity, a.sort];
+    for (const a of parents.get(n.id)) {
+      const k = [centreX.get(a.from) ?? Infinity, a.sort];
       if (k[0] < parent[0] || (k[0] === parent[0] && k[1] < parent[1])) parent = k;
     }
-    // A branch has no say of its own across blocks: it follows its block's.
-    const own =
-      item.type === "block" ? item.row.sort_index ?? 0 : nodeSort.get(item.row.from_node_id) ?? 0;
-    return [parent[0], parent[1], own, tie(item)];
+    return [parent[0], parent[1], n.sort_index ?? 0, order.get(n.id)];
   };
   const compare = (a, b) => {
     for (let i = 0; i < a.key.length; i++) {
@@ -343,37 +256,23 @@ export function choiceLayout(nodes = [], edges = [], marks = NO_MARKS) {
   let top = 0;
   for (const layer of layers) {
     if (!layer?.length) continue;
-    const keyed = layer.map((item) => ({ item, key: sortKey(item) })).sort(compare);
+    const keyed = layer.map((n) => ({ n, key: sortKey(n) })).sort(compare);
     const total =
-      keyed.reduce((sum, { item }) => sum + item.size.width, 0) +
+      keyed.reduce((sum, { n }) => sum + size.get(n.id).width, 0) +
       CHOICE_COLUMN_GAP * (keyed.length - 1);
-    const height = Math.max(...keyed.map(({ item }) => item.size.height));
+    const height = Math.max(...keyed.map(({ n }) => size.get(n.id).height));
     let left = -total / 2;
-    for (const { item } of keyed) {
-      const { width, height: h } = item.size;
-      centreX.set(item.key, left + width / 2);
-      placed[item.key] = { x: left, y: top + (height - h) / 2, width, height: h, rank: rank.get(item.key) };
+    for (const { n } of keyed) {
+      const { width, height: h } = size.get(n.id);
+      centreX.set(n.id, left + width / 2);
+      placed[n.id] = { x: left, y: top + (height - h) / 2, width, height: h, rank: rank.get(n.id) };
       left += width + CHOICE_COLUMN_GAP;
     }
     top += height + CHOICE_RANK_GAP;
   }
 
-  const blocks = {};
-  const branchesOut = {};
-  for (const item of items.values()) {
-    (item.type === "block" ? blocks : branchesOut)[item.id] = placed[item.key];
-  }
-  const ref = (key) => ({ type: items.get(key).type, id: items.get(key).id });
   return {
-    blocks,
-    branches: branchesOut,
-    arrows: arrows.map((a) => ({
-      id: a.id,
-      kind: a.kind,
-      edgeId: a.edgeId,
-      from: ref(a.fromKey),
-      to: ref(a.toKey),
-      isReturn: back.has(a.id),
-    })),
+    items: placed,
+    arrows: arrows.map((a) => ({ id: a.id, from: a.from, to: a.to, isReturn: back.has(a.id) })),
   };
 }

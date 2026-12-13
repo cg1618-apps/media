@@ -30,8 +30,8 @@
 
 - Pull All button, and an area picker with its Pull button: each media type the session may see, Groups, Order lists, Options, System Configs, Seasonal (D6)
 - People, studios, characters, accounts: pulled from the page only by Pull All
-- While a Pull runs: button spins and counts tabs (n / 67); both Pull buttons disabled
-- Push All Data = Backup, logged with trigger Manual; button counts tabs (n / 67)
+- While a Pull runs: button spins and counts tabs (n / 68); both Pull buttons disabled
+- Push All Data = Backup, logged with trigger Manual; button counts tabs (n / 68)
 
 | Outcome | Pull message | Push message |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 Admin routes live in [admin-pages.md](admin-pages.md); shared components,
 hooks and theming in [components.md](components.md). What each screen shows
@@ -2101,16 +2101,16 @@ place the frontend names a registry key; see systems/notes.md.
 **The 分歧 Choices card** (`components/game-choices/ChoiceGraphCard.jsx`)
 sits right after the Progress and Todo slip on both pages, inside the same
 provider, because it reads the viewer's 存檔 Saves from it. It is a still
-preview of the game's choice graph - fixed height, fitted to view, no pan,
-zoom or clicks - headed by the counts, "n parts · n choices · n endings"
-(parts counts every block, choices both kinds of branch; and, for a viewer
-who can mark, "x / y endings done"), and a **View all** button opening
-`ChoiceGraphModal`, where the graph is browsed, marked and edited: the canvas
-in the middle, a left drawer for the selected block, branch or link, and a
-right rail listing the story's starts and endings, each with **Show in
-graph**. An empty graph reads "No story parts yet." and, for a manage.catalog
-holder, offers **Add the first block**, which opens the modal on the
-new-block form.
+preview of the game's main story - fixed height, fitted to view, no pan,
+zoom or clicks - headed by the main story's counts, "n parts · n choices · n
+endings" (parts counts its blocks, choices its choices and conditions; and,
+for a viewer who can mark, "x / y endings done"), and a **View all** button
+opening `ChoiceGraphModal`, where the graph is browsed, marked and edited: a
+tab for the main story and one per group, the canvas in the middle, a left
+drawer for the selected item or connection, and a right rail listing the
+tab's starts and endings, each with **Show in graph**. An empty graph reads
+"No story parts yet." and, for a manage.catalog holder, offers **Add the
+first block**, which opens the modal on the new-item form.
 The rules are in [systems/game-choices.md](../systems/game-choices.md).
 
 ### OrderPage — `/order/:publicId`

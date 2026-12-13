@@ -1746,25 +1746,44 @@ def parse_game_copy_from_sheet(raw: dict) -> dict:
 _OLD_PART_KINDS = frozenset({"choice", "scene"})
 
 
+def parse_game_choice_group_from_sheet(raw: dict) -> dict:
+    """
+    Parses a raw dictionary from the Game Choice Group sheet into typed data
+    ready for the Database. Plain uuid identity, as the items have.
+    """
+    return {
+        "system_id": parse_from_sheet(raw.get("system_id"), UUID),
+        "game_id": _uuid_or_none(raw.get("game_id")),
+        "name": parse_from_sheet(raw.get("name"), str),
+        "sort_index": parse_from_sheet(raw.get("sort_index"), int) or 0,
+        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
+        "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
+    }
+
+
 def parse_game_choice_node_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Game Choice Node sheet into typed data
     ready for the Database.
 
-    Plain uuid identity: a node is created by hand on one machine and travels
+    Plain uuid identity: an item is created by hand on one machine and travels
     with its uuid, which is also what a save's `choice_node` names.
 
-    A sheet written before blocks were start, part and ending carries the old
-    kinds `choice` and `scene`; both read as `part`, which is what the revision
-    did to the stored rows, so the tab's CHECK does not roll the tab back.
+    A sheet written before items had a type carries blocks only, so a row
+    without one is a block. One written before blocks were start, part and
+    ending carries the old kinds `choice` and `scene`; both read as `part`,
+    which is what that revision did to the stored rows.
     """
+    item_type = parse_from_sheet(raw.get("type"), str) or "block"
     kind = parse_from_sheet(raw.get("kind"), str)
     if kind in _OLD_PART_KINDS:
         kind = "part"
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "game_id": _uuid_or_none(raw.get("game_id")),
-        "kind": kind,
+        "group_id": _uuid_or_none(raw.get("group_id")),
+        "type": item_type,
+        "kind": kind if item_type == "block" else None,
         "title": parse_from_sheet(raw.get("title"), str),
         "content": parse_from_sheet(raw.get("content"), str),
         "sort_index": parse_from_sheet(raw.get("sort_index"), int) or 0,
@@ -1777,27 +1796,14 @@ def parse_game_choice_edge_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Game Choice Edge sheet into typed data
     ready for the Database. Both ends are real foreign keys onto the node tab,
-    which restores first; a blank to_node_id is a branch that leads nowhere.
-
-    A sheet written before edges had a kind carries `option` and neither
-    `kind` nor `title`. Its option text is the title, and the kind follows from
-    it: text was a choice, none was a plain arrow - a link. Pull puts the two
-    derived keys back after its header filter (see execute_pull_specific).
+    which restores first. A tab still shaped for branches is refused before
+    it reaches this parser (pull.py, _refuse_stale_shape).
     """
-    if "kind" in raw or "title" in raw:
-        kind = parse_from_sheet(raw.get("kind"), str)
-        title = parse_from_sheet(raw.get("title"), str)
-    else:
-        title = (parse_from_sheet(raw.get("option"), str) or "").strip() or None
-        kind = "choice" if title else "link"
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "game_id": _uuid_or_none(raw.get("game_id")),
-        "kind": kind,
         "from_node_id": _uuid_or_none(raw.get("from_node_id")),
         "to_node_id": _uuid_or_none(raw.get("to_node_id")),
-        "title": title,
-        "content": parse_from_sheet(raw.get("content"), str),
         "sort_index": parse_from_sheet(raw.get("sort_index"), int) or 0,
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
@@ -1814,8 +1820,9 @@ def parse_game_choice_mark_from_sheet(raw: dict) -> dict:
         "system_id": parse_from_sheet(raw.get("system_id"), UUID),
         "user_id": _uuid_or_none(raw.get("user_id")),
         "game_id": _uuid_or_none(raw.get("game_id")),
-        "node_id": _uuid_or_none(raw.get("node_id")),
-        "edge_id": _uuid_or_none(raw.get("edge_id")),
+        # A sheet written while a branch was an edge names a mark on one by
+        # edge_id; that branch is now the item carrying the same uuid.
+        "node_id": _uuid_or_none(raw.get("node_id")) or _uuid_or_none(raw.get("edge_id")),
         "done": bool(parse_from_sheet(raw.get("done"), bool)),
         "note": parse_from_sheet(raw.get("note"), str),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),

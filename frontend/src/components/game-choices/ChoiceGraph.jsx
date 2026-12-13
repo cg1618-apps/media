@@ -1,15 +1,15 @@
-// Frontend: a game's choice graph on a React Flow canvas.
+// Frontend: one story of a game's choice graph on a React Flow canvas - the
+// main story, or one group.
 //
-// Drawing only. The rows come in (`graph`, the viewer's `marks` and the
-// viewer's `saves` by node), positions and sizes come from choiceLayout, and
-// every gesture goes back out through a callback - the card renders this
-// read-only and still, the modal renders it pannable and, for an admin,
-// connectable.
+// Drawing only. The rows come in (`graph` - one story's items and
+// connections - the viewer's `marks` and `saves` by item), positions and sizes
+// come from choiceLayout, and every gesture goes back out through a callback -
+// the card renders this read-only and still, the modal renders it pannable
+// and, for an admin, connectable.
 //
-// Two kinds of React Flow node: a block (ChoiceNode) per story part, and a
-// branch pill (ChoiceBranch) per choice or condition. A branch is a node here
-// although it is an edge row, because it is laid out and clicked like one; its
-// flow id is prefixed (`branch:`) so it can never collide with a block's.
+// Every item is one React Flow node: a block (ChoiceNode) or a choice or
+// condition (ChoicePill). Every connection is one arrow (ChoiceEdge); clicking
+// it selects it.
 //
 // Nothing is dragged: positions are not stored, so a hand-placed item would
 // jump back on the next refetch. The layout is the graph's own statement of
@@ -28,7 +28,6 @@ import "@xyflow/react/dist/style.css";
 import { useThemeOrLight } from "../../contexts/ThemeContext";
 import { choiceLayout } from "../../lib/choiceLayout";
 import { tokenColor } from "../relations/RelationGraph";
-import ChoiceBranch from "./ChoiceBranch";
 import ChoiceEdge from "./ChoiceEdge";
 import ChoiceNode, {
   HANDLE_IN,
@@ -36,94 +35,61 @@ import ChoiceNode, {
   HANDLE_RETURN_IN,
   HANDLE_RETURN_OUT,
 } from "./ChoiceNode";
+import ChoicePill from "./ChoicePill";
 
-const nodeTypes = { block: ChoiceNode, branch: ChoiceBranch };
+const nodeTypes = { block: ChoiceNode, pill: ChoicePill };
 const edgeTypes = { choice: ChoiceEdge };
 
-const NO_MARKS = { nodes: new Map(), edges: new Map() };
+const NO_MARKS = new Map();
 const NO_SAVES = new Map();
-
-const BRANCH_PREFIX = "branch:";
-
-/** The React Flow node id of a block (`{type: "node"}`) or a branch (`{type: "edge"}`). */
-export const flowIdOf = (target) =>
-  target.type === "edge" ? `${BRANCH_PREFIX}${target.id}` : target.id;
-
-/** What a React Flow node id names: `{type: "node" | "edge", id}`. */
-export const targetOfFlowId = (flowId) =>
-  flowId.startsWith(BRANCH_PREFIX)
-    ? { type: "edge", id: flowId.slice(BRANCH_PREFIX.length) }
-    : { type: "node", id: flowId };
 
 const isSelected = (selected, type, id) => selected?.type === type && selected.id === id;
 
-export function toFlow({ graph, marks = NO_MARKS, saves = NO_SAVES, selected, onAddNext }) {
+export function toFlow({ graph, marks = NO_MARKS, saves = NO_SAVES, selected }) {
   const nodes = graph?.nodes || [];
   const edges = graph?.edges || [];
   const layout = choiceLayout(nodes, edges, marks);
-  const edgeById = new Map(edges.map((e) => [e.id, e]));
-  const position = (p) => ({ x: p.x, y: p.y });
-  const size = (p) => ({ width: p.width, height: p.height });
 
-  const flowNodes = [
-    ...nodes.map((node) => {
-      const p = layout.blocks[node.id];
-      return {
-        id: node.id,
-        type: "block",
-        position: position(p),
-        width: p.width,
-        height: p.height,
-        data: {
-          node,
-          saves: saves.get(node.id) || [],
-          mark: marks.nodes.get(node.id),
-          selected: isSelected(selected, "node", node.id),
-          size: size(p),
-        },
-      };
-    }),
-    ...Object.entries(layout.branches).map(([id, p]) => {
-      const edge = edgeById.get(id);
-      return {
-        id: flowIdOf({ type: "edge", id }),
-        type: "branch",
-        position: position(p),
-        width: p.width,
-        height: p.height,
-        data: {
-          edge,
-          mark: marks.edges.get(id),
-          selected: isSelected(selected, "edge", id),
-          size: size(p),
-          onAddNext,
-        },
-      };
-    }),
-  ];
+  const flowNodes = nodes.map((node) => {
+    const p = layout.items[node.id];
+    return {
+      id: node.id,
+      type: node.type === "block" ? "block" : "pill",
+      position: { x: p.x, y: p.y },
+      width: p.width,
+      height: p.height,
+      data: {
+        node,
+        saves: saves.get(node.id) || [],
+        mark: marks.get(node.id),
+        selected: isSelected(selected, "node", node.id),
+        size: { width: p.width, height: p.height },
+      },
+    };
+  });
 
   const muted = tokenColor("--c-text-muted");
   const brand = tokenColor("--c-brand");
   const flowEdges = layout.arrows.map((a) => {
-    // An arrow into or out of a done branch is done with it; a link is never
-    // marked on its own.
-    const done = a.kind !== "link" && Boolean(marks.edges.get(a.edgeId)?.done);
-    const stroke = done ? brand : muted;
+    // An arrow between two done items is a path taken.
+    const done = Boolean(marks.get(a.from)?.done && marks.get(a.to)?.done);
+    const picked = isSelected(selected, "edge", a.id);
+    const stroke = done || picked ? brand : muted;
     return {
       id: a.id,
       type: "choice",
-      source: flowIdOf({ type: a.from.type === "branch" ? "edge" : "node", id: a.from.id }),
-      target: flowIdOf({ type: a.to.type === "branch" ? "edge" : "node", id: a.to.id }),
+      source: a.from,
+      target: a.to,
       sourceHandle: a.isReturn ? HANDLE_RETURN_OUT : HANDLE_OUT,
       targetHandle: a.isReturn ? HANDLE_RETURN_IN : HANDLE_IN,
       markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
       // Done is told by weight and the accent; a return by its dash.
       style: {
         stroke,
-        strokeWidth: done ? 2.5 : 1.5,
+        strokeWidth: done || picked ? 2.5 : 1.5,
         strokeDasharray: a.isReturn ? "6 4" : undefined,
       },
-      data: { kind: a.kind, edgeId: a.edgeId, isReturn: a.isReturn },
+      data: { isReturn: a.isReturn },
     };
   });
 
@@ -132,18 +98,13 @@ export function toFlow({ graph, marks = NO_MARKS, saves = NO_SAVES, selected, on
 
 /**
  * What a drag from one handle to another means, or null when it means
- * nothing. From a block's bottom handle onto another block: a link. From a
- * branch's bottom handle onto any block (its own included, a loop): that
- * block becomes the branch's next part. Never onto a branch.
+ * nothing: from any item's bottom handle onto another item's top handle, a
+ * connection between them.
  */
 export function connectionIntent(c) {
   if (c.sourceHandle !== HANDLE_OUT || c.targetHandle !== HANDLE_IN) return null;
-  const from = targetOfFlowId(c.source);
-  const to = targetOfFlowId(c.target);
-  if (to.type !== "node") return null;
-  if (from.type === "edge") return { type: "next", edgeId: from.id, to: to.id };
-  if (from.id === to.id) return null;
-  return { type: "link", from: from.id, to: to.id };
+  if (c.source === c.target) return null;
+  return { from: c.source, to: c.target };
 }
 
 function Canvas({
@@ -156,28 +117,20 @@ function Canvas({
   focus = null,
   onSelect,
   onConnect,
-  onAddNext,
   onPaneClick,
 }) {
   const theme = useThemeOrLight();
   const { setCenter, getZoom } = useReactFlow();
   const { nodes, edges } = useMemo(
-    () =>
-      toFlow({
-        graph,
-        marks,
-        saves,
-        selected,
-        onAddNext: interactive && editable ? onAddNext : undefined,
-      }),
-    [graph, marks, saves, selected, interactive, editable, onAddNext],
+    () => toFlow({ graph, marks, saves, selected }),
+    [graph, marks, saves, selected],
   );
 
   // "Show in graph": centre the canvas on the asked-for item. `focus` carries
   // a nonce, so asking for the same item twice centres it twice.
   useEffect(() => {
     if (!focus) return;
-    const target = nodes.find((n) => n.id === flowIdOf(focus));
+    const target = nodes.find((n) => n.id === focus.id);
     if (!target) return;
     setCenter(target.position.x + target.width / 2, target.position.y + target.height / 2, {
       zoom: Math.max(getZoom(), 1),
@@ -210,12 +163,8 @@ function Canvas({
             }
           : undefined
       }
-      onNodeClick={interactive && onSelect ? (_e, n) => onSelect(targetOfFlowId(n.id)) : undefined}
-      onEdgeClick={
-        interactive && onSelect
-          ? (_e, e) => onSelect({ type: "edge", id: e.data.edgeId })
-          : undefined
-      }
+      onNodeClick={interactive && onSelect ? (_e, n) => onSelect({ type: "node", id: n.id }) : undefined}
+      onEdgeClick={interactive && onSelect ? (_e, e) => onSelect({ type: "edge", id: e.id }) : undefined}
       onPaneClick={interactive ? onPaneClick : undefined}
       panOnDrag={interactive}
       zoomOnScroll={interactive}

@@ -798,3 +798,86 @@ def test_a_series_merge_does_not_fill_a_name_another_series_of_the_franchise_hol
     assert merged.series_name_en is None
     assert merged.series_name_jp == "Free"
     assert merged.series_name_alt == "Spare"
+
+
+def _choice_graph(db_session, game, user, title):
+    """A group, two items (one in the group) and a mark - the whole graph."""
+    group = _add(
+        db_session,
+        models.GameChoiceGroup(system_id=uuid.uuid4(), game_id=game.system_id,
+                               name=f"{title} side quest"),
+    )
+    a = models.GameChoiceNode(system_id=uuid.uuid4(), game_id=game.system_id,
+                              type="block", kind="start", title=f"{title} A")
+    b = models.GameChoiceNode(system_id=uuid.uuid4(), game_id=game.system_id,
+                              type="choice", title=f"{title} B")
+    c = models.GameChoiceNode(system_id=uuid.uuid4(), game_id=game.system_id,
+                              group_id=group.system_id, type="block", kind="part",
+                              title=f"{title} C")
+    _add(db_session, a, b, c)
+    _add(
+        db_session,
+        models.GameChoiceEdge(system_id=uuid.uuid4(), game_id=game.system_id,
+                              from_node_id=a.system_id, to_node_id=b.system_id),
+        models.GameChoiceMark(system_id=uuid.uuid4(), game_id=game.system_id,
+                              user_id=user.id, node_id=b.system_id, done=True),
+    )
+    return group
+
+
+_CHOICE_MODELS = (
+    models.GameChoiceGroup,
+    models.GameChoiceNode,
+    models.GameChoiceEdge,
+    models.GameChoiceMark,
+)
+
+
+def _game(db_session, franchise, name):
+    return _add(
+        db_session,
+        models.Game(system_id=uuid.uuid4(), franchise_id=franchise.system_id,
+                    game_name_en=name),
+    )
+
+
+def test_the_losers_choice_graph_with_its_groups_moves_to_a_survivor_without_one(
+    owner_client, db_session, sample_franchise, owner_user
+):
+    keep = _game(db_session, sample_franchise, "Keep Choice Game")
+    drop = _game(db_session, sample_franchise, "Drop Choice Game")
+    group = _choice_graph(db_session, drop, owner_user, "Drop")
+
+    _ok(_merge(owner_client, "game", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    counts = {
+        m.__name__: db_session.query(m).filter_by(game_id=keep.system_id).count()
+        for m in _CHOICE_MODELS
+    }
+    assert counts == {
+        "GameChoiceGroup": 1, "GameChoiceNode": 3, "GameChoiceEdge": 1, "GameChoiceMark": 1,
+    }
+    in_group = db_session.query(models.GameChoiceNode).filter_by(group_id=group.system_id).one()
+    assert in_group.game_id == keep.system_id
+
+
+def test_a_survivor_with_its_own_choice_graph_keeps_it_and_the_losers_goes(
+    owner_client, db_session, sample_franchise, owner_user
+):
+    keep = _game(db_session, sample_franchise, "Keep Own Graph Game")
+    drop = _game(db_session, sample_franchise, "Drop Own Graph Game")
+    _choice_graph(db_session, keep, owner_user, "Keep")
+    _choice_graph(db_session, drop, owner_user, "Drop")
+
+    _ok(_merge(owner_client, "game", keep.system_id, drop.system_id))
+
+    db_session.expire_all()
+    titles = sorted(
+        n.title for n in db_session.query(models.GameChoiceNode).filter_by(game_id=keep.system_id)
+    )
+    assert titles == ["Keep A", "Keep B", "Keep C"]
+    groups = db_session.query(models.GameChoiceGroup).filter_by(game_id=keep.system_id).all()
+    assert [g.name for g in groups] == ["Keep side quest"]
+    for m in _CHOICE_MODELS:
+        assert db_session.query(m).filter_by(game_id=drop.system_id).count() == 0

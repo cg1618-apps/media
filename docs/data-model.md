@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
@@ -12,7 +12,7 @@ Enum values are **not** repeated here: every closed vocabulary lives in
 - [The hierarchy](#the-hierarchy)
 - [Conventions shared by every table](#conventions-shared-by-every-table)
 - [Grouping tiers](#grouping-tiers): collection, franchise, franchise_relation, series, series_relation
-- [Media entries](#media-entries): anime, anime_movies, movies, tv_shows, cartoons, manga, book, book_unit, comic, games, game_copy, game_choice_node, game_choice_edge, game_choice_mark, h_comic, h_game, hentai
+- [Media entries](#media-entries): anime, anime_movies, movies, tv_shows, cartoons, manga, book, book_unit, comic, games, game_copy, game_choice_group, game_choice_node, game_choice_edge, game_choice_mark, h_comic, h_game, hentai
 - [Virtual fields on media entries](#virtual-fields-on-media-entries)
 - [Personal data](#personal-data): user_media_list, user_highlight_group_order, user_book_unit_rating, user_rating, user_favorite
 - [People, studios and links](#people-studios-and-links): person, person_role, person_membership, company_relation, person_affiliation, studio, publisher, publisher_scope, character, character_tag, character_identity, character_casting, character_casting_voice, media_credit, media_tag
@@ -732,98 +732,99 @@ a row with a `system_id` is updated, one without is inserted, one the payload
 omits is deleted; `copies=None` means "not supplied", `copies=[]` means
 "clear them".
 
-### `game_choice_node`, `game_choice_edge`, `game_choice_mark`
+### `game_choice_group`, `game_choice_node`, `game_choice_edge`, `game_choice_mark`
 
-A game's choice graph: the blocks of its branching story (the parts), the
-branches and links out of them, and each person's own marks on a block or a branch (a link takes none).
-Models: `GameChoiceNode`, `GameChoiceEdge`, `GameChoiceMark`
-(`app/models/game_choice.py`); the rules, API and page are
+A game's choice graph: its **items** - blocks (the parts of its story),
+choices and conditions - the **connections** between them, the named
+**groups** some items sit in, and each person's own marks on an item.
+Models: `GameChoiceGroup`, `GameChoiceNode`, `GameChoiceEdge`,
+`GameChoiceMark` (`app/models/game_choice.py`); the rules, API and page are
 [systems/game-choices.md](systems/game-choices.md).
 
-All three hang off `media.system_id` as `game_copy` does, so one set of
-tables covers game and h-game. The graph (blocks and edges) is **one shared
-copy per game**, written by catalogue admins; the marks are **personal**, one
-set per user. No positions are stored: the page lays the graph out from the
-rows.
+All four hang off `media.system_id` as `game_copy` does, so one set of
+tables covers game and h-game. The graph (groups, items and connections) is
+**one shared copy per game**, written by catalogue admins; the marks are
+**personal**, one set per user. No positions are stored: the page lays the
+graph out from the rows.
+
+#### `game_choice_group`
+
+One named group - a side quest, say - drawn on its own tab. An item in no
+group is in the main story.
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `system_id` | UUID | no | uuid4 | PK, indexed. Sent as `id` |
+| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_group_game`) |
+| `name` | String | **no** | | CHECK `ck_game_choice_group_name` (`btrim(name) <> ''`). Stored trimmed |
+| `sort_index` | Integer | **no** | `0` (server default too) | Order of the tabs |
+| `created_at` / `updated_at` | DateTime | yes | now | |
 
 #### `game_choice_node`
 
-One block - a part of the story.
+One item: a block, a choice or a condition.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed. Sent as `id` by the API. What a save's `fields.choice_node` names |
 | `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_node_game`). A game's or an h-game's id |
-| `kind` | String | **no** | | `start`, `part` or `ending` - CHECK `ck_game_choice_node_kind` (`NODE_KINDS`) |
+| `group_id` | UUID | yes | | FK `game_choice_group.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_node_group`). NULL: the main story. Never changes once set |
+| `type` | String | **no** | `block` (server default too) | `block`, `choice` or `condition` - CHECK `ck_game_choice_node_type` (`NODE_TYPES`) |
+| `kind` | String | yes | | A block's `start`, `part` or `ending` (`NODE_KINDS`); NULL on a choice or a condition - CHECK `ck_game_choice_node_kind` |
 | `title` | String | **no** | | CHECK `ck_game_choice_node_title` (`btrim(title) <> ''`). Stored trimmed |
-| `content` | Text | yes | | The block's shared description. Blank is stored as NULL |
+| `content` | Text | yes | | The item's shared description. Blank is stored as NULL |
 | `sort_index` | Integer | **no** | `0` (server default too) | Order within a layer of the drawn graph |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
+`ck_game_choice_node_kind`: `(type = 'block' AND kind IN ('start', 'part',
+'ending')) OR (type <> 'block' AND kind IS NULL)`.
+
 #### `game_choice_edge`
 
-One edge out of a block: a **branch** (`choice` - the player picks - or
-`condition` - the game decides) or a plain **link** to another block. A
-branch has a title, may carry a description, may exist before it leads
-anywhere, and may lead back to its own block; a link carries no text and
-always leads to another block.
+One connection: an arrow from one item to another, carrying nothing else.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed. Sent as `id` |
-| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_edge_game`). Denormalised so a whole graph is one query per table; the router refuses an edge whose ends belong to another game, since a CHECK cannot see across rows |
-| `kind` | String | **no** | | `choice`, `condition` or `link` - CHECK `ck_game_choice_edge_kind` |
-| `from_node_id` | UUID | **no** | | FK `game_choice_node.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_edge_from`). The block it hangs out of |
-| `to_node_id` | UUID | yes | | FK `game_choice_node.system_id` ON DELETE **SET NULL**, indexed (`ix_game_choice_edge_to`). A branch's next block, NULL while it leads nowhere; never NULL on a link |
-| `title` | Text | yes | | A branch's text, required on a branch; NULL on a link |
-| `content` | Text | yes | | A branch's shared description; NULL on a link. Blank is stored as NULL |
-| `sort_index` | Integer | **no** | `0` (server default too) | Order of the edges out of one block |
+| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_edge_game`). Denormalised so a whole graph is one query per table; the router refuses a connection whose items belong to another game or another group, since a CHECK cannot see across rows |
+| `from_node_id` | UUID | **no** | | FK `game_choice_node.system_id` ON DELETE CASCADE. The item it leaves |
+| `to_node_id` | UUID | **no** | | FK `game_choice_node.system_id` ON DELETE CASCADE, indexed (`ix_game_choice_edge_to`). The item it leads to |
+| `sort_index` | Integer | **no** | `0` (server default too) | Order of the connections out of one item |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraints:
-
-- `ck_game_choice_edge_link`: `kind <> 'link' OR (to_node_id IS NOT NULL AND
-  title IS NULL AND content IS NULL)` - a link always leads somewhere and
-  carries no text.
-- `ck_game_choice_edge_branch_title`: `kind = 'link' OR (title IS NOT NULL
-  AND btrim(title) <> '')` - a branch needs a title.
-- `ck_game_choice_edge_no_self`: `kind <> 'link' OR to_node_id <>
-  from_node_id` - only a link is refused a loop onto its own block.
-
-There is no unique constraint on the pair.
+Constraints: CHECK `ck_game_choice_edge_no_self` (`to_node_id <>
+from_node_id`) - an item never connects to itself; unique
+`uq_game_choice_edge_ends` (`from_node_id`, `to_node_id`) - two items
+connect at most once, and the constraint's index serves lookups by
+`from_node_id`.
 
 #### `game_choice_mark`
 
-One person's mark on one block or one edge: whether they have done it, and
-a note of their own.
+One person's mark on one item: whether they have done it, and a note of
+their own.
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed |
 | `user_id` | UUID | **no** | | FK `users.id` ON DELETE CASCADE. Whose mark this is |
-| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE. Denormalised, as on the edge; with `user_id` it is `ix_game_choice_mark_game_user`, so one viewer's marks on one graph are one query |
-| `node_id` | UUID | yes | | FK `game_choice_node.system_id` ON DELETE CASCADE |
-| `edge_id` | UUID | yes | | FK `game_choice_edge.system_id` ON DELETE CASCADE |
+| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE. Denormalised, as on the connection; with `user_id` it is `ix_game_choice_mark_game_user`, so one viewer's marks on one graph are one query |
+| `node_id` | UUID | **no** | | FK `game_choice_node.system_id` ON DELETE CASCADE. The item marked |
 | `done` | Boolean | **no** | `false` (server default too) | |
 | `note` | Text | yes | | Personal note. Blank is stored as NULL |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraints: CHECK `ck_game_choice_mark_one_target`
-(`(node_id IS NULL) <> (edge_id IS NULL)`) - exactly one target; partial
-unique indexes `uq_game_choice_mark_node` (`user_id`, `node_id`) WHERE
-`node_id IS NOT NULL` and `uq_game_choice_mark_edge` (`user_id`, `edge_id`)
-WHERE `edge_id IS NOT NULL` - one mark per person per block and per edge.
-A mark that is neither done nor carries a note is deleted rather than stored.
+Constraints: unique `uq_game_choice_mark_node` (`user_id`, `node_id`) - one
+mark per person per item. A mark that is neither done nor carries a note is
+deleted rather than stored.
 
-**Deletes.** Deleting a game takes all three tables' rows. Deleting a block
-takes the edges out of it and every mark on the block or on those edges, by
-foreign key. Before that, the router either joins the block's neighbours
-(a single delete: the edges into it are repointed at its one next block) or
-deletes the **links** into it (a link cannot lead nowhere), leaving every
-**branch** into it leading nowhere again (`SET NULL`). The router also strips
-`fields.choice_node` from every `note` naming a deleted block - the one place
-the graph reaches into `note`, which has no foreign key to it. Deleting an
-edge takes its marks.
+**Deletes.** Deleting a game takes all four tables' rows. Deleting a group
+takes its items; deleting an item takes every connection into or out of it
+and every mark on it, all by foreign key. Before a single item is deleted,
+the router joins its neighbours when it led to exactly one item (the
+connections into it are repointed there). The router also strips
+`fields.choice_node` from every `note` naming a deleted item - the one place
+the graph reaches into `note`, which has no foreign key to it. Deleting a
+connection takes nothing else.
 
 ### `h_comic`
 
