@@ -1,4 +1,5 @@
-// Frontend: one block - a story part - on the choice graph.
+// Frontend: one block - a part of the story - on the choice graph. A choice
+// or a condition is the same kind of item, drawn as a pill (ChoicePill).
 //
 // A plain rectangle. Its size comes from choiceLayout's sizeOf and is applied
 // inline, with the paddings and line heights sizeOf counts (BLOCK), so the
@@ -9,8 +10,8 @@
 // Kind is drawn only where it matters to the story's shape: a start carries a
 // small play icon and an ending a small flag. A part carries nothing.
 //
-// Four handles. Top in and bottom out carry the forward arrows - to its
-// branches and its links, and from whatever leads here. The two on the right
+// Four handles. Top in and bottom out carry the forward arrows - to what it
+// leads to, and from whatever leads here. The two on the right
 // carry only return arrows (the layout's back arrows), which leave and
 // re-enter at the side so a loop is drawn around the graph rather than back up
 // through it; they are never offered for a drag. Handles go invisible rather
@@ -31,6 +32,22 @@ const KIND_ICON = {
   ending: { icon: "fa-flag", label: "Ending" },
 };
 
+/** The viewer's saves at an item: a disk icon and the slot numbers, at its corner. */
+export function SaveBadge({ saves = [] }) {
+  if (!saves.length) return null;
+  return (
+    <span
+      data-testid="save-badge"
+      title={saves.map(saveLabel).join("\n")}
+      aria-label={`Saves here: ${saves.map(saveLabel).join(", ")}`}
+      className="absolute -top-2.5 -right-2 inline-flex max-w-[7rem] items-center gap-1 truncate border border-brand bg-surface px-1.5 py-0.5 font-mono text-[9px] leading-none text-brand"
+    >
+      <i className="fas fa-floppy-disk" aria-hidden="true"></i>
+      {saves.map((s) => s.locator || "?").join(" ")}
+    </span>
+  );
+}
+
 export default function ChoiceNode({ data, isConnectable = true }) {
   const { node, saves = [], mark, selected, size } = data;
   const done = Boolean(mark?.done);
@@ -42,7 +59,8 @@ export default function ChoiceNode({ data, isConnectable = true }) {
 
   return (
     <div
-      data-testid={`choice-node-${node.id}`}
+      data-testid={`choice-item-${node.id}`}
+      data-type={node.type}
       data-kind={node.kind}
       data-done={done ? "true" : "false"}
       style={{
@@ -108,17 +126,7 @@ export default function ChoiceNode({ data, isConnectable = true }) {
         ) : null}
       </div>
 
-      {saves.length > 0 ? (
-        <span
-          data-testid="save-badge"
-          title={saves.map(saveLabel).join("\n")}
-          aria-label={`Saves here: ${saves.map(saveLabel).join(", ")}`}
-          className="absolute -top-2.5 -right-2 inline-flex max-w-[7rem] items-center gap-1 truncate border border-brand bg-surface px-1.5 py-0.5 font-mono text-[9px] leading-none text-brand"
-        >
-          <i className="fas fa-floppy-disk" aria-hidden="true"></i>
-          {saves.map((s) => s.locator || "?").join(" ")}
-        </span>
-      ) : null}
+      <SaveBadge saves={saves} />
 
       <Handle
         id={HANDLE_OUT}

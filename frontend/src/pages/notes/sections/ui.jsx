@@ -210,28 +210,41 @@ export function GroupCard({ label, count, showCount = true, openWhenEmpty, child
   );
 }
 
-export function ItemActions({ canWrite, onEdit, onDelete }) {
-  if (!canWrite) return null;
+// Edit and Delete on a saved row. Both follow `canWrite` unless the caller
+// splits them: a viewer who may mark a catalogue row but not write it edits
+// their own values and deletes nothing.
+export function ItemActions({
+  canWrite,
+  canEdit = canWrite,
+  canDelete = canWrite,
+  onEdit,
+  onDelete,
+}) {
+  if (!canEdit && !canDelete) return null;
   return (
     <div className="flex gap-1 shrink-0 mt-0.5">
-      <button
-        type="button"
-        onClick={onEdit}
-        aria-label="Edit"
-        title="Edit"
-        className="text-text-faint hover:text-brand text-xs px-1"
-      >
-        <i className="fas fa-pencil-alt"></i>
-      </button>
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label="Delete"
-        title="Delete"
-        className="text-text-faint hover:text-danger text-xs px-1"
-      >
-        <i className="fas fa-trash"></i>
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label="Edit"
+          title="Edit"
+          className="text-text-faint hover:text-brand text-xs px-1"
+        >
+          <i className="fas fa-pencil-alt"></i>
+        </button>
+      )}
+      {canDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label="Delete"
+          title="Delete"
+          className="text-text-faint hover:text-danger text-xs px-1"
+        >
+          <i className="fas fa-trash"></i>
+        </button>
+      )}
     </div>
   );
 }

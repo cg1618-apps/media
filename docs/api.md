@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
@@ -949,13 +949,12 @@ from either end without a second copy of the kind vocabulary.
 
 ## Game Choice — `/api/game-choice`
 
-One game's choice graph - its blocks (story parts, `nodes`) and the edges out
-of them: **branches** (`choice` or `condition`), each leading to at most one
-next block, and plain **links** from one block to another - and each viewer's
-own marks on either. Router `app/routers/game_choice.py`, schemas
-`app/schemas/game_choice.py`; the system is
-[systems/game-choices.md](systems/game-choices.md). Kept apart from the
-generic media factory, as Media Relation is.
+One game's choice graph - its **items** (`nodes`: a `block`, a `choice` or a
+`condition`), the **connections** between them (`edges`), its named
+**groups** - and each viewer's own marks on its items. Router
+`app/routers/game_choice.py`, schemas `app/schemas/game_choice.py`; the
+system is [systems/game-choices.md](systems/game-choices.md). Kept apart
+from the generic media factory, as Media Relation is.
 
 Every route needs the game visible to the caller (`require_visible_media`): a
 hidden or unknown game answers **404 "Game not found."**, and a visible entry
@@ -965,26 +964,35 @@ of any type but `game` or `h-game` answers **422**. Graph writes need
 account cannot write marks and reads none. The tables' `system_id` is sent as
 `id` in every response.
 
+An item's `type` is `block`, `choice` or `condition` (422 "Unknown item type
+…"); only a block has a `kind`, `start`, `part` or `ending` (default `part`,
+422 "Unknown block kind …"), and a choice or a condition stores none, whatever
+was sent. Every item needs a `title` (422 "An item needs a title."); title is
+trimmed, and blank `content` is stored as `null`. A new item takes the
+`sort_index` after every item of the game and goes in the group of the item
+it is made from. Each operation is one commit.
+
 | Method   | Path                    | Auth | Description |
 | -------- | ----------------------- | -------- | ----------- |
-| `GET`    | `/graph?game_id=`       | Public   | `GameChoiceGraphResponse` `{nodes, edges, marks}`. Nodes (`id, game_id, kind, title, content, sort_index`) and edges (`id, game_id, kind, from_node_id, to_node_id, title, content, sort_index`) each ordered by `sort_index`, then creation. `marks` holds only the caller's own rows, and is `[]` for a caller without `self.personal_notes` (a guest, the `admin` account). Saves are **not** sent: the page reads the viewer's own `saves` notes from `/api/notes`. |
-| `POST`   | `/nodes`                | `manage.catalog`  | Create a block (201). Body `GameChoiceNodeCreate`: `game_id`, `kind` (`start`, `part`, `ending`), `title`, `content?`, `sort_index?`. 422 on an unknown `kind` or a blank `title`. Title is trimmed; blank `content` is stored as `null`. |
-| `PATCH`  | `/nodes/{node_id}`      | `manage.catalog`  | Partial update of `kind`, `title`, `content`, `sort_index` (`GameChoiceNodeUpdate`, only the keys sent). A block never moves to another game. |
-| `DELETE` | `/nodes/{node_id}`      | `manage.catalog`  | **204**. The block is first taken out of the story as `/detach` does - when it leads to exactly one other block, every edge into it now leads there (A → B → C becomes A → C); otherwise a branch into it leads nowhere and a link into it is deleted. Then the edges out of the block and every mark on the block or on them go by foreign key, and `choice_node` is removed from the `fields` of every note naming the block, other users' saves included. Not recorded in Data History. One transaction. |
-| `POST`   | `/nodes/{node_id}/detach` | `manage.catalog` | **204**. Takes the block out of the story and keeps it: what led into it is joined to its one next block, or left open, as on `DELETE`; a link that would lead back to its own block or duplicate one is deleted instead. The block's own branches stay, leading nowhere; its own links are deleted. |
-| `POST`   | `/nodes/{node_id}/move` | `manage.catalog` | **204**. Body `GameChoiceMove`: exactly one of `to_node_id` (a new link from that block) or `to_edge_id` (a branch with no next part, which then leads to the block), and `with_tree?` (default `false`). Alone, the block is taken out as `/detach` does first; with `with_tree`, it keeps its edges out and only the edges into it from outside its tree are closed (a branch leads nowhere, a link is deleted). 422 "Move a block under one block or one branch.", "The target must be a block of the same game." / "… a branch of the same game.", "Only a branch takes a next block, not a link.", "A block cannot move under itself." (the block or one of its branches), and with `with_tree` "A block cannot move under what follows it."; **409** "This branch already leads to a block.". A refusal changes nothing. |
-| `GET`    | `/nodes/{node_id}/tree` | Public | `GameChoiceTreeResponse` `{node_ids}`: the block and every block reachable from it that no root (the start blocks; else the blocks nothing leads to; else the first by `sort_index`) reaches without passing through it - the block first, the rest in graph order. What `DELETE /tree` deletes and a move `with_tree` carries. |
-| `DELETE` | `/nodes/{node_id}/tree` | `manage.catalog` | **204**. Deletes every block of the tree, each with its edges out and its marks. Links into the tree are deleted; branches into it from blocks that stay lead nowhere; every save naming a deleted block loses its `choice_node`. One transaction. |
-| `PUT`    | `/nodes/{node_id}/mark` | `self.personal_notes` | The caller's whole mark on one block. Body `GameChoiceMarkWrite` `{done, note?}`. An upsert; `done: false` with a blank note deletes the row, and the response then carries `id: null`. Response `GameChoiceMarkResponse` `{id, node_id, edge_id, done, note}`. |
-| `POST`   | `/edges`                | `manage.catalog`  | Create an edge (201). Body `GameChoiceEdgeCreate`: `game_id`, `kind` (`choice`, `condition`, `link`), `from_node_id`, `to_node_id?`, `title?`, `content?`, `sort_index?`. A branch needs a `title` ("A branch needs a title.") and may leave `to_node_id` out or point it at its own block. A link needs a `to_node_id` ("A link must lead to a block."), takes no `title` or `content` ("A link carries no title or description."), and may not point at its own block ("A link cannot lead back to its own block."). Every end must be a block of the game ("Both ends of an edge must be blocks of the same game."). All 422. Blank text is stored as `null`. |
-| `PATCH`  | `/edges/{edge_id}`      | `manage.catalog`  | Partial update of `kind`, `to_node_id`, `title`, `content`, `sort_index` (`GameChoiceEdgeUpdate`, only the keys sent); the merged row is checked as a new one would be. `kind` may only switch between `choice` and `condition` (422 "An edge may only switch between choice and condition."). `to_node_id` sets a branch's next block, and `to_node_id: null` clears it. The block an edge hangs from never changes. |
-| `POST`   | `/edges/{edge_id}/next` | `manage.catalog`  | Create a branch's next block and point the branch at it, in one transaction (201). Body `GameChoiceNextCreate`: `title`, `kind?` (default `part`), `content?`. The block takes the `sort_index` after every block in the game. Response `GameChoiceNextResponse` `{node, edge}`. 422 "Only a branch takes a next block, not a link." on a link; **409** "This branch already leads to a block." |
-| `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. Not recorded in Data History; its marks go by foreign key. The blocks it joins are untouched. |
-| `PUT`    | `/edges/{edge_id}/mark` | `self.personal_notes` | The same as the block mark, for one branch. A link takes no mark: **422** "Only blocks and branches can be marked." |
+| `GET`    | `/graph?game_id=`       | Public   | `GameChoiceGraphResponse` `{groups, nodes, edges, marks}`. Groups (`id, game_id, name, sort_index`), items (`id, game_id, group_id, type, kind, title, content, sort_index`) and connections (`id, game_id, from_node_id, to_node_id, sort_index`) each ordered by `sort_index`, then creation. `marks` (`id, node_id, done, note`) holds only the caller's own rows, and is `[]` for a caller without `self.personal_notes` (a guest, the `admin` account). Saves are **not** sent: the page reads the viewer's own `saves` notes from `/api/notes`. |
+| `GET`    | `/nodes/{node_id}/tree` | Public | `GameChoiceTreeResponse` `{node_ids}`: the item and every item of its group reachable from it that no root of the group (its start blocks; else its items nothing leads to; else its first by `sort_index`) reaches without passing through it - the item first, the rest in the graph read's order. What a `with_tree` delete, unlink or link acts on. |
+| `POST`   | `/groups`               | `manage.catalog`  | Create a group (201). Body `GameChoiceGroupCreate`: `game_id`, `name`, `sort_index?` (default: after the game's groups). 422 "A group needs a name." on a blank name; stored trimmed. |
+| `PATCH`  | `/groups/{group_id}`    | `manage.catalog`  | Partial update of `name`, `sort_index` (`GameChoiceGroupUpdate`). A group never moves to another game. |
+| `DELETE` | `/groups/{group_id}`    | `manage.catalog`  | **204**. Deletes the group and every item in it, each as `DELETE /nodes/{id}?with_tree=true` deletes one, saves' links cleared first. |
+| `POST`   | `/nodes`                | `manage.catalog`  | Create an item, connected to nothing (201). Body `GameChoiceNodeCreate`: `game_id`, `group_id?` (none: the main story), `type? = "block"`, `kind?`, `title`, `content?`, `sort_index?`. 422 "The group must be one of this game's groups.". |
+| `PATCH`  | `/nodes/{node_id}`      | `manage.catalog`  | Partial update of `type`, `kind`, `title`, `content`, `sort_index` (`GameChoiceNodeUpdate`, only the keys sent); the merged type and kind are checked as a new item's. Turning a block into a choice or a condition drops its kind; turning one into a block gives it the `kind` sent, or `part`. An item never moves to another game or group. |
+| `DELETE` | `/nodes/{node_id}`      | `manage.catalog`  | **204**. Query `with_tree? = false`. Alone, the item is first unlinked as `/unlink` with `with_tree: false` does, so its neighbours are joined, then deleted. With `with_tree`, every item of its tree is deleted and nothing is joined. Every connection into or out of a deleted item and every mark on it go by foreign key, and `choice_node` is removed from the `fields` of every note naming it, other users' saves included. Not recorded in Data History. |
+| `POST`   | `/nodes/{node_id}/next` | `manage.catalog`  | **201** the new item. Body `GameChoiceItemFields`: `type? = "block"`, `kind?`, `title`, `content?`. Connected from this item, after its other connections. |
+| `POST`   | `/nodes/{node_id}/insert` | `manage.catalog` | **201** the new item. Body `GameChoiceInsert`: as `/next`, plus `position` (`"after"` or `"before"`). After: the new item takes over every connection out of this one, in order, and this one leads to it - A → B and C becomes A → D → B and C. Before: every connection into this one leads to the new item, and the new item leads to this one. 422 "Insert an item 'after' or 'before' another.". |
+| `POST`   | `/nodes/{node_id}/unlink` | `manage.catalog` | **204**. Body `GameChoiceUnlink`: `with_tree? = true`. The item is kept. With `with_tree`, every connection into it from outside its tree is deleted; the tree keeps its own. Alone, it loses every connection; when it led to exactly one other item, every connection into it goes on there instead (A → B → C becomes A → C), except one that would connect an item to itself or repeat a connection, which is deleted. |
+| `POST`   | `/nodes/{node_id}/link` | `manage.catalog` | **204**. Body `GameChoiceLink`: `to_node_id`, `with_tree? = true`, `keep? = false`. Connects the item under `to_node_id`, another item of its group (422 "Link an item under an item of the same group.", "An item cannot connect to itself."). With `keep`, only that connection is added (**409** "These items are already connected."). Without it, the item is first unlinked, with what follows it or alone, so it moves; with `with_tree`, a target inside its tree is 422 "An item cannot be linked under what follows it.". A refusal changes nothing. |
+| `PUT`    | `/nodes/{node_id}/mark` | `self.personal_notes` | The caller's whole mark on one item, of any type. Body `GameChoiceMarkWrite` `{done, note?}`. An upsert; `done: false` with a blank note deletes the row, and the response then carries `id: null`. Response `GameChoiceMarkResponse` `{id, node_id, done, note}`. |
+| `POST`   | `/edges`                | `manage.catalog`  | Create a connection (201). Body `GameChoiceEdgeCreate`: `game_id`, `from_node_id`, `to_node_id`, `sort_index?` (default: after the connections already leaving `from_node_id`). 422 "Both ends of a connection must be items of the same game.", "Both ends of a connection must be in the same group.", "An item cannot connect to itself."; **409** "These items are already connected.". |
+| `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. The one connection goes; the items it joins are untouched. Not recorded in Data History. |
 
 A path id that is not a uuid, or names no row, answers **404** ("Node not
-found." / "Edge not found."). A mark route answers **401** "You may not write
-personal notes." before it looks the block or edge up.
+found." / "Edge not found." / "Group not found."). A mark route answers
+**401** "You may not write personal notes." before it looks the item up.
 
 ---
 
@@ -1315,9 +1323,9 @@ memes), `mixed`, `label`, `kinds`, `locator_placeholder`,
 `locator_required`, `takes_links` (an `episode_text` section whose rows also
 carry URL-string links - `op_ed_changes`), `singleton`, `desc_required`, and for a structured section
 `fields` - each field's `type` may be `names`, a list of strings stored under
-`fields[key]`, or `choice_node`, the uuid of a node of the owner game's choice
-graph - a block, never a branch - also under `fields[key]` (a value naming
-another game's block, or none, is a 422 on POST and PATCH); a free-text
+`fields[key]`, or `choice_node`, the uuid of an item of the owner game's
+choice graph - of any type, in any group - also under `fields[key]` (a value
+naming another game's item, or none, is a 422 on POST and PATCH); a free-text
 `select` may carry `option_category`, the option category suggesting its
 values (suggestions only - the value stays free text), and a `text` or
 `names` field may carry `suggest_from`, the key of a section whose rows'

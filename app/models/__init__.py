@@ -33,7 +33,12 @@ from app.models.content_label import (
 from app.models.external_api_usage import ExternalApiUsage
 from app.models.franchise import Franchise, FranchiseRelation, Series, SeriesRelation
 from app.models.game import Game
-from app.models.game_choice import GameChoiceEdge, GameChoiceMark, GameChoiceNode
+from app.models.game_choice import (
+    GameChoiceEdge,
+    GameChoiceGroup,
+    GameChoiceMark,
+    GameChoiceNode,
+)
 from app.models.game_copy import GameCopy
 
 # Imported for its flush listener: a collection, franchise or series with no
@@ -130,6 +135,7 @@ __all__ = [
     "Comic",
     "Game",
     "GameCopy",
+    "GameChoiceGroup",
     "GameChoiceNode",
     "GameChoiceEdge",
     "GameChoiceMark",

@@ -396,8 +396,8 @@ def _move_source_values(db: Session, keep_id, drop_id) -> None:
 
 def _move_game_choices(db: Session, keep_id, drop_id) -> None:
     """
-    A game's choice graph is one whole: the loser's - blocks, edges and every
-    account's marks - moves to a survivor that has none, and is dropped when
+    A game's choice graph is one whole: the loser's - groups, items,
+    connections and every account's marks - moves to a survivor that has none, and is dropped when
     the survivor has its own.
     """
     has_graph = (
@@ -406,7 +406,12 @@ def _move_game_choices(db: Session, keep_id, drop_id) -> None:
     )
     if has_graph:
         return
-    for model in (models.GameChoiceNode, models.GameChoiceEdge, models.GameChoiceMark):
+    for model in (
+        models.GameChoiceGroup,
+        models.GameChoiceNode,
+        models.GameChoiceEdge,
+        models.GameChoiceMark,
+    ):
         db.query(model).filter_by(game_id=drop_id).update(
             {"game_id": keep_id}, synchronize_session=False
         )

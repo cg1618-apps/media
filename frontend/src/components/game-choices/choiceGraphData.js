@@ -1,52 +1,66 @@
 // Frontend: what the choice graph reads off its rows, kept pure so the
 // components stay drawing code.
 //
-// The vocabulary: a BLOCK is a story part (a node: start, part or ending). Out
-// of a block hang BRANCHES (edges of kind choice - the player picks - or
-// condition - the game decides), each leading to at most one next block. A
-// block may also LINK straight to another block (an edge of kind link).
+// The vocabulary: an ITEM is a block (a part of the story, with a kind -
+// start, part or ending), a choice (the player picks) or a condition (the game
+// decides). All three are one shape and connect the same way; the type is for
+// the reader. A CONNECTION is a plain arrow from one item to another. Items
+// sit in the main story or in one named GROUP, drawn on its own tab.
 
-// The three kinds of block, in the order a select offers them and a list
-// groups them. Mirrors the CHECK on game_choice_node.kind.
+// The three types of item, in the order a select offers them. Mirrors the
+// CHECK on game_choice_node.type.
+export const ITEM_TYPES = [
+  { key: "block", label: "Block", icon: null },
+  { key: "choice", label: "Choice", icon: "fa-code-branch" },
+  { key: "condition", label: "Condition", icon: "fa-circle-question" },
+];
+
+// The three kinds of block. Mirrors the CHECK on game_choice_node.kind.
 export const BLOCK_KINDS = [
   { key: "start", label: "Start" },
   { key: "part", label: "Part" },
   { key: "ending", label: "Ending" },
 ];
 
-// The two kinds of branch, and the icon each is drawn with.
-export const BRANCH_KINDS = [
-  { key: "choice", label: "Choice", icon: "fa-code-branch" },
-  { key: "condition", label: "Condition", icon: "fa-circle-question" },
-];
-
+export const itemType = (type) => ITEM_TYPES.find((t) => t.key === type) || ITEM_TYPES[0];
 export const blockKindLabel = (kind) => BLOCK_KINDS.find((k) => k.key === kind)?.label || kind;
-export const branchKind = (kind) => BRANCH_KINDS.find((k) => k.key === kind) || BRANCH_KINDS[0];
+export const isBlock = (item) => item?.type === "block";
 
-export const isBranchEdge = (edge) => edge?.kind === "choice" || edge?.kind === "condition";
-export const isLinkEdge = (edge) => edge?.kind === "link";
+/** What an item is, as one word: a block's kind, otherwise its type. */
+export const itemLabel = (item) =>
+  isBlock(item) ? blockKindLabel(item.kind) : itemType(item?.type).label;
 
 const bySortIndex = (a, b) => (a.sort_index ?? 0) - (b.sort_index ?? 0);
 
-/** The branches out of one block, in their own order. */
-export const branchesFrom = (edges = [], nodeId) =>
-  edges.filter((e) => isBranchEdge(e) && e.from_node_id === nodeId).sort(bySortIndex);
+/** The items of one group (null: the main story). */
+export const itemsOfGroup = (nodes = [], groupId = null) =>
+  nodes.filter((n) => (n.group_id ?? null) === groupId);
 
-/** The plain links out of one block, in their own order. */
-export const linksFrom = (edges = [], nodeId) =>
-  edges.filter((e) => isLinkEdge(e) && e.from_node_id === nodeId).sort(bySortIndex);
+/**
+ * One group's part of the graph: its items and the connections between them.
+ * A connection never leaves its group, so this loses nothing.
+ */
+export function groupGraph(graph, groupId = null) {
+  const nodes = itemsOfGroup(graph?.nodes || [], groupId);
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = (graph?.edges || []).filter(
+    (e) => ids.has(e.from_node_id) && ids.has(e.to_node_id),
+  );
+  return { nodes, edges };
+}
 
-/** The next free sort_index among the edges out of one block. */
-export const nextEdgeSortIndex = (edges = [], nodeId) =>
-  edges
-    .filter((e) => e.from_node_id === nodeId)
-    .reduce((max, e) => Math.max(max, (e.sort_index ?? 0) + 1), 0);
+/** The connections out of one item, in their own order. */
+export const edgesFrom = (edges = [], nodeId) =>
+  edges.filter((e) => e.from_node_id === nodeId).sort(bySortIndex);
+
+/** The connections into one item. */
+export const edgesInto = (edges = [], nodeId) => edges.filter((e) => e.to_node_id === nodeId);
 
 // The `saves` note section's link field, stored in `note.fields`.
 export const SAVES_SECTION = "saves";
 export const CHOICE_NODE_FIELD = "choice_node";
 
-/** node id → the viewer's saves linked to it, in the notes' own order. */
+/** item id → the viewer's saves linked to it, in the notes' own order. */
 export function savesByNode(notes = []) {
   const map = new Map();
   for (const note of notes) {
@@ -63,40 +77,41 @@ export function savesByNode(notes = []) {
 export const saveLabel = (save) =>
   [save.locator, save.title].filter(Boolean).join(" · ") || "Unnamed save";
 
-/** The viewer's marks, split by what they mark: `{ nodes, edges }`, id → mark. */
-export function marksByTarget(marks = []) {
-  const nodes = new Map();
-  const edges = new Map();
-  for (const mark of marks) {
-    if (mark.node_id) nodes.set(mark.node_id, mark);
-    else if (mark.edge_id) edges.set(mark.edge_id, mark);
-  }
-  return { nodes, edges };
-}
+/** The viewer's marks, item id → mark. */
+export const marksByNode = (marks = []) => new Map(marks.map((m) => [m.node_id, m]));
 
 /**
- * `{ parts, choices, endings, endingsDone }` - the card's summary line. Every
- * block is a part; choices counts both kinds of branch.
+ * `{ parts, choices, endings, endingsDone }` - the card's summary line, over
+ * the main story only: a side group's ending is not one of the story's.
+ * Parts counts every block; choices counts choices and conditions.
  */
-export function graphCounts(graph, marks) {
-  const nodes = graph?.nodes || [];
-  const edges = graph?.edges || [];
-  const endings = nodes.filter((n) => n.kind === "ending");
+export function graphCounts(graph, marks = new Map()) {
+  const nodes = itemsOfGroup(graph?.nodes || [], null);
+  const endings = nodes.filter((n) => isBlock(n) && n.kind === "ending");
   return {
-    parts: nodes.length,
-    choices: edges.filter(isBranchEdge).length,
+    parts: nodes.filter(isBlock).length,
+    choices: nodes.filter((n) => !isBlock(n)).length,
     endings: endings.length,
-    endingsDone: endings.filter((n) => marks.nodes.get(n.id)?.done).length,
+    endingsDone: endings.filter((n) => marks.get(n.id)?.done).length,
   };
 }
 
 /** The blocks of one kind, in sort_index order. */
 export const blocksOfKind = (nodes = [], kind) =>
-  nodes.filter((n) => n.kind === kind).sort(bySortIndex);
+  nodes.filter((n) => isBlock(n) && n.kind === kind).sort(bySortIndex);
 
-/** A block list grouped by kind, in BLOCK_KINDS order, empty kinds dropped. */
-export function nodesByKind(nodes = []) {
-  return BLOCK_KINDS.map((k) => ({ ...k, nodes: blocksOfKind(nodes, k.key) })).filter(
-    (group) => group.nodes.length,
-  );
+/**
+ * An item list grouped for a select: Start, Part, Ending, Choice, Condition,
+ * empty groups dropped.
+ */
+export function itemsByLabel(nodes = []) {
+  const groups = [
+    ...BLOCK_KINDS.map((k) => ({ key: k.key, label: k.label, nodes: blocksOfKind(nodes, k.key) })),
+    ...ITEM_TYPES.filter((t) => t.key !== "block").map((t) => ({
+      key: t.key,
+      label: t.label,
+      nodes: nodes.filter((n) => n.type === t.key).sort(bySortIndex),
+    })),
+  ];
+  return groups.filter((g) => g.nodes.length);
 }

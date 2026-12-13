@@ -485,11 +485,16 @@ SHEET_TABS: tuple[SheetTab, ...] = (
     # entry tab only has to have landed for a copy to name a restored entry.
     SheetTab("Game Copy", models.GameCopy, f.parse_game_copy_from_sheet, parents=(L("user_id", "Users", "id"), L("game_id", "Media"))),
     # The choice graph, right after Game Copy for the same reason: game_id is
-    # a real FK onto `media`. Nodes before edges, which name two of them, and
-    # marks last, which name one of either. Nodes and edges travel with their
-    # uuid; marks are personal and Pull files them under the installation
-    # owner, as it does Game Copy (see pull.py).
-    SheetTab("Game Choice Node", models.GameChoiceNode, f.parse_game_choice_node_from_sheet, parents=(L("game_id", "Media"),)),
+    # a real FK onto `media`. Groups before items, which may name one; items
+    # before connections, which name two of them; and marks last, which name
+    # one item. Groups, items and connections travel with their uuid; marks
+    # are personal and Pull files them under the installation owner, as it
+    # does Game Copy (see pull.py).
+    SheetTab("Game Choice Group", models.GameChoiceGroup, f.parse_game_choice_group_from_sheet, parents=(L("game_id", "Media"),)),
+    SheetTab("Game Choice Node", models.GameChoiceNode, f.parse_game_choice_node_from_sheet, parents=(
+            L("game_id", "Media"),
+            L("group_id", "Game Choice Group"),
+        )),
     SheetTab("Game Choice Edge", models.GameChoiceEdge, f.parse_game_choice_edge_from_sheet, parents=(
             L("game_id", "Media"),
             L("from_node_id", "Game Choice Node"),
@@ -499,7 +504,6 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             L("user_id", "Users", "id"),
             L("game_id", "Media"),
             L("node_id", "Game Choice Node"),
-            L("edge_id", "Game Choice Edge"),
         )),
     # The gated type. Its rows travel like every entry tab - the sheet is
     # private - and Pull re-attaches the h-comic label after the tab lands.

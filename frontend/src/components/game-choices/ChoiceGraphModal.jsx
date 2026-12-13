@@ -1,63 +1,60 @@
 // Frontend: the whole choice graph, in a popup.
 //
-// The card on the game page is a still preview; a story with forty blocks
-// does not read at that size, so "View all" opens this - the AnnouncementModal
+// The card on the game page is a still preview; a story with forty items does
+// not read at that size, so "View all" opens this - the AnnouncementModal
 // pattern, wider. Pan, zoom and a minimap; Escape closes; the page behind does
 // not scroll while it is open.
 //
-// Three columns. The canvas in the middle. A RIGHT RAIL, always there (and
-// hidden from the header when the canvas wants the room), listing the
-// story's starts and endings: each expands in place, and "Show in graph"
-// centres the canvas on it and selects it. And on the LEFT, a drawer that
-// opens with whatever is selected or being written, and closes with its own
-// button or a click on the empty canvas. The drawer is on the other side from
-// the rail so opening it never moves the lists the viewer is reading.
+// TABS above the canvas: the main story, then one per named group (a side
+// quest, say). Each tab is its own story; a connection never leaves its tab.
 //
-// What a click does depends on who is looking, and the two gates are
-// different permissions:
-//   - everyone can open a block or a branch in the drawer and read it, with
-//     the viewer's own saves on a block;
-//   - a viewer holding self.personal_notes (`canMark`) can mark either done
-//     and keep a personal note on it - their own, beside the shared
-//     description;
-//   - a catalogue admin (`isAdmin`, i.e. manage.catalog) edits the graph: adds
-//     blocks, adds choices and conditions out of a block, gives a branch its
-//     next part (a new block, or an existing one), links blocks, and edits or
-//     deletes any of it. A block can be moved under another block or an open
-//     branch - alone, its old neighbours joined, or with what follows it -
-//     taken out of the story, or deleted alone or with what follows it.
-//     Dragging works too: from a block's bottom handle to another block links
-//     them; from a branch's to a block sets its next part.
+// Three columns. The canvas in the middle. A RIGHT RAIL, hidden or shown from
+// the header, listing the tab's starts and endings: each expands in place,
+// and "Show in graph" centres the canvas on it and selects it. And on the
+// LEFT, a drawer that opens with whatever is selected or being written, and
+// closes with its own button or a click on the empty canvas.
+//
+// Every item - a block, a choice or a condition - opens the same drawer and
+// takes the same actions; only a block has a kind. What a viewer may do
+// depends on two different permissions:
+//   - everyone can open an item or a connection and read it, with the
+//     viewer's own saves on it;
+//   - a viewer holding self.personal_notes (`canMark`) marks an item done and
+//     keeps a note of their own on it, behind its Edit note button;
+//   - a catalogue admin (`isAdmin`, i.e. manage.catalog) edits the graph:
+//     Edit, Add next, Insert before / after, Link, Unlink and Delete on an
+//     item, Disconnect on a connection, the groups, and dragging from one
+//     item's bottom handle onto another to connect them.
 import { useEffect, useRef, useState } from "react";
 
 import {
+  useAddNextChoiceNode,
   useChoiceTree,
   useCreateChoiceEdge,
+  useCreateChoiceGroup,
   useCreateChoiceNode,
-  useCreateNextPart,
   useDeleteChoiceEdge,
+  useDeleteChoiceGroup,
   useDeleteChoiceNode,
-  useDeleteChoiceTree,
-  useDetachChoiceNode,
-  useMoveChoiceNode,
-  usePatchChoiceEdge,
+  useInsertChoiceNode,
+  useLinkChoiceNode,
+  usePatchChoiceGroup,
   usePatchChoiceNode,
   useSetChoiceMark,
+  useUnlinkChoiceNode,
 } from "../../api/mutations/useGameChoiceMutations";
 import { Button, Eyebrow, eyebrowCls } from "../ui/primitives";
 import ChoiceGraph from "./ChoiceGraph";
 import {
   BLOCK_KINDS,
-  BRANCH_KINDS,
-  blockKindLabel,
+  ITEM_TYPES,
   blocksOfKind,
-  branchKind,
-  branchesFrom,
-  isBranchEdge,
-  isLinkEdge,
-  linksFrom,
-  nextEdgeSortIndex,
-  nodesByKind,
+  edgesFrom,
+  edgesInto,
+  groupGraph,
+  isBlock,
+  itemLabel,
+  itemsByLabel,
   saveLabel,
 } from "./choiceGraphData";
 import { useChoiceGraphView } from "./useChoiceGraphView";
@@ -65,6 +62,7 @@ import { useChoiceGraphView } from "./useChoiceGraphView";
 const inputCls =
   "w-full border border-border-strong bg-surface text-text px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
 const labelCls = eyebrowCls;
+const linkCls = "text-left text-sm text-text-muted hover:text-brand";
 
 const errorText = (e) => e?.message || "Could not reach the server.";
 
@@ -99,66 +97,106 @@ function FormButtons({ busy, disabled, submitLabel, onCancel }) {
   );
 }
 
-/** Title and description, and a kind select when `kinds` is given. */
-function ItemForm({ heading, kinds, initial, busy, error, submitLabel, placeholder, onSubmit, onCancel }) {
-  const [kind, setKind] = useState(initial?.kind || kinds?.[0]?.key);
+/**
+ * An item's fields: type, a block's kind, title, description - and, on a new
+ * item for a viewer who can mark, their own Done and note, saved with it.
+ */
+function ItemForm({ heading, initial, busy, error, submitLabel, withMine, onSubmit, onCancel }) {
+  const [type, setType] = useState(initial?.type || "block");
+  const [kind, setKind] = useState(initial?.kind || "part");
   const [title, setTitle] = useState(initial?.title || "");
   const [content, setContent] = useState(initial?.content || "");
+  const [done, setDone] = useState(false);
+  const [note, setNote] = useState("");
   const submit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
     onSubmit({
-      ...(kinds ? { kind } : {}),
-      title: title.trim(),
-      content: content.trim() || null,
+      item: {
+        type,
+        ...(type === "block" ? { kind } : {}),
+        title: title.trim(),
+        content: content.trim() || null,
+      },
+      mine: withMine ? { done, note: note.trim() || null } : null,
     });
   };
   return (
     <form onSubmit={submit} className="space-y-2">
       {heading ? <Eyebrow>{heading}</Eyebrow> : null}
-      {kinds ? (
-        <label className="block space-y-1">
-          <span className={labelCls}>Kind</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputCls}>
-            {kinds.map((k) => (
-              <option key={k.key} value={k.key}>
-                {k.label}
+      <div className="flex gap-2">
+        <label className="block flex-1 space-y-1">
+          <span className={labelCls}>Type</span>
+          <select value={type} onChange={(e) => setType(e.target.value)} className={inputCls}>
+            {ITEM_TYPES.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.label}
               </option>
             ))}
           </select>
         </label>
-      ) : null}
+        {type === "block" ? (
+          <label className="block flex-1 space-y-1">
+            <span className={labelCls}>Kind</span>
+            <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputCls}>
+              {BLOCK_KINDS.map((k) => (
+                <option key={k.key} value={k.key}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
       <label className="block space-y-1">
         <span className={labelCls}>Title</span>
         <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
       </label>
       <label className="block space-y-1">
         <span className={labelCls}>Description</span>
-        <textarea
-          rows={3}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder={placeholder}
-          className={inputCls}
-        />
+        <textarea rows={3} value={content} onChange={(e) => setContent(e.target.value)} className={inputCls} />
       </label>
+      {withMine ? (
+        <div className="space-y-2 border-t border-border pt-2">
+          <label className="flex items-center gap-2 text-sm text-text">
+            <input
+              type="checkbox"
+              checked={done}
+              onChange={(e) => setDone(e.target.checked)}
+              className="accent-brand"
+            />
+            Done
+          </label>
+          <label className="block space-y-1">
+            <span className={labelCls}>My note</span>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Only you see this"
+              className={inputCls}
+            />
+          </label>
+        </div>
+      ) : null}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
       <FormButtons busy={busy} disabled={!title.trim()} submitLabel={submitLabel} onCancel={onCancel} />
     </form>
   );
 }
 
-/** A select of the game's blocks, grouped by kind. */
-function BlockSelect({ label, nodes, value, onChange, exclude }) {
+/** A select of items, grouped Start, Part, Ending, Choice, Condition. */
+function ItemSelect({ label, nodes, value, onChange, disabled }) {
   return (
     <select
       aria-label={label}
       value={value}
+      disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       className={inputCls}
     >
-      <option value="">Pick a block</option>
-      {nodesByKind(nodes.filter((n) => n.id !== exclude)).map((group) => (
+      <option value="">Pick an item</option>
+      {itemsByLabel(nodes).map((group) => (
         <optgroup key={group.key} label={group.label}>
           {group.nodes.map((n) => (
             <option key={n.id} value={n.id}>
@@ -171,112 +209,127 @@ function BlockSelect({ label, nodes, value, onChange, exclude }) {
   );
 }
 
-/** Pick an existing block and confirm. */
-function PickBlockForm({ label, submitLabel, nodes, exclude, busy, error, onSubmit, onCancel }) {
+const SCOPES = [
+  { key: "tree", label: "With what follows" },
+  { key: "alone", label: "This item only" },
+];
+
+function ScopeSelect({ label, value, onChange, disabled }) {
+  return (
+    <label className="block space-y-1">
+      <span className={labelCls}>{label}</span>
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputCls}
+      >
+        {SCOPES.map((s) => (
+          <option key={s.key} value={s.key}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// Link: connect the item under another item of its tab. Keeping its current
+// connections adds one more way in; otherwise it moves there, alone or with
+// what follows it - and then nothing in its own tree is offered, since the
+// moved part would have no way in.
+function LinkForm({ gameId, node, nodes, busy, error, onSubmit, onCancel }) {
+  const [scope, setScope] = useState("tree");
+  const [keep, setKeep] = useState(false);
   const [target, setTarget] = useState("");
+  const withTree = !keep && scope === "tree";
+  const tree = useChoiceTree(gameId, node.id, withTree);
+  const inTree = new Set(withTree ? tree.data?.node_ids || [] : [node.id]);
+  const targets = nodes.filter((n) => n.id !== node.id && !inTree.has(n.id));
+  const loading = withTree && !tree.data;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (target) onSubmit(target);
+        if (target) onSubmit({ to_node_id: target, with_tree: scope === "tree", keep });
       }}
       className="space-y-2"
     >
-      <Eyebrow>{label}</Eyebrow>
-      <BlockSelect label={label} nodes={nodes} value={target} onChange={setTarget} exclude={exclude} />
-      {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <FormButtons busy={busy} disabled={!target} submitLabel={submitLabel} onCancel={onCancel} />
-    </form>
-  );
-}
-
-// Where a block moves: under another block, or under a branch with no next
-// part. With what follows it, nothing in its own tree is offered - the server
-// refuses those, as the moved part would have no way in.
-function MoveBlockForm({ gameId, node, graph, busy, error, onSubmit, onCancel }) {
-  const [withTree, setWithTree] = useState(false);
-  const [target, setTarget] = useState("");
-  const tree = useChoiceTree(gameId, node.id, withTree);
-  const inTree = new Set(withTree ? tree.data?.node_ids || [] : [node.id]);
-  const blocks = graph.nodes.filter((n) => n.id !== node.id && !inTree.has(n.id));
-  const titleOf = (id) => graph.nodes.find((n) => n.id === id)?.title || "a missing block";
-  const openBranches = graph.edges.filter(
-    (e) =>
-      isBranchEdge(e) && !e.to_node_id && e.from_node_id !== node.id && !inTree.has(e.from_node_id),
-  );
-  const loading = withTree && !tree.data;
-  const submit = (e) => {
-    e.preventDefault();
-    const [type, id] = target.split(":");
-    if (!id) return;
-    onSubmit({ [type === "edge" ? "to_edge_id" : "to_node_id"]: id, with_tree: withTree });
-  };
-  return (
-    <form onSubmit={submit} className="space-y-2">
-      <Eyebrow>Move block</Eyebrow>
-      <label className="block space-y-1">
-        <span className={labelCls}>Move</span>
-        <select
-          value={withTree ? "tree" : "alone"}
+      <Eyebrow>Link under</Eyebrow>
+      <ItemSelect label="Under" nodes={targets} value={target} onChange={setTarget} disabled={loading} />
+      <label className="flex items-center gap-2 text-sm text-text">
+        <input
+          type="checkbox"
+          checked={keep}
           onChange={(e) => {
-            setWithTree(e.target.value === "tree");
+            setKeep(e.target.checked);
             setTarget("");
           }}
-          className={inputCls}
-        >
-          <option value="alone">This block alone</option>
-          <option value="tree">With what follows</option>
-        </select>
+          className="accent-brand"
+        />
+        Keep current connections
       </label>
-      <label className="block space-y-1">
-        <span className={labelCls}>Under</span>
-        <select
-          value={target}
-          disabled={loading}
-          onChange={(e) => setTarget(e.target.value)}
-          className={inputCls}
-        >
-          <option value="">Pick a block or a branch</option>
-          {nodesByKind(blocks).map((group) => (
-            <optgroup key={group.key} label={group.label}>
-              {group.nodes.map((n) => (
-                <option key={n.id} value={`node:${n.id}`}>
-                  {n.title}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-          {openBranches.length ? (
-            <optgroup label="Branches with no next part">
-              {openBranches.map((e) => (
-                <option key={e.id} value={`edge:${e.id}`}>
-                  {titleOf(e.from_node_id)} · {e.title}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
-      </label>
+      {keep ? null : (
+        <ScopeSelect
+          label="Move"
+          value={scope}
+          onChange={(v) => {
+            setScope(v);
+            setTarget("");
+          }}
+        />
+      )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <FormButtons busy={busy || loading} disabled={!target} submitLabel="Move" onCancel={onCancel} />
+      <FormButtons busy={busy || loading} disabled={!target} submitLabel="Link" onCancel={onCancel} />
     </form>
   );
 }
 
-// The viewer's own done box and note on one block or branch. The box saves as
-// it is ticked; the note saves on blur, like the remark box on the person,
-// studio, publisher and character pages. Keyed by the caller on the saved
-// mark, so a refetch re-seeds it.
-function MarkEditor({ target, id, mark, gameId }) {
+// Unlink or Delete: with what follows (the default) or this item only, asked
+// once more in place. With what follows reads the tree first, so the button
+// says how many items it acts on. Not ConfirmModal: its own Escape listener
+// would close this popup along with itself.
+function ScopeConfirm({ gameId, node, verb, busy, error, onSubmit, onCancel }) {
+  const [scope, setScope] = useState("tree");
+  const tree = useChoiceTree(gameId, node.id, scope === "tree");
+  const count = scope === "tree" ? tree.data?.node_ids?.length : 1;
+  const noun = count === 1 ? "item" : "items";
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(scope === "tree");
+      }}
+      className="space-y-2"
+    >
+      <Eyebrow>{verb}</Eyebrow>
+      <ScopeSelect label={verb} value={scope} onChange={setScope} />
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" kind="ghost" onClick={onCancel}>
+          Keep
+        </Button>
+        <Button type="submit" size="sm" kind="danger" disabled={busy || !count}>
+          {count ? `${verb} ${count} ${noun}` : "Counting…"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// The viewer's own done box and note on one item. The box saves as it is
+// ticked. The note reads as text until Edit note, and saves with Save. Both
+// answer to `canMark` (self.personal_notes), never to manage.catalog: the
+// note is the viewer's own, not the catalogue's. Keyed by the caller on the
+// saved mark, so a refetch re-seeds it.
+function MarkEditor({ id, mark, gameId }) {
   const setMark = useSetChoiceMark(gameId);
-  const { error, run } = useAction();
+  const { error, setError, run } = useAction();
   const done = Boolean(mark?.done);
   const note = mark?.note || "";
-  // The note as typed. Both saves send it, so ticking the box straight after
-  // typing (which blurs the note first) cannot write the old note back.
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note);
-  const save = (next) =>
-    run(() => setMark.mutateAsync({ target, id, done, note: draft.trim() || null, ...next }));
+  const save = (next) => run(() => setMark.mutateAsync({ id, done, note: note || null, ...next }));
   return (
     <div className="space-y-2 border-t border-border pt-3">
       <Eyebrow>Mine</Eyebrow>
@@ -290,78 +343,52 @@ function MarkEditor({ target, id, mark, gameId }) {
         />
         Done
       </label>
-      <label className="block space-y-1">
-        <span className={labelCls}>My note</span>
-        <textarea
-          rows={3}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            if (draft.trim() !== note) save({});
+      {editing ? (
+        <form
+          className="space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await save({ note: draft.trim() || null })) setEditing(false);
           }}
-          placeholder="Only you see this"
-          className={inputCls}
-        />
-      </label>
+        >
+          <label className="block space-y-1">
+            <span className={labelCls}>My note</span>
+            <textarea
+              autoFocus
+              rows={3}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Only you see this"
+              className={inputCls}
+            />
+          </label>
+          <FormButtons
+            busy={setMark.isPending}
+            submitLabel="Save"
+            onCancel={() => {
+              setError(null);
+              setDraft(note);
+              setEditing(false);
+            }}
+          />
+        </form>
+      ) : (
+        <div className="space-y-1">
+          <span className={labelCls}>My note</span>
+          {note ? (
+            <p data-testid="my-note" className="whitespace-pre-wrap text-sm text-text">
+              {note}
+            </p>
+          ) : (
+            <p className="text-xs text-text-faint">No note.</p>
+          )}
+          <Button type="button" size="sm" onClick={() => setEditing(true)}>
+            Edit note
+          </Button>
+        </div>
+      )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>
-  );
-}
-
-// A destructive button that asks once more in place. Not ConfirmModal: its
-// own Escape listener would close this popup along with itself.
-function DeleteButton({ label, confirmLabel = "Confirm delete", busy, onConfirm }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(true)}>
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Button
-        type="button"
-        size="sm"
-        kind="danger"
-        disabled={busy}
-        onClick={async () => {
-          await onConfirm();
-          setAsking(false);
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(false)}>
-        Keep
-      </Button>
-    </span>
-  );
-}
-
-// Deletes a block and what follows it. Asking reads the tree first, so the
-// confirmation says how many blocks go.
-function DeleteTreeButton({ gameId, nodeId, busy, onConfirm }) {
-  const [asking, setAsking] = useState(false);
-  const tree = useChoiceTree(gameId, nodeId, asking);
-  if (!asking) {
-    return (
-      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(true)}>
-        Delete block and what follows
-      </Button>
-    );
-  }
-  const count = tree.data?.node_ids?.length;
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Button type="button" size="sm" kind="danger" disabled={busy || !count} onClick={onConfirm}>
-        {count ? `Delete ${count} ${count === 1 ? "block" : "blocks"}` : "Counting…"}
-      </Button>
-      <Button type="button" size="sm" kind="ghost" onClick={() => setAsking(false)}>
-        Keep
-      </Button>
-    </span>
   );
 }
 
@@ -373,114 +400,154 @@ function Description({ content }) {
   );
 }
 
-const linkCls = "text-left text-sm text-text-muted hover:text-brand";
+/** Saves the viewer's own Done and note on a just-created item, if any. */
+function useSaveMine(gameId) {
+  const setMark = useSetChoiceMark(gameId);
+  return async (id, mine) => {
+    if (!id || !mine || (!mine.done && !mine.note)) return;
+    await setMark.mutateAsync({ id, ...mine });
+  };
+}
 
 // --- Panels -----------------------------------------------------------------
 
-function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen, onDeleted }) {
+const ITEM_ACTIONS = [
+  { key: "edit", label: "Edit" },
+  { key: "next", label: "Add next" },
+  { key: "before", label: "Insert before" },
+  { key: "after", label: "Insert after" },
+  { key: "link", label: "Link" },
+  { key: "unlink", label: "Unlink" },
+  { key: "delete", label: "Delete" },
+];
+
+function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen, onDeleted }) {
   const patch = usePatchChoiceNode(gameId);
+  const addNext = useAddNextChoiceNode(gameId);
+  const insert = useInsertChoiceNode(gameId);
+  const link = useLinkChoiceNode(gameId);
+  const unlink = useUnlinkChoiceNode(gameId);
   const remove = useDeleteChoiceNode(gameId);
-  const removeTree = useDeleteChoiceTree(gameId);
-  const detach = useDetachChoiceNode(gameId);
-  const move = useMoveChoiceNode(gameId);
-  const createEdge = useCreateChoiceEdge(gameId);
+  const saveMine = useSaveMine(gameId);
   const { error, setError, run } = useAction();
-  // null, "edit", "choice", "condition", "link" or "move".
+  // null, or one of ITEM_ACTIONS' keys.
   const [mode, setMode] = useState(null);
   const switchMode = (next) => {
     setError(null);
     setMode(next);
   };
-  const titleOf = (id) => graph.nodes.find((n) => n.id === id)?.title || "a missing block";
-  const branches = branchesFrom(graph.edges, node.id);
-  const links = linksFrom(graph.edges, node.id);
+  const byId = new Map(story.nodes.map((n) => [n.id, n]));
+  const nextItems = edgesFrom(story.edges, node.id).map((e) => byId.get(e.to_node_id)).filter(Boolean);
+  const fromItems = edgesInto(story.edges, node.id).map((e) => byId.get(e.from_node_id)).filter(Boolean);
 
+  // Creating next to this item: the new item, then the viewer's mark on it,
+  // then the drawer moves to it.
+  const create = (mutation, extra) => async ({ item, mine }) => {
+    let created = null;
+    const ok = await run(async () => {
+      created = await mutation.mutateAsync({ id: node.id, ...extra, ...item });
+      await saveMine(created?.id, mine);
+    });
+    if (!ok) return;
+    setMode(null);
+    if (created?.id) onOpen({ type: "node", id: created.id });
+  };
+  const newKind = mode === "before" && isBlock(node) && node.kind === "start" ? "start" : "part";
+
+  let form = null;
   if (mode === "edit") {
-    return (
+    form = (
       <ItemForm
-        heading="Edit block"
-        kinds={BLOCK_KINDS}
+        heading="Edit"
         initial={node}
         busy={patch.isPending}
         error={error}
         submitLabel="Save"
-        placeholder="What happens in this part"
         onCancel={() => switchMode(null)}
-        onSubmit={async (data) => {
-          if (await run(() => patch.mutateAsync({ id: node.id, data }))) setMode(null);
+        onSubmit={async ({ item }) => {
+          if (await run(() => patch.mutateAsync({ id: node.id, data: item }))) setMode(null);
         }}
       />
     );
-  }
-
-  let form = null;
-  if (mode === "choice" || mode === "condition") {
-    const kind = branchKind(mode);
+  } else if (mode === "next" || mode === "before" || mode === "after") {
+    const heading = { next: "Add next", before: "Insert before", after: "Insert after" }[mode];
     form = (
       <ItemForm
         key={mode}
-        heading={`New ${kind.label.toLowerCase()}`}
-        busy={createEdge.isPending}
+        heading={heading}
+        initial={{ type: "block", kind: newKind }}
+        busy={addNext.isPending || insert.isPending}
         error={error}
-        submitLabel={`Add ${kind.label.toLowerCase()}`}
-        placeholder={mode === "choice" ? "What the player picks" : "What the game checks"}
+        submitLabel={heading}
+        withMine={canMark}
         onCancel={() => switchMode(null)}
-        onSubmit={async (data) => {
-          const ok = await run(() =>
-            createEdge.mutateAsync({
-              kind: mode,
-              from_node_id: node.id,
-              ...data,
-              sort_index: nextEdgeSortIndex(graph.edges, node.id),
-            }),
-          );
-          if (ok) setMode(null);
-        }}
-      />
-    );
-  } else if (mode === "move") {
-    form = (
-      <MoveBlockForm
-        gameId={gameId}
-        node={node}
-        graph={graph}
-        busy={move.isPending}
-        error={error}
-        onCancel={() => switchMode(null)}
-        onSubmit={async (body) => {
-          if (await run(() => move.mutateAsync({ id: node.id, ...body }))) setMode(null);
-        }}
+        onSubmit={mode === "next" ? create(addNext, {}) : create(insert, { position: mode })}
       />
     );
   } else if (mode === "link") {
     form = (
-      <PickBlockForm
-        label="Link to block"
-        submitLabel="Add link"
-        nodes={graph.nodes}
-        exclude={node.id}
-        busy={createEdge.isPending}
+      <LinkForm
+        gameId={gameId}
+        node={node}
+        nodes={story.nodes}
+        busy={link.isPending}
         error={error}
         onCancel={() => switchMode(null)}
-        onSubmit={async (to) => {
-          const ok = await run(() =>
-            createEdge.mutateAsync({
-              kind: "link",
-              from_node_id: node.id,
-              to_node_id: to,
-              sort_index: nextEdgeSortIndex(graph.edges, node.id),
-            }),
-          );
-          if (ok) setMode(null);
+        onSubmit={async (body) => {
+          if (await run(() => link.mutateAsync({ id: node.id, ...body }))) setMode(null);
+        }}
+      />
+    );
+  } else if (mode === "unlink") {
+    form = (
+      <ScopeConfirm
+        gameId={gameId}
+        node={node}
+        verb="Unlink"
+        busy={unlink.isPending}
+        error={error}
+        onCancel={() => switchMode(null)}
+        onSubmit={async (withTree) => {
+          if (await run(() => unlink.mutateAsync({ id: node.id, with_tree: withTree }))) setMode(null);
+        }}
+      />
+    );
+  } else if (mode === "delete") {
+    form = (
+      <ScopeConfirm
+        gameId={gameId}
+        node={node}
+        verb="Delete"
+        busy={remove.isPending}
+        error={error}
+        onCancel={() => switchMode(null)}
+        onSubmit={async (withTree) => {
+          if (await run(() => remove.mutateAsync({ id: node.id, withTree }))) onDeleted();
         }}
       />
     );
   }
 
+  const itemList = (label, items) =>
+    items.length ? (
+      <div className="space-y-1">
+        <Eyebrow>{label}</Eyebrow>
+        <ul className="space-y-0.5">
+          {items.map((n) => (
+            <li key={n.id}>
+              <button type="button" onClick={() => onOpen({ type: "node", id: n.id })} className={linkCls}>
+                {n.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+
   return (
     <div className="space-y-3">
       <div>
-        <Eyebrow>{blockKindLabel(node.kind)}</Eyebrow>
+        <Eyebrow>{itemLabel(node)}</Eyebrow>
         <h4 className="font-display text-lg font-semibold text-text">{node.title}</h4>
       </div>
       <Description content={node.content} />
@@ -496,299 +563,204 @@ function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-text-faint">None of your saves is at this block.</p>
+          <p className="text-xs text-text-faint">None of your saves is here.</p>
         )}
       </div>
 
-      {branches.length ? (
-        <div className="space-y-1">
-          <Eyebrow>Branches</Eyebrow>
-          <ul className="space-y-0.5">
-            {branches.map((e) => (
-              <li key={e.id} className="flex items-baseline gap-1.5">
-                <i
-                  className={`fas ${branchKind(e.kind).icon} text-[10px] text-brand`}
-                  aria-hidden="true"
-                ></i>
-                <button type="button" onClick={() => onOpen({ type: "edge", id: e.id })} className={linkCls}>
-                  {e.title} → {e.to_node_id ? titleOf(e.to_node_id) : "no next part yet"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {links.length ? (
-        <div className="space-y-1">
-          <Eyebrow>Links</Eyebrow>
-          <ul className="space-y-0.5">
-            {links.map((e) => (
-              <li key={e.id}>
-                <button type="button" onClick={() => onOpen({ type: "edge", id: e.id })} className={linkCls}>
-                  Links to {titleOf(e.to_node_id)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {itemList("Comes from", fromItems)}
+      {itemList("Leads to", nextItems)}
 
       {canMark ? (
-        <MarkEditor
-          key={`${node.id}:${mark?.done}:${mark?.note}`}
-          target="node"
-          id={node.id}
-          mark={mark}
-          gameId={gameId}
-        />
+        <MarkEditor key={`${node.id}:${mark?.done}:${mark?.note}`} id={node.id} mark={mark} gameId={gameId} />
       ) : null}
 
       {isAdmin ? (
         <div className="space-y-3 border-t border-border pt-3">
           {form || (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" onClick={() => switchMode("choice")}>
-                + Add choice
-              </Button>
-              <Button type="button" size="sm" onClick={() => switchMode("condition")}>
-                + Add condition
-              </Button>
-              <Button type="button" size="sm" onClick={() => switchMode("link")}>
-                + Link to block
-              </Button>
+              {ITEM_ACTIONS.map((a) => (
+                <Button key={a.key} type="button" size="sm" onClick={() => switchMode(a.key)}>
+                  {a.label}
+                </Button>
+              ))}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={() => switchMode("edit")}>
-              Edit block
-            </Button>
-            <Button type="button" size="sm" onClick={() => switchMode("move")}>
-              Move block
-            </Button>
-            <DeleteButton
-              label="Remove from story"
-              confirmLabel="Confirm remove"
-              busy={detach.isPending}
-              onConfirm={() => run(() => detach.mutateAsync(node.id))}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <DeleteButton
-              label="Delete block"
-              busy={remove.isPending}
-              onConfirm={async () => {
-                if (await run(() => remove.mutateAsync(node.id))) onDeleted();
-              }}
-            />
-            <DeleteTreeButton
-              gameId={gameId}
-              nodeId={node.id}
-              busy={removeTree.isPending}
-              onConfirm={async () => {
-                if (await run(() => removeTree.mutateAsync(node.id))) onDeleted();
-              }}
-            />
-          </div>
-          {error && !form ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-function BranchPanel({ gameId, edge, graph, mark, isAdmin, canMark, startMode, onOpen, onDeleted }) {
-  const patch = usePatchChoiceEdge(gameId);
-  const remove = useDeleteChoiceEdge(gameId);
-  const next = useCreateNextPart(gameId);
-  const { error, setError, run } = useAction();
-  // null, "edit", "next" (a new block) or "pick" (an existing one).
-  const [mode, setMode] = useState(startMode || null);
-  const switchMode = (m) => {
-    setError(null);
-    setMode(m);
-  };
-  const kind = branchKind(edge.kind);
-  const from = graph.nodes.find((n) => n.id === edge.from_node_id);
-  const to = edge.to_node_id ? graph.nodes.find((n) => n.id === edge.to_node_id) : null;
-
-  if (mode === "edit") {
-    return (
-      <ItemForm
-        heading={`Edit ${kind.label.toLowerCase()}`}
-        kinds={BRANCH_KINDS}
-        initial={edge}
-        busy={patch.isPending}
-        error={error}
-        submitLabel="Save"
-        placeholder={edge.kind === "choice" ? "What the player picks" : "What the game checks"}
-        onCancel={() => switchMode(null)}
-        onSubmit={async (data) => {
-          if (await run(() => patch.mutateAsync({ id: edge.id, data }))) setMode(null);
-        }}
-      />
-    );
-  }
-
-  let form = null;
-  if (mode === "next") {
-    form = (
-      <ItemForm
-        heading="Add next part"
-        kinds={[BLOCK_KINDS[1], BLOCK_KINDS[2], BLOCK_KINDS[0]]}
-        busy={next.isPending}
-        error={error}
-        submitLabel="Add next part"
-        placeholder="What happens in this part"
-        onCancel={() => switchMode(null)}
-        onSubmit={async (data) => {
-          let created = null;
-          const ok = await run(async () => {
-            created = await next.mutateAsync({ id: edge.id, ...data });
-          });
-          if (!ok) return;
-          setMode(null);
-          // Straight on to the new block, ready for its own branches.
-          if (created?.node?.id) onOpen({ type: "node", id: created.node.id });
-        }}
-      />
-    );
-  } else if (mode === "pick") {
-    form = (
-      <PickBlockForm
-        label="Link to existing block"
-        submitLabel="Set next part"
-        nodes={graph.nodes}
-        busy={patch.isPending}
-        error={error}
-        onCancel={() => switchMode(null)}
-        onSubmit={async (target) => {
-          if (await run(() => patch.mutateAsync({ id: edge.id, data: { to_node_id: target } }))) {
-            setMode(null);
-          }
-        }}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div>
-        <Eyebrow>
-          <i className={`fas ${kind.icon} mr-1 text-brand`} aria-hidden="true"></i>
-          {kind.label}
-        </Eyebrow>
-        <h4 className="font-display text-lg font-semibold text-text">{edge.title}</h4>
-      </div>
-      <Description content={edge.content} />
-      <div className="space-y-1 text-sm text-text-muted">
-        <p>
-          From{" "}
-          {from ? (
-            <button type="button" onClick={() => onOpen({ type: "node", id: from.id })} className="text-text hover:text-brand">
-              {from.title}
-            </button>
-          ) : (
-            "a missing block"
-          )}
-        </p>
-        <p data-testid="branch-next">
-          {to ? (
-            <>
-              Leads to{" "}
-              <button type="button" onClick={() => onOpen({ type: "node", id: to.id })} className="text-text hover:text-brand">
-                {to.title}
-              </button>
-            </>
-          ) : (
-            "No next part yet."
-          )}
-        </p>
-      </div>
-
-      {canMark ? (
-        <MarkEditor
-          key={`${edge.id}:${mark?.done}:${mark?.note}`}
-          target="edge"
-          id={edge.id}
-          mark={mark}
-          gameId={gameId}
-        />
-      ) : null}
-
-      {isAdmin ? (
-        <div className="space-y-3 border-t border-border pt-3">
-          {form || (
-            <div className="flex flex-wrap items-center gap-2">
-              {to ? null : (
-                <Button type="button" size="sm" onClick={() => switchMode("next")}>
-                  Add next part
-                </Button>
-              )}
-              <Button type="button" size="sm" onClick={() => switchMode("pick")}>
-                Link to existing block
-              </Button>
-              {to ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={patch.isPending}
-                  onClick={() => run(() => patch.mutateAsync({ id: edge.id, data: { to_node_id: null } }))}
-                >
-                  Clear next part
-                </Button>
-              ) : null}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={() => switchMode("edit")}>
-              Edit {kind.label.toLowerCase()}
-            </Button>
-            <DeleteButton
-              label={`Delete ${kind.label.toLowerCase()}`}
-              busy={remove.isPending}
-              onConfirm={async () => {
-                if (await run(() => remove.mutateAsync(edge.id))) onDeleted();
-              }}
-            />
-          </div>
-          {error && !form ? <p className="text-xs text-danger">{error}</p> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function LinkPanel({ gameId, edge, graph, isAdmin, onOpen, onDeleted }) {
+function ConnectionPanel({ gameId, edge, story, isAdmin, onOpen, onDeleted }) {
   const remove = useDeleteChoiceEdge(gameId);
   const { error, run } = useAction();
-  const block = (id) => {
-    const n = graph.nodes.find((x) => x.id === id);
+  const item = (id) => {
+    const n = story.nodes.find((x) => x.id === id);
     return n ? (
       <button type="button" onClick={() => onOpen({ type: "node", id })} className="text-text hover:text-brand">
         {n.title}
       </button>
     ) : (
-      "a missing block"
+      "a missing item"
     );
   };
   return (
     <div className="space-y-3">
       <div>
-        <Eyebrow>Link</Eyebrow>
+        <Eyebrow>Connection</Eyebrow>
         <p className="text-sm text-text-muted">
-          From {block(edge.from_node_id)} straight to {block(edge.to_node_id)}
+          From {item(edge.from_node_id)} to {item(edge.to_node_id)}
         </p>
       </div>
       {isAdmin ? (
         <div className="space-y-2 border-t border-border pt-3">
-          <DeleteButton
-            label="Delete link"
-            busy={remove.isPending}
-            onConfirm={async () => {
+          <Button
+            type="button"
+            size="sm"
+            kind="danger"
+            disabled={remove.isPending}
+            onClick={async () => {
               if (await run(() => remove.mutateAsync(edge.id))) onDeleted();
             }}
-          />
+          >
+            Disconnect
+          </Button>
+          {error ? <p className="text-xs text-danger">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// --- Tabs: the main story and the groups -------------------------------------
+
+function GroupTabs({ gameId, groups, nodes, active, isAdmin, onPick }) {
+  const create = useCreateChoiceGroup(gameId);
+  const rename = usePatchChoiceGroup(gameId);
+  const remove = useDeleteChoiceGroup(gameId);
+  const { error, setError, run } = useAction();
+  // null, "add", "rename" or "delete".
+  const [mode, setMode] = useState(null);
+  const [name, setName] = useState("");
+  const activeGroup = groups.find((g) => g.id === active) || null;
+  const count = activeGroup ? nodes.filter((n) => n.group_id === activeGroup.id).length : 0;
+  const close = () => {
+    setError(null);
+    setMode(null);
+  };
+  const begin = (next, initialName = "") => {
+    setName(initialName);
+    setMode(next);
+  };
+  const tabCls = (on) =>
+    `border-b-2 px-3 py-1.5 text-sm ${
+      on ? "border-brand text-text" : "border-transparent text-text-muted hover:text-text"
+    }`;
+  const submitName = async (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    if (mode === "add") {
+      let created = null;
+      const ok = await run(async () => {
+        created = await create.mutateAsync({ name: name.trim() });
+      });
+      if (!ok) return;
+      close();
+      if (created?.id) onPick(created.id);
+    } else if (await run(() => rename.mutateAsync({ id: activeGroup.id, data: { name: name.trim() } }))) {
+      close();
+    }
+  };
+
+  let controls = null;
+  if (mode === "add" || mode === "rename") {
+    controls = (
+      <form className="flex items-center gap-2" onSubmit={submitName}>
+        <input
+          autoFocus
+          aria-label="Group name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="border border-border-strong bg-surface px-2 py-1 text-sm text-text"
+        />
+        <Button type="submit" size="sm" kind="primary" disabled={!name.trim()}>
+          {mode === "add" ? "Add group" : "Rename"}
+        </Button>
+        <Button type="button" size="sm" kind="ghost" onClick={close}>
+          Cancel
+        </Button>
+      </form>
+    );
+  } else if (mode === "delete") {
+    controls = (
+      <span className="inline-flex items-center gap-1">
+        <Button
+          type="button"
+          size="sm"
+          kind="danger"
+          disabled={remove.isPending}
+          onClick={async () => {
+            if (await run(() => remove.mutateAsync(activeGroup.id))) {
+              close();
+              onPick(null);
+            }
+          }}
+        >
+          Delete group and {count} {count === 1 ? "item" : "items"}
+        </Button>
+        <Button type="button" size="sm" kind="ghost" onClick={close}>
+          Keep
+        </Button>
+      </span>
+    );
+  } else {
+    controls = (
+      <>
+        <Button type="button" size="sm" kind="ghost" onClick={() => begin("add")}>
+          + Group
+        </Button>
+        {activeGroup ? (
+          <>
+            <Button type="button" size="sm" kind="ghost" onClick={() => begin("rename", activeGroup.name)}>
+              Rename group
+            </Button>
+            <Button type="button" size="sm" kind="ghost" onClick={() => begin("delete")}>
+              Delete group
+            </Button>
+          </>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-border px-6 shrink-0">
+      <div role="tablist" aria-label="Stories" className="flex flex-wrap items-center">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active === null}
+          onClick={() => onPick(null)}
+          className={tabCls(active === null)}
+        >
+          Main story
+        </button>
+        {groups.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={active === g.id}
+            onClick={() => onPick(g.id)}
+            className={tabCls(active === g.id)}
+          >
+            {g.name}
+          </button>
+        ))}
+      </div>
+      {isAdmin ? (
+        <div className="ml-auto flex flex-wrap items-center gap-2 py-1">
+          {controls}
           {error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
       ) : null}
@@ -860,7 +832,7 @@ function RailSection({ label, nodes, marks, canMark, showDone, onShow }) {
               <RailItem
                 key={n.id}
                 node={n}
-                mark={marks.nodes.get(n.id)}
+                mark={marks.get(n.id)}
                 canMark={canMark}
                 showDone={showDone}
                 onShow={onShow}
@@ -888,9 +860,11 @@ export default function ChoiceGraphModal({
   const { query, graph, marks, saves, reloadNotes } = useChoiceGraphView(gameId);
   const createNode = useCreateChoiceNode(gameId);
   const createEdge = useCreateChoiceEdge(gameId);
-  const patchEdge = usePatchChoiceEdge(gameId);
+  const saveMine = useSaveMine(gameId);
+  // The tab: null is the main story, otherwise a group's id.
+  const [tab, setTab] = useState(null);
   // What the drawer shows: null, {type: "add"}, {type: "node", id} or
-  // {type: "edge", id, mode?} - a branch or a link.
+  // {type: "edge", id} - a connection.
   const [panel, setPanel] = useState(startAdding && isAdmin ? { type: "add" } : null);
   const [railOpen, setRailOpen] = useState(true);
   // "Show in graph" requests; the nonce makes a repeat request a new one.
@@ -923,11 +897,18 @@ export default function ChoiceGraphModal({
     };
   }, []);
 
-  const nodes = graph?.nodes || [];
-  const edges = graph?.edges || [];
+  const groups = graph?.groups || [];
+  // A tab whose group was deleted elsewhere falls back to the main story.
+  const activeTab = tab && groups.some((g) => g.id === tab) ? tab : null;
+  const story = groupGraph(graph, activeTab);
   const selected = panel?.type === "node" || panel?.type === "edge" ? panel : null;
-  const panelNode = panel?.type === "node" ? nodes.find((n) => n.id === panel.id) : null;
-  const panelEdge = panel?.type === "edge" ? edges.find((e) => e.id === panel.id) : null;
+  const panelNode = panel?.type === "node" ? (graph?.nodes || []).find((n) => n.id === panel.id) : null;
+  const panelEdge = panel?.type === "edge" ? (graph?.edges || []).find((e) => e.id === panel.id) : null;
+
+  const pickTab = (next) => {
+    setTab(next);
+    open(null);
+  };
 
   const showInGraph = (id) => {
     open({ type: "node", id });
@@ -935,37 +916,26 @@ export default function ChoiceGraphModal({
     setFocus({ type: "node", id, nonce: nonce.current });
   };
 
-  // A drag on the canvas: a link between two blocks, or a branch's next part.
+  // A drag on the canvas: a connection between two items.
   const onConnect = (intent) =>
-    drag.run(async () => {
-      if (intent.type === "link") {
-        await createEdge.mutateAsync({
-          kind: "link",
-          from_node_id: intent.from,
-          to_node_id: intent.to,
-          sort_index: nextEdgeSortIndex(edges, intent.from),
-        });
-      } else {
-        await patchEdge.mutateAsync({ id: intent.edgeId, data: { to_node_id: intent.to } });
-        setPanel({ type: "edge", id: intent.edgeId });
-      }
-    });
+    drag.run(() => createEdge.mutateAsync({ from_node_id: intent.from, to_node_id: intent.to }));
 
   let panelBody = null;
   if (panel?.type === "add") {
     panelBody = (
       <ItemForm
-        heading="New block"
-        kinds={nodes.length ? [BLOCK_KINDS[1], BLOCK_KINDS[2], BLOCK_KINDS[0]] : BLOCK_KINDS}
+        heading="New item"
+        initial={{ type: "block", kind: story.nodes.length ? "part" : "start" }}
         busy={createNode.isPending}
         error={add.error}
-        submitLabel="Add block"
-        placeholder="What happens in this part"
+        submitLabel="Add"
+        withMine={canMark}
         onCancel={() => open(null)}
-        onSubmit={async (data) => {
+        onSubmit={async ({ item, mine }) => {
           let created = null;
           const ok = await add.run(async () => {
-            created = await createNode.mutateAsync({ ...data, sort_index: nodes.length });
+            created = await createNode.mutateAsync({ ...item, group_id: activeTab });
+            await saveMine(created?.id, mine);
           });
           if (ok) open(created?.id ? { type: "node", id: created.id } : null);
         }}
@@ -973,45 +943,30 @@ export default function ChoiceGraphModal({
     );
   } else if (panelNode) {
     panelBody = (
-      <BlockPanel
+      <ItemPanel
         key={panelNode.id}
         gameId={gameId}
         node={panelNode}
-        graph={graph}
+        story={groupGraph(graph, panelNode.group_id ?? null)}
         saves={saves.get(panelNode.id) || []}
-        mark={marks.nodes.get(panelNode.id)}
+        mark={marks.get(panelNode.id)}
         isAdmin={isAdmin}
         canMark={canMark}
         onOpen={open}
         onDeleted={() => {
           open(null);
-          // Deleting blocks clears every save's link to them server-side.
+          // Deleting items clears every save's link to them server-side.
           reloadNotes?.();
         }}
       />
     );
-  } else if (panelEdge && isBranchEdge(panelEdge)) {
+  } else if (panelEdge) {
     panelBody = (
-      <BranchPanel
-        key={`${panelEdge.id}:${panel.mode || ""}`}
-        gameId={gameId}
-        edge={panelEdge}
-        graph={graph}
-        mark={marks.edges.get(panelEdge.id)}
-        isAdmin={isAdmin}
-        canMark={canMark}
-        startMode={isAdmin ? panel.mode : null}
-        onOpen={open}
-        onDeleted={() => open(null)}
-      />
-    );
-  } else if (panelEdge && isLinkEdge(panelEdge)) {
-    panelBody = (
-      <LinkPanel
+      <ConnectionPanel
         key={panelEdge.id}
         gameId={gameId}
         edge={panelEdge}
-        graph={graph}
+        story={story}
         isAdmin={isAdmin}
         onOpen={open}
         onDeleted={() => open(null)}
@@ -1033,9 +988,7 @@ export default function ChoiceGraphModal({
       >
         <div className="px-6 py-3 border-b border-border flex justify-between items-center gap-3 shrink-0">
           <div className="min-w-0">
-            <div className={eyebrowCls}>
-              分歧 Choices
-            </div>
+            <div className={eyebrowCls}>分歧 Choices</div>
             <h3
               id="choice-graph-modal-title"
               className="font-display text-xl font-semibold text-text truncate"
@@ -1069,6 +1022,17 @@ export default function ChoiceGraphModal({
           </div>
         </div>
 
+        {query.isSuccess ? (
+          <GroupTabs
+            gameId={gameId}
+            groups={groups}
+            nodes={graph?.nodes || []}
+            active={activeTab}
+            isAdmin={isAdmin}
+            onPick={pickTab}
+          />
+        ) : null}
+
         <div className="flex flex-1 min-h-0">
           {panelBody ? (
             <aside
@@ -1096,13 +1060,14 @@ export default function ChoiceGraphModal({
               <p className="p-6 text-sm text-danger">
                 Could not load the choices: {errorText(query.error)}
               </p>
-            ) : nodes.length === 0 ? (
+            ) : story.nodes.length === 0 ? (
               <p className="p-6 text-sm text-text-faint">
-                No blocks yet.{isAdmin ? " Add the first one to start the graph." : ""}
+                Nothing here yet.{isAdmin ? " Add the first block to start this story." : ""}
               </p>
             ) : (
               <ChoiceGraph
-                graph={graph}
+                key={activeTab || "main"}
+                graph={story}
                 marks={marks}
                 saves={saves}
                 interactive
@@ -1111,20 +1076,22 @@ export default function ChoiceGraphModal({
                 focus={focus}
                 onSelect={open}
                 onConnect={onConnect}
-                onAddNext={(id) => open({ type: "edge", id, mode: "next" })}
                 onPaneClick={() => {
                   if (selected) open(null);
                 }}
               />
             )}
-            {isAdmin && nodes.length > 0 ? (
+            {isAdmin && story.nodes.length > 0 ? (
               <p className="pointer-events-none absolute left-3 top-3 max-w-[80%] font-mono text-[10px] text-text-faint">
-                Drag from a block&apos;s bottom handle to another block to link them, or from a
-                branch&apos;s to set its next part
+                Drag from an item&apos;s bottom handle to another item to connect them; click an
+                arrow to disconnect it
               </p>
             ) : null}
             {drag.error ? (
-              <p role="alert" className="absolute bottom-3 left-3 border border-danger bg-surface px-2 py-1 text-xs text-danger">
+              <p
+                role="alert"
+                className="absolute bottom-3 left-3 border border-danger bg-surface px-2 py-1 text-xs text-danger"
+              >
                 {drag.error}
               </p>
             ) : null}
@@ -1137,7 +1104,7 @@ export default function ChoiceGraphModal({
             >
               <RailSection
                 label="Starts"
-                nodes={blocksOfKind(nodes, "start")}
+                nodes={blocksOfKind(story.nodes, "start")}
                 marks={marks}
                 canMark={canMark}
                 showDone={false}
@@ -1145,7 +1112,7 @@ export default function ChoiceGraphModal({
               />
               <RailSection
                 label="Endings"
-                nodes={blocksOfKind(nodes, "ending")}
+                nodes={blocksOfKind(story.nodes, "ending")}
                 marks={marks}
                 canMark={canMark}
                 showDone

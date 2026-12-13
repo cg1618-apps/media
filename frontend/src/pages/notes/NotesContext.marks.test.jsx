@@ -206,13 +206,51 @@ const card = (label) => within(screen.getByText(label).closest(".bg-surface"));
 const USER = ["self.list", "self.personal_notes"];
 
 describe("a personal value is a mark", () => {
-  it("sets collected through PUT mark and never through the catalogue PATCH", async () => {
+  it("flips collected with its button, through PUT mark and never the catalogue PATCH", async () => {
     await renderAs(USER);
     const items = card("道具 Items");
-    // The user cannot edit the catalogue row itself.
-    expect(items.queryByRole("button", { name: "Edit" })).toBeNull();
+
+    await userEvent.click(items.getByRole("button", { name: "Collected: not collected" }));
+
+    expect(api.markNote).toHaveBeenCalledTimes(1);
+    expect(api.markNote).toHaveBeenCalledWith("i1", { collected: "collected" });
+    expect(api.updateNote).not.toHaveBeenCalled();
+  });
+
+  it("flips collected back to not collected", async () => {
+    vi.mocked(api.fetchNotes).mockResolvedValue([
+      { ...ROWS[0], status: "collected" },
+      ...ROWS.slice(1),
+    ]);
+    await renderAs(USER);
+    await userEvent.click(
+      card("道具 Items").getByRole("button", { name: "Collected: collected" }),
+    );
+    expect(api.markNote).toHaveBeenCalledWith("i1", { collected: "not collected" });
+  });
+
+  it("reads any other collect status as a tag, changed only in the edit form", async () => {
+    vi.mocked(api.fetchNotes).mockResolvedValue([
+      { ...ROWS[0], status: "fully collected" },
+      ...ROWS.slice(1),
+    ]);
+    await renderAs(USER);
+    const items = card("道具 Items");
+    expect(items.queryByRole("button", { name: /^Collected:/ })).toBeNull();
+    expect(items.getByText("fully collected")).toBeInTheDocument();
+  });
+
+  it("edits the user's own values in the row's form, through PUT mark only", async () => {
+    await renderAs(USER);
+    const items = card("道具 Items");
+    // The user may not write the catalogue row: Edit opens their own values
+    // only, and there is nothing to delete.
+    expect(items.queryByRole("button", { name: "Delete" })).toBeNull();
+    await userEvent.click(items.getByRole("button", { name: "Edit" }));
+    expect(items.queryByLabelText("Name")).toBeNull();
 
     await userEvent.selectOptions(items.getByLabelText("Collected"), "fully collected");
+    await userEvent.click(items.getByRole("button", { name: "Save" }));
 
     expect(api.markNote).toHaveBeenCalledTimes(1);
     expect(api.markNote).toHaveBeenCalledWith("i1", { collected: "fully collected" });
@@ -260,6 +298,7 @@ describe("who edits a personal value", () => {
     await renderAs(["manage.catalog"]);
 
     expect(screen.queryByLabelText("Collected")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Collected:/ })).toBeNull();
     expect(screen.queryByLabelText("Collected amount")).toBeNull();
     expect(screen.queryByLabelText("Mine")).toBeNull();
     expect(screen.queryByLabelText("紅蓮華 status")).toBeNull();
@@ -274,7 +313,7 @@ describe("who edits a personal value", () => {
   it("gives the holder every personal control on the same rows (the mirror)", async () => {
     await renderAs(USER);
 
-    expect(screen.getByLabelText("Collected")).toHaveValue("not collected");
+    expect(screen.getByRole("button", { name: "Collected: not collected" })).toBeInTheDocument();
     expect(screen.getByLabelText("Collected amount")).toBeInTheDocument();
     expect(screen.getByLabelText("Mine")).toHaveValue("20");
     expect(screen.getByLabelText("紅蓮華 status")).toHaveValue("Need");
@@ -291,7 +330,7 @@ describe("who edits a personal value", () => {
     expect(mods.getByText("Seamless Co-op")).toBeInTheDocument();
     expect(mods.queryByLabelText("Status")).toBeNull();
     // The ungranted value on the same page still has its control.
-    expect(screen.getByLabelText("Collected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collected: not collected" })).toBeInTheDocument();
   });
 
   it("draws no control for a granted value whose feature the account lacks", async () => {
@@ -305,7 +344,7 @@ describe("who edits a personal value", () => {
     expect(card("模組&工具 Mods").queryByLabelText("Status")).toBeNull();
     expect(screen.getByText("Need")).toBeInTheDocument();
     // The ungranted values on the same page still have their controls.
-    expect(screen.getByLabelText("Collected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collected: not collected" })).toBeInTheDocument();
     expect(screen.getByLabelText("Mine")).toHaveValue("20");
   });
 });
@@ -458,9 +497,47 @@ describe("an item's amount", () => {
     expect(items.queryByText("yes")).toBeNull();
   });
 
+  it("steps the collected amount with − and +, by whole numbers up to the total", async () => {
+    withItem({ has_amount: "yes", amount_total: "30", amount_collected: "7" });
+    await renderAs(USER);
+    const items = card("道具 Items");
+    await userEvent.click(items.getByRole("button", { name: "Collected amount: one more" }));
+    expect(api.markNote).toHaveBeenLastCalledWith("i1", { amount_collected: "8" });
+    await userEvent.click(items.getByRole("button", { name: "Collected amount: one less" }));
+    expect(api.markNote).toHaveBeenLastCalledWith("i1", { amount_collected: "6" });
+    expect(api.updateNote).not.toHaveBeenCalled();
+  });
+
+  it("stops + at the total and − at zero", async () => {
+    withItem({ has_amount: "yes", amount_total: "30", amount_collected: "30" });
+    await renderAs(USER);
+    await userEvent.click(
+      card("道具 Items").getByRole("button", { name: "Collected amount: one more" }),
+    );
+    expect(api.markNote).toHaveBeenLastCalledWith("i1", { amount_collected: "30" });
+  });
+
+  it("starts a blank amount from zero, with − off", async () => {
+    withItem({ has_amount: "yes", amount_total: "30" });
+    await renderAs(USER);
+    const items = card("道具 Items");
+    expect(items.getByRole("button", { name: "Collected amount: one less" })).toBeDisabled();
+    await userEvent.click(items.getByRole("button", { name: "Collected amount: one more" }));
+    expect(api.markNote).toHaveBeenLastCalledWith("i1", { amount_collected: "1" });
+  });
+
+  it("offers no step on an amount that is not a number", async () => {
+    withItem({ has_amount: "yes", amount_total: "30", amount_collected: "most" });
+    await renderAs(USER);
+    const items = card("道具 Items");
+    expect(items.getByRole("button", { name: "Collected amount: one more" })).toBeDisabled();
+    expect(items.getByRole("button", { name: "Collected amount: one less" })).toBeDisabled();
+  });
+
   it("reads as one tag for a viewer who cannot mark", async () => {
     await renderAs(["manage.catalog"]);
     expect(card("道具 Items").getByText("–/30")).toBeInTheDocument();
+    expect(card("道具 Items").queryByRole("button", { name: /one more/ })).toBeNull();
   });
 
   it("is not drawn on a row whose has_amount is no or missing", async () => {
@@ -474,7 +551,7 @@ describe("an item's amount", () => {
       expect(items.queryByLabelText("Collected amount")).toBeNull();
       expect(items.queryByText(/30/)).toBeNull();
       // The collect status is still drawn: the row's personal values are there.
-      expect(items.getByLabelText("Collected")).toBeInTheDocument();
+      expect(items.getByRole("button", { name: "Collected: not collected" })).toBeInTheDocument();
       unmount();
     }
   });
@@ -536,6 +613,20 @@ describe("creating an item", () => {
     await openDraft(["manage.catalog"]);
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
     expect(screen.queryByLabelText("Collected")).toBeNull();
+  });
+});
+
+describe("an item's edit form", () => {
+  it("names every select and the two amounts beside their inputs, and nothing else", async () => {
+    await renderAs(["manage.catalog", "self.personal_notes"]);
+    const items = card("道具 Items");
+    await userEvent.click(items.getByRole("button", { name: "Edit" }));
+    const labels = [...document.querySelectorAll("[data-form-label]")].map(
+      (l) => l.textContent,
+    );
+    expect(labels).toEqual(["Collected", "Amount", "Total", "Collected amount", "NG Reset"]);
+    // The name, a free-text field, carries its name as its placeholder only.
+    expect(items.getByLabelText("Name")).toHaveAttribute("placeholder", "Name");
   });
 });
 

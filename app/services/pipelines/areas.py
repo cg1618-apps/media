@@ -60,6 +60,7 @@ ENTRY_CHILDREN: tuple[str, ...] = (
 )
 _GAME_CHILDREN = (
     "Game Copy",
+    "Game Choice Group",
     "Game Choice Node",
     "Game Choice Edge",
     "Game Choice Mark",

@@ -73,15 +73,15 @@
 
 ## Game choice graph (Game, H-Game): data
 
-- Marks (member, editor): done + note on a block or branch, viewer's own; not done and no note → deleted
-- Block and branch need a title; a link needs a target block, has no title, never points to its own block; both ends must be blocks of the same game
-- Next part added only to a branch, and only one not yet leading somewhere
-- A branch's kind switches only between choice and condition; never to or from a link
-- Removing a block from the story (also before a single delete or a move alone): what led to it leads on to its one next block (A → B → C becomes A → C); a block leading to none or several leaves a branch into it leading nowhere and deletes a link into it; a link never becomes a self-loop or a duplicate. Its own branches stay, leading nowhere
-- What follows a block: the block and every block reachable from it that no start (else no block nothing leads to) reaches without passing through it; a shared block and a loop back to an ancestor are not part of it
-- Moving with what follows: the ways into the block from outside are closed; under a block in what follows it → refused
-- Moving under a branch that already leads somewhere → refused; under the block itself or its own branch → refused
-- Game saves (存檔) may name a block of this game as their At node; a block of another game → refused
+- Every item is a block (kind start, part or ending), a choice or a condition; only a block has a kind; every item needs a title
+- Groups: the main story is the items in no group; a named group needs a name; an item never changes group
+- A connection joins two items of the same game and the same group; never an item to itself; two items at most once
+- Marks (member, editor): done + note on one item, viewer's own; not done and no note → deleted
+- Unlinking an item alone (also before a single delete): when it leads to exactly one item, what led to it leads on there (A → B → C becomes A → C), never as a self-loop or a duplicate; when it leads to none or several, the connections into it go. Its own connections out go too
+- What follows an item: the item and every item of its group reachable from it that no root (its starts, else items nothing leads to, else its first item) reaches without passing through it; a shared item and a loop back to an ancestor are not part of it
+- Unlinking with what follows: the connections into it from outside go; its own stay
+- Linking under another item: keeping its connections adds one; moving unlinks it first, alone or with what follows; under an item in what follows it → refused
+- Game saves (存檔) may name an item of this game, of any type and group, as their At node; an item of another game → refused
 
 ## Plan marks (Next / Redo)
 

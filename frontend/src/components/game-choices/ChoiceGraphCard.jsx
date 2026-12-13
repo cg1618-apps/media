@@ -3,7 +3,8 @@
 // A still picture - fixed height, fitted to view, no pan or zoom, no clicks -
 // with the counts and "View all", which opens the whole graph in
 // ChoiceGraphModal. Editing and the viewer's own marks happen there; the
-// preview only shows them (done blocks and branches, note marks, save badges).
+// preview only shows them (done items, note marks, save badges). The preview
+// and the counts are the main story's; side groups live on the modal's tabs.
 //
 // Rendered inside the page's NotesProvider, which is where the save badges
 // come from (useChoiceGraphView).
@@ -13,7 +14,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { Button, Slip, eyebrowCls } from "../ui/primitives";
 import ChoiceGraph from "./ChoiceGraph";
 import ChoiceGraphModal from "./ChoiceGraphModal";
-import { graphCounts } from "./choiceGraphData";
+import { graphCounts, groupGraph } from "./choiceGraphData";
 import { useChoiceGraphView } from "./useChoiceGraphView";
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -26,7 +27,8 @@ export default function ChoiceGraphCard({ gameId, title }) {
   const [modal, setModal] = useState(null);
 
   const counts = graphCounts(graph, marks);
-  const empty = query.isSuccess && counts.parts === 0;
+  const story = groupGraph(graph, null);
+  const empty = query.isSuccess && (graph?.nodes || []).length === 0;
 
   const actions =
     query.isSuccess && !empty ? (
@@ -66,7 +68,7 @@ export default function ChoiceGraphCard({ gameId, title }) {
         </div>
       ) : graph ? (
         <div data-testid="choice-preview" className="h-64 border border-border bg-surface-2">
-          <ChoiceGraph graph={graph} marks={marks} saves={saves} />
+          <ChoiceGraph graph={story} marks={marks} saves={saves} />
         </div>
       ) : null}
 

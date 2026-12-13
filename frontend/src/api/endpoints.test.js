@@ -255,15 +255,18 @@ describe("named endpoint groups", () => {
 
   it("gameChoice", () => {
     expect(endpoints.gameChoice.graph()).toBe("/api/game-choice/graph");
+    expect(endpoints.gameChoice.createGroup()).toBe("/api/game-choice/groups");
+    expect(endpoints.gameChoice.group("X")).toBe("/api/game-choice/groups/X");
     expect(endpoints.gameChoice.createNode()).toBe("/api/game-choice/nodes");
-    expect(endpoints.gameChoice.patchNode("X")).toBe("/api/game-choice/nodes/X");
-    expect(endpoints.gameChoice.removeNode("X")).toBe("/api/game-choice/nodes/X");
+    expect(endpoints.gameChoice.node("X")).toBe("/api/game-choice/nodes/X");
+    expect(endpoints.gameChoice.nextNode("X")).toBe("/api/game-choice/nodes/X/next");
+    expect(endpoints.gameChoice.insertNode("X")).toBe("/api/game-choice/nodes/X/insert");
+    expect(endpoints.gameChoice.linkNode("X")).toBe("/api/game-choice/nodes/X/link");
+    expect(endpoints.gameChoice.unlinkNode("X")).toBe("/api/game-choice/nodes/X/unlink");
+    expect(endpoints.gameChoice.nodeTree("X")).toBe("/api/game-choice/nodes/X/tree");
     expect(endpoints.gameChoice.markNode("X")).toBe("/api/game-choice/nodes/X/mark");
     expect(endpoints.gameChoice.createEdge()).toBe("/api/game-choice/edges");
-    expect(endpoints.gameChoice.patchEdge("X")).toBe("/api/game-choice/edges/X");
-    expect(endpoints.gameChoice.removeEdge("X")).toBe("/api/game-choice/edges/X");
-    expect(endpoints.gameChoice.nextPart("X")).toBe("/api/game-choice/edges/X/next");
-    expect(endpoints.gameChoice.markEdge("X")).toBe("/api/game-choice/edges/X/mark");
+    expect(endpoints.gameChoice.edge("X")).toBe("/api/game-choice/edges/X");
   });
 
   it("me: the caller's own ratings, book-unit opinions and highlight group order", () => {

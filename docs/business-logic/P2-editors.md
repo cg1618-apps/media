@@ -52,9 +52,11 @@
 
 ### Game choice graph (Game, H-Game)
 
-- Shows: counts of parts, choices, endings; viewers who can mark also see "x / y endings done"; rail of Starts and Endings
-- Editors: add a block (Start on an empty graph, else Part), choice, condition, link, next part; edit; delete
-- Block: move under another block or a branch with no next part, alone or with what follows; remove from story; delete alone; delete with what follows, the confirmation naming how many blocks go
+- Tabs: Main story, then one per group; each shows only its own items and connections. Editors: + Group, Rename group, Delete group (confirmed, naming how many items go)
+- Mine (any viewer who can mark, catalogue editor or not): Done saves as ticked; My note reads as text until Edit note, then Save or Cancel
+- Shows: the main story's counts of parts, choices, endings; viewers who can mark also see "x / y endings done"; rail of the tab's Starts and Endings
+- Editors: Add block on the tab (Start on an empty tab, else Part); connect two items by dragging; Disconnect a selected connection
+- An item (block, choice or condition): Edit; Add next; Insert before (taking everything that led into it) or after (taking over everything it led to), as a block, choice or condition; Link under another item of the tab, keeping its connections or moving it, alone or with what follows; Unlink and Delete, alone or with what follows, the confirmation naming how many items go
 
 ### Notes editing UI
 

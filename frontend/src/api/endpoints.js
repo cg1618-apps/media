@@ -228,18 +228,18 @@ export const endpoints = {
   // points the branch at it in one write.
   gameChoice: {
     graph: () => "/api/game-choice/graph",
+    createGroup: () => "/api/game-choice/groups",
+    group: (id) => `/api/game-choice/groups/${id}`,
     createNode: () => "/api/game-choice/nodes",
-    patchNode: (id) => `/api/game-choice/nodes/${id}`,
-    removeNode: (id) => `/api/game-choice/nodes/${id}`,
-    detachNode: (id) => `/api/game-choice/nodes/${id}/detach`,
-    moveNode: (id) => `/api/game-choice/nodes/${id}/move`,
+    node: (id) => `/api/game-choice/nodes/${id}`,
+    nextNode: (id) => `/api/game-choice/nodes/${id}/next`,
+    insertNode: (id) => `/api/game-choice/nodes/${id}/insert`,
+    linkNode: (id) => `/api/game-choice/nodes/${id}/link`,
+    unlinkNode: (id) => `/api/game-choice/nodes/${id}/unlink`,
     nodeTree: (id) => `/api/game-choice/nodes/${id}/tree`,
     markNode: (id) => `/api/game-choice/nodes/${id}/mark`,
     createEdge: () => "/api/game-choice/edges",
-    patchEdge: (id) => `/api/game-choice/edges/${id}`,
-    removeEdge: (id) => `/api/game-choice/edges/${id}`,
-    nextPart: (id) => `/api/game-choice/edges/${id}/next`,
-    markEdge: (id) => `/api/game-choice/edges/${id}/mark`,
+    edge: (id) => `/api/game-choice/edges/${id}`,
   },
 
   formDefaults: {
