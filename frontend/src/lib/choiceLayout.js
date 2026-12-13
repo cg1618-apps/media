@@ -30,10 +30,11 @@
 //   3. RANKS. Over what is left, an item's rank is its longest path from an
 //      item nothing leads to. Longest rather than shortest, so a rejoin sits
 //      below every branch that rejoins there rather than beside the shortest.
-//   4. ORDER WITHIN A RANK. A block by its sort_index first - the admin's own
-//      say - then under its leftmost parent; a branch under its block, in its
-//      own sort_index order among that block's branches. That keeps a block's
-//      branches together under it and cuts most crossings.
+//   4. ORDER WITHIN A RANK. An item under its leftmost parent, in the order
+//      of that parent's arrows (a branch among its block's branches, a next
+//      part under its branch); sort_index only breaks ties, such as between
+//      items nothing leads to. So the order blocks were created in never
+//      crosses two arrows, and a block's branches stay together under it.
 //   5. PLACE. Every item has its own size (sizeOf, from its content). A rank
 //      is as tall as its tallest item and the next rank starts a gap below
 //      it; within a rank items sit side by side with a gap between them,
@@ -321,16 +322,16 @@ export function choiceLayout(nodes = [], edges = [], marks = NO_MARKS) {
   const tie = (item) =>
     item.type === "block" ? nodeOrder.get(item.id) : nodes.length + edgeOrder.get(item.id);
   const sortKey = (item) => {
-    // [primary sort_index, leftmost parent's x, place among that parent's arrows, tie]
+    // [leftmost parent's x, place among that parent's arrows, sort_index, tie]
     let parent = [Infinity, 0];
     for (const a of parents.get(item.key)) {
       const k = [centreX.get(a.fromKey) ?? Infinity, a.sort];
       if (k[0] < parent[0] || (k[0] === parent[0] && k[1] < parent[1])) parent = k;
     }
     // A branch has no say of its own across blocks: it follows its block's.
-    const primary =
+    const own =
       item.type === "block" ? item.row.sort_index ?? 0 : nodeSort.get(item.row.from_node_id) ?? 0;
-    return [primary, parent[0], parent[1], tie(item)];
+    return [parent[0], parent[1], own, tie(item)];
   };
   const compare = (a, b) => {
     for (let i = 0; i < a.key.length; i++) {
