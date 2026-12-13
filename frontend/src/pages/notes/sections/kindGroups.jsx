@@ -25,6 +25,10 @@ const OTHER = "Other";
 export const groupHeadingCls =
   "font-mono text-[10px] text-text-faint";
 
+// A kind group's own heading reads like a structured section's group header
+// (攻略資源 Guide Resources): the group is a heading, not a caption.
+const kindGroupHeadingCls = "text-sm font-medium text-text";
+
 /**
  * The grouped reading of `notes`. `rows` is every row in drawing order;
  * `opensGroup(row, previous)` says whether a heading goes above `row`.
@@ -86,7 +90,7 @@ function KindGroupHeading({ name, onRename }) {
   return (
     <div className="flex items-center gap-1 pt-1 first:pt-0">
       {name === null ? (
-        <p data-testid="group-heading" className={groupHeadingCls}>
+        <p data-testid="group-heading" className={kindGroupHeadingCls}>
           {OTHER}
         </p>
       ) : (
@@ -95,7 +99,7 @@ function KindGroupHeading({ name, onRename }) {
           onRename={onRename}
           inputClassName="max-w-xs py-0.5"
         >
-          <p data-testid="group-heading" className={groupHeadingCls}>
+          <p data-testid="group-heading" className={kindGroupHeadingCls}>
             {name}
           </p>
         </GroupName>
