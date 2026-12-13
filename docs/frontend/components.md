@@ -1240,8 +1240,15 @@ columns.
   right end (`ml-auto`) - NG Reset's "Won't Reset" on a `no` row. A
   section carrying both `amount_collected` and `amount_total` reads them as
   one unlabelled `collected/total` value (`AmountPair`): for a viewer who may
-  mark, the collected half is an input that marks on blur, followed by
-  `/total`; for anyone else one tag, a blank half reading `–`. **A
+  mark, − and + around the collected half, which is an input that marks on
+  blur, followed by `/total`; for anyone else one tag, a blank half reading
+  `–`. − and + step by the media tracker's rule (`lib/progressStep.js`): to
+  the next whole number, − stopping at 0 and + at the total when the total
+  is a number, a blank read as 0; on a collected amount that is not a number
+  both are disabled. In both forms a closed select and the two amounts
+  carry their name in a column to the input's left (`labelledInForm`,
+  `data-form-label`), since a value such as "yes" does not say what it
+  answers; every other input carries its name as its placeholder only. **A
   `personal` field is never part of a catalogue save** (`catalogueFields`):
   a catalogue write never sends one, and the not-empty rule never counts
   one. **Both forms carry them all the same**, for a viewer who may mark, so
@@ -1262,12 +1269,19 @@ columns.
   it) that marks on change, or a short text input (the `quick_edit` one for
   Mine) that marks on blur, each sending only its own key through `onMark`;
   for anyone else, a select's value as a tag and free text as a labelled
-  tag. A personal textarea (角色 and 敵人's My Remark) is drawn under the
-  row's bodies instead, by `PersonalRemark`: for a viewer who may mark, a
-  labelled growing textarea where Enter starts a new line, marking on blur -
-  trimmed, null when emptied, nothing when unchanged; for anyone else, the
-  label over the text with its line breaks kept. So a `user` sets its own values on rows it cannot edit, and a
-  catalogue writer edits the row through Edit and its own values inline. A
+  tag. A collect status (`collected`) is the exception: on "not collected"
+  or "collected" it is a button that flips to the other (`COLLECTED_TOGGLE`),
+  and any other status reads as a tag for everyone, changed in the edit
+  form. A personal textarea (角色 and 敵人's My Remark) is drawn under the
+  row's bodies instead, by `PersonalRemark`: the label over the text with
+  its line breaks kept, and nothing when it is blank. It is read only on the
+  row and written in the edit form. **A viewer who may mark a row but not
+  write it** still gets its Edit (not its Delete): the form holds only the
+  personal fields (`personalSection`), and Save sends the values it changed
+  through `onMark` alone (`saveMarksOnly`), nothing when none changed. So a
+  `user` sets its own values on rows it cannot edit, inline or through
+  Edit, and a catalogue writer edits the row and its own values through
+  Edit. A
   section holding `collected`, `amount_collected` or `beaten` (武器&裝備,
   道具, 收集物, 敵人 - the keys are named in the component, since the
   registry's `ng_resets` is not served) carries an **NG reset** button in
@@ -1352,7 +1366,11 @@ columns.
   group (`canEditRow`), turns the name into an input labelled "Group name",
   prefilled; Enter or leaving it saves the trimmed value, Escape cancels, and
   a blank or unchanged value sends nothing. The nameless group and Resources'
-  "Other" carry none, and the group's drag handle stays beside it. The
+  "Other" carry none, and the group's drag handle stays beside it. A
+  `kind_is_group` section's group heading (Resources, Easter Eggs;
+  `KindGroupHeading` in `kindGroups.jsx`) is set like a structured group
+  header, `text-sm font-medium text-text`, not as the small faint caption
+  (`groupHeadingCls`) the Public / Personal headings use. The
   provider's `onRenameGroup(section, from, to)` sends one
   `POST /api/notes/rename-group` and reloads the rows; on a `group_by`
   section, whose renamed order arrives with the entry (`groupOrder`), it also

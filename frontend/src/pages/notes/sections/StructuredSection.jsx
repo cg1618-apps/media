@@ -126,6 +126,7 @@ import {
   useEntryCap,
 } from "./ui";
 import AutoGrowTextarea from "../../../components/ui/AutoGrowTextarea";
+import { formatProgress, stepDown, stepUp } from "../../../lib/progressStep";
 import { LinkPairPills, LinkPairsEditor } from "./LinkPairs";
 import {
   hasLinkPair,
@@ -192,11 +193,26 @@ const editMarks = (section, val, note) => {
   return marks;
 };
 
+// The section as a viewer who may mark but not write a row edits it: only
+// the viewer's own fields.
+const personalSection = (section) => ({
+  ...section,
+  fields: section.fields.filter((f) => f.personal),
+});
+const hasPersonalFields = (section) => section.fields.some((f) => f.personal);
+
 // A catalogue save and the mark beside it, as one onUpdate. The mark is
 // passed only when something personal changed.
 const saveRow = (onUpdate, id, payload, marks) => {
   if (Object.keys(marks).length) onUpdate(id, payload, marks);
   else onUpdate(id, payload);
+};
+
+// The save of a viewer who may mark a row but not write it: the personal
+// values the form changed, as one mark, and nothing when none changed.
+const saveMarksOnly = (onMark, section, val, note) => {
+  const marks = editMarks(section, val, note);
+  if (Object.keys(marks).length) onMark(note.system_id, marks);
 };
 
 // The personal values a create form chose, as the mark to write once the row
@@ -528,7 +544,7 @@ function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = 
             />
           );
         }
-        return (
+        const input = (
           <ScalarInput
             key={field.key}
             field={field}
@@ -536,10 +552,28 @@ function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = 
             onChange={set}
           />
         );
+        if (!labelledInForm(field)) return input;
+        return (
+          <div key={field.key} className="flex items-center gap-3">
+            <span data-form-label className="w-32 shrink-0 text-sm text-text-muted">
+              {field.label}
+            </span>
+            <div className="min-w-0 flex-1">{input}</div>
+          </div>
+        );
       })}
     </div>
   );
 }
+
+// The form fields whose name is written beside the input: a closed select,
+// whose chosen value ("yes", "no") does not say what it answers, and the two
+// amounts, whose numbers do not either. Every other input carries its name as
+// its placeholder.
+const labelledInForm = (field) =>
+  (field.type === "select" && field.options.length > 0) ||
+  field.key === AMOUNT_COLLECTED ||
+  field.key === AMOUNT_TOTAL;
 
 // --- Read view ------------------------------------------------------------
 
@@ -681,22 +715,47 @@ function AmountPair({ collected, total, note, canMark, onMark }) {
       </span>
     );
   }
+  const mark = (out) => onMark(note.system_id, { [collected.key]: out });
+  // The amounts are free text; - and + step only a number (or a blank, read
+  // as 0), by the tracker's rule: to the next integer, not below 0 and not
+  // past the total when the total is a number.
+  const numeric = isBlank(have) || Number.isFinite(Number(have));
+  const step = (next) => mark(String(formatProgress(next)));
   return (
     <span
       data-amount
       className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-text-muted"
     >
-      <InlineText
-        field={collected}
-        value={have}
-        editable
-        bare
-        onSave={(out) => onMark(note.system_id, { [collected.key]: out })}
-      />
+      <button
+        type="button"
+        aria-label={`${collected.label}: one less`}
+        disabled={!numeric || Number(have || 0) <= 0}
+        onClick={() => step(stepDown(have || 0))}
+        className={stepCls}
+      >
+        <i className="fas fa-minus"></i>
+      </button>
+      <InlineText field={collected} value={have} editable bare onSave={mark} />
       <span>/{blankAs(of)}</span>
+      <button
+        type="button"
+        aria-label={`${collected.label}: one more`}
+        disabled={!numeric}
+        onClick={() => step(stepUp(have || 0, of))}
+        className={stepCls}
+      >
+        <i className="fas fa-plus"></i>
+      </button>
     </span>
   );
 }
+
+const stepCls =
+  "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
+
+// The collect status a click flips to, from each of its two plain states.
+const COLLECTED = "collected";
+const COLLECTED_TOGGLE = { "not collected": "collected", collected: "not collected" };
 
 const markSelectCls =
   "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[10px] focus:outline-none focus:ring-2 focus:ring-brand";
@@ -710,6 +769,31 @@ const markSelectCls =
 function PersonalValue({ field, note, canMark, onMark }) {
   const value = readValue(field, note);
   const mark = (out) => onMark(note.system_id, { [field.key]: out });
+  // A collect status is a button between its two plain states; any other
+  // state ("fully collected", "skip") reads as a tag and is changed in the
+  // edit form.
+  if (field.key === COLLECTED) {
+    const flip = COLLECTED_TOGGLE[value];
+    if (!canMark || !flip) {
+      return isBlank(value) ? null : <span className={tagCls}>{value}</span>;
+    }
+    return (
+      <button
+        type="button"
+        aria-pressed={value === "collected"}
+        aria-label={`${field.label}: ${value}`}
+        title={`Mark ${flip}`}
+        onClick={() => mark(flip)}
+        className={
+          value === "collected"
+            ? `${brandTagCls} hover:opacity-80`
+            : `${tagCls} hover:text-brand hover:border-brand`
+        }
+      >
+        {value}
+      </button>
+    );
+  }
   if (field.type === "select" && field.options.length) {
     if (!canMark) {
       return isBlank(value) ? null : <span className={tagCls}>{value}</span>;
@@ -733,39 +817,17 @@ function PersonalValue({ field, note, canMark, onMark }) {
   return <InlineText field={field} value={value} editable={canMark} onSave={mark} />;
 }
 
-// A multi-line personal value on a saved row (an enemy's My Remark). A viewer
-// who may mark edits it in place: Enter starts a new line, and leaving the box
-// writes it through `onMark` - trimmed, null when blank, nothing when
-// unchanged. Anyone else reads it under its label, line breaks kept. Keyed by
-// its value by the caller, so a saved value resets the draft.
-function PersonalRemark({ field, note, canMark, onMark }) {
-  const value = readValue(field, note) ?? "";
-  const [draft, setDraft] = useState(value);
-  if (!canMark) {
-    return isBlank(value) ? null : (
-      <div className="space-y-0.5">
-        <span className={eyebrowCls}>{field.label}</span>
-        <p className="text-sm text-text whitespace-pre-wrap">{value}</p>
-      </div>
-    );
-  }
-  const save = () => {
-    const out = draft.trim();
-    if (out === String(value).trim()) return;
-    onMark(note.system_id, { [field.key]: out || null });
-  };
+// A multi-line personal value on a saved row (an enemy's My Remark), read
+// under its label with its line breaks, and only when it holds something. It
+// is written in the row's edit form, never in place.
+function PersonalRemark({ field, note }) {
+  const value = readValue(field, note);
+  if (isBlank(value)) return null;
   return (
-    <label className="block space-y-0.5">
+    <div className="space-y-0.5">
       <span className={eyebrowCls}>{field.label}</span>
-      <AutoGrowTextarea
-        value={draft}
-        aria-label={field.label}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={save}
-        placeholder={field.label}
-        className={inputCls}
-      />
-    </label>
+      <p className="text-sm text-text whitespace-pre-wrap">{value}</p>
+    </div>
   );
 }
 
@@ -992,13 +1054,7 @@ function StructuredRow({
         </p>
       ))}
       {remarks.map((f) => (
-        <PersonalRemark
-          key={`${f.key}:${readValue(f, note) ?? ""}`}
-          field={f}
-          note={note}
-          canMark={canMark}
-          onMark={onMark}
-        />
+        <PersonalRemark key={f.key} field={f} note={note} />
       ))}
       {section.fields
         .filter((f) => f.type === "list" && (readValue(f, note) || []).length)
@@ -1236,7 +1292,7 @@ function GroupedRows({
         return (
           <Row key={key} {...rowProps}>
             <StructuredForm
-              section={section}
+              section={canEditRow(n) ? section : personalSection(section)}
               val={editVal}
               setVal={setEditVal}
               nameSuggestions={nameSuggestions}
@@ -1244,6 +1300,11 @@ function GroupedRows({
             />
             <SaveCancel
               onSave={() => {
+                if (!canEditRow(n)) {
+                  saveMarksOnly(onMark, section, editVal, n);
+                  setEditKey(null);
+                  return;
+                }
                 if (invalid(section, editVal)) return;
                 saveRow(
                   onUpdate,
@@ -1272,7 +1333,8 @@ function GroupedRows({
             groupedBy={groupBy}
           />
           <ItemActions
-            canWrite={canEditRow(n)}
+            canEdit={canEditRow(n) || (canMark && hasPersonalFields(section))}
+            canDelete={canEditRow(n)}
             onEdit={() => {
               setEditKey(key);
               setEditVal(fromNote(section, n, canMark));
@@ -1458,8 +1520,13 @@ function StructuredSectionBody({
   };
 
   const saveEdit = () => {
-    if (invalid(withoutField(section, editOmit), editVal)) return;
     const note = notes.find((n) => n.system_id === editId);
+    if (note && !canEditRow(note)) {
+      saveMarksOnly(onMark, section, editVal, note);
+      setEditId(null);
+      return;
+    }
+    if (invalid(withoutField(section, editOmit), editVal)) return;
     saveRow(
       onUpdate,
       editId,
@@ -1584,7 +1651,11 @@ function StructuredSectionBody({
           {editing ? (
             <div>
               <StructuredForm
-                section={withoutField(section, editOmit)}
+                section={
+                  canEditRow(n)
+                    ? withoutField(section, editOmit)
+                    : personalSection(section)
+                }
                 val={editVal}
                 setVal={setEditVal}
                 nameSuggestions={nameSuggestions}
@@ -1625,7 +1696,8 @@ function StructuredSectionBody({
                 </button>
               )}
               <ItemActions
-                canWrite={canEditRow(n)}
+                canEdit={canEditRow(n) || (canMark && hasPersonalFields(section))}
+                canDelete={canEditRow(n)}
                 onEdit={() => {
                   setEditId(n.system_id);
                   setEditVal(fromNote(section, n, canMark));

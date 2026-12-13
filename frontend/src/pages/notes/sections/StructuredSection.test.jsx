@@ -543,6 +543,16 @@ it("refuses a row whose only filled field is a CHANGED default", async () => {
   expect(onCreate).not.toHaveBeenCalled();
 });
 
+it("names a closed select beside it in the form, and not a free-text field", async () => {
+  renderSection({ section: COLLECTIBLES });
+  await userEvent.click(screen.getByRole("button", { name: /^add$/i }));
+  const labels = [...document.querySelectorAll("[data-form-label]")].map((l) => l.textContent);
+  expect(labels).toEqual(["Collected"]);
+  // The label sits on the select's own row.
+  const select = screen.getByLabelText("Collected");
+  expect(select.closest("div.flex")).toHaveTextContent("Collected");
+});
+
 it("leaves a saved row's own status alone when editing it", async () => {
   const onUpdate = vi.fn();
   renderSection({
@@ -763,7 +773,37 @@ const WITH_REMARK = {
   ],
 };
 
-it("edits My Remark in place over several lines and saves it on blur", async () => {
+it("reads My Remark on the row, view only, and writes it from the edit form", async () => {
+  const onMark = vi.fn();
+  const onUpdate = vi.fn();
+  renderSection({
+    section: WITH_REMARK,
+    notes: [{ system_id: "n1", title: "Malenia", fields: { my_remark: "Parry." } }],
+    canWrite: false,
+    canMark: true,
+    onMark,
+    onUpdate,
+  });
+  // On the row it is text, not a box.
+  expect(screen.queryByRole("textbox", { name: "My Remark" })).not.toBeInTheDocument();
+  expect(screen.getByText("Parry.")).toBeInTheDocument();
+
+  // A viewer who may mark but not write the row edits only their own values.
+  expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  const box = screen.getByRole("textbox", { name: "My Remark" });
+  expect(box.tagName).toBe("TEXTAREA");
+  expect(box).toHaveValue("Parry.");
+  await userEvent.type(box, "{Enter}Waterfowl: run.");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(onMark).toHaveBeenCalledTimes(1);
+  expect(onMark).toHaveBeenCalledWith("n1", { my_remark: "Parry.\nWaterfowl: run." });
+  expect(onUpdate).not.toHaveBeenCalled();
+});
+
+it("writes nothing when the remark is saved unchanged, and null when emptied", async () => {
   const onMark = vi.fn();
   renderSection({
     section: WITH_REMARK,
@@ -772,33 +812,48 @@ it("edits My Remark in place over several lines and saves it on blur", async () 
     canMark: true,
     onMark,
   });
-  const box = screen.getByRole("textbox", { name: "My Remark" });
-  expect(box.tagName).toBe("TEXTAREA");
-  expect(box).toHaveValue("Parry.");
-
-  await userEvent.type(box, "{Enter}Waterfowl: run.");
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(onMark).not.toHaveBeenCalled();
-  fireEvent.blur(box);
-  expect(onMark).toHaveBeenCalledTimes(1);
-  expect(onMark).toHaveBeenCalledWith("n1", {
-    my_remark: "Parry.\nWaterfowl: run.",
-  });
+
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.clear(screen.getByRole("textbox", { name: "My Remark" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onMark).toHaveBeenCalledWith("n1", { my_remark: null });
 });
 
-it("clears My Remark when it is emptied, and writes nothing when unchanged", async () => {
-  const onMark = vi.fn();
+it("draws no My Remark on a row that holds none", () => {
+  renderSection({
+    section: WITH_REMARK,
+    notes: [{ system_id: "n1", title: "Malenia", fields: {} }],
+    canMark: true,
+  });
+  expect(screen.queryByText("My Remark")).not.toBeInTheDocument();
+});
+
+it("gives a viewer who may write the row the whole form and Delete (the mirror)", async () => {
+  const onUpdate = vi.fn();
   renderSection({
     section: WITH_REMARK,
     notes: [{ system_id: "n1", title: "Malenia", fields: { my_remark: "Parry." } }],
+    canWrite: true,
     canMark: true,
-    onMark,
+    onUpdate,
   });
-  const box = screen.getByRole("textbox", { name: "My Remark" });
-  fireEvent.blur(box);
-  expect(onMark).not.toHaveBeenCalled();
-  await userEvent.clear(box);
-  fireEvent.blur(box);
-  expect(onMark).toHaveBeenCalledWith("n1", { my_remark: null });
+  expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Name")).toHaveValue("Malenia");
+  expect(screen.getByRole("textbox", { name: "My Remark" })).toHaveValue("Parry.");
+});
+
+it("offers no Edit to a viewer who may neither write nor mark", () => {
+  renderSection({
+    section: WITH_REMARK,
+    notes: [{ system_id: "n1", title: "Malenia", fields: { my_remark: "Parry." } }],
+    canWrite: false,
+    canMark: false,
+  });
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
 });
 
 it("reads My Remark with its line breaks for a viewer who may not mark", () => {
