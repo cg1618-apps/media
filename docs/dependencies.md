@@ -1,6 +1,6 @@
 # Dependencies
 
-Last verified: 2026-12-10
+Last verified: 2026-12-13
 
 Backend versions are exact pins (`==`) in `requirements.txt`; dev tools use
 minimum bounds; npm uses caret ranges with `frontend/package-lock.json` as the
@@ -53,7 +53,7 @@ requirements.txt`).
 | `react-dom` | ^18.3.0 | `frontend/src/main.jsx` | DOM renderer |
 | `react-router-dom` | ^6.27.0 | `App.jsx`, cards, pages | Client-side routing |
 | `@tanstack/react-query` | ^5.60.0 | `hooks/useApiQuery.js`, `hooks/useLibraryState.js`, `hooks/useMediaCacheUpdate.js`, `api/mutations/useMediaMutation.js` | Server-state cache: queries, mutations, cache patching after edits |
-| `@xyflow/react` | ^12.11.3 | `components/relations/{RelationGraph,RelationNode,FanEdge}.jsx`, `components/game-choices/Choice{Graph,Node,Edge,Branch}.jsx` | Pan/zoom canvas, custom nodes and edges for `/relations` and a game's choice graph |
+| `@xyflow/react` | ^12.11.3 | `components/relations/{RelationGraph,RelationNode,FanEdge}.jsx`, `components/game-choices/Choice{Graph,Node,Pill,Edge}.jsx` | Pan/zoom canvas, custom nodes and edges for `/relations` and a game's choice graph |
 
 ## npm dev (`frontend/package.json` devDependencies)
 

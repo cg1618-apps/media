@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-10
+Last verified: 2026-12-13
 
 Sheets is the backup target and restore source. The client, `app/services/integrations/sheets.py`, contains no database logic — it only moves matrices in and out of tabs. How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -69,7 +69,7 @@ it started and did not complete, and Pull refuses that sheet
 ([Pull](#pull-restore-from-google-sheets)). The tab is not in `SHEET_TABS`:
 Pull never restores it and Backup never deletes it.
 
-**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (67 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
+**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (68 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE: one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`, with a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow. The relay is `_relay` in `data_control.py`, which Pull uses too. The thread never waits on its listener: a reloaded page or a dropped connection stops the events, not the Backup, which finishes and writes its log row anyway — a sheet with some tabs new and some old is a worse restore point than either. The thread carries the request's context, so its log lines keep the starting request's `request_id`.
 
 Steps, for each tab in `SHEET_TABS` order ([the tab list](#the-tab-list)):
 
@@ -261,37 +261,38 @@ reader's half without an owner and says so the same way
 | 34 | `Comic` | `Comic` | `comic` |
 | 35 | `Game` | `Game` | `game` |
 | 36 | `Game Copy` | `GameCopy` |  |
-| 37 | `Game Choice Node` | `GameChoiceNode` |  |
-| 38 | `Game Choice Edge` | `GameChoiceEdge` |  |
-| 39 | `Game Choice Mark` | `GameChoiceMark` |  |
-| 40 | `H-Comic` | `HComic` | `h-comic` |
-| 41 | `Hentai` | `Hentai` | `hentai` |
-| 42 | `H-Game` | `HGame` | `h-game` |
-| 43 | `User Media List` | `UserMediaList` |  |
-| 44 | `User Highlight Group Order` | `UserHighlightGroupOrder` |  |
-| 45 | `Order List` | `OrderList` |  |
-| 46 | `Order Section` | `OrderSection` |  |
-| 47 | `Order Item` | `OrderItem` |  |
-| 48 | `Order Follow` | `OrderFollow` |  |
-| 49 | `Order Follow Skip` | `OrderFollowSkip` |  |
-| 50 | `Media Relation` | `MediaRelation` |  |
-| 51 | `Plan Next` | `PlanNext` |  |
-| 52 | `Quote` | `Quote` |  |
-| 53 | `Character Casting` | `CharacterCasting` |  |
-| 54 | `Character Casting Voice` | `CharacterCastingVoice` |  |
-| 55 | `Meme` | `Meme` |  |
-| 56 | `User Favorite` | `UserFavorite` |  |
-| 57 | `Note` | `Note` |  |
-| 58 | `Note Mark` | `NoteMark` |  |
-| 59 | `Needs Work` | `NeedsWork` |  |
-| 60 | `Resources` | `ResourceNode` |  |
-| 61 | `Media Source` | `MediaSource` |  |
-| 62 | `Source Value` | `SourceValue` | `media_id` is an entry id; `id` is minted per database |
-| 63 | `Media Content Label` | `MediaContentLabel` |  |
-| 64 | `Franchise Content Label` | `FranchiseContentLabel` |  |
-| 65 | `Collection Content Label` | `CollectionContentLabel` |  |
-| 66 | `Series Content Label` | `SeriesContentLabel` |  |
-| 67 | `Seasonal` | `Seasonal` |  |
+| 37 | `Game Choice Group` | `GameChoiceGroup` |  |
+| 38 | `Game Choice Node` | `GameChoiceNode` |  |
+| 39 | `Game Choice Edge` | `GameChoiceEdge` |  |
+| 40 | `Game Choice Mark` | `GameChoiceMark` |  |
+| 41 | `H-Comic` | `HComic` | `h-comic` |
+| 42 | `Hentai` | `Hentai` | `hentai` |
+| 43 | `H-Game` | `HGame` | `h-game` |
+| 44 | `User Media List` | `UserMediaList` |  |
+| 45 | `User Highlight Group Order` | `UserHighlightGroupOrder` |  |
+| 46 | `Order List` | `OrderList` |  |
+| 47 | `Order Section` | `OrderSection` |  |
+| 48 | `Order Item` | `OrderItem` |  |
+| 49 | `Order Follow` | `OrderFollow` |  |
+| 50 | `Order Follow Skip` | `OrderFollowSkip` |  |
+| 51 | `Media Relation` | `MediaRelation` |  |
+| 52 | `Plan Next` | `PlanNext` |  |
+| 53 | `Quote` | `Quote` |  |
+| 54 | `Character Casting` | `CharacterCasting` |  |
+| 55 | `Character Casting Voice` | `CharacterCastingVoice` |  |
+| 56 | `Meme` | `Meme` |  |
+| 57 | `User Favorite` | `UserFavorite` |  |
+| 58 | `Note` | `Note` |  |
+| 59 | `Note Mark` | `NoteMark` |  |
+| 60 | `Needs Work` | `NeedsWork` |  |
+| 61 | `Resources` | `ResourceNode` |  |
+| 62 | `Media Source` | `MediaSource` |  |
+| 63 | `Source Value` | `SourceValue` | `media_id` is an entry id; `id` is minted per database |
+| 64 | `Media Content Label` | `MediaContentLabel` |  |
+| 65 | `Franchise Content Label` | `FranchiseContentLabel` |  |
+| 66 | `Collection Content Label` | `CollectionContentLabel` |  |
+| 67 | `Series Content Label` | `SeriesContentLabel` |  |
+| 68 | `Seasonal` | `Seasonal` |  |
 
 `Media` sits immediately before the twelve entry tabs: every entry table has a
 composite FK `(system_id, media_type)` up to `media`, and each restored entry
@@ -691,33 +692,33 @@ entry. A sheet backed up before `sell_price`, `sell_currency` and
 `hours_played` existed lacks those headers, and its rows restore with the
 three empty.
 
-The choice graph's three tabs follow `Game Copy`, for the same reason: each
-table's `game_id` is a real FK onto `media.system_id`. `Game Choice Node`
-comes first, `Game Choice Edge` after it (both ends are FKs onto nodes), and
-`Game Choice Mark` last (it names one node or one edge). Nodes and edges
-travel with their uuid - they are written by hand on one machine, and a
-save's `fields.choice_node` names a node by that uuid, so the `Note` tab
-further down needs nothing translated. The edge tab's columns are
-`system_id, game_id, kind, from_node_id, to_node_id, title, content,
-sort_index, created_at, updated_at`; a blank `to_node_id` is a branch that
-leads nowhere yet. A tab written before edges had a kind carries `option` and
-neither `kind` nor `title`: `parse_game_choice_edge_from_sheet` reads the
-option text as the title and derives the kind - text was a `choice`, none a
-`link`, as the revision that renamed the column did to the stored rows - and
-Pull puts those two derived keys back after its header filter, only when the
-sheet carries neither. `RENAMED_HEADERS` in `pull.py` lists `option` for the
-tab, so `unexpected_headers` does not report it as stale. The node tab is
-translated too: `parse_game_choice_node_from_sheet` reads a block of the old
-kind `choice` or `scene` as a `part`, as the revision did. Marks are personal and are written on
-each machine, so the same person's mark carries a different `system_id` here
-and there: Pull files every mark under the installation owner, as it does a
-copy, and `Game Choice Mark` is in `DERIVED_IDENTITY_KEYS` with the natural
-key `(user_id, node_id, edge_id)`, the pair the two partial unique indexes
-name (the unset one compares `IS NULL`). A mark whose uuid is unknown here is
-therefore matched to the local mark on the same block or edge rather than
-inserted beside it. Parsers: `parse_game_choice_node_from_sheet`,
-`parse_game_choice_edge_from_sheet`, `parse_game_choice_mark_from_sheet` in
-`app/utils/formatter.py`.
+The choice graph's four tabs follow `Game Copy`, for the same reason: each
+table's `game_id` is a real FK onto `media.system_id`. `Game Choice Group`
+comes first, `Game Choice Node` after it (an item may name a group),
+`Game Choice Edge` next (both ends are FKs onto items), and `Game Choice Mark`
+last (it names one item). Groups, items and connections travel with their
+uuid - they are written by hand on one machine, and a save's
+`fields.choice_node` names an item by that uuid, so the `Note` tab further
+down needs nothing translated. The edge tab's columns are `system_id,
+game_id, from_node_id, to_node_id, sort_index, created_at, updated_at`.
+`parse_game_choice_node_from_sheet` reads a row without `type` as a block,
+and a block of the old kind `choice` or `scene` as a `part`. An edge tab
+carrying `kind`, `title` or `option` was backed up while an edge could be a
+branch, which is an item of the node tab; Pull refuses that tab whole
+(`_refuse_stale_shape` in `pull.py`, reason `stale_shape`) rather than
+restore half a graph. A mark tab naming `edge_id` marked a branch, which is
+the item carrying the same uuid, so `parse_game_choice_mark_from_sheet`
+reads it as `node_id`, and `RENAMED_HEADERS` lists `edge_id` for the tab so
+`unexpected_headers` does not report it as stale. Marks are personal and are
+written on each machine, so the same person's mark carries a different
+`system_id` here and there: Pull files every mark under the installation
+owner, as it does a copy, and `Game Choice Mark` is in
+`DERIVED_IDENTITY_KEYS` with the natural key `(user_id, node_id)`, the pair
+`uq_game_choice_mark_node` names. A mark whose uuid is unknown here is
+therefore matched to the local mark on the same item rather than inserted
+beside it. Parsers: `parse_game_choice_group_from_sheet`,
+`parse_game_choice_node_from_sheet`, `parse_game_choice_edge_from_sheet`,
+`parse_game_choice_mark_from_sheet` in `app/utils/formatter.py`.
 
 `H-Comic` follows `Game Choice Mark`, and `Hentai` follows `H-Comic`, both still
 before `User Media List`. Hentai's credit and tag columns (`studio`,
@@ -984,6 +985,7 @@ Returns a status dict to the Pull All or area Pull that called it; no route call
 1. **Unknown tab** → `{"status": "error", "message": "Unknown tab: ..."}` (nothing logged). Only Pull All and an area Pull call this, each with tabs from the registry.
 2. **Read** `get_all_raw_rows(tab_name)`. A `SheetsUnavailableError` (any read failure) logs `Pull {tab}` / `Failed` and returns `{"status": "error", "reason": "sheet_unavailable"}`. An outage is never mistaken for an empty tab.
 3. **Empty tab** (fewer than 2 rows) → logs `Success` and returns `processed: 0`.
+   **A stale shape** - a `Game Choice Edge` tab carrying `kind`, `title` or `option` (`_refuse_stale_shape`) - logs `Failed` with the refusal and returns `{"status": "error", "reason": "stale_shape"}`, so Pull All stops there.
    **Area filter**: an area Pull passes `select_rows`, which narrows the tab to the rows it keeps, and `kept`, which receives each kept row so the tabs after it can be filtered by it ([An area](#an-area--execute_pull_area)).
    **Parents first**: a tab in `SELF_REFERENCES` (`Game` and `H-Game` on `base_game_id`, `Note` on `parent_id`) is reordered by `parents_first` so a row comes after any row of the same tab it cites. Those foreign keys are checked at once, not at commit, and Pull flushes as it goes, so a DLC the sheet lists above its base game would otherwise fail the whole tab. Rows with nothing to wait for keep the sheet's order. `Resources` is not reordered: its `parent_id` is deferred, and it reports skipped rows by sheet row number.
 4. For every non-blank data row:
@@ -1183,7 +1185,7 @@ order the admin page offers them (`GET /api/data-control/pull/areas`):
 
 | Area | Own tabs | Child tabs |
 |---|---|---|
-| each of the twelve entry types (`anime` … `h-game`) | `Media` (filtered to the type), the entry tab | `User Media List`, `Order Item`, `Media Relation`, `Plan Next`, `Quote`, `Character Casting`, `Character Casting Voice`, `Meme`, `User Favorite`, `Note`, `Note Mark`, `Needs Work`, `Media Source`, `Source Value`, `Media Content Label`; and `Book Unit` + `User Book Unit Rating` for a book, `Game Copy` + the three `Game Choice` tabs for a game and an h-game, `User Highlight Group Order` for an h-comic and an h-game |
+| each of the twelve entry types (`anime` … `h-game`) | `Media` (filtered to the type), the entry tab | `User Media List`, `Order Item`, `Media Relation`, `Plan Next`, `Quote`, `Character Casting`, `Character Casting Voice`, `Meme`, `User Favorite`, `Note`, `Note Mark`, `Needs Work`, `Media Source`, `Source Value`, `Media Content Label`; and `Book Unit` + `User Book Unit Rating` for a book, `Game Copy` + the four `Game Choice` tabs for a game and an h-game, `User Highlight Group Order` for an h-comic and an h-game |
 | `groups` | `Collection`, `Franchise`, `Series` | `Franchise Relation`, `Series Relation`, `User Rating`, `Plan Next`, `Note`, `Note Mark`, `Needs Work`, the three tier `Content Label` tabs |
 | `orders` | `Order List`, `Order Section`, `Order Item` | `Order Follow`, `Order Follow Skip` |
 | `options` | `System Options`, `System Option Scope`, `System Option Usage`, `System Option Alias` | |

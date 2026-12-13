@@ -421,14 +421,11 @@ DERIVED_IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
     # one storefront and format, so a copy has no natural key and a sheet row
     # is matched by its id only - an unknown id is a copy of its own.
     # Marks are written through the page on each machine, so the same
-    # person's mark on the same node carries a different system_id here and
-    # there. user_id is resolved below, as Game Copy's is, and node_id /
-    # edge_id are plain uuids that travel - so the natural key is what the two
-    # partial unique indexes name. Exactly one of node_id / edge_id is set; the
-    # other compares IS NULL.
-    "Game Choice Mark": (
-        "user_id", "node_id", "edge_id",
-    ),  # uq_game_choice_mark_node / uq_game_choice_mark_edge
+    # person's mark on the same item carries a different system_id here and
+    # there. user_id is resolved below, as Game Copy's is, and node_id is a
+    # plain uuid that travels - so the natural key is what the unique
+    # constraint names.
+    "Game Choice Mark": ("user_id", "node_id"),  # uq_game_choice_mark_node
     # One row per account per owner. The system_id is minted wherever the
     # rating was made, so the same person's rating carries a different one on
     # each machine; user_id is resolved from `username`, and the owner
@@ -678,10 +675,30 @@ RENAMED_COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
     "Book Unit": {"novel_id": ("book_id",)},
 }
 
+# A Game Choice Edge tab written while an edge could be a branch carries
+# `kind` and `title` (or, older still, `option`). A branch is now an item of
+# the node tab, which has already restored by then, so such a tab cannot be
+# read into connections; it is refused whole rather than half restored.
+STALE_EDGE_HEADERS = frozenset({"kind", "title", "option"})
+
+
+def _refuse_stale_shape(tab_name: str, headers: list) -> str | None:
+    """Why this tab cannot be pulled as it is, or None."""
+    if tab_name == "Game Choice Edge" and STALE_EDGE_HEADERS & {
+        (h or "").strip() for h in headers
+    }:
+        return (
+            "This Game Choice Edge tab was backed up before choices and "
+            "conditions became items. Back up from a machine that has the "
+            "new graph first, then Pull."
+        )
+    return None
+
+
 RENAMED_HEADERS: dict[str, frozenset[str]] = {
-    # `option` became `title`; parse_game_choice_edge_from_sheet derives the
-    # edge's kind and title from it.
-    "Game Choice Edge": frozenset({"option"}),
+    # A mark on a branch named it by `edge_id`; the parser reads it as the
+    # item of the same uuid.
+    "Game Choice Mark": frozenset({"edge_id"}),
     # A film's `airing_status` became `release_status`; the two film parsers
     # read the old header and map its airing vocabulary onto the new one.
     "Movies": frozenset({"airing_status"}),
@@ -1520,6 +1537,15 @@ def execute_pull_specific(
 
     headers = raw_matrix[0]
     data_rows = raw_matrix[1:]
+    refusal = _refuse_stale_shape(tab_name, headers)
+    if refusal:
+        logger.error("Pull refused for '%s': %s", tab_name, refusal)
+        if log_action:
+            _log(
+                db, "Pull", f"Pull {tab_name}", action_type, "Failed",
+                error_message=refusal,
+            )
+        return {"status": "error", "message": refusal, "reason": "stale_shape"}
     if select_rows is not None:
         data_rows = select_rows(headers, data_rows)
     if kept is not None:
@@ -1668,19 +1694,6 @@ def execute_pull_specific(
             ):
                 for column in columns:
                     clean_header_dict[column] = parsed_all[column]
-
-        # And for a Game Choice Edge tab written before edges had a kind: its
-        # parser derives `kind` and `title` from the old `option` column, and
-        # neither is in that header. Only when the sheet carries neither, so a
-        # current sheet is read exactly as written.
-        if (
-            tab_name == "Game Choice Edge"
-            and "option" in raw_header_dict
-            and "kind" not in raw_header_dict
-            and "title" not in raw_header_dict
-        ):
-            for column in ("kind", "title"):
-                clean_header_dict[column] = parsed_all[column]
 
         # And for a Movies or Anime Movie tab written before a film's
         # airing_status became release_status: the parser reads the old

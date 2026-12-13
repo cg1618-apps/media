@@ -18,7 +18,7 @@
     - Relations: every relation it is on, from either side (`media_relation`; no foreign key, removed by the delete code)
     - Every list row (`user_media_list`)
     - Copies (`game_copy`)
-    - Game choice data (`game_choice_node`, `game_choice_edge`, `game_choice_mark`)
+    - Game choice data (`game_choice_group`, `game_choice_node`, `game_choice_edge`, `game_choice_mark`)
     - Notes (`note`, and their `note_mark`)
     - Memes (`meme`)
     - Needs Work mark (`needs_work`)
@@ -48,8 +48,10 @@
 | Resource group | Everything under it |
 | Order | Steps and parts |
 | Order part | Nothing; its steps left unfiled |
-| Game choice graph block | Outgoing edges and their marks; what led into it leads on to its one next block, else branches into it lead nowhere and links into it go; every game save (存檔) naming it loses its At node |
-| Game choice graph block and what follows | Every block of it, as above, but nothing is joined: branches into it lead nowhere, links into it go; a block shared with another path is kept |
+| Game choice graph item (block, choice or condition) | Every connection into or out of it and every mark on it; when it led to exactly one item, what led into it leads on there, else the connections into it go; every game save (存檔) naming it loses its At node |
+| Game choice graph item and what follows | Every item of it, as above, but nothing is joined; an item shared with another path is kept |
+| Game choice graph group | Every item in it, as above |
+| Game choice graph connection | Nothing; its items stay |
 
 - Roles: no delete
 

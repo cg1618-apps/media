@@ -163,13 +163,19 @@ def every_tab(db_session):
     unit = _add(db, models.BookUnit(book_id=book.system_id, unit_kind="volume", position=1))
     _add(db, models.UserBookUnitRating(user_id=owner.id, unit_id=unit.system_id, my_rating="B"))
     _add(db, models.GameCopy(user_id=owner.id, game_id=game.system_id, storefront="Steam"))
+    side = _add(db, models.GameChoiceGroup(game_id=game.system_id, name="Side"))
     start = _add(db, models.GameChoiceNode(game_id=game.system_id, kind="start", title="Start"))
-    end = _add(db, models.GameChoiceNode(game_id=game.system_id, kind="ending", title="End"))
-    edge = _add(db, models.GameChoiceEdge(
-        game_id=game.system_id, kind="choice", from_node_id=start.system_id,
-        to_node_id=end.system_id, title="Go",
+    choice = _add(db, models.GameChoiceNode(
+        game_id=game.system_id, group_id=side.system_id, type="choice", title="Go",
     ))
-    _add(db, models.GameChoiceMark(user_id=owner.id, game_id=game.system_id, edge_id=edge.system_id))
+    side_end = _add(db, models.GameChoiceNode(
+        game_id=game.system_id, group_id=side.system_id, kind="ending", title="End",
+    ))
+    _add(db, models.GameChoiceEdge(
+        game_id=game.system_id, from_node_id=choice.system_id,
+        to_node_id=side_end.system_id,
+    ))
+    _add(db, models.GameChoiceMark(user_id=owner.id, game_id=game.system_id, node_id=start.system_id))
 
     _add(db, models.UserMediaList(user_id=owner.id, media_id=anime.system_id, status="Completed"))
     _add(db, models.UserHighlightGroupOrder(

@@ -1,12 +1,9 @@
 """
 routers/game_choice.py
-Handles the game choice graph - one shared graph per game or h-game of blocks
-(story parts) and the edges out of them, and each user's personal marks on it.
-
-An edge is a BRANCH - a `choice` the player makes or a `condition` the game
-decides - or a plain `link`. A branch has a title, may exist before it leads
-anywhere, and then leads to exactly one block; a link carries no text and
-always leads to another block.
+Handles the game choice graph - one shared graph per game or h-game of ITEMS
+(a block, a choice or a condition: one shape, the type only for the reader)
+joined by plain CONNECTIONS, items optionally gathered into named GROUPS, and
+each user's personal marks on the items.
 
 Reads are gated on seeing the game, exactly as a note's owner is; the graph is
 ordinary catalogue data. Every write to the graph needs manage.catalog, as a
@@ -28,18 +25,19 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.dependencies import get_db
-from app.models.game_choice import BRANCH_KINDS, EDGE_KINDS, LINK_KIND, NODE_KINDS
+from app.models.game_choice import BLOCK_TYPE, NODE_KINDS, NODE_TYPES
 from app.services.domain.game_choice import (
     GRAPH_OWNER_TYPES,
-    attach_under,
-    cut_entrances,
-    delete_blocks,
+    clear_save_links,
+    connect,
+    delete_items,
     game_edges,
     graph_for_game,
     insert_beside,
     node_of_game,
-    splice_out,
     tree_from,
+    unlink_alone,
+    unlink_tree,
     write_mark,
 )
 from app.services.rbac.enforcement import require_visible_media
@@ -49,6 +47,7 @@ from app.services.rbac.resolver import Viewer, get_viewer, require_manage_catalo
 router = APIRouter(prefix="/api/game-choice", tags=["Game Choice"])
 
 GAME_NOT_FOUND = "Game not found."
+INSERT_POSITIONS = ("after", "before")
 
 
 # ==========================================
@@ -96,20 +95,11 @@ def _uuid_or_404(value: str, detail: str) -> uuid.UUID:
         raise HTTPException(status_code=404, detail=detail)
 
 
-def _validate_kind(kind) -> str:
-    if kind not in NODE_KINDS:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Unknown node kind '{kind}'. Expected one of: {', '.join(NODE_KINDS)}.",
-        )
-    return kind
-
-
-def _validate_title(title) -> str:
-    cleaned = (title or "").strip()
-    if not cleaned:
-        raise HTTPException(status_code=422, detail="A node needs a title.")
-    return cleaned
+def _get_group_or_404(db: Session, group_id: str) -> models.GameChoiceGroup:
+    row = db.get(models.GameChoiceGroup, _uuid_or_404(group_id, "Group not found."))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Group not found.")
+    return row
 
 
 def _blank_to_none(value):
@@ -117,45 +107,95 @@ def _blank_to_none(value):
     return (value or "").strip() or None
 
 
-def _validated_edge(
-    db: Session, game_id, *, kind, from_node_id, to_node_id, title, content
-) -> tuple[str, str | None, str | None]:
-    """
-    Check one edge as it would be stored - a new one, or a PATCH merged onto
-    the row - and return its (kind, title, content), trimmed, blanks as None.
+def _validate_title(title) -> str:
+    cleaned = (title or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="An item needs a title.")
+    return cleaned
 
-    The CHECKs on the table say the same about each row, so Pull cannot write
-    what this refuses; the same-game rule is the router's alone, because a
-    CHECK cannot see across rows.
+
+def _validate_type_kind(item_type, kind) -> tuple[str, str | None]:
     """
-    if kind not in EDGE_KINDS:
+    The (type, kind) an item is stored with. A block's kind defaults to a
+    part; a choice or a condition carries none, whatever was sent.
+    """
+    if item_type not in NODE_TYPES:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown edge kind '{kind}'. Expected one of: {', '.join(EDGE_KINDS)}.",
+            detail=f"Unknown item type '{item_type}'. Expected one of: {', '.join(NODE_TYPES)}.",
         )
-    title, content = _blank_to_none(title), _blank_to_none(content)
-    if kind == LINK_KIND:
-        if to_node_id is None:
-            raise HTTPException(status_code=422, detail="A link must lead to a block.")
-        if title is not None or content is not None:
-            raise HTTPException(
-                status_code=422, detail="A link carries no title or description."
-            )
-        if to_node_id == from_node_id:
-            raise HTTPException(
-                status_code=422, detail="A link cannot lead back to its own block."
-            )
-    elif title is None:
-        raise HTTPException(status_code=422, detail="A branch needs a title.")
-    # 422, not 404: the missing thing is a value in the payload, and the edge's
-    # game_id is denormalised, so every end it names must belong to that game.
-    for end in (from_node_id, to_node_id):
-        if end is not None and node_of_game(db, end, game_id) is None:
-            raise HTTPException(
-                status_code=422,
-                detail="Both ends of an edge must be blocks of the same game.",
-            )
-    return kind, title, content
+    if item_type != BLOCK_TYPE:
+        return item_type, None
+    kind = kind or "part"
+    if kind not in NODE_KINDS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown block kind '{kind}'. Expected one of: {', '.join(NODE_KINDS)}.",
+        )
+    return item_type, kind
+
+
+def _validate_group(db: Session, game_id, group_id):
+    """A group the item goes in must be one of the game's own."""
+    if group_id is None:
+        return None
+    group = db.get(models.GameChoiceGroup, group_id)
+    if group is None or group.game_id != game_id:
+        raise HTTPException(
+            status_code=422, detail="The group must be one of this game's groups."
+        )
+    return group_id
+
+
+def _last_node_sort(db: Session, game_id) -> int:
+    last = (
+        db.query(func.max(models.GameChoiceNode.sort_index))
+        .filter(models.GameChoiceNode.game_id == game_id)
+        .scalar()
+    )
+    return 0 if last is None else last + 1
+
+
+def _new_item(db: Session, game_id, group_id, fields) -> models.GameChoiceNode:
+    """A new item from `fields`, checked, added and flushed - after every item
+    already in the game by sort_index."""
+    item_type, kind = _validate_type_kind(fields.type, fields.kind)
+    row = models.GameChoiceNode(
+        system_id=uuid.uuid4(),
+        game_id=game_id,
+        group_id=group_id,
+        type=item_type,
+        kind=kind,
+        title=_validate_title(fields.title),
+        content=_blank_to_none(fields.content),
+        sort_index=_last_node_sort(db, game_id),
+    )
+    db.add(row)
+    # The item must exist before a connection's foreign key names it.
+    db.flush()
+    return row
+
+
+def _same_group_target(db: Session, row, target_id, detail: str):
+    """The item `target_id` names, if it is another item of `row`'s game and
+    group; 422 otherwise."""
+    target = node_of_game(db, target_id, row.game_id)
+    if target is None or target.group_id != row.group_id:
+        raise HTTPException(status_code=422, detail=detail)
+    if target.system_id == row.system_id:
+        raise HTTPException(
+            status_code=422, detail="An item cannot connect to itself."
+        )
+    return target
+
+
+def _already_connected(db: Session, from_id, to_id) -> bool:
+    return (
+        db.query(models.GameChoiceEdge.system_id)
+        .filter_by(from_node_id=from_id, to_node_id=to_id)
+        .first()
+        is not None
+    )
 
 
 def _authorize_mark(viewer: Viewer) -> None:
@@ -179,16 +219,10 @@ def _viewer_marks_user(viewer: Viewer):
     return viewer.user_id
 
 
-def _mark_response(row, *, node_id=None, edge_id=None) -> dict:
+def _mark_response(row, node_id) -> dict:
     """The stored mark, or the empty one a removed mark reads back as."""
     if row is None:
-        return {
-            "id": None,
-            "node_id": node_id,
-            "edge_id": edge_id,
-            "done": False,
-            "note": None,
-        }
+        return {"id": None, "node_id": node_id, "done": False, "note": None}
     return schemas.GameChoiceMarkResponse.model_validate(row).model_dump()
 
 
@@ -207,35 +241,84 @@ def get_graph(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(get_viewer),
 ):
-    """Every node and edge of the game's graph, and the viewer's own marks."""
+    """Every group, item and connection of the game's graph, and the viewer's
+    own marks."""
     _require_game(db, viewer, game_id)
     return graph_for_game(db, game_id, _viewer_marks_user(viewer))
 
 
+def _tree_ids(db: Session, row) -> list:
+    """The item's tree, the item first and the rest in graph order."""
+    graph = graph_for_game(db, row.game_id, None)
+    tree = tree_from(graph["nodes"], graph["edges"], row.system_id)
+    rest = [
+        n.system_id
+        for n in graph["nodes"]
+        if n.system_id in tree and n.system_id != row.system_id
+    ]
+    return [row.system_id, *rest]
+
+
+@router.get(
+    "/nodes/{node_id}/tree",
+    response_model=schemas.GameChoiceTreeResponse,
+    summary="Get An Item And What Follows It",
+)
+def get_tree(
+    node_id: str,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(get_viewer),
+):
+    """
+    The items a delete, unlink or link with `with_tree` acts on: the item,
+    and every item of its group reachable from it that no root of the group
+    reaches without passing through it. Read like the graph.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, viewer, row.game_id)
+    return {"node_ids": _tree_ids(db, row)}
+
+
 # ==========================================
-# NODES (manage.catalog)
+# GROUPS (manage.catalog)
 # ==========================================
+
+
+def _validate_name(name) -> str:
+    cleaned = (name or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="A group needs a name.")
+    return cleaned
 
 
 @router.post(
-    "/nodes",
-    response_model=schemas.GameChoiceNodeResponse,
+    "/groups",
+    response_model=schemas.GameChoiceGroupResponse,
     status_code=201,
-    summary="Create Node",
+    summary="Create Group",
 )
-def create_node(
-    payload: schemas.GameChoiceNodeCreate,
+def create_group(
+    payload: schemas.GameChoiceGroupCreate,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
+    """A new named group, after the game's other groups unless sort_index is
+    sent."""
     _require_game(db, admin, payload.game_id)
-    row = models.GameChoiceNode(
+    if payload.sort_index is None:
+        last = (
+            db.query(func.max(models.GameChoiceGroup.sort_index))
+            .filter(models.GameChoiceGroup.game_id == payload.game_id)
+            .scalar()
+        )
+        sort_index = 0 if last is None else last + 1
+    else:
+        sort_index = payload.sort_index
+    row = models.GameChoiceGroup(
         system_id=uuid.uuid4(),
         game_id=payload.game_id,
-        kind=_validate_kind(payload.kind),
-        title=_validate_title(payload.title),
-        content=_blank_to_none(payload.content),
-        sort_index=payload.sort_index or 0,
+        name=_validate_name(payload.name),
+        sort_index=sort_index,
     )
     db.add(row)
     db.commit()
@@ -244,9 +327,84 @@ def create_node(
 
 
 @router.patch(
+    "/groups/{group_id}",
+    response_model=schemas.GameChoiceGroupResponse,
+    summary="Update Group",
+)
+def update_group(
+    group_id: str,
+    payload: schemas.GameChoiceGroupUpdate,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    row = _get_group_or_404(db, group_id)
+    _require_game(db, admin, row.game_id)
+    data = payload.model_dump(exclude_unset=True)
+    if "name" in data:
+        row.name = _validate_name(data["name"])
+    if "sort_index" in data:
+        row.sort_index = data["sort_index"] or 0
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.delete(
+    "/groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete Group",
+)
+def delete_group(
+    group_id: str,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """Deletes the group and every item in it, as deleting each would, in one
+    commit."""
+    row = _get_group_or_404(db, group_id)
+    _require_game(db, admin, row.game_id)
+    ids = [
+        n.system_id
+        for n in db.query(models.GameChoiceNode.system_id).filter_by(group_id=row.system_id)
+    ]
+    for node_id in ids:
+        clear_save_links(db, node_id)
+    db.delete(row)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ==========================================
+# ITEMS (manage.catalog)
+# ==========================================
+
+
+@router.post(
+    "/nodes",
+    response_model=schemas.GameChoiceNodeResponse,
+    status_code=201,
+    summary="Create Item",
+)
+def create_node(
+    payload: schemas.GameChoiceNodeCreate,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """One new item, connected to nothing, in the main story or a group."""
+    _require_game(db, admin, payload.game_id)
+    group_id = _validate_group(db, payload.game_id, payload.group_id)
+    row = _new_item(db, payload.game_id, group_id, payload)
+    if payload.sort_index is not None:
+        row.sort_index = payload.sort_index
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.patch(
     "/nodes/{node_id}",
     response_model=schemas.GameChoiceNodeResponse,
-    summary="Update Node",
+    summary="Update Item",
 )
 def update_node(
     node_id: str,
@@ -254,12 +412,17 @@ def update_node(
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Changes only the fields sent. A node never moves to another game."""
+    """
+    Changes only the fields sent; the merged type and kind are checked as a
+    new item's. An item never moves to another game or group here.
+    """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
     data = payload.model_dump(exclude_unset=True)
-    if "kind" in data:
-        row.kind = _validate_kind(data["kind"])
+    if "type" in data or "kind" in data:
+        item_type = data.get("type") or row.type
+        kind = data["kind"] if "kind" in data else row.kind
+        row.type, row.kind = _validate_type_kind(item_type, kind)
     if "title" in data:
         row.title = _validate_title(data["title"])
     if "content" in data:
@@ -274,137 +437,60 @@ def update_node(
 @router.delete(
     "/nodes/{node_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete Node",
+    summary="Delete Item",
 )
 def delete_node(
     node_id: str,
+    with_tree: bool = Query(False),
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Removes the node alone, in one commit with everything that goes with it.
-    It is first taken out of the graph as /detach does - what led to it goes
-    on to the one block it led to, or is left open - then deleted with the
-    edges out of it, every mark on it, and every save's link to it.
+    Alone: the item is first unlinked, its neighbours joined (A -> B -> C
+    becomes A -> C), then deleted. With `with_tree`: the item and what
+    follows it are deleted, and nothing is joined. Either way every
+    connection and mark on a deleted item goes with it, and every save's link
+    to one. One commit.
     """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
-    splice_out(db, row, game_edges(db, row.game_id))
-    delete_blocks(db, [row.system_id])
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post(
-    "/nodes/{node_id}/detach",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Remove A Node From The Story",
-)
-def detach_node(
-    node_id: str,
-    db: Session = Depends(get_db),
-    admin: Viewer = Depends(require_manage_catalog),
-):
-    """
-    Takes the node out of the graph's connections and keeps it. Every edge
-    into it goes on to the block it leads to, when it leads to exactly one;
-    otherwise a branch into it leads nowhere and a link into it is deleted.
-    Its own branches stay on it, leading nowhere; its own links are deleted.
-    """
-    row = _get_node_or_404(db, node_id)
-    _require_game(db, admin, row.game_id)
-    splice_out(db, row, game_edges(db, row.game_id))
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-def _move_target(db: Session, row, payload):
-    """
-    The block or the branch a move names, checked: exactly one of them, of
-    the node's own game, not the node itself nor one of its branches, and a
-    branch that is not a link and leads nowhere yet.
-    """
-    if (payload.to_node_id is None) == (payload.to_edge_id is None):
-        raise HTTPException(
-            status_code=422, detail="Move a block under one block or one branch."
-        )
-    if payload.to_node_id is not None:
-        target = node_of_game(db, payload.to_node_id, row.game_id)
-        if target is None:
-            raise HTTPException(
-                status_code=422, detail="The target must be a block of the same game."
-            )
-        if target.system_id == row.system_id:
-            raise HTTPException(
-                status_code=422, detail="A block cannot move under itself."
-            )
-        return target, None
-    branch = db.get(models.GameChoiceEdge, payload.to_edge_id)
-    if branch is None or branch.game_id != row.game_id:
-        raise HTTPException(
-            status_code=422, detail="The target must be a branch of the same game."
-        )
-    if branch.kind == LINK_KIND:
-        raise HTTPException(
-            status_code=422, detail="Only a branch takes a next block, not a link."
-        )
-    if branch.from_node_id == row.system_id:
-        raise HTTPException(status_code=422, detail="A block cannot move under itself.")
-    if branch.to_node_id is not None:
-        raise HTTPException(
-            status_code=409, detail="This branch already leads to a block."
-        )
-    return None, branch
-
-
-@router.post(
-    "/nodes/{node_id}/move",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Move A Node",
-)
-def move_node(
-    node_id: str,
-    payload: schemas.GameChoiceMove,
-    db: Session = Depends(get_db),
-    admin: Viewer = Depends(require_manage_catalog),
-):
-    """
-    Moves the node under another block (a new link from it) or under a
-    branch that leads nowhere (its next part), in one commit.
-
-    Alone, the node is first taken out as /detach does. With `with_tree`, it
-    keeps every edge out of it and what follows it moves along: only the
-    ways into it from outside its tree are closed, and a target inside that
-    tree is refused, since the moved part would have no way in.
-    """
-    row = _get_node_or_404(db, node_id)
-    _require_game(db, admin, row.game_id)
-    under_node, under_branch = _move_target(db, row, payload)
-    edges = game_edges(db, row.game_id)
-    if payload.with_tree:
-        nodes = graph_for_game(db, row.game_id, None)["nodes"]
-        tree = tree_from(nodes, edges, row.system_id)
-        anchor = under_node.system_id if under_node else under_branch.from_node_id
-        if anchor in tree:
-            raise HTTPException(
-                status_code=422, detail="A block cannot move under what follows it."
-            )
-        cut_entrances(db, row, edges, tree)
+    if with_tree:
+        delete_items(db, _tree_ids(db, row))
     else:
-        splice_out(db, row, edges)
-    attach_under(db, row, under_node=under_node, under_branch=under_branch)
+        unlink_alone(db, row, game_edges(db, row.game_id))
+        delete_items(db, [row.system_id])
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-INSERT_POSITIONS = ("after", "before")
+@router.post(
+    "/nodes/{node_id}/next",
+    response_model=schemas.GameChoiceNodeResponse,
+    status_code=201,
+    summary="Add The Next Item",
+)
+def create_next(
+    node_id: str,
+    payload: schemas.GameChoiceItemFields,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """A new item in this one's group, connected from it after its other
+    connections. One commit."""
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    new = _new_item(db, row.game_id, row.group_id, payload)
+    connect(db, row, new)
+    db.commit()
+    db.refresh(new)
+    return new
 
 
 @router.post(
     "/nodes/{node_id}/insert",
     response_model=schemas.GameChoiceNodeResponse,
     status_code=201,
-    summary="Insert A Node After Or Before Another",
+    summary="Insert An Item After Or Before Another",
 )
 def insert_node(
     node_id: str,
@@ -413,36 +499,20 @@ def insert_node(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Creates a block and puts it into the story beside this one, in one
-    commit. After: the new block takes over every edge out of this one, and
-    this one links to it (A -> B and C becomes A -> D -> B and C). Before:
-    every edge into this one from another block leads to the new block
-    instead, and the new block links to this one. The new block goes after
-    every block already in the game by sort_index.
+    A new item in this one's group, put right beside it, in one commit.
+    After: the new item takes over every connection out of this one, and
+    this one connects to it (A -> B and C becomes A -> D -> B and C). Before:
+    every connection into this one leads to the new item instead, and the new
+    item connects to this one.
     """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
     if payload.position not in INSERT_POSITIONS:
         raise HTTPException(
             status_code=422,
-            detail="Insert a block 'after' or 'before' another.",
+            detail="Insert an item 'after' or 'before' another.",
         )
-    last = (
-        db.query(func.max(models.GameChoiceNode.sort_index))
-        .filter(models.GameChoiceNode.game_id == row.game_id)
-        .scalar()
-    )
-    new = models.GameChoiceNode(
-        system_id=uuid.uuid4(),
-        game_id=row.game_id,
-        kind=_validate_kind(payload.kind),
-        title=_validate_title(payload.title),
-        content=_blank_to_none(payload.content),
-        sort_index=0 if last is None else last + 1,
-    )
-    db.add(new)
-    # The block must exist before an edge's foreign key names it.
-    db.flush()
+    new = _new_item(db, row.game_id, row.group_id, payload)
     insert_beside(
         db,
         row,
@@ -455,63 +525,82 @@ def insert_node(
     return new
 
 
-def _tree_ids(db: Session, row) -> list:
-    """The node's tree, the node first and the rest in graph order."""
-    graph = graph_for_game(db, row.game_id, None)
-    tree = tree_from(graph["nodes"], graph["edges"], row.system_id)
-    rest = [
-        n.system_id
-        for n in graph["nodes"]
-        if n.system_id in tree and n.system_id != row.system_id
-    ]
-    return [row.system_id, *rest]
-
-
-@router.get(
-    "/nodes/{node_id}/tree",
-    response_model=schemas.GameChoiceTreeResponse,
-    summary="Get A Node And What Follows It",
-)
-def get_tree(
-    node_id: str,
-    db: Session = Depends(get_db),
-    viewer: Viewer = Depends(get_viewer),
-):
-    """
-    The blocks DELETE /tree would delete and a move with `with_tree` would
-    carry: the node, and every block reachable from it that no root reaches
-    without passing through it. Read like the graph.
-    """
-    row = _get_node_or_404(db, node_id)
-    _require_game(db, viewer, row.game_id)
-    return {"node_ids": _tree_ids(db, row)}
-
-
-@router.delete(
-    "/nodes/{node_id}/tree",
+@router.post(
+    "/nodes/{node_id}/unlink",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete A Node And What Follows It",
+    summary="Unlink An Item",
 )
-def delete_tree(
+def unlink_node(
     node_id: str,
+    payload: schemas.GameChoiceUnlink,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Deletes the node's tree (as GET /tree reads it) in one commit, each
-    block as a single delete would take it, except that nothing is joined:
-    a branch into the tree from a block that stays leads nowhere, and a link
-    into it is deleted.
+    With `with_tree` (the default): every connection into the item from
+    outside its tree is deleted, so it and what follows it stand apart,
+    still connected among themselves. Alone: the item loses every connection
+    and its neighbours are joined when it led to exactly one item. The items
+    are kept.
     """
     row = _get_node_or_404(db, node_id)
     _require_game(db, admin, row.game_id)
-    delete_blocks(db, _tree_ids(db, row))
+    edges = game_edges(db, row.game_id)
+    if payload.with_tree:
+        unlink_tree(db, row, edges, set(_tree_ids(db, row)))
+    else:
+        unlink_alone(db, row, edges)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/nodes/{node_id}/link",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Link An Item Under Another",
+)
+def link_node(
+    node_id: str,
+    payload: schemas.GameChoiceLink,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Connects the item under `to_node_id`, an item of the same group, in one
+    commit. With `keep`, that one connection is added and nothing else
+    changes. Without it, the item is first unlinked - with what follows it,
+    or alone - so this moves it; with what follows, a target inside its tree
+    is refused, since the moved part would have no way in.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    target = _same_group_target(
+        db, row, payload.to_node_id, "Link an item under an item of the same group."
+    )
+    if payload.keep:
+        if _already_connected(db, target.system_id, row.system_id):
+            raise HTTPException(
+                status_code=409, detail="These items are already connected."
+            )
+    else:
+        edges = game_edges(db, row.game_id)
+        if payload.with_tree:
+            tree = set(_tree_ids(db, row))
+            if target.system_id in tree:
+                raise HTTPException(
+                    status_code=422,
+                    detail="An item cannot be linked under what follows it.",
+                )
+            unlink_tree(db, row, edges, tree)
+        else:
+            unlink_alone(db, row, edges)
+    connect(db, target, row)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ==========================================
-# EDGES (manage.catalog)
+# CONNECTIONS (manage.catalog)
 # ==========================================
 
 
@@ -519,7 +608,7 @@ def delete_tree(
     "/edges",
     response_model=schemas.GameChoiceEdgeResponse,
     status_code=201,
-    summary="Create Edge",
+    summary="Create Connection",
 )
 def create_edge(
     payload: schemas.GameChoiceEdgeCreate,
@@ -527,140 +616,50 @@ def create_edge(
     admin: Viewer = Depends(require_manage_catalog),
 ):
     """
-    Draws one branch or link out of a block of the game. Rejoining and cycles
-    are allowed, and a branch may lead back to its own block; a link may not.
+    Connects one item to another of the same game and group. Rejoining and
+    cycles are allowed; an item connecting to itself, or twice to the same
+    item, is not.
     """
     _require_game(db, admin, payload.game_id)
-    kind, title, content = _validated_edge(
-        db,
-        payload.game_id,
-        kind=payload.kind,
-        from_node_id=payload.from_node_id,
-        to_node_id=payload.to_node_id,
-        title=payload.title,
-        content=payload.content,
-    )
-    row = models.GameChoiceEdge(
-        system_id=uuid.uuid4(),
-        game_id=payload.game_id,
-        kind=kind,
-        from_node_id=payload.from_node_id,
-        to_node_id=payload.to_node_id,
-        title=title,
-        content=content,
-        sort_index=payload.sort_index or 0,
-    )
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return row
-
-
-@router.patch(
-    "/edges/{edge_id}",
-    response_model=schemas.GameChoiceEdgeResponse,
-    summary="Update Edge",
-)
-def update_edge(
-    edge_id: str,
-    payload: schemas.GameChoiceEdgeUpdate,
-    db: Session = Depends(get_db),
-    admin: Viewer = Depends(require_manage_catalog),
-):
-    """
-    Changes only the fields sent, then validates the merged row as a new one.
-    `to_node_id: null` clears a branch's next part. A branch may switch
-    between choice and condition; a branch never becomes a link, nor a link a
-    branch.
-    """
-    row = _get_edge_or_404(db, edge_id)
-    _require_game(db, admin, row.game_id)
-    data = payload.model_dump(exclude_unset=True)
-    kind = data.get("kind", row.kind)
-    if kind != row.kind and not (kind in BRANCH_KINDS and row.kind in BRANCH_KINDS):
+    source = node_of_game(db, payload.from_node_id, payload.game_id)
+    target = node_of_game(db, payload.to_node_id, payload.game_id)
+    if source is None or target is None:
         raise HTTPException(
             status_code=422,
-            detail="An edge may only switch between choice and condition.",
+            detail="Both ends of a connection must be items of the same game.",
         )
-    to_node_id = data["to_node_id"] if "to_node_id" in data else row.to_node_id
-    kind, title, content = _validated_edge(
-        db,
-        row.game_id,
-        kind=kind,
-        from_node_id=row.from_node_id,
-        to_node_id=to_node_id,
-        title=data["title"] if "title" in data else row.title,
-        content=data["content"] if "content" in data else row.content,
-    )
-    row.kind, row.to_node_id, row.title, row.content = kind, to_node_id, title, content
-    if "sort_index" in data:
-        row.sort_index = data["sort_index"] or 0
-    db.commit()
-    db.refresh(row)
-    return row
-
-
-@router.post(
-    "/edges/{edge_id}/next",
-    response_model=schemas.GameChoiceNextResponse,
-    status_code=201,
-    summary="Create The Next Block Of A Branch",
-)
-def create_next(
-    edge_id: str,
-    payload: schemas.GameChoiceNextCreate,
-    db: Session = Depends(get_db),
-    admin: Viewer = Depends(require_manage_catalog),
-):
-    """
-    Creates a new block in the branch's game and points the branch at it, in
-    one transaction. The block goes after every block already in the game.
-    A link always leads somewhere already (422); so may a branch (409).
-    """
-    edge = _get_edge_or_404(db, edge_id)
-    _require_game(db, admin, edge.game_id)
-    if edge.kind == LINK_KIND:
+    if source.group_id != target.group_id:
         raise HTTPException(
-            status_code=422, detail="Only a branch takes a next block, not a link."
+            status_code=422,
+            detail="Both ends of a connection must be in the same group.",
         )
-    if edge.to_node_id is not None:
+    if source.system_id == target.system_id:
         raise HTTPException(
-            status_code=409, detail="This branch already leads to a block."
+            status_code=422, detail="An item cannot connect to itself."
         )
-    last = (
-        db.query(func.max(models.GameChoiceNode.sort_index))
-        .filter(models.GameChoiceNode.game_id == edge.game_id)
-        .scalar()
-    )
-    node = models.GameChoiceNode(
-        system_id=uuid.uuid4(),
-        game_id=edge.game_id,
-        kind=_validate_kind(payload.kind),
-        title=_validate_title(payload.title),
-        content=_blank_to_none(payload.content),
-        sort_index=0 if last is None else last + 1,
-    )
-    db.add(node)
-    # The block must exist before the branch's foreign key names it.
-    db.flush()
-    edge.to_node_id = node.system_id
+    if _already_connected(db, source.system_id, target.system_id):
+        raise HTTPException(
+            status_code=409, detail="These items are already connected."
+        )
+    edge = connect(db, source, target)
+    if payload.sort_index is not None:
+        edge.sort_index = payload.sort_index
     db.commit()
-    db.refresh(node)
     db.refresh(edge)
-    return {"node": node, "edge": edge}
+    return edge
 
 
 @router.delete(
     "/edges/{edge_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete Edge",
+    summary="Disconnect",
 )
 def delete_edge(
     edge_id: str,
     db: Session = Depends(get_db),
     admin: Viewer = Depends(require_manage_catalog),
 ):
-    """Removes one edge and its marks. The blocks it joins are untouched."""
+    """Removes one connection. The items it joined are untouched."""
     row = _get_edge_or_404(db, edge_id)
     _require_game(db, admin, row.game_id)
     db.delete(row)
@@ -676,7 +675,7 @@ def delete_edge(
 @router.put(
     "/nodes/{node_id}/mark",
     response_model=schemas.GameChoiceMarkResponse,
-    summary="Mark A Node",
+    summary="Mark An Item",
 )
 def mark_node(
     node_id: str,
@@ -685,8 +684,9 @@ def mark_node(
     viewer: Viewer = Depends(get_viewer),
 ):
     """
-    Sets the viewer's own mark on one node. Not done and no note removes it,
-    and the response then carries `id: null`.
+    Sets the viewer's own mark on one item: done, and a note of their own.
+    Not done and no note removes it, and the response then carries
+    `id: null`.
     """
     _authorize_mark(viewer)
     node = _get_node_or_404(db, node_id)
@@ -695,47 +695,11 @@ def mark_node(
         db,
         viewer.user_id,
         node.game_id,
-        node_id=node.system_id,
+        node.system_id,
         done=payload.done,
         note=payload.note,
     )
     db.commit()
     if row is not None:
         db.refresh(row)
-    return _mark_response(row, node_id=node.system_id)
-
-
-@router.put(
-    "/edges/{edge_id}/mark",
-    response_model=schemas.GameChoiceMarkResponse,
-    summary="Mark An Edge",
-)
-def mark_edge(
-    edge_id: str,
-    payload: schemas.GameChoiceMarkWrite,
-    db: Session = Depends(get_db),
-    viewer: Viewer = Depends(get_viewer),
-):
-    """
-    The same as marking a node, for one branch. A link is only the arrow
-    between two blocks, so it takes no mark (422).
-    """
-    _authorize_mark(viewer)
-    edge = _get_edge_or_404(db, edge_id)
-    _require_game(db, viewer, edge.game_id)
-    if edge.kind == LINK_KIND:
-        raise HTTPException(
-            status_code=422, detail="Only blocks and branches can be marked."
-        )
-    row = write_mark(
-        db,
-        viewer.user_id,
-        edge.game_id,
-        edge_id=edge.system_id,
-        done=payload.done,
-        note=payload.note,
-    )
-    db.commit()
-    if row is not None:
-        db.refresh(row)
-    return _mark_response(row, edge_id=edge.system_id)
+    return _mark_response(row, node.system_id)

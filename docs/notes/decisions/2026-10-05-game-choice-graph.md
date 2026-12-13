@@ -1,4 +1,4 @@
-# A game's choice graph is three tables; the graph is shared, the marks personal
+# A game's choice graph has tables of its own; the graph is shared, the marks personal
 
 How the graph behaves is `systems/game-choices.md`; this is why it is shaped
 that way.
@@ -10,14 +10,14 @@ that way.
   have to scan and rewrite sibling notes and one missed path leaves arrows into
   nothing. As tables, an edge's ends are foreign keys, a self-loop is a CHECK,
   and the one cross-row rule a CHECK cannot state — both ends belong to the
-  edge's game — is a router check with a test. The cost is three Sheets tabs
+  edge's game — is a router check with a test. The cost is a Sheets tab per table
   and their place in the restore order.
 - **One shared graph per game; marks and notes on it are personal.** What a
   game's story offers is a fact about the game, written as catalogue data like
   a relation. Whether you reached an ending, and what you thought of a choice,
   is a `game_choice_mark` row per account, and the graph read returns only the
   viewer's own. A mark is a table rather than a personal note section for the
-  same integrity reason: deleting a point must take every mark on it.
+  same integrity reason: deleting an item must take every mark on it.
 - **Layout is computed; no positions are stored.** A choice graph has an order
   of its own — where the story starts, which branch leads where — so the layout
   is read off the rows, and a stored position would be one more thing to travel
@@ -28,12 +28,6 @@ that way.
   ranks by size, runs before a render and must stay a pure function the tests
   run without a DOM, so `sizeOf` estimates from the text within clamps and the
   components apply exactly that size.
-- **Branches are drawn items with a nullable target.** A story is grown from a
-  choice — write the choice, then "+ next part" — so a branch has a title and
-  may lead nowhere, while a plain link has no text and needs a target. Deleting
-  the block a branch leads to keeps the branch (`SET NULL`), since its text and
-  marks are somebody's writing; a link into it is deleted. A branch never
-  becomes a link nor the reverse: their invariants differ.
 - **`condition` exists beside `choice`.** Not every split is the player's; drawn
   as a choice, a roll or an affection threshold would claim a decision the
   player never made. The two share every rule and differ only in icon and
@@ -45,8 +39,8 @@ that way.
   they named is gone. The graph endpoint sends no saves, so the notes router
   stays the one place deciding whose saves a viewer sees.
 - **Marks Pull onto the installation owner, folded by their natural key**
-  `(user_id, node_id, edge_id)`, because each machine mints its own mark ids.
-  Nodes and edges keep plain uuid identity: they are drawn on one machine and
+  `(user_id, node_id)`, because each machine mints its own mark ids.
+  Groups, items and connections keep plain uuid identity: they are drawn on one machine and
   travel.
 - **Blank text is stored as NULL** on every free-text column, so "no text" has
   one representation.

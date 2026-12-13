@@ -5,7 +5,7 @@
 1. Refused while another Backup, a Pull, or a Fill, Replace or Calculate runs (D7), across every browser and the nightly job
 2. Media table empty → the whole Backup refused (not this installation's database)
 3. Backup Info tab: "started at" written before the first tab
-4. Per tab, in Pull's order (67 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
+4. Per tab, in Pull's order (68 tabs): read the table's rows (Users: pending registrations left out); drop columns that do not travel between databases (password hash, role id, session counter, entry media type, option id) and write a portable stand-in instead (role name, username, display name, option category + value); entry tabs add one column per credit role and tag field; Character adds its tag columns
 5. Table empty here while its sheet tab holds rows → that tab skipped, warned; the rest still written
 6. Overwrite the sheet tab: new rows written from the top, old rows left below them cleared
 7. Sheet tabs not on the tab list deleted
@@ -20,7 +20,7 @@
 ## Pull All: Google Sheet → database, every tab
 
 1. Refused while another Pull, a Backup, or a Fill, Replace or Calculate runs (D7); refused when Backup Info says the last Backup started and did not complete; no Backup Info tab → pulled, warned
-2. Pull every tab, in order (67 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the four label link tabs, Seasonal
+2. Pull every tab, in order (68 tabs): Users, the option tabs, Content Label, people, companies, characters, configs, groups, user ratings, Media, the 12 entry tabs, book units, game copies and choices, lists, orders, relations, plan-next, quotes, casting, memes, favourites, notes, Needs Work, Resources, Media Source, the four label link tabs, Seasonal
 3. A tab Google will not return → noted, the run goes on
 4. Any other tab error → the run stops; tabs pulled before it stay restored; that tab's rows rolled back
 5. After all tabs: franchises still typed ACG (a retired type) retyped by the entries they hold; old remarks stashed during the Pull turned into Remark notes [rule → R1, R17]
@@ -44,7 +44,7 @@
 ## Each tab, in Pull All or an area Pull
 
 1. Label / account tab without admin.authz: skipped, yellow toast, log row Skipped
-4. Read the tab; unreadable → Failed; header row only → Success, 0 rows
+4. Read the tab; unreadable → Failed; header row only → Success, 0 rows; a Game Choice Edge tab still carrying a kind, title or option column (backed up while a choice was an edge) → refused whole, Failed
 5. Game, H-Game, Note rows sorted parent first (a DLC after its base game, a note after its parent note)
 6. Per row: old (legacy) values translated; content rating unknown → unrestricted, named in the details; other values stored as they arrive, on their list or not (R8); only the sheet's columns written (a blank cell clears the field); renamed headers read into their new columns; links to other records found by name or natural key, i.e. identifying fields other than the id (table); local row found by id, else natural key, else (row has no id) by EN or CN name → updated, or inserted when none found; credits and tags read from their columns, names found or created
 7. Save the tab in one go; any failure rolls back every row of the tab, log row Failed

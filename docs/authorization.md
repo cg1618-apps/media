@@ -1,6 +1,6 @@
 # Authorization (RBAC)
 
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 ## What this is for
 
@@ -550,8 +550,8 @@ locked grants arrive by the boot reconciliation.
 personal-scope note write - the six highlight sections among them - what
 `app/routers/me_highlights.py` requires of
 `PUT /api/me/highlight-group-order/{media_id}`, and what
-`app/routers/game_choice.py` requires of a done mark or personal note on a
-block or edge of a game's choice graph
+`app/routers/game_choice.py` requires of a done mark or personal note on an
+item of a game's choice graph
 ([systems/game-choices.md](systems/game-choices.md)), and what
 `PUT /api/notes/{note_id}/mark` and `POST /api/notes/ng-reset` require of a
 viewer's own values on catalogue note rows. See [Note scope](#note-scope)
