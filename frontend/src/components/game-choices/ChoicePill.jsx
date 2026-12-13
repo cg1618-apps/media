@@ -1,45 +1,48 @@
-// Frontend: one branch - a choice or a condition - on the choice graph.
+// Frontend: one choice or condition on the choice graph - a pill.
 //
-// Drawn so it can never be mistaken for a block: a rounded pill on an accent
-// tint, in smaller type, led by an icon that says which kind it is - a branch
-// icon for a choice (the player picks), a question icon for a condition (the
-// game decides). It hangs under the block it leaves, and an arrow leaves its
-// bottom for the next block when it has one.
+// The same kind of item as a block, connected the same way; only the drawing
+// says it is a step the player picks (a choice) or one the game decides (a
+// condition): a rounded pill on an accent tint, in smaller type, led by an
+// icon - a branch icon for a choice, a question icon for a condition.
 //
-// Sized like a block, by choiceLayout's sizeOf (BRANCH): a title-only pill is
-// compact and fully round; one with a shared description is wider, carries a
-// two-line excerpt, and rounds only its corners so the excerpt has room.
+// Sized by choiceLayout's sizeOf (PILL): a title-only pill is compact and
+// fully round; one with a shared description or the viewer's note is wider,
+// carries the excerpts, and rounds only its corners so they have room.
 //
-// Handles: top in (never offered for a drag - a branch hangs out of exactly
-// one block), bottom out (dragged onto a block to set the next part), and a
-// return handle on the right for a next part that loops back up the story.
-// On the editable canvas, a branch with no next part also offers a small
-// "+ next part" button.
+// The viewer's saves at it wear the same badge as on a block.
+//
+// Handles as on a block: top in and bottom out for forward arrows, the two on
+// the right for return arrows only.
 import { Handle, Position } from "@xyflow/react";
 
-import { BRANCH } from "../../lib/choiceLayout";
-import { branchKind } from "./choiceGraphData";
-import { HANDLE_IN, HANDLE_OUT, HANDLE_RETURN_OUT } from "./ChoiceNode";
+import { PILL } from "../../lib/choiceLayout";
+import { itemType } from "./choiceGraphData";
+import {
+  HANDLE_IN,
+  HANDLE_OUT,
+  HANDLE_RETURN_IN,
+  HANDLE_RETURN_OUT,
+  SaveBadge,
+} from "./ChoiceNode";
 
-export default function ChoiceBranch({ data, isConnectable = true }) {
-  const { edge, mark, selected, size, onAddNext } = data;
-  const kind = branchKind(edge.kind);
+export default function ChoicePill({ data, isConnectable = true }) {
+  const { node, saves = [], mark, selected, size } = data;
+  const type = itemType(node.type);
   const done = Boolean(mark?.done);
   const note = (mark?.note || "").trim();
-  const content = (edge.content || "").trim();
+  const content = (node.content || "").trim();
   const plain = !content && !note;
-  const dangling = !edge.to_node_id;
   const hidden = isConnectable ? "" : " !pointer-events-none !opacity-0";
 
   return (
     <div
-      data-testid={`choice-branch-${edge.id}`}
-      data-kind={edge.kind}
+      data-testid={`choice-item-${node.id}`}
+      data-type={node.type}
       data-done={done ? "true" : "false"}
       style={{
         width: size?.width,
         height: size?.height,
-        padding: `${BRANCH.PAD_Y}px ${BRANCH.PAD_X}px`,
+        padding: `${PILL.PAD_Y}px ${PILL.PAD_X}px`,
       }}
       className={`relative flex border bg-brand-soft text-text ${
         plain ? "rounded-full" : "rounded-[12px]"
@@ -51,7 +54,15 @@ export default function ChoiceBranch({ data, isConnectable = true }) {
         id={HANDLE_IN}
         type="target"
         position={Position.Top}
+        isConnectable={isConnectable}
+        className={`!h-2 !w-2 !bg-text-faint${hidden}`}
+      />
+      <Handle
+        id={HANDLE_RETURN_IN}
+        type="target"
+        position={Position.Right}
         isConnectable={false}
+        style={{ top: "30%" }}
         className="!pointer-events-none !opacity-0"
       />
 
@@ -62,12 +73,12 @@ export default function ChoiceBranch({ data, isConnectable = true }) {
       >
         <div className={`flex min-w-0 items-start gap-1 ${plain ? "justify-center" : ""}`}>
           <i
-            data-testid="branch-icon"
-            className={`fas ${kind.icon} mt-[2px] w-3 shrink-0 text-[10px] text-brand`}
-            title={kind.label}
-            aria-label={kind.label}
+            data-testid="item-icon"
+            className={`fas ${type.icon} mt-[2px] w-3 shrink-0 text-[10px] text-brand`}
+            title={type.label}
+            aria-label={type.label}
           ></i>
-          <span className="line-clamp-2 min-w-0 text-[11px] leading-[14px]">{edge.title}</span>
+          <span className="line-clamp-2 min-w-0 text-[11px] leading-[14px]">{node.title}</span>
           {done ? (
             <i className="fas fa-check mt-[2px] shrink-0 text-[10px] text-brand" title="Done" aria-label="Done"></i>
           ) : null}
@@ -83,18 +94,7 @@ export default function ChoiceBranch({ data, isConnectable = true }) {
         ) : null}
       </div>
 
-      {dangling && onAddNext ? (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onAddNext(edge.id);
-          }}
-          className="nodrag nopan absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap border border-dashed border-brand/60 bg-surface px-1.5 py-0.5 font-mono text-[9px] text-brand hover:bg-brand-soft"
-        >
-          + next part
-        </button>
-      ) : null}
+      <SaveBadge saves={saves} />
 
       <Handle
         id={HANDLE_OUT}
@@ -108,6 +108,7 @@ export default function ChoiceBranch({ data, isConnectable = true }) {
         type="source"
         position={Position.Right}
         isConnectable={false}
+        style={{ top: "70%" }}
         className="!pointer-events-none !opacity-0"
       />
     </div>

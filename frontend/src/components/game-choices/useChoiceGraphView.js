@@ -9,14 +9,14 @@ import { useMemo } from "react";
 
 import { useChoiceGraph } from "../../api/mutations/useGameChoiceMutations";
 import { useOptionalNotes } from "../../pages/notes/NotesContext";
-import { marksByTarget, savesByNode } from "./choiceGraphData";
+import { marksByNode, savesByNode } from "./choiceGraphData";
 
 export function useChoiceGraphView(gameId) {
   const query = useChoiceGraph(gameId);
   const notesContext = useOptionalNotes();
   const notes = notesContext?.notes;
   const graph = query.data;
-  const marks = useMemo(() => marksByTarget(graph?.marks || []), [graph]);
+  const marks = useMemo(() => marksByNode(graph?.marks || []), [graph]);
   const saves = useMemo(() => savesByNode(notes || []), [notes]);
   return {
     query,
