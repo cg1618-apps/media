@@ -22,7 +22,7 @@ An item is a `game_choice_node` row (`type`, and `kind` on a block only - a CHEC
 
 ### The revision is irreversible
 
-`c1h2oitems3` turns every branch - an edge that was a `choice` or a `condition` with a title - into an item carrying the branch's own uuid, a connection from its block to it and, when it led somewhere, a connection from it on; marks on a branch move to that item, and duplicate links collapse to one. It declares `irreversible = True` and its downgrade raises: once a choice is an item it may gain several parents and children, which no branch can hold. Going back means restoring the dump the deploy took.
+`c1h2oitems3` turns every branch - an edge that was a `choice` or a `condition` with a title - into an item carrying the branch's own uuid, a connection from its block to it and, when it led somewhere, a connection from it on; marks on a branch move to that item, and duplicate links collapse to one. It declares `irreversible = True`, so `deploy/migrations downgrade` never steps over it: once a choice is an item it may gain several parents and children, which no branch can hold. Going back means restoring the dump the deploy took. Its downgrade, run by hand or by the migration tests, restores the old shape only for a graph of blocks and connections - every connection becomes a link - and refuses, changing nothing, while any group, choice or condition exists.
 
 ## Rules
 

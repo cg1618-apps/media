@@ -31,7 +31,10 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 # Once a choice is an item it may gain several parents or children, which no
-# branch can hold, so there is no way back that keeps the graph.
+# branch can hold, so there is no way back that keeps the graph. The downgrade
+# below restores the old shape only for a graph of blocks and plain
+# connections, and refuses - changing nothing - while any group, choice or
+# condition exists.
 irreversible = True
 
 GROUP = "game_choice_group"
@@ -184,9 +187,112 @@ def upgrade() -> None:
     )
 
 
+def _refuse_unfit_items(bind) -> None:
+    """
+    Raise, before anything is changed, while the graph holds what the branch
+    shape cannot: a group, or a choice or condition item. Turning those back
+    into branches would guess at a story; the person running the downgrade
+    decides that instead.
+    """
+    groups = bind.execute(sa.text(f"SELECT count(*) FROM {GROUP}")).scalar()
+    items = bind.execute(
+        sa.text(f"SELECT count(*) FROM {NODE} WHERE type <> 'block'")
+    ).scalar()
+    problems = []
+    if groups:
+        problems.append(f"{groups} group(s)")
+    if items:
+        problems.append(f"{items} choice or condition item(s)")
+    if problems:
+        raise RuntimeError(
+            "Cannot downgrade c1h2oitems3: the graph holds "
+            + " and ".join(problems)
+            + ", which the branch shape cannot hold. Delete them first, or "
+            "restore the pre-deploy dump; nothing has been changed."
+        )
+
+
 def downgrade() -> None:
-    raise RuntimeError(
-        "c1h2oitems3 is irreversible: a choice or condition is now an item "
-        "that may have several parents and children, which the branch shape "
-        "cannot hold. Restore the pre-deploy dump instead."
+    bind = op.get_bind()
+    _refuse_unfit_items(bind)
+
+    # Items: every one is a block, so only the columns and checks go back.
+    op.drop_constraint("ck_game_choice_node_kind", NODE, type_="check")
+    op.drop_constraint("ck_game_choice_node_type", NODE, type_="check")
+    op.drop_index("ix_game_choice_node_group", table_name=NODE)
+    op.drop_constraint("game_choice_node_group_id_fkey", NODE, type_="foreignkey")
+    op.drop_column(NODE, "type")
+    op.drop_column(NODE, "group_id")
+    op.alter_column(NODE, "kind", nullable=False)
+    op.create_check_constraint(
+        "ck_game_choice_node_kind", NODE, "kind IN ('start', 'part', 'ending')"
     )
+
+    # Marks: each names a block.
+    op.drop_constraint("uq_game_choice_mark_node", MARK, type_="unique")
+    op.alter_column(MARK, "node_id", nullable=True)
+    op.add_column(MARK, sa.Column("edge_id", UUID(as_uuid=True), nullable=True))
+    op.create_foreign_key(
+        "game_choice_mark_edge_id_fkey",
+        MARK,
+        EDGE,
+        ["edge_id"],
+        ["system_id"],
+        ondelete="CASCADE",
+    )
+    op.create_index(
+        "uq_game_choice_mark_node",
+        MARK,
+        ["user_id", "node_id"],
+        unique=True,
+        postgresql_where=sa.text("node_id IS NOT NULL"),
+    )
+    op.create_index(
+        "uq_game_choice_mark_edge",
+        MARK,
+        ["user_id", "edge_id"],
+        unique=True,
+        postgresql_where=sa.text("edge_id IS NOT NULL"),
+    )
+    op.create_check_constraint(
+        "ck_game_choice_mark_one_target", MARK, "(node_id IS NULL) <> (edge_id IS NULL)"
+    )
+
+    # Connections: each is a link between two blocks.
+    op.drop_constraint("uq_game_choice_edge_ends", EDGE, type_="unique")
+    op.create_index("ix_game_choice_edge_from", EDGE, ["from_node_id"])
+    op.drop_constraint("ck_game_choice_edge_no_self", EDGE, type_="check")
+    op.drop_constraint(TO_FK, EDGE, type_="foreignkey")
+    op.alter_column(EDGE, "to_node_id", nullable=True)
+    op.create_foreign_key(
+        TO_FK, EDGE, NODE, ["to_node_id"], ["system_id"], ondelete="SET NULL"
+    )
+    op.add_column(
+        EDGE, sa.Column("kind", sa.String(), server_default="link", nullable=False)
+    )
+    op.alter_column(EDGE, "kind", server_default=None)
+    op.add_column(EDGE, sa.Column("title", sa.Text(), nullable=True))
+    op.add_column(EDGE, sa.Column("content", sa.Text(), nullable=True))
+    op.create_check_constraint(
+        "ck_game_choice_edge_kind", EDGE, "kind IN ('choice', 'condition', 'link')"
+    )
+    op.create_check_constraint(
+        "ck_game_choice_edge_link",
+        EDGE,
+        "kind <> 'link' OR "
+        "(to_node_id IS NOT NULL AND title IS NULL AND content IS NULL)",
+    )
+    op.create_check_constraint(
+        "ck_game_choice_edge_branch_title",
+        EDGE,
+        "kind = 'link' OR (title IS NOT NULL AND btrim(title) <> '')",
+    )
+    op.create_check_constraint(
+        "ck_game_choice_edge_no_self",
+        EDGE,
+        "kind <> 'link' OR to_node_id <> from_node_id",
+    )
+
+    op.drop_index("ix_game_choice_group_system_id", table_name=GROUP)
+    op.drop_index("ix_game_choice_group_game", table_name=GROUP)
+    op.drop_table(GROUP)

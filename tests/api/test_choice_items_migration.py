@@ -26,9 +26,13 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, text
 
 from app import models
+from tests import databases
+from tests.api.conftest import run_alembic
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = ROOT / "alembic" / "versions" / "c1h2oitems3_choice_items.py"
@@ -285,6 +289,92 @@ def test_a_graph_without_branches_or_duplicates_is_left_as_it_is(
 
 
 def test_the_revision_is_irreversible(revision):
+    """Declared so, which `deploy/migrations downgrade` refuses to step over."""
     assert revision.irreversible is True
-    with pytest.raises(RuntimeError):
-        revision.downgrade()
+
+
+# --- The downgrade, through the real chain ------------------------------------
+#
+# Against a private copy of the migrated head, as the other migration tests
+# run: rows written at head, then `alembic downgrade` to the revision before.
+
+REVISION_ID = "c1h2oitems3"
+_GAME = "00000000-0000-0000-0000-00000000c001"
+_A = "00000000-0000-0000-0000-00000000c0a1"
+_B = "00000000-0000-0000-0000-00000000c0b1"
+
+
+def _run(database, *args):
+    result = run_alembic(database, *args)
+    return result.returncode, f"{result.stdout[-2000:]}\n{result.stderr[-2000:]}"
+
+
+def _execute(database, statements):
+    engine = create_engine(databases.server_url(database))
+    try:
+        with engine.begin() as conn:
+            out = [conn.execute(text(sql)) for sql in statements]
+            return [list(r) if r.returns_rows else None for r in out]
+    finally:
+        engine.dispose()
+
+
+def _previous() -> str:
+    script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
+    return script.get_revision(REVISION_ID).down_revision
+
+
+def _blocks_and_a_link(database):
+    _execute(database, [
+        "INSERT INTO media (system_id, media_type, public_id, display_name) "
+        f"VALUES ('{_GAME}', 'game', 990001, 'Downgrade Game')",
+        f"INSERT INTO games (system_id, game_name_en) VALUES ('{_GAME}', 'Downgrade Game')",
+        "INSERT INTO game_choice_node (system_id, game_id, type, kind, title, sort_index) "
+        f"VALUES ('{_A}', '{_GAME}', 'block', 'start', 'A', 0), "
+        f"('{_B}', '{_GAME}', 'block', 'ending', 'B', 1)",
+        "INSERT INTO game_choice_edge (system_id, game_id, from_node_id, to_node_id, sort_index) "
+        f"VALUES (gen_random_uuid(), '{_GAME}', '{_A}', '{_B}', 0)",
+    ])
+
+
+def test_a_graph_of_blocks_and_connections_downgrades_to_links_and_back(migrated_head_copy):
+    _blocks_and_a_link(migrated_head_copy)
+
+    code, out = _run(migrated_head_copy, "downgrade", _previous())
+    assert code == 0, out
+    [rows] = _execute(migrated_head_copy, [
+        "SELECT kind, from_node_id::text, to_node_id::text, title FROM game_choice_edge",
+    ])
+    assert rows == [("link", _A, _B, None)]
+
+    code, out = _run(migrated_head_copy, "upgrade", REVISION_ID)
+    assert code == 0, out
+    [rows] = _execute(migrated_head_copy, [
+        "SELECT n.type, n.kind FROM game_choice_node n ORDER BY sort_index",
+    ])
+    assert rows == [("block", "start"), ("block", "ending")]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "INSERT INTO game_choice_node (system_id, game_id, type, title) "
+        f"VALUES (gen_random_uuid(), '{_GAME}', 'choice', 'Cross it')",
+        "INSERT INTO game_choice_group (system_id, game_id, name) "
+        f"VALUES (gen_random_uuid(), '{_GAME}', 'Side quest')",
+    ],
+    ids=["a choice item", "a group"],
+)
+def test_the_downgrade_refuses_and_changes_nothing_while_the_branch_shape_cannot_hold_it(
+    migrated_head_copy, extra
+):
+    """The mirror of the test above: the same blocks and link, plus one thing
+    the old shape has no place for, so the refusal is that thing's doing."""
+    _blocks_and_a_link(migrated_head_copy)
+    _execute(migrated_head_copy, [extra])
+
+    code, out = _run(migrated_head_copy, "downgrade", _previous())
+    assert code != 0
+    assert "Cannot downgrade c1h2oitems3" in out
+    [[(current,)]] = _execute(migrated_head_copy, ["SELECT version_num FROM alembic_version"])
+    assert current == REVISION_ID

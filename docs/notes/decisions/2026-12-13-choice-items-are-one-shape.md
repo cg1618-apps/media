@@ -27,10 +27,14 @@ a lookup table, on this machine and on any machine that Pulls an older sheet.
 ## The revision is irreversible
 
 Once a choice is an item it can gain a second parent or several children,
-which no branch could hold, so there is no faithful way back. The revision
-says so (`irreversible = True`, a downgrade that raises) rather than offering
-a lossy downgrade that would quietly drop connections; the deploy's dump is
-the way back.
+which no branch could hold, so there is no faithful way back.
+`irreversible = True` keeps the deploy's rollback from trying; the deploy's
+dump is the way back. The downgrade itself restores the old shape only when
+the graph holds nothing but blocks and connections, and refuses otherwise,
+as `g2c3hbranch4`'s does. Rejected: a downgrade that raises outright, which
+breaks every older migration's test that steps down through it, and a lossy
+one that turns items back into branches by guessing which connection was the
+branch.
 
 ## An older edge tab is refused, not converted
 
