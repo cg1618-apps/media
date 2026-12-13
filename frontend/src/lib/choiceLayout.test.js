@@ -84,6 +84,16 @@ describe("choiceLayout", () => {
     expect(returns(layout)).toEqual([]);
   });
 
+  it("follows the parents, not creation order, so branches do not cross", () => {
+    // The right branch's ending was added first (lower sort_index); it still
+    // sits under the right branch.
+    const nodes = [node("s", "start"), node("hidden", "ending", 1), node("normal", "ending", 2)];
+    const edges = [branch("left", "s", "normal", 0), branch("right", "s", "hidden", 1)];
+    const layout = choiceLayout(nodes, edges);
+    expect(layout.branches.left.x).toBeLessThan(layout.branches.right.x);
+    expect(layout.blocks.normal.x).toBeLessThan(layout.blocks.hidden.x);
+  });
+
   it("places a branch with no next part, with nothing leaving it", () => {
     const layout = choiceLayout([node("s", "start")], [branch("open", "s", null)]);
     expect(ranksOf(layout)).toEqual({ s: 0, "~open": 1 });
