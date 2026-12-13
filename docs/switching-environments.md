@@ -1,6 +1,6 @@
 # Switching between development environments
 
-Last verified: 2026-12-10
+Last verified: 2026-12-13
 
 This app is developed on **two machines**: **company** and **home**. Work
 often stops halfway on one of them and continues on the other, so both the
@@ -16,7 +16,7 @@ Backup and Pull actions themselves are
 
 ## 1. The two environments
 
-| | **Company** | **Home** |
+| | **Company** | **Home** | `c1h2oitems3` - head, as of 2026-12-13 | **Rebuilt from production.** The database was dropped, rebuilt by `alembic upgrade head`, seeded by one app start, and filled by Pull All from the production sheet (`GOOGLE_PULL_SHEET_ID`), every tab restoring, so its rows are production's as of that sheet: 2,512 `media` rows. Account modes travel with the Users tab. `cg1618`, the installation owner, was created by Pull with no usable password and needs one set at `/users`. The pull skipped one credit: a Manga author naming two Person rows (`Rifujin na Magonote`), which production holds too |
 |---|---|---|
 | Project path | `C:\Users\q601513\Documents\personal\cg1618\media` | `C:\Users\cgent\Documents\cg1618\media` |
 | OS | Windows 11 Pro (10.0.26200) | Windows 11 Home (10.0.26200) |
@@ -117,9 +117,6 @@ has.
 | Dump | Machine | Taken before |
 |---|---|---|
 | `C:\Users\cgent\Documents\cg1618-dumps\media-before-rework-upgrade-20261114-1811.dump` (`pg_dump -Fc`) | home | the upgrade from `i1m2dbseason34` to `o1r2iginal35`: the account rework's data moves and the originality rename |
-| `~/anime_site_pre_owner_flag_20260912.sql` | home | `o1a1ownerflag` moved every user row off `admin` |
-| `~/anime_site_home_pre_step1_20260909.sql` | home | the `m0a*`..`m1b1anime` run, which deleted 2 orphaned `media_credit` and 10 orphaned `media_tag` rows by design |
-| `~/anime_site_home_pre_docker_20260908.sql` | home | the move from native PostgreSQL 17.6 into the container |
 | `C:\Users\q601513\media_company_pre_pull_20261113.sql` | company | the rebuild from production's sheet; `media` at `v1i2ewperms34` |
 | `C:\Users\q601513\media_company_pre_upgrade_20261119.sql` | company | the upgrade from `v1i2ewperms34` to `n1w2needswork3` through the irreversible `n1l2inkpairs3` and `c1o2micrmk3` |
 | `C:\Users\q601513\media_company_pre_upgrade_20261124.sql` | company | the upgrade from `p1r2oscons3` to `r1e2lcascade3`, which deleted the 4 relations that named a missing media entry and whose downgrade does not restore them |
