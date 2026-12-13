@@ -36,6 +36,7 @@ from app.services.domain.game_choice import (
     delete_blocks,
     game_edges,
     graph_for_game,
+    insert_beside,
     node_of_game,
     splice_out,
     tree_from,
@@ -394,6 +395,64 @@ def move_node(
     attach_under(db, row, under_node=under_node, under_branch=under_branch)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+INSERT_POSITIONS = ("after", "before")
+
+
+@router.post(
+    "/nodes/{node_id}/insert",
+    response_model=schemas.GameChoiceNodeResponse,
+    status_code=201,
+    summary="Insert A Node After Or Before Another",
+)
+def insert_node(
+    node_id: str,
+    payload: schemas.GameChoiceInsert,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Creates a block and puts it into the story beside this one, in one
+    commit. After: the new block takes over every edge out of this one, and
+    this one links to it (A -> B and C becomes A -> D -> B and C). Before:
+    every edge into this one from another block leads to the new block
+    instead, and the new block links to this one. The new block goes after
+    every block already in the game by sort_index.
+    """
+    row = _get_node_or_404(db, node_id)
+    _require_game(db, admin, row.game_id)
+    if payload.position not in INSERT_POSITIONS:
+        raise HTTPException(
+            status_code=422,
+            detail="Insert a block 'after' or 'before' another.",
+        )
+    last = (
+        db.query(func.max(models.GameChoiceNode.sort_index))
+        .filter(models.GameChoiceNode.game_id == row.game_id)
+        .scalar()
+    )
+    new = models.GameChoiceNode(
+        system_id=uuid.uuid4(),
+        game_id=row.game_id,
+        kind=_validate_kind(payload.kind),
+        title=_validate_title(payload.title),
+        content=_blank_to_none(payload.content),
+        sort_index=0 if last is None else last + 1,
+    )
+    db.add(new)
+    # The block must exist before an edge's foreign key names it.
+    db.flush()
+    insert_beside(
+        db,
+        row,
+        new,
+        after=payload.position == "after",
+        edges=game_edges(db, row.game_id),
+    )
+    db.commit()
+    db.refresh(new)
+    return new
 
 
 def _tree_ids(db: Session, row) -> list:

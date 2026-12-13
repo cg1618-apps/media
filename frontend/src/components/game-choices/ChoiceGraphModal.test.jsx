@@ -140,6 +140,8 @@ describe("ChoiceGraphModal", () => {
       "+ Add choice",
       "+ Add condition",
       "+ Link to block",
+      "+ Insert before",
+      "+ Insert after",
     ]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
@@ -335,6 +337,44 @@ describe("ChoiceGraphModal", () => {
     );
   });
 
+  it("inserts a block after another through /insert, then opens it", async () => {
+    const fetchMock = stubFetch(GRAPH, { id: "n-gate" });
+    renderModal({ isAdmin: true });
+    await openBlock("n-bridge");
+    fireEvent.click(screen.getByRole("button", { name: "+ Insert after" }));
+    expect(within(drawer()).getByLabelText("Kind")).toHaveValue("part");
+    fireEvent.change(within(drawer()).getByLabelText("Title"), { target: { value: "The gate" } });
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Insert block" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/insert")?.body).toEqual({
+        position: "after",
+        kind: "part",
+        title: "The gate",
+        content: null,
+      }),
+    );
+  });
+
+  it("offers a Start first when inserting before a start", async () => {
+    const fetchMock = stubFetch(GRAPH, { id: "n-new" });
+    renderModal({ isAdmin: true });
+    await openBlock("n-start");
+    fireEvent.click(screen.getByRole("button", { name: "+ Insert before" }));
+    expect(within(drawer()).getByLabelText("Kind")).toHaveValue("start");
+    fireEvent.change(within(drawer()).getByLabelText("Title"), { target: { value: "Cold open" } });
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Insert block" }));
+
+    await waitFor(() =>
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-start/insert")?.body).toEqual({
+        position: "before",
+        kind: "start",
+        title: "Cold open",
+        content: null,
+      }),
+    );
+  });
+
   it("moves a block alone under another block", async () => {
     const fetchMock = stubFetch(GRAPH);
     renderModal({ isAdmin: true });
@@ -436,8 +476,11 @@ describe("ChoiceGraphModal", () => {
     const panel = await openBranch("b-cross");
     expect(within(panel).queryByRole("button", { name: "Edit choice" })).toBeNull();
 
+    // The note reads as text until Edit note opens it.
+    expect(within(panel).queryByLabelText("My note")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Edit note" }));
     fireEvent.change(within(panel).getByLabelText("My note"), { target: { value: "Safe" } });
-    fireEvent.blur(within(panel).getByLabelText("My note"));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(findCall(fetchMock, "PUT", "/api/game-choice/edges/b-cross/mark")?.body).toEqual({
         done: false,
@@ -451,7 +494,38 @@ describe("ChoiceGraphModal", () => {
     renderModal({ canMark: true });
     await openBlock("n-good");
     expect(screen.getByRole("checkbox", { name: "Done" })).toBeChecked();
+    expect(screen.getByTestId("my-note")).toHaveTextContent("Got it");
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
     expect(screen.getByLabelText("My note")).toHaveValue("Got it");
+  });
+
+  it("cancelling an edited note sends nothing and shows the saved one", async () => {
+    const fetchMock = stubFetch(GRAPH);
+    renderModal({ canMark: true });
+    await openBlock("n-good");
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByLabelText("My note"), { target: { value: "Changed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("my-note")).toHaveTextContent("Got it");
+    expect(findCall(fetchMock, "PUT", "/api/game-choice/nodes/n-good/mark")).toBeNull();
+  });
+
+  it("lets a viewer who cannot edit the catalogue edit their own note", async () => {
+    // canMark without isAdmin: the graph's edit controls are hidden, the
+    // note's are not.
+    const fetchMock = stubFetch(GRAPH);
+    renderModal({ canMark: true, isAdmin: false });
+    await openBlock("n-good");
+    expect(screen.queryByRole("button", { name: "Edit block" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByLabelText("My note"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(findCall(fetchMock, "PUT", "/api/game-choice/nodes/n-good/mark")?.body).toEqual({
+        done: true,
+        note: "Mine",
+      }),
+    );
   });
 
   it("offers no done box or note without self.personal_notes, on a block or a branch", async () => {
@@ -460,6 +534,7 @@ describe("ChoiceGraphModal", () => {
     await openBlock("n-good");
     expect(screen.queryByRole("checkbox", { name: "Done" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("My note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit note" })).not.toBeInTheDocument();
     // The done styling still comes from the marks the graph sent.
     expect(screen.getByTestId("choice-node-n-good")).toHaveAttribute("data-done", "true");
 
