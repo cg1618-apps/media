@@ -37,7 +37,7 @@ src/
 | `api/mutations/useResourceMutations.js` | `useCreateResource`, `usePatchResource`, `useDeleteResource`, `useReorderResources`: `useMutation` wrappers for `/api/resources` that invalidate `RESOURCES_QUERY_KEY` (`["resources"]`) when they settle. The reorder one also applies the move to the cache first (`applyReorder`) and restores the previous tree on failure. |
 | `api/mutations/useRequestMutations.js` | Requests and reports. `useMyRequests(status?)` reads `GET /api/requests/mine` under `["requests", "mine", status ?? "all"]`; `useRequestInbox(status = "open")` reads `GET /api/requests?status=` under `["requests", "inbox", status]`. `useFileRequest` (POST), `useEditRequest` (`{id, data}`, PATCH), `useSetRequestStatus` (`{id, status, response?}`, PUT `/status`) and `useDeleteRequest` (`id`) each invalidate the whole `["requests"]` prefix when they settle, so both pages and every status filter refetch. |
 | `api/mutations/useMyRatingMutations.js` | The caller's own ratings. `useSaveMyRating()` sends `PUT /api/me/ratings/{owner_type}/{owner_id}` with a partial `{my_rating?, expectation?}` and invalidates `["media-list", ownerType]` and `["api", "search"]`; `useMyRatingSaver(ownerType, ownerId, setRow)` wraps it for one page, folding the answer into the page's row (`applyMyRating`, which writes `expectation` back under the tier's own field, `EXPECTATION_FIELD`) and toasting. `useSaveMyBookUnit(bookId)` sends `PUT /api/me/book-units/{unit_id}` `{my_rating?, remark?}` and invalidates the book's list and detail; the book detail page's Units card calls it, with the book's `public_id`, from each unit's rating select and remark field. |
-| `api/mutations/useGameChoiceMutations.js` | One game's choice graph. `useChoiceGraph(gameId)` reads `GET /api/game-choice/graph?game_id=` (idle without a game id) under `choiceGraphQueryKey(gameId)` = `["game-choice-graph", gameId]`; `useChoiceTree(gameId, nodeId, enabled)` reads `GET /nodes/{id}/tree` (`{node_ids}`, a block and what follows it) under that key plus `"tree", nodeId`, so it is refetched with the graph; `useCreateChoiceNode`, `usePatchChoiceNode`, `useDeleteChoiceNode`, `useDeleteChoiceTree` (`DELETE /nodes/{id}/tree`), `useDetachChoiceNode` (`POST /nodes/{id}/detach`), `useMoveChoiceNode` (`POST /nodes/{id}/move`, `{id, to_node_id \| to_edge_id, with_tree}`), `useInsertChoiceNode` (`POST /nodes/{id}/insert`, `{id, position, kind, title, content?}`, answering the new block), `useCreateChoiceEdge`, `usePatchChoiceEdge`, `useDeleteChoiceEdge`, `useCreateNextPart` (`POST /edges/{id}/next`: a branch's new next block, answering `{node, edge}`) and `useSetChoiceMark` (`{target: "node" \| "edge", id, done, note}`, a PUT) each invalidate that key when they settle. No optimistic update: the graph is small and its layout a pure function of the rows. |
+| `api/mutations/useGameChoiceMutations.js` | One game's choice graph. `useChoiceGraph(gameId)` reads `GET /api/game-choice/graph?game_id=` (idle without a game id) under `choiceGraphQueryKey(gameId)` = `["game-choice-graph", gameId]`; `useChoiceTree(gameId, nodeId, enabled)` reads `GET /nodes/{id}/tree` (`{node_ids}`, an item and what follows it) under that key plus `"tree", nodeId`, so it is refetched with the graph; `useCreateChoiceGroup`, `usePatchChoiceGroup`, `useDeleteChoiceGroup`, `useCreateChoiceNode` (`{type, kind?, title, content?, group_id?}`), `usePatchChoiceNode`, `useDeleteChoiceNode` (`{id, withTree}`, `DELETE /nodes/{id}?with_tree=`), `useAddNextChoiceNode` (`POST /nodes/{id}/next`), `useInsertChoiceNode` (`POST /nodes/{id}/insert`, `{id, position, type, kind?, title, content?}`), `useLinkChoiceNode` (`POST /nodes/{id}/link`, `{id, to_node_id, with_tree, keep}`), `useUnlinkChoiceNode` (`POST /nodes/{id}/unlink`, `{id, with_tree}`), `useCreateChoiceEdge`, `useDeleteChoiceEdge` and `useSetChoiceMark` (`{id, done, note}`, a PUT on the item) each invalidate that key when they settle. No optimistic update: the graph is small and its layout a pure function of the rows. |
 | `hooks/useApiQuery(key, url, {params})` | `useQuery` wrapper; key becomes `[...key, params]` when params exist. |
 | `hooks/useMediaList(type, {params})` | List query keyed `["media-list", type, params]`; `LIST_OPTIONS = { params: { limit: 2000 } }` is the full-table convention. |
 | `hooks/useMediaItem(type, id)` | Detail query keyed by `mediaItemQueryKey`. |
@@ -1059,35 +1059,38 @@ columns.
   markers cannot resolve `var(...)`); the choice graph uses it too.
 - **`components/game-choices`** — a game's choice graph
   ([systems/game-choices.md](../systems/game-choices.md)). `ChoiceGraphCard`
-  (the 分歧 Choices slip on the game and h-game pages: a still preview fitted
-  to view, the part, choice and ending counts, "View all", and "Add the first
-  block" for a manage.catalog holder on an empty graph), `ChoiceGraphModal`
-  (the whole graph in a popup - pan, zoom, minimap, a left drawer for the
-  selected block, branch or link with the admin's edit actions and the
-  viewer's own mark, and a right rail of collapsible Starts and Endings lists
-  with "Show in graph"), `ChoiceGraph` (drawing only: the rows in, positions
-  and sizes from `lib/choiceLayout.js`, every gesture out through a callback;
-  `toFlow` maps blocks and branches to React Flow nodes - a branch's id
-  prefixed `branch:` - and the layout's arrows to React Flow edges, and
-  `connectionIntent` reads a drag as a link or a branch's next part),
-  `ChoiceNode` (one block, content-sized, with description and note excerpts
-  and a start or ending icon), `ChoiceBranch` (one choice or condition, a pill
-  with its kind's icon and, on the editable canvas, "+ next part" while it
-  leads nowhere), `ChoiceEdge` (a plain arrow; a return is dashed and
-  stepped), `ChoiceNodeField` (`ChoiceNodeSelect` and
-  `ChoiceNodeName`, a save's `choice_node` field in `StructuredSection`),
-  `useChoiceGraphView` (the graph query plus the viewer's saves from the
-  page's `NotesProvider`, through `useOptionalNotes`) and the pure helpers in
-  `choiceGraphData.js` (`BLOCK_KINDS`, `BRANCH_KINDS`, `branchesFrom`,
-  `linksFrom`, `nextEdgeSortIndex`, `savesByNode`, `marksByTarget`,
-  `graphCounts`, `blocksOfKind`, `nodesByKind`, `saveLabel`).
+  (the 分歧 Choices slip on the game and h-game pages: a still preview of the
+  main story fitted to view, its part, choice and ending counts, "View all",
+  and "Add the first block" for a manage.catalog holder on an empty graph),
+  `ChoiceGraphModal` (the whole graph in a popup - a Main story tab and one
+  per group, pan, zoom, minimap, a left drawer for the selected item or
+  connection with the admin's edit actions and the viewer's own mark, and a
+  right rail of collapsible Starts and Endings lists with "Show in graph"),
+  `ChoiceGraph` (drawing only: the rows in, positions and sizes from
+  `lib/choiceLayout.js`, every gesture out through a callback; `toFlow` maps
+  a block to a `block` React Flow node and a choice or a condition to a
+  `pill` one, and the layout's arrows to React Flow edges, and
+  `connectionIntent` reads a drag from one item's bottom handle onto
+  another's top handle as a connection), `ChoiceNode` (one block,
+  content-sized, with description and note excerpts, a start or ending icon
+  and the save badge), `ChoicePill` (one choice or condition, a pill with its
+  type's icon), `ChoiceEdge` (a plain arrow; a return is dashed and stepped),
+  `ChoiceNodeField` (`ChoiceNodeSelect` and `ChoiceNodeName`, a save's
+  `choice_node` field in `StructuredSection`), `useChoiceGraphView` (the
+  graph query plus the viewer's saves from the page's `NotesProvider`,
+  through `useOptionalNotes`) and the pure helpers in `choiceGraphData.js`
+  (`ITEM_TYPES`, `BLOCK_KINDS`, `itemType`, `blockKindLabel`, `isBlock`,
+  `itemLabel`, `itemsOfGroup`, `groupGraph`, `edgesFrom`, `edgesInto`,
+  `savesByNode`, `saveLabel`, `marksByNode`, `graphCounts`, `blocksOfKind`,
+  `itemsByLabel`). `testGraph.jsx` holds the component tests' shared graph
+  and stubs.
 - **`components/charts`** — `BarChart` (div-based, vertical).
 - **`pages/notes`** — `NotesContext.jsx` holds the data (`NotesProvider`,
   `useNotes`): it fetches the registry and the rows, owns the mutations, and
   dispatches a section on its shape. Its value also carries `notes`,
   `ownerType`, `ownerId` and `reloadNotes`, for a card outside the notes
   layout that reads the page's rows - the choice graph badges its blocks with
-  the viewer's saves and reloads them after deleting blocks.
+  the viewer's saves and reloads them after deleting an item.
   `useOptionalNotes()` is `useNotes()` that answers null outside a provider,
   for a component that may sit on a notes page or off it. `NotesTemplate.jsx` holds the layout —
   `NotesBlocks` (every card, minus `hideGroups`; `beforeGroup` maps a group
@@ -1292,7 +1295,7 @@ columns.
   features are rendered here and named nowhere else: a `names` field gets
   `NamesInput` (several free-text names, suggesting `nameSuggestions`, or the
   names of the owner's rows in a `suggest_from` section) - and a
-  `choice_node` field gets `ChoiceNodeSelect` in the form and a "{label}: {block
+  `choice_node` field gets `ChoiceNodeSelect` in the form and a "{label}: {item
   title}" tag in the row, from `components/game-choices/ChoiceNodeField.jsx`,
   reading the owner's id from a context the component sets from its `ownerId`
   prop - and a
@@ -1491,7 +1494,7 @@ server puts through the same rule anyway.
 | `entrySave.js` | The one request of an Add or Modify save. `entrySaveBody(mediaType, payload, form, {cast, contentLabels, needsWork})`: a media entry's columns plus `credits` and `tags` (`buildCreditsPayload`), `cast` (`castSavePayload`; left out when `cast` is undefined), `cover_image_id` (the form's `pending_image_id`), `needs_work` and `content_labels` (`entryLabelKeys`), each left out when not given. `groupSaveBody(kind, payload, {rating, needsWork, contentLabels, franchiseType})` and `entitySaveBody(payload, {rating, imageId})` the same for a collection, franchise or series and for a studio, publisher, person or character. `saveToast(type, kind)`: "<Type> added successfully.", "<Type> updated successfully." or "<Type> updated and enriched successfully." `franchiseMissing(form)`: the form names no franchise, picked or typed. |
 | `recordRating.js` | `ratingSaveExtra(ownerType, form, loaded, ownData)`: `{rating}` - what the form changed of the editor's own rating against `loaded` (`myRatingChanges`) - for a record's save body, or `{}` when nothing changed or the viewer keeps no list. `invalidateRatingReads(queryClient, ownerType)` refetches the lists and searches that sort or filter on a rating. |
 | `relationLayout.js`, `relationHandles.js`, `relationUndo.js` | pure graph layout (union-find clusters on a hand-rolled grid; no dagre), handle geometry, undo stack |
-| `choiceLayout.js` | `choiceLayout(nodes, edges, marks)` → `{blocks, branches, arrows}`: a game's choice graph laid out top to bottom, pure and unit-tested. Blocks and branches are both laid out as items, joined by block→branch, branch→next block and block→block (link) arrows. Roots are the `start` blocks (else the blocks nothing leads to, else the first); a depth-first walk marks back arrows (returns), which are left out of ranking; an item's rank is its longest path; within a rank a block orders by `sort_index` then under its leftmost parent, a branch under its block. Each item's size comes from its content - `sizeOf(item)` over `textWidth(text, charWidth)`, a full-width character counting double, within the `BLOCK` and `BRANCH` constants - and ranks and columns are spaced so nothing overlaps (`CHOICE_RANK_GAP`, `CHOICE_COLUMN_GAP`) |
+| `choiceLayout.js` | `choiceLayout(nodes, edges, marks)` → `{items, arrows}`: one story of a game's choice graph - the main story or one group - laid out top to bottom, pure and unit-tested. Every item (block, choice or condition) is laid out the same way, and every connection is one arrow. Roots are the `start` blocks (else the items nothing leads to, else the first); a depth-first walk marks back arrows (returns), which are left out of ranking; an item's rank is its longest path; within a rank an item sits under its leftmost parent, in the order of that parent's connections, `sort_index` only breaking ties. Each item's size comes from its content and the viewer's note - `sizeOf(item, note)` over `textWidth(text, charWidth)`, a full-width character counting double, within `BLOCK` for a block and `PILL` for a choice or a condition - and ranks and columns are spaced so nothing overlaps (`CHOICE_RANK_GAP`, `CHOICE_COLUMN_GAP`) |
 | `textFit.js` | width measurement for `FittedName` |
 | `clipboardImage.js` | copy an image to the clipboard (quotes/memes); `copyTextToClipboard(text)` for plain text (a quote line, `OnceLinkModal`'s link) |
 | `newPassword.js` | `newPasswordProblem(password, again)`: the message for what is wrong with a new password typed twice, or `null` - empty, more than `MAX_PASSWORD_BYTES` (72) UTF-8 bytes, or the two differ. The server's only two checks, repeated so `/reset` and Settings → Password can answer before a round trip; there is no minimum length, and the server stays authoritative |
