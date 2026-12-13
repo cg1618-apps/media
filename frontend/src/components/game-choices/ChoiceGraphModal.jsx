@@ -19,13 +19,15 @@
 //     the viewer's own saves on a block;
 //   - a viewer holding self.personal_notes (`canMark`) can mark either done
 //     and keep a personal note on it - their own, beside the shared
-//     description;
+//     description, edited behind its own Edit note button;
 //   - a catalogue admin (`isAdmin`, i.e. manage.catalog) edits the graph: adds
 //     blocks, adds choices and conditions out of a block, gives a branch its
 //     next part (a new block, or an existing one), links blocks, and edits or
 //     deletes any of it. A block can be moved under another block or an open
 //     branch - alone, its old neighbours joined, or with what follows it -
-//     taken out of the story, or deleted alone or with what follows it.
+//     taken out of the story, or deleted alone or with what follows it. A
+//     new block can be inserted right after one (taking over everything it
+//     led to) or right before it (taking everything that led into it).
 //     Dragging works too: from a block's bottom handle to another block links
 //     them; from a branch's to a block sets its next part.
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +41,7 @@ import {
   useDeleteChoiceNode,
   useDeleteChoiceTree,
   useDetachChoiceNode,
+  useInsertChoiceNode,
   useMoveChoiceNode,
   usePatchChoiceEdge,
   usePatchChoiceNode,
@@ -264,19 +267,18 @@ function MoveBlockForm({ gameId, node, graph, busy, error, onSubmit, onCancel })
 }
 
 // The viewer's own done box and note on one block or branch. The box saves as
-// it is ticked; the note saves on blur, like the remark box on the person,
-// studio, publisher and character pages. Keyed by the caller on the saved
-// mark, so a refetch re-seeds it.
+// it is ticked. The note reads as text until **Edit note**, and saves with
+// **Save**. Both answer to `canMark` (self.personal_notes), never to
+// manage.catalog: the note is the viewer's own, not the catalogue's. Keyed by
+// the caller on the saved mark, so a refetch re-seeds it.
 function MarkEditor({ target, id, mark, gameId }) {
   const setMark = useSetChoiceMark(gameId);
-  const { error, run } = useAction();
+  const { error, setError, run } = useAction();
   const done = Boolean(mark?.done);
   const note = mark?.note || "";
-  // The note as typed. Both saves send it, so ticking the box straight after
-  // typing (which blurs the note first) cannot write the old note back.
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note);
-  const save = (next) =>
-    run(() => setMark.mutateAsync({ target, id, done, note: draft.trim() || null, ...next }));
+  const save = (next) => run(() => setMark.mutateAsync({ target, id, done, note: note || null, ...next }));
   return (
     <div className="space-y-2 border-t border-border pt-3">
       <Eyebrow>Mine</Eyebrow>
@@ -290,19 +292,50 @@ function MarkEditor({ target, id, mark, gameId }) {
         />
         Done
       </label>
-      <label className="block space-y-1">
-        <span className={labelCls}>My note</span>
-        <textarea
-          rows={3}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            if (draft.trim() !== note) save({});
+      {editing ? (
+        <form
+          className="space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await save({ note: draft.trim() || null })) setEditing(false);
           }}
-          placeholder="Only you see this"
-          className={inputCls}
-        />
-      </label>
+        >
+          <label className="block space-y-1">
+            <span className={labelCls}>My note</span>
+            <textarea
+              autoFocus
+              rows={3}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Only you see this"
+              className={inputCls}
+            />
+          </label>
+          <FormButtons
+            busy={setMark.isPending}
+            submitLabel="Save"
+            onCancel={() => {
+              setError(null);
+              setDraft(note);
+              setEditing(false);
+            }}
+          />
+        </form>
+      ) : (
+        <div className="space-y-1">
+          <span className={labelCls}>My note</span>
+          {note ? (
+            <p data-testid="my-note" className="whitespace-pre-wrap text-sm text-text">
+              {note}
+            </p>
+          ) : (
+            <p className="text-xs text-text-faint">No note.</p>
+          )}
+          <Button type="button" size="sm" onClick={() => setEditing(true)}>
+            Edit note
+          </Button>
+        </div>
+      )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>
   );
@@ -377,15 +410,23 @@ const linkCls = "text-left text-sm text-text-muted hover:text-brand";
 
 // --- Panels -----------------------------------------------------------------
 
+// The kinds offered for a block inserted beside `node`, the likeliest first:
+// a Start before a start, a Part otherwise.
+const insertKinds = (node, position) =>
+  position === "before" && node.kind === "start"
+    ? BLOCK_KINDS
+    : [BLOCK_KINDS[1], BLOCK_KINDS[2], BLOCK_KINDS[0]];
+
 function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen, onDeleted }) {
   const patch = usePatchChoiceNode(gameId);
+  const insert = useInsertChoiceNode(gameId);
   const remove = useDeleteChoiceNode(gameId);
   const removeTree = useDeleteChoiceTree(gameId);
   const detach = useDetachChoiceNode(gameId);
   const move = useMoveChoiceNode(gameId);
   const createEdge = useCreateChoiceEdge(gameId);
   const { error, setError, run } = useAction();
-  // null, "edit", "choice", "condition", "link" or "move".
+  // null, "edit", "choice", "condition", "link", "move", "after" or "before".
   const [mode, setMode] = useState(null);
   const switchMode = (next) => {
     setError(null);
@@ -435,6 +476,28 @@ function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen
             }),
           );
           if (ok) setMode(null);
+        }}
+      />
+    );
+  } else if (mode === "after" || mode === "before") {
+    form = (
+      <ItemForm
+        key={mode}
+        heading={mode === "after" ? "Insert block after" : "Insert block before"}
+        kinds={insertKinds(node, mode)}
+        busy={insert.isPending}
+        error={error}
+        submitLabel="Insert block"
+        placeholder="What happens in this part"
+        onCancel={() => switchMode(null)}
+        onSubmit={async (data) => {
+          let created = null;
+          const ok = await run(async () => {
+            created = await insert.mutateAsync({ id: node.id, position: mode, ...data });
+          });
+          if (!ok) return;
+          setMode(null);
+          if (created?.id) onOpen({ type: "node", id: created.id });
         }}
       />
     );
@@ -556,6 +619,12 @@ function BlockPanel({ gameId, node, graph, saves, mark, isAdmin, canMark, onOpen
               </Button>
               <Button type="button" size="sm" onClick={() => switchMode("link")}>
                 + Link to block
+              </Button>
+              <Button type="button" size="sm" onClick={() => switchMode("before")}>
+                + Insert before
+              </Button>
+              <Button type="button" size="sm" onClick={() => switchMode("after")}>
+                + Insert after
               </Button>
             </div>
           )}

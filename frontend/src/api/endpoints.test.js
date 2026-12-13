@@ -258,6 +258,7 @@ describe("named endpoint groups", () => {
     expect(endpoints.gameChoice.createNode()).toBe("/api/game-choice/nodes");
     expect(endpoints.gameChoice.patchNode("X")).toBe("/api/game-choice/nodes/X");
     expect(endpoints.gameChoice.removeNode("X")).toBe("/api/game-choice/nodes/X");
+    expect(endpoints.gameChoice.insertNode("X")).toBe("/api/game-choice/nodes/X/insert");
     expect(endpoints.gameChoice.markNode("X")).toBe("/api/game-choice/nodes/X/mark");
     expect(endpoints.gameChoice.createEdge()).toBe("/api/game-choice/edges");
     expect(endpoints.gameChoice.patchEdge("X")).toBe("/api/game-choice/edges/X");

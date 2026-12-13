@@ -52,9 +52,10 @@
 
 ### Game choice graph (Game, H-Game)
 
+- Mine (any viewer who can mark, catalogue editor or not): Done saves as ticked; My note reads as text until Edit note, then Save or Cancel
 - Shows: counts of parts, choices, endings; viewers who can mark also see "x / y endings done"; rail of Starts and Endings
 - Editors: add a block (Start on an empty graph, else Part), choice, condition, link, next part; edit; delete
-- Block: move under another block or a branch with no next part, alone or with what follows; remove from story; delete alone; delete with what follows, the confirmation naming how many blocks go
+- Block: insert a new block right after it (taking over everything it led to) or right before it (taking everything that led into it); move under another block or a branch with no next part, alone or with what follows; remove from story; delete alone; delete with what follows, the confirmation naming how many blocks go
 
 ### Notes editing UI
 

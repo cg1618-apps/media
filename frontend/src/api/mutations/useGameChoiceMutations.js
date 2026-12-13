@@ -100,6 +100,18 @@ export function useMoveChoiceNode(gameId) {
 }
 
 /**
+ * `{ id, position: "after" | "before", kind, title, content? }` → the new
+ * node. After: it takes over every edge out of `id`, which links to it.
+ * Before: every edge into `id` from another block leads to it, and it links
+ * to `id`.
+ */
+export function useInsertChoiceNode(gameId) {
+  return useGraphMutation(gameId, ({ id, ...body }) =>
+    fetchJson(endpoints.gameChoice.insertNode(id), { method: "POST", ...jsonBody(body) }),
+  );
+}
+
+/**
  * `{ kind, from_node_id, to_node_id?, title?, content?, sort_index? }` → the
  * created edge. A `choice` or `condition` is a branch and may have no
  * `to_node_id` yet; a `link` always has one and no title.

@@ -354,3 +354,53 @@ def delete_blocks(db: Session, node_ids: Iterable) -> None:
     for node in db.query(GameChoiceNode).filter(GameChoiceNode.system_id.in_(ids)).all():
         db.delete(node)
     db.flush()
+
+
+def insert_beside(
+    db: Session,
+    node: GameChoiceNode,
+    new_node: GameChoiceNode,
+    *,
+    after: bool,
+    edges: list,
+) -> None:
+    """
+    Put `new_node` into the story right after or right before `node`, joined
+    to it by a link.
+
+    After: every edge out of `node` - its branches and its links - now hangs
+    from `new_node`, keeping its order, and `node` links to `new_node`
+    (A -> B and C becomes A -> D -> B and C). A branch that led back to its
+    own block leads back to `new_node`, the block now asking. Before: every
+    edge into `node` from another block now leads to `new_node`, and
+    `new_node` links to `node`; a branch looping onto `node` stays on it.
+    The caller has added and flushed `new_node`.
+    """
+    for e in edges:
+        if after and e.from_node_id == node.system_id:
+            if e.to_node_id == node.system_id:
+                e.to_node_id = new_node.system_id
+            e.from_node_id = new_node.system_id
+        elif (
+            not after
+            and e.to_node_id == node.system_id
+            and e.from_node_id != node.system_id
+        ):
+            e.to_node_id = new_node.system_id
+    db.flush()
+    upper, lower = (node, new_node) if after else (new_node, node)
+    last = (
+        db.query(func.max(GameChoiceEdge.sort_index))
+        .filter(GameChoiceEdge.from_node_id == upper.system_id)
+        .scalar()
+    )
+    db.add(
+        GameChoiceEdge(
+            game_id=node.game_id,
+            kind=LINK_KIND,
+            from_node_id=upper.system_id,
+            to_node_id=lower.system_id,
+            sort_index=0 if last is None else last + 1,
+        )
+    )
+    db.flush()

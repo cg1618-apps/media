@@ -233,6 +233,7 @@ export const endpoints = {
     removeNode: (id) => `/api/game-choice/nodes/${id}`,
     detachNode: (id) => `/api/game-choice/nodes/${id}/detach`,
     moveNode: (id) => `/api/game-choice/nodes/${id}/move`,
+    insertNode: (id) => `/api/game-choice/nodes/${id}/insert`,
     nodeTree: (id) => `/api/game-choice/nodes/${id}/tree`,
     markNode: (id) => `/api/game-choice/nodes/${id}/mark`,
     createEdge: () => "/api/game-choice/edges",

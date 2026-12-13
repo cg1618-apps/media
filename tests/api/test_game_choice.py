@@ -1442,6 +1442,110 @@ def test_the_saves_section_publishes_the_choice_node_field(client):
 
 
 # ---------------------------------------------------------------------------
+# Inserting a block after or before another
+# ---------------------------------------------------------------------------
+
+
+def _insert(http, node, **body):
+    return http.post(
+        f"{ROUTE}/nodes/{node.system_id}/insert",
+        json={"title": "Inserted", **body},
+    )
+
+
+def test_inserting_after_a_block_takes_over_what_it_led_to(owner_client, db, chain):
+    """A -> B (a link and a choice) becomes A -> D -> B: the new block takes
+    both of A's edges, in their order, and A links to it."""
+    res = _insert(owner_client, chain["a"], position="after", content="  Between  ")
+    assert res.status_code == 201, res.text
+    new_id = uuid.UUID(res.json()["id"])
+    assert res.json()["kind"] == "part"
+    assert res.json()["content"] == "Between"
+
+    (a_out,) = _edges_from(db, chain["a"])
+    assert (a_out.kind, a_out.to_node_id) == ("link", new_id)
+    moved = _edges_from(db, db.get(models.GameChoiceNode, new_id))
+    assert [e.system_id for e in moved] == [
+        chain["a_link_b"].system_id, chain["a_choice_b"].system_id,
+    ]
+    assert {e.to_node_id for e in moved} == {chain["b"].system_id}
+    # What B leads to is untouched.
+    assert _reload(db, chain["b_choice_c"]).to_node_id == chain["c"].system_id
+
+
+def test_inserting_after_keeps_an_ask_again_branch_on_the_asking_block(
+    owner_client, db, a_game, chain
+):
+    """B's branch back onto B moves to the new block and asks there again."""
+    again = _edge(db, a_game, chain["b"], chain["b"], kind="choice", title="Again", sort_index=1)
+    res = _insert(owner_client, chain["b"], position="after")
+    assert res.status_code == 201, res.text
+    new_id = uuid.UUID(res.json()["id"])
+    row = _reload(db, again)
+    assert (row.from_node_id, row.to_node_id) == (new_id, new_id)
+
+
+def test_inserting_after_a_block_with_nothing_after_it(owner_client, db, chain):
+    res = _insert(owner_client, chain["d"], position="after", kind="ending")
+    assert res.status_code == 201, res.text
+    (link,) = _edges_from(db, chain["d"])
+    assert link.to_node_id == uuid.UUID(res.json()["id"])
+    assert res.json()["kind"] == "ending"
+
+
+def test_inserting_before_a_block_takes_what_led_into_it(owner_client, db, a_game, chain):
+    """A -> B becomes A -> D -> B for both of A's edges; B's own loop back
+    onto itself stays on B."""
+    again = _edge(db, a_game, chain["b"], chain["b"], kind="choice", title="Again", sort_index=1)
+    res = _insert(owner_client, chain["b"], position="before")
+    assert res.status_code == 201, res.text
+    new_id = uuid.UUID(res.json()["id"])
+
+    assert _reload(db, chain["a_link_b"]).to_node_id == new_id
+    assert _reload(db, chain["a_choice_b"]).to_node_id == new_id
+    (link,) = _edges_from(db, db.get(models.GameChoiceNode, new_id))
+    assert (link.kind, link.to_node_id) == ("link", chain["b"].system_id)
+    assert _reload(db, again).to_node_id == chain["b"].system_id
+    assert _reload(db, chain["b_choice_c"]).from_node_id == chain["b"].system_id
+
+
+def test_an_inserted_block_goes_after_every_block(owner_client, db, chain):
+    res = _insert(owner_client, chain["a"], position="before", kind="start")
+    assert res.status_code == 201, res.text
+    assert res.json()["sort_index"] == chain["d"].sort_index + 1
+
+
+@pytest.mark.parametrize("position", [None, "", "next", "After"])
+def test_inserting_needs_after_or_before(owner_client, db, chain, position):
+    res = _insert(owner_client, chain["a"], position=position)
+    assert res.status_code == 422, res.text
+    assert db.query(models.GameChoiceNode).count() == 4
+
+
+def test_inserting_needs_a_title_and_a_known_kind(owner_client, db, chain):
+    assert _insert(owner_client, chain["a"], position="after", title=" ").status_code == 422
+    assert _insert(owner_client, chain["a"], position="after", kind="scene").status_code == 422
+    assert db.query(models.GameChoiceNode).count() == 4
+    # Nothing was rewired by the refused writes.
+    assert _reload(db, chain["a_link_b"]).from_node_id == chain["a"].system_id
+
+
+def test_inserting_needs_manage_catalog(user_client, db, chain):
+    """The chain makes the refusal bite; the owner's 201s above are the
+    mirror."""
+    res = _insert(user_client, chain["a"], position="after")
+    assert res.status_code == 401
+    assert db.query(models.GameChoiceNode).count() == 4
+
+
+def test_inserting_beside_a_missing_block_is_404(owner_client):
+    res = owner_client.post(
+        f"{ROUTE}/nodes/{uuid.uuid4()}/insert", json={"title": "X", "position": "after"}
+    )
+    assert res.status_code == 404
+
+
+# ---------------------------------------------------------------------------
 # Personal marks: done, and a note, per user per node or edge
 # ---------------------------------------------------------------------------
 

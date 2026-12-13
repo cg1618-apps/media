@@ -114,6 +114,18 @@ class GameChoiceMove(BaseModel):
     with_tree: bool = False
 
 
+class GameChoiceInsert(BaseModel):
+    """
+    The block to put right after or right before another one. `kind`
+    defaults to a part; `position` is "after" or "before".
+    """
+
+    position: Optional[str] = None
+    title: Optional[str] = None
+    kind: Optional[str] = "part"
+    content: Optional[str] = None
+
+
 class GameChoiceTreeResponse(BaseModel):
     """The blocks a block's tree holds - itself first - in graph order."""
 
