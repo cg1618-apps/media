@@ -139,6 +139,45 @@ describe("ChoiceGraphModal", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("stays open when a press inside ends on the backdrop, as selecting text does", async () => {
+    stubFetch(GRAPH);
+    const onClose = vi.fn();
+    renderModal({ isAdmin: true, onClose });
+    await openItem("n-good");
+    fireEvent.click(button("Edit", within(drawer())));
+    const title = within(drawer()).getByLabelText("Title");
+    const backdrop = screen.getByRole("dialog").parentElement;
+    // A drag-select from the title out past the popup: the press is on the
+    // input, the release on the backdrop, and the click goes to the backdrop.
+    fireEvent.mouseDown(title);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(drawer()).getByLabelText("Title")).toBeInTheDocument();
+  });
+
+  it("closes on a click that starts and ends on the backdrop (the mirror)", async () => {
+    stubFetch(GRAPH);
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await screen.findByTestId("choice-item-n-start");
+    const backdrop = screen.getByRole("dialog").parentElement;
+    fireEvent.mouseDown(backdrop);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Edit note as a pen icon, not as text beside the item's own Edit", async () => {
+    stubFetch(GRAPH);
+    renderModal({ canMark: true, isAdmin: true });
+    await openItem("n-good");
+    const pen = button("Edit note", within(drawer()));
+    expect(pen).toHaveTextContent("");
+    expect(pen.querySelector(".fa-pen")).not.toBeNull();
+    expect(pen).toHaveAttribute("title", "Edit note");
+  });
+
   it("draws every item of the main story once, and badges the ones holding saves", async () => {
     stubFetch(GRAPH);
     renderModal();
