@@ -71,6 +71,16 @@ export function entityPath(type, entity) {
   return slug ? `/${type}/${entity.public_id}/${slug}` : `/${type}/${entity.public_id}`;
 }
 
+/**
+ * The full-page choice graph of a game or an h-game (`type` "game" or
+ * "h-game"): /choices/<type>/<public_id>. No slug, so the detail page's
+ * /<type>/<id>/<slug> pattern never reads "choices" as one.
+ */
+export function choicesPath(type, entity) {
+  if (!entity || entity.public_id == null) return "";
+  return `/choices/${type}/${entity.public_id}`;
+}
+
 // The credited entities, each behind its own kind's key: the useViewScope
 // flag a link to that type asks. An identity is a page of a character, so it
 // asks view.character. Every other type - a media entry, a group, a watch

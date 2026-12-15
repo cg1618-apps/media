@@ -81,19 +81,12 @@ export const saveLabel = (save) =>
 export const marksByNode = (marks = []) => new Map(marks.map((m) => [m.node_id, m]));
 
 /**
- * `{ parts, choices, endings, endingsDone }` - the card's summary line, over
- * the main story only: a side group's ending is not one of the story's.
- * Parts counts every block; choices counts choices and conditions.
+ * `{ endings, done }` - the card's summary: every ending block of the graph,
+ * the main story's and every group's, and how many the viewer marked done.
  */
-export function graphCounts(graph, marks = new Map()) {
-  const nodes = itemsOfGroup(graph?.nodes || [], null);
-  const endings = nodes.filter((n) => isBlock(n) && n.kind === "ending");
-  return {
-    parts: nodes.filter(isBlock).length,
-    choices: nodes.filter((n) => !isBlock(n)).length,
-    endings: endings.length,
-    endingsDone: endings.filter((n) => marks.get(n.id)?.done).length,
-  };
+export function endingCounts(graph, marks = new Map()) {
+  const endings = (graph?.nodes || []).filter((n) => isBlock(n) && n.kind === "ending");
+  return { endings: endings.length, done: endings.filter((n) => marks.get(n.id)?.done).length };
 }
 
 /** The blocks of one kind, in sort_index order. */

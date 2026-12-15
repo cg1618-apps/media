@@ -2,8 +2,9 @@
 // main story, or one group.
 //
 // Drawing only. The rows come in (`graph` - one story's items and
-// connections - the viewer's `marks` and `saves` by item), positions and sizes
-// come from choiceLayout, and every gesture goes back out through a callback -
+// connections - the viewer's `marks` and `saves` by item), positions, sizes
+// and the waypoints of an arrow that skips ranks come from choiceLayout, and
+// every gesture goes back out through a callback -
 // the card renders this read-only and still, the modal renders it pannable
 // and, for an admin, connectable.
 //
@@ -89,7 +90,8 @@ export function toFlow({ graph, marks = NO_MARKS, saves = NO_SAVES, selected }) 
         strokeWidth: done || picked ? 2.5 : 1.5,
         strokeDasharray: a.isReturn ? "6 4" : undefined,
       },
-      data: { isReturn: a.isReturn },
+      // An arrow that skips ranks is drawn through its lane's waypoints.
+      data: { isReturn: a.isReturn, points: a.points },
     };
   });
 

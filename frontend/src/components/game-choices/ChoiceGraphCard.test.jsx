@@ -3,8 +3,8 @@
 // Pins the card's three faces - empty, populated and failed - and that the
 // first-block action and the done count follow their own permissions:
 // manage.catalog (isAdmin) for the first, self.personal_notes for the second.
-// The preview and the counts are the main story's; a group's items show only
-// on the modal's tabs.
+// The preview is the main story's, a group's items showing only on the tabs;
+// the endings count is every group's.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,15 +69,15 @@ describe("ChoiceGraphCard", () => {
     expect(screen.queryByRole("button", { name: "Add the first block" })).not.toBeInTheDocument();
   });
 
-  it("draws the main story's preview with its counts and the viewer's done endings", async () => {
+  it("draws the main story's preview and counts every ending done, groups included", async () => {
     stubFetch(GRAPH);
     auth = viewer({ perms: ["self.personal_notes"] });
     renderWithQuery(<ChoiceGraphCard gameId={GAME_ID} />);
 
-    // The main story only: four blocks, two choices and a condition, two
-    // endings of which one is done. The side group's done ending counts nowhere.
+    // Three endings: two in the main story (one done), one in the side group
+    // (done). Parts and choices are not counted.
     const counts = await screen.findByTestId("choice-counts");
-    expect(counts).toHaveTextContent("4 parts · 3 choices · 2 endings · 1 / 2 endings done");
+    expect(counts).toHaveTextContent(/^2 \/ 3 endings$/);
     expect(screen.getByRole("button", { name: "View all" })).toBeInTheDocument();
     // The done mark reaches the preview's block.
     await waitFor(() =>
@@ -98,22 +98,33 @@ describe("ChoiceGraphCard", () => {
     }
   });
 
-  it("counts nothing of a group, even when the main story is empty", async () => {
-    // Only the side group has items: the graph is not empty, the story is.
+  it("counts a group's endings even when the main story is empty", async () => {
     stubFetch({ ...GRAPH, nodes: GRAPH.nodes.filter((n) => n.group_id === SIDE) });
     auth = viewer({ perms: ["self.personal_notes"] });
     renderWithQuery(<ChoiceGraphCard gameId={GAME_ID} />);
     const counts = await screen.findByTestId("choice-counts");
-    expect(counts).toHaveTextContent("0 parts · 0 choices · 0 endings");
-    expect(counts).not.toHaveTextContent("done");
+    expect(counts).toHaveTextContent(/^1 \/ 1 ending$/);
   });
 
-  it("leaves the done count out for a viewer who keeps no personal notes", async () => {
+  it("gives a viewer who keeps no personal notes the total alone", async () => {
     stubFetch(GRAPH);
     renderWithQuery(<ChoiceGraphCard gameId={GAME_ID} />);
     const counts = await screen.findByTestId("choice-counts");
-    expect(counts).toHaveTextContent("4 parts · 3 choices · 2 endings");
-    expect(counts).not.toHaveTextContent("done");
+    expect(counts).toHaveTextContent(/^3 endings$/);
+  });
+
+  it("links to the full page when given its path", async () => {
+    stubFetch(GRAPH);
+    renderWithQuery(<ChoiceGraphCard gameId={GAME_ID} pagePath="/choices/game/12" />);
+    await screen.findByTestId("choice-counts");
+    expect(screen.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "/choices/game/12");
+  });
+
+  it("offers no page link without a path (the mirror)", async () => {
+    stubFetch(GRAPH);
+    renderWithQuery(<ChoiceGraphCard gameId={GAME_ID} />);
+    await screen.findByTestId("choice-counts");
+    expect(screen.queryByRole("link", { name: "Open page" })).toBeNull();
   });
 
   it("says so when the graph cannot be read", async () => {

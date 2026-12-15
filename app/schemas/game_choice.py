@@ -90,19 +90,6 @@ class GameChoiceInsert(GameChoiceItemFields):
     position: Optional[str] = None
 
 
-class GameChoiceLink(BaseModel):
-    """
-    Where an item is connected under: `to_node_id`, an item of the same group.
-    `keep` adds one more connection and changes nothing else. Otherwise the
-    item is first unlinked - with what follows it (`with_tree`, the default)
-    or alone.
-    """
-
-    to_node_id: UUID
-    with_tree: bool = True
-    keep: bool = False
-
-
 class GameChoiceUnlink(BaseModel):
     """`with_tree`: cut the item and what follows it off from the rest, or
     (false) take the item alone out and join its neighbours."""

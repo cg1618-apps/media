@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
@@ -985,7 +985,6 @@ it is made from. Each operation is one commit.
 | `POST`   | `/nodes/{node_id}/next` | `manage.catalog`  | **201** the new item. Body `GameChoiceItemFields`: `type? = "block"`, `kind?`, `title`, `content?`. Connected from this item, after its other connections. |
 | `POST`   | `/nodes/{node_id}/insert` | `manage.catalog` | **201** the new item. Body `GameChoiceInsert`: as `/next`, plus `position` (`"after"` or `"before"`). After: the new item takes over every connection out of this one, in order, and this one leads to it - A → B and C becomes A → D → B and C. Before: every connection into this one leads to the new item, and the new item leads to this one. 422 "Insert an item 'after' or 'before' another.". |
 | `POST`   | `/nodes/{node_id}/unlink` | `manage.catalog` | **204**. Body `GameChoiceUnlink`: `with_tree? = true`. The item is kept. With `with_tree`, every connection into it from outside its tree is deleted; the tree keeps its own. Alone, it loses every connection; when it led to exactly one other item, every connection into it goes on there instead (A → B → C becomes A → C), except one that would connect an item to itself or repeat a connection, which is deleted. |
-| `POST`   | `/nodes/{node_id}/link` | `manage.catalog` | **204**. Body `GameChoiceLink`: `to_node_id`, `with_tree? = true`, `keep? = false`. Connects the item under `to_node_id`, another item of its group (422 "Link an item under an item of the same group.", "An item cannot connect to itself."). With `keep`, only that connection is added (**409** "These items are already connected."). Without it, the item is first unlinked, with what follows it or alone, so it moves; with `with_tree`, a target inside its tree is 422 "An item cannot be linked under what follows it.". A refusal changes nothing. |
 | `PUT`    | `/nodes/{node_id}/mark` | `self.personal_notes` | The caller's whole mark on one item, of any type. Body `GameChoiceMarkWrite` `{done, note?}`. An upsert; `done: false` with a blank note deletes the row, and the response then carries `id: null`. Response `GameChoiceMarkResponse` `{id, node_id, done, note}`. |
 | `POST`   | `/edges`                | `manage.catalog`  | Create a connection (201). Body `GameChoiceEdgeCreate`: `game_id`, `from_node_id`, `to_node_id`, `sort_index?` (default: after the connections already leaving `from_node_id`). 422 "Both ends of a connection must be items of the same game.", "Both ends of a connection must be in the same group.", "An item cannot connect to itself."; **409** "These items are already connected.". |
 | `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. The one connection goes; the items it joins are untouched. Not recorded in Data History. |

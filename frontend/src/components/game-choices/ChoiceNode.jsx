@@ -2,10 +2,12 @@
 // or a condition is the same kind of item, drawn as a pill (ChoicePill).
 //
 // A plain rectangle. Its size comes from choiceLayout's sizeOf and is applied
-// inline, with the paddings and line heights sizeOf counts (BLOCK), so the
-// layout's spacing and the drawing agree. A title-only block is compact; one
-// with a shared description shows a two-line excerpt of it; one holding the
-// viewer's note shows a one-line excerpt of that, behind a note icon.
+// inline - the width as it is, the height as a minimum - with the paddings and
+// line heights sizeOf counts (BLOCK), so the layout's spacing and the drawing
+// agree. All of its text is shown, wrapped, never clipped: the title, the
+// shared description with its own line breaks, and the viewer's note behind a
+// note icon. A title-only block is compact. Should sizeOf's estimate fall
+// short of the real text, the block grows taller rather than hiding a line.
 //
 // Kind is drawn only where it matters to the story's shape: a start carries a
 // small play icon and an ending a small flag. A part carries nothing.
@@ -65,7 +67,7 @@ export default function ChoiceNode({ data, isConnectable = true }) {
       data-done={done ? "true" : "false"}
       style={{
         width: size?.width,
-        height: size?.height,
+        minHeight: size?.height,
         padding: `${BLOCK.PAD_Y}px ${BLOCK.PAD_X}px`,
       }}
       className={`relative flex border bg-surface text-text ${done ? "border-brand ring-1 ring-brand" : "border-border-strong"} ${
@@ -88,9 +90,8 @@ export default function ChoiceNode({ data, isConnectable = true }) {
         className="!pointer-events-none !opacity-0"
       />
 
-      {/* Clipped, should the estimate fall short of the real text. */}
       <div
-        className={`flex min-h-0 w-full flex-col justify-center overflow-hidden ${
+        className={`flex w-full min-w-0 flex-col justify-center ${
           plain ? "items-center text-center" : "items-stretch text-left"
         }`}
       >
@@ -102,7 +103,7 @@ export default function ChoiceNode({ data, isConnectable = true }) {
               aria-label={kindIcon.label}
             ></i>
           ) : null}
-          <span className="line-clamp-2 min-w-0 text-xs font-medium leading-4">{node.title}</span>
+          <span className="min-w-0 break-words text-xs font-medium leading-4">{node.title}</span>
           {done ? (
             <i className="fas fa-check mt-[2px] shrink-0 text-xs text-brand" title="Done" aria-label="Done"></i>
           ) : null}
@@ -110,7 +111,7 @@ export default function ChoiceNode({ data, isConnectable = true }) {
         {content ? (
           <p
             data-testid="block-excerpt"
-            className="mt-1 line-clamp-2 text-[11px] leading-[14px] text-text-muted"
+            className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-[14px] text-text-muted"
           >
             {content}
           </p>
@@ -118,10 +119,10 @@ export default function ChoiceNode({ data, isConnectable = true }) {
         {note ? (
           <p
             data-testid="block-note"
-            className="mt-1 flex min-w-0 items-center gap-1 text-[11px] leading-[14px] text-text-faint"
+            className="mt-1 flex min-w-0 items-start gap-1 text-[11px] leading-[14px] text-text-faint"
           >
-            <i className="fas fa-note-sticky shrink-0" title="My note" aria-label="Has my note"></i>
-            <span className="truncate">{note}</span>
+            <i className="fas fa-note-sticky mt-[2px] shrink-0" title="My note" aria-label="Has my note"></i>
+            <span className="min-w-0 whitespace-pre-wrap break-words">{note}</span>
           </p>
         ) : null}
       </div>

@@ -866,138 +866,6 @@ def test_unlinking_a_missing_item_is_404(owner_client):
 
 
 # ---------------------------------------------------------------------------
-# Link
-# ---------------------------------------------------------------------------
-
-
-def _link(http, node, target, **body):
-    return http.post(
-        f"{ROUTE}/nodes/{node.system_id}/link",
-        json={"to_node_id": str(target.system_id), **body},
-    )
-
-
-def test_linking_with_keep_adds_one_connection_and_changes_nothing_else(
-    owner_client, db, a_game, chain
-):
-    a, _, c = chain
-    res = _link(owner_client, c, a, keep=True)
-    assert res.status_code == 204, res.text
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C"), ("A", "C")}
-
-
-def test_linking_with_keep_onto_an_existing_connection_is_409(
-    owner_client, db, a_game, chain
-):
-    """The connection A -> B exists, so there is something to refuse; the
-    mirror is the test above, on a pair not yet connected."""
-    a, b, _ = chain
-    res = _link(owner_client, b, a, keep=True)
-    assert res.status_code == 409
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C")}
-
-
-def test_linking_with_keep_may_close_a_loop(owner_client, db, a_game, chain):
-    _, b, c = chain
-    assert _link(owner_client, b, c, keep=True).status_code == 204
-    assert ("C", "B") in _arrows(db, a_game)
-
-
-def test_linking_alone_moves_the_item_and_joins_its_old_neighbours(
-    owner_client, db, a_game, chain
-):
-    _, b, _ = chain
-    x = _item(db, a_game, "X", sort_index=3)
-    res = _link(owner_client, b, x, with_tree=False)
-    assert res.status_code == 204, res.text
-    assert _arrows(db, a_game) == {("A", "C"), ("X", "B")}
-
-
-def test_linking_with_the_tree_moves_it_and_what_follows(
-    owner_client, db, a_game, chain
-):
-    _, b, _ = chain
-    x = _item(db, a_game, "X", sort_index=3)
-    res = _link(owner_client, b, x, with_tree=True)
-    assert res.status_code == 204, res.text
-    assert _arrows(db, a_game) == {("B", "C"), ("X", "B")}
-
-
-def test_linking_defaults_to_the_tree(owner_client, db, a_game, chain):
-    _, b, _ = chain
-    x = _item(db, a_game, "X", sort_index=3)
-    assert _link(owner_client, b, x).status_code == 204
-    assert _arrows(db, a_game) == {("B", "C"), ("X", "B")}
-
-
-def test_linking_with_the_tree_under_its_own_tree_is_refused(
-    owner_client, db, a_game, chain
-):
-    _, b, c = chain
-    res = _link(owner_client, b, c, with_tree=True)
-    assert res.status_code == 422
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C")}
-
-
-def test_linking_alone_under_what_followed_it_is_allowed(
-    owner_client, db, a_game, chain
-):
-    """The mirror of the refusal above, with the same target: alone, B is
-    taken out first (A -> C), so C has a way in."""
-    _, b, c = chain
-    res = _link(owner_client, b, c, with_tree=False)
-    assert res.status_code == 204, res.text
-    assert _arrows(db, a_game) == {("A", "C"), ("C", "B")}
-
-
-@pytest.mark.parametrize("keep", [False, True])
-def test_linking_an_item_under_itself_is_refused(owner_client, db, a_game, chain, keep):
-    _, b, _ = chain
-    res = _link(owner_client, b, b, keep=keep, with_tree=False)
-    assert res.status_code == 422
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C")}
-
-
-@pytest.mark.parametrize("keep", [False, True])
-def test_linking_across_groups_is_refused(owner_client, db, a_game, chain, a_group, keep):
-    """A target exists in the other group, so there is something to refuse;
-    the mirror is a target in the same group, which links."""
-    _, b, _ = chain
-    g = _item(db, a_game, "G", group=a_group)
-    g_next = _item(db, a_game, "G next", group=a_group)
-    res = _link(owner_client, b, g, keep=keep)
-    assert res.status_code == 422
-    res = _link(owner_client, g, b, keep=keep)
-    assert res.status_code == 422
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C")}
-
-    res = _link(owner_client, g_next, g, keep=keep)
-    assert res.status_code == 204, res.text
-    assert ("G", "G next") in _arrows(db, a_game)
-
-
-def test_linking_under_another_games_item_or_a_missing_one_is_refused(
-    owner_client, db, a_game, other_game, chain
-):
-    _, b, _ = chain
-    foreign = _item(db, other_game, "Elsewhere")
-    assert _link(owner_client, b, foreign).status_code == 422
-    res = owner_client.post(
-        f"{ROUTE}/nodes/{b.system_id}/link", json={"to_node_id": str(uuid.uuid4())}
-    )
-    assert res.status_code == 422
-    assert _arrows(db, a_game) == {("A", "B"), ("B", "C")}
-
-
-def test_linking_a_missing_item_is_404(owner_client, chain):
-    a, _, _ = chain
-    res = owner_client.post(
-        f"{ROUTE}/nodes/{uuid.uuid4()}/link", json={"to_node_id": str(a.system_id)}
-    )
-    assert res.status_code == 404
-
-
-# ---------------------------------------------------------------------------
 # Connections
 # ---------------------------------------------------------------------------
 
@@ -1245,11 +1113,6 @@ def _every_write(game, start_node, a_choice, ending_node, a_story, group, group_
                 "to_node_id": str(start_node.system_id),
             },
         ),
-        (
-            "post",
-            f"{ROUTE}/nodes/{ending_node.system_id}/link",
-            {"to_node_id": str(start_node.system_id), "keep": True},
-        ),
         ("delete", f"{ROUTE}/edges/{into.system_id}", None),
         ("post", f"{ROUTE}/nodes/{a_choice.system_id}/unlink", {"with_tree": False}),
         ("delete", f"{ROUTE}/nodes/{group_item.system_id}", None),
@@ -1258,7 +1121,7 @@ def _every_write(game, start_node, a_choice, ending_node, a_story, group, group_
     ]
 
 
-EXPECTED_ALLOWED = [201, 200, 201, 200, 201, 201, 201, 204, 204, 204, 204, 204, 204]
+EXPECTED_ALLOWED = [201, 200, 201, 200, 201, 201, 201, 204, 204, 204, 204, 204]
 
 
 def _call(http, method, url, body):

@@ -176,19 +176,6 @@ def _new_item(db: Session, game_id, group_id, fields) -> models.GameChoiceNode:
     return row
 
 
-def _same_group_target(db: Session, row, target_id, detail: str):
-    """The item `target_id` names, if it is another item of `row`'s game and
-    group; 422 otherwise."""
-    target = node_of_game(db, target_id, row.game_id)
-    if target is None or target.group_id != row.group_id:
-        raise HTTPException(status_code=422, detail=detail)
-    if target.system_id == row.system_id:
-        raise HTTPException(
-            status_code=422, detail="An item cannot connect to itself."
-        )
-    return target
-
-
 def _already_connected(db: Session, from_id, to_id) -> bool:
     return (
         db.query(models.GameChoiceEdge.system_id)
@@ -550,51 +537,6 @@ def unlink_node(
         unlink_tree(db, row, edges, set(_tree_ids(db, row)))
     else:
         unlink_alone(db, row, edges)
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post(
-    "/nodes/{node_id}/link",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Link An Item Under Another",
-)
-def link_node(
-    node_id: str,
-    payload: schemas.GameChoiceLink,
-    db: Session = Depends(get_db),
-    admin: Viewer = Depends(require_manage_catalog),
-):
-    """
-    Connects the item under `to_node_id`, an item of the same group, in one
-    commit. With `keep`, that one connection is added and nothing else
-    changes. Without it, the item is first unlinked - with what follows it,
-    or alone - so this moves it; with what follows, a target inside its tree
-    is refused, since the moved part would have no way in.
-    """
-    row = _get_node_or_404(db, node_id)
-    _require_game(db, admin, row.game_id)
-    target = _same_group_target(
-        db, row, payload.to_node_id, "Link an item under an item of the same group."
-    )
-    if payload.keep:
-        if _already_connected(db, target.system_id, row.system_id):
-            raise HTTPException(
-                status_code=409, detail="These items are already connected."
-            )
-    else:
-        edges = game_edges(db, row.game_id)
-        if payload.with_tree:
-            tree = set(_tree_ids(db, row))
-            if target.system_id in tree:
-                raise HTTPException(
-                    status_code=422,
-                    detail="An item cannot be linked under what follows it.",
-                )
-            unlink_tree(db, row, edges, tree)
-        else:
-            unlink_alone(db, row, edges)
-    connect(db, target, row)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

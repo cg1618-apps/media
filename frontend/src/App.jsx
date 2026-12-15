@@ -43,6 +43,7 @@ import FranchiseLibrary from "./pages/library/FranchiseLibrary";
 import SeriesLibrary from "./pages/library/SeriesLibrary";
 const StudioLibrary = lazy(() => import("./pages/library/StudioLibrary"));
 const Studio = lazy(() => import("./pages/detail/Studio"));
+const ChoicesPage = lazy(() => import("./pages/detail/ChoicesPage"));
 const PublisherLibrary = lazy(
   () => import("./pages/library/PublisherLibrary"),
 );
@@ -199,6 +200,10 @@ export default function App() {
                     path="/h-game/:publicId/:slug?"
                     element={<HGame />}
                   />
+                  <Route
+                    path="/choices/h-game/:publicId"
+                    element={<ChoicesPage type="h-game" />}
+                  />
                 </Route>
                 {/* The gated hentai type, guarded the same way. */}
                 <Route element={<ProtectedRoute gatedType="hentai" />}>
@@ -239,6 +244,7 @@ export default function App() {
                 />
                 <Route path="/comic/:publicId/:slug?" element={<Comic />} />
                 <Route path="/game/:publicId/:slug?" element={<Game />} />
+                <Route path="/choices/game/:publicId" element={<ChoicesPage type="game" />} />
                 <Route path="/collection/:publicId/:slug?" element={<Collection />} />
                 <Route path="/franchise/:publicId/:slug?" element={<Franchise />} />
                 <Route path="/series/:publicId/:slug?" element={<Series />} />

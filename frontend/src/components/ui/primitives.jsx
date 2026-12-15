@@ -129,6 +129,12 @@ const BUTTON_KINDS = {
   danger: "border border-danger text-danger hover:bg-danger hover:text-white",
   ghost: "text-text-muted hover:text-text hover:bg-surface-2",
 };
+/** A Button's classes, for a link that should look like one. */
+export function buttonCls({ kind = "outline", size = "md" } = {}) {
+  const pad = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm";
+  return `inline-flex items-center justify-center gap-2 font-medium transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${pad} ${BUTTON_KINDS[kind] || BUTTON_KINDS.outline}`;
+}
+
 // `type` defaults to "button", not the browser's "submit": Enter in a form's
 // field clicks the form's first submit button, so an untyped action Button
 // above the form's own Save (the person form's gallery Upload) would run on
@@ -141,11 +147,10 @@ export function Button({
   children,
   ...rest
 }) {
-  const pad = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm";
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 font-medium transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${pad} ${BUTTON_KINDS[kind] || BUTTON_KINDS.outline} ${className}`}
+      className={`${buttonCls({ kind, size })} ${className}`}
       {...rest}
     >
       {children}
