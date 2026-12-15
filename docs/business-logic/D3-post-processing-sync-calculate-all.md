@@ -83,6 +83,7 @@
 | MAL names not matched | names (none found, several found: two numbers) |
 | Free Games With a List Price | games |
 | Bought Copies Without a List Price | copies |
+| Not-Needed Note Sections With Rows | sections |
 | Find Duplicates | duplicate groups |
 | Clean Orphans | local rows the sheet no longer names; sheet unreadable or a tab empty → "Sheet unreadable" in place of the count, the rest of the summary unaffected |
 | Each check | rows |

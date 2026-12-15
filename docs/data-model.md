@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
@@ -189,6 +189,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
 | `type_covers` | JSONB | yes | | Per-franchise-type cover choice (dict), keyed by the franchise type (`Anime`, `Manga`, `Book`, ...). |
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages.md](frontend/pages.md#statistics--statistics--completions--completions). Six grids are keyed here (ACG, Novel, Movie, TV, Cartoon, Game); `ACG` is the favourite AniManga franchises grid's key, which holds `Anime` and `Manga` franchises, and `Novel` is the favourite book franchises grid's key, which holds `Book` franchises - each key keeps its stored spelling. |
+| `note_section_marks` | JSONB | yes | NULL | The note sections marked Not needed, and only those: `{"lore": "not_needed"}`. `NULL` when none is. The detail page leaves a marked section out for every viewer; written only through `/api/note-section-marks`, never by an entry save - see [systems/notes.md](systems/notes.md#not-needed-sections). Backup and Pull carry it as a column of the Game tab |
 | `size_group_derived` | JSONB | yes | | Size bucket per media type, e.g. `{"anime": "24ep", "tv-show": "2season"}`. Written by Calculate, rewritten freely. |
 | `size_group_manual` | JSONB | yes | | Same shape, written by the admin, never touched by Calculate. Manual key wins (`app/services/domain/size_group.py`). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -910,6 +911,7 @@ API write path ([options.md](options.md#fixed-choice-fields-refused-on-change)).
 | `steam_appid` / `steam_link` | Integer / String | yes | | As on `games`; the SteamDB reference row is derived from the appid |
 | `dlsite_link_jp` / `dlsite_link_tw` | String | yes | | The two DLsite store pages. No id column: the DLsite fill reads the product id (`RJ`/`VJ`/`BJ` + digits) out of the JP link, else the TW link - the same product either way |
 | `type_slots` | JSONB | yes | | Favourite-grid slot per grid key, as on `games` |
+| `note_section_marks` | JSONB | yes | NULL | The note sections marked Not needed, as on `games`; the H-Game tab carries it |
 
 Constraints and wiring, as for every entry table: composite FK `fk_h_game_media`
 (`system_id`, `media_type`) -> `media` (ON DELETE CASCADE, checked at each statement), CHECK

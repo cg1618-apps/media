@@ -44,6 +44,11 @@ export const REVIEW_GROUPS = [
         label: "Bought Copies Without a List Price",
         parts: [["count", "copies"]],
       },
+      {
+        logic: "not_needed_note_sections",
+        label: "Not-Needed Note Sections With Rows",
+        parts: [["count", "sections"]],
+      },
       { logic: "duplicates", label: "Find Duplicates", parts: [["count", "duplicate groups"]] },
       { logic: "clean_orphans", label: "Clean Orphans", parts: [["count", "rows"]] },
     ],

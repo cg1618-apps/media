@@ -246,6 +246,7 @@ describe("Control Center Calculate & Fix groups", () => {
       "Media Entries Without a Known Total",
       "MAL Names Not Matched",
       "Game Price Checks",
+      "Not-Needed Note Sections With Rows",
       "Find Duplicates",
       "Clean Orphans",
     ]);
@@ -364,6 +365,68 @@ function answering(route, body) {
     url === route ? { ok: true, json: async () => body } : base(url),
   );
 }
+
+describe("Control Center Not-Needed Note Sections With Rows", () => {
+  const SCAN = "/api/data-control/check/not-needed-note-sections";
+  const CLEAR = "/api/data-control/calculate/clear-note-section-marks";
+  // The h-game row is load-bearing: the session sees no gated type, so
+  // without it the page's own filter would be asserted over nothing.
+  const ROWS = [
+    {
+      system_id: "g1", public_id: 41, media_type: "game", name: "Elden Ring",
+      section: "lore", section_label: "設定 Lore", row_count: 2,
+    },
+    {
+      system_id: "g1", public_id: 41, media_type: "game", name: "Elden Ring",
+      section: "timeline", section_label: "時間線 Timeline", row_count: 1,
+    },
+    {
+      system_id: "h1", public_id: 42, media_type: "h-game", name: "Hidden H",
+      section: "remark", section_label: "備註 Remark", row_count: 1,
+    },
+  ];
+
+  it("lists each visible marked section and clears one mark", async () => {
+    answering(SCAN, { status: "success", count: 3, rows: ROWS });
+    answering(CLEAR, {
+      status: "success", message: "Cleared 1 Not needed mark.", cleared_count: 1,
+      skipped_count: 0,
+    });
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Not-Needed Note Sections With Rows/ }),
+    );
+    expect(await screen.findByText(/設定 Lore · 2 rows/)).toBeInTheDocument();
+    expect(screen.getByText(/時間線 Timeline · 1 row$/)).toBeInTheDocument();
+    expect(screen.queryByText("Hidden H")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear mark: Elden Ring, 設定 Lore" }),
+    );
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Cleared 1 Not needed mark."),
+    );
+    const call = fetchMock.mock.calls.find(([url]) => url === CLEAR);
+    expect(call[1]).toMatchObject({ method: "POST", credentials: "include" });
+    expect(JSON.parse(call[1].body)).toEqual({
+      rows: [{ system_id: "g1", section: "lore" }],
+    });
+    expect(screen.queryByText(/設定 Lore/)).not.toBeInTheDocument();
+    expect(screen.getByText(/時間線 Timeline/)).toBeInTheDocument();
+  });
+
+  it("says so when every marked section is empty", async () => {
+    answering(SCAN, { status: "success", count: 0, rows: [] });
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Not-Needed Note Sections With Rows/ }),
+    );
+    expect(
+      await screen.findByText("Every note section marked not needed is empty."),
+    ).toBeInTheDocument();
+  });
+});
 
 describe("Control Center Media Entries and Series Without a Franchise", () => {
   // The server already leaves out a gated type the session cannot see; the

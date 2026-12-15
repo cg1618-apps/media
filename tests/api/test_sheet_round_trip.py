@@ -146,6 +146,9 @@ def every_tab(db_session):
     # And the Does not exist marks, on every type's tab.
     for entry in entries.values():
         entry.field_marks = {"release_date": "does_not_exist"}
+    # And the Not needed note-section marks, on the two game tabs.
+    entries["game"].note_section_marks = {"lore": "not_needed"}
+    entries["h-game"].note_section_marks = {"remark": "not_needed"}
     anime = entries["anime"]
     db.query(models.Media).filter_by(system_id=anime.system_id).update(
         {"franchise_id": franchise.system_id, "series_id": series.system_id}

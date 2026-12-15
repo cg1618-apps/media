@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Sheets is the backup target and restore source. The client, `app/services/integrations/sheets.py`, contains no database logic — it only moves matrices in and out of tabs. How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -88,6 +88,16 @@ as they are, and a blank cell, or one a hand edit left holding anything other
 than an object, restores as no marks rather than refusing the row. Pull writes
 them verbatim - it does not drop a mark whose field the row also fills
 ([R3](../business-logic/R03-data-completeness.md#does-not-exist-mark)).
+
+**The Not needed note-section marks travel the same way, on the Game and
+H-Game tabs.** `games` and `h_game` each have a `note_section_marks` column: a
+game's marks are one cell holding `{"lore": "not_needed"}`, and a game with
+none has a blank cell. Pull reads it back through
+`_note_section_marks_from_sheet` (`app/utils/formatter.py`) in those two tabs'
+parsers, keeping the `"not_needed"` pairs; a blank or malformed cell restores
+as no marks. Pull writes them verbatim, whether or not the marked section holds
+rows - that is the Control Center's check to find
+([systems/notes.md](../systems/notes.md#not-needed-sections)).
 
 After the last tab, `delete_unlisted_tabs` deletes every tab of the backup
 sheet (`GOOGLE_SHEET_ID`, never the pull sheet) that is neither in

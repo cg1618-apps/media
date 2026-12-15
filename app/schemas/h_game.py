@@ -132,6 +132,10 @@ class HGameResponse(HGameBase, HGameLinkFields):
     copies: List[GameCopyIO] = []
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    # The note sections marked Not needed ({"lore": "not_needed"}), read by
+    # the detail page to leave them out. Response only: it is written through
+    # /api/note-section-marks, never by an entry save.
+    note_section_marks: Optional[dict] = None
 
     # The VIEWER'S order of the highlight groups (a list of female character
     # names), from user_highlight_group_order via

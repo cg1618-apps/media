@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-12
+Last verified: 2026-12-15
 
 What each page shows and does is in
 [../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
@@ -83,8 +83,8 @@ Backup are [D6](../business-logic/D6-google-sheet.md), running and the log are
     Music To Track.
   - **Runs** — Remove Uncast Characters, Seasonal Rows No Anime Holds, Check
     & Download Covers, Single-Entry Groups, Media Entries Without a Known
-    Total, MAL Names Not Matched, Game Price Checks, Find Duplicates, Clean
-    Orphans.
+    Total, MAL Names Not Matched, Game Price Checks, Not-Needed Note
+    Sections With Rows, Find Duplicates, Clean Orphans.
   - **Checks** — the `CHECKS` array, each a read-only `GET` fetched through
     `runCheck`: Media Entries and Series Without a Franchise, Franchises
     Without a Type, Empty Franchises and Series, Progress Above Total, Book
@@ -246,6 +246,18 @@ Backup are [D6](../business-logic/D6-google-sheet.md), running and the log are
     owner, so there are no copies to check." An h-game row is left out for a
     session that may not see the type, by the server and by
     `visibleByType`, so a hidden row is never ticked or posted.
+  - **Not-Needed Note Sections With Rows**
+    (`endpoints.dataControl.checkNotNeededNoteSections`,
+    `NotNeededNoteSectionsModal` in `pages/admin/NotNeededNoteSections.jsx`):
+    each game and h-game section marked Not needed that still holds rows,
+    the media entry linked to its Modify page in a new tab, with its type,
+    the section's label and its row count. **Clear mark** on a row posts
+    that one section to `endpoints.dataControl.clearNoteSectionMarks`; the
+    server re-checks it, the row goes either way, the server's `message` is
+    the toast (yellow when it skipped) and the log reloads. With none left,
+    "Every note section marked not needed is empty." An h-game row is left
+    out for a session that may not see the type, by the server and by
+    `visibleByType`.
   - **Find Duplicates** (`GET /api/data-control/check/duplicates`,
     `DuplicatesModal` holding `DuplicatesView`, titled "Duplicate Check
     Results"): clusters per tab (`find_all_duplicates`; the key is

@@ -275,6 +275,8 @@ export default function HGame() {
       owner={hGame}
       series={series}
       franchise={franchise}
+      // Sections marked Not needed are left out, as on Game.
+      hiddenSections={Object.keys(hGame.note_section_marks || {})}
       groupOrder={hGame.highlight_group_order}
       onGroupOrderChange={has("self.personal_notes") ? saveGroupOrder : undefined}
     >
