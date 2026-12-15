@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Page-by-page construction is in [pages.md](pages.md)
 and [admin-pages.md](admin-pages.md); what each screen does is in
@@ -1269,10 +1269,13 @@ columns.
   it) that marks on change, or a short text input (the `quick_edit` one for
   Mine) that marks on blur, each sending only its own key through `onMark`;
   for anyone else, a select's value as a tag and free text as a labelled
-  tag. A collect status (`collected`) is the exception: on "not collected"
-  or "collected" it is a button that flips to the other (`COLLECTED_TOGGLE`),
-  and any other status reads as a tag for everyone, changed in the edit
-  form. A personal textarea (角色 and 敵人's My Remark) is drawn under the
+  tag. Two statuses are the exception (`STATUS_TOGGLES`): a collect status
+  (`collected`) on "not collected" or "collected", and an ending's status
+  (結局 Endings' `status`, told from other sections' `status` by offering
+  "not yet" and "reached") on either of those, are each a button that flips
+  to the other; any other status ("fully collected", "skip", "skipped")
+  reads as a tag for everyone, changed in the edit form, which keeps the
+  select for all of them. A personal textarea (角色 and 敵人's My Remark) is drawn under the
   row's bodies instead, by `PersonalRemark`: the label over the text with
   its line breaks kept, and nothing when it is blank. It is read only on the
   row and written in the edit form. **A viewer who may mark a row but not

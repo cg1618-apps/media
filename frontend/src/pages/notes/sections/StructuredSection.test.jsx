@@ -922,3 +922,62 @@ it("offers a tag field its category's values in the order served, and saves seve
     }),
   );
 });
+
+// 結局 Endings: the viewer's status on an ending is a button between "not yet"
+// and "reached" on the row; "skipped" is changed in the edit form.
+const ENDINGS = {
+  key: "endings",
+  shape: "structured",
+  label: "結局 Endings",
+  scope: "catalog",
+  require_any: [],
+  hierarchical: false,
+  fields: [
+    { key: "name", label: "Name", type: "text", column: "title", options: [] },
+    {
+      key: "status",
+      label: "Status",
+      type: "select",
+      column: "status",
+      options: ["not yet", "reached", "skipped"],
+      personal: true,
+    },
+  ],
+};
+
+const ending = (status) => [{ system_id: "e1", title: "True End", status }];
+
+it("marks an ending reached with one click", async () => {
+  const onMark = vi.fn();
+  renderSection({ section: ENDINGS, notes: ending("not yet"), canMark: true, onMark });
+  expect(screen.queryByRole("combobox", { name: "Status" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Status: not yet" }));
+  expect(onMark).toHaveBeenCalledWith("e1", { status: "reached" });
+});
+
+it("marks a reached ending not yet with one click", async () => {
+  const onMark = vi.fn();
+  renderSection({ section: ENDINGS, notes: ending("reached"), canMark: true, onMark });
+  const button = screen.getByRole("button", { name: "Status: reached" });
+  expect(button).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(button);
+  expect(onMark).toHaveBeenCalledWith("e1", { status: "not yet" });
+});
+
+it("reads a skipped ending as a tag, not a button", () => {
+  renderSection({ section: ENDINGS, notes: ending("skipped"), canMark: true, onMark: vi.fn() });
+  expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
+  expect(screen.getByText("skipped")).toBeInTheDocument();
+});
+
+it("keeps the edit form's ending status a select (the mirror)", async () => {
+  renderSection({ section: ENDINGS, notes: ending("not yet"), canMark: true, onMark: vi.fn() });
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Status").tagName).toBe("SELECT");
+});
+
+it("gives a viewer who may not mark the ending status as a tag", () => {
+  renderSection({ section: ENDINGS, notes: ending("reached"), canMark: false });
+  expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
+  expect(screen.getByText("reached")).toBeInTheDocument();
+});
