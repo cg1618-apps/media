@@ -20,7 +20,7 @@
 //   - everyone can open an item or a connection and read it, with the
 //     viewer's own saves on it;
 //   - a viewer holding self.personal_notes (`canMark`) marks an item done and
-//     keeps a note of their own on it, behind its Edit note button;
+//     keeps a note of their own on it, behind its pen (Edit note) button;
 //   - a catalogue admin (`isAdmin`, i.e. manage.catalog) edits the graph:
 //     Edit, Add next, Insert before / after, Link, Unlink and Delete on an
 //     item, Disconnect on a connection, the groups, and dragging from one
@@ -336,7 +336,7 @@ function ScopeConfirm({ gameId, node, verb, busy, error, onSubmit, onCancel }) {
 }
 
 // The viewer's own done box and note on one item. The box saves as it is
-// ticked. The note reads as text until Edit note, and saves with Save. Both
+// ticked. The note reads as text until its pen (Edit note), and saves with Save. Both
 // answer to `canMark` (self.personal_notes), never to manage.catalog: the
 // note is the viewer's own, not the catalogue's. Keyed by the caller on the
 // saved mark, so a refetch re-seeds it.
@@ -392,7 +392,18 @@ function MarkEditor({ id, mark, gameId }) {
         </form>
       ) : (
         <div className="space-y-1">
-          <span className={labelCls}>My note</span>
+          <div className="flex items-center gap-2">
+            <span className={labelCls}>My note</span>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label="Edit note"
+              title="Edit note"
+              className="text-xs text-text-faint hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <i className="fas fa-pen" aria-hidden="true"></i>
+            </button>
+          </div>
           {note ? (
             <p data-testid="my-note" className="whitespace-pre-wrap text-sm text-text">
               {note}
@@ -400,9 +411,6 @@ function MarkEditor({ id, mark, gameId }) {
           ) : (
             <p className="text-xs text-text-faint">No note.</p>
           )}
-          <Button type="button" size="sm" onClick={() => setEditing(true)}>
-            Edit note
-          </Button>
         </div>
       )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
@@ -1146,10 +1154,14 @@ export function ChoiceGraphWorkspace({
 
 /**
  * The graph in a popup over the game page. Escape or a click outside closes
- * it; the page under it stops scrolling, and the cleanup gives the scroll
+ * it - a click that both starts and ends on the backdrop. A press inside that
+ * is released outside, as selecting a field's text by dragging past the popup
+ * is, closes nothing: its click lands on the backdrop, but it did not start
+ * there. the page under it stops scrolling, and the cleanup gives the scroll
  * back however the popup goes away, a route change included.
  */
 export default function ChoiceGraphModal({ onClose, ...props }) {
+  const pressedOnBackdrop = useRef(false);
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") onClose();
@@ -1168,14 +1180,20 @@ export default function ChoiceGraphModal({ onClose, ...props }) {
   return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 transition-opacity"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        pressedOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        const fromBackdrop = pressedOnBackdrop.current && e.target === e.currentTarget;
+        pressedOnBackdrop.current = false;
+        if (fromBackdrop) onClose();
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="choice-graph-modal-title"
         className="bg-surface border border-border shadow-xl w-[95vw] max-w-7xl h-[90vh] flex flex-col overflow-hidden m-4"
-        onClick={(e) => e.stopPropagation()}
       >
         <ChoiceGraphWorkspace
           {...props}

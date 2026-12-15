@@ -139,7 +139,7 @@ A still picture of the main story: fixed height (`h-64`), fitted to view, no pan
 
 ### Popup - `ChoiceGraphModal.jsx`
 
-`ChoiceGraphWorkspace` is the whole graph - header, tabs, drawer, canvas and rail - filling its container; the popup and `ChoicesPage` both draw it, each putting its own control at the header's right end (Close; Back to the page). The popup is the `AnnouncementModal` pattern, wider: `w-[95vw] max-w-7xl h-[90vh]`, at `z-[90]`. Clicking the backdrop or pressing Escape closes it. The page behind stops scrolling while it is open, and gets its scroll back however the popup goes away.
+`ChoiceGraphWorkspace` is the whole graph - header, tabs, drawer, canvas and rail - filling its container; the popup and `ChoicesPage` both draw it, each putting its own control at the header's right end (Close; Back to the page). The popup is the `AnnouncementModal` pattern, wider: `w-[95vw] max-w-7xl h-[90vh]`, at `z-[90]`. A click that starts and ends on the backdrop, or Escape, closes it. A press inside released over the backdrop - selecting a field's text by dragging past the popup's edge - closes nothing. The page behind stops scrolling while it is open, and gets its scroll back however the popup goes away.
 
 Under the header, **tabs**: **Main story**, then one per group in `sort_index` order. A tab shows only its own items and connections, on the canvas and in the rail. A catalogue admin also gets **+ Group** (a name, then the new tab opens), and on a group's tab **Rename group** and **Delete group** (confirmed as "Delete group and n items").
 
@@ -155,7 +155,7 @@ Three columns below:
 | A connection | "From {a} to {b}" | **Disconnect** |
 | New item | type, kind, title, description; **Add block** in the header opens it, into the tab's group. The kind starts at Start on an empty tab and Part otherwise | |
 
-For a viewer holding `self.personal_notes` (`canMark`), an item's drawer also holds **Mine**: a **Done** checkbox that saves as it is ticked, and **My note**, which reads as text ("No note." when empty) until **Edit note** opens it, then saves with **Save** or is dropped with **Cancel**. The new-item forms carry **Done** and **My note** too, written to the new item right after it is created. Both answer to `canMark` alone, so a viewer who cannot edit the catalogue still marks and notes.
+For a viewer holding `self.personal_notes` (`canMark`), an item's drawer also holds **Mine**: a **Done** checkbox that saves as it is ticked, and **My note**, which reads as text ("No note." when empty) until the pen beside its label (**Edit note**) opens it, then saves with **Save** or is dropped with **Cancel**. The new-item forms carry **Done** and **My note** too, written to the new item right after it is created. Both answer to `canMark` alone, so a viewer who cannot edit the catalogue still marks and notes.
 
 Dragging on the canvas (admin only): from any item's bottom handle onto another item's top handle adds a connection (`connectionIntent` in `ChoiceGraph.jsx`). Clicking an arrow selects it and opens its drawer. Unlink and Delete confirm in place rather than through `ConfirmModal`, whose own Escape listener would close the popup with it.
 
