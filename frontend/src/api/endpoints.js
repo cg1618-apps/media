@@ -234,7 +234,6 @@ export const endpoints = {
     node: (id) => `/api/game-choice/nodes/${id}`,
     nextNode: (id) => `/api/game-choice/nodes/${id}/next`,
     insertNode: (id) => `/api/game-choice/nodes/${id}/insert`,
-    linkNode: (id) => `/api/game-choice/nodes/${id}/link`,
     unlinkNode: (id) => `/api/game-choice/nodes/${id}/unlink`,
     nodeTree: (id) => `/api/game-choice/nodes/${id}/tree`,
     markNode: (id) => `/api/game-choice/nodes/${id}/mark`,

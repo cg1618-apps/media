@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { entityPath, entitySlug, slugify, useEntityHref } from "./entityPath";
+import { choicesPath, entityPath, entitySlug, slugify, useEntityHref } from "./entityPath";
 
 // useEntityHref reads the session through useAuth; this stands in for the
 // provider with a fixed permission list.
@@ -205,5 +205,17 @@ describe("useEntityHref", () => {
     expect(hrefFor([], "franchise", { public_id: 2, franchise_name_en: "Mushishi" })).toBe(
       "/franchise/2/mushishi",
     );
+  });
+});
+
+describe("choicesPath", () => {
+  it("is /choices/<type>/<public_id>, with no slug", () => {
+    expect(choicesPath("game", { public_id: 12, game_name_en: "Elden Ring" })).toBe("/choices/game/12");
+    expect(choicesPath("h-game", { public_id: 3 })).toBe("/choices/h-game/3");
+  });
+
+  it("is empty without a public id", () => {
+    expect(choicesPath("game", null)).toBe("");
+    expect(choicesPath("game", { system_id: "x" })).toBe("");
   });
 });

@@ -5,9 +5,12 @@
 // condition): a rounded pill on an accent tint, in smaller type, led by an
 // icon - a branch icon for a choice, a question icon for a condition.
 //
-// Sized by choiceLayout's sizeOf (PILL): a title-only pill is compact and
-// fully round; one with a shared description or the viewer's note is wider,
-// carries the excerpts, and rounds only its corners so they have room.
+// Sized by choiceLayout's sizeOf (PILL) - the width as it is, the height as a
+// minimum: a title-only pill is compact and fully round; one with a shared
+// description or the viewer's note is wider, carries them, and rounds only its
+// corners so they have room. All of its text is shown, wrapped, never clipped
+// - the title, the description with its own line breaks, the note - and
+// should sizeOf's estimate fall short the pill grows taller.
 //
 // The viewer's saves at it wear the same badge as on a block.
 //
@@ -41,7 +44,7 @@ export default function ChoicePill({ data, isConnectable = true }) {
       data-done={done ? "true" : "false"}
       style={{
         width: size?.width,
-        height: size?.height,
+        minHeight: size?.height,
         padding: `${PILL.PAD_Y}px ${PILL.PAD_X}px`,
       }}
       className={`relative flex border bg-brand-soft text-text ${
@@ -67,7 +70,7 @@ export default function ChoicePill({ data, isConnectable = true }) {
       />
 
       <div
-        className={`flex min-h-0 w-full flex-col justify-center overflow-hidden ${
+        className={`flex w-full min-w-0 flex-col justify-center ${
           plain ? "items-center text-center" : "items-stretch text-left"
         }`}
       >
@@ -78,18 +81,26 @@ export default function ChoicePill({ data, isConnectable = true }) {
             title={type.label}
             aria-label={type.label}
           ></i>
-          <span className="line-clamp-2 min-w-0 text-[11px] leading-[14px]">{node.title}</span>
+          <span className="min-w-0 break-words text-[11px] leading-[14px]">{node.title}</span>
           {done ? (
             <i className="fas fa-check mt-[2px] shrink-0 text-[10px] text-brand" title="Done" aria-label="Done"></i>
           ) : null}
         </div>
         {content ? (
-          <p className="mt-0.5 line-clamp-2 text-[10px] leading-[13px] text-text-muted">{content}</p>
+          <p
+            data-testid="pill-excerpt"
+            className="mt-0.5 whitespace-pre-wrap break-words text-[10px] leading-[13px] text-text-muted"
+          >
+            {content}
+          </p>
         ) : null}
         {note ? (
-          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] leading-[13px] text-text-faint">
-            <i className="fas fa-note-sticky shrink-0" title="My note" aria-label="Has my note"></i>
-            <span className="truncate">{note}</span>
+          <p
+            data-testid="pill-note"
+            className="mt-0.5 flex min-w-0 items-start gap-1 text-[10px] leading-[13px] text-text-faint"
+          >
+            <i className="fas fa-note-sticky mt-[2px] shrink-0" title="My note" aria-label="Has my note"></i>
+            <span className="min-w-0 whitespace-pre-wrap break-words">{note}</span>
           </p>
         ) : null}
       </div>

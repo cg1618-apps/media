@@ -27,7 +27,7 @@ export function useChoiceGraph(gameId) {
 
 /**
  * The item and what follows it, `{ node_ids }`, the item first - what a
- * delete, unlink or link with `with_tree` acts on. Under the graph's key, so
+ * delete or unlink with `with_tree` acts on. Under the graph's key, so
  * every graph write refetches it too. Idle until `enabled`.
  */
 export function useChoiceTree(gameId, nodeId, enabled = true) {
@@ -92,14 +92,6 @@ export const useAddNextChoiceNode = (gameId) =>
  */
 export const useInsertChoiceNode = (gameId) =>
   useGraphMutation(gameId, ({ id, ...body }) => post(G.insertNode(id), body));
-
-/**
- * `{ id, to_node_id, with_tree, keep }` → connects the item under another.
- * `keep` adds one connection; otherwise the item (alone or with what follows)
- * is unlinked first, so it moves.
- */
-export const useLinkChoiceNode = (gameId) =>
-  useGraphMutation(gameId, ({ id, ...body }) => post(G.linkNode(id), body));
 
 /** `{ id, with_tree }` → cuts the item (and what follows) off, or takes it alone out. */
 export const useUnlinkChoiceNode = (gameId) =>

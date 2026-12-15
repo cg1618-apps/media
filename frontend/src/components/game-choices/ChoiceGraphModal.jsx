@@ -37,7 +37,6 @@ import {
   useDeleteChoiceGroup,
   useDeleteChoiceNode,
   useInsertChoiceNode,
-  useLinkChoiceNode,
   usePatchChoiceGroup,
   usePatchChoiceNode,
   useSetChoiceMark,
@@ -150,11 +149,21 @@ function ItemForm({ heading, initial, busy, error, submitLabel, withMine, onSubm
       </div>
       <label className="block space-y-1">
         <span className={labelCls}>Title</span>
-        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className={inputCls}
+        />
       </label>
       <label className="block space-y-1">
         <span className={labelCls}>Description</span>
-        <textarea rows={3} value={content} onChange={(e) => setContent(e.target.value)} className={inputCls} />
+        <textarea
+          rows={3}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          className={inputCls}
+        />
       </label>
       {withMine ? (
         <div className="space-y-2 border-t border-border pt-2">
@@ -180,7 +189,12 @@ function ItemForm({ heading, initial, busy, error, submitLabel, withMine, onSubm
         </div>
       ) : null}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <FormButtons busy={busy} disabled={!title.trim()} submitLabel={submitLabel} onCancel={onCancel} />
+      <FormButtons
+        busy={busy}
+        disabled={!title.trim()}
+        submitLabel={submitLabel}
+        onCancel={onCancel}
+      />
     </form>
   );
 }
@@ -234,53 +248,57 @@ function ScopeSelect({ label, value, onChange, disabled }) {
   );
 }
 
-// Link: connect the item under another item of its tab. Keeping its current
-// connections adds one more way in; otherwise it moves there, alone or with
-// what follows it - and then nothing in its own tree is offered, since the
-// moved part would have no way in.
-function LinkForm({ gameId, node, nodes, busy, error, onSubmit, onCancel }) {
-  const [scope, setScope] = useState("tree");
-  const [keep, setKeep] = useState(false);
+// Link: one new connection between this item and another of its tab. Above
+// (the default) leads from this item to the picked one; Below leads from the
+// picked one to this item. Nothing else changes. An item it is already
+// connected to that way is not offered.
+const LINK_DIRECTIONS = [
+  { key: "above", label: "Above" },
+  { key: "below", label: "Below" },
+];
+
+/** The connection a Link makes, `{ from_node_id, to_node_id }`. */
+export const linkConnection = (nodeId, direction, targetId) =>
+  direction === "below"
+    ? { from_node_id: targetId, to_node_id: nodeId }
+    : { from_node_id: nodeId, to_node_id: targetId };
+
+function LinkForm({ node, nodes, edges, busy, error, onSubmit, onCancel }) {
+  const [direction, setDirection] = useState("above");
   const [target, setTarget] = useState("");
-  const withTree = !keep && scope === "tree";
-  const tree = useChoiceTree(gameId, node.id, withTree);
-  const inTree = new Set(withTree ? tree.data?.node_ids || [] : [node.id]);
-  const targets = nodes.filter((n) => n.id !== node.id && !inTree.has(n.id));
-  const loading = withTree && !tree.data;
+  const connected = new Set(
+    direction === "below"
+      ? edgesInto(edges, node.id).map((e) => e.from_node_id)
+      : edgesFrom(edges, node.id).map((e) => e.to_node_id)
+  );
+  const targets = nodes.filter((n) => n.id !== node.id && !connected.has(n.id));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (target) onSubmit({ to_node_id: target, with_tree: scope === "tree", keep });
+        if (target) onSubmit(linkConnection(node.id, direction, target));
       }}
       className="space-y-2"
     >
-      <Eyebrow>Link under</Eyebrow>
-      <ItemSelect label="Under" nodes={targets} value={target} onChange={setTarget} disabled={loading} />
-      <label className="flex items-center gap-2 text-sm text-text">
-        <input
-          type="checkbox"
-          checked={keep}
-          onChange={(e) => {
-            setKeep(e.target.checked);
-            setTarget("");
-          }}
-          className="accent-brand"
-        />
-        Keep current connections
-      </label>
-      {keep ? null : (
-        <ScopeSelect
-          label="Move"
-          value={scope}
-          onChange={(v) => {
-            setScope(v);
-            setTarget("");
-          }}
-        />
-      )}
+      <Eyebrow>Link</Eyebrow>
+      <select
+        aria-label="Direction"
+        value={direction}
+        onChange={(e) => {
+          setDirection(e.target.value);
+          setTarget("");
+        }}
+        className={inputCls}
+      >
+        {LINK_DIRECTIONS.map((d) => (
+          <option key={d.key} value={d.key}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+      <ItemSelect label="Item" nodes={targets} value={target} onChange={setTarget} />
       {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <FormButtons busy={busy || loading} disabled={!target} submitLabel="Link" onCancel={onCancel} />
+      <FormButtons busy={busy} disabled={!target} submitLabel="Link" onCancel={onCancel} />
     </form>
   );
 }
@@ -425,7 +443,7 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
   const patch = usePatchChoiceNode(gameId);
   const addNext = useAddNextChoiceNode(gameId);
   const insert = useInsertChoiceNode(gameId);
-  const link = useLinkChoiceNode(gameId);
+  const link = useCreateChoiceEdge(gameId);
   const unlink = useUnlinkChoiceNode(gameId);
   const remove = useDeleteChoiceNode(gameId);
   const saveMine = useSaveMine(gameId);
@@ -437,21 +455,27 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
     setMode(next);
   };
   const byId = new Map(story.nodes.map((n) => [n.id, n]));
-  const nextItems = edgesFrom(story.edges, node.id).map((e) => byId.get(e.to_node_id)).filter(Boolean);
-  const fromItems = edgesInto(story.edges, node.id).map((e) => byId.get(e.from_node_id)).filter(Boolean);
+  const nextItems = edgesFrom(story.edges, node.id)
+    .map((e) => byId.get(e.to_node_id))
+    .filter(Boolean);
+  const fromItems = edgesInto(story.edges, node.id)
+    .map((e) => byId.get(e.from_node_id))
+    .filter(Boolean);
 
   // Creating next to this item: the new item, then the viewer's mark on it,
   // then the drawer moves to it.
-  const create = (mutation, extra) => async ({ item, mine }) => {
-    let created = null;
-    const ok = await run(async () => {
-      created = await mutation.mutateAsync({ id: node.id, ...extra, ...item });
-      await saveMine(created?.id, mine);
-    });
-    if (!ok) return;
-    setMode(null);
-    if (created?.id) onOpen({ type: "node", id: created.id });
-  };
+  const create =
+    (mutation, extra) =>
+    async ({ item, mine }) => {
+      let created = null;
+      const ok = await run(async () => {
+        created = await mutation.mutateAsync({ id: node.id, ...extra, ...item });
+        await saveMine(created?.id, mine);
+      });
+      if (!ok) return;
+      setMode(null);
+      if (created?.id) onOpen({ type: "node", id: created.id });
+    };
   const newKind = mode === "before" && isBlock(node) && node.kind === "start" ? "start" : "part";
 
   let form = null;
@@ -487,14 +511,14 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
   } else if (mode === "link") {
     form = (
       <LinkForm
-        gameId={gameId}
         node={node}
         nodes={story.nodes}
+        edges={story.edges}
         busy={link.isPending}
         error={error}
         onCancel={() => switchMode(null)}
         onSubmit={async (body) => {
-          if (await run(() => link.mutateAsync({ id: node.id, ...body }))) setMode(null);
+          if (await run(() => link.mutateAsync(body))) setMode(null);
         }}
       />
     );
@@ -508,7 +532,8 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
         error={error}
         onCancel={() => switchMode(null)}
         onSubmit={async (withTree) => {
-          if (await run(() => unlink.mutateAsync({ id: node.id, with_tree: withTree }))) setMode(null);
+          if (await run(() => unlink.mutateAsync({ id: node.id, with_tree: withTree })))
+            setMode(null);
         }}
       />
     );
@@ -535,7 +560,11 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
         <ul className="space-y-0.5">
           {items.map((n) => (
             <li key={n.id}>
-              <button type="button" onClick={() => onOpen({ type: "node", id: n.id })} className={linkCls}>
+              <button
+                type="button"
+                onClick={() => onOpen({ type: "node", id: n.id })}
+                className={linkCls}
+              >
                 {n.title}
               </button>
             </li>
@@ -571,7 +600,12 @@ function ItemPanel({ gameId, node, story, saves, mark, isAdmin, canMark, onOpen,
       {itemList("Leads to", nextItems)}
 
       {canMark ? (
-        <MarkEditor key={`${node.id}:${mark?.done}:${mark?.note}`} id={node.id} mark={mark} gameId={gameId} />
+        <MarkEditor
+          key={`${node.id}:${mark?.done}:${mark?.note}`}
+          id={node.id}
+          mark={mark}
+          gameId={gameId}
+        />
       ) : null}
 
       {isAdmin ? (
@@ -597,7 +631,11 @@ function ConnectionPanel({ gameId, edge, story, isAdmin, onOpen, onDeleted }) {
   const item = (id) => {
     const n = story.nodes.find((x) => x.id === id);
     return n ? (
-      <button type="button" onClick={() => onOpen({ type: "node", id })} className="text-text hover:text-brand">
+      <button
+        type="button"
+        onClick={() => onOpen({ type: "node", id })}
+        className="text-text hover:text-brand"
+      >
         {n.title}
       </button>
     ) : (
@@ -667,7 +705,9 @@ function GroupTabs({ gameId, groups, nodes, active, isAdmin, onPick }) {
       if (!ok) return;
       close();
       if (created?.id) onPick(created.id);
-    } else if (await run(() => rename.mutateAsync({ id: activeGroup.id, data: { name: name.trim() } }))) {
+    } else if (
+      await run(() => rename.mutateAsync({ id: activeGroup.id, data: { name: name.trim() } }))
+    ) {
       close();
     }
   };
@@ -721,7 +761,12 @@ function GroupTabs({ gameId, groups, nodes, active, isAdmin, onPick }) {
         </Button>
         {activeGroup ? (
           <>
-            <Button type="button" size="sm" kind="ghost" onClick={() => begin("rename", activeGroup.name)}>
+            <Button
+              type="button"
+              size="sm"
+              kind="ghost"
+              onClick={() => begin("rename", activeGroup.name)}
+            >
               Rename group
             </Button>
             <Button type="button" size="sm" kind="ghost" onClick={() => begin("delete")}>
@@ -781,7 +826,10 @@ function RailItem({ node, mark, canMark, showDone, onShow }) {
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-2 py-1.5 text-left text-sm text-text hover:text-brand"
       >
-        <i className={`fas fa-chevron-${open ? "down" : "right"} w-2.5 text-[9px] text-text-faint`} aria-hidden="true"></i>
+        <i
+          className={`fas fa-chevron-${open ? "down" : "right"} w-2.5 text-[9px] text-text-faint`}
+          aria-hidden="true"
+        ></i>
         <span className="min-w-0 flex-1 truncate">{node.title}</span>
         {showDone && done ? (
           <i className="fas fa-check text-xs text-brand" title="Done" aria-label="Done"></i>
@@ -849,13 +897,20 @@ function RailSection({ label, nodes, marks, canMark, showDone, onShow }) {
 
 // --- Modal ------------------------------------------------------------------
 
-export default function ChoiceGraphModal({
+/**
+ * The whole graph - header, tabs, drawer, canvas and the Starts & endings
+ * rail - filling its container. The popup and the full page (ChoicesPage)
+ * both draw this; `headerEnd` is what each puts at the header's right end
+ * (the popup's Close, the page's way back).
+ */
+export function ChoiceGraphWorkspace({
   gameId,
   title,
   isAdmin = false,
   canMark = false,
   startAdding = false,
-  onClose,
+  titleId,
+  headerEnd = null,
 }) {
   const { query, graph, marks, saves, reloadNotes } = useChoiceGraphView(gameId);
   const createNode = useCreateChoiceNode(gameId);
@@ -879,31 +934,15 @@ export default function ChoiceGraphModal({
     setPanel(next);
   };
 
-  // Escape closes. The page under the popup stops scrolling, and the cleanup
-  // gives the scroll back however the modal goes away, a route change
-  // included.
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
-
   const groups = graph?.groups || [];
   // A tab whose group was deleted elsewhere falls back to the main story.
   const activeTab = tab && groups.some((g) => g.id === tab) ? tab : null;
   const story = groupGraph(graph, activeTab);
   const selected = panel?.type === "node" || panel?.type === "edge" ? panel : null;
-  const panelNode = panel?.type === "node" ? (graph?.nodes || []).find((n) => n.id === panel.id) : null;
-  const panelEdge = panel?.type === "edge" ? (graph?.edges || []).find((e) => e.id === panel.id) : null;
+  const panelNode =
+    panel?.type === "node" ? (graph?.nodes || []).find((n) => n.id === panel.id) : null;
+  const panelEdge =
+    panel?.type === "edge" ? (graph?.edges || []).find((e) => e.id === panel.id) : null;
 
   const pickTab = (next) => {
     setTab(next);
@@ -975,6 +1014,158 @@ export default function ChoiceGraphModal({
   }
 
   return (
+    <>
+      <div className="px-6 py-3 border-b border-border flex justify-between items-center gap-3 shrink-0">
+        <div className="min-w-0">
+          <div className={eyebrowCls}>分歧 Choices</div>
+          <h3 id={titleId} className="font-display text-xl font-semibold text-text truncate">
+            {title || "Choices"}
+          </h3>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isAdmin ? (
+            <Button type="button" size="sm" onClick={() => open({ type: "add" })}>
+              Add block
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            kind="ghost"
+            aria-pressed={railOpen}
+            onClick={() => setRailOpen((v) => !v)}
+          >
+            Starts &amp; endings
+          </Button>
+          {headerEnd}
+        </div>
+      </div>
+
+      {query.isSuccess ? (
+        <GroupTabs
+          gameId={gameId}
+          groups={groups}
+          nodes={graph?.nodes || []}
+          active={activeTab}
+          isAdmin={isAdmin}
+          onPick={pickTab}
+        />
+      ) : null}
+
+      <div className="flex flex-1 min-h-0">
+        {panelBody ? (
+          <aside
+            aria-label="Details"
+            className="w-80 max-w-[60%] shrink-0 overflow-y-auto border-r border-border bg-surface p-4"
+          >
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => open(null)}
+                aria-label="Close panel"
+                className="text-xs text-text-faint hover:text-text"
+              >
+                <i className="fas fa-xmark"></i>
+              </button>
+            </div>
+            {panelBody}
+          </aside>
+        ) : null}
+
+        <div className="relative flex-1 min-w-0 bg-surface-2">
+          {query.isLoading ? (
+            <p className="p-6 text-sm text-text-faint">Loading…</p>
+          ) : query.isError ? (
+            <p className="p-6 text-sm text-danger">
+              Could not load the choices: {errorText(query.error)}
+            </p>
+          ) : story.nodes.length === 0 ? (
+            <p className="p-6 text-sm text-text-faint">
+              Nothing here yet.{isAdmin ? " Add the first block to start this story." : ""}
+            </p>
+          ) : (
+            <ChoiceGraph
+              key={activeTab || "main"}
+              graph={story}
+              marks={marks}
+              saves={saves}
+              interactive
+              editable={isAdmin}
+              selected={selected}
+              focus={focus}
+              onSelect={open}
+              onConnect={onConnect}
+              onPaneClick={() => {
+                if (selected) open(null);
+              }}
+            />
+          )}
+          {isAdmin && story.nodes.length > 0 ? (
+            <p className="pointer-events-none absolute left-3 top-3 max-w-[80%] font-mono text-[10px] text-text-faint">
+              Drag from an item&apos;s bottom handle to another item to connect them; click an arrow
+              to disconnect it
+            </p>
+          ) : null}
+          {drag.error ? (
+            <p
+              role="alert"
+              className="absolute bottom-3 left-3 border border-danger bg-surface px-2 py-1 text-xs text-danger"
+            >
+              {drag.error}
+            </p>
+          ) : null}
+        </div>
+
+        {railOpen ? (
+          <aside
+            aria-label="Starts and endings"
+            className="w-64 max-w-[40%] shrink-0 space-y-4 overflow-y-auto border-l border-border bg-surface p-4"
+          >
+            <RailSection
+              label="Starts"
+              nodes={blocksOfKind(story.nodes, "start")}
+              marks={marks}
+              canMark={canMark}
+              showDone={false}
+              onShow={showInGraph}
+            />
+            <RailSection
+              label="Endings"
+              nodes={blocksOfKind(story.nodes, "ending")}
+              marks={marks}
+              canMark={canMark}
+              showDone
+              onShow={showInGraph}
+            />
+          </aside>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The graph in a popup over the game page. Escape or a click outside closes
+ * it; the page under it stops scrolling, and the cleanup gives the scroll
+ * back however the popup goes away, a route change included.
+ */
+export default function ChoiceGraphModal({ onClose, ...props }) {
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 transition-opacity"
       onClick={onClose}
@@ -986,31 +1177,10 @@ export default function ChoiceGraphModal({
         className="bg-surface border border-border shadow-xl w-[95vw] max-w-7xl h-[90vh] flex flex-col overflow-hidden m-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-3 border-b border-border flex justify-between items-center gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className={eyebrowCls}>分歧 Choices</div>
-            <h3
-              id="choice-graph-modal-title"
-              className="font-display text-xl font-semibold text-text truncate"
-            >
-              {title || "Choices"}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {isAdmin ? (
-              <Button type="button" size="sm" onClick={() => open({ type: "add" })}>
-                Add block
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="sm"
-              kind="ghost"
-              aria-pressed={railOpen}
-              onClick={() => setRailOpen((v) => !v)}
-            >
-              Starts &amp; endings
-            </Button>
+        <ChoiceGraphWorkspace
+          {...props}
+          titleId="choice-graph-modal-title"
+          headerEnd={
             <button
               type="button"
               onClick={onClose}
@@ -1019,108 +1189,8 @@ export default function ChoiceGraphModal({
             >
               <i className="fas fa-times"></i>
             </button>
-          </div>
-        </div>
-
-        {query.isSuccess ? (
-          <GroupTabs
-            gameId={gameId}
-            groups={groups}
-            nodes={graph?.nodes || []}
-            active={activeTab}
-            isAdmin={isAdmin}
-            onPick={pickTab}
-          />
-        ) : null}
-
-        <div className="flex flex-1 min-h-0">
-          {panelBody ? (
-            <aside
-              aria-label="Details"
-              className="w-80 max-w-[60%] shrink-0 overflow-y-auto border-r border-border bg-surface p-4"
-            >
-              <div className="mb-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => open(null)}
-                  aria-label="Close panel"
-                  className="text-xs text-text-faint hover:text-text"
-                >
-                  <i className="fas fa-xmark"></i>
-                </button>
-              </div>
-              {panelBody}
-            </aside>
-          ) : null}
-
-          <div className="relative flex-1 min-w-0 bg-surface-2">
-            {query.isLoading ? (
-              <p className="p-6 text-sm text-text-faint">Loading…</p>
-            ) : query.isError ? (
-              <p className="p-6 text-sm text-danger">
-                Could not load the choices: {errorText(query.error)}
-              </p>
-            ) : story.nodes.length === 0 ? (
-              <p className="p-6 text-sm text-text-faint">
-                Nothing here yet.{isAdmin ? " Add the first block to start this story." : ""}
-              </p>
-            ) : (
-              <ChoiceGraph
-                key={activeTab || "main"}
-                graph={story}
-                marks={marks}
-                saves={saves}
-                interactive
-                editable={isAdmin}
-                selected={selected}
-                focus={focus}
-                onSelect={open}
-                onConnect={onConnect}
-                onPaneClick={() => {
-                  if (selected) open(null);
-                }}
-              />
-            )}
-            {isAdmin && story.nodes.length > 0 ? (
-              <p className="pointer-events-none absolute left-3 top-3 max-w-[80%] font-mono text-[10px] text-text-faint">
-                Drag from an item&apos;s bottom handle to another item to connect them; click an
-                arrow to disconnect it
-              </p>
-            ) : null}
-            {drag.error ? (
-              <p
-                role="alert"
-                className="absolute bottom-3 left-3 border border-danger bg-surface px-2 py-1 text-xs text-danger"
-              >
-                {drag.error}
-              </p>
-            ) : null}
-          </div>
-
-          {railOpen ? (
-            <aside
-              aria-label="Starts and endings"
-              className="w-64 max-w-[40%] shrink-0 space-y-4 overflow-y-auto border-l border-border bg-surface p-4"
-            >
-              <RailSection
-                label="Starts"
-                nodes={blocksOfKind(story.nodes, "start")}
-                marks={marks}
-                canMark={canMark}
-                showDone={false}
-                onShow={showInGraph}
-              />
-              <RailSection
-                label="Endings"
-                nodes={blocksOfKind(story.nodes, "ending")}
-                marks={marks}
-                canMark={canMark}
-                showDone
-                onShow={showInGraph}
-              />
-            </aside>
-          ) : null}
-        </div>
+          }
+        />
       </div>
     </div>
   );
