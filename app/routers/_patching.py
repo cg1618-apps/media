@@ -21,6 +21,12 @@ logger = logging.getLogger(__name__)
 # Server-owned columns no client may set through PATCH.
 PROTECTED_COLUMNS = frozenset({"system_id", "id", "created_at", "updated_at"})
 
+# Columns with a write route of their own, skipped like a non-column key: the
+# entry response carries them, so a form that sends back what it read must not
+# overwrite what that route wrote since. A game's Not needed note sections are
+# written through /api/note-section-marks alone.
+OWN_ROUTE_COLUMNS = frozenset({"note_section_marks"})
+
 
 def apply_column_patch(entry, payload: dict) -> None:
     """Sets ``payload`` keys on ``entry`` if they are writable columns.
@@ -35,7 +41,7 @@ def apply_column_patch(entry, payload: dict) -> None:
             detail=f"Field(s) cannot be set through PATCH: {', '.join(protected)}",
         )
     for key, value in payload.items():
-        if key in columns:
+        if key in columns and key not in OWN_ROUTE_COLUMNS:
             setattr(entry, key, value)
         else:
             logger.debug("PATCH ignored non-column key %r on %s", key, type(entry).__name__)

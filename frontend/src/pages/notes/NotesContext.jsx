@@ -235,6 +235,15 @@ export function useNotes() {
 // rows those two hold in the same section, read-only - see `groupNotesFor`.
 // Either may be absent (an anime movie has no series), and neither is passed
 // anywhere else, so every other screen is unchanged.
+//
+// The Not needed marks of a game's sections (`note_section_marks`) reach the
+// provider two ways. The detail page passes the marked keys as
+// `hiddenSections`, and those sections are dropped before layout, so a card
+// left with none goes too, and with it its entry in the contents. The Modify
+// page passes them as `notNeeded` with `onNotNeededChange(key, marked)`:
+// every section stays, and each card draws a Not needed toggle
+// (`NotNeededToggle` in sections/ui.jsx). `notNeededBusy` disables the
+// toggles while a write is in flight.
 export function NotesProvider({
   ownerType,
   ownerId,
@@ -244,6 +253,10 @@ export function NotesProvider({
   onGroupOrderChange,
   series,
   franchise,
+  hiddenSections,
+  notNeeded,
+  onNotNeededChange,
+  notNeededBusy = false,
   children,
 }) {
   const [allSections, setSections] = useState([]);
@@ -277,22 +290,31 @@ export function NotesProvider({
   // taken for a guest, so a member's personal cards do not flicker out.
   const showQuotesMemes = Boolean(auth?.hasFeature?.("quotes_memes"));
   const isGuest = auth?.loading === false && !auth?.username;
+  // Callers pass fresh arrays on every render, so the joins keep the memos
+  // below from recomputing on identity alone.
+  const hiddenKey = (hiddenSections || []).join(",");
+  const notNeededKey = (notNeeded || []).join(",");
+  const notNeededSet = useMemo(
+    () => new Set(notNeededKey ? notNeededKey.split(",") : []),
+    [notNeededKey],
+  );
   // A `hidden` section (music_status) is never a card of its own: its rows
   // belong to the sections pointing at it through `type_status_section`. It
   // is dropped here, before any layout or count sees it, so it can neither
-  // render nor make the Music card count rows it does not show.
-  const sections = useMemo(
-    () =>
-      allSections.filter(
-        (section) =>
-          !section.hidden &&
-          ownerMatches(section, owner) &&
-          !(isGuest && section.scope === "personal") &&
-          (showQuotesMemes ||
-            !(section.shape === "external" && section.key in EXTERNAL_SHAPES)),
-      ),
-    [allSections, owner, showQuotesMemes, isGuest],
-  );
+  // render nor make the Music card count rows it does not show. A section
+  // marked Not needed (`hiddenSections`) is dropped here for the same reason.
+  const sections = useMemo(() => {
+    const marked = new Set(hiddenKey ? hiddenKey.split(",") : []);
+    return allSections.filter(
+      (section) =>
+        !section.hidden &&
+        !marked.has(section.key) &&
+        ownerMatches(section, owner) &&
+        !(isGuest && section.scope === "personal") &&
+        (showQuotesMemes ||
+          !(section.shape === "external" && section.key in EXTERNAL_SHAPES)),
+    );
+  }, [allSections, owner, showQuotesMemes, isGuest, hiddenKey]);
   // {category: [values]} for every option category a section draws
   // suggestions from. Suggestions only, so a category that fails to load is
   // simply an empty list.
@@ -674,24 +696,34 @@ export function NotesProvider({
 
   // `own`, the section's own card, with the rows its entry's series and
   // franchise hold in it plugged in after its own rows (see SectionCard), drawn
-  // by `Component` in its read view. Unchanged when the groups hold none.
+  // by `Component` in its read view, and the section's Not needed toggle where
+  // the page edits the marks. Unchanged when there is neither.
   const withGroupRows = (section, Component, own) => {
     const groups = groupNotesFor(section);
-    if (!groups.length) return own;
+    const mark = onNotNeededChange
+      ? {
+          marked: notNeededSet.has(section.key),
+          onToggle: () =>
+            onNotNeededChange(section.key, !notNeededSet.has(section.key)),
+          busy: notNeededBusy,
+        }
+      : null;
+    if (!groups.length && !mark) return own;
     return (
       <SectionCardProvider
         key={section.key}
         value={{
           bare: false,
-          appendixCount: groupCount(section),
-          appendix: (
+          notNeeded: mark,
+          appendixCount: groups.length ? groupCount(section) : 0,
+          appendix: groups.length ? (
             <GroupNotes
               section={section}
               groups={groups}
               Component={Component}
               optionValues={optionValues}
             />
-          ),
+          ) : null,
         }}
       >
         {own}

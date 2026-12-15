@@ -234,7 +234,6 @@ export const endpoints = {
     node: (id) => `/api/game-choice/nodes/${id}`,
     nextNode: (id) => `/api/game-choice/nodes/${id}/next`,
     insertNode: (id) => `/api/game-choice/nodes/${id}/insert`,
-    linkNode: (id) => `/api/game-choice/nodes/${id}/link`,
     unlinkNode: (id) => `/api/game-choice/nodes/${id}/unlink`,
     nodeTree: (id) => `/api/game-choice/nodes/${id}/tree`,
     markNode: (id) => `/api/game-choice/nodes/${id}/mark`,
@@ -304,6 +303,14 @@ export const endpoints = {
       `/api/completeness/${mediaType}/${entryId}/preview`,
     marks: (mediaType, entryId) =>
       `/api/completeness/${mediaType}/${entryId}/marks`,
+  },
+
+  // A game's or h-game's note sections marked Not needed
+  // (app/routers/note_section_marks.py), written from the Modify page.
+  noteSectionMarks: {
+    put: (mediaType, entryId) => `/api/note-section-marks/${mediaType}/${entryId}`,
+    markEmpty: (mediaType, entryId) =>
+      `/api/note-section-marks/${mediaType}/${entryId}/mark-empty`,
   },
 
   credits: {
@@ -647,6 +654,10 @@ export const endpoints = {
     checkCompaniesWithoutIgdbLink: () =>
       "/api/data-control/check/companies-without-igdb-link",
     checkSequelsNotLinked: () => "/api/data-control/check/sequels-not-linked",
+    checkNotNeededNoteSections: () =>
+      "/api/data-control/check/not-needed-note-sections",
+    clearNoteSectionMarks: () =>
+      "/api/data-control/calculate/clear-note-section-marks",
     checkRelationPairRules: () => "/api/data-control/check/relation-pair-rules",
     checkOrderStepsBeyondTotal: () =>
       "/api/data-control/check/order-steps-beyond-total",

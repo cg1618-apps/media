@@ -59,6 +59,7 @@
     3. Cast fetched (types with a cast), ordered by role then position
     4. Content labels loaded
 - Form body = the type's Add form, plus Structured Notes (saved on their own); page title = the record's name
+- Game, H-Game Structured Notes: each section's Not needed toggle and Mark empty sections not needed (P2)
 - Marks section: flags (saved with the form); 待補充 (saved by Save, in the one request); content labels (saved by Save, last)
 
 ### Ribbon of other media entries in the same franchise (media entries)
@@ -157,6 +158,7 @@
 - Modify sends the whole record (PUT), every type (D5)
 
 - Toasts: one wording for every type, the type named: Add "\<Type\> added successfully."; Save "\<Type\> updated successfully."; Save & Replace "\<Type\> updated and enriched successfully."
+- A successful save scrolls the page back to the top, where its toast shows: Add and Modify, every media entry, group and entity (person, character, studio, publisher)
 - Anime Modify: season and part read back from the stored "Season N Part M"; broadcast time as HH:MM
 - H-Comic: each region shows its own name field only (JP or KR)
 - H-Comic: Modify shows animation status read-only, left out of the save, while a hentai adapts it

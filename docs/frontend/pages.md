@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Admin routes live in [admin-pages.md](admin-pages.md); shared components,
 hooks and theming in [components.md](components.md). What each screen shows
@@ -46,6 +46,8 @@ are a large share of the bundle and never needed on first paint.
 | `/h-comic/:publicId/:slug?` | `detail/HComic.jsx`, inside `<ProtectedRoute gatedType="h-comic">` | eager, **gated** |
 | `/h-game/:publicId/:slug?` | `detail/HGame.jsx`, inside `<ProtectedRoute gatedType="h-game">` | eager, **gated** |
 | `/hentai/:publicId/:slug?` | `detail/Hentai.jsx`, inside `<ProtectedRoute gatedType="hentai">` | eager, **gated** |
+| `/choices/game/:publicId` | `ChoicesPage type="game"` — `detail/ChoicesPage.jsx`, a game's choice graph on a page of its own | lazy |
+| `/choices/h-game/:publicId` | `ChoicesPage type="h-game"`, inside `<ProtectedRoute gatedType="h-game">` | lazy, **gated** |
 | `/collection/:publicId/:slug?` | `detail/Collection.jsx` → `CollectionPage.jsx` | eager |
 | `/franchise/:publicId/:slug?` | `detail/Franchise.jsx` → `FranchisePage.jsx` | eager |
 | `/series/:publicId/:slug?` | `detail/Series.jsx` → `SeriesPage.jsx` | eager |
@@ -2098,20 +2100,45 @@ while everything else renders at the bottom (`NotesBlocks hideGroups={["todo"]}`
 from one provider and one fetch. `hideGroups` is the only
 place the frontend names a registry key; see systems/notes.md.
 
+**A section marked Not needed is not drawn.** Each page passes the entry's
+`note_section_marks` keys to the provider as `hiddenSections`, which drops
+them before layout: a card left with no section is not drawn, nor its entry in
+the contents, and 待辦 leaves the Progress slip when every bucket is marked.
+The marks are set on the Modify tab (`GameNotes`, `HGameNotes`): each section
+card carries a **Not needed** toggle in its header and one button above the
+cards marks every empty section - see
+[systems/notes.md](../systems/notes.md#not-needed-sections).
+
 **The 分歧 Choices card** (`components/game-choices/ChoiceGraphCard.jsx`)
 sits right after the Progress and Todo slip on both pages, inside the same
 provider, because it reads the viewer's 存檔 Saves from it. It is a still
 preview of the game's main story - fixed height, fitted to view, no pan,
-zoom or clicks - headed by the main story's counts, "n parts · n choices · n
-endings" (parts counts its blocks, choices its choices and conditions; and,
-for a viewer who can mark, "x / y endings done"), and a **View all** button
-opening `ChoiceGraphModal`, where the graph is browsed, marked and edited: a
+zoom or clicks - headed by the endings count over the whole graph, groups
+included ("x / y endings" done for a viewer who can mark, "y endings" for
+anyone else), a **View all** button and an **Open page** link. View all
+opens `ChoiceGraphModal`; Open page goes to the same graph on a page of its
+own (`ChoicesPage`, below). Either is where the graph is browsed, marked and
+edited: a
 tab for the main story and one per group, the canvas in the middle, a left
 drawer for the selected item or connection, and a right rail listing the
 tab's starts and endings, each with **Show in graph**. An empty graph reads
 "No story parts yet." and, for a manage.catalog holder, offers **Add the
 first block**, which opens the modal on the new-item form.
 The rules are in [systems/game-choices.md](../systems/game-choices.md).
+
+### ChoicesPage — `/choices/game/:publicId` · `/choices/h-game/:publicId`
+
+File `pages/detail/ChoicesPage.jsx`, reached from the 分歧 Choices card's
+**Open page**. The game or h-game the URL names (`useMediaItem`; an error
+reads "Error Loading Choices"), its choice graph drawn by
+`ChoiceGraphWorkspace` - the popup's header, tabs, drawer, canvas and rail,
+with the same controls for the same viewers - filling the window under the
+nav. The header's right end links **Back to the page**, the detail page.
+It has its own `NotesProvider`, so the save badges are there as on the
+detail page. The h-game path sits inside h-game's gated route, as
+`/h-game/:publicId` does. The path carries no slug, so the detail page's
+`/{type}/:publicId/:slug?` never reads "choices" as one; `choicesPath` in
+`lib/entityPath.js` builds it.
 
 ### OrderPage — `/order/:publicId`
 

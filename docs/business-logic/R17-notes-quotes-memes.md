@@ -16,6 +16,16 @@
     2. Blank clears it; a row with no values left is deleted
 - My values and NG reset: owner must be visible to the viewer, as for reading that page's notes; entry, group and entity pages alike
 
+## Notes: sections marked Not needed (Game, H-Game)
+
+- One mark per media entry per section, the media entry's own: hides the section from every viewer on the detail page; `manage.catalog` writes it
+- Markable: the sections the type's detail page shows (personal ones, Quotes and Memes included); any other section → refused (422)
+- Set only on the Modify page; Add and the detail page have no control
+- A section holding rows may be marked; its rows stay
+- Mark empty sections: marks each section holding no rows, counted over every row - catalogue, every account's personal rows, the media entry's quotes and memes; a series' or franchise's rows do not count; marks already set stay
+- Not written by an entry save: a Save sending the marks back leaves them as they are
+- Travels on the Game and H-Game tabs (D6)
+
 ## Quotes and memes
 
 - Quote / Meme on Add: created; image attached; entry kept picked for the next

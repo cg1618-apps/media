@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass); the editing UI: [P2](../business-logic/P2-editors.md#notes-editing-ui).
 
@@ -737,6 +737,23 @@ public row**. Public is the catalogue kind, read by everyone.
 - **On Sheets the kind travels in a `public` column**, not `personal` - see
   [google-sheets.md](../external-sources/google-sheets.md).
 
+### Not needed sections
+
+A game or an h-game shows some fifty note sections, and most games need a
+handful. A catalogue editor marks the rest **Not needed**, and the detail page
+leaves a marked section out.
+
+| Rule | How |
+| --- | --- |
+| **The mark is the game's.** One mark per game per section, written under `manage.catalog`, and it hides the section from every viewer - it is not anyone's own. | `note_section_marks` JSONB on `games` and `h_game`: only the marked sections, `{"lore": "not_needed"}`, `NULL` for none ([data-model.md](../data-model.md#games)). Rules in `app/services/domain/note_section_marks.py`. |
+| **Game and h-game only.** Each marks the sections its own detail page shows: `sections_for(owner)` less the `hidden` ones (`music_status`), personal sections, Quotes and Memes included. Any other key is refused (422). | `markable_sections`, `checked_sections`. |
+| **Set only on the Modify page.** Each section card of the game's Modify tab carries a **Not needed** toggle in its header, pressed while marked; a marked section stays there, so it can be unmarked. Above the cards, **Mark empty sections not needed** marks every section that holds no rows. Each writes at once, as a note does, not on the form's Save. The Add page and the detail page have no control. | `GameNotes.jsx`, `HGameNotes.jsx`, `useNoteSectionMarks.js`, `NotNeededToggle` in `sections/ui.jsx`; routes in [api.md](../api.md#note-section-marks--apinote-section-marks). |
+| **"Empty" is decided on the server, over every row.** A section is empty when the game holds no row in it: no catalogue row, no account's personal row (a todo the editor cannot read counts), and for Quotes and Memes no quote or meme of the game. Rows the entry's series or franchise hold in the section do not count. | `section_row_counts`, `mark_empty_sections`. |
+| **A marked section may hold rows.** Marking hides and never deletes: rows written before or after the mark stay, unread on the detail page. The Control Center's Not-Needed Note Sections With Rows lists each such section, and Calculate & Review counts them ([D2](../business-logic/D2-will-create-reviewable-results.md#not-needed-note-sections-with-rows)). | `find_marked_sections_with_rows`, `clear_marks`. |
+| **The detail page drops a marked section before layout.** `NotesProvider` takes the marked keys as `hiddenSections` and drops them with the `hidden` ones, so a card left with no section - a group card, the Notes card, 待辦 in the Progress slip - is not drawn, and the page's contents lose its entry with it. | `Game.jsx`, `HGame.jsx`, `NotesProvider`. |
+| **Only its own route writes it.** The entry response carries `note_section_marks`; an entry `PATCH` that sends it back is ignored for that key, so a Modify Save cannot overwrite a mark set since the form loaded. | `OWN_ROUTE_COLUMNS` in `app/routers/_patching.py`. |
+| **On Sheets** it is one more column of the Game and H-Game tabs. | [google-sheets.md](../external-sources/google-sheets.md). |
+
 ## Rules
 
 Design rules baked into the registry:
@@ -929,7 +946,11 @@ section: **`owner`** (the owner row) drops a section whose `owner_where` the
 row fails (`ownerMatches` in `NotesContext.jsx`; without the row every section
 is kept); **`nameSuggestions`** feeds every `names` input; **`groupOrder`** and
 **`onGroupOrderChange`** are the owner's stored order for its grouped section
-and the callback that saves a new one. An owner type has at most one grouped
+and the callback that saves a new one. Three more carry the [Not needed marks](#not-needed-sections)
+on the game Modify tabs: **`notNeeded`** (the marked keys),
+**`onNotNeededChange(key, marked)`**, which draws each card's toggle, and
+**`notNeededBusy`**, which disables them while a write is in flight. The
+detail pages give the provider the marked keys as **`hiddenSections`** instead. An owner type has at most one grouped
 section, so one order suffices. `HComicNotes.jsx` and `HGameNotes.jsx` are
 the wrappers passing them - `HGameNotes` without `nameSuggestions`, since an
 h-game has no cast.
@@ -999,7 +1020,7 @@ TanStack Query - it has never used a query hook - so the group rows do too.
 | `MusicTrackSection.jsx` | music_track | all four song lists: title, Song Type (`kind`, a `SuggestInput` over the `kind_category` values, only where the section has one, starting on `default_kind`), episode (`locator`), link pairs (`LinkPairsEditor`, labels suggested from `link_text_category`), content. Each song's status is not in the form: it is the viewer's own, a select on the row for a viewer holding `self.personal_notes` and the `music_status` feature (`canMark`), a tag for anyone else. The list's own status sits in the card header the same way: a select over `type_statuses` for that viewer, a tag for anyone else, reading the viewer's status on the `music_status` row for this section's key (the provider's `typeStatusNote`) or `type_status_default`. Both write through `PUT /api/notes/{id}/mark` with the key `status`; a list with no `music_status` row has nothing to mark and reads its default as a tag. |
 | `LinkPairs.jsx` (+ `linkPairValues.js`) | — | `LinkPairsEditor` (repeatable optional title + URL, the title a `SuggestInput` when given `textOptions`) and `LinkPairPills` (pills labelled with the link's title, else the host): the one link editor and read view of every section - `TextLinksSection`, `NameLinksSection`, `EpisodeTextSection`, `MusicTrackSection` and every `links` field of `StructuredSection` |
 | `QuoteSection.jsx` / `MemeSection.jsx` | external | adapt the long-lived quote/meme components; report counts. `MemeSection.jsx` also exports `GroupMemeRows`, the read-only memes of an entry's series and franchise |
-| `ui.jsx` | — | `GroupCard`, `SectionCard` (and `SectionCardProvider`, which plugs a series' and franchise's read-only rows into it - see above), `ItemActions`, `useCollapsed`, the entry cap (`VISIBLE_ENTRIES`, `capEntries`, `useEntryCap`, `ShowAllToggle`), `DraftPopup` (the new-row form's non-modal panel), `PersonalBadge` (see below), shared classes |
+| `ui.jsx` | — | `GroupCard`, `SectionCard` (and `SectionCardProvider`, which plugs a series' and franchise's read-only rows into it - see above), `ItemActions`, `useCollapsed`, the entry cap (`VISIBLE_ENTRIES`, `capEntries`, `useEntryCap`, `ShowAllToggle`), `DraftPopup` (the new-row form's non-modal panel), `PersonalBadge` (see below), `NotNeededToggle` (a game section's [Not needed](#not-needed-sections) toggle on the Modify page, drawn by `SectionCard` from its context's `notNeeded`), shared classes |
 
 ### Remark as a note
 

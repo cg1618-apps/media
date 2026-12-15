@@ -66,6 +66,10 @@ from app.services.domain.mal_unmatched import (
     link_to_existing,
 )
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.note_section_marks import (
+    clear_marks,
+    find_marked_sections_with_rows,
+)
 from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.order_checks import find_order_steps_beyond_total
 from app.services.domain.relation_checks import (
@@ -132,6 +136,15 @@ class RemoveOrphanSeasonalRowsBody(BaseModel):
 
 class ZeroFreeGamesListPriceBody(BaseModel):
     system_ids: list[UUID]
+
+
+class NoteSectionMarkKey(BaseModel):
+    system_id: UUID
+    section: str
+
+
+class ClearNoteSectionMarksBody(BaseModel):
+    rows: list[NoteSectionMarkKey]
 
 
 class LinkMalNameBody(BaseModel):
@@ -745,6 +758,46 @@ def check_bought_copies_without_list_price(
     # Read-only and logs nothing; the installation owner's Bought copies,
     # the set the game spend page counts as having no list price.
     return JSONResponse(content=find_bought_copies_without_list_price(db, viewer))
+
+
+@router.get("/check/not-needed-note-sections")
+def check_not_needed_note_sections(
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    # Read-only and logs nothing: every game and h-game section marked Not
+    # needed that still holds rows; h-games left out for a mode that cannot
+    # see them (note_section_marks.py).
+    return JSONResponse(content=find_marked_sections_with_rows(db, viewer))
+
+
+@router.post("/calculate/clear-note-section-marks")
+def trigger_clear_note_section_marks(
+    body: ClearNoteSectionMarksBody,
+    db: Session = Depends(get_db),
+    viewer: Viewer = Depends(require_manage_pipelines),
+):
+    """
+    Clear the Not needed mark on each named section, minus any that is no
+    longer marked or no longer holds rows - re-derived on the server, for
+    the reason remove-uncast-characters takes an explicit list.
+    """
+    try:
+        result = clear_marks(
+            db, [(row.system_id, row.section) for row in body.rows], viewer
+        )
+    except Exception as exc:
+        db.rollback()
+        log_data_control(
+            db, "Calculate", "Clear Not Needed Marks", "Manual", "Failed",
+            error_message=str(exc),
+        )
+        raise
+    log_data_control(
+        db, "Calculate", "Clear Not Needed Marks", "Manual", "Success",
+        rows_updated=result["cleared_count"],
+    )
+    return JSONResponse(content=result)
 
 
 @router.get("/check/duplicates")

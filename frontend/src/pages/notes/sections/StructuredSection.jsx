@@ -753,9 +753,22 @@ function AmountPair({ collected, total, note, canMark, onMark }) {
 const stepCls =
   "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
 
-// The collect status a click flips to, from each of its two plain states.
-const COLLECTED = "collected";
-const COLLECTED_TOGGLE = { "not collected": "collected", collected: "not collected" };
+// The personal values that are a button between two plain states, and what a
+// click flips each state to: a collect status, and an ending's status. "status"
+// is a key many sections share (a quest's, a mod's), so an ending's is told by
+// the states it offers as well.
+const STATUS_TOGGLES = [
+  { off: "not collected", on: "collected", matches: (f) => f.key === "collected" },
+  {
+    off: "not yet",
+    on: "reached",
+    matches: (f) =>
+      f.key === "status" && f.options?.includes("not yet") && f.options?.includes("reached"),
+  },
+];
+
+/** The toggle a field is, or null. */
+const toggleOf = (field) => STATUS_TOGGLES.find((t) => t.matches(field)) || null;
 
 const markSelectCls =
   "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[10px] focus:outline-none focus:ring-2 focus:ring-brand";
@@ -769,23 +782,24 @@ const markSelectCls =
 function PersonalValue({ field, note, canMark, onMark }) {
   const value = readValue(field, note);
   const mark = (out) => onMark(note.system_id, { [field.key]: out });
-  // A collect status is a button between its two plain states; any other
-  // state ("fully collected", "skip") reads as a tag and is changed in the
-  // edit form.
-  if (field.key === COLLECTED) {
-    const flip = COLLECTED_TOGGLE[value];
+  // A collect status or an ending's status is a button between its two
+  // plain states; any other state ("fully collected", "skip", "skipped")
+  // reads as a tag and is changed in the edit form.
+  const toggle = toggleOf(field);
+  if (toggle) {
+    const flip = value === toggle.off ? toggle.on : value === toggle.on ? toggle.off : null;
     if (!canMark || !flip) {
       return isBlank(value) ? null : <span className={tagCls}>{value}</span>;
     }
     return (
       <button
         type="button"
-        aria-pressed={value === "collected"}
+        aria-pressed={value === toggle.on}
         aria-label={`${field.label}: ${value}`}
         title={`Mark ${flip}`}
         onClick={() => mark(flip)}
         className={
-          value === "collected"
+          value === toggle.on
             ? `${brandTagCls} hover:opacity-80`
             : `${tagCls} hover:text-brand hover:border-brand`
         }

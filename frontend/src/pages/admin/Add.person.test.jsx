@@ -330,6 +330,45 @@ describe("Add page — Person tab image attach", () => {
   });
 });
 
+describe("Add page — Person tab back to the top", () => {
+  it("scrolls to the top after a save, where the toast shows", async () => {
+    vi.stubGlobal("fetch", mockFetch({ system_id: "person-1", display_name: "New Person" }));
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    const user = userEvent.setup();
+
+    mount();
+    await goToPersonTab(user);
+    await user.type(firstNameInput(), "Ada Lovelace");
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "Person appended successfully."),
+    );
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    vi.unstubAllGlobals();
+  });
+
+  it("stays where it is when the save is refused (the mirror)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({ system_id: "person-2", display_name: "Grace Hopper" }, { createOk: false }),
+    );
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    const user = userEvent.setup();
+
+    mount();
+    await goToPersonTab(user);
+    await user.type(firstNameInput(), "Grace Hopper");
+    await user.click(screen.getByRole("button", { name: /append entry/i }));
+
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", "Not saved."));
+    expect(scrollTo).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("Add page — Person tab Autofill after the save", () => {
   it("runs the person's Autofill when the saved record has a source link", async () => {
     const fetchMock = mockFetch({

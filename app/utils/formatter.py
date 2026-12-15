@@ -171,6 +171,20 @@ def _field_marks_from_sheet(val: Any) -> Optional[dict]:
     return marks or None
 
 
+def _note_section_marks_from_sheet(val: Any) -> Optional[dict]:
+    """
+    A game's or h-game's Not needed note-section marks: the JSON object Backup
+    wrote, kept to its {section: "not_needed"} pairs. Anything else - a blank
+    cell, a hand edit that is not an object - restores as no marks rather
+    than aborting the tab.
+    """
+    parsed = _safe_json(val)
+    if not isinstance(parsed, dict):
+        return None
+    marks = {str(k): v for k, v in parsed.items() if v == "not_needed"}
+    return marks or None
+
+
 def _uuid_or_none(val: Any) -> Any:
     """
     Strict UUID parse for columns that have no name-resolution fallback.
@@ -1373,6 +1387,7 @@ def parse_game_from_sheet(raw: dict) -> dict:
         "steam_link": parse_from_sheet(raw.get("steam_link"), str),
         "type_slots": _safe_json(raw.get("type_slots")),
         "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
+        "note_section_marks": _note_section_marks_from_sheet(raw.get("note_section_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }
@@ -1609,6 +1624,7 @@ def parse_h_game_from_sheet(raw: dict) -> dict:
         "cover_image_file": parse_from_sheet(raw.get("cover_image_file"), str),
         "cover_image_focus": _focus_from_sheet(raw.get("cover_image_focus")),
         "field_marks": _field_marks_from_sheet(raw.get("field_marks")),
+        "note_section_marks": _note_section_marks_from_sheet(raw.get("note_section_marks")),
         "created_at": parse_from_sheet(raw.get("created_at"), datetime),
         "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
     }

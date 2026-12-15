@@ -1,6 +1,6 @@
 # API Reference
 
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Where a row here and the live route table disagree, the route table wins: `venv/Scripts/python.exe -c "from app.main import app;[print(sorted(r.methods),r.path) for r in app.routes]"`.
 
@@ -89,6 +89,7 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 - [Form Defaults — `/api/form-defaults`](#form-defaults--apiform-defaults)
 - [Random Picker Defaults — `/api/random-picker-defaults`](#random-picker-defaults--apirandom-picker-defaults)
 - [Data Completeness — `/api/completeness`](#data-completeness--apicompleteness)
+- [Note Section Marks — `/api/note-section-marks`](#note-section-marks--apinote-section-marks)
 - [Data Control — `/api/data-control`](#data-control--apidata-control)
 - [System — `/api/system`](#system--apisystem)
 - [Order — Sections](#order--sections)
@@ -500,6 +501,11 @@ the `sources` / credit / tag link fields, and the two virtual plan flags
 `play_next` and `to_replay` (declared on the schema explicitly: the router
 factory sets them, but pydantic drops an undeclared field silently).
 
+**`note_section_marks`** is a response field only: the note sections marked
+Not needed, `{key: "not_needed"}` or `null`. A `PATCH` carrying it leaves it
+alone (`OWN_ROUTE_COLUMNS` in `app/routers/_patching.py`); it is written
+through [`/api/note-section-marks`](#note-section-marks--apinote-section-marks).
+
 **`copies`** is a nested collection, on the contract `units` established for
 books: a `GameCopyIO` item with a `system_id` updates that row, one without
 inserts, and a row the payload omits is **deleted**. Omitting the key
@@ -729,6 +735,8 @@ auto-creates one of type `H-Game`, labelled. A `franchise_id` naming an
 
 **`highlight_group_order`** is a response field only, the viewer's own order
 of the highlight groups, as on h-comic; every h-game takes one.
+
+**`note_section_marks`** is a response field only, as on game.
 
 **Response model:** `HGameResponse` — the columns, the personal fields,
 `display_name` (the display order: CN → EN → Roman → Alt → JP), `public_id`, `base_game`
@@ -985,7 +993,6 @@ it is made from. Each operation is one commit.
 | `POST`   | `/nodes/{node_id}/next` | `manage.catalog`  | **201** the new item. Body `GameChoiceItemFields`: `type? = "block"`, `kind?`, `title`, `content?`. Connected from this item, after its other connections. |
 | `POST`   | `/nodes/{node_id}/insert` | `manage.catalog` | **201** the new item. Body `GameChoiceInsert`: as `/next`, plus `position` (`"after"` or `"before"`). After: the new item takes over every connection out of this one, in order, and this one leads to it - A → B and C becomes A → D → B and C. Before: every connection into this one leads to the new item, and the new item leads to this one. 422 "Insert an item 'after' or 'before' another.". |
 | `POST`   | `/nodes/{node_id}/unlink` | `manage.catalog` | **204**. Body `GameChoiceUnlink`: `with_tree? = true`. The item is kept. With `with_tree`, every connection into it from outside its tree is deleted; the tree keeps its own. Alone, it loses every connection; when it led to exactly one other item, every connection into it goes on there instead (A → B → C becomes A → C), except one that would connect an item to itself or repeat a connection, which is deleted. |
-| `POST`   | `/nodes/{node_id}/link` | `manage.catalog` | **204**. Body `GameChoiceLink`: `to_node_id`, `with_tree? = true`, `keep? = false`. Connects the item under `to_node_id`, another item of its group (422 "Link an item under an item of the same group.", "An item cannot connect to itself."). With `keep`, only that connection is added (**409** "These items are already connected."). Without it, the item is first unlinked, with what follows it or alone, so it moves; with `with_tree`, a target inside its tree is 422 "An item cannot be linked under what follows it.". A refusal changes nothing. |
 | `PUT`    | `/nodes/{node_id}/mark` | `self.personal_notes` | The caller's whole mark on one item, of any type. Body `GameChoiceMarkWrite` `{done, note?}`. An upsert; `done: false` with a blank note deletes the row, and the response then carries `id: null`. Response `GameChoiceMarkResponse` `{id, node_id, done, note}`. |
 | `POST`   | `/edges`                | `manage.catalog`  | Create a connection (201). Body `GameChoiceEdgeCreate`: `game_id`, `from_node_id`, `to_node_id`, `sort_index?` (default: after the connections already leaving `from_node_id`). 422 "Both ends of a connection must be items of the same game.", "Both ends of a connection must be in the same group.", "An item cannot connect to itself."; **409** "These items are already connected.". |
 | `DELETE` | `/edges/{edge_id}`      | `manage.catalog`  | **204**. The one connection goes; the items it joins are untouched. Not recorded in Data History. |
@@ -2762,6 +2769,26 @@ The answer:
 
 ---
 
+## Note Section Marks — `/api/note-section-marks`
+
+`app/routers/note_section_marks.py`. A game's or h-game's note sections
+marked Not needed, which the detail page leaves out for every viewer
+([systems/notes.md](systems/notes.md#not-needed-sections)). The marks are read
+from the entry's own response (`note_section_marks` on `GET /api/game/{id}`
+and `/api/h-game/{id}`); these routes are how the Modify page writes them, and
+nothing else does - an entry `PATCH` carrying `note_section_marks` ignores it.
+Every route needs `manage.catalog` (401 / 403 otherwise). `{media_type}` is
+`game` or `h-game`; any other is **400**. A media entry that does not exist,
+or an h-game the caller's access mode cannot see, is **404** `Media entry not
+found.`
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| `PUT` | `/{media_type}/{entry_id}` | `{sections: [key]}` | Replaces the game's marks with `sections` - a section left out is unmarked - whether or not a section holds rows. A key that is not one of the sections the type's detail page shows (`sections_for` less the `hidden` ones, `app/utils/note_sections.py`) is **422**, naming it. `{note_section_marks}`: the stored value, `{key: "not_needed"}`, or `null` for none. |
+| `POST` | `/{media_type}/{entry_id}/mark-empty` | — | Marks every section that holds no rows - no catalogue row, no account's personal row, and for Quotes and Memes no quote or meme of the game - beside the marks already there. `{note_section_marks, marked}`, `marked` the sections it newly marked, in display order. |
+
+---
+
 ## Data Control — `/api/data-control`
 
 Every route needs `manage.pipelines` ([below](#every-route-on-apidata-control-and-apisystem-needs-one-thing)).
@@ -2872,6 +2899,8 @@ see [authorization.md](authorization.md) for why that is accepted.
 | `GET`    | `/check/free-games-with-list-price`  | Every game and h-game the **installation owner** holds a copy of with `acquisition = 'Free'`, whoever calls, whose list price (`price_original_us` / `_jp` / `_tw`) is not exactly 0 in all three regions — NULL counts as not 0. By name: `{status, count, owner_found, entries: [{system_id, public_id, media_type, name, price_original_us, price_original_jp, price_original_tw, storefronts}]}`, prices as decimal strings or `null`, `storefronts` the owner's Free copies' storefronts. With no installation owner `owner_found` is false and nothing is listed. H-games are left out for a caller whose mode cannot see the type. Read-only, logs nothing. Rules: [D2](business-logic/D2-will-create-reviewable-results.md#game-price-checks). |
 | `POST`   | `/calculate/zero-free-games-list-price` | Body `{system_ids: uuid[]}` (required). Sets all three `price_original_*` to 0 on each listed game or h-game that **still** qualifies for the check above - an h-game only for a caller whose mode can see the type; one that no longer does is skipped, and with no installation owner every one is. Returns `{status, message, updated_count, skipped_count}`; logged `Calculate` / `Zero Free Games' List Price`. |
 | `GET`    | `/check/bought-copies-without-list-price` | Every copy the **installation owner** holds with `acquisition = 'Bought'`, whoever calls, whose game or h-game has no list price in any region (all three `price_original_*` NULL or 0), one row per copy, by name: `{status, count, owner_found, copies: [{copy_id, system_id, public_id, media_type, name, storefront, copy_format, price_paid, price_currency}]}`, `price_paid` a decimal string or `null`. With no installation owner `owner_found` is false and nothing is listed; h-game copies are left out for a caller whose mode cannot see the type. Read-only, logs nothing. |
+| `GET`    | `/check/not-needed-note-sections`    | Every game and h-game section marked Not needed that still holds rows, counted over every row as `mark-empty` counts ([D2](business-logic/D2-will-create-reviewable-results.md#not-needed-note-sections-with-rows)): `{status, count, rows: [{system_id, public_id, media_type, name, section, section_label, external, row_count}]}`, by name, then by the section's place on the page. H-Game rows are left out for a caller whose mode cannot see the type. Read-only; writes no log row. |
+| `POST`   | `/calculate/clear-note-section-marks` | Body `{rows: [{system_id, section}]}` (required). Clears the Not needed mark on each named section that **still** qualifies - a game, or an h-game the caller's mode can see, the section still marked and still holding rows; any other is skipped. Returns `{status, message, cleared_count, skipped_count}`; writes a `Clear Not Needed Marks` Data Control row with the count. |
 | `GET`    | `/check/without-franchise`           | Every media entry, of all twelve types, and every series whose `franchise_id` is NULL ([D2](business-logic/D2-will-create-reviewable-results.md#entries-and-series-without-a-franchise)). `{entry_count, series_count, entries: [{system_id, public_id, media_type, name}], series: [{system_id, public_id, name}]}`: media entries sorted by media type, then by name, `media_type` the hyphenated owner type and `name` the media entry's `media.display_name`; series sorted by name. A gated type's media entries, and a series carrying a label the caller's mode hides, are left out and not counted, so the answer never says such a record exists. Read-only, logs nothing. `find_without_franchise` in `app/services/domain/structure_checks.py`. |
 | `GET`    | `/check/franchises-without-type`     | Every franchise whose `franchise_type` is NULL or nothing but spaces and commas, by name: `{count, franchises: [{system_id, public_id, name}]}`. A franchise carrying a label the caller's mode hides is left out. Read-only, logs nothing. `find_franchises_without_type`. |
 | `GET`    | `/check/values-not-on-list`          | Every stored fixed-choice value its list does not offer: `{count, rows: [{record, name, link_type, link_id, field, value, list}]}` - `record` says what holds it (`Media entry`, `List row (<username>)`, `Game copy`, `Book unit`, `Franchise`, `Character`, `Identity`, `Order step`, `Order follow (<username>)`, `Plan (...)`, `Note (<section>)`, `Note mark (...)`), `link_type` / `link_id` the Modify page to open (null for a record with none). Tags are left out; a record of a media entry the caller cannot see, and a franchise its mode hides, is left out. Read-only, logs nothing. `find_values_not_on_list` in `app/services/domain/off_list_values.py`. |

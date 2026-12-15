@@ -49,7 +49,7 @@ import { useMediaItem } from "../../hooks/useMediaItem";
 import { useMediaList } from "../../hooks/useMediaList";
 import { MY_RATINGS, PLAYING_STATUSES } from "../../config/fieldOptions";
 import { useCanonicalPath } from "../../hooks/useCanonicalPath";
-import { entityPath } from "../../lib/entityPath";
+import { choicesPath, entityPath } from "../../lib/entityPath";
 import ContentLabelChips from "../../components/info/ContentLabelChips";
 import LazyImage from "../../components/ui/LazyImage";
 import { focusStyle } from "../../lib/covers";
@@ -353,6 +353,9 @@ export default function Game() {
       ownerId={game.system_id}
       series={series}
       franchise={franchise}
+      // Sections marked Not needed on the Modify page are left out for
+      // everyone, and a card left with none goes with them.
+      hiddenSections={Object.keys(game.note_section_marks || {})}
     >
       <DetailContents>
         <div className="mb-8 flex items-center justify-between gap-3">
@@ -585,7 +588,11 @@ export default function Game() {
               points. Its own card, inside the NotesProvider so the saves are
               there to read. */}
             <TocSection id="choices" label="分歧">
-              <ChoiceGraphCard gameId={game.system_id} title={titleMain} />
+              <ChoiceGraphCard
+                gameId={game.system_id}
+                title={titleMain}
+                pagePath={choicesPath("game", game)}
+              />
             </TocSection>
 
             <div className="space-y-6">

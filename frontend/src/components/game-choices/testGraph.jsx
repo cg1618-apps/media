@@ -4,6 +4,7 @@
 // ITEM - a block (with a kind), a choice or a condition - and every edge a
 // plain CONNECTION from one item to another.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -119,7 +120,12 @@ export function stubFlowDom() {
   vi.stubGlobal("DOMMatrixReadOnly", class {});
 }
 
-export function renderWithQuery(ui) {
+export function renderWithQuery(ui, { path = "/" } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  // In a router: the card links to the full page.
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
 }

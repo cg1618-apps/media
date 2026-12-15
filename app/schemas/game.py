@@ -140,6 +140,10 @@ class GameResponse(GameBase, GameLinkFields):
     copies: List[GameCopyIO] = []
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    # The note sections marked Not needed ({"lore": "not_needed"}), read by
+    # the detail page to leave them out. Response only: it is written through
+    # /api/note-section-marks, never by an entry save.
+    note_section_marks: Optional[dict] = None
 
     model_config = ConfigDict(from_attributes=True)
 

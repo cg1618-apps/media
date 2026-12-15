@@ -107,6 +107,13 @@
 - Bought Copies Without a List Price: lists each Bought copy whose game's list price is blank or 0 in every region, with a link; read-only, not logged
 - H-Game rows left out by the server for a viewer who cannot see H-Game
 
+### Not-Needed Note Sections With Rows
+
+1. Lists each Game / H-Game section marked Not needed that holds rows (R17), counted over every row as Mark empty sections counts: media entry (links to its Modify page), type, section, rows; by name, then the section's place on the page; none → "Every note section marked not needed is empty."
+2. Clear mark, per row: re-checked; no longer marked, no longer holding rows, or gone → skipped; else the mark cleared and the row goes
+3. Toast "Cleared N Not needed mark(s)." (+ "Skipped M no longer marked or empty, or already gone."); log entry "Clear Not Needed Marks" with the count
+- H-Game rows left out by the server for a viewer who cannot see H-Game
+
 ### Find Duplicates
 
 - Read-only, not logged: two records flagged when they are duplicates by the key (R2); A = B and B = C → one group A, B, C; gated rows hidden from a viewer who cannot see them

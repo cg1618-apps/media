@@ -372,9 +372,13 @@ def test_the_downgrade_refuses_and_changes_nothing_while_the_branch_shape_cannot
     the old shape has no place for, so the refusal is that thing's doing."""
     _blocks_and_a_link(migrated_head_copy)
     _execute(migrated_head_copy, [extra])
+    # The head, which is this revision only until a later one lands: the
+    # downgrade runs in one transaction, so a refusal leaves it where it was.
+    version = "SELECT version_num FROM alembic_version"
+    [[(before,)]] = _execute(migrated_head_copy, [version])
 
     code, out = _run(migrated_head_copy, "downgrade", _previous())
     assert code != 0
     assert "Cannot downgrade c1h2oitems3" in out
-    [[(current,)]] = _execute(migrated_head_copy, ["SELECT version_num FROM alembic_version"])
-    assert current == REVISION_ID
+    [[(current,)]] = _execute(migrated_head_copy, [version])
+    assert current == before

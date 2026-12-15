@@ -6,19 +6,30 @@
 // reads - the entry row, and the viewer's own group order with the callback
 // that saves a new one. An h-game has no cast, so there are no name
 // suggestions.
+//
+// Only here are sections marked Not needed, as on GameNotes.
 import NotesTemplate from "../notes/NotesTemplate";
+import MarkEmptySectionsButton from "../notes/MarkEmptySectionsButton";
+import { useNoteSectionMarks } from "../notes/useNoteSectionMarks";
 
 export default function HGameNotes({
   hGame,
   onGroupOrderChange,
 }) {
+  const marks = useNoteSectionMarks("h-game", hGame);
   return (
-    <NotesTemplate
-      ownerType="h-game"
-      ownerId={hGame.system_id}
-      owner={hGame}
-      groupOrder={hGame.highlight_group_order}
-      onGroupOrderChange={onGroupOrderChange}
-    />
+    <>
+      {marks.canMark && (
+        <MarkEmptySectionsButton onClick={marks.markEmpty} busy={marks.busy} />
+      )}
+      <NotesTemplate
+        ownerType="h-game"
+        ownerId={hGame.system_id}
+        owner={hGame}
+        groupOrder={hGame.highlight_group_order}
+        onGroupOrderChange={onGroupOrderChange}
+        {...marks.templateProps}
+      />
+    </>
   );
 }

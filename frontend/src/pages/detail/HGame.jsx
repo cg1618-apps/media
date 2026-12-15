@@ -52,7 +52,7 @@ import { useMediaItem } from "../../hooks/useMediaItem";
 import { useMediaList } from "../../hooks/useMediaList";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
-import { entityPath } from "../../lib/entityPath";
+import { choicesPath, entityPath } from "../../lib/entityPath";
 import { hours } from "../../lib/gameHours";
 import { FALLBACK_SVG, getCoverUrl, getDisplayName } from "../../utils/media";
 import ChoiceGraphCard from "../../components/game-choices/ChoiceGraphCard";
@@ -275,6 +275,8 @@ export default function HGame() {
       owner={hGame}
       series={series}
       franchise={franchise}
+      // Sections marked Not needed are left out, as on Game.
+      hiddenSections={Object.keys(hGame.note_section_marks || {})}
       groupOrder={hGame.highlight_group_order}
       onGroupOrderChange={has("self.personal_notes") ? saveGroupOrder : undefined}
     >
@@ -482,7 +484,11 @@ export default function HGame() {
               points. Its own card, inside the NotesProvider so the saves are
               there to read. */}
             <TocSection id="choices" label="分歧">
-              <ChoiceGraphCard gameId={hGame.system_id} title={titleMain} />
+              <ChoiceGraphCard
+                gameId={hGame.system_id}
+                title={titleMain}
+                pagePath={choicesPath("h-game", hGame)}
+              />
             </TocSection>
 
             <div className="space-y-6">

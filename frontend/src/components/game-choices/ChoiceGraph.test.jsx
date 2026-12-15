@@ -9,6 +9,7 @@ import { render, screen, within } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
+import ChoiceEdge, { pathThrough } from "./ChoiceEdge";
 import { connectionIntent, toFlow } from "./ChoiceGraph";
 import ChoiceNode from "./ChoiceNode";
 import ChoicePill from "./ChoicePill";
@@ -92,6 +93,48 @@ describe("toFlow", () => {
     expect(edges["e-cross"].style.strokeWidth).toBe(plain["e-cross"].style.strokeWidth);
   });
 
+  it("hands an arrow that skips ranks its lane's waypoints, and others none", () => {
+    // a -> b -> c -> d, and a -> d past b and c.
+    const graph = {
+      nodes: [
+        block("a", "start", "A", 0),
+        choice("b", "B", 1),
+        block("c", "part", "C", 2),
+        block("d", "ending", "D", 3),
+      ],
+      edges: [
+        connection("ab", "a", "b", 0),
+        connection("bc", "b", "c"),
+        connection("cd", "c", "d"),
+        connection("ad", "a", "d", 1),
+      ],
+    };
+    const { nodes, edges } = toFlow({ graph });
+    const flowEdges = byId(edges);
+    const flowNodes = byId(nodes);
+    expect(flowEdges.ad.data.points).toHaveLength(4);
+    expect(flowEdges.ab.data.points).toEqual([]);
+    // The lane runs beside b and c, never through them.
+    for (const id of ["b", "c"]) {
+      const n = flowNodes[id];
+      for (const pt of flowEdges.ad.data.points) {
+        const inside = pt.x >= n.position.x && pt.x <= n.position.x + n.width;
+        expect(inside).toBe(false);
+      }
+    }
+  });
+
+  it("lays two starts' branches out side by side", () => {
+    const graph = {
+      nodes: [block("s1", "start", "One", 0), choice("x", "X", 1), block("s2", "start", "Two", 2)],
+      edges: [connection("1", "s1", "x"), connection("2", "s2", "x")],
+    };
+    const nodes = byId(toFlow({ graph }).nodes);
+    // x belongs to the first start, so the second start sits right of both.
+    expect(nodes.s2.position.x).toBeGreaterThan(nodes.x.position.x + nodes.x.width);
+    expect(nodes.s2.position.x).toBeGreaterThan(nodes.s1.position.x + nodes.s1.width);
+  });
+
   it("hands each item its mark, its saves, its size and its laid-out position", () => {
     const marks = marksByNode([
       { id: "m", node_id: "n-good", done: true, note: null },
@@ -148,9 +191,80 @@ describe("connectionIntent", () => {
   });
 });
 
+describe("ChoiceEdge", () => {
+  it("draws a path through every waypoint, leaving and arriving vertically", () => {
+    expect(
+      pathThrough([
+        { x: 0, y: 0 },
+        { x: 40, y: 20 },
+        { x: 40, y: 60 },
+      ]),
+    ).toBe("M 0,0 C 0,10 40,10 40,20 C 40,40 40,40 40,60");
+  });
+
+  it("draws an arrow with waypoints through them, and one without as a plain curve", () => {
+    const edge = (data) =>
+      render(
+        <ReactFlowProvider>
+          <svg>
+            <ChoiceEdge
+              id="e"
+              sourceX={0}
+              sourceY={0}
+              targetX={0}
+              targetY={200}
+              sourcePosition="bottom"
+              targetPosition="top"
+              data={data}
+            />
+          </svg>
+        </ReactFlowProvider>,
+      )
+        .container.querySelector("path")
+        .getAttribute("d");
+    const through = edge({
+      isReturn: false,
+      points: [
+        { x: 60, y: 50 },
+        { x: 60, y: 150 },
+      ],
+    });
+    expect(through).toBe("M 0,0 C 0,25 60,25 60,50 C 60,100 60,100 60,150 C 60,175 0,175 0,200");
+    const plain = edge({ isReturn: false, points: [] });
+    expect(plain).toMatch(/^M ?0,0 ?C/);
+    expect(plain).not.toContain("60");
+  });
+});
+
 describe("drawing", () => {
   const draw = (ui) => render(<ReactFlowProvider>{ui}</ReactFlowProvider>);
   const size = { width: 150, height: 40 };
+
+  it("shows every line of a long title, description and note, growing rather than clipping", () => {
+    const long = "A very long line of text that goes on and on, 長い長い文章が続きます。".repeat(6);
+    const node = { ...itemOf("n-bridge"), title: long, content: `${long}\n${long}` };
+    const pill = { ...itemOf("k-luck"), title: long, content: long };
+    const mark = { done: false, note: long };
+    draw(
+      <>
+        <ChoiceNode data={{ node, size, mark }} />
+        <ChoicePill data={{ node: pill, size, mark }} />
+      </>,
+    );
+    for (const id of ["choice-item-n-bridge", "choice-item-k-luck"]) {
+      const item = screen.getByTestId(id);
+      // The estimate is a floor, not a fixed height.
+      expect(item.style.minHeight).toBe("40px");
+      expect(item.style.height).toBe("");
+      expect(item.innerHTML).not.toMatch(/line-clamp|truncate|overflow-hidden/);
+    }
+    const excerpt = screen.getByTestId("block-excerpt");
+    expect(excerpt.className).toContain("whitespace-pre-wrap");
+    expect(excerpt.textContent).toBe(`${long}\n${long}`);
+    expect(screen.getByTestId("block-note")).toHaveTextContent(long);
+    expect(screen.getByTestId("pill-excerpt").className).toContain("break-words");
+    expect(screen.getByTestId("pill-note")).toHaveTextContent(long);
+  });
 
   it("draws a choice or a condition as a pill with its type's icon, not as a block", () => {
     draw(

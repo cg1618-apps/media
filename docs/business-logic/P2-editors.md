@@ -53,16 +53,22 @@
 ### Game choice graph (Game, H-Game)
 
 - Tabs: Main story, then one per group; each shows only its own items and connections. Editors: + Group, Rename group, Delete group (confirmed, naming how many items go)
-- Mine (any viewer who can mark, catalogue editor or not): Done saves as ticked; My note reads as text until Edit note, then Save or Cancel
-- Shows: the main story's counts of parts, choices, endings; viewers who can mark also see "x / y endings done"; rail of the tab's Starts and Endings
+- Mine (any viewer who can mark, catalogue editor or not): Done saves as ticked; My note reads as text until its pen (Edit note), then Save or Cancel
+- Card: the main story's preview; the count of endings across the main story and every group, as "x / y endings" done for viewers who can mark, "y endings" for anyone else; View all (the popup) and Open page (the same graph on its own page)
+- Shows: rail of the tab's Starts and Endings
+- Popup: closes on Escape or a click that starts and ends outside it; a text selection dragged out of it does not close it
 - Editors: Add block on the tab (Start on an empty tab, else Part); connect two items by dragging; Disconnect a selected connection
-- An item (block, choice or condition): Edit; Add next; Insert before (taking everything that led into it) or after (taking over everything it led to), as a block, choice or condition; Link under another item of the tab, keeping its connections or moving it, alone or with what follows; Unlink and Delete, alone or with what follows, the confirmation naming how many items go
+- An item (block, choice or condition): Edit; Add next; Insert before (taking everything that led into it) or after (taking over everything it led to), as a block, choice or condition; Link above (the default) or below another item of the tab, adding that one connection and nothing else; Unlink and Delete, alone or with what follows, the confirmation naming how many items go
 
 ### Notes editing UI
 
 - Drag to reorder: one section (one kind in a mixed section) at a time; the list sent must be exactly the section's rows, each once
 - Rename a group: renames that group label across the section's rows
 - Move to… (待辦 buckets): todo appended at the end of the other bucket
+- Not needed (Game, H-Game Modify page only; `manage.catalog`) [rule → R17]
+    - Each section card: a Not needed toggle in its header, pressed while marked; a marked section stays on the page
+    - Mark empty sections not needed, above the cards: toast with how many it marked
+    - Each written at once, not on Save
 - NG reset (item and enemy cards)
     1. Asked in place
     2. Clears the viewer's own collected / amount on items flagged to reset (an item with no flag counts as flagged), beaten on every enemy and done on every side quest, across the page's record

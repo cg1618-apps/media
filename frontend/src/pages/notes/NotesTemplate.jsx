@@ -211,6 +211,9 @@ export default function NotesTemplate({
   onGroupOrderChange,
   series,
   franchise,
+  notNeeded,
+  onNotNeededChange,
+  notNeededBusy,
 }) {
   return (
     <NotesProvider
@@ -222,6 +225,9 @@ export default function NotesTemplate({
       onGroupOrderChange={onGroupOrderChange}
       series={series}
       franchise={franchise}
+      notNeeded={notNeeded}
+      onNotNeededChange={onNotNeededChange}
+      notNeededBusy={notNeededBusy}
     >
       <NotesBlocks hideGroups={hideGroups} />
     </NotesProvider>

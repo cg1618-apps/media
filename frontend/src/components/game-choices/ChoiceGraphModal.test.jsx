@@ -139,6 +139,45 @@ describe("ChoiceGraphModal", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("stays open when a press inside ends on the backdrop, as selecting text does", async () => {
+    stubFetch(GRAPH);
+    const onClose = vi.fn();
+    renderModal({ isAdmin: true, onClose });
+    await openItem("n-good");
+    fireEvent.click(button("Edit", within(drawer())));
+    const title = within(drawer()).getByLabelText("Title");
+    const backdrop = screen.getByRole("dialog").parentElement;
+    // A drag-select from the title out past the popup: the press is on the
+    // input, the release on the backdrop, and the click goes to the backdrop.
+    fireEvent.mouseDown(title);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(drawer()).getByLabelText("Title")).toBeInTheDocument();
+  });
+
+  it("closes on a click that starts and ends on the backdrop (the mirror)", async () => {
+    stubFetch(GRAPH);
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await screen.findByTestId("choice-item-n-start");
+    const backdrop = screen.getByRole("dialog").parentElement;
+    fireEvent.mouseDown(backdrop);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Edit note as a pen icon, not as text beside the item's own Edit", async () => {
+    stubFetch(GRAPH);
+    renderModal({ canMark: true, isAdmin: true });
+    await openItem("n-good");
+    const pen = button("Edit note", within(drawer()));
+    expect(pen).toHaveTextContent("");
+    expect(pen.querySelector(".fa-pen")).not.toBeNull();
+    expect(pen).toHaveAttribute("title", "Edit note");
+  });
+
   it("draws every item of the main story once, and badges the ones holding saves", async () => {
     stubFetch(GRAPH);
     renderModal();
@@ -502,78 +541,62 @@ describe("ChoiceGraphModal", () => {
   });
 
   describe("linking", () => {
-    it("keeping current connections adds one more way in, under anything but itself", async () => {
+    it("links above by default: one connection from this item to the picked one", async () => {
       const fetchMock = stubFetch(GRAPH);
       renderModal({ isAdmin: true });
-      await openItem("n-bad");
-      fireEvent.click(button("Link", within(drawer())));
-      fireEvent.click(within(drawer()).getByRole("checkbox", { name: "Keep current connections" }));
-      // Keeping, nothing moves: there is no scope to pick.
-      expect(within(drawer()).queryByLabelText("Move")).toBeNull();
-
-      const under = within(drawer()).getByLabelText("Under");
-      // Not the item itself, and nothing from another group.
-      expect(within(under).queryByRole("option", { name: "Bad end" })).toBeNull();
-      expect(within(under).queryByRole("option", { name: "At the well" })).toBeNull();
-      expect(within(under).getByRole("option", { name: "Luck ≥ 5" })).toBeInTheDocument();
-      fireEvent.change(under, { target: { value: "k-luck" } });
-      fireEvent.click(button("Link", within(drawer())));
-
-      await waitFor(() =>
-        expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bad/link")?.body).toEqual({
-          to_node_id: "k-luck",
-          with_tree: true,
-          keep: true,
-        }),
-      );
-    });
-
-    it("moves an item with what follows, offering nothing in its tree", async () => {
-      const fetchMock = stubFetch(GRAPH, { id: null }, BRIDGE_TREE);
-      renderModal({ isAdmin: true });
       await openItem("n-bridge");
       fireEvent.click(button("Link", within(drawer())));
-      // With what follows is the default.
-      expect(within(drawer()).getByLabelText("Move")).toHaveValue("tree");
+      expect(within(drawer()).getByLabelText("Direction")).toHaveValue("above");
 
-      const under = within(drawer()).getByLabelText("Under");
-      await waitFor(() => expect(under).not.toBeDisabled());
-      for (const name of ["The bridge", "Cross it", "Luck ≥ 5", "Good end", "Bad end"]) {
-        expect(within(under).queryByRole("option", { name })).toBeNull();
+      const item = within(drawer()).getByLabelText("Item");
+      // Not the item itself, nothing it already leads to, nothing from another group.
+      for (const name of ["The bridge", "Cross it", "Luck ≥ 5", "At the well"]) {
+        expect(within(item).queryByRole("option", { name })).toBeNull();
       }
-      expect(within(under).getByRole("option", { name: "Prologue" })).toBeInTheDocument();
-      fireEvent.change(under, { target: { value: "n-start" } });
+      // The item that leads here is offered: above it closes a loop.
+      expect(within(item).getByRole("option", { name: "Prologue" })).toBeInTheDocument();
+      fireEvent.change(item, { target: { value: "n-bad" } });
       fireEvent.click(button("Link", within(drawer())));
 
       await waitFor(() =>
-        expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/link")?.body).toEqual({
-          to_node_id: "n-start",
-          with_tree: true,
-          keep: false,
-        }),
+        expect(findCall(fetchMock, "POST", "/api/game-choice/edges")?.body).toEqual(
+          expect.objectContaining({ from_node_id: "n-bridge", to_node_id: "n-bad" }),
+        ),
       );
+      // Nothing moves: no unlink, no old link route.
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/unlink")).toBeFalsy();
+      expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/link")).toBeFalsy();
     });
 
-    it("moves an item alone, under anything but itself", async () => {
-      const fetchMock = stubFetch(GRAPH, { id: null }, BRIDGE_TREE);
+    it("links below: one connection from the picked item to this one", async () => {
+      const fetchMock = stubFetch(GRAPH);
       renderModal({ isAdmin: true });
       await openItem("n-bridge");
       fireEvent.click(button("Link", within(drawer())));
-      fireEvent.change(within(drawer()).getByLabelText("Move"), { target: { value: "alone" } });
+      fireEvent.change(within(drawer()).getByLabelText("Direction"), { target: { value: "below" } });
 
-      const under = within(drawer()).getByLabelText("Under");
-      expect(within(under).queryByRole("option", { name: "The bridge" })).toBeNull();
-      expect(within(under).getByRole("option", { name: "Good end" })).toBeInTheDocument();
-      fireEvent.change(under, { target: { value: "n-good" } });
+      const item = within(drawer()).getByLabelText("Item");
+      // Prologue already leads here, so below it is not offered; what follows is.
+      expect(within(item).queryByRole("option", { name: "Prologue" })).toBeNull();
+      expect(within(item).queryByRole("option", { name: "The bridge" })).toBeNull();
+      expect(within(item).getByRole("option", { name: "Cross it" })).toBeInTheDocument();
+      fireEvent.change(item, { target: { value: "n-good" } });
       fireEvent.click(button("Link", within(drawer())));
 
       await waitFor(() =>
-        expect(findCall(fetchMock, "POST", "/api/game-choice/nodes/n-bridge/link")?.body).toEqual({
-          to_node_id: "n-good",
-          with_tree: false,
-          keep: false,
-        }),
+        expect(findCall(fetchMock, "POST", "/api/game-choice/edges")?.body).toEqual(
+          expect.objectContaining({ from_node_id: "n-good", to_node_id: "n-bridge" }),
+        ),
       );
+    });
+
+    it("offers no keep or move choice", async () => {
+      stubFetch(GRAPH);
+      renderModal({ isAdmin: true });
+      await openItem("n-bridge");
+      fireEvent.click(button("Link", within(drawer())));
+      expect(within(drawer()).queryByRole("checkbox", { name: "Keep current connections" })).toBeNull();
+      expect(within(drawer()).queryByLabelText("Move")).toBeNull();
     });
   });
 
