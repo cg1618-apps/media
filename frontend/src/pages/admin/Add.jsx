@@ -1103,6 +1103,8 @@ export default function Add() {
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("person", created);
+      // Back to the top, where the toast shows, as after a media entry.
+      window.scrollTo(0, 0);
       showEntityAddToast(showToast, "Person", filled);
       setLastAdded((filled?.entity ?? created).display_name);
       setPersonForm(freshForm("person"));
@@ -1155,6 +1157,8 @@ export default function Add() {
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("character", created);
+      // Back to the top, where the toast shows, as after a media entry.
+      window.scrollTo(0, 0);
       showEntityAddToast(showToast, "Character", filled);
       setLastAdded((filled?.entity ?? created).display_name);
       setCharacterForm(freshForm("character"));
@@ -1206,6 +1210,8 @@ export default function Add() {
       // The save fetches nothing; Autofill runs after it, on the record the
       // POST answered with, when that record has a source link.
       const filled = await autofillAfterAdd("studio", created);
+      // Back to the top, where the toast shows, as after a media entry.
+      window.scrollTo(0, 0);
       showEntityAddToast(showToast, "Studio", filled);
       setLastAdded((filled?.entity ?? created).display_name);
       setStudioForm(freshForm("studio"));
@@ -1256,6 +1262,8 @@ export default function Add() {
       const created = await res.json();
       // As for a studio: Autofill after the save, when there is an IGDB link.
       const filled = await autofillAfterAdd("publisher", created);
+      // Back to the top, where the toast shows, as after a media entry.
+      window.scrollTo(0, 0);
       showEntityAddToast(showToast, "Publisher", filled);
       setLastAdded((filled?.entity ?? created).display_name);
       setPublisherForm(freshForm("publisher"));

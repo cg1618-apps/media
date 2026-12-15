@@ -157,6 +157,7 @@
 - Modify sends the whole record (PUT), every type (D5)
 
 - Toasts: one wording for every type, the type named: Add "\<Type\> added successfully."; Save "\<Type\> updated successfully."; Save & Replace "\<Type\> updated and enriched successfully."
+- A successful save scrolls the page back to the top, where its toast shows: Add and Modify, every media entry, group and entity (person, character, studio, publisher)
 - Anime Modify: season and part read back from the stored "Season N Part M"; broadcast time as HH:MM
 - H-Comic: each region shows its own name field only (JP or KR)
 - H-Comic: Modify shows animation status read-only, left out of the save, while a hentai adapts it
