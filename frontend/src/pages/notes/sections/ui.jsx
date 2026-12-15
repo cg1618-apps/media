@@ -70,9 +70,19 @@ const countCls = "font-mono text-[10px] text-text-faint tabular-nums";
 //   through the very shape component, and so the very read view, the section
 //   already uses.
 //
+// - `notNeeded` is the game Modify page's Not needed mark on the section,
+//   `{ marked, onToggle, busy }`: the card draws a toggle for it in its
+//   header (`NotNeededToggle`). Null everywhere else, so no other card draws
+//   one.
+//
 // The default is an ordinary card, so a section rendered anywhere else is
 // unchanged.
-const SectionCardContext = createContext({ bare: false, appendix: null, appendixCount: 0 });
+const SectionCardContext = createContext({
+  bare: false,
+  appendix: null,
+  appendixCount: 0,
+  notNeeded: null,
+});
 export const SectionCardProvider = SectionCardContext.Provider;
 
 // The mark after a section's title that says whose rows it holds: a small
@@ -131,7 +141,7 @@ export function SectionCard({
   openWhenEmpty,
   children,
 }) {
-  const { bare, appendix, appendixCount } = useContext(SectionCardContext);
+  const { bare, appendix, appendixCount, notNeeded } = useContext(SectionCardContext);
   const total = appendixCount ? (count || 0) + appendixCount : count;
   const [collapsed, setCollapsed] = useCollapsed(total, openWhenEmpty);
   if (bare) return <div className="space-y-2">{children}</div>;
@@ -152,6 +162,7 @@ export function SectionCard({
           className="flex items-center gap-2 shrink-0"
           onClick={(e) => e.stopPropagation()}
         >
+          {notNeeded && <NotNeededToggle label={label} {...notNeeded} />}
           {actions}
           {canWrite && onAdd && (
             <Button
@@ -177,6 +188,25 @@ export function SectionCard({
         </div>
       )}
     </div>
+  );
+}
+
+// A game section's Not needed mark, on the Modify page: pressed while the
+// section is marked, which keeps it off the detail page for everyone. The
+// section stays here, so it can be unmarked.
+export function NotNeededToggle({ label, marked, onToggle, busy = false }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={marked}
+      aria-label={`${label}: Not needed`}
+      title={marked ? "Hidden on the detail page" : "Shown on the detail page"}
+      disabled={busy}
+      onClick={onToggle}
+      className={`${marked ? brandTagCls : tagCls} hover:border-brand hover:text-brand disabled:opacity-40`}
+    >
+      Not needed
+    </button>
   );
 }
 

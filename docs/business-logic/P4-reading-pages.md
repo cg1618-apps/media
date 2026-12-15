@@ -187,6 +187,7 @@
 
 - Entry page: the entry's own, then read-only copies of its series' and franchise's rows ("From series", "From franchise")
 - Game, H-Game: 介紹, 新手, 玩法系統 in a 介紹 card above 評論; other owners: 介紹 at the top of 評論
+- Game, H-Game: a section marked Not needed is not shown to anyone; a card left with no section, 待辦 in the Progress slip included, is not drawn, nor its entry in the page's contents [rule → R17]
 
 ## Group and entity pages
 

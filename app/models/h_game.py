@@ -171,6 +171,11 @@ class HGame(Base, NameFallbackMixin):
     # data completeness tier (app/services/domain/completeness.py).
     field_marks = Column(JSONB, nullable=True)
 
+    # The note sections marked Not needed, and only those:
+    # {"lore": "not_needed"}. NULL is none. The detail page leaves a marked
+    # section out (app/services/domain/note_section_marks.py).
+    note_section_marks = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, default=get_taipei_now)
     updated_at = Column(DateTime, default=get_taipei_now, onupdate=get_taipei_now)
 

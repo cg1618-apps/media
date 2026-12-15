@@ -305,6 +305,14 @@ export const endpoints = {
       `/api/completeness/${mediaType}/${entryId}/marks`,
   },
 
+  // A game's or h-game's note sections marked Not needed
+  // (app/routers/note_section_marks.py), written from the Modify page.
+  noteSectionMarks: {
+    put: (mediaType, entryId) => `/api/note-section-marks/${mediaType}/${entryId}`,
+    markEmpty: (mediaType, entryId) =>
+      `/api/note-section-marks/${mediaType}/${entryId}/mark-empty`,
+  },
+
   credits: {
     get: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
     update: (mediaType, entryId) => `/api/credits/${mediaType}/${entryId}`,
@@ -646,6 +654,10 @@ export const endpoints = {
     checkCompaniesWithoutIgdbLink: () =>
       "/api/data-control/check/companies-without-igdb-link",
     checkSequelsNotLinked: () => "/api/data-control/check/sequels-not-linked",
+    checkNotNeededNoteSections: () =>
+      "/api/data-control/check/not-needed-note-sections",
+    clearNoteSectionMarks: () =>
+      "/api/data-control/calculate/clear-note-section-marks",
     checkRelationPairRules: () => "/api/data-control/check/relation-pair-rules",
     checkOrderStepsBeyondTotal: () =>
       "/api/data-control/check/order-steps-beyond-total",

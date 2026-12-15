@@ -1120,6 +1120,15 @@ columns.
   favourite star as a read-only mark.
   `NotesTemplate` and `NotesProvider` take no admin flag, and nor do the
   `*Notes.jsx` wrappers.
+  **A game's Not needed marks are props, not registry.** The detail pages
+  pass the marked keys as `hiddenSections`, dropped with the `hidden`
+  sections before layout. The Modify tabs (`GameNotes`, `HGameNotes`) pass
+  `notNeeded`, `onNotNeededChange` and `notNeededBusy` from
+  `useNoteSectionMarks.js`, and the provider hands each card a
+  `{ marked, onToggle, busy }` through `SectionCardProvider`'s `notNeeded`,
+  which `SectionCard` draws as `NotNeededToggle` in its header;
+  `MarkEmptySectionsButton.jsx` sits above the cards. See
+  [systems/notes.md](../systems/notes.md#not-needed-sections).
   **A `mixed` section gates each row by its kind** (`rowAccessFor`). The
   sections listing marks thirteen catalogue sections `mixed` - 優點, 缺點,
   優缺點, 武器&裝備, 道具, 收集物, 敵人, 角色 (`characters_guide`), 地理,

@@ -59,6 +59,7 @@
     3. Cast fetched (types with a cast), ordered by role then position
     4. Content labels loaded
 - Form body = the type's Add form, plus Structured Notes (saved on their own); page title = the record's name
+- Game, H-Game Structured Notes: each section's Not needed toggle and Mark empty sections not needed (P2)
 - Marks section: flags (saved with the form); 待補充 (saved by Save, in the one request); content labels (saved by Save, last)
 
 ### Ribbon of other media entries in the same franchise (media entries)

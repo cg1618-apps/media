@@ -353,6 +353,9 @@ export default function Game() {
       ownerId={game.system_id}
       series={series}
       franchise={franchise}
+      // Sections marked Not needed on the Modify page are left out for
+      // everyone, and a card left with none goes with them.
+      hiddenSections={Object.keys(game.note_section_marks || {})}
     >
       <DetailContents>
         <div className="mb-8 flex items-center justify-between gap-3">

@@ -26,6 +26,7 @@ import DataCompletenessList from "../../components/review/DataCompletenessList";
 import ListCheckModal from "../../components/modals/ListCheckModal";
 import CleanOrphansModal from "./CleanOrphans";
 import MalNamesNotMatchedModal from "./MalNamesNotMatched";
+import NotNeededNoteSectionsModal from "./NotNeededNoteSections";
 import ReviewSummaryModal from "./ReviewSummary";
 import {
   SEASON_CODES,
@@ -1685,6 +1686,7 @@ export default function Admin() {
   const [uncastRemoving, setUncastRemoving] = useState(false);
   const [gamePriceResult, setGamePriceResult] = useState(null);
   const [freeListPriceZeroing, setFreeListPriceZeroing] = useState(false);
+  const [notNeededResult, setNotNeededResult] = useState(null);
   const [musicResult, setMusicResult] = useState(null);
   const [aloneResult, setAloneResult] = useState(null);
   const [orderStepsResult, setOrderStepsResult] = useState(null);
@@ -2249,6 +2251,15 @@ export default function Admin() {
     ],
     free_games_with_list_price: [runGamePriceChecks, !!gamePriceResult],
     bought_copies_without_list_price: [runGamePriceChecks, !!gamePriceResult],
+    not_needed_note_sections: [
+      () =>
+        runCheck(
+          "notneeded",
+          endpoints.dataControl.checkNotNeededNoteSections(),
+          setNotNeededResult,
+        ),
+      !!notNeededResult,
+    ],
     duplicates: [runFindDuplicates, duplicateOpen && !!duplicateResults],
     clean_orphans: [() => (setCleanOpen(true), true), cleanOpen],
     without_franchise: [openCheck(CHECKS[0]), !!noFranchiseResult],
@@ -2316,6 +2327,13 @@ export default function Admin() {
           onZero={handleZeroFreeGamesListPrice}
           onClose={() => setGamePriceResult(null)}
           zeroing={freeListPriceZeroing}
+        />
+      )}
+      {notNeededResult && (
+        <NotNeededNoteSectionsModal
+          result={notNeededResult}
+          onCleared={loadLogs}
+          onClose={() => setNotNeededResult(null)}
         />
       )}
       {completenessOpen && (
@@ -2796,6 +2814,18 @@ export default function Admin() {
             label="Game Price Checks"
             loading={calcLoading.gameprices}
             onClick={runGamePriceChecks}
+          />
+          <CalcButton
+            icon="fa-eye-slash"
+            label="Not-Needed Note Sections With Rows"
+            loading={calcLoading.notneeded}
+            onClick={() =>
+              runCheck(
+                "notneeded",
+                endpoints.dataControl.checkNotNeededNoteSections(),
+                setNotNeededResult,
+              )
+            }
           />
           <CalcButton
             icon="fa-clone"

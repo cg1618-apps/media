@@ -36,6 +36,7 @@ from app.services.domain.game_price_checks import (
 )
 from app.services.domain.mal_unmatched import mal_names_not_matched_counts
 from app.services.domain.music_review import find_flagged_music
+from app.services.domain.note_section_marks import find_marked_sections_with_rows
 from app.services.domain.off_list_values import find_values_not_on_list
 from app.services.domain.order_checks import find_order_steps_beyond_total
 from app.services.domain.relation_checks import (
@@ -122,6 +123,9 @@ REVIEW_LOGICS: dict[str, Callable[[Session, Optional[object]], dict]] = {
     ),
     "bought_copies_without_list_price": lambda db, v: _count(
         find_bought_copies_without_list_price(db, v)["count"]
+    ),
+    "not_needed_note_sections": lambda db, v: _count(
+        find_marked_sections_with_rows(db, v)["count"]
     ),
     "duplicates": _duplicates,
     "clean_orphans": _clean_orphans,

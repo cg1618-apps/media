@@ -61,6 +61,7 @@ from app.routers import (
     movie,
     needs_work,
     note,
+    note_section_marks,
     options,
     order,
     person,
@@ -371,6 +372,7 @@ app.include_router(publisher.router)
 app.include_router(studio.router)
 app.include_router(credits.router)
 app.include_router(completeness.router)
+app.include_router(note_section_marks.router)
 app.include_router(casting.router)
 app.include_router(roles.router)
 app.include_router(access_modes.router)
