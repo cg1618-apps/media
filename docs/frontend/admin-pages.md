@@ -1,6 +1,6 @@
 # Admin Pages
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 What each page shows and does is in
 [../business-logic/](../business-logic/README.md) (P1, P2, P3, `access.md`). Public pages are in [pages.md](pages.md); the shared data layer,
@@ -1570,8 +1570,9 @@ reads as five groups: **Tags** (`Genre Main`, `Genre Sub`, `Label`), **Game**
 that can see h-game), **H Genre** (the three gated H Genre categories,
 offered only to a session that can see a type they serve) and **Character**
 (`Character Appearance`, `Character Trait`). The Common Options sub-tab's picker
-reads as four groups: **Note Suggestion** (the seven game guide
-categories), **Music** (`Song Type`, `Song Source`), **Needs Work**
+reads as five groups: **Note Suggestion** (the seven game guide
+categories), **Music** (`Song Type`, `Song Source`), **Guides and Notes**
+(`Guide Source`), **Needs Work**
 (`Needs Work Note`) and **Studio & Publisher** (`Country`). The sub-tab's
 form has no **Scopes** picker on Add, and the Modify editor has none for a
 common option: a common option's scope is its category's
@@ -2359,7 +2360,7 @@ shown: the split of tiers 2-4 already is what they say. Entities is drawn
 whatever `/api/constants` serves. Tiers 2-4 (`TIER2_GROUPS`, keyed by
 `system_option.category`) read as Tags, Game, **H Game**, **H Genre**, Comic, Source &
 Platform, **Character**, then the common options' **Note Suggestion**,
-**Music**, **Needs Work** and **Studio & Publisher** - each tier showing the
+**Music**, **Guides and Notes**, **Needs Work** and **Studio & Publisher** - each tier showing the
 groups whose categories it holds. Publishers and distributors are not among
 them: they are entities.
 

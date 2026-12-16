@@ -422,7 +422,7 @@ describe("accessHeading", () => {
 
 describe("SourcesCard Guides and Notes", () => {
   const guides = [
-    { system_id: "g1", kind: "guide", bucket: "main", name: "Game8", url: "https://g8.test" },
+    { system_id: "g1", kind: "guide", bucket: "other", name: "Game8", url: "https://g8.test" },
     { system_id: "g2", kind: "guide", bucket: "other", name: "My notes", url: null },
     { system_id: "g3", kind: "guide", bucket: "restricted", name: "Hidden guide", url: "https://h.test" },
   ];

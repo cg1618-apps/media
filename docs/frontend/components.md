@@ -1,6 +1,6 @@
 # Frontend Components, Data Layer and Theming
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Page-by-page construction is in [pages.md](pages.md)
 and [admin-pages.md](admin-pages.md); what each screen does is in
@@ -621,8 +621,8 @@ columns.
   `SourcesCard` reads the entry's `sources` array (server-ordered — access
   rows in `sort_order`/insertion order, never re-sorted client-side), splits
   it into `access`/`reference` sections by `row.kind` - and, on a game or an
-  h-game, a **Guides and Notes** section of its `guide` rows (every bucket,
-  drawn as the other rows are) after Where to Look Up, left out when there are
+  h-game, a **Guides and Notes** section of its `guide` rows (both buckets,
+  drawn as the other rows are, with no icon: their names are free text) after Where to Look Up, left out when there are
   none and on every other type (`GUIDE_HEADING`) - titles the access
   section by media type through `accessHeading(mediaType)` — "Where to Watch",
   "Where to Read", or **"Where to Play"** for a game or an h-game — and renders the
@@ -671,7 +671,7 @@ columns.
   no cover leaves the slot empty rather than shrinking the "No Image"
   placeholder into it. A name with no entry — `Cinema`, `Other`, or a
   vocabulary value added later — keeps an empty 16 px slot, so the names in a
-  section stay aligned. A new `Platform`, `Reference Source` or `Guide Source`
+  section stay aligned. A new `Platform` or `Reference Source`
   value gets an icon by saving its favicon there and adding its name to the
   map. The icon is what names the site, so no source link carries a `Tag`
   box beside it — the `Tag` chips are only the tag-field row above.
@@ -744,10 +744,10 @@ columns.
   and Modify tab's `sources` field; produces `access` rows for `main`/`other`/
   `restricted` platform pickers and always-`{kind:"reference", bucket:"main"}`
   rows for the Reference Source dropdown - which never takes a `usage` filter,
-  since `usage` is Platform-only; on a game or an h-game a **Guides and
-  Notes** group of `kind:"guide"` rows - a Guide Source dropdown (`main`,
-  no availability), then **Other Guides and Notes** and **Restricted Guides
-  and Notes** free text - kept apart from the Other and Restricted Sources
+  since `usage` is Platform-only; on a game or an h-game two groups of
+  `kind:"guide"` rows, **Guides and Notes** (`other`) and **Restricted Guides
+  and Notes** (`restricted`) - each row a free-text name, suggesting the
+  `Guide Source` common option's values, and an optional link - kept apart from the Other and Restricted Sources
   lists; `showAccess={false}` drops the access group
   outright, which is how a game gets a Sources card with references only;
   `restrictedSources` - `{ prefill, suggestions }`, looked up from

@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass); the editing UI: [P2](../business-logic/P2-editors.md#notes-editing-ui).
 
@@ -548,10 +548,10 @@ into `OPTION_CATEGORIES`. Every one of them is a **common option**: a value
 typed into a note field is stored as typed and never added to the category,
 so the list grows only on the Add page. `COMMON_OPTION_CATEGORIES`
 (`app/utils/credit_roles.py`, `/api/constants` `common_option_categories`)
-is that wider set plus `Needs Work Note` and `Country`, and the admin Add / Modify / Delete
+is that wider set plus `Guide Source`, `Needs Work Note` and `Country`, and the admin Add / Modify / Delete
 pages edit it under a **Common Options** sub-tab of System Option rather
 than under Options, its picker grouped as Note Suggestion (the field-level
-seven), Music, Needs Work and Studio & Publisher (the rows are ordinary
+seven), Music, Guides and Notes, Needs Work and Studio & Publisher (the rows are ordinary
 `system_option` rows, scoped by their category: see
 [../options.md](../options.md#common-option-scopes)). A category with no value yet still shows in the
 picker, because the constant rather than a row is what lists it. See

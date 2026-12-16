@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-12
+Last verified: 2026-12-16
 
 Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../business-logic/R08-fixed-choices-and-options.md).
 
@@ -214,16 +214,16 @@ A session that sees h-comic but not hentai sees that person through the
 h-comic, with the hentai credit and the `author|hentai` role omitted; one
 credited only on hentai is hidden with it.
 
-`FILTER_ONLY_CATEGORIES = ("Reference Source", "Guide Source")` exist as
-vocabularies but back no tag field: they are the `main` rows of the
-`reference` and `guide` source kinds. **There is no `publisher_tw` or
+`FILTER_ONLY_CATEGORIES = ("Reference Source",)` exists as a vocabulary but
+backs no tag field: it is the `main` rows of the `reference` source kind.
+**There is no `publisher_tw` or
 `comic_publisher` TagField**: a publisher names an outside company rather than
 a fact about the work, so it is a `publisher` credit on `media_credit`. The
 sheet shape is unaffected — `LEGACY_SHEET_COLUMN` maps the credit back onto
 the header.
 `OPTION_CATEGORIES` = every TagField category, the two character tag
-categories (`CHARACTER_OPTION_CATEGORIES`), the filter-only ones and the note
-registry's.
+categories (`CHARACTER_OPTION_CATEGORIES`), the filter-only one, the note
+registry's and the common options no section names.
 Helpers: `credit_roles_for(media_type)`, `tag_fields_for(media_type)`.
 
 ### `LEGACY_SHEET_COLUMN` — the header trap

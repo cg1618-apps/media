@@ -342,8 +342,8 @@ describe.each(["manga", "book"])("SourcesEditor on a %s", (mediaType) => {
   });
 });
 
-// A game's and an h-game's Guides and Notes: the three buckets again, of kind
-// "guide", the main one drawing from the Guide Source vocabulary.
+// A game's and an h-game's Guides and Notes: kind "guide", free text in two
+// groups, both suggesting the Guide Source common option's values.
 describe("SourcesEditor Guides and Notes", () => {
   const withGuides = {
     options: [
@@ -373,41 +373,52 @@ describe("SourcesEditor Guides and Notes", () => {
     return onChange;
   }
 
-  it.each(["game", "h-game"])("adds a guide row to each of the three buckets on a %s", (mediaType) => {
+  const names = () => ({
+    open: screen.getAllByRole("combobox", { name: "Guides and Notes name" }),
+    restricted: screen.getAllByRole("combobox", { name: "Restricted Guides and Notes name" }),
+  });
+
+  it.each(["game", "h-game"])("adds a row to either of the two groups on a %s", (mediaType) => {
     const onChange = renderGame([], mediaType);
     expect(screen.getByText("Guides and Notes")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /add guide source/i }));
-    expect(onChange).toHaveBeenLastCalledWith([guide("main")]);
-    fireEvent.click(screen.getByRole("button", { name: /add other guide/i }));
+    expect(screen.getByText("Restricted Guides and Notes")).toBeInTheDocument();
+    expect(screen.queryByText("Other Guides and Notes")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add guide or note" }));
     expect(onChange).toHaveBeenLastCalledWith([guide("other")]);
-    fireEvent.click(screen.getByRole("button", { name: /add restricted guide/i }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add restricted guide or note" }));
     expect(onChange).toHaveBeenLastCalledWith([guide("restricted")]);
   });
 
-  it("offers Guide Source values in the guide dropdown, and no Reference Source value", () => {
-    renderGame([guide("main")]);
-    const [select] = screen.getAllByRole("combobox");
-    const names = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(names).toContain("Game8");
-    expect(names).not.toContain("Anime Guide");
-    expect(names).not.toContain("Official Site");
+  it("suggests the type's Guide Source values in both groups", () => {
+    renderGame([guide("other"), guide("restricted")]);
+    const { open, restricted } = names();
+    for (const input of [open[0], restricted[0]]) {
+      fireEvent.focus(input);
+      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Game8"]);
+      fireEvent.blur(input);
+    }
+  });
+
+  it("takes a name that is not one of the suggestions", () => {
+    const onChange = renderGame([guide("other")]);
+    const input = screen.getByRole("combobox", { name: "Guides and Notes name" });
+    fireEvent.change(input, { target: { value: "My own" } });
+    expect(onChange).toHaveBeenCalledWith([guide("other", "My own")]);
   });
 
   it("keeps guide rows out of the Other and Restricted Sources lists, and in the payload", () => {
     const rows = [
       { kind: "access", bucket: "other", name: "Elsewhere", url: "", available: null },
-      guide("main", "Game8", "https://g8.test"),
+      guide("other", "Game8", "https://g8.test"),
       guide("other", "My notes"),
       guide("restricted", "Hidden guide"),
     ];
     const onChange = renderGame(rows);
     expect(screen.getAllByRole("combobox", { name: "Other Sources name" })).toHaveLength(1);
     expect(screen.queryByRole("combobox", { name: "Restricted Sources name" })).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Other Guides and Notes name" })).toHaveValue(
-      "My notes",
-    );
-    const restricted = screen.getByRole("combobox", { name: "Restricted Guides and Notes name" });
-    fireEvent.change(restricted, { target: { value: "Renamed" } });
+    const { open, restricted } = names();
+    expect(open.map((input) => input.value)).toEqual(["Game8", "My notes"]);
+    fireEvent.change(restricted[0], { target: { value: "Renamed" } });
     expect(onChange).toHaveBeenCalledWith([
       rows[0],
       rows[1],
@@ -427,14 +438,13 @@ describe("SourcesEditor Guides and Notes", () => {
         showRestricted={false}
       />,
     );
-    expect(screen.getByRole("button", { name: /add other guide/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /add restricted guide/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Add guide or note" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add restricted guide or note" })).toBeNull();
   });
 
   it("is not offered on any other media type", () => {
     renderEditor();
     expect(screen.queryByText("Guides and Notes")).toBeNull();
-    expect(screen.queryByRole("button", { name: /add guide source/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /add other guide/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add guide or note" })).toBeNull();
   });
 });

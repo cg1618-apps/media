@@ -28,7 +28,6 @@ def test_main_is_the_only_vocabulary_bucket():
     [
         ("access", PLATFORM_CATEGORY),
         ("reference", REFERENCE_CATEGORY),
-        ("guide", GUIDE_CATEGORY),
     ],
 )
 def test_each_kind_draws_from_its_own_category(kind, expected):
@@ -48,9 +47,15 @@ def test_kinds_and_buckets_have_no_overlap():
     assert not set(SOURCE_KINDS) & set(SOURCE_BUCKETS)
 
 
-def test_every_kind_has_a_category():
+def test_every_kind_with_a_main_bucket_has_a_category():
     for kind in SOURCE_KINDS:
-        assert category_for_kind(kind)
+        if kind != "guide":
+            assert category_for_kind(kind)
+
+
+def test_a_guide_draws_from_no_vocabulary():
+    with pytest.raises(KeyError):
+        category_for_kind("guide")
 
 
 def test_guides_and_notes_belong_to_the_two_game_types():

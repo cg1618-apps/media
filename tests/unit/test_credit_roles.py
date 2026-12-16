@@ -638,6 +638,12 @@ def test_a_note_category_is_scoped_to_the_owners_of_the_sections_naming_it():
     assert COMMON_OPTION_SCOPES["Character Group"] == ("game", "h-game")
 
 
+def test_guide_source_is_a_common_option_of_the_two_game_types():
+    assert "Guide Source" in cr.COMMON_OPTION_CATEGORIES
+    assert "Guide Source" in cr.OPTION_CATEGORIES
+    assert cr.COMMON_OPTION_SCOPES["Guide Source"] == ("game", "h-game")
+
+
 def test_the_needs_work_note_and_country_categories_are_unscoped():
     from app.utils.credit_roles import (
         COMMON_OPTION_SCOPES,
@@ -686,6 +692,6 @@ def test_the_tags_sub_tab_holds_every_vocabulary_that_tags_the_work():
 
 
 def test_franchise_for_filter_is_gone():
-    """No list page ever filtered on it; the two source vocabularies are left."""
-    assert cr.FILTER_ONLY_CATEGORIES == ("Reference Source", "Guide Source")
+    """No list page ever filtered on it; the reference vocabulary is left."""
+    assert cr.FILTER_ONLY_CATEGORIES == ("Reference Source",)
     assert "Franchise for Filter" not in cr.OPTION_CATEGORIES

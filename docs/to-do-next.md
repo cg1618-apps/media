@@ -1,6 +1,6 @@
 # To do next
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 **Decided work that is not built yet, in the order it is to be built.** An
 item here has been settled with the owner — what to build is known — but
@@ -16,23 +16,6 @@ Each item is a short statement and the detail it needs. Where a design
 document exists — under `superpowers/specs/` while it is being built — the
 item points at it instead, and the present-tense pages take over once it
 ships.
-
-## Guides and Notes: free-text names, two groups
-
-A game's and an h-game's Guides and Notes (`media_source` rows of kind
-`guide`) become two groups, **Guides and Notes** and **Restricted Guides and
-Notes**, each row a name and an optional link.
-
-- The name is free text, stored as typed (`name`, no `option_id`).
-- `Guide Source` moves from a vocabulary to a **common option**
-  (`COMMON_OPTION_CATEGORIES`, scoped to game and h-game): its values are
-  suggested in both groups' name box, a name need not be one of them, and
-  a save creates none.
-- The vocabulary-backed group, the `main` guide bucket, goes. Stored `main`
-  guide rows keep their option's name as free text; `other` guide rows
-  become the Guides and Notes group. A data migration, so the release takes
-  the gated lane.
-- The empty "—" dropdown that cannot be saved goes with it.
 
 ## Not needed note-section marks save with the Modify page's Save
 

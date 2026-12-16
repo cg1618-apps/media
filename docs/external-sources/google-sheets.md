@@ -1,6 +1,6 @@
 # Google Sheets
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Sheets is the backup target and restore source. The client, `app/services/integrations/sheets.py`, contains no database logic — it only moves matrices in and out of tabs. How data crosses between the two machines on it is [switching-environments.md](../switching-environments.md).
 
@@ -373,7 +373,10 @@ older name onto the current ones before anything parses a row
   and a `type_covers` choice under `Novel` moves to `Book` unless one is
   already filed there; and System Configs' `form_defaults:novel` and
   `random_picker_defaults:novel` become `...:book`, with the field names
-  (`novel_name_*`, `release_date`) and `type` values inside renamed. A row
+  (`novel_name_*`, `release_date`) and `type` values inside renamed. A `main`
+  guide row on Media Source becomes an `other` one named by its
+  `option_value`, and the guide rows in `form_defaults:game` and
+  `form_defaults:h-game` move to `other` the same way. A row
   already in the current spelling comes back unchanged.
 A TV Shows tab with no `airing_type` header leaves an existing show's value
 as it is and gives a new one the column default, `TV`.
