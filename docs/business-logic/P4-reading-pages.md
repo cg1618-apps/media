@@ -27,8 +27,9 @@
 
 - Type filter
     1. Every section shows only that type
-    2. Divisions that cannot hold the type are not drawn (Game → only Playing)
+    2. Divisions that cannot hold the type are not drawn (Game → Pinged and Playing)
     3. Clicking the active type again → All
+    4. Every click, All included, scrolls to Pinged, empty or not
 - Cards / List view: one setting for the whole dashboard, this browser only; list view has no progress stepper
 - Progress stepper on a card (−, typed value, +)
     1. − / + to the next whole number, stopping at the total; typed value saves on blur or Enter; Escape reverts

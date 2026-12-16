@@ -1,6 +1,6 @@
 # Frontend: public pages
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Admin routes live in [admin-pages.md](admin-pages.md); shared components,
 hooks and theming in [components.md](components.md). What each screen shows
@@ -454,7 +454,13 @@ type's entries, and every division that cannot hold the type is **not
 rendered at all** (`DIVISION_TYPES`: Pinged holds every type, Watching holds `WATCHING_TYPES`, Anime ·
 Anime Movie · Movie · TV Show · Cartoon,
 Reading holds Manga · Book · Comic, Playing holds Game). So picking Game
-leaves only Playing. The TOC drops the links of hidden divisions with them.
+leaves Pinged and Playing. The TOC drops the links of hidden divisions with them.
+
+Every click on the type filter scrolls to Pinged, whichever button it is - All
+and the type already picked included - and whether or not anything is pinned.
+The block the filter bar heads is at least a screen tall, so a filter that
+leaves little below Pinged still has room to scroll there. The Cards / List
+toggle does not scroll.
 
 **Card or list**: the same bar carries a **View** toggle (Cards / List) at its
 right end. It is one setting for the whole dashboard and it persists per browser in
