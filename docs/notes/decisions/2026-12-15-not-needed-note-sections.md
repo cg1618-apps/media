@@ -30,13 +30,10 @@ writes it, as it writes the catalogue's notes.
 The Modify tab already draws the game's whole notes page (Structured Notes),
 one card per section. A Not needed toggle in each card's header puts the mark
 beside what it hides, and a marked section stays on the tab with the toggle
-pressed, so it can be unmarked. Each toggle writes at once, as the notes in
-the same cards do.
+pressed, so it can be unmarked.
 
-Rejected: a separate "Note sections" list in the Modify form, saved with the
-form. It would name every section a second time, a few hundred pixels from
-the card it describes, and a form Save and a notes write would then disagree
-about when a change to the same area lands.
+Rejected: a separate "Note sections" list in the Modify form. It would name
+every section a second time, a few hundred pixels from the card it describes.
 
 ## Empty is the server's question
 
@@ -46,13 +43,23 @@ the browser cannot see: it reads only its viewer's own personal rows. So Mark
 empty sections asks the server rather than marking whatever looks empty on
 screen, and the Control Center's check counts the same way.
 
-## A save never writes the marks
+## The form's Save writes the marks
 
-The entry response carries the marks for the detail page to read, and a
-Modify Save sends the form back as a `PATCH`. Were the column writable there,
-a form loaded before a toggle would overwrite the toggle on Save. So the
-column is listed in `OWN_ROUTE_COLUMNS` (`app/routers/_patching.py`) and
-skipped like a non-column key; `/api/note-section-marks` is its only writer.
+A mark is a fact about the game, like the fields above it, so it is saved as
+they are: in the one request, kept or dropped with the rest (D5). A toggle that
+wrote at once left the page in two halves, one that Save governed and one that
+it did not, with nothing on screen to say which was which. Note rows stay
+immediate, because they are records of their own and save the same way on the
+detail page.
+
+The form sends the set only when it changed it. Sending it always would let a
+form loaded before the Control Center cleared a mark put that mark back on an
+unrelated save.
+
+The write key is `not_needed_sections`, a list of keys, and not the
+response's `note_section_marks`. A body that sends back the response as it was
+read therefore still writes nothing, and the stored value's shape stays the
+server's.
 
 ## The check is counted by Calculate & Review, not run by Calculate All
 

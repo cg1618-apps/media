@@ -166,7 +166,6 @@ export const TIER2_GROUPS = [
       "Serialization Platform",
       "Exclusive Platform",
       "Reference Source",
-      "Guide Source",
     ],
   },
   // A character's two tag lists - one vocabulary each, for every character.
@@ -174,7 +173,7 @@ export const TIER2_GROUPS = [
     title: "Character",
     categories: ["Character Appearance", "Character Trait"],
   },
-  // The common options (COMMON_OPTION_CATEGORIES) come last, in the four
+  // The common options (COMMON_OPTION_CATEGORIES) come last, in the five
   // groups the Common Options sub-tab's picker reads them in.
   //
   // What the note sections' free-text fields suggest - a game guide
@@ -199,6 +198,12 @@ export const TIER2_GROUPS = [
   {
     title: "Music",
     categories: ["Song Type", "Song Source"],
+  },
+  // The names a game's and an h-game's Guides and Notes rows suggest. A group
+  // of one, like Needs Work below.
+  {
+    title: "Guides and Notes",
+    categories: ["Guide Source"],
   },
   // The 待補充 note's common values. One category, declared as a group of one
   // on purpose, so it reads beside the other common options rather than

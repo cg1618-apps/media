@@ -120,6 +120,8 @@ import {
   entrySaveBody,
   franchiseMissing,
   groupSaveBody,
+  notNeededSections,
+  notNeededToSave,
   saveToast,
 } from "../../lib/entrySave";
 import { ratingSaveExtra } from "../../lib/recordRating";
@@ -627,6 +629,8 @@ export default function Modify() {
     { replace, setForm, toForm },
   ) {
     markSaved();
+    // The detail page reads the row just saved, its Not needed marks included.
+    queryClient.invalidateQueries({ queryKey: ["media-item", mediaType] });
     // New vocabulary values and people the save created join the pickers.
     fetchAllSources().then(setSources).catch(() => {});
     // The form's Does not exist marks, once the media entry and everything
@@ -1130,6 +1134,7 @@ export default function Modify() {
       steam_link: g.steam_link || "",
       sources: g.sources || [],
       copies: g.copies || [],
+      not_needed_sections: notNeededSections(g),
       is_pinged: !!g.is_pinged,
       play_next: g.play_next ?? false,
       to_replay: g.to_replay ?? false,
@@ -1202,6 +1207,7 @@ export default function Modify() {
       dlsite_link_tw: g.dlsite_link_tw || "",
       sources: g.sources || [],
       copies: g.copies || [],
+      not_needed_sections: notNeededSections(g),
       play_next: g.play_next ?? false,
       to_replay: g.to_replay ?? false,
       cover_image_file: g.cover_image_file || "",
@@ -2053,6 +2059,7 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
       playing_status: cgmf.playing_status || md("game").playing_status,
+      not_needed_sections: notNeededToSave(cgmf, editingItem),
     };
     const res = await fetch(`/api/game/${editingItem.system_id}`, {
       method: "PUT",
@@ -2159,6 +2166,7 @@ export default function Modify() {
       franchise_id: franchiseId || null,
       series_id: seriesId || null,
       playing_status: chgf.playing_status || md("h-game").playing_status,
+      not_needed_sections: notNeededToSave(chgf, editingItem),
     };
     const res = await fetch(endpoints.resource("h-game").update(editingItem.system_id), {
       method: "PUT",

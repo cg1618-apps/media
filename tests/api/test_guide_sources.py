@@ -1,8 +1,8 @@
 """Guides and Notes: the `guide` source kind, carried by game and h-game only.
 
-A `guide` row has the three buckets the other kinds have. Its `main` rows draw
-from the Guide Source vocabulary; a `guide` row on any other media type is
-refused with a 422.
+A `guide` row is `other` or `restricted` and its name is free text: `Guide
+Source` only suggests names, so a save creates no value there. A `main` guide
+row, and a `guide` row on any other media type, is refused with a 422.
 """
 
 import pytest
@@ -11,7 +11,6 @@ from app import models
 from app.utils.source_fields import GUIDE_CATEGORY
 
 GUIDE_ROWS = [
-    {"kind": "guide", "bucket": "main", "name": "Game8", "url": "https://game8.test/x"},
     {"kind": "guide", "bucket": "other", "name": "My notes", "url": "https://notes.test"},
     {"kind": "guide", "bucket": "restricted", "name": "Hidden guide"},
 ]
@@ -38,7 +37,7 @@ def _guides(body):
 
 
 @pytest.mark.parametrize("media_type", ["game", "h-game"])
-def test_guide_rows_round_trip_in_all_three_buckets(
+def test_guide_rows_round_trip_in_both_buckets(
     owner_client, franchise_for, db_session, media_type
 ):
     created = _create(owner_client, franchise_for, media_type, GUIDE_ROWS)
@@ -47,20 +46,17 @@ def test_guide_rows_round_trip_in_all_three_buckets(
 
     read = owner_client.get(f"/api/{media_type}/{entry_id}").json()
     assert _guides(read) == [
-        ("main", "Game8", "https://game8.test/x"),
         ("other", "My notes", "https://notes.test"),
         ("restricted", "Hidden guide", None),
     ]
 
-    # The main row resolves against Guide Source, not Reference Source.
-    main = (
-        db_session.query(models.MediaSource)
-        .filter_by(media_id=entry_id, kind="guide", bucket="main")
-        .one()
-    )
-    option = db_session.get(models.SystemOption, main.option_id)
-    assert (option.category, option.value) == (GUIDE_CATEGORY, "Game8")
-    assert main.name is None
+    # Both names are stored as typed, and no Guide Source value is created.
+    stored = db_session.query(models.MediaSource).filter_by(media_id=entry_id, kind="guide")
+    assert {(r.name, r.option_id) for r in stored} == {
+        ("My notes", None),
+        ("Hidden guide", None),
+    }
+    assert db_session.query(models.SystemOption).filter_by(category=GUIDE_CATEGORY).count() == 0
 
     updated = owner_client.put(
         f"/api/{media_type}/{entry_id}",
@@ -71,30 +67,44 @@ def test_guide_rows_round_trip_in_all_three_buckets(
 
     patched = owner_client.patch(
         f"/api/{media_type}/{entry_id}",
-        json={"sources": [{"kind": "guide", "bucket": "main", "name": "Game8"}]},
+        json={"sources": [{"kind": "guide", "bucket": "restricted", "name": "Game8"}]},
     )
     assert patched.status_code == 200, patched.text
-    assert _guides(patched.json()) == [("main", "Game8", None)]
+    assert _guides(patched.json()) == [("restricted", "Game8", None)]
 
 
-def test_a_guide_main_row_reuses_the_held_guide_source_value(
+def test_a_name_the_guide_source_list_holds_is_still_free_text(
     owner_client, franchise_for, db_session
 ):
-    held = models.SystemOption(category=GUIDE_CATEGORY, value="Game8")
-    # A Reference Source value of the same name: the guide row must not
-    # resolve to it.
-    db_session.add_all([held, models.SystemOption(category="Reference Source", value="Game8")])
+    db_session.add(models.SystemOption(category=GUIDE_CATEGORY, value="Game8"))
     db_session.commit()
 
-    created = _create(owner_client, franchise_for, "game", GUIDE_ROWS[:1])
+    created = _create(
+        owner_client, franchise_for, "game", [{"kind": "guide", "bucket": "other", "name": "Game8"}]
+    )
     assert created.status_code == 201, created.text
-    main = (
+    row = (
         db_session.query(models.MediaSource)
         .filter_by(media_id=created.json()["system_id"], kind="guide")
         .one()
     )
-    assert main.option_id == held.system_id
-    assert db_session.query(models.SystemOption).filter_by(category=GUIDE_CATEGORY).count() == 1
+    assert (row.name, row.option_id) == ("Game8", None)
+
+
+@pytest.mark.parametrize("media_type", ["game", "h-game"])
+def test_a_main_guide_row_is_refused(owner_client, franchise_for, db_session, media_type):
+    """The same row in `other` is taken, so the refusal is the bucket's."""
+    entry_id = _create(owner_client, franchise_for, media_type, []).json()["system_id"]
+    route = f"/api/{media_type}/{entry_id}"
+    row = {"kind": "guide", "bucket": "main", "name": "Game8"}
+
+    refused = owner_client.patch(route, json={"sources": [row]})
+    assert refused.status_code == 422, refused.text
+    assert "never main" in refused.json()["detail"]
+    assert db_session.query(models.MediaSource).filter_by(media_id=entry_id).count() == 0
+
+    taken = owner_client.patch(route, json={"sources": [{**row, "bucket": "other"}]})
+    assert taken.status_code == 200, taken.text
 
 
 GUIDE_PAYLOAD = [{"kind": "guide", "bucket": "other", "name": "A guide"}]

@@ -1,7 +1,7 @@
 """
-A game's and h-game's note sections marked Not needed: the marks routes the
-Modify page writes through, the entry response the detail page reads them
-from, and the Control Center's check of marked sections that still hold rows.
+A game's and h-game's note sections marked Not needed: the entry save that
+writes them, the entry response the detail page reads them from, the route
+that says which sections are empty, and the Control Center's check of marked sections that still hold rows.
 
 "Empty" is decided over every row a section holds - catalogue rows, every
 account's personal rows, and the quotes and memes of the two external
@@ -22,8 +22,15 @@ CHECK = "/api/data-control/check/not-needed-note-sections"
 CLEAR = "/api/data-control/calculate/clear-note-section-marks"
 
 
-def _route(entry, media_type="game", tail=""):
-    return f"/api/note-section-marks/{media_type}/{entry['system_id']}{tail}"
+def _route(entry, media_type="game"):
+    return f"/api/note-section-marks/{media_type}/{entry['system_id']}/empty"
+
+
+def _mark(client, entry, sections, media_type="game"):
+    """The Modify page's Save, as far as the marks go."""
+    return client.put(
+        f"/api/{media_type}/{entry['system_id']}", json={"not_needed_sections": sections}
+    )
 
 
 @pytest.fixture
@@ -76,7 +83,7 @@ def _stored(db_session, entry, media_type="game"):
 
 
 def test_marks_are_stored_as_only_the_marked_sections(owner_client, db_session, game):
-    response = owner_client.put(_route(game), json={"sections": ["lore", "timeline"]})
+    response = _mark(owner_client, game, ["lore", "timeline"])
     assert response.status_code == 200, response.text
     assert response.json()["note_section_marks"] == {
         "lore": "not_needed",
@@ -86,14 +93,14 @@ def test_marks_are_stored_as_only_the_marked_sections(owner_client, db_session, 
 
 
 def test_an_empty_set_clears_every_mark_to_null(owner_client, db_session, game):
-    owner_client.put(_route(game), json={"sections": ["lore"]})
-    owner_client.put(_route(game), json={"sections": []})
+    _mark(owner_client, game, ["lore"])
+    _mark(owner_client, game, [])
     assert _stored(db_session, game) is None
 
 
 def test_a_section_holding_rows_can_be_marked(owner_client, db_session, game):
     _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore"]})
+    _mark(owner_client, game, ["lore"])
     assert _stored(db_session, game) == {"lore": "not_needed"}
 
 
@@ -108,48 +115,54 @@ def test_a_section_holding_rows_can_be_marked(owner_client, db_session, game):
     ],
 )
 def test_a_section_the_page_does_not_show_is_refused(owner_client, h_game, section):
-    response = owner_client.put(_route(h_game, "h-game"), json={"sections": [section]})
+    response = _mark(owner_client, h_game, [section], "h-game")
     assert response.status_code == 422
     assert section in response.json()["detail"]
 
 
 def test_the_h_game_takes_its_own_sections(owner_client, db_session, h_game):
-    response = owner_client.put(
-        _route(h_game, "h-game"), json={"sections": ["h_game_highlights"]}
-    )
+    response = _mark(owner_client, h_game, ["h_game_highlights"], "h-game")
     assert response.status_code == 200, response.text
     assert _stored(db_session, h_game, "h-game") == {"h_game_highlights": "not_needed"}
 
 
-def test_a_type_other_than_the_two_games_is_a_400(owner_client, game):
-    assert owner_client.put(_route(game, "anime"), json={"sections": []}).status_code == 400
-
-
-def test_a_missing_game_is_a_404(owner_client):
+def test_a_refused_section_saves_nothing(owner_client, db_session, game):
     response = owner_client.put(
-        _route({"system_id": str(uuid.uuid4())}), json={"sections": ["lore"]}
+        f"/api/game/{game['system_id']}",
+        json={"game_name_en": "Renamed", "not_needed_sections": ["nonsense"]},
     )
-    assert response.status_code == 404
+    assert response.status_code == 422
+    body = owner_client.get(f"/api/game/{game['system_id']}").json()
+    assert body["game_name_en"] == "Marked"
+    assert body["note_section_marks"] is None
+
+
+def test_a_stored_mark_on_a_section_that_is_gone_does_not_block_a_save(
+    owner_client, db_session, game
+):
+    """The form sends back what it read, the retired key included."""
+    row = db_session.get(models.Game, uuid.UUID(game["system_id"]))
+    row.note_section_marks = {"lore": "not_needed", "retired": "not_needed"}
+    db_session.commit()
+    response = _mark(owner_client, game, ["lore", "retired", "timeline"])
+    assert response.status_code == 200, response.text
+    assert _stored(db_session, game) == {"lore": "not_needed", "timeline": "not_needed"}
+
+
+def test_another_type_takes_no_marks(owner_client, sample_anime):
+    response = owner_client.put(
+        f"/api/anime/{sample_anime.system_id}", json={"not_needed_sections": ["remark"]}
+    )
+    assert "note_section_marks" not in response.json()
 
 
 def test_writing_marks_needs_manage_catalog(user_client, owner_client, db_session, game):
     """The same body, refused to a plain user and taken from an editor, so the
     refusal is the permission's and not an empty request's."""
-    body = {"sections": ["lore"]}
-    assert user_client.put(_route(game), json=body).status_code in (401, 403)
-    assert user_client.post(_route(game, tail="/mark-empty")).status_code in (401, 403)
+    assert _mark(user_client, game, ["lore"]).status_code in (401, 403)
     assert _stored(db_session, game) is None
-    assert owner_client.put(_route(game), json=body).status_code == 200
+    assert _mark(owner_client, game, ["lore"]).status_code == 200
     assert _stored(db_session, game) == {"lore": "not_needed"}
-
-
-def test_a_gated_game_is_a_404_to_a_mode_that_cannot_see_it(mode_client, h_game):
-    """The h-game carries its required label (its create stamps it), so the
-    gate has something to refuse; unrestricted is the mirror."""
-    route = _route(h_game, "h-game")
-    body = {"sections": ["remark"]}
-    assert mode_client("borderline").put(route, json=body).status_code == 404
-    assert mode_client("unrestricted").put(route, json=body).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -158,15 +171,17 @@ def test_a_gated_game_is_a_404_to_a_mode_that_cannot_see_it(mode_client, h_game)
 
 
 def test_the_entry_response_carries_the_marks(owner_client, client, game):
-    owner_client.put(_route(game), json={"sections": ["lore"]})
+    _mark(owner_client, game, ["lore"])
     for reader in (owner_client, client):
         body = reader.get(f"/api/game/{game['system_id']}").json()
         assert body["note_section_marks"] == {"lore": "not_needed"}
 
 
-def test_an_entry_save_neither_writes_nor_clears_the_marks(owner_client, db_session, game):
-    owner_client.put(_route(game), json={"sections": ["lore"]})
-    response = owner_client.patch(
+@pytest.mark.parametrize("method", ["put", "patch"])
+def test_a_save_without_the_set_leaves_the_marks_alone(owner_client, db_session, game, method):
+    """Nor does the response's own key write them, sent back as it was read."""
+    _mark(owner_client, game, ["lore"])
+    response = getattr(owner_client, method)(
         f"/api/game/{game['system_id']}",
         json={"game_name_en": "Renamed", "note_section_marks": {"remark": "not_needed"}},
     )
@@ -175,32 +190,39 @@ def test_an_entry_save_neither_writes_nor_clears_the_marks(owner_client, db_sess
 
 
 # ---------------------------------------------------------------------------
-# Mark empty sections
+# Which sections are empty
 # ---------------------------------------------------------------------------
 
 
-def test_mark_empty_marks_every_section_holding_no_rows(owner_client, db_session, game):
-    _note(db_session, game, "lore")
-    response = owner_client.post(_route(game, tail="/mark-empty"))
+def _empty(client, entry, media_type="game"):
+    response = client.get(_route(entry, media_type))
     assert response.status_code == 200, response.text
-    marked = set(_stored(db_session, game))
-    assert "lore" not in marked
-    assert {"timeline", "remark", "controls", "quotes", "memes"} <= marked
-    assert set(response.json()["marked"]) == marked
+    return response.json()["sections"]
 
 
-def test_mark_empty_counts_another_accounts_personal_rows(
+def test_empty_lists_every_section_holding_no_rows(owner_client, db_session, game):
+    _note(db_session, game, "lore")
+    empty = _empty(owner_client, game)
+    assert "lore" not in empty
+    assert {"timeline", "remark", "controls", "quotes", "memes"} <= set(empty)
+
+
+def test_empty_writes_nothing(owner_client, db_session, game):
+    assert _empty(owner_client, game)
+    assert _stored(db_session, game) is None
+
+
+def test_empty_counts_another_accounts_personal_rows(
     owner_client, db_session, game, plain_user
 ):
     """A todo the editor cannot read still makes its section non-empty."""
     _note(db_session, game, "todo_now", author=plain_user)
-    owner_client.post(_route(game, tail="/mark-empty"))
-    marked = set(_stored(db_session, game))
-    assert "todo_now" not in marked
-    assert "todo_next" in marked
+    empty = _empty(owner_client, game)
+    assert "todo_now" not in empty
+    assert "todo_next" in empty
 
 
-def test_mark_empty_counts_quotes_and_memes(owner_client, db_session, game, owner_user):
+def test_empty_counts_quotes_and_memes(owner_client, db_session, game, owner_user):
     media_id = uuid.UUID(game["system_id"])
     db_session.add(
         models.Quote(system_id=uuid.uuid4(), media_id=media_id, text="Line", author_id=owner_user.id)
@@ -209,18 +231,33 @@ def test_mark_empty_counts_quotes_and_memes(owner_client, db_session, game, owne
         models.Meme(system_id=uuid.uuid4(), media_id=media_id, text="Gag", author_id=owner_user.id)
     )
     db_session.flush()
-    owner_client.post(_route(game, tail="/mark-empty"))
-    marked = set(_stored(db_session, game))
-    assert not {"quotes", "memes"} & marked
-    assert "lore" in marked
+    empty = _empty(owner_client, game)
+    assert not {"quotes", "memes"} & set(empty)
+    assert "lore" in empty
 
 
-def test_mark_empty_keeps_the_marks_already_there(owner_client, db_session, game):
-    _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore"]})
-    response = owner_client.post(_route(game, tail="/mark-empty"))
-    assert "lore" in _stored(db_session, game)
-    assert "lore" not in response.json()["marked"]
+def test_what_empty_lists_can_be_marked(owner_client, db_session, h_game):
+    empty = _empty(owner_client, h_game, "h-game")
+    assert _mark(owner_client, h_game, empty, "h-game").status_code == 200
+    assert set(_stored(db_session, h_game, "h-game")) == set(empty)
+
+
+def test_empty_refuses_another_type_and_a_missing_game(owner_client, game):
+    assert owner_client.get(_route(game, "anime")).status_code == 400
+    assert owner_client.get(_route({"system_id": str(uuid.uuid4())})).status_code == 404
+
+
+def test_empty_needs_manage_catalog(user_client, owner_client, game):
+    assert user_client.get(_route(game)).status_code in (401, 403)
+    assert owner_client.get(_route(game)).status_code == 200
+
+
+def test_a_gated_game_is_a_404_to_a_mode_that_cannot_see_it(mode_client, h_game):
+    """The h-game carries its required label (its create stamps it), so the
+    gate has something to refuse; unrestricted is the mirror."""
+    route = _route(h_game, "h-game")
+    assert mode_client("borderline").get(route).status_code == 404
+    assert mode_client("unrestricted").get(route).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -232,7 +269,7 @@ def test_the_check_lists_a_marked_section_holding_rows(owner_client, db_session,
     """`timeline` is marked and empty, the mirror that must not be listed."""
     _note(db_session, game, "lore")
     _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore", "timeline"]})
+    _mark(owner_client, game, ["lore", "timeline"])
     body = owner_client.get(CHECK).json()
     assert body["count"] == 1
     [row] = body["rows"]
@@ -245,7 +282,7 @@ def test_the_check_lists_a_marked_section_holding_rows(owner_client, db_session,
 
 def test_the_check_counts_personal_rows_too(owner_client, db_session, game, plain_user):
     _note(db_session, game, "todo_now", author=plain_user)
-    owner_client.put(_route(game), json={"sections": ["todo_now"]})
+    _mark(owner_client, game, ["todo_now"])
     assert [r["section"] for r in owner_client.get(CHECK).json()["rows"]] == ["todo_now"]
 
 
@@ -253,7 +290,7 @@ def test_the_check_leaves_out_h_games_for_a_mode_that_cannot_see_them(
     owner_client, mode_client, db_session, h_game
 ):
     _note(db_session, h_game, "remark")
-    owner_client.put(_route(h_game, "h-game"), json={"sections": ["remark"]})
+    _mark(owner_client, h_game, ["remark"], "h-game")
     assert mode_client("unrestricted").get(CHECK).json()["count"] == 1
     assert mode_client("borderline").get(CHECK).json()["count"] == 0
 
@@ -266,7 +303,7 @@ def test_clear_mark_clears_only_a_section_that_still_qualifies(
     owner_client, db_session, game
 ):
     _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore", "timeline"]})
+    _mark(owner_client, game, ["lore", "timeline"])
     response = owner_client.post(
         CLEAR,
         json={
@@ -287,7 +324,7 @@ def test_clear_mark_clears_only_a_section_that_still_qualifies(
 
 def test_clear_mark_is_logged(owner_client, db_session, game):
     _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore"]})
+    _mark(owner_client, game, ["lore"])
     owner_client.post(CLEAR, json={"rows": [{"system_id": game["system_id"], "section": "lore"}]})
     log = (
         db_session.query(models.DataControlLog)
@@ -302,7 +339,7 @@ def test_clear_mark_skips_a_gated_game_for_a_mode_that_cannot_see_it(
     owner_client, mode_client, db_session, h_game
 ):
     _note(db_session, h_game, "remark")
-    owner_client.put(_route(h_game, "h-game"), json={"sections": ["remark"]})
+    _mark(owner_client, h_game, ["remark"], "h-game")
     body = {"rows": [{"system_id": h_game["system_id"], "section": "remark"}]}
     assert mode_client("borderline").post(CLEAR, json=body).json()["cleared_count"] == 0
     assert _stored(db_session, h_game, "h-game") == {"remark": "not_needed"}
@@ -311,6 +348,6 @@ def test_clear_mark_skips_a_gated_game_for_a_mode_that_cannot_see_it(
 
 def test_calculate_and_review_counts_it(owner_client, db_session, game):
     _note(db_session, game, "lore")
-    owner_client.put(_route(game), json={"sections": ["lore"]})
+    _mark(owner_client, game, ["lore"])
     counts = review_summary.review_counts(db_session, None, ["not_needed_note_sections"])
     assert counts == {"not_needed_note_sections": {"count": 1}}

@@ -23,6 +23,7 @@ SOURCE_BUCKETS: tuple[str, ...] = ("main", "other", "restricted")
 
 # The buckets whose rows carry a typed name instead of an option_id. These are
 # the gated ones - see FIELD_GROUPS in app/services/rbac/field_groups.py.
+# A guide row is in one of these and never in `main`: its name is free text.
 FREE_FORM_BUCKETS: tuple[str, ...] = ("other", "restricted")
 
 # system_option_usage.usage. A value with no usage rows serves both.
@@ -125,6 +126,8 @@ PLATFORM_CATEGORY = "Platform"
 # a usage can narrow. Anywhere else a usage would save and do nothing.
 USAGE_CATEGORIES: tuple[str, ...] = (PLATFORM_CATEGORY,)
 REFERENCE_CATEGORY = "Reference Source"
+# A common option: the names suggested for a guide row, which is stored as
+# typed and cites no value (COMMON_OPTION_CATEGORIES in credit_roles.py).
 GUIDE_CATEGORY = "Guide Source"
 SERIALIZATION_CATEGORY = "Serialization Platform"
 
@@ -147,7 +150,6 @@ METACRITIC_VALUE = "Metacritic"
 _CATEGORY_BY_KIND: dict[str, str] = {
     "access": PLATFORM_CATEGORY,
     "reference": REFERENCE_CATEGORY,
-    GUIDE_KIND: GUIDE_CATEGORY,
 }
 
 

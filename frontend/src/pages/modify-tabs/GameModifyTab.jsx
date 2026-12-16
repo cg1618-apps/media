@@ -39,6 +39,8 @@ export default function GameModifyTab({
       <SectionHeader icon="fa-book-open" title="Structured Notes" />
       <GameNotes
         game={editingItem ?? {}}
+        notNeeded={cgmf.not_needed_sections ?? []}
+        onNotNeededChange={(keys) => ugm("not_needed_sections", keys)}
       />
     </>
   );

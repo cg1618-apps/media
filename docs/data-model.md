@@ -1,6 +1,6 @@
 # Data Model
 
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Every table the SQLAlchemy models in `app/models/*.py` declare.
 Enum values are **not** repeated here: every closed vocabulary lives in
@@ -189,7 +189,7 @@ missing). Model: `Franchise` (`app/models/franchise.py`).
 | `cover_entry_id` | UUID | yes | | Any entry UUID of any type; no FK (six tables). |
 | `type_covers` | JSONB | yes | | Per-franchise-type cover choice (dict), keyed by the franchise type (`Anime`, `Manga`, `Book`, ...). |
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages.md](frontend/pages.md#statistics--statistics--completions--completions). Six grids are keyed here (ACG, Novel, Movie, TV, Cartoon, Game); `ACG` is the favourite AniManga franchises grid's key, which holds `Anime` and `Manga` franchises, and `Novel` is the favourite book franchises grid's key, which holds `Book` franchises - each key keeps its stored spelling. |
-| `note_section_marks` | JSONB | yes | NULL | The note sections marked Not needed, and only those: `{"lore": "not_needed"}`. `NULL` when none is. The detail page leaves a marked section out for every viewer; written only through `/api/note-section-marks`, never by an entry save - see [systems/notes.md](systems/notes.md#not-needed-sections). Backup and Pull carry it as a column of the Game tab |
+| `note_section_marks` | JSONB | yes | NULL | The note sections marked Not needed, and only those: `{"lore": "not_needed"}`. `NULL` when none is. The detail page leaves a marked section out for every viewer; written by the media entry's save as `not_needed_sections` - see [systems/notes.md](systems/notes.md#not-needed-sections). Backup and Pull carry it as a column of the Game tab |
 | `size_group_derived` | JSONB | yes | | Size bucket per media type, e.g. `{"anime": "24ep", "tv-show": "2season"}`. Written by Calculate, rewritten freely. |
 | `size_group_manual` | JSONB | yes | | Same shape, written by the admin, never touched by Calculate. Manual key wins (`app/services/domain/size_group.py`). |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -1800,11 +1800,11 @@ Model: `MediaSource` (`app/models/media_source.py`).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](#tables-that-hang-off-an-entry-or-a-group) |
-| `kind` | String | no | | `access` (somewhere to watch/read), `reference` (somewhere to read *about* it — a wiki, a database) or `guide` (Guides and Notes — on a game or an h-game only, `GUIDE_SOURCE_TYPES` in `app/utils/source_fields.py`), indexed. A `main` row draws from the kind's own vocabulary (`category_for_kind`): `Platform` (`Serialization Platform` on manga and book), `Reference Source`, `Guide Source` |
+| `kind` | String | no | | `access` (somewhere to watch/read), `reference` (somewhere to read *about* it — a wiki, a database) or `guide` (Guides and Notes — on a game or an h-game only, `GUIDE_SOURCE_TYPES` in `app/utils/source_fields.py`), indexed. A `main` row draws from the kind's own vocabulary (`category_for_kind`): `Platform` (`Serialization Platform` on manga and book), `Reference Source`. A `guide` row is never `main`: its name is free text, and `Guide Source` only suggests names |
 | `bucket` | String | no | | `main` (vocabulary platform, via `option_id`), `other` (free-form, shown to every viewer), or `restricted` (free-form, gated by field group `sources_restricted`), indexed |
 | `option_id` | UUID | yes | | FK `system_option.system_id` ON DELETE CASCADE, indexed. Set on `main` rows only |
 | `name` | String | yes | | Free text. Set on `other` / `restricted` rows only |
-| `available` | Boolean | yes | | Tristate — `True` available, `False` not, NULL unknown. Meaningful only on `main` `access` rows; NULL on every `reference` and `guide` row and every free-form row |
+| `available` | Boolean | yes | | Tristate — `True` available, `False` not, NULL unknown. Meaningful only on `main` `access` rows; NULL on every `reference` row and every free-form row |
 | `url` | String | yes | | |
 | `position` | Integer | no | `0` (server default too) | `main` rows render in the pointed-at option's `sort_order` instead and never carry a meaningful `position`; `other`/`restricted` rows render in insertion order via this column |
 | `created_at` | DateTime | yes | now | |
@@ -1821,8 +1821,8 @@ default NULL-is-distinct rule would let them through; index
 response; `replace_sources` rewrites an entry's whole set on
 POST/PUT/PATCH via `MediaTypeSpec.nested_collections`, the same seam
 `write_book_units` uses. A write carrying a `guide` row on any type but game
-and h-game is refused with a 422 before anything is written
-(`guide_sources_problem`). An entry's rows are removed by the `media_id`
+and h-game, or a `guide` row in the `main` bucket, is refused with a 422
+before anything is written (`guide_sources_problem`). An entry's rows are removed by the `media_id`
 cascade. Bucket filtering
 by RBAC happens inside `attach_sources` itself, not in `field_gate.gate()`,
 because it is partial — a viewer can hold `other` and not `restricted` — see

@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from app.utils.note_sections import NOTE_OPTION_CATEGORIES, NOTE_SECTIONS, NOTE_TAG_CATEGORIES
 from app.utils.source_fields import (
     GUIDE_CATEGORY,
+    GUIDE_SOURCE_TYPES,
     PLATFORM_CATEGORY,
     REFERENCE_CATEGORY,
     SERIALIZATION_CATEGORY,
@@ -352,9 +353,8 @@ CHARACTER_OPTION_CATEGORIES: tuple[str, ...] = tuple(
 # list-page filters only, so no TagField names them.
 FILTER_ONLY_CATEGORIES: tuple[str, ...] = (
     # Drawn on by media_source rows rather than by a TagField: the main
-    # reference rows, and a game's or h-game's main Guides and Notes rows.
+    # reference rows.
     REFERENCE_CATEGORY,
-    GUIDE_CATEGORY,
 )
 
 # The common notes a 待補充 Needs Work mark is given ("續集未補", "官方名稱未出"),
@@ -405,9 +405,9 @@ TAG_CATEGORIES: tuple[str, ...] = (
 # Five sources, each declared where its readers live: the entry tag fields
 # above, the character tag fields, the filter-only vocabularies, the
 # categories the note registry draws suggestions from (Song Type, Song Source
-# - see NOTE_OPTION_CATEGORIES), and the 待補充 note's common values. The last are derived from NOTE_SECTIONS
-# rather than listed here, so a section that names a new category offers it
-# without a second edit.
+# - see NOTE_OPTION_CATEGORIES), and the common options no section names. The
+# note categories are derived from NOTE_SECTIONS rather than listed here, so a
+# section that names a new category offers it without a second edit.
 OPTION_CATEGORIES: tuple[str, ...] = tuple(
     dict.fromkeys(
         [f.category for f in TAG_FIELDS.values()]
@@ -415,7 +415,7 @@ OPTION_CATEGORIES: tuple[str, ...] = tuple(
         + list(FILTER_ONLY_CATEGORIES)
         + list(NOTE_OPTION_CATEGORIES)
         + list(NOTE_TAG_CATEGORIES)
-        + [NEEDS_WORK_NOTE_CATEGORY, COUNTRY_CATEGORY]
+        + [GUIDE_CATEGORY, NEEDS_WORK_NOTE_CATEGORY, COUNTRY_CATEGORY]
     )
 )
 
@@ -425,14 +425,16 @@ OPTION_CATEGORIES: tuple[str, ...] = tuple(
 # creates one from what was typed into the field it suggests for - a note
 # field stores its text as typed whether or not the list holds it. That is
 # what separates these from a tag category, whose values resolve_option
-# creates on save. Three sources: every category the note registry suggests
-# from (the game guide fields, Song Type, Song Source), the 待補充 note's
-# common values, and the common countries of a studio and a publisher. The
+# creates on save. Four sources: every category the note registry suggests
+# from (the game guide fields, Song Type, Song Source), the names of a game's
+# and an h-game's Guides and Notes rows, the 待補充 note's common values, and
+# the common countries of a studio and a publisher. The
 # category, not the form, decides a value's scope (COMMON_OPTION_SCOPES
 # below), so unlike TAG_CATEGORIES this is not navigation only.
 COMMON_OPTION_CATEGORIES: tuple[str, ...] = tuple(
     dict.fromkeys(
-        list(NOTE_OPTION_CATEGORIES) + [NEEDS_WORK_NOTE_CATEGORY, COUNTRY_CATEGORY]
+        list(NOTE_OPTION_CATEGORIES)
+        + [GUIDE_CATEGORY, NEEDS_WORK_NOTE_CATEGORY, COUNTRY_CATEGORY]
     )
 )
 
@@ -457,13 +459,19 @@ def _note_category_readers(category: str) -> tuple[str, ...]:
 # The scope every value of a common option category carries: the media types
 # its field is read on. A note category's readers are the owners of the
 # sections that name it (Song Type and Song Source are anime's, the game guide
-# categories game's and h-game's). The 待補充 note is read on every type and a
+# categories game's and h-game's); Guide Source's are the two types that carry
+# guide rows. The 待補充 note is read on every type and a
 # country belongs to a studio or publisher, not to a media type, so those two
 # are unscoped. The Add and Modify forms show no scope picker for a common
 # option: the options router applies this on create and leaves a value's scope
 # rows alone on update.
 COMMON_OPTION_SCOPES: dict[str, tuple[str, ...]] = {
-    category: _note_category_readers(category) for category in COMMON_OPTION_CATEGORIES
+    category: (
+        GUIDE_SOURCE_TYPES
+        if category == GUIDE_CATEGORY
+        else _note_category_readers(category)
+    )
+    for category in COMMON_OPTION_CATEGORIES
 }
 
 

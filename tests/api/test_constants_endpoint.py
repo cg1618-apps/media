@@ -241,8 +241,8 @@ def test_offers_the_needs_work_note_category(client):
 
 def test_serves_the_common_option_categories(client):
     """The suggestion-only vocabularies - the game note sections' field
-    suggestions, the music sections' Song Type and Song Source, and the
-    待補充 note's common values - served apart so the admin pages can give
+    suggestions, the music sections' Song Type and Song Source, the names
+    Guides and Notes suggest, and the 待補充 note's common values - served apart so the admin pages can give
     them a sub-tab of their own, and still inside option_categories, so every
     picker knows them."""
     from app.utils.credit_roles import COMMON_OPTION_CATEGORIES
@@ -260,6 +260,7 @@ def test_serves_the_common_option_categories(client):
             "Song Type",
             "Song Source",
             "Easter Egg Group",
+            "Guide Source",
             "Needs Work Note",
             "Country",
         ]

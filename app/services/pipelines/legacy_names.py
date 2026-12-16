@@ -12,6 +12,11 @@ The rename here is Novel becoming Book: the media-type key `novel`, the
 franchise type `Novel`, the cover folder `novel/`, the two per-type
 system_configs keys and the fields inside them, and the old `type`
 vocabulary.
+
+A game's and an h-game's Guides and Notes rows changed shape too: one of the
+`main` bucket cited a Guide Source value, and is now an `other` row holding
+that value as its name - on the Media Source tab and in the two types' stored
+form defaults.
 """
 
 import json
@@ -150,6 +155,26 @@ def config_value(value: Any) -> Any:
     return value
 
 
+# The stored form defaults whose `sources` may hold guide rows.
+GUIDE_CONFIG_KEYS: frozenset[str] = frozenset({"form_defaults:game", "form_defaults:h-game"})
+
+
+def guide_defaults(value: Any) -> Any:
+    """A form default whose `main` guide rows are `other` ones. The name is
+    already in the row: a form's source row never cites a value by id."""
+    defaults = value.get("defaults") if isinstance(value, dict) else None
+    rows = defaults.get("sources") if isinstance(defaults, dict) else None
+    if not isinstance(rows, list):
+        return value
+    moved = [
+        {**row, "bucket": "other"}
+        if isinstance(row, dict) and row.get("kind") == "guide" and row.get("bucket") == "main"
+        else row
+        for row in rows
+    ]
+    return {**value, "defaults": {**defaults, "sources": moved}}
+
+
 def _json_cell(cell: Any, convert) -> Any:
     """Apply `convert` to a cell holding JSON, leaving anything unparseable as is."""
     if not isinstance(cell, str) or not cell.strip():
@@ -162,6 +187,11 @@ def _json_cell(cell: Any, convert) -> Any:
     if converted == parsed:
         return cell
     return json.dumps(converted, ensure_ascii=False)
+
+
+def _cell_is(raw: dict, column: str, value: str) -> bool:
+    cell = raw.get(column)
+    return isinstance(cell, str) and cell.strip() == value
 
 
 def _cover_path(cell: Any) -> Any:
@@ -207,4 +237,15 @@ def legacy_cell_values(tab_name: str, raw: dict) -> dict:
             put("config_key", new_key)
             if "config_value" in raw:
                 put("config_value", _json_cell(raw["config_value"], config_value))
+        elif isinstance(key, str) and key.strip() in GUIDE_CONFIG_KEYS and "config_value" in raw:
+            put("config_value", _json_cell(raw["config_value"], guide_defaults))
+    if (
+        tab_name == "Media Source"
+        and _cell_is(raw, "kind", "guide")
+        and _cell_is(raw, "bucket", "main")
+    ):
+        put("bucket", "other")
+        put("name", raw.get("option_value"))
+        put("option_category", "")
+        put("option_value", "")
     return raw if out is None else out
