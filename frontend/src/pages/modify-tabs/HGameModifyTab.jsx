@@ -39,6 +39,8 @@ export default function HGameModifyTab({
       <SectionHeader icon="fa-book-open" title="Structured Notes" />
       <HGameNotes
         hGame={editingItem ?? {}}
+        notNeeded={chgf.not_needed_sections ?? []}
+        onNotNeededChange={(keys) => uhg("not_needed_sections", keys)}
       />
     </>
   );

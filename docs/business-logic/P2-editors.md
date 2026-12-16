@@ -67,8 +67,8 @@
 - Move to… (待辦 buckets): todo appended at the end of the other bucket
 - Not needed (Game, H-Game Modify page only; `manage.catalog`) [rule → R17]
     - Each section card: a Not needed toggle in its header, pressed while marked; a marked section stays on the page
-    - Mark empty sections not needed, above the cards: toast with how many it marked
-    - Each written at once, not on Save
+    - Mark empty sections not needed, above the cards: toast with how many it marked, and to press Save to keep them
+    - Both change the page only; Save writes them, leaving without saving drops them
 - NG reset (item and enemy cards)
     1. Asked in place
     2. Clears the viewer's own collected / amount on items flagged to reset (an item with no flag counts as flagged), beaten on every enemy and done on every side quest, across the page's record

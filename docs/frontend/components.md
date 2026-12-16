@@ -1124,7 +1124,8 @@ columns.
   pass the marked keys as `hiddenSections`, dropped with the `hidden`
   sections before layout. The Modify tabs (`GameNotes`, `HGameNotes`) pass
   `notNeeded`, `onNotNeededChange` and `notNeededBusy` from
-  `useNoteSectionMarks.js`, and the provider hands each card a
+  `useNoteSectionMarks.js`, over the form's `not_needed_sections`, which the
+  form's Save writes, and the provider hands each card a
   `{ marked, onToggle, busy }` through `SectionCardProvider`'s `notNeeded`,
   which `SectionCard` draws as `NotNeededToggle` in its header;
   `MarkEmptySectionsButton.jsx` sits above the cards. See

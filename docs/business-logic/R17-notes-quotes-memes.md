@@ -23,7 +23,8 @@
 - Set only on the Modify page; Add and the detail page have no control
 - A section holding rows may be marked; its rows stay
 - Mark empty sections: marks each section holding no rows, counted over every row - catalogue, every account's personal rows, the media entry's quotes and memes; a series' or franchise's rows do not count; marks already set stay
-- Not written by an entry save: a Save sending the marks back leaves them as they are
+- Written by the Modify page's Save, in its one request (D5); a toggle or Mark empty alone writes nothing, and leaving without saving drops them
+- A Save that did not change the marks leaves the stored ones as they are
 - Travels on the Game and H-Game tabs (D6)
 
 ## Quotes and memes

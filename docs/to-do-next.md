@@ -17,20 +17,6 @@ document exists — under `superpowers/specs/` while it is being built — the
 item points at it instead, and the present-tense pages take over once it
 ships.
 
-## Not needed note-section marks save with the Modify page's Save
-
-On a game's and an h-game's Modify page, the section **Not needed** toggles
-and **Mark empty sections not needed** change the page only. The form's Save
-writes the marks in its one request (D5); leaving without saving drops them.
-
-- Mark empty sections still asks the server which sections hold no rows -
-  the page cannot count other accounts' personal rows - and applies the
-  answer to the page. Its toast says to press Save to keep them.
-- The two write routes under `/api/note-section-marks` go; R17's "Not
-  written by an entry save" is reversed.
-- Note rows are unchanged: they keep saving at once, on the Modify page as on
-  the detail page.
-
 ## Page and entry-type walkthrough
 
 The owner is going through every page and every entry type, one batch of

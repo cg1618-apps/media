@@ -2112,7 +2112,7 @@ them before layout: a card left with no section is not drawn, nor its entry in
 the contents, and 待辦 leaves the Progress slip when every bucket is marked.
 The marks are set on the Modify tab (`GameNotes`, `HGameNotes`): each section
 card carries a **Not needed** toggle in its header and one button above the
-cards marks every empty section - see
+cards marks every empty section, both kept by the form's Save - see
 [systems/notes.md](../systems/notes.md#not-needed-sections).
 
 **The 分歧 Choices card** (`components/game-choices/ChoiceGraphCard.jsx`)

@@ -15,8 +15,15 @@ import { useNoteSectionMarks } from "../notes/useNoteSectionMarks";
 export default function HGameNotes({
   hGame,
   onGroupOrderChange,
+  notNeeded,
+  onNotNeededChange,
 }) {
-  const marks = useNoteSectionMarks("h-game", hGame);
+  const marks = useNoteSectionMarks(
+    "h-game",
+    hGame.system_id,
+    notNeeded,
+    onNotNeededChange,
+  );
   return (
     <>
       {marks.canMark && (
