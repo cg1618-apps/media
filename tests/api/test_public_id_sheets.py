@@ -1,7 +1,7 @@
 """public_id must ride in the sheet.
 
 An id regenerated on Pull would silently change every URL when work moves
-between the company and home machines, so the column is backed up like any
+between the company and personal machines, so the column is backed up like any
 other and restored unchanged.
 """
 

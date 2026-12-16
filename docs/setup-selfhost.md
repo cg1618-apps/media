@@ -759,12 +759,11 @@ Four things to do at that point, none of which is automatic:
 *At the dev machine, over SSH, except where a step says otherwise. The box is a
 working Docker host at this point and holds nothing of ours.*
 
-**`homelab` in these steps is whichever route works yet.** Once the box is
-built, `homelab` in `~/.ssh/config` is the Cloudflare tunnel and `homelab-lan`
-the direct LAN connection — the platform's
+**`homelab` in these steps is the direct LAN connection, so run them at home.**
+Once the box is built, `homelab-tunnel` in `~/.ssh/config` reaches it through
+the Cloudflare tunnel from anywhere — the platform's
 [shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#ssh-through-the-tunnel).
-Until the tunnel and its Access application are up, only the LAN exists, so
-read `ssh homelab` below as `ssh homelab-lan`.
+Until the tunnel and its Access application are up, only the LAN exists.
 
 #### Step 12 — Clone the platform and the app, and write both `.env` files
 

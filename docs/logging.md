@@ -113,7 +113,7 @@ load-bearing; what is left in it is the window `docker logs` can reach when
 the collector itself is the thing that is down.
 
 ```bash
-ssh homelab
+ssh homelab          # homelab-tunnel when not at home
 docker compose -f docker-compose.prod.yml logs -f --tail 100 app   # from ~/media
 ```
 
